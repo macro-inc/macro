@@ -10,8 +10,9 @@ import type { CallRecordingPartStoppedAt } from './callRecordingPartStoppedAt';
 
 /**
  * One recorded stretch of a call whose owner stopped and resumed its
-recording: from the call's start or a resume, until a stop or the call's
-end. Each part has its own file.
+recording, or of a scheduled meeting rejoined before its end: from the
+call's start, a resume or a later session's start, until a stop or the
+session's end. Each part has its own file.
  */
 export interface CallRecordingPart {
   /** The part's place in the call, from 0. */

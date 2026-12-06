@@ -175,6 +175,38 @@ for (const shared of [true, false]) {
   });
 }
 
+test('losing access with Customers open lands on a pipeline still shared, not a cached team pipeline', async ({
+  page,
+}) => {
+  let allowed = true;
+  await page.route('**/fixture-authority', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'x-macro-crm-access': `00000000-0000-7000-8000-000000000001:${allowed ? 'allowed' : 'denied'}`,
+      },
+      body: '{}',
+    })
+  );
+  await page.route('**/fixture-pipelines', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(allowed ? ['team', 'shared'] : ['shared']),
+    })
+  );
+  await openFixture(page, '/?team-pipeline');
+  await expect(page.getByText('Private record content')).toBeVisible();
+
+  allowed = false;
+  await page.getByRole('button', { name: 'Check access', exact: true }).click();
+  await expect(page.getByTestId('shared-pipeline')).toBeVisible();
+  await expect(page.getByTestId('team-pipeline')).toHaveCount(0);
+  await expect(
+    page.getByText('This pipeline is unavailable or you no longer have access.')
+  ).toHaveCount(0);
+});
+
 test('the denied real workspace can reopen collapsed navigation and return to a shared pipeline', async ({
   page,
 }, info) => {

@@ -314,6 +314,42 @@ describe('useTeamOooEvents', () => {
     expect(data?.events()).toEqual([]);
   });
 
+  it('keeps the overlay when it runs again with the same absences', async () => {
+    const range = localRange(new Date(), 7);
+    let title = 'Vacation';
+    requests.teamOoo.mockImplementation(async () => [
+      { ...vacation(range), title },
+    ]);
+    const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
+    let data: ReturnType<typeof useTeamOooEvents> | undefined;
+    function Harness() {
+      data = useTeamOooEvents({
+        range: () => range,
+        isSourceVisible: (id) => !hidden().has(id),
+      });
+      return null;
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    await when(() => data?.events().length === 1);
+    const shown = data?.events();
+
+    setHidden(new Set(['team-ooo:away-from-this-week']));
+    expect(data?.events()).toBe(shown);
+
+    title = 'Conference';
+    await client.refetchQueries({ queryKey: ['team-ooo'] });
+    await when(() => data?.events()[0]?.title === 'Ada: Conference');
+    expect(data?.events()).toHaveLength(1);
+    client.clear();
+  });
+
   it('drops the overlay and skips the request while team out of office is hidden', async () => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);

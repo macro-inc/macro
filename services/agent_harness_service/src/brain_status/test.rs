@@ -1,15 +1,19 @@
 use std::sync::Mutex;
 
 use axum::{body::Body, http::Request};
-use chrono::DateTime;
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use chrono::{DateTime, DurationRound as _};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use team_agents::domain::activity::{Activity, DmPush};
+use team_agents_core::activity::DirectMessageViewers;
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
+use {team_agents_core::activity::Activity, team_agents_core::activity::DmPush};
 
 use super::*;
 use crate::anthropic_gateway::brain::{BrainCaller, BrainLookup};
@@ -40,7 +44,7 @@ struct FakeError;
 /// Records every write; each one counts as a change.
 #[derive(Default, Clone)]
 struct RecordingStore {
-    written: Arc<Mutex<Vec<(String, ActivityKind)>>>,
+    written: Arc<Mutex<Vec<(String, ActivityKind, Option<DateTime<chrono::Utc>>)>>>,
 }
 
 impl ActivityStore for RecordingStore {
@@ -51,15 +55,17 @@ impl ActivityStore for RecordingStore {
         _agent: &MacroUserIdStr<'_>,
         line: &ActivityLine,
         kind: ActivityKind,
+        listening_until: Option<DateTime<chrono::Utc>>,
     ) -> Result<Option<Activity>, FakeError> {
         self.written
             .lock()
             .unwrap()
-            .push((line.as_str().to_owned(), kind));
+            .push((line.as_str().to_owned(), kind, listening_until));
         Ok(Some(Activity {
             line: line.clone(),
             kind,
             at: DateTime::UNIX_EPOCH,
+            listening_until,
         }))
     }
 
@@ -71,16 +77,8 @@ impl ActivityStore for RecordingStore {
 /// Nobody on the screen; Ada has her direct message with the agent open.
 struct AdaViewsTheDm;
 
-impl ActivityAudience for AdaViewsTheDm {
+impl DirectMessageViewers for AdaViewsTheDm {
     type Err = FakeError;
-
-    async fn screen_watched(
-        &self,
-        _team_id: Uuid,
-        _agent: &MacroUserIdStr<'_>,
-    ) -> Result<bool, FakeError> {
-        Ok(false)
-    }
 
     async fn direct_messages(&self, _agent: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, FakeError> {
         Ok(vec![WITH_ADA])
@@ -92,6 +90,16 @@ impl ActivityAudience for AdaViewsTheDm {
                 .unwrap()
                 .into_owned(),
         ])
+    }
+}
+
+impl ActivityAudience for AdaViewsTheDm {
+    async fn screen_watched(
+        &self,
+        _team_id: Uuid,
+        _agent: &MacroUserIdStr<'_>,
+    ) -> Result<bool, FakeError> {
+        Ok(false)
     }
 
     async fn push(&self, _pushes: Vec<DmPush>) -> Result<(), FakeError> {
@@ -151,7 +159,7 @@ async fn an_agent_reports_its_line_and_learns_who_watches() {
     assert_eq!(body, json!({"watched": true, "screen": false, "dm": true}));
     assert_eq!(
         *store.written.lock().unwrap(),
-        vec![("Reading the inbox".to_owned(), ActivityKind::Working)]
+        vec![("Reading the inbox".to_owned(), ActivityKind::Working, None)]
     );
 }
 
@@ -363,8 +371,8 @@ async fn an_agent_whose_creator_has_teammates_off_is_refused() {
 /// would wait for the hand-back.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
-    use user_api_key::domain::models::{UserApiKey, UserApiKeyId};
-    use user_api_key::domain::ports::UserApiKeysRepo as _;
+    use user_api_key_core::ports::UserApiKeysRepo as _;
+    use {user_api_key_core::models::UserApiKey, user_api_key_core::models::UserApiKeyId};
 
     let admin = Uuid::from_u128(0x11);
     let bot = Uuid::from_u128(0x22);
@@ -410,7 +418,7 @@ async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo::new(pool.clone())
+    user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo::new(pool.clone())
         .insert_key(
             &MacroUserIdStr::parse_from_str(AGENT).unwrap(),
             UserApiKeyId::generate(),
@@ -489,4 +497,82 @@ async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["watched"], true);
+}
+
+#[tokio::test]
+async fn an_agent_listening_reports_until_when_and_a_far_end_is_refused() {
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        MacroUserIdStr::parse_from_str(CREATOR)
+            .unwrap()
+            .into_owned(),
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let store = RecordingStore::default();
+    let router = router(BrainStatus::with_authenticator(
+        Arc::new(OneAgent),
+        BrainRollout::new(creators, flags),
+        ActivityReports::new(store.clone(), AdaViewsTheDm),
+    ));
+    let until = (chrono::Utc::now() + chrono::TimeDelta::minutes(10))
+        .duration_trunc(chrono::TimeDelta::seconds(1))
+        .unwrap();
+    let far = chrono::Utc::now() + chrono::TimeDelta::hours(2);
+
+    let listening = router
+        .clone()
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_agent")
+                .body(Body::from(
+                    json!({
+                        "line": "Listening to a video",
+                        "kind": "working",
+                        "listening_until": until,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let refused = router
+        .oneshot(
+            Request::post("/brain/status")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer mak_agent")
+                .body(Body::from(
+                    json!({
+                        "line": "Listening to a video",
+                        "kind": "working",
+                        "listening_until": far,
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(listening.status(), StatusCode::OK);
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        *store.written.lock().unwrap(),
+        vec![(
+            "Listening to a video".to_owned(),
+            ActivityKind::Working,
+            Some(until)
+        )]
+    );
 }

@@ -118,7 +118,7 @@ export const listChannelNotificationSettingsResponse = zod.object({
                   'channel_access_requested',
                 ])
                 .describe(
-                  'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+                  'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
                 )
             )
             .nullable()
@@ -173,7 +173,7 @@ export const updateChannelNotificationSettingsBody = zod
             'channel_access_requested',
           ])
           .describe(
-            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
           )
       )
       .nullish()
@@ -212,7 +212,7 @@ export const updateChannelNotificationSettingsResponse = zod
             'channel_access_requested',
           ])
           .describe(
-            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
           )
       )
       .nullable()
@@ -247,7 +247,7 @@ export const listSectionNotificationSettingsResponse = zod.object({
                   'channel_access_requested',
                 ])
                 .describe(
-                  'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+                  'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
                 )
             )
             .describe('Kinds the section does not allow.'),
@@ -333,7 +333,7 @@ export const updateSectionNotificationSettingsBody = zod
             'channel_access_requested',
           ])
           .describe(
-            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
           )
       )
       .optional()
@@ -350,7 +350,7 @@ export const updateSectionNotificationSettingsBody = zod
             'channel_access_requested',
           ])
           .describe(
-            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
           )
       )
       .optional()
@@ -430,7 +430,7 @@ export const updateSectionNotificationSettingsResponse = zod
             'channel_access_requested',
           ])
           .describe(
-            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::domain::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
+            'A channel notification a user can turn off for one channel.\n\nEach kind is one notification event type, which is also its wire form.\nA message that mentions a document follows the kind of its message: a\ntop-level message outside a thread, a thread reply inside one (its\nproducer says which, see [`crate::models::request`]). Channel\ninvites are not here: they reach people as they join, before they could\nhave chosen anything.'
           )
       )
       .describe('Kinds the section does not allow.'),
@@ -856,6 +856,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -895,6 +901,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -1418,6 +1430,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -1458,6 +1476,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3289,6 +3313,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3328,6 +3358,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3851,6 +3887,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -3891,6 +3933,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -5672,6 +5720,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -5711,6 +5765,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -6234,6 +6294,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -6274,6 +6340,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -8143,6 +8215,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),
@@ -8180,6 +8258,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),
@@ -8647,6 +8731,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .optional()
@@ -8685,6 +8775,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),

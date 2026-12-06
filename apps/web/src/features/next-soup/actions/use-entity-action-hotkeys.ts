@@ -1,6 +1,8 @@
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { useAllProperties } from '@app/features/property/editor/hooks/useAllProperties';
 import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
+import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
@@ -38,7 +40,6 @@ import {
   makeMoveToProjectAction,
   makeMuteAction,
   makeRenameAction,
-  makeSetCompanyPropertyAction,
   makeShareAction,
 } from './index';
 import { makeBlockSenderAction } from './make-block-sender-action';
@@ -135,7 +136,6 @@ export const useEntityActionHotkeys = (
     notificationSource: () => notificationSource,
   });
 
-  const setCompanyPropertyAction = makeSetCompanyPropertyAction();
   const addTagAction = makeAddTagAction();
 
   const getEntitiesForAction = (): EntityData[] => {
@@ -173,6 +173,14 @@ export const useEntityActionHotkeys = (
   };
 
   const createReminderAction = makeCreateReminderAction();
+  const planTimeEnabled = useCalendarSessionsFlag();
+  const plannableTask = () => {
+    const entities = getEntitiesForAction();
+    const entity = entities.length === 1 ? entities[0] : undefined;
+    return planTimeEnabled() && entity && isTaskEntity(entity)
+      ? entity
+      : undefined;
+  };
 
   // Property editor setup
   const allProperties = useAllProperties();
@@ -741,6 +749,23 @@ export const useEntityActionHotkeys = (
     tags: [HotkeyTags.SelectionModification],
   }).withGroup(group);
 
+  registerHotkey({
+    hotkey: ['b'],
+    hotkeyToken: TOKENS.entity.action.planTime,
+    scopeId,
+    description: () => t('timeTracking.planTitle'),
+    keyDownHandler: () => {
+      const task = plannableTask();
+      if (!task) return false;
+      openPlanTime({ id: task.id, name: task.name });
+      return true;
+    },
+    condition: () => (!condition || condition()) && !!plannableTask(),
+    registrationType: 'add',
+    displayPriority: 10,
+    tags: [HotkeyTags.SelectionModification],
+  }).withGroup(group);
+
   // Share
   registerHotkey({
     hotkeyToken: TOKENS.entity.action.share,
@@ -881,57 +906,6 @@ export const useEntityActionHotkeys = (
     },
     scopeId,
   }).withGroup(group);
-
-  // Set stage / owner / revenue for CRM companies (command menu only, no
-  // keybindings) — company counterpart of the task property commands above.
-  const companyPropertyCommands = [
-    {
-      token: TOKENS.entity.action.stage,
-      field: 'stage',
-      labelKey: 'entityActions.setStage',
-    },
-    {
-      token: TOKENS.entity.action.owner,
-      field: 'owner',
-      labelKey: 'entityActions.setOwner',
-    },
-    {
-      token: TOKENS.entity.action.revenue,
-      field: 'revenue',
-      labelKey: 'entityActions.setRevenue',
-    },
-  ] as const;
-  for (const { token, field, labelKey } of companyPropertyCommands) {
-    registerHotkey({
-      hotkeyToken: token,
-      tags: [HotkeyTags.SelectionModification],
-      displayPriority: 10,
-      description: () => t(labelKey),
-      keyDownHandler: () => {
-        const entities = getEntitiesForAction();
-        if (entities.length === 0) return false;
-        if (
-          !entities.every((entity) =>
-            setCompanyPropertyAction.canExecute(entity, field)
-          )
-        )
-          return false;
-        setCompanyPropertyAction.execute(entities, field);
-        return true;
-      },
-      condition: () => {
-        if (condition && !condition()) return false;
-        const entities = getEntitiesForAction();
-        return (
-          entities.length > 0 &&
-          entities.every((entity) =>
-            setCompanyPropertyAction.canExecute(entity, field)
-          )
-        );
-      },
-      scopeId,
-    }).withGroup(group);
-  }
 
   onCleanup(() => group.dispose());
 

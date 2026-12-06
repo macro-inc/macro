@@ -32,6 +32,12 @@ export const documentLocationKeys = createQueryKeys('documentLocation', {
   }),
 });
 
+export const wordDownloadKeys = createQueryKeys('wordDownload', {
+  unavailable: (documentId: string) => ({
+    queryKey: [documentId],
+  }),
+});
+
 export const binaryDocumentKeys = createQueryKeys('binaryDocument', {
   document: (documentId: string) => ({
     queryKey: [documentId],

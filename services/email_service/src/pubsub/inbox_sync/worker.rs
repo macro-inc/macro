@@ -8,14 +8,17 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use futures::StreamExt;
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use tokio_util::sync::CancellationToken;
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 use crate::outbound::inbox_lifecycle::inbox_sync::{
     GmailInboxSync, InboxSync, InboxSyncEffects, InboxSyncSqs, PgInboxSync,
 };
 use crate::outbound::message_labels::gmail_ops::PgGmailOps;
-use email::domain::mailbox::inbox_sync::InboxSyncService;
+use email_core::mailbox::inbox_sync::InboxSyncService;
 
 /// Thin listener state: the domain service and receive/acknowledgement handle.
 #[derive(Clone)]
@@ -75,7 +78,7 @@ pub(crate) fn context(
     sqs_client: sqs_client::SQS,
     contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
-    _redis_client: RedisClient,
+    redis_client: RedisClient,
     notification_ingress_service: Arc<NotificationIngressType>,
     sfs_client: StaticFileServiceClient,
     connection_gateway_client: ConnectionGatewayClient,
@@ -87,8 +90,11 @@ pub(crate) fn context(
     retry_worker: bool,
 ) -> InboxSyncContext {
     let effects = InboxSyncEffects {
-        gmail_history: email::domain::mailbox::gmail_history::GmailHistoryService(
-            email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+        gmail_history: email_core::mailbox::gmail_history::GmailHistoryService(
+            email_outbound::mailbox_pg::PgMailboxSync::new(
+                db.clone(),
+                email_core::models::UserProvider::Outlook,
+            ),
         ),
         invitation_extractor: crate::composition::workers::invitation_extractor(
             db.clone(),
@@ -103,6 +109,7 @@ pub(crate) fn context(
         dss_client,
         system_properties_service,
         macro_event_broker,
+        redis: redis_client,
     };
     let service = Arc::new(InboxSyncService {
         links: PgGmailOps(db.clone()),
@@ -111,7 +118,7 @@ pub(crate) fn context(
         queue: InboxSyncSqs(sqs_client),
         effects,
         retry_worker,
-        features: email::domain::mailbox::inbox_sync::InboxSyncFeatures {
+        features: email_core::mailbox::inbox_sync::InboxSyncFeatures {
             attachment_upload: cfg!(feature = "attachment_upload"),
             contacts_sync: cfg!(feature = "contacts_sync"),
             notifications_enabled,

@@ -171,7 +171,13 @@ export function WideLayout(props: LayoutProps) {
             )}
           </Match>
           <Match when={isChannelMessageEntity(props.entity) && props.entity}>
-            {(entity) => <ChannelMessageWideContent entity={entity()} />}
+            {(entity) => (
+              <ChannelMessageWideContent
+                entity={entity()}
+                setContainerRef={props.setSnippetContainerRef}
+                chars={props.chars}
+              />
+            )}
           </Match>
           <Match when={isChannelEntity(props.entity) && props.entity}>
             {(entity) => (

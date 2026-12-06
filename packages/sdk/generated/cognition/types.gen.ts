@@ -54,14 +54,14 @@ export type AddServerRequest = {
  * Everything we use AI for. The wire / DB form of each variant is its
  * `snake_case` name.
  */
-export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session';
+export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
 
 /**
  * A structured part within an assistant message.
  *
  * When the model responds with tool calls the full turn is persisted as a
- * flat sequence of these parts.  [`crate::convert::to_rig_messages`]
- * reconstructs the turn boundaries that providers expect.
+ * flat sequence of these parts. `agent`'s `to_rig_messages` reconstructs the
+ * turn boundaries that providers expect.
  */
 export type AssistantMessagePart = {
     /**
@@ -896,6 +896,70 @@ export type DocumentTextPart = {
 };
 
 /**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss = 'too_large' | 'unknown_size' | 'restricted' | 'unsupported_file_type' | 'unsupported_google_type' | 'shortcut';
+
+/**
+ * How many items lost one thing.
+ */
+export type DriveLossCount = {
+    /**
+     * Items affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: DriveLoss;
+};
+
+/**
+ * What a Google Drive plan holds, for the review card.
+ */
+export type DriveReport = {
+    /**
+     * Items already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Bytes of the uploaded files to download, as Drive lists them.
+     * Exported as a number: totals stay far below 2^53.
+     */
+    bytes: number;
+    /**
+     * Google Docs, each becoming a markdown document.
+     */
+    documents: number;
+    /**
+     * Sheets and Slides among `files`, whose size is known only once they
+     * are exported (not in `bytes`).
+     */
+    exports?: number;
+    /**
+     * The largest file the import downloads, in bytes.
+     */
+    fileLimit: number;
+    /**
+     * Files (uploads, and Sheets and Slides exported), each becoming a file.
+     */
+    files: number;
+    /**
+     * Folders, each becoming a Macro folder.
+     */
+    folders: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<DriveLossCount>;
+    /**
+     * Items the Drive account sees outside My Drive (shared with the user
+     * but not added, or in shared drives): not imported.
+     */
+    outsideMyDrive: number;
+};
+
+/**
  * Schema definition for dynamic structured completions.
  */
 export type DynamicSchema = {
@@ -1273,7 +1337,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task' | 'drive_folder' | 'drive_document' | 'drive_file';
 
 /**
  * Body for importing one Notion page.
@@ -1340,7 +1404,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'attio' | 'asana' | 'clickup';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'attio' | 'asana' | 'clickup' | 'google_drive';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger
@@ -1622,6 +1686,7 @@ export type NotionImportReport = {
      * Pages written as documents.
      */
     documents: number;
+    drive?: null | DriveReport;
     /**
      * Why the run failed or what it could not finish, in text Macro wrote
      * (a canned reason, a reviewed object's title, or the sentence for its
@@ -2126,7 +2191,7 @@ export type Role = 'user' | 'assistant' | 'system';
  * text. Stored in `import_run.error_kind`; `None` on runs that failed
  * before it was recorded.
  */
-export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
+export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'project_quota' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
 
 /**
  * Outcome of accepting/declining staged rows via `POST /import/run`.

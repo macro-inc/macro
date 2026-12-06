@@ -2,13 +2,13 @@ import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  type PasswordSource,
-  PasswordsProvider,
-} from '../context/passwords-context';
+import { PasswordsProvider } from '../context/passwords-context';
 import type { PasswordItem } from '../core/types';
 import { createVault, type VaultController } from '../primitives/vault';
-import { createFakePasswordSource } from './fake-source';
+import {
+  createFakePasswordSource,
+  type FakePasswordSource,
+} from './fake-source';
 import { FIXTURE_SCOPE, noImport } from './fixture-scope';
 
 afterEach(cleanup);
@@ -36,7 +36,7 @@ const PINNED: PasswordItem = {
 
 const VALUES = { username: '', password: '', notes: '', fields: [] };
 
-function mountVault(source: PasswordSource) {
+function mountVault(source: FakePasswordSource) {
   let controller: VaultController | undefined;
   function Probe() {
     controller = createVault();
@@ -52,6 +52,7 @@ function mountVault(source: PasswordSource) {
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -70,7 +71,7 @@ function mountVault(source: PasswordSource) {
 
 it('clears the pin and shows the refreshed item without it', async () => {
   const source = createFakePasswordSource([{ item: PINNED, values: VALUES }]);
-  const clear = vi.spyOn(source, 'clearCredentialUse');
+  const clear = vi.spyOn(source.metadata, 'clearCredentialUse');
   const vault = mountVault(source);
   await waitFor(() => expect(vault.loadedItems()).toHaveLength(1));
   vault.select(PINNED);
@@ -86,7 +87,7 @@ it('clears the pin and shows the refreshed item without it', async () => {
 it('never asks to clear a pin the viewer cannot edit', async () => {
   const viewOnly = { ...PINNED, canEdit: false, canManage: false };
   const source = createFakePasswordSource([{ item: viewOnly, values: VALUES }]);
-  const clear = vi.spyOn(source, 'clearCredentialUse');
+  const clear = vi.spyOn(source.metadata, 'clearCredentialUse');
   const vault = mountVault(source);
   await waitFor(() => expect(vault.loadedItems()).toHaveLength(1));
   vault.select(viewOnly);
@@ -99,7 +100,9 @@ it('never asks to clear a pin the viewer cannot edit', async () => {
 
 it('keeps the pin and shows the failure when the vault refuses the clear', async () => {
   const source = createFakePasswordSource([{ item: PINNED, values: VALUES }]);
-  vi.spyOn(source, 'clearCredentialUse').mockResolvedValue(err('forbidden'));
+  vi.spyOn(source.metadata, 'clearCredentialUse').mockResolvedValue(
+    err('forbidden')
+  );
   const vault = mountVault(source);
   await waitFor(() => expect(vault.loadedItems()).toHaveLength(1));
   vault.select(PINNED);

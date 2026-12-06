@@ -5,6 +5,7 @@ import type {
   PropertyDefinitionDomain,
 } from '@property/types';
 import { toPropertyApiValue } from '@property/utils/typeGuards';
+import { readStoredDate } from '@property/utils/whole-day';
 import type { SetPropertyValue } from '@service-storage/generated/schemas/setPropertyValue';
 import type { TaskTemplateConfiguration } from '@service-storage/generated/schemas/taskTemplateConfiguration';
 import { unwrap } from 'solid-js/store';
@@ -23,7 +24,10 @@ function decodeDefault(
     case 'string':
       return toPropertyApiValue(property, value.value);
     case 'date': {
-      const decoded = toPropertyApiValue(property, new Date(value.value));
+      const decoded = toPropertyApiValue(
+        property,
+        readStoredDate(value.value, value.has_time)
+      );
       return decoded?.valueType === 'DATE'
         ? { ...decoded, ...(value.has_time ? { hasTime: true } : {}) }
         : decoded;

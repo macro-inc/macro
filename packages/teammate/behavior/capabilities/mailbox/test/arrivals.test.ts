@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { mailArrived } from '../../../events/handlers/mailbox.ts';
 import type { Receipt } from '../../chat/receipts.ts';
-import { catchUp, mailArrivals, mailLedger } from '../arrivals.ts';
-import type { Arrival, MailArrivals, MailEvents, Recorded } from '../macro.ts';
+import { readBehavior } from '../../settings/registry.ts';
+import { catchUp, incomingMail, mailLedger } from '../arrivals.ts';
+import type { Arrival, MailArrivals, Recorded } from '../macro.ts';
 
 const ledgerFile = 'state/run/mailbox/handled.json';
 const serverTrace = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01';
@@ -12,6 +13,7 @@ const arrival: Arrival = {
   messageId: 'in-new',
   receivedAt: '2026-12-01T10:10:00Z',
   injectionRisk: 'low',
+  expected: undefined,
   traceparent: serverTrace,
 };
 
@@ -20,14 +22,26 @@ const ownerDm = 'dm-owner';
 /**
  * A mail turn's context over a real ledger on a memory disk; the wake and
  * the trace are recorded. Each wake is `wake-<n>` and files `sent` as its
- * receipts; the wake ends saying `said`.
+ * receipts; the wake ends saying `said`. `behavior` is the agent's
+ * `config/behavior.json`.
  */
 const rig = (
   disk = memoryDisk(),
   {
     sent = [],
     said = 'read it',
-  }: { readonly sent?: readonly Receipt[]; readonly said?: string } = {}
+    behavior,
+    wakeFails = false,
+    ownerUnreachable = false,
+  }: {
+    readonly sent?: readonly Receipt[];
+    readonly said?: string;
+    readonly behavior?: string;
+    /** The wake fails instead of ending `said`. */
+    readonly wakeFails?: boolean;
+    /** Every DM to the owner fails. */
+    readonly ownerUnreachable?: boolean;
+  } = {}
 ) => {
   const clock = fixedClock('2026-12-01T10:10:05Z');
   const wakes: string[] = [];
@@ -66,9 +80,12 @@ const rig = (
       const id = `wake-${wakes.length}`;
       receipts.set(id, sent);
       latest = id;
-      return { kind: 'done' as const, reply: said };
+      return wakeFails
+        ? { kind: 'failed' as const, error: 'model unavailable' }
+        : { kind: 'done' as const, reply: said };
     },
     tellOwner: async (text: string) => {
+      if (ownerUnreachable) throw new Error('chat unavailable');
       told.push(text);
     },
     ownerDm: async () => ownerDm,
@@ -80,6 +97,14 @@ const rig = (
     },
     wakes: {
       of: () => latest,
+    },
+    behaviorSettings: {
+      read: () =>
+        readBehavior({
+          read: async (path) =>
+            path === '/agent/config/behavior.json' ? behavior : undefined,
+          root: '/agent',
+        }),
     },
   };
   return { context, wakes, told, spans, disk, receipts };
@@ -106,6 +131,7 @@ test('mail rated a high injection risk wakes no model and tells the owner what w
         'mailbox.turn.caught_up': false,
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.result': 'told_owner',
+        'mailbox.turn.notice': 'sent',
       },
     },
   ]);
@@ -134,7 +160,9 @@ test("one arrival is one turn, in the server's trace, told the message id and no
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.outcome': 'done',
         'mailbox.turn.result': 'done',
+        'mailbox.turn.unanswered': true,
         'mailbox.turn.told_owner': true,
+        'mailbox.turn.notice': 'sent',
       },
     },
   ]);
@@ -194,12 +222,56 @@ test('a turn that answered nobody tells the owner what it made of the mail, not 
   ]);
 });
 
+test('with reportUnansweredMail off, a turn that answered nobody ends without a DM to the owner', async () => {
+  const { context, told, spans } = rig(memoryDisk(), {
+    said: 'I left it: it asked for nothing you need.',
+    behavior: '{ "reportUnansweredMail": false }',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+  expect(spans[0]?.attributes['mailbox.turn.unanswered']).toBe(true);
+  expect(spans[0]?.attributes['mailbox.turn.told_owner']).toBe(false);
+});
+
 test('a turn that ended with no words still tells the owner', async () => {
   const { context, told } = rig(memoryDisk(), { said: '  ' });
   await (await mailArrived(arrival, context))?.turn;
   expect(told).toEqual([
     "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI had nothing to add.",
   ]);
+});
+
+test('a turn that failed tells the owner it failed, and the mail is handled', async () => {
+  const { context, told, spans, disk } = rig(memoryDisk(), { wakeFails: true });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([
+    "An email to my mailbox (message `in-new`) came in, but my run for it\nfailed, so I may not have read or answered it. It's in my Mail if you want to\nlook at it.",
+  ]);
+  expect(spans[0]?.attributes['mailbox.turn.result']).toBe('failed');
+  expect(spans[0]?.attributes['mailbox.turn.notice']).toBe('sent');
+  expect(JSON.parse(disk.files.get(ledgerFile) ?? '{}')).toEqual({
+    ids: ['in-new'],
+  });
+});
+
+test('mail whose owner notice could not be sent stays unhandled, so the next catch-up takes it again', async () => {
+  for (const options of [
+    { wakeFails: true, ownerUnreachable: true },
+    { ownerUnreachable: true },
+  ]) {
+    const risky = {
+      ...arrival,
+      messageId: 'in-risky',
+      injectionRisk: 'high' as const,
+    };
+    const mail = options.wakeFails ? arrival : risky;
+    const { context, spans, disk } = rig(memoryDisk(), options);
+    await (await mailArrived(mail, context))?.turn;
+    expect(spans[0]?.attributes['mailbox.turn.notice']).toBe('failed');
+    expect(disk.files.get(ledgerFile)).toBeUndefined();
+    expect(context.mailLedger.claimed(mail.messageId)).toBe(false);
+    expect(await context.mailLedger.claim(mail.messageId)).toBe(true);
+  }
 });
 
 test('the same message arriving again never wakes twice: while its turn runs, after it, or after a restart', async () => {
@@ -222,6 +294,7 @@ const recorded = (count: number): readonly Recorded[] =>
       messageId: `m${index + 1}`,
       receivedAt: '2026-12-01T10:00:00Z',
       injectionRisk: 'none' as const,
+      expected: undefined,
       traceparent: undefined,
     },
   }));
@@ -265,6 +338,34 @@ test('catching up wakes exactly the arrivals after the cursor not yet handled, a
   expect(asked).toEqual(['e1', 'e2', 'e4']);
 });
 
+test('catching up keeps the domain an arrival was expected from, and none on mail that woke anyway', async () => {
+  const disk = memoryDisk({
+    [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
+  });
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const [first, plain, code] = recorded(3);
+  if (first === undefined || plain === undefined || code === undefined)
+    throw new Error('three recorded');
+  const { arrivals } = macroArrivals([
+    first,
+    plain,
+    {
+      eventId: code.eventId,
+      arrival: { ...code.arrival, expected: { fromDomain: 'example.com' } },
+    },
+  ]);
+
+  expect(
+    (await catchUp({ arrivals, ledger })).map(({ messageId, expected }) => ({
+      messageId,
+      expected,
+    }))
+  ).toEqual([
+    { messageId: 'm2', expected: undefined },
+    { messageId: 'm3', expected: { fromDomain: 'example.com' } },
+  ]);
+});
+
 test('catching up pages through every arrival until a short page', async () => {
   const disk = memoryDisk({
     [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
@@ -291,48 +392,140 @@ test('the first catch-up ever wakes for none of what Macro kept, and resumes aft
   });
 });
 
-test('mail Macro recorded wakes once from the catch-up on a reopen, and its event afterwards wakes nothing more', async () => {
+test('after an empty first catch-up, mail recorded while the stream was down wakes at the next reopen', async () => {
+  const disk = memoryDisk();
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const all: Recorded[] = [];
+  const { arrivals } = macroArrivals(all);
+  expect(await catchUp({ arrivals, ledger })).toEqual([]);
+
+  // The stream drops; two messages arrive before it reopens.
+  all.push(...recorded(2));
+  expect(ids(await catchUp({ arrivals, ledger }))).toEqual(['m1', 'm2']);
+});
+
+const trace = (span: string) =>
+  `00-0123456789abcdef0123456789abcdef-${span.padStart(16, '0')}-01`;
+
+test("the same arrivals and server events make the same turns: one per message, each in its event's trace, repeats and replays waking nothing", async () => {
   const disk = memoryDisk({
     [ledgerFile]: JSON.stringify({ ids: ['m1'], cursor: 'e1' }),
   });
   const ledger = mailLedger({ file: ledgerFile, disk });
-  const { arrivals } = macroArrivals(recorded(2));
-  let listener: Parameters<MailEvents>[0] | undefined;
-  const events: MailEvents = async (given) => {
-    listener = given;
-    return () => undefined;
-  };
+  const all: Recorded[] = [...recorded(1)];
+  const { arrivals } = macroArrivals(all);
   const failures: unknown[] = [];
-  const stream = mailArrivals({
-    events,
+  const incoming = incomingMail({
     arrivals,
     ledger,
     failed: (error) => void failures.push(error),
-  })[Symbol.asyncIterator]();
-  const first = stream.next();
-  listener?.opened();
-  expect((await first).value).toEqual({
+  });
+  const stream = incoming.arrivals[Symbol.asyncIterator]();
+  const { context, wakes, told, spans } = rig(disk, {
+    behavior: '{ "reportUnansweredMail": false }',
+  });
+  const turnContext = { ...context, mailLedger: ledger };
+  /** Takes the next `count` arrivals off the stream and runs each one's turn to its end. */
+  const run = async (count: number) => {
+    for (let index = 0; index < count; index += 1) {
+      const { value } = await stream.next();
+      await (await mailArrived(value, turnContext))?.turn;
+    }
+  };
+  /** Records `m<n>` in Macro, as its webhook does with its event. */
+  const record = (number: number, injectionRisk: Arrival['injectionRisk']) => {
+    const made = recorded(number)[number - 1];
+    if (made === undefined) throw new Error(`m${number} recorded`);
+    all.push({ ...made, arrival: { ...made.arrival, injectionRisk } });
+  };
+
+  // At start the log replays m1's event, handled before: nothing to wake for.
+  await incoming.received({ messageId: 'm1', traceparent: trace('1') });
+  // Mail arrives: its event catches up, and its turn joins the event's trace.
+  record(2, 'none');
+  await incoming.received({ messageId: 'm2', traceparent: trace('2') });
+  await run(1);
+  // Two more, one screened out as a high risk; the first event finds both.
+  record(3, 'high');
+  record(4, 'none');
+  await incoming.received({ messageId: 'm3', traceparent: trace('3') });
+  await run(2);
+  // m4's own event, a redelivered m2 event and a replay of m3 find nothing new.
+  await incoming.received({ messageId: 'm4', traceparent: trace('4') });
+  await incoming.received({ messageId: 'm2', traceparent: trace('2') });
+  await incoming.received({ messageId: 'm3', traceparent: trace('3') });
+
+  expect(failures).toEqual([]);
+  expect(wakes.map((wake) => wake.match(/`(m\d)`/)?.[1])).toEqual(['m2', 'm4']);
+  expect(told).toHaveLength(1);
+  expect(told[0]).toContain('`m3`');
+  expect(
+    spans.map(({ attributes, parent }) => ({
+      message: attributes['mailbox.message_id'],
+      parent,
+      caughtUp: attributes['mailbox.turn.caught_up'],
+    }))
+  ).toEqual([
+    { message: 'm2', parent: trace('2'), caughtUp: false },
+    { message: 'm3', parent: trace('3'), caughtUp: false },
+    // Found by m3's event: its own event came after its turn.
+    { message: 'm4', parent: undefined, caughtUp: true },
+  ]);
+  expect(await ledger.read()).toEqual({
+    ids: new Set(['m1', 'm2', 'm3', 'm4']),
+    cursor: 'e4',
+    started: true,
+  });
+});
+
+test('the first catch-up ever runs before any server event: mail Macro kept before it wakes nothing, mail recorded after it wakes once', async () => {
+  const disk = memoryDisk();
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const all: Recorded[] = [...recorded(1)];
+  const { arrivals, asked } = macroArrivals(all);
+  const incoming = incomingMail({ arrivals, ledger, failed: () => undefined });
+  const stream = incoming.arrivals[Symbol.asyncIterator]();
+
+  // The log replays m1's event from before this computer kept a ledger.
+  await incoming.received({ messageId: 'm1', traceparent: trace('1') });
+  expect(asked).toEqual([undefined, 'e1']);
+  expect((await ledger.read()).cursor).toBe('e1');
+
+  all.push(...recorded(2).slice(1));
+  await incoming.received({ messageId: 'm2', traceparent: trace('2') });
+  const { value } = await stream.next();
+  expect(value).toEqual({
     messageId: 'm2',
     receivedAt: '2026-12-01T10:00:00Z',
     injectionRisk: 'none',
-    traceparent: undefined,
+    expected: undefined,
+    traceparent: trace('2'),
   });
-  expect(failures).toEqual([]);
+});
 
-  // Its event, delivered after the catch-up, wakes once in all.
-  const second = stream.next();
-  listener?.arrived({ ...arrival, messageId: 'm2' });
-  const { context, wakes } = rig(disk);
-  const turns = await Promise.all(
-    [(await first).value, (await second).value].map((each) =>
-      mailArrived(each, { ...context, mailLedger: ledger })
-    )
-  );
-  await Promise.all(turns.map((started) => started?.turn));
-  expect(wakes).toHaveLength(1);
-  expect(wakes[0]).toContain('`m2`');
+test('a catch-up that fails is told, and the next event catches up again', async () => {
+  const disk = memoryDisk({
+    [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
+  });
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const { arrivals: working } = macroArrivals(recorded(2));
+  let down = true;
+  const arrivals: MailArrivals = async (after) => {
+    if (down) throw new Error('macro unavailable');
+    return working(after);
+  };
+  const failures: unknown[] = [];
+  const incoming = incomingMail({
+    arrivals,
+    ledger,
+    failed: (error) => void failures.push(error),
+  });
 
-  // A later reopen wakes for nothing: it was handled.
-  expect(await catchUp({ arrivals, ledger })).toEqual([]);
-  expect((await ledger.read()).cursor).toBe('e2');
+  await incoming.received({ messageId: 'm2', traceparent: trace('2') });
+  expect(failures).toHaveLength(2);
+  down = false;
+  await incoming.received({ messageId: 'm2', traceparent: trace('2') });
+  const { value } = await incoming.arrivals[Symbol.asyncIterator]().next();
+  expect(value.messageId).toBe('m2');
+  expect(value.traceparent).toBe(trace('2'));
 });

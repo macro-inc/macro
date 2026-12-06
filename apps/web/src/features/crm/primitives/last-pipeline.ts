@@ -13,7 +13,9 @@ export function createLastPipeline(
       storages: {
         restore: () => (user ? (storage.read(user) ?? undefined) : undefined),
         write: (value) => {
-          if (user && value) storage.write(user, value);
+          if (!user) return;
+          if (value) storage.write(user, value);
+          else storage.remove(user);
         },
       },
     });
@@ -22,5 +24,6 @@ export function createLastPipeline(
     known: () => userId() !== undefined,
     id: () => persisted()[0](),
     remember: (id) => persisted()[1](id),
+    forget: () => persisted()[1](undefined),
   };
 }

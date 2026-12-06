@@ -1,0 +1,200 @@
+# The vault's metadata as the Passwords view reads and writes it, through the
+# normalized cache. Values never have a type here: saves with values, TOTP
+# seeds, imports, reveal and copy stay REST (the mutation queue keeps every
+# queued variable on the device). Never select `grants` or `agentAccess` across
+# a list.
+
+fragment PasswordItemFields on PasswordItem {
+	__typename
+	id
+	vaultId
+	name
+	kind
+	url
+	folderId
+	favorite
+	version
+	hasTotp
+	shared
+	shareCount
+	sharedWithTeam
+	canManage
+	canEdit
+	credentialUse {
+		hosts
+		scheme
+		header
+	}
+	creatorId
+	createdAt
+	updatedAt
+	lastUsedAt
+}
+
+fragment PasswordFolderFields on PasswordFolder {
+	__typename
+	id
+	vaultId
+	name
+	parentId
+}
+
+fragment PasswordItemChangeFields on PasswordItemChange {
+	__typename
+	... on PasswordItem {
+		...PasswordItemFields
+	}
+	... on GraphqlCacheDeletion {
+		graphqlTypeName
+		entityId
+	}
+}
+
+# The vault list: one page of items, by name, and every folder.
+query PasswordVaultMetadata($vaultId: ID!, $limit: Int!) {
+	user {
+		id
+		passwordVault(id: $vaultId) {
+			__typename
+			id
+			items(limit: $limit) {
+				items {
+					...PasswordItemFields
+				}
+				nextCursor
+			}
+			folders {
+				...PasswordFolderFields
+			}
+		}
+	}
+}
+
+# One item's metadata, read again after a REST write or a reveal moved it.
+query PasswordVaultItemMetadata($vaultId: ID!, $itemId: ID!) {
+	user {
+		id
+		passwordVault(id: $vaultId) {
+			__typename
+			id
+			item(id: $itemId) {
+				...PasswordItemFields
+			}
+		}
+	}
+}
+
+mutation SetPasswordItemFavorite(
+	$vaultId: ID!
+	$itemId: ID!
+	$favorite: Boolean!
+) {
+	setPasswordItemFavorite(
+		vaultId: $vaultId
+		itemId: $itemId
+		favorite: $favorite
+	) {
+		...PasswordItemChangeFields
+	}
+}
+
+mutation MovePasswordItem(
+	$vaultId: ID!
+	$itemId: ID!
+	$folderId: ID
+	$expectedVersion: Int!
+) {
+	movePasswordItem(
+		vaultId: $vaultId
+		itemId: $itemId
+		folderId: $folderId
+		expectedVersion: $expectedVersion
+	) {
+		...PasswordItemChangeFields
+	}
+}
+
+mutation SharePasswordItem(
+	$vaultId: ID!
+	$itemId: ID!
+	$grants: [PasswordGrantInput!]!
+) {
+	sharePasswordItem(vaultId: $vaultId, itemId: $itemId, grants: $grants) {
+		...PasswordItemChangeFields
+	}
+}
+
+mutation DeletePasswordItem($vaultId: ID!, $itemId: ID!) {
+	deletePasswordItem(vaultId: $vaultId, itemId: $itemId) {
+		__typename
+		graphqlTypeName
+		entityId
+	}
+}
+
+mutation ClearPasswordItemCredentialUse($vaultId: ID!, $itemId: ID!) {
+	clearPasswordItemCredentialUse(vaultId: $vaultId, itemId: $itemId) {
+		...PasswordItemChangeFields
+	}
+}
+
+mutation CreatePasswordFolder(
+	$vaultId: ID!
+	$id: ID!
+	$name: String!
+	$parentId: ID
+) {
+	createPasswordFolder(
+		vaultId: $vaultId
+		id: $id
+		name: $name
+		parentId: $parentId
+	) {
+		...PasswordFolderFields
+	}
+}
+
+mutation RenamePasswordFolder($vaultId: ID!, $folderId: ID!, $name: String!) {
+	renamePasswordFolder(vaultId: $vaultId, folderId: $folderId, name: $name) {
+		...PasswordFolderFields
+	}
+}
+
+mutation MovePasswordFolder($vaultId: ID!, $folderId: ID!, $parentId: ID) {
+	movePasswordFolder(
+		vaultId: $vaultId
+		folderId: $folderId
+		parentId: $parentId
+	) {
+		...PasswordFolderFields
+	}
+}
+
+mutation DeletePasswordFolder($vaultId: ID!, $folderId: ID!) {
+	deletePasswordFolder(vaultId: $vaultId, folderId: $folderId) {
+		folders {
+			__typename
+			graphqlTypeName
+			entityId
+		}
+		unfiledItemIds
+	}
+}
+
+# Changes to the vault as the viewer sees them. The first payload is empty and
+# says the subscription listens; read the vault after it.
+subscription PasswordVaultUpdates($vaultId: ID!) {
+	passwordVaultUpdates(vaultId: $vaultId) {
+		__typename
+		... on PasswordItem {
+			...PasswordItemFields
+		}
+		... on PasswordFolder {
+			...PasswordFolderFields
+		}
+		... on GraphqlCacheDeletion {
+			graphqlTypeName
+			entityId
+		}
+	}
+}

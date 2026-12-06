@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { disk, shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import type { TestLine } from '../../jobs/tests.ts';
@@ -372,7 +373,11 @@ test("with no remote: no PR, the repository's own check decides, nothing is push
 });
 
 /** The repository's own check as `land` runs it without GitHub, with `bun run check` stood in for by a script that passes only on GOOD. */
-const ownCheck = (box: Sandbox) =>
+const ownCheck = (
+  box: Sandbox,
+  prepare: (checkout: string) => Promise<string | undefined> = async () =>
+    undefined
+) =>
   worktreeCheck({
     repository: box.repository(),
     checkouts: {
@@ -385,21 +390,23 @@ const ownCheck = (box: Sandbox) =>
     },
     run: (argv, { cwd }) => shell.run(argv, { cwd }),
     check: ['sh', '-c', `pwd >> '${box.root}/where'; grep -q GOOD code.ts`],
+    prepare,
     failed: async (sha) => {
       box.logged.push(`check failed on ${sha.slice(0, 12)}`);
     },
     tested: async () => undefined,
     now: () => '2026-12-01T10:00:00.000Z',
+    trace: passthrough,
   });
 
-test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and restarts', async () => {
+test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and leaves a restart pending', async () => {
   const { box, worktree } = await setup();
   const restarts: string[] = [];
   const deps = box.landDeps({
     github: undefined,
     ci: ownCheck(box),
-    restart: async () => {
-      restarts.push(await box.remoteSha());
+    restartPending: async ({ branch }) => {
+      restarts.push(`${branch} ${await box.remoteSha()}`);
     },
   });
   const before = await box.git(box.live, 'rev-parse', 'main');
@@ -420,10 +427,10 @@ test('without GitHub: the check runs in a worktree under .worktrees; red refuses
   const green = await land(box.repository(), 'feat', 'did it', deps);
   expect(green).toMatchObject({ status: 'landed', restarting: true });
   expect(await box.read(`${box.live}/code.ts`)).toContain('FIVE GOOD');
-  // Pushed before the restart: what the agent restarts onto is on the remote.
+  // Pushed before the restart is pending: what the agent restarts onto is on the remote.
   const pushed = (await box.git(box.live, 'rev-parse', 'main')).trim();
   expect(await box.remoteSha()).toBe(pushed);
-  expect(restarts).toEqual([pushed]);
+  expect(restarts).toEqual([`feat ${pushed}`]);
   expect(await box.subjects(box.remote)).toStartWith(
     'merge log: feat\nfeat: good\nfeat: change\ninit'
   );
@@ -437,6 +444,28 @@ test('without GitHub: the check runs in a worktree under .worktrees; red refuses
   expect(
     (await box.git(box.live, 'worktree', 'list')).trim().split('\n')
   ).toHaveLength(2);
+});
+
+test("a branch whose own patches don't all apply is red before its check runs", async () => {
+  const { box, worktree } = await setup();
+  await box.write(`${worktree}/code.ts`, 'one\ntwo\nthree\nfour\nFIVE GOOD\n');
+  await box.git(worktree, 'commit', '-qam', 'feat: good');
+  const laid: string[] = [];
+  const deps = box.landDeps({
+    github: undefined,
+    ci: ownCheck(box, async (checkout) => {
+      laid.push(checkout);
+      return "its patches don't all apply: lib failed (does not apply)";
+    }),
+  });
+  expect(await land(box.repository(), 'feat', '', deps)).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining('check failed'),
+  });
+  expect(laid).toHaveLength(1);
+  expect(laid[0]).toStartWith(`${box.live}/.worktrees/`);
+  // The check itself never ran.
+  expect(await box.exists(`${box.root}/where`)).toBe(false);
 });
 
 test('a branch that changes bun.lock or a package.json dependency is refused: the image has no other packages', async () => {
@@ -481,6 +510,20 @@ test('a package.json change that leaves its dependencies alone is checked and la
 test('a new capability with nothing tested beside it is refused before the check runs; a test, or a No-Test reason, lets it run, and each check is told to Activity', async () => {
   const { box, worktree } = await setup();
   const lines: TestLine[] = [];
+  const spans: Record<string, string | number | boolean>[] = [];
+  const trace: Trace = (name, run) => {
+    const attributes: Record<string, string | number | boolean> = { name };
+    spans.push(attributes);
+    return run({
+      set: (key, value) => {
+        attributes[key] = value;
+      },
+      traceparent: () => undefined,
+      fail: (category) => {
+        attributes.failed = category;
+      },
+    });
+  };
   const ci = worktreeCheck({
     repository: box.repository(),
     checkouts: {
@@ -497,11 +540,13 @@ test('a new capability with nothing tested beside it is refused before the check
       '-c',
       'printf " 3 pass\\n 1 fail\\n(fail) it breaks [0.40ms]\\n"; exit 1',
     ],
+    prepare: async () => undefined,
     failed: async () => undefined,
     tested: async (line) => {
       lines.push(line);
     },
     now: () => '2026-12-01T10:00:00.000Z',
+    trace,
   });
   const commit = async (message: string) => {
     await box.git(worktree, 'add', '-A');
@@ -536,6 +581,16 @@ test('a new capability with nothing tested beside it is refused before the check
     failing: ['it breaks'],
     at: '2026-12-01T10:00:00.000Z',
   });
+  expect(spans.at(-1)).toEqual({
+    name: 'agent.brain.tests',
+    'tests.sha': expect.any(String),
+    'tests.outcome': 'failed',
+    'tests.count': 4,
+    'tests.passed': 3,
+    'tests.failed': 1,
+    'tests.skipped': 0,
+    failed: 'failed',
+  });
 
   // A reason waives the rule.
   await box.write(
@@ -547,4 +602,17 @@ test('a new capability with nothing tested beside it is refused before the check
   );
   expect(await ci(waived)).toBe('red');
   expect(lines.at(-1)?.outcome).toBe('failed');
+
+  // The waiver is the tip's: a later commit without one is refused again.
+  await box.write(
+    `${worktree}/behavior/capabilities/other/index.ts`,
+    'export const y = 2;\n'
+  );
+  expect(await ci(await commit('fix: other'))).toBe('red');
+  expect(lines.at(-1)).toMatchObject({
+    outcome: 'untested',
+    reason: expect.stringContaining(
+      'behavior/capabilities/other/index.ts is new and nothing under behavior/capabilities/other/ is tested'
+    ),
+  });
 });

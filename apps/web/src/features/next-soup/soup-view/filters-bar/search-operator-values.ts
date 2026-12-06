@@ -8,6 +8,7 @@ import type {
 import { formatLocale, t } from '@app/lib/i18n';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
+import { otherMemberAddresses } from '@core/util/member-address-match';
 import type { ChannelEntity } from '@entity';
 import { useContactRecipientSource } from '@queries/contacts/recipient-source';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
@@ -76,7 +77,7 @@ export function ownInboxAddresses(
 /**
  * The channels and DMs `in:#` can name, each told apart from another of the
  * same name by its other members, or its team, as the channel list shows
- * them.
+ * them, with the addresses of its other members, which name it too.
  */
 export function operatorChannels(
   channels: readonly ChannelEntity[],
@@ -92,10 +93,15 @@ export function operatorChannels(
   }
   return named.map((channel) => {
     const shared = (counts.get(key(channel)) ?? 0) > 1;
+    const memberAddresses = otherMemberAddresses(
+      channel.participantIds,
+      viewer
+    );
     return {
       id: channel.id,
       name: channel.name,
       ...(shared ? { detail: channelDetail(channel, viewer, teamName) } : {}),
+      ...(memberAddresses.length > 0 ? { memberAddresses } : {}),
     };
   });
 }

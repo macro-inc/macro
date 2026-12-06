@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
@@ -25,7 +26,10 @@ import {
   type InvitationResolution,
   invitationCanBeAdded,
 } from '../email-message/core/calendar-invitation';
-import { CalendarInvitationDay } from './calendar-invitation-day';
+import {
+  AgendaSkeleton,
+  CalendarInvitationDay,
+} from './calendar-invitation-day';
 import { invitationResolution } from './queries/calendar-invitation';
 
 export type CalendarInvitationOpenTarget = {
@@ -109,15 +113,19 @@ function ConnectedInvitation(
     const value = state();
     return value.kind === 'resolved' ? value : undefined;
   };
-  const rsvp = createCalendarRsvpController(() => {
-    const value = resolved();
-    return value?.canRespond ? value : undefined;
-  });
+  // The invitation card isn't translated yet, so its RSVP speaks English.
+  const rsvp = createCalendarRsvpController(
+    () => {
+      const value = resolved();
+      return value?.canRespond ? value : undefined;
+    },
+    { english: true }
+  );
   const addSharedEvent = useCalendarAddSharedEventFlag();
   // A forwarded event the viewer does not hold yet is added as a snapshot,
   // like a channel-shared one; once it lands the card resolves to it.
   const copy = useCopyCalendarInvitationMutation({
-    onSuccess: () => toast.success('Added to your calendar'),
+    onSuccess: () => toast.success(t('calendar.addedToCalendar')),
     onError: toastAddToCalendarFailure,
   });
   const mayAdd = () =>
@@ -142,6 +150,7 @@ function ConnectedInvitation(
             <Match when={mayAdd() && state().kind === 'no_match'}>
               <AddToCalendarButton
                 size="md"
+                english
                 pending={copy.isPending}
                 onAdd={(calendarId) =>
                   copy.mutate({
@@ -207,10 +216,11 @@ function ConnectedInvitation(
         onScopeChange={rsvp.setScope}
         onClose={rsvp.closeScope}
         onConfirm={rsvp.confirmScope}
+        english
       />
       <Show when={showDay() && resolved()}>
         {(current) => (
-          <Suspense fallback={<p role="status">Loading your day…</p>}>
+          <Suspense fallback={<AgendaSkeleton label="Loading your day" />}>
             <CalendarInvitationDay
               invitation={displayedInvitation(props.invitation, current())}
               eventId={current().eventId}

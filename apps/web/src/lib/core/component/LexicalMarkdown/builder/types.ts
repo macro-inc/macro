@@ -54,6 +54,9 @@ export interface MentionsOptions {
   ) => import('@core/user/types').IUser[];
   /** Skip backend mention tracking (e.g. for sandbox/onboarding). */
   disableMentionTracking?: boolean;
+  /** Whether what is typed after `@` names no one, so it stays text and the
+   * menu closes, as a search field reads `@example.com`. */
+  keepsAsText?: (term: string) => boolean;
 }
 
 export interface TagsOptions {

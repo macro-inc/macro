@@ -331,6 +331,278 @@ export const claimAccountManagerTokenResponse = zod
   .describe('The credential, returned only by the claim that issued it.');
 
 /**
+ * @summary Ask the people in a channel the agent is in to approve one dangerous action.
+ */
+export const agentApprovalsAgentRequestBodyScreenshotHeightMin = 0;
+
+export const agentApprovalsAgentRequestBodyScreenshotWidthMin = 0;
+
+export const agentApprovalsAgentRequestBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    purpose: zod
+      .string()
+      .describe('The question, shown quoted to people; 1 to 500 characters.'),
+    screenshot: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            fileId: zod.string().describe('The stored image file.'),
+            height: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotHeightMin)
+              .describe('Height in pixels.'),
+            width: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe(
+            'A screenshot of what the agent is about to do, stored as a file.'
+          ),
+      ])
+      .optional(),
+  })
+  .describe('Agent request body.');
+
+export const agentApprovalsAgentRequestResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own approval request.
+ */
+export const agentApprovalsAgentGetParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentGetResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary Spend this agent's approval right before taking the approved action.
+ */
+export const agentApprovalsAgentUseParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentUseBody = zod
+  .object({
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+  })
+  .describe(
+    'The agent spending an approval names the action it is about to take.'
+  );
+
+export const agentApprovalsAgentUseResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary An agent's approval request, as a person in its channel sees it on its card.
+ */
+export const agentApprovalsStateParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsStateResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Approve an agent's request: it may take the action once, within the hour.
+ */
+export const agentApprovalsApproveParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsApproveResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Decline an agent's request.
+ */
+export const agentApprovalsDeclineParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsDeclineResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
  * @summary Handler for `GET /agents`.
  */
 export const listAgentsResponseItem = zod
@@ -2571,6 +2843,12 @@ export const listTeamOutOfOfficeResponse = zod
           ownerId: zod
             .string()
             .describe('Macro user id of the teammate who is out.'),
+          recurrenceLines: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence.'
+            ),
           time: zod
             .union([
               zod
@@ -4914,11 +5192,11 @@ export const getCallRecordResponse = zod
               ),
           })
           .describe(
-            "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file."
+            "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file."
           )
       )
       .describe(
-        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
       ),
     recordingPreviewUrl: zod
       .string()
@@ -5338,6 +5616,55 @@ export const getCallParticipantsResponse = zod
   .describe('A live RTC room roster.');
 
 /**
+ * @summary Read all saved channel, link, and team grants for a call's share menu.
+ */
+export const getCallSharePermissionsParams = zod.object({
+  call_id: zod.uuid().describe('Call ID'),
+});
+
+export const getCallSharePermissionsResponse = zod.object({
+  channelSharePermissions: zod
+    .array(
+      zod
+        .object({
+          access_level: zod
+            .enum(['view', 'comment', 'edit', 'owner'])
+            .describe('Ordered from least to most access top -> bottom'),
+          channel_id: zod.string().describe('The channel id'),
+        })
+        .describe('The channel share permission')
+    )
+    .nullish()
+    .describe('The channel share permissions for the item'),
+  id: zod.string().describe('The share permission id'),
+  linkShare: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['PUBLIC', 'TEAM'])
+        .describe('Defines who can access an item through its share link.'),
+    ])
+    .optional(),
+  linkShareAccessLevel: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['view', 'comment', 'edit', 'owner'])
+        .describe('Ordered from least to most access top -> bottom'),
+    ])
+    .optional(),
+  owner: zod.string().describe('The owner of the item'),
+  teamShareAccessLevel: zod
+    .union([
+      zod.null(),
+      zod
+        .enum(['view', 'comment', 'edit', 'owner'])
+        .describe('Ordered from least to most access top -> bottom'),
+    ])
+    .optional(),
+});
+
+/**
  * @summary Stream the recording bytes for a call record the caller may view.
  */
 export const getCallRecordingParams = zod.object({
@@ -5349,7 +5676,7 @@ export const getCallRecordingQueryParams = zod.object({
     .number()
     .optional()
     .describe(
-      "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
+      "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed."
     ),
 });
 
@@ -6574,8 +6901,10 @@ export const createChannelBody = zod
         'Whether team members automatically join this channel. Defaults to false.'
       ),
     channel_type: zod
-      .enum(['public', 'private', 'direct_message', 'team'])
-      .describe('Type of channel.'),
+      .enum(['private', 'direct_message', 'team'])
+      .describe(
+        "Type of channel to create: private, direct message or team. Public\nchannels can't be created."
+      ),
     name: zod.string().nullish().describe('Optional channel name.'),
     participants: zod
       .array(zod.string())
@@ -7919,6 +8248,12 @@ export const createCrmCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8067,6 +8402,12 @@ export const getCompanyByDomainResponse = zod
                       .datetime({})
                       .describe(
                         'Most recent known interaction with this contact.'
+                      ),
+                    linkedinUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
                       ),
                     name: zod
                       .string()
@@ -8374,6 +8715,12 @@ export const getCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8506,6 +8853,12 @@ export const listCompanyContactsResponseItem = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8600,6 +8953,12 @@ export const createCrmContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8709,6 +9068,12 @@ export const listCompanyContactsPageResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8813,6 +9178,12 @@ export const addCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8962,6 +9333,12 @@ export const removeCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9059,9 +9436,9 @@ export const setEmailSyncBody = zod
 /**
  * @summary Toggle `hidden` on a CRM company. Hiding also disables
 `email_sync` and soft-hides every contact under the company.
-Un-hide restores contact visibility only; `email_sync` is left
-untouched (the team must re-enable it explicitly). Contact rows
-and contact sources survive the cycle.
+Un-hide restores contacts and enables email sync unless a company domain
+is team-blocked, queuing consent-aware history backfill in the same
+transaction. Contact rows and contact sources survive the cycle.
  */
 export const setCompanyHiddenParams = zod.object({
   company_id: zod.uuid().describe('The CRM company to update'),
@@ -9072,7 +9449,7 @@ export const setCompanyHiddenBody = zod
     hidden: zod
       .boolean()
       .describe(
-        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts;\n`email_sync` is left untouched and the team must re-enable it\nexplicitly.'
+        'New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts. Email sync resumes\nunless a company domain is team-blocked, and consent-aware history\nbackfill is queued in the same transaction.'
       ),
   })
   .describe('Request body for `PUT \/companies\/{company_id}\/hidden`.');
@@ -9170,6 +9547,12 @@ export const searchContactsResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9262,6 +9645,12 @@ export const createCrmTeamContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9345,6 +9734,12 @@ export const getContactByEmailResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9425,6 +9820,12 @@ export const getContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9541,6 +9942,12 @@ export const setCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9614,6 +10021,12 @@ export const unlinkCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9696,6 +10109,12 @@ export const setCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9781,6 +10200,12 @@ export const addCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9868,6 +10293,12 @@ export const removeCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9903,6 +10334,173 @@ export const setContactHiddenBody = zod
       ),
   })
   .describe('Request body for `PUT \/contacts\/{contact_id}\/hidden`.');
+
+/**
+ * @summary Set a contact's LinkedIn profile, for anyone who may rename the contact.
+Replaces the profile it had. Idempotent.
+ */
+export const setCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactLinkedinBody = zod
+  .object({
+    url: zod
+      .string()
+      .describe(
+        'A LinkedIn profile link, such as `linkedin.com\/in\/name`, with or\nwithout `https:\/\/`. It is stored as `https:\/\/www.linkedin.com\/in\/name`;\nanything else is refused (400).'
+      ),
+  })
+  .describe("Set a contact's LinkedIn profile.");
+
+export const setCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Remove a contact's LinkedIn profile. Idempotent.
+ */
+export const removeCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const removeCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
 
 /**
  * @summary Rename a CRM contact. Access is enforced by
@@ -11705,6 +12303,32 @@ export const previewCrmMergeResponse = zod
       .describe(
         'The domains (or addresses) the record that stays has after the merge,\nits own first.'
       ),
+    linkedinConflict: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            dropped: zod
+              .array(
+                zod
+                  .object({
+                    recordId: zod
+                      .uuid()
+                      .describe('The person merged away who had it.'),
+                    url: zod.string().describe('The profile.'),
+                  })
+                  .describe('One LinkedIn profile a merge drops.')
+              )
+              .describe(
+                'The profiles dropped, with the person each came from.'
+              ),
+            kept: zod.string().describe('The profile kept.'),
+          })
+          .describe(
+            "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+          ),
+      ])
+      .optional(),
     moves: zod
       .object({
         contacts: zod
@@ -11863,6 +12487,40 @@ export const previewCrmMergeResponse = zod
                               .describe(
                                 'The addresses the person kept has afterwards, its own first.'
                               ),
+                            linkedinConflict: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The person merged away who had it.'
+                                              ),
+                                            url: zod
+                                              .string()
+                                              .describe('The profile.'),
+                                          })
+                                          .describe(
+                                            'One LinkedIn profile a merge drops.'
+                                          )
+                                      )
+                                      .describe(
+                                        'The profiles dropped, with the person each came from.'
+                                      ),
+                                    kept: zod
+                                      .string()
+                                      .describe('The profile kept.'),
+                                  })
+                                  .describe(
+                                    "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+                                  ),
+                              ])
+                              .optional(),
                             moves: zod
                               .object({
                                 contacts: zod
@@ -11952,6 +12610,12 @@ export const previewCrmMergeResponse = zod
                                 zod
                                   .object({
                                     id: zod.uuid().describe('Record id.'),
+                                    label: zod
+                                      .string()
+                                      .nullish()
+                                      .describe(
+                                        'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                      ),
                                     name: zod
                                       .string()
                                       .describe(
@@ -11964,6 +12628,12 @@ export const previewCrmMergeResponse = zod
                             survivor: zod
                               .object({
                                 id: zod.uuid().describe('Record id.'),
+                                label: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                  ),
                                 name: zod
                                   .string()
                                   .describe(
@@ -12055,6 +12725,12 @@ export const previewCrmMergeResponse = zod
         zod
           .object({
             id: zod.uuid().describe('Record id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+              ),
             name: zod.string().describe('Display name, as listings show it.'),
           })
           .describe('A record as the review names it.')
@@ -12063,6 +12739,12 @@ export const previewCrmMergeResponse = zod
     survivor: zod
       .object({
         id: zod.uuid().describe('Record id.'),
+        label: zod
+          .string()
+          .nullish()
+          .describe(
+            'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+          ),
         name: zod.string().describe('Display name, as listings show it.'),
       })
       .describe('A record as the review names it.'),
@@ -19945,7 +20627,32 @@ export const listCrmSharedMailboxesResponse = zod.array(
 );
 
 /**
- * @summary Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
+ * @summary The stages the team's new pipelines start with, Macro's when it has none
+of its own.
+ */
+export const getCrmTeamStagesResponse = zod
+  .object({
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
+    stages: zod
+      .array(
+        zod
+          .object({
+            id: zod
+              .uuid()
+              .describe('Stable id, kept through renames and moves.'),
+            label: zod.string().describe('Label.'),
+          })
+          .describe("One of the team's default stages.")
+      )
+      .describe('Stages in pipeline order.'),
+  })
+  .describe("The stages the team's new pipelines start with.");
+
+/**
+ * @summary Replace the stages the team's new pipelines start with; existing pipelines
+and companies keep theirs. Requires `edit_stages_role` (403 otherwise).
  */
 export const putCrmTeamStagesBody = zod
   .object({
@@ -19967,29 +20674,27 @@ export const putCrmTeamStagesBody = zod
       )
       .describe('Stages first to last.'),
   })
-  .describe(
-    'Request body for `PUT \/crm\/stages`: the whole stage set in order.'
-  );
+  .describe('Request body for `PUT \/crm\/stages`: the whole list in order.');
 
 export const putCrmTeamStagesResponse = zod
   .object({
-    definition_id: zod.uuid().describe('Team-scoped stage definition id.'),
+    customized: zod
+      .boolean()
+      .describe("Whether the team chose its own; otherwise these are Macro's."),
     stages: zod
       .array(
         zod
           .object({
             id: zod
               .uuid()
-              .describe(
-                'Property option id companies carry as their stage value.'
-              ),
+              .describe('Stable id, kept through renames and moves.'),
             label: zod.string().describe('Label.'),
           })
-          .describe("One stage of the team's custom pipeline.")
+          .describe("One of the team's default stages.")
       )
       .describe('Stages in pipeline order.'),
   })
-  .describe("The team's custom stage set.");
+  .describe("The stages the team's new pipelines start with.");
 
 /**
  * @summary The CRM Trash, newest first: every removal for an admin or owner, a
@@ -27727,6 +28432,35 @@ export const createMarkdownHandlerResponse = zod
   .describe('Response for creating a markdown document.');
 
 /**
+ * @summary Create a new, empty PowerPoint presentation: 16:9, the Office theme, the
+standard eleven layouts and one empty Title Slide, stored as an ordinary
+`.pptx` the caller owns.
+ */
+
+export const createPresentationBody = zod
+  .object({
+    documentName: zod
+      .string()
+      .min(1)
+      .describe('Presentation name, without the `.pptx` extension.'),
+    projectId: zod
+      .uuid()
+      .nullish()
+      .describe('Project to create it in; the caller needs edit access to it.'),
+  })
+  .describe('A new, empty presentation to create.');
+
+export const createPresentationResponse = zod
+  .object({
+    documentId: zod
+      .string()
+      .describe(
+        "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+      ),
+  })
+  .describe('A created presentation.');
+
+/**
  * @summary Creates a skill document with initialized markdown content and its
 routing description in one backend-owned lifecycle. Skills are markdown documents containing
 instructions that AI reads and follows when the skill is referenced in an
@@ -31535,6 +32269,8 @@ export const copyPresentationBodyOperationsItemShapeMinNine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinNine = 0;
 
+export const copyPresentationBodyOperationsItemShapeSeriesItemPlotMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeItemsItemLevelMin = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinOnezero = 0;
@@ -31647,39 +32383,53 @@ export const copyPresentationBodyOperationsItemSlideMinTwonine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreezero = 0;
 
+export const copyPresentationBodyOperationsItemSeriesItemPlotMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreeone = 0;
+
+export const copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreetwo = 0;
 
-export const copyPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
-
 export const copyPresentationBodyOperationsItemShapeMinThreesix = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreethree = 0;
 
-export const copyPresentationBodyOperationsItemShapesItemMin = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinThreefour = 0;
+export const copyPresentationBodyOperationsItemSeriesMinOne = 0;
 
 export const copyPresentationBodyOperationsItemShapeMinThreeseven = 0;
 
+export const copyPresentationBodyOperationsItemSlideMinThreefour = 0;
+
+export const copyPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinThreeeight = 0;
+
 export const copyPresentationBodyOperationsItemSlideMinThreefive = 0;
+
+export const copyPresentationBodyOperationsItemShapesItemMin = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreesix = 0;
 
-export const copyPresentationBodyOperationsItemAfterMinOne = 0;
+export const copyPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreeseven = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinThreeeight = 0;
+
+export const copyPresentationBodyOperationsItemAfterMinOne = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinThreenine = 0;
 
 export const copyPresentationBodyOperationsItemAdvanceAfterMsMin = 0;
 
 export const copyPresentationBodyOperationsItemDurationMsMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinThreeeight = 0;
+export const copyPresentationBodyOperationsItemSlideMinFourzero = 0;
 
 export const copyPresentationBodyOperationsItemAnimationsItemDelayMsMin = 0;
 
@@ -31689,7 +32439,7 @@ export const copyPresentationBodyOperationsItemAnimationsItemParagraphMin = 0;
 
 export const copyPresentationBodyOperationsItemAnimationsItemShapeIdMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinThreenine = 0;
+export const copyPresentationBodyOperationsItemSlideMinFourone = 0;
 
 export const copyPresentationBodyOperationsItemAnimationDelayMsMin = 0;
 
@@ -31701,31 +32451,31 @@ export const copyPresentationBodyOperationsItemAnimationShapeIdMin = 0;
 
 export const copyPresentationBodyOperationsItemIndexMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourzero = 0;
+export const copyPresentationBodyOperationsItemSlideMinFourtwo = 0;
 
 export const copyPresentationBodyOperationsItemIndexesItemMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeIdsItemMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourone = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinFourtwo = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinThreeeight = 0;
-
 export const copyPresentationBodyOperationsItemSlideMinFourthree = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFourfour = 0;
 
-export const copyPresentationBodyOperationsItemShapesItemMinOne = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourzero = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFourfive = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourzero = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourone = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFoursix = 0;
+
+export const copyPresentationBodyOperationsItemShapesItemMinOne = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinFourseven = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFourtwo = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinFoureight = 0;
 
 export const copyPresentationBodyOperationsItemFromShapeMin = 0;
 
@@ -31733,15 +32483,15 @@ export const copyPresentationBodyOperationsItemFromSlideMin = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinTwo = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourseven = 0;
+export const copyPresentationBodyOperationsItemSlideMinFournine = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourone = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourthree = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFoureight = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivezero = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinThree = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFournine = 0;
+export const copyPresentationBodyOperationsItemSlideMinFiveone = 0;
 
 export const copyPresentationBodyOperationsItemGlowColorDefault = null;
 export const copyPresentationBodyOperationsItemGlowSizePtDefault = null;
@@ -31762,16 +32512,16 @@ export const copyPresentationBodyOperationsItemShadowSizePctDefault = null;
 export const copyPresentationBodyOperationsItemShadowTransparencyDefault = null;
 export const copyPresentationBodyOperationsItemShapesItemMinFour = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivezero = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivetwo = 0;
 
 export const copyPresentationBodyOperationsItemSoftEdgeSizePtDefault = null;
-export const copyPresentationBodyOperationsItemShapeMinFourtwo = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourfour = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFiveone = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivethree = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinFive = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivetwo = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivefour = 0;
 
 export const copyPresentationBodyOperationsItemSlidesItemMin = 0;
 
@@ -31795,15 +32545,11 @@ export const copyPresentationBodyOperationsItemLayoutMinFour = 0;
 
 export const copyPresentationBodyOperationsItemLayoutMinFive = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivethree = 0;
-
-export const copyPresentationBodyOperationsItemStyleMinOne = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinFourthree = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinFivefour = 0;
-
 export const copyPresentationBodyOperationsItemSlideMinFivefive = 0;
+
+export const copyPresentationBodyOperationsItemStyleMinTwo = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFourfive = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFivesix = 0;
 
@@ -31813,6 +32559,10 @@ export const copyPresentationBodyOperationsItemSlideMinFiveeight = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFivenine = 0;
 
+export const copyPresentationBodyOperationsItemSlideMinSixzero = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinSixone = 0;
+
 export const copyPresentationBodyOperationsItemAtOffsetMinOne = 0;
 
 export const copyPresentationBodyOperationsItemAtParagraphMinOne = 0;
@@ -31821,9 +32571,9 @@ export const copyPresentationBodyOperationsItemCellColMinSeven = 0;
 
 export const copyPresentationBodyOperationsItemCellRowMinSeven = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourfour = 0;
+export const copyPresentationBodyOperationsItemShapeMinFoursix = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinSixzero = 0;
+export const copyPresentationBodyOperationsItemSlideMinSixtwo = 0;
 
 export const copyPresentationBodyOperationsItemCellColMinEight = 0;
 
@@ -31833,19 +32583,19 @@ export const copyPresentationBodyOperationsItemIndexMinOne = 0;
 
 export const copyPresentationBodyOperationsItemParagraphMin = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourfive = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinSixone = 0;
-
-export const copyPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinFoursix = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinSixtwo = 0;
-
 export const copyPresentationBodyOperationsItemShapeMinFourseven = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinSixthree = 0;
+
+export const copyPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFoureight = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinSixfour = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFournine = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinSixfive = 0;
 
 export const copyPresentationBody = zod
   .object({
@@ -32684,10 +33434,31 @@ export const copyPresentationBody = zod
                                 name: zod
                                   .string()
                                   .describe('Series name (legend text).'),
+                                plot: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemShapeSeriesItemPlotMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                                  ),
+                                sizes: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                                  ),
                                 values: zod
                                   .array(zod.number().nullable())
                                   .describe(
-                                    'One value per category (`null` for a blank).'
+                                    "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                                  ),
+                                x: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                                   ),
                               })
                               .describe('One series of chart data.')
@@ -32742,7 +33513,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -33345,10 +34116,31 @@ export const copyPresentationBody = zod
                         name: zod
                           .string()
                           .describe('Series name (legend text).'),
+                        plot: zod
+                          .number()
+                          .min(
+                            copyPresentationBodyOperationsItemSeriesItemPlotMin
+                          )
+                          .nullish()
+                          .describe(
+                            "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                          ),
+                        sizes: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                          ),
                         values: zod
                           .array(zod.number().nullable())
                           .describe(
-                            'One value per category (`null` for a blank).'
+                            "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                          ),
+                        x: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                           ),
                       })
                       .describe('One series of chart data.')
@@ -33368,18 +34160,161 @@ export const copyPresentationBody = zod
               ),
             zod
               .object({
-                grouping: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
-                  ),
-                kind: zod
-                  .string()
-                  .describe(
-                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.'
-                  ),
-                op: zod.enum(['setChartType']),
+                cells: zod
+                  .array(
+                    zod
+                      .object({
+                        cell: zod
+                          .string()
+                          .describe(
+                            "The cell on the chart's data sheet (`B2`)."
+                          ),
+                        value: zod
+                          .union([
+                            zod
+                              .object({
+                                type: zod.enum(['empty']),
+                              })
+                              .describe('Nothing (the cell keeps its style).'),
+                            zod
+                              .object({
+                                type: zod.enum(['number']),
+                                value: zod.number().describe('The value.'),
+                              })
+                              .describe('A number.'),
+                            zod
+                              .object({
+                                text: zod.string().describe('The text.'),
+                                type: zod.enum(['text']),
+                              })
+                              .describe('Text.'),
+                            zod
+                              .object({
+                                formula: zod
+                                  .string()
+                                  .describe(
+                                    'The formula without its leading `=` (`SUM(B2:B3)`).'
+                                  ),
+                                result: zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        type: zod.enum(['empty']),
+                                      })
+                                      .describe('No result.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['number']),
+                                        value: zod
+                                          .number()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('A number.'),
+                                    zod
+                                      .object({
+                                        text: zod
+                                          .string()
+                                          .describe('The text.'),
+                                        type: zod.enum(['text']),
+                                      })
+                                      .describe('Text.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['bool']),
+                                        value: zod
+                                          .boolean()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('`TRUE` or `FALSE`.'),
+                                    zod
+                                      .object({
+                                        code: zod
+                                          .string()
+                                          .describe(
+                                            'The error as Excel writes it.'
+                                          ),
+                                        type: zod.enum(['error']),
+                                      })
+                                      .describe('An error such as `#DIV\/0!`.'),
+                                  ])
+                                  .describe(
+                                    "A formula's calculated result in a [`ChartCellValue::Formula`]."
+                                  ),
+                                type: zod.enum(['formula']),
+                              })
+                              .describe(
+                                "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas)."
+                              ),
+                          ])
+                          .describe(
+                            "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+                          ),
+                      })
+                      .describe(
+                        'One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.'
+                      )
+                  )
+                  .describe("Cells to write on the chart's data sheet."),
+                op: zod.enum(['setChartCells']),
+                ranges: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        categories: zod
+                          .string()
+                          .nullish()
+                          .describe(
+                            'The category labels: one row or column (absent when the chart has none).'
+                          ),
+                        series: zod
+                          .array(
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
+                                values: zod
+                                  .string()
+                                  .describe(
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
+                                  ),
+                              })
+                              .describe(
+                                "Where one series' name and values live."
+                              )
+                          )
+                          .describe('The series in plot order.'),
+                      })
+                      .describe(
+                        "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`)."
+                      ),
+                  ])
+                  .optional(),
                 shape: zod
                   .number()
                   .min(copyPresentationBodyOperationsItemShapeMinThreefive)
@@ -33390,7 +34325,71 @@ export const copyPresentationBody = zod
                   .describe('Slide id.'),
               })
               .describe(
-                "Changes a chart's type (the chart must be `editable` in the outline)."
+                "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline."
+              ),
+            zod
+              .object({
+                grouping: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
+                  ),
+                kind: zod
+                  .string()
+                  .describe(
+                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
+                  ),
+                op: zod.enum(['setChartType']),
+                shape: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemShapeMinThreesix)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemSlideMinThreethree)
+                  .describe('Slide id.'),
+                style: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`.'
+                  ),
+              })
+              .describe(
+                "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close)."
+              ),
+            zod
+              .object({
+                grouping: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    '`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted).'
+                  ),
+                kind: zod
+                  .string()
+                  .describe('`bar`, `column`, `line`, or `area`.'),
+                op: zod.enum(['setSeriesChartType']),
+                secondaryAxis: zod
+                  .boolean()
+                  .nullish()
+                  .describe('On the secondary axis (kept when omitted).'),
+                series: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemSeriesMinOne)
+                  .describe("The series' index in the outline's `series`."),
+                shape: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemShapeMinThreeseven)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemSlideMinThreefour)
+                  .describe('Slide id.'),
+              })
+              .describe(
+                "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine."
               ),
             zod
               .object({
@@ -33429,11 +34428,11 @@ export const copyPresentationBody = zod
                   .describe('Series colors.'),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreesix)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreeeight)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreethree)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreefive)
                   .describe('Slide id.'),
                 title: zod
                   .string()
@@ -33455,7 +34454,7 @@ export const copyPresentationBody = zod
                   .describe('Ids of the shapes to group (at least two).'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreefour)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreesix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33466,11 +34465,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['ungroupShape']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreeseven)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreenine)
                   .describe('Group id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreefive)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreeseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33494,7 +34493,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreesix)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreeeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33529,7 +34528,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setSlideLayout']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreeseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33573,7 +34572,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setTransition']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreeeight)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33689,7 +34688,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setAnimations']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreenine)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourone)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33804,7 +34803,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['addAnimation']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourzero)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourtwo)
                   .describe('Slide id.'),
               })
               .describe("Adds a new animation to a slide's sequence."),
@@ -33829,7 +34828,7 @@ export const copyPresentationBody = zod
                   .describe('Shapes whose animations to remove.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourone)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33854,7 +34853,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourtwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourfour)
                   .nullish()
                   .describe('Slide id; omit to replace on every slide.'),
                 wholeWord: zod
@@ -33872,11 +34871,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setAltText']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreeeight)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourzero)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourthree)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourfive)
                   .describe('Slide id.'),
                 text: zod.string().describe('Alt text.'),
               })
@@ -33889,11 +34888,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setShapeName']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreenine)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourone)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourfour)
+                  .min(copyPresentationBodyOperationsItemSlideMinFoursix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33916,7 +34915,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourfive)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourseven)
                   .describe('Slide id.'),
                 tip: zod
                   .string()
@@ -33932,11 +34931,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setShapeHidden']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourzero)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourtwo)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFoursix)
+                  .min(copyPresentationBodyOperationsItemSlideMinFoureight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -33964,7 +34963,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids to restyle.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinFournine)
                   .describe('Slide id of the shapes to restyle.'),
               })
               .describe(
@@ -34003,11 +35002,11 @@ export const copyPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourone)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourthree)
                   .describe('Picture id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFoureight)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivezero)
                   .describe('Slide id.'),
                 top: zod
                   .number()
@@ -34053,7 +35052,7 @@ export const copyPresentationBody = zod
                   .describe('Ids of the pictures.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFournine)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveone)
                   .describe('Slide id.'),
                 transparency: zod
                   .number()
@@ -34223,7 +35222,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivezero)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivetwo)
                   .describe('Slide id.'),
                 softEdge: zod
                   .union([
@@ -34401,11 +35400,11 @@ export const copyPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourtwo)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourfour)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveone)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34436,7 +35435,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivetwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivefour)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34774,11 +35773,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setBackgroundStyle']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivethree)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivefive)
                   .describe('Slide, master, or layout id.'),
                 style: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemStyleMinOne)
+                  .min(copyPresentationBodyOperationsItemStyleMinTwo)
                   .describe('Style number, 1-12.'),
               })
               .describe(
@@ -34800,14 +35799,14 @@ export const copyPresentationBody = zod
                 op: zod.enum(['addComment']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourthree)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourfive)
                   .nullish()
                   .describe(
                     "Shape id to attach the comment to (its marker sits at the\nshape's top-right corner); omit or null for the slide itself."
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivefour)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivesix)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -34845,7 +35844,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['replyComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivefive)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveseven)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -34858,7 +35857,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['editComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivesix)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveeight)
                   .describe('Slide id.'),
                 text: zod.string().describe('The new text.'),
               })
@@ -34874,7 +35873,7 @@ export const copyPresentationBody = zod
                   .describe('`true` resolves; `false` reopens.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34886,7 +35885,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['deleteComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveeight)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34897,7 +35896,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['deleteAllComments']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivenine)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixone)
                   .nullish()
                   .describe('Slide id (omit or null: all slides).'),
               })
@@ -34962,14 +35961,14 @@ export const copyPresentationBody = zod
                 op: zod.enum(['insertEquation']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourfour)
+                  .min(copyPresentationBodyOperationsItemShapeMinFoursix)
                   .nullish()
                   .describe(
                     'Shape whose text gets the equation; omit (or null) to add a new\ntext box holding only the equation.'
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixzero)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35024,11 +36023,11 @@ export const copyPresentationBody = zod
                   .describe('Paragraph index.'),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourfive)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourseven)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixone)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35157,7 +36156,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -35199,11 +36198,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['editSmartArt']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFoursix)
+                  .min(copyPresentationBodyOperationsItemShapeMinFoureight)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixtwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixfour)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35214,11 +36213,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['convertSmartArt']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourseven)
+                  .min(copyPresentationBodyOperationsItemShapeMinFournine)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixthree)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixfive)
                   .describe('Slide id.'),
                 to: zod
                   .enum(['shapes', 'text'])
@@ -35439,6 +36438,8 @@ export const editPresentationBodyOperationsItemShapeMinNine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinNine = 0;
 
+export const editPresentationBodyOperationsItemShapeSeriesItemPlotMin = 0;
+
 export const editPresentationBodyOperationsItemShapeItemsItemLevelMin = 0;
 
 export const editPresentationBodyOperationsItemSlideMinOnezero = 0;
@@ -35551,39 +36552,53 @@ export const editPresentationBodyOperationsItemSlideMinTwonine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreezero = 0;
 
+export const editPresentationBodyOperationsItemSeriesItemPlotMin = 0;
+
 export const editPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreeone = 0;
+
+export const editPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
 
 export const editPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreetwo = 0;
 
-export const editPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
-
 export const editPresentationBodyOperationsItemShapeMinThreesix = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreethree = 0;
 
-export const editPresentationBodyOperationsItemShapesItemMin = 0;
-
-export const editPresentationBodyOperationsItemSlideMinThreefour = 0;
+export const editPresentationBodyOperationsItemSeriesMinOne = 0;
 
 export const editPresentationBodyOperationsItemShapeMinThreeseven = 0;
 
+export const editPresentationBodyOperationsItemSlideMinThreefour = 0;
+
+export const editPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
+
+export const editPresentationBodyOperationsItemShapeMinThreeeight = 0;
+
 export const editPresentationBodyOperationsItemSlideMinThreefive = 0;
+
+export const editPresentationBodyOperationsItemShapesItemMin = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreesix = 0;
 
-export const editPresentationBodyOperationsItemAfterMinOne = 0;
+export const editPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreeseven = 0;
+
+export const editPresentationBodyOperationsItemSlideMinThreeeight = 0;
+
+export const editPresentationBodyOperationsItemAfterMinOne = 0;
+
+export const editPresentationBodyOperationsItemSlideMinThreenine = 0;
 
 export const editPresentationBodyOperationsItemAdvanceAfterMsMin = 0;
 
 export const editPresentationBodyOperationsItemDurationMsMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinThreeeight = 0;
+export const editPresentationBodyOperationsItemSlideMinFourzero = 0;
 
 export const editPresentationBodyOperationsItemAnimationsItemDelayMsMin = 0;
 
@@ -35593,7 +36608,7 @@ export const editPresentationBodyOperationsItemAnimationsItemParagraphMin = 0;
 
 export const editPresentationBodyOperationsItemAnimationsItemShapeIdMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinThreenine = 0;
+export const editPresentationBodyOperationsItemSlideMinFourone = 0;
 
 export const editPresentationBodyOperationsItemAnimationDelayMsMin = 0;
 
@@ -35605,31 +36620,31 @@ export const editPresentationBodyOperationsItemAnimationShapeIdMin = 0;
 
 export const editPresentationBodyOperationsItemIndexMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourzero = 0;
+export const editPresentationBodyOperationsItemSlideMinFourtwo = 0;
 
 export const editPresentationBodyOperationsItemIndexesItemMin = 0;
 
 export const editPresentationBodyOperationsItemShapeIdsItemMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourone = 0;
-
-export const editPresentationBodyOperationsItemSlideMinFourtwo = 0;
-
-export const editPresentationBodyOperationsItemShapeMinThreeeight = 0;
-
 export const editPresentationBodyOperationsItemSlideMinFourthree = 0;
-
-export const editPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFourfour = 0;
 
-export const editPresentationBodyOperationsItemShapesItemMinOne = 0;
+export const editPresentationBodyOperationsItemShapeMinFourzero = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFourfive = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourzero = 0;
+export const editPresentationBodyOperationsItemShapeMinFourone = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFoursix = 0;
+
+export const editPresentationBodyOperationsItemShapesItemMinOne = 0;
+
+export const editPresentationBodyOperationsItemSlideMinFourseven = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFourtwo = 0;
+
+export const editPresentationBodyOperationsItemSlideMinFoureight = 0;
 
 export const editPresentationBodyOperationsItemFromShapeMin = 0;
 
@@ -35637,15 +36652,15 @@ export const editPresentationBodyOperationsItemFromSlideMin = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinTwo = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourseven = 0;
+export const editPresentationBodyOperationsItemSlideMinFournine = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourone = 0;
+export const editPresentationBodyOperationsItemShapeMinFourthree = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFoureight = 0;
+export const editPresentationBodyOperationsItemSlideMinFivezero = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinThree = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFournine = 0;
+export const editPresentationBodyOperationsItemSlideMinFiveone = 0;
 
 export const editPresentationBodyOperationsItemGlowColorDefault = null;
 export const editPresentationBodyOperationsItemGlowSizePtDefault = null;
@@ -35666,16 +36681,16 @@ export const editPresentationBodyOperationsItemShadowSizePctDefault = null;
 export const editPresentationBodyOperationsItemShadowTransparencyDefault = null;
 export const editPresentationBodyOperationsItemShapesItemMinFour = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivezero = 0;
+export const editPresentationBodyOperationsItemSlideMinFivetwo = 0;
 
 export const editPresentationBodyOperationsItemSoftEdgeSizePtDefault = null;
-export const editPresentationBodyOperationsItemShapeMinFourtwo = 0;
+export const editPresentationBodyOperationsItemShapeMinFourfour = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFiveone = 0;
+export const editPresentationBodyOperationsItemSlideMinFivethree = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinFive = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivetwo = 0;
+export const editPresentationBodyOperationsItemSlideMinFivefour = 0;
 
 export const editPresentationBodyOperationsItemSlidesItemMin = 0;
 
@@ -35699,15 +36714,11 @@ export const editPresentationBodyOperationsItemLayoutMinFour = 0;
 
 export const editPresentationBodyOperationsItemLayoutMinFive = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivethree = 0;
-
-export const editPresentationBodyOperationsItemStyleMinOne = 0;
-
-export const editPresentationBodyOperationsItemShapeMinFourthree = 0;
-
-export const editPresentationBodyOperationsItemSlideMinFivefour = 0;
-
 export const editPresentationBodyOperationsItemSlideMinFivefive = 0;
+
+export const editPresentationBodyOperationsItemStyleMinTwo = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFourfive = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFivesix = 0;
 
@@ -35717,6 +36728,10 @@ export const editPresentationBodyOperationsItemSlideMinFiveeight = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFivenine = 0;
 
+export const editPresentationBodyOperationsItemSlideMinSixzero = 0;
+
+export const editPresentationBodyOperationsItemSlideMinSixone = 0;
+
 export const editPresentationBodyOperationsItemAtOffsetMinOne = 0;
 
 export const editPresentationBodyOperationsItemAtParagraphMinOne = 0;
@@ -35725,9 +36740,9 @@ export const editPresentationBodyOperationsItemCellColMinSeven = 0;
 
 export const editPresentationBodyOperationsItemCellRowMinSeven = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourfour = 0;
+export const editPresentationBodyOperationsItemShapeMinFoursix = 0;
 
-export const editPresentationBodyOperationsItemSlideMinSixzero = 0;
+export const editPresentationBodyOperationsItemSlideMinSixtwo = 0;
 
 export const editPresentationBodyOperationsItemCellColMinEight = 0;
 
@@ -35737,19 +36752,19 @@ export const editPresentationBodyOperationsItemIndexMinOne = 0;
 
 export const editPresentationBodyOperationsItemParagraphMin = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourfive = 0;
-
-export const editPresentationBodyOperationsItemSlideMinSixone = 0;
-
-export const editPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
-
-export const editPresentationBodyOperationsItemShapeMinFoursix = 0;
-
-export const editPresentationBodyOperationsItemSlideMinSixtwo = 0;
-
 export const editPresentationBodyOperationsItemShapeMinFourseven = 0;
 
 export const editPresentationBodyOperationsItemSlideMinSixthree = 0;
+
+export const editPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFoureight = 0;
+
+export const editPresentationBodyOperationsItemSlideMinSixfour = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFournine = 0;
+
+export const editPresentationBodyOperationsItemSlideMinSixfive = 0;
 
 export const editPresentationBody = zod
   .object({
@@ -36584,10 +37599,31 @@ export const editPresentationBody = zod
                                 name: zod
                                   .string()
                                   .describe('Series name (legend text).'),
+                                plot: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemShapeSeriesItemPlotMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                                  ),
+                                sizes: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                                  ),
                                 values: zod
                                   .array(zod.number().nullable())
                                   .describe(
-                                    'One value per category (`null` for a blank).'
+                                    "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                                  ),
+                                x: zod
+                                  .array(zod.number().nullable())
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                                   ),
                               })
                               .describe('One series of chart data.')
@@ -36642,7 +37678,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -37245,10 +38281,31 @@ export const editPresentationBody = zod
                         name: zod
                           .string()
                           .describe('Series name (legend text).'),
+                        plot: zod
+                          .number()
+                          .min(
+                            editPresentationBodyOperationsItemSeriesItemPlotMin
+                          )
+                          .nullish()
+                          .describe(
+                            "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted)."
+                          ),
+                        sizes: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+                          ),
                         values: zod
                           .array(zod.number().nullable())
                           .describe(
-                            'One value per category (`null` for a blank).'
+                            "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+                          ),
+                        x: zod
+                          .array(zod.number().nullable())
+                          .nullish()
+                          .describe(
+                            "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
                           ),
                       })
                       .describe('One series of chart data.')
@@ -37268,18 +38325,161 @@ export const editPresentationBody = zod
               ),
             zod
               .object({
-                grouping: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
-                  ),
-                kind: zod
-                  .string()
-                  .describe(
-                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.'
-                  ),
-                op: zod.enum(['setChartType']),
+                cells: zod
+                  .array(
+                    zod
+                      .object({
+                        cell: zod
+                          .string()
+                          .describe(
+                            "The cell on the chart's data sheet (`B2`)."
+                          ),
+                        value: zod
+                          .union([
+                            zod
+                              .object({
+                                type: zod.enum(['empty']),
+                              })
+                              .describe('Nothing (the cell keeps its style).'),
+                            zod
+                              .object({
+                                type: zod.enum(['number']),
+                                value: zod.number().describe('The value.'),
+                              })
+                              .describe('A number.'),
+                            zod
+                              .object({
+                                text: zod.string().describe('The text.'),
+                                type: zod.enum(['text']),
+                              })
+                              .describe('Text.'),
+                            zod
+                              .object({
+                                formula: zod
+                                  .string()
+                                  .describe(
+                                    'The formula without its leading `=` (`SUM(B2:B3)`).'
+                                  ),
+                                result: zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        type: zod.enum(['empty']),
+                                      })
+                                      .describe('No result.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['number']),
+                                        value: zod
+                                          .number()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('A number.'),
+                                    zod
+                                      .object({
+                                        text: zod
+                                          .string()
+                                          .describe('The text.'),
+                                        type: zod.enum(['text']),
+                                      })
+                                      .describe('Text.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['bool']),
+                                        value: zod
+                                          .boolean()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('`TRUE` or `FALSE`.'),
+                                    zod
+                                      .object({
+                                        code: zod
+                                          .string()
+                                          .describe(
+                                            'The error as Excel writes it.'
+                                          ),
+                                        type: zod.enum(['error']),
+                                      })
+                                      .describe('An error such as `#DIV\/0!`.'),
+                                  ])
+                                  .describe(
+                                    "A formula's calculated result in a [`ChartCellValue::Formula`]."
+                                  ),
+                                type: zod.enum(['formula']),
+                              })
+                              .describe(
+                                "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas)."
+                              ),
+                          ])
+                          .describe(
+                            "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+                          ),
+                      })
+                      .describe(
+                        'One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.'
+                      )
+                  )
+                  .describe("Cells to write on the chart's data sheet."),
+                op: zod.enum(['setChartCells']),
+                ranges: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        categories: zod
+                          .string()
+                          .nullish()
+                          .describe(
+                            'The category labels: one row or column (absent when the chart has none).'
+                          ),
+                        series: zod
+                          .array(
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
+                                values: zod
+                                  .string()
+                                  .describe(
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
+                                  ),
+                              })
+                              .describe(
+                                "Where one series' name and values live."
+                              )
+                          )
+                          .describe('The series in plot order.'),
+                      })
+                      .describe(
+                        "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`)."
+                      ),
+                  ])
+                  .optional(),
                 shape: zod
                   .number()
                   .min(editPresentationBodyOperationsItemShapeMinThreefive)
@@ -37290,7 +38490,71 @@ export const editPresentationBody = zod
                   .describe('Slide id.'),
               })
               .describe(
-                "Changes a chart's type (the chart must be `editable` in the outline)."
+                "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline."
+              ),
+            zod
+              .object({
+                grouping: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
+                  ),
+                kind: zod
+                  .string()
+                  .describe(
+                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
+                  ),
+                op: zod.enum(['setChartType']),
+                shape: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemShapeMinThreesix)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemSlideMinThreethree)
+                  .describe('Slide id.'),
+                style: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`.'
+                  ),
+              })
+              .describe(
+                "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close)."
+              ),
+            zod
+              .object({
+                grouping: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    '`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted).'
+                  ),
+                kind: zod
+                  .string()
+                  .describe('`bar`, `column`, `line`, or `area`.'),
+                op: zod.enum(['setSeriesChartType']),
+                secondaryAxis: zod
+                  .boolean()
+                  .nullish()
+                  .describe('On the secondary axis (kept when omitted).'),
+                series: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemSeriesMinOne)
+                  .describe("The series' index in the outline's `series`."),
+                shape: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemShapeMinThreeseven)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemSlideMinThreefour)
+                  .describe('Slide id.'),
+              })
+              .describe(
+                "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine."
               ),
             zod
               .object({
@@ -37329,11 +38593,11 @@ export const editPresentationBody = zod
                   .describe('Series colors.'),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreesix)
+                  .min(editPresentationBodyOperationsItemShapeMinThreeeight)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreethree)
+                  .min(editPresentationBodyOperationsItemSlideMinThreefive)
                   .describe('Slide id.'),
                 title: zod
                   .string()
@@ -37355,7 +38619,7 @@ export const editPresentationBody = zod
                   .describe('Ids of the shapes to group (at least two).'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreefour)
+                  .min(editPresentationBodyOperationsItemSlideMinThreesix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37366,11 +38630,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['ungroupShape']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreeseven)
+                  .min(editPresentationBodyOperationsItemShapeMinThreenine)
                   .describe('Group id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreefive)
+                  .min(editPresentationBodyOperationsItemSlideMinThreeseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37394,7 +38658,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreesix)
+                  .min(editPresentationBodyOperationsItemSlideMinThreeeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37429,7 +38693,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setSlideLayout']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreeseven)
+                  .min(editPresentationBodyOperationsItemSlideMinThreenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37473,7 +38737,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setTransition']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreeeight)
+                  .min(editPresentationBodyOperationsItemSlideMinFourzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37589,7 +38853,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setAnimations']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreenine)
+                  .min(editPresentationBodyOperationsItemSlideMinFourone)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37704,7 +38968,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['addAnimation']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourzero)
+                  .min(editPresentationBodyOperationsItemSlideMinFourtwo)
                   .describe('Slide id.'),
               })
               .describe("Adds a new animation to a slide's sequence."),
@@ -37729,7 +38993,7 @@ export const editPresentationBody = zod
                   .describe('Shapes whose animations to remove.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourone)
+                  .min(editPresentationBodyOperationsItemSlideMinFourthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37754,7 +39018,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourtwo)
+                  .min(editPresentationBodyOperationsItemSlideMinFourfour)
                   .nullish()
                   .describe('Slide id; omit to replace on every slide.'),
                 wholeWord: zod
@@ -37772,11 +39036,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setAltText']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreeeight)
+                  .min(editPresentationBodyOperationsItemShapeMinFourzero)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourthree)
+                  .min(editPresentationBodyOperationsItemSlideMinFourfive)
                   .describe('Slide id.'),
                 text: zod.string().describe('Alt text.'),
               })
@@ -37789,11 +39053,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setShapeName']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreenine)
+                  .min(editPresentationBodyOperationsItemShapeMinFourone)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourfour)
+                  .min(editPresentationBodyOperationsItemSlideMinFoursix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37816,7 +39080,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourfive)
+                  .min(editPresentationBodyOperationsItemSlideMinFourseven)
                   .describe('Slide id.'),
                 tip: zod
                   .string()
@@ -37832,11 +39096,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setShapeHidden']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourzero)
+                  .min(editPresentationBodyOperationsItemShapeMinFourtwo)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFoursix)
+                  .min(editPresentationBodyOperationsItemSlideMinFoureight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -37864,7 +39128,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids to restyle.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourseven)
+                  .min(editPresentationBodyOperationsItemSlideMinFournine)
                   .describe('Slide id of the shapes to restyle.'),
               })
               .describe(
@@ -37903,11 +39167,11 @@ export const editPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourone)
+                  .min(editPresentationBodyOperationsItemShapeMinFourthree)
                   .describe('Picture id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFoureight)
+                  .min(editPresentationBodyOperationsItemSlideMinFivezero)
                   .describe('Slide id.'),
                 top: zod
                   .number()
@@ -37953,7 +39217,7 @@ export const editPresentationBody = zod
                   .describe('Ids of the pictures.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFournine)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveone)
                   .describe('Slide id.'),
                 transparency: zod
                   .number()
@@ -38123,7 +39387,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivezero)
+                  .min(editPresentationBodyOperationsItemSlideMinFivetwo)
                   .describe('Slide id.'),
                 softEdge: zod
                   .union([
@@ -38301,11 +39565,11 @@ export const editPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourtwo)
+                  .min(editPresentationBodyOperationsItemShapeMinFourfour)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveone)
+                  .min(editPresentationBodyOperationsItemSlideMinFivethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38336,7 +39600,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivetwo)
+                  .min(editPresentationBodyOperationsItemSlideMinFivefour)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38674,11 +39938,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setBackgroundStyle']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivethree)
+                  .min(editPresentationBodyOperationsItemSlideMinFivefive)
                   .describe('Slide, master, or layout id.'),
                 style: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemStyleMinOne)
+                  .min(editPresentationBodyOperationsItemStyleMinTwo)
                   .describe('Style number, 1-12.'),
               })
               .describe(
@@ -38700,14 +39964,14 @@ export const editPresentationBody = zod
                 op: zod.enum(['addComment']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourthree)
+                  .min(editPresentationBodyOperationsItemShapeMinFourfive)
                   .nullish()
                   .describe(
                     "Shape id to attach the comment to (its marker sits at the\nshape's top-right corner); omit or null for the slide itself."
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivefour)
+                  .min(editPresentationBodyOperationsItemSlideMinFivesix)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -38745,7 +40009,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['replyComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivefive)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveseven)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -38758,7 +40022,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['editComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivesix)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveeight)
                   .describe('Slide id.'),
                 text: zod.string().describe('The new text.'),
               })
@@ -38774,7 +40038,7 @@ export const editPresentationBody = zod
                   .describe('`true` resolves; `false` reopens.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveseven)
+                  .min(editPresentationBodyOperationsItemSlideMinFivenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38786,7 +40050,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['deleteComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveeight)
+                  .min(editPresentationBodyOperationsItemSlideMinSixzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38797,7 +40061,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['deleteAllComments']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivenine)
+                  .min(editPresentationBodyOperationsItemSlideMinSixone)
                   .nullish()
                   .describe('Slide id (omit or null: all slides).'),
               })
@@ -38862,14 +40126,14 @@ export const editPresentationBody = zod
                 op: zod.enum(['insertEquation']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourfour)
+                  .min(editPresentationBodyOperationsItemShapeMinFoursix)
                   .nullish()
                   .describe(
                     'Shape whose text gets the equation; omit (or null) to add a new\ntext box holding only the equation.'
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixzero)
+                  .min(editPresentationBodyOperationsItemSlideMinSixtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38924,11 +40188,11 @@ export const editPresentationBody = zod
                   .describe('Paragraph index.'),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourfive)
+                  .min(editPresentationBodyOperationsItemShapeMinFourseven)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixone)
+                  .min(editPresentationBodyOperationsItemSlideMinSixthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39057,7 +40321,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -39099,11 +40363,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['editSmartArt']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFoursix)
+                  .min(editPresentationBodyOperationsItemShapeMinFoureight)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixtwo)
+                  .min(editPresentationBodyOperationsItemSlideMinSixfour)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39114,11 +40378,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['convertSmartArt']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourseven)
+                  .min(editPresentationBodyOperationsItemShapeMinFournine)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixthree)
+                  .min(editPresentationBodyOperationsItemSlideMinSixfive)
                   .describe('Slide id.'),
                 to: zod
                   .enum(['shapes', 'text'])
@@ -39180,6 +40444,113 @@ export const editPresentationResponse = zod
       ),
   })
   .describe('What an edit did.');
+
+/**
+ * @summary Store a whole `.pptx` (the request body) as the deck's newest version, as
+the browser editor saves it, if `expectedVersion` is still the latest
+version. Otherwise nothing is stored and `409` names the latest version:
+the caller brings in the changes made since and saves again, so an AI
+edit or another editor's save is never overwritten.
+ */
+export const savePresentationFileParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const savePresentationFileQueryParams = zod.object({
+  expectedVersion: zod
+    .number()
+    .describe(
+      'The document version the saved deck was based on: the one the editor\nopened, or its last save.'
+    ),
+});
+
+export const savePresentationFileResponse = zod
+  .object({
+    version: zod.number().describe("The new version's id."),
+  })
+  .describe('The version a save was stored as.');
+
+/**
+ * @summary Render slides of a PowerPoint deck as PNGs with the caller's view access,
+with the same engine as the editor, and keep them as the caller's files.
+One or two slides get an image each; three to eight share sheets of up to
+four in two columns.
+ */
+export const renderPresentationParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const renderPresentationBody = zod
+  .object({
+    slides: zod
+      .array(zod.number().min(1).describe('A 1-based slide number.'))
+      .nullish()
+      .describe(
+        '1-based slide numbers to render, at most 8 shown; omit for the first 8.'
+      ),
+  })
+  .describe('Which slides to render.');
+
+export const renderPresentationResponseImagesItemHeightMin = 0;
+
+export const renderPresentationResponseImagesItemSlidesItemMin = 0;
+
+export const renderPresentationResponseImagesItemWidthMin = 0;
+
+export const renderPresentationResponseOmittedItemMin = 0;
+
+export const renderPresentationResponseSlideCountMin = 0;
+
+export const renderPresentationResponse = zod
+  .object({
+    images: zod
+      .array(
+        zod
+          .object({
+            fileId: zod
+              .string()
+              .describe(
+                'Static file id of the PNG; read it through\n`GET \/documents\/{document_id}\/presentation\/renders\/{file_id}`.'
+              ),
+            height: zod
+              .number()
+              .min(renderPresentationResponseImagesItemHeightMin)
+              .describe('Height in pixels.'),
+            slides: zod
+              .array(
+                zod
+                  .number()
+                  .min(renderPresentationResponseImagesItemSlidesItemMin)
+              )
+              .describe(
+                '1-based slides it shows, left to right, top to bottom, in a grid of\ntwo columns when there are several.'
+              ),
+            width: zod
+              .number()
+              .min(renderPresentationResponseImagesItemWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe('A stored PNG of one or more slides.')
+      )
+      .describe('The images, in slide order.'),
+    omitted: zod
+      .array(zod.number().min(renderPresentationResponseOmittedItemMin))
+      .describe('Slides asked for but not rendered, over the limit of 8.'),
+    slideCount: zod
+      .number()
+      .min(renderPresentationResponseSlideCountMin)
+      .describe('Slides in the deck.'),
+  })
+  .describe("Slides rendered as at most two PNGs, kept as the caller's files.");
+
+/**
+ * @summary Read a PNG rendered from this deck (by RenderPresentation, EditPresentation
+or the render route) with the caller's view access to the deck.
+ */
+export const getPresentationRenderParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+  file_id: zod.string().describe('Static file id of the render'),
+});
 
 /**
  * @summary Fetches the document pdf processing result for a given document id
@@ -43375,6 +44746,24 @@ export const accessRequestsRemoveDirectResponseDefault = null;
 export const accessRequestsRemoveDirectResponse = zod.unknown();
 
 /**
+ * @summary List the people outside the caller's team who can already open a document
+(such as a task) or project the caller can edit: those it is shared with by name, and the
+members of channels it is shared into that the caller is in.
+ */
+export const getOutsideTeamPeopleParams = zod.object({
+  entity_type: zod.string().describe('Entity type (document or initiative)'),
+  entity_id: zod.string().describe('Entity ID'),
+});
+
+export const getOutsideTeamPeopleResponse = zod
+  .object({
+    user_ids: zod
+      .array(zod.string())
+      .describe('Their user ids, the people it is shared with by name first.'),
+  })
+  .describe("The people outside the caller's team who can open an entity.");
+
+/**
  * @summary Get the current user's permission for a given entity.
  */
 export const getEntityPermissionParams = zod.object({
@@ -43439,6 +44828,72 @@ export const getEntityPermissionResponse = zod
     }),
   ])
   .describe('API response envelope for entity permissions.');
+
+/**
+ * @summary List the public events this credential can receive.
+ */
+export const eventCatalogResponse = zod
+  .object({
+    events: zod
+      .array(
+        zod
+          .object({
+            audience: zod
+              .array(
+                zod
+                  .enum([
+                    'entity',
+                    'entity_at_least',
+                    'recipient',
+                    'owner',
+                    'team',
+                    'team_admins',
+                    'teams_of',
+                    'contacts_of',
+                    'workspace',
+                    'snapshot',
+                    'person',
+                    'github_installation',
+                  ])
+                  .describe(
+                    'The class of rule that decides who receives an event.'
+                  )
+              )
+              .describe('The rule classes that can admit a subscriber.'),
+            entity_types: zod
+              .array(zod.string())
+              .describe('The public entity types its `entity_type` can be.'),
+            name: zod.string().describe('The public event name.'),
+            stage: zod
+              .string()
+              .describe(
+                'Rollout stage: `preview` events need the `public-event-stream` flag.'
+              ),
+          })
+          .describe('One registered public event.')
+      )
+      .describe(
+        'Every event this credential can receive, with its entity types, rule\nclasses and rollout stage.'
+      ),
+  })
+  .describe('The public events visible to a credential.');
+
+/**
+ * @summary Stream matching public events to the caller over Server-Sent Events.
+ */
+export const streamEventsQueryParams = zod.object({
+  scope: zod
+    .enum(['user', 'team'])
+    .describe(
+      'Personal or team workspace whose webhook lifecycle events are delivered.'
+    ),
+  filters: zod
+    .string()
+    .optional()
+    .describe(
+      'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
+    ),
+});
 
 /**
  * @summary List external chats the caller can view, including without a provider account.
@@ -86326,6 +87781,132 @@ export const entityMessageTypingBody = zod
   .describe('Transient typing update.');
 
 /**
+ * @summary Ask the people in a channel for a credential; they answer with a vault item.
+ */
+export const passwordsAgentRequestCredentialParams = zod.object({
+  team: zod.uuid(),
+});
+
+export const passwordsAgentRequestCredentialHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAgentRequestCredentialBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .nullish()
+      .describe(
+        "People to ask, each in the channel; default the agent's responsible\nhuman. The announcement mentions them; it does not limit who may\nanswer: any participant who may manage an item can."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe(
+        'Site the credential is for, when known; at most 253 characters.'
+      ),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe('Why, shown quoted to people; 1 to 500 characters.'),
+  })
+  .describe('Agent request body.');
+
+export const passwordsAgentRequestCredentialResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own credential request.
+ */
+export const passwordsAgentCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAgentCredentialRequestHeader = zod.object({
+  'X-Macro-Agent-Session-Id': zod.string().describe('Wake UUIDv7'),
+});
+
+export const passwordsAgentCredentialRequestResponse = zod
+  .object({
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    item: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            itemId: zod
+              .uuid()
+              .describe('Vault item identity, UUIDv7 for new items.'),
+            kind: zod
+              .enum([
+                'login',
+                'card',
+                'note',
+                'identity',
+                'api',
+                'verification_code',
+              ])
+              .describe(
+                'Product template. Values use the same protected representation for every template.'
+              ),
+            teamId: zod.uuid().describe('Team isolation boundary.'),
+            version: zod.number().describe('Committed version.'),
+          })
+          .describe('The item an answer names, as the agent sees it.'),
+      ])
+      .optional(),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe("A credential request's state, as its agent sees it.");
+
+/**
  * @summary Search the agent's catalog: metadata and current access only.
  */
 export const passwordsAgentSearchParams = zod.object({
@@ -87515,6 +89096,164 @@ export const passwordsAgentAccessRequestsResponse = zod
       .describe('Pending requests on items the caller may manage.'),
   })
   .describe('A page of requests for human review.');
+
+/**
+ * @summary An agent's credential request, as a team member sees it on its card.
+ */
+export const passwordsCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Answer an agent's credential request with a vault item.
+ */
+export const passwordsAnswerCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsAnswerCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAnswerCredentialRequestBody = zod
+  .object({
+    itemId: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+  })
+  .describe("A person's answer.");
+
+export const passwordsAnswerCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
+
+/**
+ * @summary Decline an agent's credential request.
+ */
+export const passwordsDeclineCredentialRequestParams = zod.object({
+  team: zod.uuid(),
+  request: zod.uuid(),
+});
+
+export const passwordsDeclineCredentialRequestHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsDeclineCredentialRequestResponse = zod
+  .object({
+    agentUserId: zod.string().describe('The asking agent.'),
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who answered or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+      ),
+    channelId: zod.uuid().describe('Channel it was asked in.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    host: zod
+      .string()
+      .nullish()
+      .describe("Site, in the agent's words; untrusted."),
+    itemId: zod
+      .union([
+        zod.null(),
+        zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
+      ])
+      .optional(),
+    kind: zod
+      .enum(['credential'])
+      .describe('Request kinds a card can show; credentials only for now.'),
+    need: zod
+      .enum(['login', 'card', 'code', 'api_key'])
+      .describe('What kind of credential an agent asks for.'),
+    purpose: zod
+      .string()
+      .describe("Why, in the agent's words; untrusted, show quoted."),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'answered', 'pending_review', 'declined', 'expired'])
+      .describe('Lifecycle of a credential request.'),
+  })
+  .describe('A credential request as a team member sees it on its card.');
 
 /**
  * @summary List the authenticated team’s folders.
@@ -101452,6 +103191,223 @@ export const exportTimeResponse = zod
   .describe("A scope's entries over a period as CSV text.");
 
 /**
+ * @summary The caller's planned sessions overlapping a span, earliest start first.
+ */
+export const listPlannedSessionsQueryParams = zod.object({
+  from: zod.iso.datetime({}).describe("The span's first instant, RFC 3339."),
+  to: zod.iso
+    .datetime({})
+    .describe(
+      'The instant after its last, RFC 3339; at most 62 days after `from`.'
+    ),
+});
+
+export const listPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listPlannedSessionsResponse = zod
+  .object({
+    complete: zod
+      .boolean()
+      .describe(
+        'False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.'
+      ),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('The sessions, on tasks the caller can see, out of the Trash.'),
+  })
+  .describe("The caller's sessions overlapping a span, earliest start first.");
+
+/**
+ * @summary One of the caller's planned sessions.
+ */
+export const getPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const getPlannedSessionResponseMinutesMin = 0;
+
+export const getPlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(getPlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Remove one's own planned session.
+ */
+export const deletePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+/**
+ * @summary Move or resize one's own planned session.
+ */
+export const updatePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const updatePlannedSessionBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('The new end, 1 minute to 24 hours after the start.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('The new start; kept to the minute.'),
+  })
+  .describe("A planned session's new span.");
+
+export const updatePlannedSessionResponseMinutesMin = 0;
+
+export const updatePlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(updatePlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Log one's own started planned session as an entry of the same span. The
+session goes and the entry keeps its id; logging it again returns that entry.
+ */
+export const logPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const logPlannedSessionBody = zod
+  .object({
+    note: zod
+      .string()
+      .nullish()
+      .describe('What the time was spent on, up to 2000 characters.'),
+    timeZone: zod
+      .string()
+      .nullish()
+      .describe(
+        "IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted."
+      ),
+  })
+  .describe('How to log a planned session.');
+
+export const logPlannedSessionResponseEntryMinutesMin = 0;
+
+export const logPlannedSessionResponseTotalMinutesMin = 0;
+
+export const logPlannedSessionResponse = zod
+  .object({
+    entry: zod
+      .object({
+        createdAt: zod.iso.datetime({}).describe('When it was logged.'),
+        date: zod.iso
+          .date()
+          .describe("The logger's own calendar day for the work."),
+        endedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work ended, given exactly when `started_at` is.'),
+        id: zod
+          .uuid()
+          .describe("The entry's id; a timer's entry keeps the timer's id."),
+        minutes: zod
+          .number()
+          .min(logPlannedSessionResponseEntryMinutesMin)
+          .describe(
+            'Length in whole minutes; the truth even when a start and end are given.'
+          ),
+        note: zod.string().nullish().describe('What the time was spent on.'),
+        source: zod
+          .enum(['manual', 'timer'])
+          .describe('How a time entry was made.'),
+        startedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work started, if known.'),
+        taskId: zod
+          .string()
+          .describe('The task document the time was spent on.'),
+        updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
+        userId: zod.string().describe('Who logged it.'),
+      })
+      .describe('Time a person logged on a task.'),
+    totalMinutes: zod
+      .number()
+      .min(logPlannedSessionResponseTotalMinutesMin)
+      .describe("The task's Time logged, in minutes."),
+  })
+  .describe(
+    "An entry and its task's Time logged after the write that returned it."
+  );
+
+/**
  * @summary A scope's time over a period: the total, totals by the first grouping,
 each split by the second, and the second grouping's totals. Only tasks
 the caller can see count, out of the Trash; a scope past 5,000 tasks is
@@ -101822,6 +103778,139 @@ export const logTimeResponse = zod
   );
 
 /**
+ * @summary The caller's planned sessions on a task, earliest start first.
+ */
+export const listTaskPlannedSessionsParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const listTaskPlannedSessionsQueryLimitMax = 200;
+
+export const listTaskPlannedSessionsQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listTaskPlannedSessionsQueryLimitMax)
+    .optional()
+    .describe('Sessions per page, 1 to 200; 50 when omitted.'),
+  cursorStartsAt: zod.iso
+    .datetime({})
+    .optional()
+    .describe("The `startsAt` of the previous page's `nextCursor`."),
+  cursorId: zod
+    .uuid()
+    .optional()
+    .describe("The `id` of the previous page's `nextCursor`."),
+});
+
+export const listTaskPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listTaskPlannedSessionsResponse = zod
+  .object({
+    nextCursor: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod.uuid().describe('The id of the last session returned.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('The start of the last session returned.'),
+          })
+          .describe(
+            "Where a page of a task's sessions continues: after this start and id,\nearliest first."
+          ),
+      ])
+      .optional(),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listTaskPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('Sessions of this page.'),
+  })
+  .describe("The caller's sessions on a task, earliest start first.");
+
+/**
+ * @summary Plan work on a task over a span. Resending the same `id` returns the stored session.
+ */
+export const planTimeParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const planTimeBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('When it is to end, 1 minute to 24 hours after the start.'),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.'
+      ),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is to start; kept to the minute.'),
+  })
+  .describe('Work to plan on a task.');
+
+export const planTimeResponseMinutesMin = 0;
+
+export const planTimeResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(planTimeResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
  * @summary The caller's running timer, if any, and the server's clock.
  */
 export const getTimerResponse = zod
@@ -101835,6 +103924,12 @@ export const getTimerResponse = zod
             id: zod
               .uuid()
               .describe("The timer's id, kept by the entry it becomes."),
+            plannedSessionId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+              ),
             startedAt: zod.iso
               .datetime({})
               .describe("When it started, by the server's clock."),
@@ -101870,6 +103965,30 @@ export const startTimerBody = zod
       .describe(
         'A UUIDv7 chosen by the client, so a retry starts once; generated when omitted.'
       ),
+    plannedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
+      ),
+    restoreSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     startedAt: zod.iso
       .datetime({})
       .nullish()
@@ -101950,11 +104069,35 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
+    stoppedReplacedSession: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            endsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to end.'),
+            id: zod.uuid().describe("The session's id."),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When it was planned to start.'),
+          })
+          .describe(
+            "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again."
+          ),
+      ])
+      .optional(),
     timer: zod
       .object({
         id: zod
           .uuid()
           .describe("The timer's id, kept by the entry it becomes."),
+        plannedSessionId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          ),
         startedAt: zod.iso
           .datetime({})
           .describe("When it started, by the server's clock."),
@@ -102054,6 +104197,12 @@ export const stopTimerResponse = zod
           ),
       ])
       .optional(),
+    replacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout.'
+      ),
   })
   .describe(
     'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
@@ -102266,9 +104415,10 @@ export const editProjectV2Response = zod.object({
 });
 
 /**
- * @summary Stream matching broker events to the caller over Server-Sent Events.
+ * @summary OpenAPI entry for [`stream_events`] under its original path, kept while
+clients still call it; the route itself is served by [`stream_events`].
  */
-export const streamEventsQueryParams = zod.object({
+export const streamEventsAliasQueryParams = zod.object({
   scope: zod
     .enum(['user', 'team'])
     .describe(
@@ -102278,7 +104428,7 @@ export const streamEventsQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      'URL-encoded JSON array of webhook filters, identical to the persisted\nwebhook `filters` field.'
+      'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
     ),
 });
 
@@ -102307,18 +104457,26 @@ export const listWebhooksResponse = zod
             filters: zod.array(
               zod
                 .object({
+                  entity_types: zod
+                    .array(zod.string())
+                    .nullish()
+                    .describe(
+                      'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+                    ),
                   events: zod
                     .array(zod.string())
-                    .describe('Event names matched by this filter.'),
+                    .describe(
+                      'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                    ),
                   ids: zod
                     .array(zod.string())
                     .nullish()
                     .describe(
-                      'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+                      'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
                     ),
                 })
                 .describe(
-                  'Event and optional entity-id constraints used to match webhook deliveries.'
+                  'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
                 )
             ),
             headers: zod.record(zod.string(), zod.string()),
@@ -102363,18 +104521,26 @@ export const createWebhookBody = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod
@@ -102389,7 +104555,7 @@ export const createWebhookBody = zod
     scope: zod
       .enum(['user', 'team'])
       .describe(
-        'Scope that owns a newly-created webhook.\n\nClients serialize this, so both derives are used. `Display`\/`FromStr`\nspell the same names as serde, for query strings and config values.'
+        'Personal or team workspace whose webhook lifecycle events a stream\ndelivers. Clients serialize this, so both derives are used. `Display` and\n`FromStr` spell the same names as serde.'
       ),
   })
   .describe(
@@ -102417,18 +104583,26 @@ export const getWebhookResponse = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod.record(zod.string(), zod.string()),
@@ -102480,18 +104654,26 @@ export const patchWebhookBody = zod
         zod.array(
           zod
             .object({
+              entity_types: zod
+                .array(zod.string())
+                .nullish()
+                .describe(
+                  'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+                ),
               events: zod
                 .array(zod.string())
-                .describe('Event names matched by this filter.'),
+                .describe(
+                  'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                ),
               ids: zod
                 .array(zod.string())
                 .nullish()
                 .describe(
-                  'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+                  'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
                 ),
             })
             .describe(
-              'Event and optional entity-id constraints used to match webhook deliveries.'
+              'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
             )
         ),
       ])
@@ -102527,18 +104709,26 @@ export const patchWebhookResponse = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod.record(zod.string(), zod.string()),

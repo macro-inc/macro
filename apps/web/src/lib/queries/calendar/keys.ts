@@ -7,6 +7,20 @@ export interface CalendarOccurrenceQueryRange {
   endDate: string;
 }
 
+export const isCalendarOccurrenceQueryRange = (
+  value: unknown
+): value is CalendarOccurrenceQueryRange =>
+  typeof value === 'object' &&
+  value !== null &&
+  'start' in value &&
+  typeof value.start === 'string' &&
+  'end' in value &&
+  typeof value.end === 'string' &&
+  'startDate' in value &&
+  typeof value.startDate === 'string' &&
+  'endDate' in value &&
+  typeof value.endDate === 'string';
+
 /** Mutation key shared by the RSVP mutation and the websocket refresh
  * handler, which must not refetch occurrences over in-flight optimistic
  * RSVP state. */

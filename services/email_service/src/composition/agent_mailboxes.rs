@@ -4,21 +4,25 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
-use agent_mailbox::domain::arrivals::MailArrivals;
-use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
-use agent_mailbox::domain::service::AgentMailboxService;
-use agent_mailbox::inbound::webhook::webhook_url;
-use agent_mailbox::outbound::broker::BrokerMailEvents;
-use agent_mailbox::outbound::computer_wake::ComputerWakes;
-use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
-use agent_mailbox::outbound::rollout::CreatorRollout;
+use agent_mailbox_core::admin::MailboxAdmin;
+use agent_mailbox_core::arrivals::MailArrivals;
+use agent_mailbox_core::models::{WalkOutcome, WalkRound};
+use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_core::snapshots::MailSnapshots;
+use agent_mailbox_inbound::webhook::webhook_url;
+use agent_mailbox_outbound::broker::BrokerMailEvents;
+use agent_mailbox_outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
+use agent_mailbox_outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
+use agent_mailbox_outbound::pg::{
+    PgAgentDirectory, PgAgentMailboxRepository, PgArrivalOutbox, PgMailSnapshots,
+};
+use agent_mailbox_outbound::rollout::CreatorRollout;
 use anyhow::Context;
-use computer_wake_client::ComputerWakeClient;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_env::Environment;
-use macro_service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
+use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
+use teammate_events_outbound::pg::PgTeammateEventWriter;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -30,20 +34,24 @@ pub(crate) type AgentMailboxSvc = AgentMailboxService<
     DeadSimple,
     PgAgentDirectory,
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
+    BrokerMailEvents<EmailEventBroker>,
 >;
 
+pub(crate) type MailSnapshotsSvc =
+    MailSnapshots<Arc<AgentMailboxSvc>, PgMailSnapshots, PgMailSnapshots>;
+
 pub(crate) type MailArrivalsSvc = MailArrivals<
-    PgAgentMailboxRepository,
+    PgArrivalOutbox<PgTeammateEventWriter<PgComputerAgents>>,
     DeadSimple,
     BrokerMailEvents<EmailEventBroker>,
-    ComputerWakes,
+    BrokerMailEvents<EmailEventBroker>,
 >;
 
 /// How often a webhook check startup could not finish is tried again.
 const WEBHOOK_RETRY_EVERY: Duration = Duration::from_secs(60);
 
-/// How often the relay looks for received mail to publish and wake for,
-/// and for queued sends that are due.
+/// How often the relay looks for received mail to publish, and for queued
+/// sends that are due.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
 /// How often the walker looks for mailboxes never walked into the index.
 const WALK_EVERY: Duration = Duration::from_secs(30);
@@ -55,11 +63,13 @@ const WALKS_PER_ROUND: u8 = 10;
 
 /// The agent mailbox service over the configured provider key. An agent's
 /// mailbox follows `enable-agent-teammates` for its creator; without a
-/// PostHog key (`flags` is `None`) every agent's mailbox is off.
+/// PostHog key (`flags` is `None`) every agent's mailbox is off. Index
+/// changes are published as `mail.changed` hints through `broker`.
 pub(crate) fn agent_mailboxes(
     config: &Config,
     db: sqlx::PgPool,
     flags: Option<PostHogFeatureFlags>,
+    broker: EmailEventBroker,
 ) -> anyhow::Result<AgentMailboxSvc> {
     let api_key = ApiKey::new(config.deadsimple_api_key.as_ref().to_owned());
 
@@ -81,8 +91,43 @@ pub(crate) fn agent_mailboxes(
         provider,
         PgAgentDirectory::new(db.clone()),
         CreatorRollout::new(PgAgentCreators::new(db), flags),
+        BrokerMailEvents::new(broker),
         vendor_mode,
     ))
+}
+
+/// Snapshots of agent mail for channel cards, read from the agents' own
+/// mailboxes through `mailboxes`.
+pub(crate) fn mail_snapshots(
+    mailboxes: Arc<AgentMailboxSvc>,
+    db: sqlx::PgPool,
+) -> MailSnapshotsSvc {
+    MailSnapshots::new(
+        mailboxes,
+        PgMailSnapshots::new(db.clone()),
+        PgMailSnapshots::new(db),
+    )
+}
+
+/// The operator's `mail` commands (the teammates control plane's `mail`
+/// area, `POST /internal/admin/mail`) over this environment's mailboxes and
+/// the provider account.
+pub(crate) type MailAdminSvc = MailboxAdmin<Arc<AgentMailboxSvc>, DeadSimple>;
+
+/// The mail admin over `mailboxes` and its own client of the provider.
+pub(crate) fn mail_admin(
+    config: &Config,
+    mailboxes: Arc<AgentMailboxSvc>,
+) -> anyhow::Result<MailAdminSvc> {
+    let owner = MailboxOwner::of(config.environment);
+    let environment = owner.environment().to_owned();
+    let provider = DeadSimple::new(
+        DeadSimpleApiUrl::new()?.as_str(),
+        ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+        owner,
+    )
+    .context("could not build the deadsimple.email client")?;
+    Ok(MailboxAdmin::new(mailboxes, provider, environment))
 }
 
 /// What a webhook check found, as its span records it.
@@ -190,8 +235,10 @@ pub(crate) fn spawn_webhook_retry(
     });
 }
 
-/// Mail arrivals: the provider's webhook records mail, the relay publishes
-/// `mail.received` and wakes the agent's computer.
+/// Mail arrivals: the provider's webhook records mail (a `mail.changed`
+/// hint) with the agent's `mail.received` teammate event, which asks for its
+/// computer to wake in the same transaction; the relay publishes the
+/// `mail.received` Kafka event.
 pub(crate) fn mail_arrivals(
     config: &Config,
     db: sqlx::PgPool,
@@ -203,21 +250,17 @@ pub(crate) fn mail_arrivals(
         MailboxOwner::of(config.environment),
     )
     .context("could not build the deadsimple.email client")?;
-    let wakes = ComputerWakeClient::new(
-        &AgentHarnessServiceUrl::new()?,
-        config.internal_api_key.as_ref(),
-    )
-    .context("could not build the computer wake client")?;
+    let events = PgTeammateEventWriter::new(PgComputerAgents::new(db.clone()));
 
     Ok(MailArrivals::new(
-        PgAgentMailboxRepository::new(db),
+        PgArrivalOutbox::new(PgAgentMailboxRepository::new(db), events),
         provider,
+        BrokerMailEvents::new(broker.clone()),
         BrokerMailEvents::new(broker),
-        ComputerWakes::new(wakes),
     ))
 }
 
-/// Relay received mail and send queued sends that are due, every
+/// Publish received mail and send queued sends that are due, every
 /// [`RELAY_EVERY`] until `cancel`. A round opens no span of its own (it runs
 /// every two seconds, mostly with nothing due); each relayed message joins
 /// the trace of the delivery that noticed it, each queued send gets a span of
@@ -228,20 +271,15 @@ pub(crate) fn spawn_relay(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
-    tracker.spawn(async move {
-        let mut relay = tokio::time::interval(RELAY_EVERY);
-        relay.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                () = cancel.cancelled() => break,
-                _ = relay.tick() => {
-                    if let Err(error) = arrivals.relay().await {
-                        tracing::warn!(error = ?error, "agent mail relay round failed");
-                    }
-                    if let Err(error) = mailboxes.send_due().await {
-                        tracing::warn!(error = ?error, "agent mail queued send round failed");
-                    }
-                }
+    spawn_every(tracker, cancel, RELAY_EVERY, move || {
+        let arrivals = arrivals.clone();
+        let mailboxes = mailboxes.clone();
+        async move {
+            if let Err(error) = arrivals.relay().await {
+                tracing::warn!(error = ?error, "agent mail relay round failed");
+            }
+            if let Err(error) = mailboxes.send_due().await {
+                tracing::warn!(error = ?error, "agent mail queued send round failed");
             }
         }
     });
@@ -257,22 +295,16 @@ pub(crate) fn spawn_walker(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
-    tracker.spawn(async move {
-        let mut walker = tokio::time::interval(WALK_EVERY);
-        walker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                () = cancel.cancelled() => break,
-                _ = walker.tick() => {
-                    for _ in 0..WALKS_PER_ROUND {
-                        match mailboxes.walk_next().await {
-                            Ok(WalkRound::Walked(outcome)) if outcome != WalkOutcome::Failed => {}
-                            Ok(WalkRound::Walked(_) | WalkRound::NothingDue) => break,
-                            Err(error) => {
-                                tracing::warn!(error = ?error, "could not claim an agent mailbox to walk");
-                                break;
-                            }
-                        }
+    spawn_every(tracker, cancel, WALK_EVERY, move || {
+        let mailboxes = mailboxes.clone();
+        async move {
+            for _ in 0..WALKS_PER_ROUND {
+                match mailboxes.walk_next().await {
+                    Ok(WalkRound::Walked(outcome)) if outcome != WalkOutcome::Failed => {}
+                    Ok(WalkRound::Walked(_) | WalkRound::NothingDue) => break,
+                    Err(error) => {
+                        tracing::warn!(error = ?error, "could not claim an agent mailbox to walk");
+                        break;
                     }
                 }
             }
@@ -289,17 +321,36 @@ pub(crate) fn spawn_reconciler(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
+    spawn_every(tracker, cancel, RECONCILE_EVERY, move || {
+        let mailboxes = mailboxes.clone();
+        async move {
+            if let Err(error) = mailboxes.reconcile().await {
+                tracing::warn!(error = ?error, "agent mailbox reconcile round failed");
+            }
+        }
+    });
+}
+
+/// Run `round` every `every`, the first now, until `cancel`. A round that
+/// overruns delays the next rather than bunching them; `cancel` waits for a
+/// round in progress. The loop opens no span: a round opens its own where it
+/// needs one.
+fn spawn_every<Round, RoundFuture>(
+    tracker: &TaskTracker,
+    cancel: CancellationToken,
+    every: Duration,
+    mut round: Round,
+) where
+    Round: FnMut() -> RoundFuture + Send + 'static,
+    RoundFuture: Future<Output = ()> + Send,
+{
     tracker.spawn(async move {
-        let mut reconcile = tokio::time::interval(RECONCILE_EVERY);
-        reconcile.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut ticks = tokio::time::interval(every);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 () = cancel.cancelled() => break,
-                _ = reconcile.tick() => {
-                    if let Err(error) = mailboxes.reconcile().await {
-                        tracing::warn!(error = ?error, "agent mailbox reconcile round failed");
-                    }
-                }
+                _ = ticks.tick() => round().await,
             }
         }
     });

@@ -301,6 +301,15 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             });
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                desktop::main_window::hide_instead_of_closing(window, api);
+            }
+        });
+    }
+
     #[cfg(target_os = "linux")]
     {
         builder = builder
@@ -677,6 +686,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             event: tauri::WindowEvent::Focused(true),
             ..
         } => desktop_update::on_focus(app_handle),
+        // Clicking the Dock icon brings back a window closed while Macro kept
+        // running (`hide_instead_of_closing`).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => desktop::main_window::reveal(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);

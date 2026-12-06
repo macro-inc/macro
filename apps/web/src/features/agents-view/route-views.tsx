@@ -6,9 +6,18 @@ import {
   withAuth,
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { useViewRestoration } from '@components/app/split-layout/view-restoration';
-import { Match, Switch } from 'solid-js';
+import { createEffect, Match, on, Switch } from 'solid-js';
+import {
+  agentDraft,
+  isAgentDraftId,
+  openAgentDraftId,
+} from '../agent-creator/primitives/agent-drafts';
 import { AgentsViewSkeleton } from './agents-view-skeleton';
-import { parseAgentDmRoute, parseAgentsRoute } from './core/route';
+import {
+  agentDmRouteId,
+  parseAgentDmRoute,
+  parseAgentsRoute,
+} from './core/route';
 import { AgentsView } from './views/AgentsView';
 
 export const AgentsRouteView = withAuth(() => {
@@ -32,6 +41,22 @@ export const AgentsRouteView = withAuth(() => {
     return id ? parseAgentDmRoute(id) : undefined;
   };
   usePageViewTracking('agents');
+  // An agent being invited lives in its tab's memory, so one a reload or a
+  // restored layout names is unknown here: invite afresh in its place.
+  createEffect(
+    on(
+      () => dm()?.channelId,
+      (channelId) => {
+        if (!channelId || !isAgentDraftId(channelId) || agentDraft(channelId))
+          return;
+        // In the unknown one's history entry, so Back doesn't return to it.
+        panel.handle.replace({
+          next: { type: 'component', id: agentDmRouteId(openAgentDraftId()) },
+          mergeHistory: true,
+        });
+      }
+    )
+  );
   return (
     <Switch
       fallback={<AgentsView route={route()} dmChannelId={dm()?.channelId} />}

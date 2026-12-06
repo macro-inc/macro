@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   type JSX,
@@ -19,7 +19,11 @@ import {
   SettingsRow,
   SettingsSection,
 } from '../../../settings/primitives';
-import { restoreMessage, trashDate } from '../../components/mailbox-removal';
+import {
+  restoreMessage,
+  trashDate,
+  trashTime,
+} from '../../components/mailbox-removal';
 import type { CrmQuery } from '../../context/crm-sources';
 import {
   type RemovalRefusal,
@@ -143,7 +147,9 @@ export function SharedMailboxesSection(props: {
         <Switch>
           <Match when={props.query.isPending}>
             <SettingsCard>
-              <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+              <Skeleton.Root label="Loading mailboxes" class="m-4">
+                <Skeleton.Box radius="xl" class="h-16 w-full" />
+              </Skeleton.Root>
             </SettingsCard>
           </Match>
           <Match when={props.query.isError || mailboxes().length > 0}>
@@ -186,6 +192,15 @@ export function SharedMailboxesSection(props: {
       </SettingsSection>
     </Show>
   );
+}
+
+/** What a removal's buttons act on, which two removals of one mailbox differ in. */
+function removalLabel(removal: TrashRemoval) {
+  return {
+    records: removalRecords(removal.companies, removal.contacts),
+    mailbox: removal.mailbox,
+    removed: trashTime(removal.removedAt),
+  };
 }
 
 function removalSummary(removal: TrashRemoval, removedBy: string) {
@@ -234,9 +249,10 @@ export function TrashSection(props: {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('crm.trashViewLabel', {
-                      mailbox: removal().mailbox,
-                    })}
+                    aria-label={t(
+                      'crm.trashViewLabel',
+                      removalLabel(removal())
+                    )}
                     onClick={() => props.onView(removal().id)}
                   >
                     {t('crm.trashView')}
@@ -245,9 +261,10 @@ export function TrashSection(props: {
                     variant="secondary"
                     size="sm"
                     disabled={!!props.restore.busy()}
-                    aria-label={t('crm.trashRestoreAllLabel', {
-                      mailbox: removal().mailbox,
-                    })}
+                    aria-label={t(
+                      'crm.trashRestoreAllLabel',
+                      removalLabel(removal())
+                    )}
                     onClick={() =>
                       fireAndForget(
                         props.restore.restore({ removalId: removal().id }),
@@ -370,7 +387,9 @@ export function TrashRemovalPage(props: {
         <Match when={props.query.isPending}>
           <SettingsSection>
             <SettingsCard>
-              <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+              <Skeleton.Root label="Loading mailboxes" class="m-4">
+                <Skeleton.Box radius="xl" class="h-16 w-full" />
+              </Skeleton.Root>
             </SettingsCard>
           </SettingsSection>
         </Match>

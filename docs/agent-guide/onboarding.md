@@ -84,6 +84,9 @@ As soon as an inbox is connected during onboarding, AI starts suggesting
 routines (`POST /scheduled-action/suggestions/generate?timezone=<zone>`,
 once per person; the same run writes the person's suggestions when `enable-suggestions`
 is on, and the step reads only the routine suggestions).
+For an IMAP inbox the suggestions read only its newest mail: month and Sent
+context are left out until IMAP folder and date-window reads land, and the
+harness records the partial context it got.
 
 - The server fills every area to three with Macro's templates (drafted
   routines, then catalog picks, then templates). While its status is

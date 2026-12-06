@@ -1,6 +1,10 @@
 import { propertyDateSortKey } from '@property/utils/sort';
 
-/** Match the server's half-open ranges; absent or invalid dates use the missing bucket. */
+/**
+ * Match the server's half-open ranges; absent or invalid dates use the
+ * missing bucket. `wholeDay` carries the value's `hasTime` and the input's
+ * `timeZone`, in which a whole day held at 00:00 UTC is its midnight.
+ */
 export function propertyDateGroupKey(
   value: string | Date | null | undefined,
   bucketing: {
@@ -10,9 +14,10 @@ export function propertyDateGroupKey(
       end?: string | null;
     }[];
     missingValueBucketKey: string;
-  }
+  },
+  wholeDay?: { hasTime?: boolean; timeZone?: string | null }
 ): string {
-  const timestamp = propertyDateSortKey(value);
+  const timestamp = propertyDateSortKey(value, wholeDay);
   if (timestamp === undefined) return bucketing.missingValueBucketKey;
   const date = timestamp;
   const range = bucketing.ranges.find(

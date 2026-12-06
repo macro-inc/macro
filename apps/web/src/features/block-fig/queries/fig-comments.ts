@@ -106,6 +106,8 @@ export function useFigCommentSource(options: {
     parent,
     /** Whether the roots have loaded (a link resolves against them). */
     loaded: () => query.isSuccess,
+    /** Whether the roots are still loading for the first time. */
+    pending: () => query.isPending,
     roots,
     root: (id: string) => roots().find((item) => item.id === id),
     threads,

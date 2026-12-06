@@ -1,9 +1,19 @@
+import type { Harness } from '@service-storage/client';
+import { match } from 'ts-pattern';
+
 /** What `watchableHarnessId` reads of a harness. */
-export type ListedHarness = {
-  id: string;
-  team_agent_user_id?: string | null;
-  access?: string | null;
-};
+export type ListedHarness = Pick<
+  Harness,
+  'id' | 'team_agent_user_id' | 'access'
+>;
+
+/** Whether the viewer's role on a computer lets it watch the screen. */
+function watches(access: Harness['access']): boolean {
+  return match(access)
+    .with('owner', 'user', 'read', () => true)
+    .with('none', () => false)
+    .exhaustive();
+}
 
 /**
  * The harness of the agent teammate `userId`, when the viewer may watch its
@@ -18,6 +28,6 @@ export function watchableHarnessId(
 ): string | undefined {
   if (removed) return undefined;
   const harness = harnesses.find((each) => each.team_agent_user_id === userId);
-  if (!harness?.access || harness.access === 'none') return undefined;
+  if (!harness || !watches(harness.access)) return undefined;
   return harness.id;
 }

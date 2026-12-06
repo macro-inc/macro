@@ -352,6 +352,29 @@ describe('element scroll anchor', () => {
     expect(resize.isObserving()).toBe(false);
   });
 
+  it('ends the hold when released, and an old release leaves a newer hold alone', () => {
+    vi.useFakeTimers();
+    const resize = stubResizeObserver();
+    const { scroller, position, element } = setupScrolledElement(450);
+
+    const release = holdScrollAnchor(
+      scroller,
+      captureElementScrollAnchor(element)!.anchor
+    );
+    release();
+    position.top = 700;
+    resize.notify();
+    expect(scroller.scrollTop).toBe(1000);
+    expect(scroller.style.overflowAnchor).toBe('');
+
+    position.top = 300;
+    holdScrollAnchor(scroller, captureElementScrollAnchor(element)!.anchor);
+    release();
+    position.top = 400;
+    resize.notify();
+    expect(scroller.scrollTop).toBe(1100);
+  });
+
   it('restores native scroll anchoring after back-to-back holds', () => {
     vi.useFakeTimers();
     stubResizeObserver();

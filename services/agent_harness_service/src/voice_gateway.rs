@@ -1,4 +1,5 @@
-//! `/voices`: the agent voices a team admin picks from, and their samples.
+//! `/voices`: the agent voices a team admin (or an agent, for itself) picks
+//! from, and their samples.
 
 use std::sync::Arc;
 
@@ -9,27 +10,37 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use entity_access::{
-    domain::{models::AdminTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use feature_flags::FeatureFlags;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::models::MemberTeamRole;
+use feature_flags_core::FeatureFlags;
 use model_error_response::ErrorResponse;
-use team_agents::domain::models::{TeamAgentError, VoiceModel};
-use team_agents::domain::voice::{Voice, VoiceProvider, Voices};
+use team_agents_inbound::axum_router::TeamAgentApiError;
+use {
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {team_agents_core::models::TeamAgentError, team_agents_core::models::VoiceModel};
+use {
+    team_agents_core::voice::Voice, team_agents_core::voice::VoiceProvider,
+    team_agents_core::voice::Voices,
+};
 
 /// How long a browser may reuse a sample; a voice's sample never changes.
 const SAMPLE_CACHE_CONTROL: &str = "private, max-age=86400";
 
 /// Router state.
-pub(crate) struct VoiceState<Provider, Flags, Access, Auth> {
-    pub(crate) voices: Arc<Voices<Provider, Flags>>,
+pub(crate) struct VoiceState<Provider, Flags, Creators, Access, Auth> {
+    pub(crate) voices: Arc<Voices<Provider, Flags, Creators>>,
     pub(crate) access: Arc<Access>,
     pub(crate) authorization: MacroAuthorizationState<Auth>,
 }
 
-impl<Provider, Flags, Access, Auth> Clone for VoiceState<Provider, Flags, Access, Auth> {
+impl<Provider, Flags, Creators, Access, Auth> Clone
+    for VoiceState<Provider, Flags, Creators, Access, Auth>
+{
     fn clone(&self) -> Self {
         Self {
             voices: self.voices.clone(),
@@ -39,43 +50,48 @@ impl<Provider, Flags, Access, Auth> Clone for VoiceState<Provider, Flags, Access
     }
 }
 
-impl<Provider, Flags, Access, Auth> FromRef<VoiceState<Provider, Flags, Access, Auth>>
-    for Arc<Access>
+impl<Provider, Flags, Creators, Access, Auth>
+    FromRef<VoiceState<Provider, Flags, Creators, Access, Auth>> for Arc<Access>
 {
-    fn from_ref(state: &VoiceState<Provider, Flags, Access, Auth>) -> Self {
+    fn from_ref(state: &VoiceState<Provider, Flags, Creators, Access, Auth>) -> Self {
         state.access.clone()
     }
 }
 
-impl<Provider, Flags, Access, Auth> FromRef<VoiceState<Provider, Flags, Access, Auth>>
-    for MacroAuthorizationState<Auth>
+impl<Provider, Flags, Creators, Access, Auth>
+    FromRef<VoiceState<Provider, Flags, Creators, Access, Auth>> for MacroAuthorizationState<Auth>
 {
-    fn from_ref(state: &VoiceState<Provider, Flags, Access, Auth>) -> Self {
+    fn from_ref(state: &VoiceState<Provider, Flags, Creators, Access, Auth>) -> Self {
         state.authorization.clone()
     }
 }
 
 /// - `GET /voices`: the catalog.
 /// - `GET /voices/{model}/sample`: WAV of the voice saying a fixed line.
-pub(crate) fn router<Provider, Flags, Access, Auth>(
-    state: VoiceState<Provider, Flags, Access, Auth>,
+pub(crate) fn router<Provider, Flags, Creators, Access, Auth>(
+    state: VoiceState<Provider, Flags, Creators, Access, Auth>,
 ) -> Router
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
+    Creators: agent_credentials::AgentCreators + 'static,
     Access: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
     Router::new()
-        .route("/voices", get(catalog::<Provider, Flags, Access, Auth>))
+        .route(
+            "/voices",
+            get(catalog::<Provider, Flags, Creators, Access, Auth>),
+        )
         .route(
             "/voices/{model}/sample",
-            get(sample::<Provider, Flags, Access, Auth>),
+            get(sample::<Provider, Flags, Creators, Access, Auth>),
         )
         .with_state(state)
 }
 
-/// The voices an agent teammate can speak with on calls. Team admins only.
+/// The voices an agent teammate can speak with on calls. Team admins, and
+/// agent teammates choosing their own; anyone else is refused (403).
 #[utoipa::path(
     get,
     tag = "voices",
@@ -89,13 +105,14 @@ where
     )
 )]
 #[tracing::instrument(skip_all, err)]
-pub(crate) async fn catalog<Provider, Flags, Access, Auth>(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
-    State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
-) -> Result<Json<Vec<Voice>>, TeamAgentError>
+pub(crate) async fn catalog<Provider, Flags, Creators, Access, Auth>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Access, Auth>,
+    State(state): State<VoiceState<Provider, Flags, Creators, Access, Auth>>,
+) -> Result<Json<Vec<Voice>>, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
+    Creators: agent_credentials::AgentCreators + 'static,
     Access: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
@@ -104,8 +121,9 @@ where
     ))
 }
 
-/// A catalog voice saying a fixed line, as WAV. Team admins only; the first
-/// play of each voice is billed to the admin's team.
+/// A catalog voice saying a fixed line, as WAV. Team admins, and agent
+/// teammates choosing their own; the first play of each voice is billed to
+/// the caller's team.
 #[utoipa::path(
     get,
     tag = "voices",
@@ -121,14 +139,15 @@ where
     )
 )]
 #[tracing::instrument(skip_all, err)]
-pub(crate) async fn sample<Provider, Flags, Access, Auth>(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, Access, Auth>,
-    State(state): State<VoiceState<Provider, Flags, Access, Auth>>,
+pub(crate) async fn sample<Provider, Flags, Creators, Access, Auth>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Access, Auth>,
+    State(state): State<VoiceState<Provider, Flags, Creators, Access, Auth>>,
     Path(model): Path<String>,
-) -> Result<Response, TeamAgentError>
+) -> Result<Response, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
+    Creators: agent_credentials::AgentCreators + 'static,
     Access: EntityAccessService,
     Auth: MacroAuthorizationService,
 {

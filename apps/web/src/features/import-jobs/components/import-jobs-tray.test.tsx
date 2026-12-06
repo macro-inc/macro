@@ -181,6 +181,7 @@ describe('failed import labels', () => {
       'connection_unavailable',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',

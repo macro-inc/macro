@@ -380,6 +380,11 @@ export type ChannelInviteMetadata = {
 
 export type ChannelMentionMetadata = CommonChannelMetadata & {
     /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
+    /**
      * The message content
      */
     messageContent: string;
@@ -426,6 +431,11 @@ export type ChannelMessageReactionMetadata = CommonChannelMetadata & {
 
 export type ChannelMessageSendMetadata = CommonChannelMetadata & {
     /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
+    /**
      * The content of the message
      */
     messageContent?: string;
@@ -450,7 +460,7 @@ export type ChannelMessageSendMetadata = CommonChannelMetadata & {
  * Each kind is one notification event type, which is also its wire form.
  * A message that mentions a document follows the kind of its message: a
  * top-level message outside a thread, a thread reply inside one (its
- * producer says which, see [`crate::domain::models::request`]). Channel
+ * producer says which, see [`crate::models::request`]). Channel
  * invites are not here: they reach people as they join, before they could
  * have chosen anything.
  */
@@ -473,6 +483,11 @@ export type ChannelNotificationSettingsResponse = {
 };
 
 export type ChannelReplyMetadata = CommonChannelMetadata & {
+    /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
     /**
      * The message content
      */

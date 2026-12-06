@@ -81,7 +81,14 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   thing on the agent's X socket and turns input requests into no-ops while
   the harness's driver file (`/run/macro-agent-screen/driver`, out of the
   agent's view, written before the records and removed on the hand-back)
-  exists. That gate is the enforcement; nothing freezes the agent. It gets
+  exists. Its browser's DevTools have the same kind of gate: Chromium
+  listens on a port the agent can't reach, and a gate on the agent's
+  DevTools port answers every `Input.*` call with an error while that file
+  exists, so a script's `page.click` stops too; reads, page script and
+  screenshots pass. The clipboard stays open: the driver's own copy in the
+  agent's browser goes through the same display client. The gates are the
+  enforcement; nothing freezes the agent, and a take-over the guest can't
+  confirm is refused rather than frozen. It gets
   the take-over and hand-back as replayable events (`computer.controlTaken`, `computer.controlReturned`);
   replies, calls, mail and jobs keep running, and only the brain routes that
   drive the computer (CAPTCHA solving and its model) are held while a person
@@ -114,7 +121,7 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   dm}`, where `screen` is an open socket on its computer and `dm` someone other
   than the agent tracking one of its 1:1 DMs in the connection gateway. A
   changed line is stored once per agent (`team_agent_activity`, in
-  `crates/team_agents`), whose `pg_notify` reaches every replica's screen
+  `crates/ai/teammates/team_agents`), whose `pg_notify` reaches every replica's screen
   sockets: each `state` carries `activity: {line, kind, at} | null`, sent
   again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
   (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1

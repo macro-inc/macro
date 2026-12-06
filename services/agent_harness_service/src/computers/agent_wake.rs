@@ -5,7 +5,7 @@
 //! - `POST /internal/computers/agents/{user_id}/wake` `{"cause": "mail_received"}`:
 //!   internal callers only (the internal API key). Answers 202
 //!   `{"outcome": "awake" | "woken" | "waiting" | "not_a_computer"}` without
-//!   waiting for the computer's macrod; the teammate catches up on what it
+//!   waiting for the computer's guest daemon; the teammate catches up on what it
 //!   missed once its event streams reopen.
 //!
 //! Wakes of one teammate while one is in flight share it, so a burst of
@@ -31,13 +31,16 @@ pub use computer_wake_client::WakeCause;
 use computer_wake_client::{AgentWakeOutcome, WakeRequest, WakeResponse};
 use futures::FutureExt as _;
 use futures::future::{BoxFuture, Shared};
-use hosted_runtimes::domain::operator::AgentWake;
-use hosted_runtimes::domain::service::ComputerError;
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use hosted_runtimes_core::operator::AgentWake;
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::Operator;
 

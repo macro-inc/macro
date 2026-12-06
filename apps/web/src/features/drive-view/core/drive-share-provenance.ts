@@ -137,3 +137,29 @@ export function partitionSharedByProvenance<T>(
 
   return { groups, hasResolvedProvenance };
 }
+
+/**
+ * Splits Shared with me (All) rows into the sections their own server queries
+ * listed them in. `direct` and `team_or_channel` are always returned, so a
+ * section keeps its place while its first page loads; `pending` holds rows no
+ * section claims yet (shared folders before their provenance arrives) and is
+ * returned only when it has any.
+ */
+export function partitionSharedBySection<T>(
+  items: readonly T[],
+  sectionOf: (item: T) => SharedSectionBucketId
+): SharedSectionGroup<T>[] {
+  const buckets: Record<SharedSectionBucketId, T[]> = {
+    direct: [],
+    team_or_channel: [],
+    pending: [],
+  };
+  for (const item of items) buckets[sectionOf(item)].push(item);
+  const groups: SharedSectionGroup<T>[] = [
+    { bucket: 'direct', items: buckets.direct },
+    { bucket: 'team_or_channel', items: buckets.team_or_channel },
+  ];
+  if (buckets.pending.length > 0)
+    groups.push({ bucket: 'pending', items: buckets.pending });
+  return groups;
+}

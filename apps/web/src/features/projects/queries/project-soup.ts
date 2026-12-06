@@ -48,7 +48,10 @@ function crmAssociation(
 }
 
 /** Use the same bounded, authorized Soup cursor as tasks, scoped to initiatives. */
-export function projectSoupInput(filters: ProjectFilters): SoupInput {
+export function projectSoupInput(
+  filters: ProjectFilters,
+  timeZone?: string
+): SoupInput {
   const input = buildGraphqlEntitySoupInput(
     'INITIATIVE',
     '00000000-0000-0000-0000-000000000000'
@@ -90,6 +93,7 @@ export function projectSoupInput(filters: ProjectFilters): SoupInput {
       limit: 50,
       sortMethod: filters.sort === 'created' ? 'CREATED_AT' : 'UPDATED_AT',
       sortDirection: 'DESC',
+      ...(timeZone && { timeZone }),
       filters: {
         ...input.initial.filters,
         ...(filters.crmRecord
@@ -148,10 +152,11 @@ export function projectSoupRows(
 export function createProjectSoupSource(
   soupClient: () => Client,
   filters: Accessor<ProjectFilters>,
-  enabled: Accessor<boolean>
+  enabled: Accessor<boolean>,
+  wholeDayZone: Accessor<string | undefined> = () => undefined
 ): ProjectsSource {
   const pendingAppearance = usePendingEntityAppearance();
-  const input = createMemo(() => projectSoupInput(filters()));
+  const input = createMemo(() => projectSoupInput(filters(), wholeDayZone()));
   const client = createMemo(soupClient);
   // Without the cache, a committed write reads the list again in cursor order.
   const networkRevalidation = createPagedNetworkRevalidation(() => query, {
@@ -180,6 +185,9 @@ export function createProjectSoupSource(
                 cursor,
                 expand: true,
                 sortDirection: initial.initial?.sortDirection,
+                ...(initial.initial?.timeZone && {
+                  timeZone: initial.initial.timeZone,
+                }),
               },
             }
           : initial,
@@ -239,6 +247,9 @@ export function createProjectSoupSource(
                   cursor,
                   expand: true,
                   sortDirection: input().initial?.sortDirection,
+                  ...(input().initial?.timeZone && {
+                    timeZone: input().initial?.timeZone,
+                  }),
                 },
               }
             : input(),

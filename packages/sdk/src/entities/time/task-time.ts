@@ -137,17 +137,22 @@ export async function timeLogged(
   return totalMinutes;
 }
 
-/** @internal `task.startTimer`. */
+/**
+ * @internal `task.startTimer`, and `plannedSession.startTimer` with the
+ * session's id.
+ */
 export async function startTimer(
   client: MacroClient,
   task: Task,
   opts: StartTimerOptions = {},
+  plannedSessionId?: string,
 ): Promise<TimerStart> {
+  const method = plannedSessionId
+    ? 'plannedSession.startTimer'
+    : 'task.startTimer';
   if (typeof opts !== 'object' || opts === null)
-    throw new MacroError(
-      'task.startTimer takes an options object, { timeZone }.',
-    );
-  rejectUnknownOptions('task.startTimer', opts, {
+    throw new MacroError(`${method} takes an options object, { timeZone }.`);
+  rejectUnknownOptions(method, opts, {
     timeZone: true,
     idempotencyKey: true,
   });
@@ -157,6 +162,7 @@ export async function startTimer(
         id: opts.idempotencyKey,
         taskId: task.id,
         timeZone: opts.timeZone,
+        plannedSessionId,
       },
     }),
     (record) => Timer.from(client, record),

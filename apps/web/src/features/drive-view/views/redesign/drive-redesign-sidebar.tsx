@@ -29,6 +29,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { RedesignFolderTree } from '../../components/redesign/redesign-folder-tree';
@@ -43,6 +44,7 @@ import { buildFolderTree, filterFolderTree } from '../../core/folder-tree';
 import type { DriveTab } from '../../core/types';
 import { DriveLocationMenu } from '../../drive-location-menu';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
+import { createDriveFolderSearch } from '../../primitives/drive-folder-search';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 function DriveSidebarFavorite(props: {
@@ -142,8 +144,7 @@ export function DriveRedesignSidebarContent(props: {
   });
   const rootDropTarget = createDropTarget?.(() => null);
 
-  const [folderSearch, setFolderSearch] = createSignal('');
-  const [searchingFolders, setSearchingFolders] = createSignal(false);
+  const folderSearch = createDriveFolderSearch();
 
   const foldersById = createMemo(() => {
     const map = new Map<string, DriveFolderMetadata>();
@@ -160,10 +161,10 @@ export function DriveRedesignSidebarContent(props: {
   );
 
   const ownedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().owned), folderSearch())
+    filterFolderTree(buildFolderTree(split().owned), folderSearch.query())
   );
   const sharedTree = createMemo(() =>
-    filterFolderTree(buildFolderTree(split().shared), folderSearch())
+    filterFolderTree(buildFolderTree(split().shared), folderSearch.query())
   );
 
   const [sharedFoldersOpen, setSharedFoldersOpen] = createSignal(true);
@@ -221,7 +222,7 @@ export function DriveRedesignSidebarContent(props: {
   const commitSidebarCreate = async (parentId: string | null, name: string) => {
     await inlineEdit.runCommit(async () => {
       if (parentId) expandFolder(parentId);
-      await host.createFolderInline(name, parentId);
+      return (await host.createFolderInline(name, parentId)) !== undefined;
     });
   };
 
@@ -326,30 +327,34 @@ export function DriveRedesignSidebarContent(props: {
             <FolderPlusIcon class="size-3.5" />
           </CollapsibleSection.Action>
           <CollapsibleSection.Action
-            aria-label={t('drive.searchDrivePlaceholder')}
+            aria-label={t('drive.searchFolders')}
             onClick={() => {
-              const open = !searchingFolders();
-              setSearchingFolders(open);
-              setFolderSearch('');
-              if (open) state.setRootOpen(true);
+              folderSearch.toggle();
+              if (folderSearch.isOpen()) state.setRootOpen(true);
             }}
           >
             <SearchIcon class="size-3.5" />
           </CollapsibleSection.Action>
         </CollapsibleSection.Header>
         <CollapsibleSection.Content>
-          <Show when={searchingFolders()}>
+          <Show when={folderSearch.isOpen()}>
             <SearchBar
               label={t('drive.folders')}
               placeholder={t('drive.folders')}
-              value={folderSearch()}
-              onValueChange={setFolderSearch}
+              value={folderSearch.query()}
+              onValueChange={folderSearch.setQuery}
               class="mb-2"
             />
           </Show>
           <ViewSidebar.Nav aria-label={t('drive.myFolders')}>
             <Show when={creatingSidebarParentId() === null}>
-              <div class="mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+              {/* The new folder's own row stands in while its name is written. */}
+              <div
+                class={cn(
+                  'mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2',
+                  inlineEdit.isPending() && 'hidden'
+                )}
+              >
                 <FolderIcon class="size-4 shrink-0 text-accent" />
                 <InlineNameInput
                   initialValue=""
@@ -365,9 +370,11 @@ export function DriveRedesignSidebarContent(props: {
             <Show
               when={!sidebar.foldersLoading()}
               fallback={
-                <p role="status" class="px-3 py-2 text-xs text-ink-muted">
-                  {t('drive.loadingMore')}
-                </p>
+                <Skeleton.List
+                  label={t('drive.loadingFolders')}
+                  variant="nav"
+                  count={4}
+                />
               }
             >
               <Show
@@ -393,7 +400,7 @@ export function DriveRedesignSidebarContent(props: {
                   subfolderCounts={subfolderCounts()}
                   selectedId={selectedFolder()}
                   expandedIds={state.value().expandedFolderIds}
-                  searching={Boolean(folderSearch().trim())}
+                  searching={Boolean(folderSearch.query().trim())}
                   userId={actions.userId()}
                   splitId={panel?.handle.id}
                   locationMenu={DriveLocationMenu}
@@ -422,7 +429,7 @@ export function DriveRedesignSidebarContent(props: {
                   }
                 >
                   <p class="px-3 py-1.5 text-xs text-ink-subtle">
-                    {folderSearch().trim()
+                    {folderSearch.query().trim()
                       ? t('drive.emptySearchTitle')
                       : t('drive.emptyFolderTitle')}
                   </p>
@@ -454,7 +461,7 @@ export function DriveRedesignSidebarContent(props: {
                 subfolderCounts={subfolderCounts()}
                 selectedId={selectedFolder()}
                 expandedIds={state.value().expandedFolderIds}
-                searching={Boolean(folderSearch().trim())}
+                searching={Boolean(folderSearch.query().trim())}
                 sharedSection
                 userId={actions.userId()}
                 splitId={panel?.handle.id}

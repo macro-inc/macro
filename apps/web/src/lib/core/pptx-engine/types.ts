@@ -1,5 +1,5 @@
 /**
- * The JSON shapes exchanged with `pptx_engine` (crates/pptx_engine). They
+ * The JSON shapes exchanged with `pptx_engine` (crates/engines/pptx/pptx_engine). They
  * mirror `inspect::{DeckOutline, SlideOutline, ShapeOutline, TextLayoutInfo}`
  * and `edit::{EditOp, EditResult}`; field names are the serde camelCase
  * spellings. Lengths are in points (1/72 inch) in slide coordinates.
@@ -23,6 +23,24 @@ export interface ParagraphOutline {
   level: number;
   /** The paragraph's equations, in order (absent when none). */
   equations?: EquationOutline[];
+  /** Its effective alignment, indents and spacing, inherited or not. */
+  format?: ParagraphFormatOutline;
+}
+
+/** A paragraph's effective format (`inspect::ParagraphFormatOutline`). */
+export interface ParagraphFormatOutline {
+  align: 'left' | 'center' | 'right' | 'justify' | 'distributed';
+  /** Indent before text, in points. */
+  marginLeft: number;
+  /** First-line indent relative to `marginLeft`, in points (negative hangs). */
+  indent: number;
+  /** Points; absent when given as a percent of the text. */
+  spaceBefore?: number;
+  spaceAfter?: number;
+  /** A multiple of single spacing; absent when exact. */
+  lineSpacing?: number;
+  /** Exact line spacing in points; absent when a multiple. */
+  lineSpacingPoints?: number;
 }
 
 /** An equation in a paragraph; it counts as one character of its text. */
@@ -165,8 +183,18 @@ export type LegendPosition = 'right' | 'left' | 'top' | 'bottom' | 'topRight';
 
 export interface ChartSeriesOutline {
   name: string;
-  /** Values per category (`null` for blanks). */
+  /** Values per category (`null` for blanks), exactly as cached. */
   values: (number | null)[];
+  /** Excel number format of the values (`c:numCache/c:formatCode`). */
+  formatCode?: string;
+  /** Formats single points override `formatCode` with, per value. */
+  pointFormatCodes?: (string | null)[];
+  /** Index of the series' plot in `ChartOutline.plots`. */
+  plot: number;
+  /** Scatter and bubble x values. */
+  x?: (number | null)[];
+  /** Bubble sizes. */
+  sizes?: (number | null)[];
   /** Explicit series color as `#RRGGBB`. */
   color?: string;
 }
@@ -180,11 +208,79 @@ export interface ChartOutline {
   dataLabels: boolean;
   categories: string[];
   series: ChartSeriesOutline[];
+  /** The chart's plots in document order (one, except for combinations). */
+  plots: ChartPlotOutline[];
   /** Whether setChartData/setChartType can rewrite it. */
   editable: boolean;
+  /**
+   * Where an editable chart's data lives in its embedded workbook, when its
+   * formulas name one sheet's rows or columns: what setChartCells edits.
+   */
+  data?: ChartDataSource;
 }
 
-/** A chart type new charts and setChartType accept. */
+/** One plot of a chart: a combination has several. */
+export interface ChartPlotOutline {
+  kind: ChartKind;
+  grouping?: ChartGrouping;
+  /** Drawn against a second pair of axes. */
+  secondaryAxis: boolean;
+}
+
+/** Where a chart's data lives in its embedded workbook. */
+export interface ChartDataSource {
+  /** The workbook's part (its bytes come from `embeddedBytes`). */
+  workbook: string;
+  /** The data sheet's name. */
+  sheet: string;
+  ranges: ChartDataRanges;
+}
+
+/** Cell ranges on a chart's data sheet, without the sheet (`B1:L1`). */
+export interface ChartDataRanges {
+  /** The category labels: one row or column. */
+  categories?: string;
+  /** The series in plot order. */
+  series: ChartSeriesRange[];
+}
+
+export interface ChartSeriesRange {
+  /** The name's cell (absent for a name the chart holds itself). */
+  name?: string;
+  /** The values (y values of scatter and bubble series): one row or column,
+   * as long as the categories. */
+  values: string;
+  /** A scatter or bubble series' x values. */
+  x?: string;
+  /** A bubble series' sizes. */
+  sizes?: string;
+  /** The chart's series this range is for (0-based, plot order), so it keeps
+   * its plot when an earlier series is removed; absent for a new series. */
+  series?: number;
+}
+
+/** A formula's calculated result. */
+export type ChartCellResult =
+  | { type: 'empty' }
+  | { type: 'number'; value: number }
+  | { type: 'text'; text: string }
+  | { type: 'bool'; value: boolean }
+  | { type: 'error'; code: string };
+
+/** What a cell of a chart's workbook holds after setChartCells. */
+export type ChartCellValue =
+  | { type: 'empty' }
+  | { type: 'number'; value: number }
+  | { type: 'text'; text: string }
+  | { type: 'formula'; formula: string; result: ChartCellResult };
+
+export interface ChartCellEdit {
+  /** The cell on the chart's data sheet (`B2`). */
+  cell: string;
+  value: ChartCellValue;
+}
+
+/** A chart type new charts accept. */
 export type EditableChartKind =
   | 'bar'
   | 'column'
@@ -193,9 +289,42 @@ export type EditableChartKind =
   | 'doughnut'
   | 'area';
 
+/** A chart type setChartType accepts. */
+export type ChartTypeKind =
+  | EditableChartKind
+  | 'scatter'
+  | 'bubble'
+  | 'radar'
+  | 'stock'
+  | 'surface';
+
+/** A chart type a series of a combination chart can take. */
+export type CombinedChartKind = 'bar' | 'column' | 'line' | 'area';
+
+/** A scatter, radar, or surface chart's variant. */
+export type ChartStyle =
+  | 'marker'
+  | 'lineMarker'
+  | 'line'
+  | 'smoothMarker'
+  | 'smooth'
+  | 'standard'
+  | 'filled'
+  | '3d'
+  | 'wireframe3d'
+  | 'contour'
+  | 'wireframeContour';
+
 export interface ChartSeriesData {
   name: string;
+  /** One value per category; a scatter or bubble series' y values. */
   values: (number | null)[];
+  /** A scatter or bubble series' x values (kept when omitted). */
+  x?: (number | null)[];
+  /** A bubble series' sizes (kept when omitted). */
+  sizes?: (number | null)[];
+  /** For a new series of a combination: the index of its plot. */
+  plot?: number;
 }
 
 export interface ShapeOutline {
@@ -226,6 +355,16 @@ export interface ShapeOutline {
   geometry?: string;
   /** Solid fill as `#RRGGBB`. */
   fill?: string;
+  /** The kind of the effective fill, inherited or not (shapes, text, pictures). */
+  fillKind?: FillKind;
+  /** Opacity of a translucent solid fill (`setFill`'s `alpha`). */
+  fillAlpha?: number;
+  /** Stops and direction of a gradient fill. */
+  fillGradient?: GradientOutline;
+  /** The effective outline, inherited or not (shapes, text, pictures, connectors). */
+  line?: LineOutline;
+  /** The effective text box settings, for shapes with text. */
+  body?: BodyOutline;
   /** Whether text operations apply to this shape. */
   textEditable: boolean;
   /** Text direction, when the text is not horizontal. */
@@ -406,6 +545,64 @@ export interface SlideOutline {
   layoutGuides?: GuideOutline[];
   /** Comment threads (Review ▸ Comments), in the order they were added. */
   comments?: CommentOutline[];
+  /** The background the slide shows, its own or its layout's and master's. */
+  background?: BackgroundOutline;
+}
+
+/** What kind of paint a fill is (`group`: the enclosing group's fill). */
+export type FillKind =
+  | 'none'
+  | 'solid'
+  | 'gradient'
+  | 'pattern'
+  | 'picture'
+  | 'group';
+
+/** A shape's effective outline (`inspect::LineOutline`), as `setLine` takes it. */
+export interface LineOutline {
+  /** The outline paints nothing. */
+  none: boolean;
+  kind: FillKind;
+  /** `#RRGGBB` of a solid outline (or a gradient's first stop). */
+  color?: string;
+  /** Points. */
+  width: number;
+  /** Dash preset (`solid`, `sysDot`, `dash`…), or `custom`. */
+  dash: string;
+  /** `none`, `triangle`, `stealth`, `diamond`, `oval`, or `arrow`. */
+  head: string;
+  tail: string;
+}
+
+/** A shape's effective text box settings (`inspect::BodyOutline`). */
+export interface BodyOutline {
+  anchor: 'top' | 'middle' | 'bottom';
+  /** Margins `[left, top, right, bottom]` in points. */
+  insets: [number, number, number, number];
+  wrap: boolean;
+  columns: number;
+  autofit: 'none' | 'shrink' | 'resize';
+}
+
+/** A gradient fill's stops and direction (`inspect::GradientOutline`). */
+export interface GradientOutline {
+  /** `#RRGGBB` of each stop, in order. */
+  colors: string[];
+  /** Degrees of a linear gradient; absent for a path (radial) gradient. */
+  angle?: number;
+}
+
+/** A slide's effective background (`inspect::BackgroundOutline`). */
+export interface BackgroundOutline {
+  kind: FillKind;
+  /** `#RRGGBB` of a solid background (or a gradient's first stop). */
+  color?: string;
+  /** Opacity of a translucent solid background. */
+  alpha?: number;
+  /** Stops and direction of a gradient background. */
+  gradient?: GradientOutline;
+  /** The slide sets its own background (else it follows its layout). */
+  own: boolean;
 }
 
 /** A comment thread on a slide (`inspect::CommentOutline`). */
@@ -548,9 +745,13 @@ export interface CaretStop {
 
 export interface LineBox {
   paragraph: number;
+  /** The line box, line spacing included. */
   top: number;
   baseline: number;
   bottom: number;
+  /** The text itself: its fonts' ascent and descent around the baseline. */
+  textTop: number;
+  textBottom: number;
   stops: CaretStop[];
 }
 
@@ -917,9 +1118,26 @@ export type EditOp =
       series: ChartSeriesData[];
     } & ShapeTarget)
   | ({
+      op: 'setChartCells';
+      cells: ChartCellEdit[];
+      /** Where the chart's data lives after the edit (kept when omitted). */
+      ranges?: ChartDataRanges;
+    } & ShapeTarget)
+  | ({
       op: 'setChartType';
-      kind: EditableChartKind;
+      kind: ChartTypeKind;
       grouping?: ChartGrouping;
+      style?: ChartStyle;
+    } & ShapeTarget)
+  /** Moves one series into a bar, column, line, or area plot (Combo). */
+  | ({
+      op: 'setSeriesChartType';
+      /** Index in the outline's `series`. */
+      series: number;
+      kind: CombinedChartKind;
+      grouping?: ChartGrouping;
+      /** On the secondary axis (kept when omitted). */
+      secondaryAxis?: boolean;
     } & ShapeTarget)
   | ({
       op: 'formatChart';
@@ -1269,10 +1487,41 @@ export interface EditResult {
 }
 
 /**
- * A collaborative presentation's shared maps: container → key → value
- * (`pptx_engine::collab::Entries`).
+ * The collaborative layouts (`pptxMeta.format`): 1 keeps every shape whole;
+ * 2 shares slide shapes' text bodies as rich texts in `pptxText`.
  */
-export type CollabEntries = Record<string, Record<string, string>>;
+export type CollabFormat = 1 | 2;
+
+/** One op of a rich-text delta (Quill's format, as Loro reads and writes it). */
+export type TextDeltaOp =
+  | { insert: string; attributes?: Record<string, string> }
+  | { delete: number }
+  | { retain: number; attributes?: Record<string, string | null> };
+
+/**
+ * A shared text body (format 2): the XML it was first shared as and the
+ * hash of its content then, its element name, its head (`a:bodyPr`,
+ * `a:lstStyle`), and its rich text as a delta of inserts.
+ */
+export interface TextEntry {
+  raw: string;
+  hash: string;
+  tag: string;
+  head: string;
+  text: TextDeltaOp[];
+}
+
+/**
+ * A collaborative presentation's shared maps: container → key → value
+ * (`pptx_engine::collab::Entries`), and in format 2 the shared texts.
+ */
+export interface CollabEntries {
+  [container: string]:
+    | Record<string, string>
+    | Record<string, TextEntry>
+    | undefined;
+  pptxText?: Record<string, TextEntry>;
+}
 
 /** One shared-map entry written, or deleted when `value` is absent or null. */
 export interface EntryChange {
@@ -1280,6 +1529,18 @@ export interface EntryChange {
   key: string;
   value?: string | null;
 }
+
+/**
+ * A change to one shared text (format 2): new or replaced whole, edited (a
+ * delta counted in UTF-16 units, and the head when it changed), or gone.
+ */
+export type TextChange =
+  | { text: string; op: 'set'; entry: TextEntry }
+  | { text: string; op: 'update'; head?: string; delta?: TextDeltaOp[] }
+  | { text: string; op: 'delete' };
+
+/** One change to the shared maps (`pptx_engine::collab::CollabChange`). */
+export type CollabChange = EntryChange | TextChange;
 
 /** One sub-path of a preset shape outline (SVG path data in points). */
 export interface PresetPath {
@@ -1696,3 +1957,13 @@ export interface SmartArtPreviewPath {
   stroke?: string;
   strokeWidth: number;
 }
+
+/** How a requested font family is drawn (`PptxDocument.fontResolution`). */
+export type FontResolution = { family: string } & (
+  | { kind: 'exact' }
+  | { kind: 'embedded' }
+  /** A metric-compatible (or closest) replacement. */
+  | { kind: 'substitute'; drawnWith: string }
+  /** The generic replacement for its kind (sans, serif, monospace). */
+  | { kind: 'fallback'; drawnWith: string }
+);

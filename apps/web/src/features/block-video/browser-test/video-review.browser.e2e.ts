@@ -427,4 +427,32 @@ test.describe('phone', () => {
     );
     await expect(page.getByTestId('video-region-hint')).toHaveCount(0);
   });
+
+  test('under a floating header and bottom bar, the player starts below the header and the comment field sits above the bar', async ({
+    page,
+  }) => {
+    await openPaused(page, 'pane');
+
+    const header = await page.getByTestId('fixture-header').boundingBox();
+    const bar = await page.getByTestId('fixture-bottom-bar').boundingBox();
+    const player = await page.getByTestId('video-player').boundingBox();
+    const panel = await page.getByTestId('video-comments-panel').boundingBox();
+    if (!header || !bar || !player || !panel)
+      throw new Error('The review is not on screen');
+    // Clear of the header once: nothing inside pads for it again.
+    expect(player.y).toBeCloseTo(header.y + header.height, 0);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(bar.y);
+
+    await page
+      .getByTestId('video-controls')
+      .getByRole('button', { name: 'Play', exact: true })
+      .tap();
+    await expect
+      .poll(async () => (await playbackState(page)).paused)
+      .toBe(false);
+
+    await composer(page).tap();
+    await page.keyboard.type('Clear of the bar');
+    await expect(composer(page)).toContainText('Clear of the bar');
+  });
 });

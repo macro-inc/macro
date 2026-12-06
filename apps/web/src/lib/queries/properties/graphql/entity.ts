@@ -4,9 +4,9 @@ import type { UrqlMutationExecutor } from '@app/lib/urql-solid/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import {
-  executeOptimisticMutation,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
-} from '@graphql-cache/index';
+} from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { propertyValueToApi } from '@property/api/converters';
 import type {
@@ -16,6 +16,7 @@ import type {
 } from '@property/types';
 import { withProjectStatusOptions } from '@property/utils/select-options';
 import { isInstantiatedProperty } from '@property/utils/typeGuards';
+import { wholeDayDates, wholeDayZone } from '@property/utils/whole-day';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -179,6 +180,8 @@ type SetEntityPropertyArgs = {
   entityId: string;
   propertyDefinitionId: string;
   value: SetPropertyValue | null;
+  /** The writer's zone, sent with dates while whole days are on. */
+  timeZone?: string;
   optimisticProperty?: ReturnType<typeof buildOptimisticSetEntityProperty>;
   optimisticCache?: Awaited<
     ReturnType<typeof buildOptimisticGroupedPropertyUpdates>
@@ -329,6 +332,10 @@ async function prepareMutationArgs(
     entityId: input.entityId,
     propertyDefinitionId: getPropertyDefinitionId(input.property),
     value: propertyValueToApi(input.apiValues, input.property.isMultiSelect),
+    timeZone:
+      input.apiValues.valueType === 'DATE'
+        ? wholeDayZone(wholeDayDates())
+        : undefined,
     optimisticProperty,
     optimisticCache,
   };
@@ -487,22 +494,25 @@ async function sendEntityPropertyMutation(
       entityId: args.entityId,
       propertyDefinitionId: args.propertyDefinitionId,
       value: toGraphqlSetPropertyValue(args.value),
+      ...(args.timeZone && { timeZone: args.timeZone }),
     },
   };
 
   const mutationResult = await (args.optimisticProperty
-    ? executeOptimisticMutation(
-        client,
-        mutation,
-        variables,
-        { setEntityProperty: args.optimisticProperty },
-        {
-          ...args.optimisticCache,
-          authorizationEpoch,
-          uuid: entityPropertyOptimisticMutationUuid(args),
-          onEnqueued,
-        }
-      ).toPromise()
+    ? client
+        .mutation(mutation, variables, {
+          ...context,
+          ...optimisticMutationContext(
+            { setEntityProperty: args.optimisticProperty },
+            {
+              ...args.optimisticCache,
+              authorizationEpoch,
+              uuid: entityPropertyOptimisticMutationUuid(args),
+              onEnqueued,
+            }
+          ),
+        })
+        .toPromise()
     : client.mutation(mutation, variables, context).toPromise());
   const disposition = mutationDisposition(mutationResult);
   if (

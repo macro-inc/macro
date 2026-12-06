@@ -7,9 +7,10 @@
 
 export type GetCallRecordingParams = {
   /**
- * The part of a recording its owner stopped and resumed
-(`recordingParts[].index`); the first part when left out, which is a
-call's only recording when it was never stopped.
+ * The part of a recording its owner stopped and resumed, or of a
+scheduled meeting rejoined before its end (`recordingParts[].index`);
+the first part when left out, which is a call's only recording when
+it was never stopped or resumed.
  */
   part?: number;
 };

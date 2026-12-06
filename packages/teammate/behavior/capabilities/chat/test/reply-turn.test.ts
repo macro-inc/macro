@@ -4,7 +4,8 @@ import { filePausedReplies, pausedLine } from '../../../agent/paused.ts';
 import { passthrough } from '../../../agent/trace.ts';
 import { wakes } from '../../../agent/wakes.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
-import { replyTurn } from '../../../events/handlers/chat.ts';
+import { replyTurn, startTyping } from '../../../events/handlers/chat.ts';
+import { readBehavior } from '../../settings/registry.ts';
 import type { Conversation, Queued } from '../entry.ts';
 import { receipts } from '../receipts.ts';
 
@@ -163,7 +164,11 @@ test('a reaction answers; a failed run that already replied is not answered twic
   expect(reacted.rescued).toEqual([]);
 
   const failed = await turn({
-    woke: { kind: 'failed', error: 'timed out after 300000ms' },
+    woke: {
+      kind: 'failed',
+      reason: 'timed_out',
+      error: 'timed out after 300000ms',
+    },
     send: (mine) =>
       mine.record({ kind: 'post', channelId: 'dm1', messageId: 'p1' }),
   });
@@ -238,8 +243,9 @@ test('a wake folder with no receipt yet, perhaps one being written, is never swe
 /** A reply run whose wake ended out of AI credits, as `budgeted` ends it. */
 const outOfCredits: Woke = {
   kind: 'failed',
+  reason: 'credits',
   error:
-    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits to keep going."}}',
+    'provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits to keep going."}}',
 };
 const nothingSent = async () => undefined;
 
@@ -352,7 +358,7 @@ test('no paused line for a message nobody asked the agent directly, for another 
   });
   expect(overheard.attributes['chat.turn.paused']).toBe('no_person');
   const failed = await turn({
-    woke: { kind: 'failed', error: 'timed out after 5ms' },
+    woke: { kind: 'failed', reason: 'timed_out', error: 'timed out after 5ms' },
     send: nothingSent,
     posted,
   });
@@ -369,4 +375,33 @@ test('no paused line for a message nobody asked the agent directly, for another 
   expect(down.attributes['chat.turn.paused']).toBe('failed');
   await turn({ woke: outOfCredits, send: nothingSent, disk, posted });
   expect(posted).toHaveLength(1);
+});
+
+test('with showTyping off in config/behavior.json the reply starts no typing indicator; by default it does', async () => {
+  const started: (readonly [string, string | undefined])[] = [];
+  const typing = {
+    start: (channelId: string, root?: string) => {
+      started.push([channelId, root]);
+    },
+  };
+  const settingsFrom = (text: string | undefined) => ({
+    read: () =>
+      readBehavior({
+        read: async (path) =>
+          path === '/agent/config/behavior.json' ? text : undefined,
+        root: '/agent',
+      }),
+  });
+
+  await startTyping('dm1', undefined, {
+    typing,
+    behaviorSettings: settingsFrom('{ "showTyping": false }'),
+  });
+  expect(started).toEqual([]);
+
+  await startTyping('c1', 'm1', {
+    typing,
+    behaviorSettings: settingsFrom(undefined),
+  });
+  expect(started).toEqual([['c1', 'm1']]);
 });

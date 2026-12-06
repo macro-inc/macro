@@ -188,6 +188,19 @@ describe('searchDraftText', () => {
     expect(edited('type:channel from:Pat budget')).toEqual([]);
   });
 
+  it('holds a sender the reader reads beside task operators', () => {
+    const draft = searchDraftText(
+      {
+        query: 'assignee:me from:Pat budget',
+        searchFilters: '',
+        searchBindings: '',
+        searchHeld: JSON.stringify(['from:Pat']),
+      },
+      lookups
+    );
+    expect(draft.held).toEqual(['from:Pat']);
+  });
+
   it('holds a person the model extracted whom the directory matches to no one or several', () => {
     const ambiguous = [JULIA, { ...JULIA, id: 'macro|jules@example.com' }];
     for (const [people, field] of [
@@ -426,5 +439,10 @@ describe('searchNeedsWord', () => {
     expect(searchNeedsWord('type:call from:me')).toBe(false);
     expect(searchNeedsWord('type:channel -from:me')).toBe(false);
     expect(searchNeedsWord('type:task assignee:me')).toBe(false);
+  });
+
+  it('takes operators that share no kind of item without a word', () => {
+    expect(searchNeedsWord('type:task from:me')).toBe(false);
+    expect(searchNeedsWord('from:me assignee:me')).toBe(false);
   });
 });

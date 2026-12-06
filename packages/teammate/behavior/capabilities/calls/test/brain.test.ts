@@ -141,10 +141,14 @@ test('the briefing loads the shared notes and asks, and recent commits', async (
   const files: Readonly<Record<string, string>> = {
     '/assistant/state/memory/shared/notes.md': 'NOTES',
   };
+  const ran: string[][] = [];
   const ports = (git: number) => ({
     disk: { read: async (path: string) => files[path] },
     shell: {
-      run: async () => ({ code: git, stdout: 'abc123 a commit', stderr: '' }),
+      run: async (argv: readonly string[]) => {
+        ran.push([...argv]);
+        return { code: git, stdout: 'abc123 a commit', stderr: '' };
+      },
     },
     config: { root: '/assistant', charter: '/assistant/AGENT.md' },
     state: {
@@ -163,6 +167,8 @@ test('the briefing loads the shared notes and asks, and recent commits', async (
   expect(loaded).toContain(
     '<command cmd="git log --oneline -20">\nabc123 a commit\n</command>'
   );
+  // Run as all of the agent's git is: nothing the checkout's config names runs.
+  expect(ran[0]).toContain('core.fsmonitor=false');
   // A command that fails is left out.
   expect(await briefing(ports(1))).not.toContain('git log');
 });

@@ -58,6 +58,7 @@ pub mod staleness;
 pub mod status;
 pub mod summary;
 pub mod supervisor;
+pub mod teammate_runtime;
 mod telemetry;
 pub mod tls;
 pub mod validate;
@@ -515,6 +516,13 @@ pub(crate) fn bring_up(
             computers: computers::Computers::new(mode, plan.computers, instance),
         });
     }
+
+    // LocalStack and the database are up: release the runtime built beside
+    // the images, before the harness's first rollout pass.
+    teammate_runtime::publish(
+        stage,
+        &computers::Computers::new(mode, plan.computers, instance),
+    )?;
 
     // Pin a Nix binary set before anything mounts it. Dry runs may have no
     // binaries at all.
@@ -1001,7 +1009,17 @@ fn prepare(
     // Build the runtime image (idempotent) and the service binaries.
     let target = arch::detect()?;
     build::ensure_runtime_image(stage, target, false)?;
-    let binaries = build_service_binaries(stage, mode, instance, args, target, infra_only)?;
+    let binaries = std::thread::scope(|scope| {
+        let runtime = (!infra_only).then(|| {
+            scope.spawn(|| teammate_runtime::build(stage, computers, args.build.no_build))
+        });
+        let binaries = build_service_binaries(stage, mode, instance, args, target, infra_only);
+        if let Some(lane) = runtime {
+            lane.join()
+                .map_err(|_| anyhow::anyhow!("teammate runtime build panicked"))??;
+        }
+        binaries
+    })?;
 
     // Generate the override + the Caddyfile (the frontend reaches the services
     // through the proxy in every mode), and — for the self-contained local

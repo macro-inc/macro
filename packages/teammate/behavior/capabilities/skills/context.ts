@@ -5,9 +5,11 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { z } from 'zod';
 import packageJson from '../../../package.json' with { type: 'json' };
 import { guideFile, guides } from '../../../skills/guides.ts';
 import { packageSkills } from '../../../skills/index.ts';
+import { parseLines } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import type { Side } from '../../context/side.ts';
 import type { BrowserContext } from '../browser/context.ts';
@@ -35,25 +37,15 @@ import {
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
 import { type Listed, run } from './library.ts';
-import { type RoutePorts, route } from './routing.ts';
+import { type RoutePorts, route, routeAttributes } from './routing.ts';
 import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
-/** Characters a generated password is drawn from. */
-const passwordAlphabet =
-  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
-const passwordLength = 24;
-
-/** A strong password, from the platform's cryptographic random source. */
-const newPassword = (): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(passwordLength));
-  return [...bytes]
-    .map((byte) => passwordAlphabet[byte % passwordAlphabet.length] ?? '')
-    .join('');
-};
+/** A log line, as far as reading by time needs it. */
+const Dated = z.looseObject({ at: z.iso.datetime({ offset: true }) });
 
 export const skillsContext = (
   base: Base,
@@ -90,30 +82,17 @@ export const skillsContext = (
   });
   const { disk, join, clock } = base;
   const changesPath = join(base.state.memory(selfOwner), changesFile);
-  /** JSON lines of a file at or after `since`; a line that isn't JSON is skipped. */
+  /** JSON lines of a file at or after `since`; a line that isn't JSON with an `at` is skipped. */
   const linesSince = async (
     path: string,
     since: string
-  ): Promise<readonly unknown[]> =>
-    ((await disk.read(path)) ?? '').split('\n').flatMap((line) => {
-      if (line.trim() === '') return [];
-      try {
-        const entry: unknown = JSON.parse(line);
-        const at =
-          typeof entry === 'object' && entry !== null
-            ? Reflect.get(entry, 'at')
-            : undefined;
-        return typeof at === 'string' &&
-          Temporal.Instant.compare(
-            Temporal.Instant.from(at),
-            Temporal.Instant.from(since)
-          ) >= 0
-          ? [entry]
-          : [];
-      } catch {
-        return [];
-      }
-    });
+  ): Promise<readonly unknown[]> => {
+    const start = Temporal.Instant.from(since);
+    return parseLines(Dated, await disk.read(path)).filter(
+      (entry) =>
+        Temporal.Instant.compare(Temporal.Instant.from(entry.at), start) >= 0
+    );
+  };
   const changesSince = async (since: string) =>
     (await linesSince(changesPath, since)).flatMap((entry) => {
       const change = SelfChange.safeParse(entry);
@@ -248,7 +227,7 @@ export const skillsContext = (
             url,
             kind: 'login',
             username,
-            password: newPassword(),
+            password: { generated: true },
           })
         ).item,
     },
@@ -277,15 +256,20 @@ export const skillsContext = (
     // One span per routing, with how it went; a wake never waits on it long.
     suggest: (wake) =>
       base.trace('skill.route', async (span) => {
+        const listed = await skills.list();
         const routed = await route(
-          await skills.list(),
+          listed,
           { decide: areas.decide, sleep: base.clock.sleep },
           wake
         );
-        span.set('skill.route.outcome', routed.kind);
-        if (routed.kind !== 'chosen') return [];
-        span.set('skill.route.chosen', routed.skills.length);
-        return routed.skills;
+        const asked = listed.filter((each) => each.off === undefined).length;
+        for (const [key, value] of Object.entries(
+          routeAttributes(routed, asked)
+        ))
+          span.set(key, value);
+        // The package version too: a routed skill that never ran is then told apart from one this version lacks.
+        span.set('skill.route.version', packageJson.version);
+        return routed.kind === 'chosen' ? routed.skills : [];
       }),
     // One span per run, each step a child; one work-log line with what it touched.
     run: (request) =>

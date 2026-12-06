@@ -4,9 +4,10 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { ChannelType } from './channelType';
+
 import type { CreateChannelRequestName } from './createChannelRequestName';
 import type { CreateChannelRequestTeamId } from './createChannelRequestTeamId';
+import type { CreateChannelType } from './createChannelType';
 
 /**
  * Request to create a channel.
@@ -14,8 +15,8 @@ import type { CreateChannelRequestTeamId } from './createChannelRequestTeamId';
 export interface CreateChannelRequest {
   /** Whether team members automatically join this channel. Defaults to false. */
   auto_join_team?: boolean;
-  /** Channel type. */
-  channel_type: ChannelType;
+  /** Channel type. Public channels can't be created. */
+  channel_type: CreateChannelType;
   /** Optional channel name. */
   name?: CreateChannelRequestName;
   /** Participants to add, excluding the owner. */

@@ -1,0 +1,145 @@
+use sqlx::PgPool;
+use uuid::Uuid;
+
+pub(crate) use crate::company_test_fixtures::{
+    consent_to_mailbox, count_contacts, fetch_company_for_domain, fetch_company_hidden,
+    fetch_email_sync, insert_company, insert_company_alias, insert_contact, insert_contact_alias,
+    insert_contact_with_source, insert_email_link, insert_interaction, seed_team,
+};
+
+pub(super) async fn count_sources_for_company(
+    pool: &PgPool,
+    company_id: Uuid,
+) -> sqlx::Result<i64> {
+    let (count,): (i64,) = sqlx::query_as(
+        r#"SELECT COUNT(*) FROM crm_contact_sources cs
+           JOIN crm_contacts ct ON ct.id = cs.contact_id
+           WHERE ct.company_id = $1"#,
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
+pub(super) async fn fetch_company_custom_name(
+    pool: &PgPool,
+    company_id: Uuid,
+) -> sqlx::Result<Option<Option<String>>> {
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as(r#"SELECT custom_name FROM crm_companies WHERE id = $1"#)
+            .bind(company_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(n,)| n))
+}
+
+pub(super) async fn fetch_contact_name(
+    pool: &PgPool,
+    contact_id: Uuid,
+) -> sqlx::Result<Option<Option<String>>> {
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as(r#"SELECT name FROM crm_contacts WHERE id = $1"#)
+            .bind(contact_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(n,)| n))
+}
+
+pub(super) async fn fetch_contact_hidden(
+    pool: &PgPool,
+    contact_id: Uuid,
+) -> sqlx::Result<Option<bool>> {
+    let row: Option<(bool,)> = sqlx::query_as(r#"SELECT hidden FROM crm_contacts WHERE id = $1"#)
+        .bind(contact_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|(h,)| h))
+}
+
+pub(super) async fn fetch_company_updated_at(
+    pool: &PgPool,
+    company_id: Uuid,
+) -> sqlx::Result<Option<chrono::DateTime<chrono::Utc>>> {
+    let row: Option<(chrono::DateTime<chrono::Utc>,)> =
+        sqlx::query_as(r#"SELECT updated_at FROM crm_companies WHERE id = $1"#)
+            .bind(company_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(updated_at,)| updated_at))
+}
+
+pub(super) async fn fetch_contact_updated_at(
+    pool: &PgPool,
+    contact_id: Uuid,
+) -> sqlx::Result<Option<chrono::DateTime<chrono::Utc>>> {
+    let row: Option<(chrono::DateTime<chrono::Utc>,)> =
+        sqlx::query_as(r#"SELECT updated_at FROM crm_contacts WHERE id = $1"#)
+            .bind(contact_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(updated_at,)| updated_at))
+}
+
+pub(super) async fn fetch_company_interactions(
+    pool: &PgPool,
+    company_id: Uuid,
+) -> sqlx::Result<Option<(chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)>> {
+    sqlx::query_as(r#"SELECT first_interaction, last_interaction FROM crm_companies WHERE id = $1"#)
+        .bind(company_id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub(super) async fn fetch_contact_interactions(
+    pool: &PgPool,
+    contact_id: Uuid,
+) -> sqlx::Result<Option<(chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)>> {
+    sqlx::query_as(r#"SELECT first_interaction, last_interaction FROM crm_contacts WHERE id = $1"#)
+        .bind(contact_id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub(super) async fn fetch_contact_id(
+    pool: &PgPool,
+    company_id: Uuid,
+    email: &str,
+) -> sqlx::Result<Option<Uuid>> {
+    let row: Option<(Uuid,)> = sqlx::query_as(
+        r#"SELECT id FROM crm_contacts WHERE company_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1"#,
+    )
+    .bind(company_id)
+    .bind(email)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+pub(super) async fn enable_crm_for_team(pool: &PgPool, team_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"INSERT INTO team_crm_settings (team_id, crm_enabled) VALUES ($1, TRUE)
+           ON CONFLICT (team_id) DO NOTHING"#,
+    )
+    .bind(team_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn count_companies_for_domain(
+    pool: &PgPool,
+    team_id: Uuid,
+    domain: &str,
+) -> sqlx::Result<i64> {
+    let (count,): (i64,) = sqlx::query_as(
+        r#"SELECT COUNT(*) FROM crm_companies c
+           JOIN crm_domains d ON d.company_id = c.id
+           WHERE c.team_id = $1 AND LOWER(d.domain) = LOWER($2)"#,
+    )
+    .bind(team_id)
+    .bind(domain)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}

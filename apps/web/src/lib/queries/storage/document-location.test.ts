@@ -2,6 +2,7 @@ import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
 import {
+  fetchCurrentDocumentLocation,
   fetchDocumentLocation,
   waitForDocumentContentReady,
   waitForDocumentPresignedUrlReady,
@@ -166,6 +167,23 @@ describe('content that can’t be prepared', () => {
       ...failed,
       content: { state: 'ready' },
     });
+    expect(mocks.getLocation).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a failure past a pending answer kept from an earlier open', async () => {
+    mocks.getLocation
+      .mockResolvedValueOnce(ok({ data: pending }))
+      .mockResolvedValue(ok({ data: failed }));
+    await fetchDocumentLocation({ documentId: 'doc-1' });
+
+    const current = await fetchCurrentDocumentLocation({
+      documentId: 'doc-1',
+    });
+    expect(current.isOk() && current.value).toEqual(failed);
+    expect(mocks.invalidate).toHaveBeenCalledWith({ documentId: 'doc-1' });
+
+    const read = await fetchDocumentLocation({ documentId: 'doc-1' });
+    expect(read.isOk() && read.value).toEqual(failed);
     expect(mocks.getLocation).toHaveBeenCalledTimes(2);
   });
 });

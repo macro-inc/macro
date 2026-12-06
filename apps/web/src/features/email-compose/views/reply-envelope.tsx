@@ -107,7 +107,7 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
       openOnFocus={false}
       class={
         field.mobile
-          ? 'min-w-0 flex-1 bg-transparent rounded-none! [&_input]:ml-0! [&_input]:min-w-0! [&_input]:text-[17px] [&_input]:leading-6 [&_input]:text-ink [&_input]:placeholder:text-ink-placeholder'
+          ? 'min-w-0 flex-1 bg-transparent rounded-none! py-2 [&_input]:ml-0! [&_input]:min-w-0! [&_input]:text-[17px] [&_input]:leading-6 [&_input]:text-ink [&_input]:placeholder:text-ink-placeholder'
           : 'min-w-0 bg-transparent rounded-none! [&_input]:ml-0!'
       }
       inputRef={
@@ -290,28 +290,32 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
           field="to"
           class={cn(
             'w-full gap-2 min-h-16 border-b border-edge-muted/70 focus-within:border-ink/20',
-            'items-center py-2'
+            'items-start py-2'
           )}
           dragState={recipientDragState}
           onDrop={handleRecipientDrop}
         >
-          <div class="shrink-0 text-ink-placeholder">To:</div>
+          <div class="flex min-h-12 shrink-0 items-center text-ink-placeholder">
+            To:
+          </div>
           <RecipientInput field="to" mobile />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            class="shrink-0 bg-transparent text-ink-placeholder"
-            tooltip={mobileDrawerCcBccOpen() ? 'Hide Cc/Bcc' : 'Show Cc/Bcc'}
-            aria-expanded={mobileDrawerCcBccOpen()}
-            onClick={toggleMobileDrawerCcBcc}
-          >
-            <Show
-              when={mobileDrawerCcBccOpen()}
-              fallback={<CaretRight class="size-4" />}
+          <div class="flex min-h-12 shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="shrink-0 bg-transparent text-ink-placeholder"
+              tooltip={mobileDrawerCcBccOpen() ? 'Hide Cc/Bcc' : 'Show Cc/Bcc'}
+              aria-expanded={mobileDrawerCcBccOpen()}
+              onClick={toggleMobileDrawerCcBcc}
             >
-              <ChevronDown class="size-4" />
-            </Show>
-          </Button>
+              <Show
+                when={mobileDrawerCcBccOpen()}
+                fallback={<CaretRight class="size-4" />}
+              >
+                <ChevronDown class="size-4" />
+              </Show>
+            </Button>
+          </div>
         </RecipientDropRow>
         <RecipientError />
 
@@ -320,12 +324,14 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             field="cc"
             class={cn(
               'w-full gap-2 min-h-16 border-b border-edge-muted/70 focus-within:border-ink/20',
-              'items-center py-2'
+              'items-start py-2'
             )}
             dragState={recipientDragState}
             onDrop={handleRecipientDrop}
           >
-            <div class="shrink-0 text-ink-placeholder">Cc:</div>
+            <div class="flex min-h-12 shrink-0 items-center text-ink-placeholder">
+              Cc:
+            </div>
             <RecipientInput field="cc" mobile />
           </RecipientDropRow>
         </Show>
@@ -335,12 +341,14 @@ export function ReplyEnvelope(props: ReplyEnvelopeProps) {
             field="bcc"
             class={cn(
               'w-full gap-2 min-h-16 border-b border-edge-muted/70 focus-within:border-ink/20',
-              'items-center py-2'
+              'items-start py-2'
             )}
             dragState={recipientDragState}
             onDrop={handleRecipientDrop}
           >
-            <div class="shrink-0 text-ink-placeholder">Bcc:</div>
+            <div class="flex min-h-12 shrink-0 items-center text-ink-placeholder">
+              Bcc:
+            </div>
             <RecipientInput field="bcc" mobile />
           </RecipientDropRow>
         </Show>

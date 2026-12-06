@@ -153,8 +153,12 @@ The reference column and table are protected against removal or type changes. Se
 Teams migrated from the legacy CRM have a team-shared **Sales** pipeline with
 their visible companies and copied Stage, Owner and Revenue values, including
 closed and unstaged companies. Hidden companies are excluded. The migration is
-a one-time copy: later edits to a company’s legacy properties do not synchronize
-with its pipeline row. The pipeline can be renamed, customized or trashed normally.
+a one-time copy. A second copy records remaining visible-company values in an
+existing matching entry in any live team-shared company pipeline, or appends to
+**Company deals** when none matches. Uncopied legacy values remain readable; archived values stay
+private on the company until restore copies them transactionally. Pipeline rows
+and their other cells are not hidden when a Company reference becomes inaccessible.
+The pipeline can be renamed, customized or trashed normally.
 
 Pipeline primary columns use the shared database column protections: their header
 must disable deletion and type changes. Renaming and reordering remain allowed.
@@ -186,8 +190,7 @@ Demo?" work without ids. Each tool row shows a kanban icon and expands to the
 entries it read or changed; an update lists every field before and after.
 To verify, ask a chat to move a company between stages and check that the pipeline
 row (within the five-second poll) and the company page's **Pipelines** card both
-show the new stage. The company's own Stage, Owner and Revenue properties in the
-side panel are a separate field these tools do not change. A pipeline created or
+show the new stage. A pipeline created or
 renamed from chat appears in the CRM sidebar as soon as the tool finishes.
 In code mode every pipeline tool, `CreatePipeline` included, runs through
 `macro.crm.pipelines` in `ExecuteCode`, shown as an ExecuteCode row.

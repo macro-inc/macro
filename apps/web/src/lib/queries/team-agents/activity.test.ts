@@ -16,7 +16,10 @@ vi.mock('@service-connection/websocket', async () => ({
   createConnectionWebsocketEffect: vi.fn(),
 }));
 
-import { applyTeamAgentActivityMessage } from './activity';
+import {
+  applyTeamAgentActivityMessage,
+  isTeamAgentTasksChanged,
+} from './activity';
 import { teamAgentKeys } from './keys';
 
 const eve: TeamAgent = {
@@ -86,7 +89,7 @@ describe('applyTeamAgentActivityMessage', () => {
     });
   });
 
-  it('keeps a newer line over one that arrives late, and takes a cleared one', () => {
+  it('keeps a newer line over one that arrives late, and drops a null one the server never sends', () => {
     applyTeamAgentActivityMessage({
       type: 'team_agent_activity',
       data: JSON.stringify({
@@ -109,7 +112,7 @@ describe('applyTeamAgentActivityMessage', () => {
         activity: null,
       }),
     });
-    expect(agents()?.agents[0]?.activity).toBeNull();
+    expect(agents()?.agents[0]?.activity?.line).toBe('Reading the inbox');
   });
 
   it('replaces a cached line whose time does not parse, and drops a pushed one', () => {
@@ -184,5 +187,48 @@ describe('applyTeamAgentActivityMessage', () => {
       }),
     });
     expect(agents()).toBe(before);
+  });
+});
+
+describe('isTeamAgentTasksChanged', () => {
+  it("says the agent's tasks changed only for that agent's own push", () => {
+    const push = {
+      type: 'team_agent_tasks_changed',
+      data: JSON.stringify({ team_agent_id: eve.userId, channel_id: 'dm-1' }),
+    };
+
+    expect(isTeamAgentTasksChanged(push, eve.userId)).toBe(true);
+    expect(isTeamAgentTasksChanged(push, ada.userId)).toBe(false);
+  });
+
+  it('ignores other messages and malformed ones', () => {
+    expect(
+      isTeamAgentTasksChanged(
+        {
+          type: 'team_agent_activity',
+          data: JSON.stringify({
+            team_agent_id: eve.userId,
+            channel_id: 'dm-1',
+            activity: null,
+          }),
+        },
+        eve.userId
+      )
+    ).toBe(false);
+    expect(
+      isTeamAgentTasksChanged(
+        {
+          type: 'team_agent_tasks_changed',
+          data: JSON.stringify({ team_agent_id: eve.userId }),
+        },
+        eve.userId
+      )
+    ).toBe(false);
+    expect(
+      isTeamAgentTasksChanged(
+        { type: 'team_agent_tasks_changed', data: '{not json' },
+        eve.userId
+      )
+    ).toBe(false);
   });
 });

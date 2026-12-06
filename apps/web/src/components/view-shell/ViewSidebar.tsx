@@ -157,8 +157,8 @@ function Header(
 /**
  * The search field of a sidebar that is the list it searches (Home, Chat,
  * Agents), in its header's search slot. It keeps the list search keys of
- * `ListHeaderSearch`: ArrowDown or Enter moves to the first result, Escape
- * leaves the field with the search, and Escape in the list clears it. An
+ * `ListHeaderSearch`: ArrowDown or Enter moves to the first result, and
+ * Escape leaves the field with the search, which Escape in the list keeps. An
  * empty field collapses back to the header's search button.
  */
 function Search(props: {
@@ -185,11 +185,6 @@ function Search(props: {
     hasResults: props.hasResults,
     input: () => input,
     trigger: () => header?.button(),
-    // The preview or conversation beside the sidebar keeps its own Escape.
-    ownsEscape: () =>
-      input
-        ?.closest('[data-view-shell-aside]')
-        ?.contains(document.activeElement) ?? false,
   });
 
   return (

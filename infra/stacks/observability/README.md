@@ -893,23 +893,28 @@ Observability view.
 
 `nixos/grafana-provisioning/prod-alerts.nix` lists the prod CloudWatch alerts:
 macrodb memory, swap, load, CPU, connections, replica lag, read latency and
-storage; Redis memory and evictions; SQS queue age. Each entry holds its query,
-thresholds, window and text once. `nixos/grafana-provisioning/alerting.nix`
-turns each into a warning and a critical rule in the `Prod` group, reading
+storage; Redis memory and evictions; SQS queue age (with Gmail operations on
+their own); OpenSearch search latency; email pub/sub worker capacity; and dev
+macrodb memory and swap. Each entry holds its query, thresholds, window and
+text once. `nixos/grafana-provisioning/alerting.nix` turns each into a warning
+and a critical rule in the `Prod` group, or, for an entry with a `recover`
+threshold, into one critical rule that resolves only back past it, reading
 CloudWatch in Virginia directly, and
 `nixos/grafana-provisioning/prod-alerts-dashboard.nix` draws it as one panel
-with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis and Queues).
+with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis, Queues, OpenSearch, Email workers and Dev macrodb).
 Each rule carries its panel as `__dashboardUid__`/`__panelId__`, so the rule
 view links to the graph of the metric that fired, and as a `panel_url`
 annotation built from Grafana's `externalURL`, because GoAlert's alert details
 list annotations but not Grafana's panel link. Each
-has a Datadog copy in `infra/stacks/monitoring/monitors/`; keep thresholds and
-windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
+warning and critical pair, and `macrodb-primary-cpu-saturated`, has a Datadog
+copy in `infra/stacks/monitoring/monitors/`; keep thresholds and windows in
+sync by hand. The dev entries carry `goalert=notify`, which routes them to
+GoAlert's Notify service instead of the team email that other dev rules get. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
 worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
-in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
+(a check without `warning`, the critical rule only) in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.
 
@@ -1059,20 +1064,24 @@ or `prod`).
 Other prod projects keep their Datadog-only configuration until they join the
 list. Prod emits about 37 times dev's spans, more than half of them from the
 `email-service` project and a quarter from `cloud-storage-service`. Add projects
-smallest first, and check before each one:
+smallest first, a few at a time, and check before each batch:
 
 - the cluster's ingest, Tempo and Loki have headroom for the project's spans and
   logs (Datadog's `datadog.estimated_usage.apm.ingested_spans` and
   `datadog.estimated_usage.logs.ingested_bytes` by `service`);
-- the task has memory for Alloy, which reserves 128 MiB but has used up to
-  402 MiB. Fargate sizes the task from the reservation alone, so `unfurl-service`,
-  `static-file-service` and `lexical-service` need a larger task first.
+- the task has memory for Alloy, which reserves 128 MiB, has used up to
+  402 MiB and is limited to 512 MiB. Fargate sizes the task from reservations
+  alone, so check the worst case: the service at its limit, Alloy at 512 MiB,
+  and the Datadog agent and FireLens at their resident peaks
+  (`ecs.fargate.mem.rss`; `ecs.fargate.mem.usage` counts page cache). A task
+  without that room sets a larger size when `grafanaTelemetryEnabled`, as
+  `unfurl-service` does.
 
 A merged list change reaches prod with the next published release that contains
 it, or for one project with *Deploy Service (Generic)* with `prod` selected. The
 job finishes before ECS does: wait for the service's new revision to reach steady
 state (a failed one rolls back on its own), then check that Datadog and Grafana
-both receive the service before adding another.
+both receive each service before adding the next batch.
 
 To stop a project's copy, set its entry to `false` and deploy it the same way; its
 Datadog export never changes. Delete the entry, which revokes the task execution

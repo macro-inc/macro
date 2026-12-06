@@ -6,6 +6,7 @@
  */
 import type { CrmContactResponseCompanyId } from './crmContactResponseCompanyId';
 import type { CrmContactResponseEmail } from './crmContactResponseEmail';
+import type { CrmContactResponseLinkedinUrl } from './crmContactResponseLinkedinUrl';
 import type { CrmContactResponseName } from './crmContactResponseName';
 
 /**
@@ -41,6 +42,9 @@ hidden contacts so they can render the right toggle state. */
   id: string;
   /** Most recent known interaction with this contact. */
   lastInteraction: string;
+  /** The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+null when unset. Older servers omit it; clients then can't set one. */
+  linkedinUrl?: CrmContactResponseLinkedinUrl;
   /** Display name observed for the contact, if any. */
   name?: CrmContactResponseName;
   /** Whether the primary address uses a known personal provider. Linking

@@ -46,6 +46,7 @@ render(
                 documentId="canvas"
                 file={file}
                 canEdit={editable}
+                decks
                 isNested={!editable}
                 view={editable ? { x: 0, y: 0, scale: 100 } : undefined}
               />

@@ -21,6 +21,7 @@ This package:
 index.ts                       builds the real context, the agent and the behavior
 .migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
+patches.ts                     the boot's patches: the launcher lays the agent's patches/ over the image's packages before it starts
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
@@ -29,6 +30,7 @@ behavior/
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
   redaction/                   secrets masked out of what the agent sees and records
+  capabilities/patches/        the agent's patches to its libraries: writing one (patchLibrary, recordPatch), what each boot made of them
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -38,7 +40,7 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        screen, persona, skill settings, and model role overrides
+config/                        screen, persona, behavior settings, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
 MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
@@ -56,6 +58,9 @@ The adapter selects `deep` for a job session after two failed runs. The job
 lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
+`listen` is not a Pi model: a listening session sends its sound windows to
+it directly (`capabilities/listening/DESIGN.md`), so it must be a Google
+model the brain gateway lets hear audio.
 
 Side calls made for a wake send its ID to the model gateway so the spending
 cap can recognize work that already started. This includes capability scripts
@@ -95,8 +100,18 @@ test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 Every process of the agent's exports OTLP to the endpoint the computer names
 (on dev, the analytics proxy, which forwards everything to Datadog us5),
 as service `macro-agent`, with no sampling. Each span carries `computer_id`
-(the harness's name for it) and `macro.agent.id` (a hash, never the
-account's email). A wake is one trace, joined across processes by
+(the harness's name for it), `macro.agent.id` (a hash, never the
+account's email) and, on a Firecracker computer, `computer.image`: the image
+its system disk runs, e.g. `macro-box-agent/2026-12-03f`, which the host
+names in MMDS each boot, `macro-restore` writes to `/run/macro/image` and
+`start-agent` passes as `MACRO_COMPUTER_IMAGE` (an image's files can't know
+the name they're published under). Beside it, `agent.runtime.id` (the
+runtime: `image` for the image's own, else a runtime update's
+`<version>:<digest>`) and `agent.runtime.revision` (the agent repository's
+commit it runs), from `start-agent`'s `MACRO_AGENT_RUNTIME_ID` and
+`MACRO_AGENT_RUNTIME_REVISION`. All are resource attributes, left out when
+unset, so they are on every span (`agent.start` and
+`captcha.solve_captcha` included) and a script's process gets them too. A wake is one trace, joined across processes by
 traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
 RunCapabilityScript` → `agent.capability_script` (the agent's process:
 `agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
@@ -105,8 +120,17 @@ or an error nothing caught, ended it) → `browser.request` → `browser.step`
 (the agent's process again: `browser.step`, `browser.host`,
 `computer.outcome`, `browser.tab_index`/`tab_count`,
 `browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
-`browser.target_id` on a `page` step), and `browser.with_page` (the
-script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`browser.target_id` on a `page` step; `browser.screenshot_area`
+(`page`, `region`, `element`, `screen`), `_bytes`, `_width`, `_height` and
+`_masked` on a screenshot; `browser.danger` (`browser/danger.ts`:
+`payment`, `send_money`, `delete_data`, `irreversible_submit`,
+`share_secret`, `post_publicly`, `accept_terms`; the eighth,
+`contact_outsider`, is checked at sendMyEmail, postMessage and dmPerson by
+`approvals/contact.ts`) with outcome `refused` on a step refused as
+dangerous), and `browser.with_page` (the script's,
+`browser.target_id`). A message sent with screenshots is a
+`chat.screenshots.send` span (`chat.screenshots.to`: `post`, `reply` or
+`dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry
 `captcha.run_id` and `captcha.outcome`. A command's process flushes its
 spans before it exits, however it ends; a script past its time limit is
 asked to stop (SIGTERM to its process group, through bwrap) and killed
@@ -117,11 +141,34 @@ its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
 read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
 open the trace. Or by computer: `service:macro-agent
 resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
-run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`.
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`, and
+by image: `resource_name:captcha.solve_captcha
+@computer.image:macro-box-agent/2026-12-03f` (or `@agent.runtime.id:<id>`).
 On dev every teammate span is kept by a retention filter
 (`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
 older than Datadog's 15-minute live window is there only if sampling kept
 its trace.
+
+## Server events
+
+Macro keeps one ordered, durable log per agent of the server events that wake
+it (`crates/ai/teammates/teammate_events`): a message, mail, a person taking or handing back
+control of its computer, credits back, and `events.overflowed` when it fell
+too far behind. `events/sources/teammate-events.ts` reads it with muppet's
+`serverEvents`, long-polling `macro.me.teammateEvents` (`teammateEvents`):
+in log order, at least once, so a handler dedupes by the event's `id`. Once
+every handler has finished an event, its receipt goes to
+`state/run/server-events/cursor.json` and the log is acked
+(`macro.me.ackTeammateEvents`); after a crash, an update or a hibernation the
+next read starts from the receipt. `events/handlers/teammate-events.ts` logs
+each kind (`state/log/teammate-events.jsonl`) and hands it to its area
+(`handledBy`): `mail.received` catches the mailbox up
+(`capabilities/mailbox/arrivals.ts`: the arrivals since the ledger's cursor,
+the one the event names in its trace), and its receipt waits for that.
+The other areas still hear of their events their own way until they move
+onto the log. Spans: `teammate.event.deliver`
+(kind, seq, id; a child of the producer's trace) and `teammate.event.ack`
+(seq, `lag_ms` since the event happened), never a payload.
 
 ## An area
 

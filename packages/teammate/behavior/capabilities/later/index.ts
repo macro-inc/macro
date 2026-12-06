@@ -18,21 +18,25 @@ import { AlreadyAnswered } from '../chat/receipts.ts';
 import type { Committer } from '../heartbeat/committer.ts';
 import {
   acknowledged,
+  type CancelReason,
   created,
   type Delivery,
   type Digest,
   finalOf,
   finished,
+  mayStandAgain,
   type Priority,
   queuePosition,
   type Report,
   reported,
   resumed,
+  standsAgain,
   statusText,
 } from '../jobs/digest.ts';
 import { shouldPost } from '../jobs/reports.ts';
 import type { JobStore } from '../jobs/store.ts';
 import type { JobTasks } from '../jobs/tasks.ts';
+import { type CancelJob, type CancelStatus, checkedReason } from './cancel.ts';
 import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
@@ -52,6 +56,8 @@ export type LaterContext = {
   readonly clock: Clock;
   /** The running agent's boot id, from its boot record; undefined when there is none to read. */
   readonly agentBoot: () => Promise<string | undefined>;
+  /** Calls a job off: in the agent's process itself, from any other over the relay (`cancel.ts`). */
+  readonly cancels: CancelJob;
 };
 
 /** The span of a job's hand-over; the run that does it is `agent.task`, its child. */
@@ -268,7 +274,9 @@ const report = async (
   text: string,
   outcome?: 'done' | 'failed',
   /** Posted even inside the ten minutes since the last update: a line said by code around a long step. */
-  always = false
+  always = false,
+  /** The run says the blocker the job was resumed from still stands: honored only before it reported anything else. */
+  stillWaiting = false
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   const line = text.trim();
   if (line === '') throw new Error('text: empty');
@@ -287,14 +295,20 @@ const report = async (
     if (digest === undefined) throw new Error(`taskId: no task ${taskId}`);
     if (finalOf(digest) !== undefined || finished(digest))
       throw new Error(`${taskId} is already finished`);
-    // A milestone after an answer is news: compare with what was said since
-    // the last answer only. A blocker said again word for word is not, even
-    // after one: the message that resumed the job wasn't an answer to it
-    // (any message in its conversation resumes it), so it is kept back and
-    // the job waits on the post it repeats.
+    // The message that resumed the job wasn't an answer (any message in its
+    // conversation resumes it): the blocker it was resumed from stands, and
+    // the job waits on that post again, with nothing said. Only that blocker,
+    // and only before the run reported anything else; otherwise the flag is
+    // ignored and the line is reported as usual.
+    if (kind === 'blocker' && stillWaiting && mayStandAgain(digest)) {
+      decided.post = false;
+      return standsAgain(digest, at, clock.now());
+    }
+    // A blocker after an answer is news, even word for word: compare with
+    // what was said since the last answer only.
     const since = digest.answers.at(-1)?.at;
     const earlier =
-      since === undefined || kind === 'blocker'
+      since === undefined
         ? digest.reports
         : digest.reports.filter(
             ({ at: when }) =>
@@ -333,11 +347,18 @@ const report = async (
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own
- * (it is always posted), or "milestone" for progress worth knowing (posted
- * at most every ten minutes; one sooner is kept and not posted). When you
- * need a person's answer to go on, report the blocker and end the run
- * without finishTask: the task waits, and starts again with their answer
- * when they reply. `delivery` says whether it reached them.
+ * (posted, unless it repeats the last line word for word before anyone
+ * answered), or "milestone" for a big step worth knowing, never routine
+ * progress (posted at most every ten minutes; one sooner is kept and not
+ * posted). When you need a person's answer to go on, report the blocker and
+ * end the run without finishTask: the task waits, and starts again with
+ * their answer when they reply. When the message that started this run was
+ * about something else, not your blocker, report the blocker with
+ * `stillWaiting: true` as the first thing you report: the blocker the task
+ * was waiting on stands in its own words, nothing is posted, and the task
+ * waits on it again. Anything else (an answer that didn't get you past it, a
+ * new blocker) is news: report it without `stillWaiting`; after another
+ * report the flag is ignored. `delivery` says whether it reached them.
  */
 export const reportProgress = (
   context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,
@@ -345,18 +366,21 @@ export const reportProgress = (
     taskId,
     kind,
     text,
+    stillWaiting = false,
   }: {
     readonly taskId: string;
     readonly kind: 'milestone' | 'blocker';
     readonly text: string;
+    readonly stillWaiting?: boolean;
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> =>
-  report(context, taskId, kind, text);
+  report(context, taskId, kind, text, undefined, false, stillWaiting);
 
 /**
  * Ends a task you're doing with your final word to whoever asked: the
- * result, or why it couldn't be done. Exactly once per task. `delivery`
- * says whether it reached them; if it is "failed", say so in your notes.
+ * result, or why it couldn't be done, in two sentences at most. Exactly
+ * once per task. `delivery` is "posted" once it reached them; if it is
+ * "failed", say so in your notes.
  */
 export const finishTask = (
   context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,
@@ -425,12 +449,45 @@ export const resumeJob = async (
   return { place: queuePosition(digests, taskId) ?? 1 };
 };
 
+/**
+ * Calls off one of your tasks for good (`taskId`, as `doLater` returned it
+ * or `listLater` shows it): one waiting its turn or on a person never runs,
+ * and a running one is stopped where it is. `reason.by` is who called it
+ * off: "owner" for your owner, or whoever asked for the task, telling you
+ * to stop it; "agent" when you decide to yourself; "call" when someone on a
+ * call asks, with `reason.note` their name as they are called (never an
+ * id). Otherwise `note` is why, in a few words, if you have one. It posts
+ * nothing: say what you need to where it belongs yourself, before you call
+ * it. Your Macro task for it is canceled, and your work log says who
+ * stopped it.
+ *
+ * `status`: "cancelled" (its run stopped), "stopping" (told to stop, still
+ * ending), "notRunning" (nothing was running it; now it never will), or
+ * "alreadyFinished" (it had ended; nothing changed). Calling off the task
+ * you are doing yourself ends your run as it returns ("stopping"): do it
+ * last.
+ */
+export const cancelJob = async (
+  { cancels }: Pick<LaterContext, 'cancels'>,
+  { taskId, reason }: { readonly taskId: string; readonly reason: CancelReason }
+): Promise<{ readonly status: CancelStatus }> => {
+  if (taskId.trim() === '') throw new Error('taskId: empty');
+  return cancels({ taskId, reason: checkedReason(reason) });
+};
+
 export const laterModule = module({
   name: 'later',
   summary:
     'Hand yourself a task to do in a run of its own, so talking and working never share a run; report on it while you do it. One task runs at a time.',
   file: import.meta.path,
-  functions: { doLater, listLater, reportProgress, finishTask, resumeJob },
+  functions: {
+    doLater,
+    listLater,
+    reportProgress,
+    finishTask,
+    resumeJob,
+    cancelJob,
+  },
 });
 
 export const laterCapabilities =

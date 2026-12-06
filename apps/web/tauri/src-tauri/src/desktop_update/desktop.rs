@@ -497,15 +497,36 @@ async fn check<R: Runtime>(
     if ready.is_none() {
         publish(app, coordinator, Status::Checking);
     }
-    let Some(mut update) = app
+    let checked = app
         .updater_builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(CheckError::Check)?
         .check()
-        .await
-        .map_err(CheckError::Check)?
-    else {
+        .await;
+    let update = match checked {
+        Ok(update) => update,
+        // The feed has no build for this platform (one not released yet, such
+        // as an unsigned Windows build, or one whose publish failed). The
+        // updater says so before it compares versions, so even an app on the
+        // feed's version lands here. Nothing is offered: stay on this version
+        // and check again on the timer, never show a failure to retry.
+        Err(
+            tauri_plugin_updater::Error::TargetNotFound(_)
+            | tauri_plugin_updater::Error::TargetsNotFound(_),
+        ) => {
+            tracing::info!("native update feed has no build for this platform");
+            report(app, coordinator, timing, Outcome::PlatformMissing);
+            // A ready update was verified when it downloaded and installs as
+            // before; a saved partial download waits for the platform's return.
+            if ready.is_none() {
+                publish(app, coordinator, Status::Idle);
+            }
+            return Ok(true);
+        }
+        Err(error) => return Err(CheckError::Check(error)),
+    };
+    let Some(mut update) = update else {
         // A ready update installs as before the feed was checked again.
         if ready.is_some() {
             return Ok(true);

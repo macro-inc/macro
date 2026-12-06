@@ -25,10 +25,20 @@ export type ConfirmDialogDisplayProps = {
   confirmLabel?: JSX.Element;
   cancelLabel?: JSX.Element;
   tone?: 'default' | 'danger' | 'success';
+  /**
+   * `false` for a choice the person must make: Escape, the backdrop, a drag
+   * and the close button leave it open, and only its two buttons answer it.
+   */
+  dismissible?: boolean;
+  /** What the cancel button does; without it, it closes like Escape. */
+  onCancel?: () => void;
   /** Dialog presentation only; the mobile drawer ignores it. */
   position?: DialogProps['position'];
   /** Dialog presentation only; the mobile drawer ignores it. */
   class?: string;
+  /** Desktop-only classes for the shared padded body and footer slots. */
+  bodyClass?: string;
+  footerClass?: string;
   /** Dialog presentation only; the mobile drawer already focuses itself. */
   onOpenAutoFocus?: DialogProps['onOpenAutoFocus'];
   /** Lets the owning surface restore focus after a programmatic confirmation. */
@@ -39,6 +49,8 @@ export type ConfirmDialogProps = ManagedDialogProps &
   ConfirmDialogDisplayProps & {
     onConfirm: () => void;
     pending?: boolean;
+    /** Which choice is pending, shown with a spinner on phones: confirm by default. */
+    pendingAction?: 'confirm' | 'cancel';
   };
 
 /** Controlled confirmation UI: a dialog on desktop, a drawer on mobile. */
@@ -54,7 +66,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       fallback={
         <Dialog
           open={props.open}
-          onOpenChange={(open) => !props.pending && props.onOpenChange(open)}
+          onOpenChange={(open) => {
+            if (props.pending || props.dismissible === false) return;
+            props.onOpenChange(open);
+          }}
           onOpenAutoFocus={props.onOpenAutoFocus}
           onCloseAutoFocus={props.onCloseAutoFocus}
           position={props.position ?? 'center'}
@@ -62,7 +77,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           visibleScrim
         >
           <ActionDialogShell>
-            <ActionDialogShell.Body>
+            <ActionDialogShell.Body class={props.bodyClass}>
               <ActionDialogShell.Header>
                 <ActionDialogShell.Title>{props.title}</ActionDialogShell.Title>
                 <ActionDialogShell.Description as="div">
@@ -70,12 +85,14 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                 </ActionDialogShell.Description>
               </ActionDialogShell.Header>
             </ActionDialogShell.Body>
-            <ActionDialogShell.Footer>
+            <ActionDialogShell.Footer class={props.footerClass}>
               <Button
                 type="button"
                 variant="ghost"
                 disabled={props.pending}
-                onClick={() => props.onOpenChange(false)}
+                onClick={() =>
+                  props.onCancel ? props.onCancel() : props.onOpenChange(false)
+                }
               >
                 {props.cancelLabel ?? 'Cancel'}
               </Button>
