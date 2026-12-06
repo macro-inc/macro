@@ -117,11 +117,13 @@ ${notify({ pages: true })}`,
 });
 
 // https://us5.datadoghq.com/monitors/6120237
+// Not macro-db-prod: its connections follow task counts and traffic, so the
+// band fired on ordinary load; macrodb.ts alerts on its connection capacity.
 adopted('rds-connection-anomaly', {
   name: '[AWS] RDS Anomaly in database connections',
   type: 'query alert',
   query:
-    "avg(last_1d):anomalies(avg:aws.rds.database_connections{name:*-prod} by {dbinstanceidentifier}, 'basic', 2, direction='above', interval=300, alert_window='last_1h', count_default_zero='true') >= 0.99",
+    "avg(last_1d):anomalies(avg:aws.rds.database_connections{name:*-prod,!name:macro-db-prod} by {dbinstanceidentifier}, 'basic', 2, direction='above', interval=300, alert_window='last_1h', count_default_zero='true') >= 0.99",
   message: `The number of connections for RDS database {{dbinstanceidentifier.name}} is outside of the typical range.
 
 ${notify({ pages: false })}`,

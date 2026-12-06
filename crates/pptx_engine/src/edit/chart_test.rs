@@ -329,7 +329,12 @@ fn set_chart_data_rewrites_caches_and_workbook() {
     assert!(!xml.contains("Q4"), "{xml}");
 
     let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
-    assert!(sheet.contains("<dimension ref=\"A1:D4\"/>"), "{sheet}");
+    // The fourth category's row is emptied; its cells keep their styles.
+    assert!(sheet.contains("<dimension ref=\"A1:D5\"/>"), "{sheet}");
+    assert!(
+        sheet.contains("<row r=\"5\" spans=\"1:3\"><c r=\"A5\" s=\"1\"/><c r=\"B5\" s=\"2\"/><c r=\"C5\" s=\"2\"/></row>"),
+        "{sheet}"
+    );
     assert!(sheet.contains("<t>FY2025 &amp; beyond</t>"), "{sheet}");
     assert!(sheet.contains("<t>H3</t>"), "{sheet}");
     assert!(
@@ -419,6 +424,286 @@ fn set_chart_data_removes_series_and_trims_points() {
     assert_integrity(&mut pres);
 }
 
+/// A new column chart (categories A2:A4, series in B and C) whose workbook
+/// has a table `table_xml` over its sheet; returns (deck, shape, chart part, workbook part).
+fn chart_with_table(table_xml: &str) -> (Presentation, u32, String, String) {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let book = workbook_of(&mut pres, &part);
+    let mut inner = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    inner.write(
+        "/xl/tables/table1.xml",
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>{table_xml}")
+            .into_bytes(),
+        Some("application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"),
+    );
+    let mut rels = Relationships::empty("/xl/worksheets/sheet1.xml");
+    rels.add_internal(
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
+        "/xl/tables/table1.xml",
+    );
+    inner.write_rels(&rels);
+    let sheet = String::from_utf8(
+        inner
+            .read("/xl/worksheets/sheet1.xml")
+            .unwrap()
+            .into_owned(),
+    )
+    .unwrap()
+    .replace(
+        "</worksheet>",
+        "<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>",
+    );
+    inner.write("/xl/worksheets/sheet1.xml", sheet.into_bytes(), None);
+    pres.pkg.write(&book, inner.save().unwrap(), None);
+    (pres, shape, part, book)
+}
+
+/// Rewrites a chart part's XML.
+fn edit_chart_xml(pres: &mut Presentation, part: &str, edit: impl Fn(String) -> String) {
+    let xml = edit(text_of(pres, part));
+    pres.pkg.write(part, xml.into_bytes(), None);
+}
+
+/// Rewrites a workbook's Sheet1 XML.
+fn edit_sheet_xml(pres: &mut Presentation, book: &str, edit: impl Fn(String) -> String) {
+    let mut inner = Package::open(pres.pkg.read(book).unwrap().into_owned()).unwrap();
+    let sheet = edit(
+        String::from_utf8(
+            inner
+                .read("/xl/worksheets/sheet1.xml")
+                .unwrap()
+                .into_owned(),
+        )
+        .unwrap(),
+    );
+    inner.write("/xl/worksheets/sheet1.xml", sheet.into_bytes(), None);
+    pres.pkg.write(book, inner.save().unwrap(), None);
+}
+
+#[test]
+fn set_chart_data_keeps_a_larger_table_and_its_column_definitions() {
+    // The table reaches past the data (column D, rows 5-6), and its second
+    // column has a calculated formula.
+    let (mut pres, shape, _, book) = chart_with_table(
+        r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Table1" ref="A1:D6" totalsRowShown="0"><autoFilter ref="A1:D6"/><tableColumns count="4"><tableColumn id="1" name="Region"/><tableColumn id="2" name="2024"><calculatedColumnFormula>[@2025]*2</calculatedColumnFormula></tableColumn><tableColumn id="3" name="2025"/><tableColumn id="4" name="Notes"/></tableColumns></table>"#,
+    );
+    let c = chart(&mut pres, 0, shape);
+    let (mut categories, mut series) = shown(&c);
+    categories.push("West".into());
+    for s in &mut series {
+        s.values.push(Some(5.0));
+    }
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let table = workbook_text(&pres, &book, "/xl/tables/table1.xml");
+    assert!(
+        table.contains("ref=\"A1:D6\""),
+        "the table keeps its extent: {table}"
+    );
+    assert!(
+        table.contains("<calculatedColumnFormula>[@2025]*2</calculatedColumnFormula>"),
+        "{table}"
+    );
+    assert!(table.contains("name=\"Notes\""), "{table}");
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_moves_only_the_table_edges_that_were_the_datas() {
+    let (mut pres, shape, _, book) = chart_with_table(
+        r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Table1" ref="A1:C4" totalsRowShown="0"><autoFilter ref="A1:C4"/><tableColumns count="3"><tableColumn id="1" name="Region"/><tableColumn id="2" name="2024"><calculatedColumnFormula>1+1</calculatedColumnFormula></tableColumn><tableColumn id="3" name="2025"/></tableColumns></table>"#,
+    );
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series.push(data("2026", &[Some(1.0), Some(2.0), Some(3.0)]));
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let table = workbook_text(&pres, &book, "/xl/tables/table1.xml");
+    assert!(table.contains("ref=\"A1:D4\""), "{table}");
+    assert!(
+        table.contains("<calculatedColumnFormula>1+1</calculatedColumnFormula>"),
+        "{table}"
+    );
+    assert!(
+        table.contains("<tableColumn id=\"4\" name=\"2026\"/>"),
+        "{table}"
+    );
+    assert!(table.contains("count=\"4\""), "{table}");
+}
+
+#[test]
+fn set_chart_data_never_grows_over_formulas_or_another_series() {
+    // A formula with no cached result under the categories.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let book = workbook_of(&mut pres, &part);
+    edit_sheet_xml(&mut pres, &book, |s| {
+        s.replace(
+            "</sheetData>",
+            "<row r=\"5\"><c r=\"B5\"><f>B2+B3</f></c></row></sheetData>",
+        )
+    });
+    let c = chart(&mut pres, 0, shape);
+    let (mut categories, mut series) = shown(&c);
+    categories.push("West".into());
+    for s in &mut series {
+        s.values.push(Some(1.0));
+    }
+    let err = pres
+        .apply(
+            &[EditOp::SetChartData {
+                slide: 256,
+                shape,
+                categories,
+                series,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("B5"), "{err}");
+
+    // Two series side by side in one row: the first can't grow into the second.
+    let (mut pres, shape, part, _) = rows_chart();
+    edit_chart_xml(&mut pres, &part, |x| {
+        x.replace("Sheet1!$B$3:$E$3", "Sheet1!$F$2:$I$2")
+    });
+    let c = chart(&mut pres, 0, shape);
+    let (mut categories, mut series) = shown(&c);
+    categories.push("2013".into());
+    for s in &mut series {
+        s.values.push(Some(1.0));
+    }
+    let err = pres
+        .apply(
+            &[EditOp::SetChartData {
+                slide: 256,
+                shape,
+                categories,
+                series,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("F2"), "{err}");
+}
+
+#[test]
+fn set_chart_data_rewrites_literal_and_numeric_categories() {
+    // Categories the chart holds itself, values in cells.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |x| {
+        let literal = "<c:cat><c:strLit><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>North</c:v></c:pt><c:pt idx=\"1\"><c:v>South</c:v></c:pt><c:pt idx=\"2\"><c:v>East</c:v></c:pt></c:strLit></c:cat>";
+        let mut out = String::new();
+        let mut rest = x.as_str();
+        while let Some(start) = rest.find("<c:cat>") {
+            let end = rest[start..].find("</c:cat>").unwrap() + start + "</c:cat>".len();
+            out.push_str(&rest[..start]);
+            out.push_str(literal);
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    });
+    let c = chart(&mut pres, 0, shape);
+    let (_, series) = shown(&c);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories: strings(&["X", "Y", "Z"]),
+            series,
+        }],
+    );
+    assert_eq!(chart(&mut pres, 0, shape).categories, ["X", "Y", "Z"]);
+
+    // Numeric categories that become text keep their labels.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let c = chart(&mut pres, 0, shape);
+    let (_, series) = shown(&c);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories: strings(&["1", "2", "3"]),
+            series: series.clone(),
+        }],
+    );
+    edit_chart_xml(&mut pres, &part, |x| {
+        x.replace("<c:cat><c:strRef>", "<c:cat><c:numRef>")
+            .replace("</c:strRef></c:cat>", "</c:numRef></c:cat>")
+            .replace("<c:strCache><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v>", "<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v>")
+            .replace("<c:v>3</c:v></c:pt></c:strCache></c:numRef>", "<c:v>3</c:v></c:pt></c:numCache></c:numRef>")
+    });
+    assert!(text_of(&pres, &part).contains("<c:cat><c:numRef>"));
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories: strings(&["North", "South", "East"]),
+            series,
+        }],
+    );
+    assert_eq!(
+        chart(&mut pres, 0, shape).categories,
+        ["North", "South", "East"]
+    );
+    assert!(text_of(&pres, &part).contains("<c:cat><c:strRef>"));
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_refuses_a_workbook_whose_sheet_is_missing() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |x| x.replace("Sheet1!", "Missing!"));
+    let before = text_of(&pres, &part);
+    let c = chart(&mut pres, 0, shape);
+    let (categories, series) = shown(&c);
+    let err = pres
+        .apply(
+            &[EditOp::SetChartData {
+                slide: 256,
+                shape,
+                categories,
+                series,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("can't be read"), "{err}");
+    assert_eq!(text_of(&pres, &part), before, "nothing changed");
+}
+
 #[test]
 fn set_chart_data_updates_a_workbook_table() {
     let mut pres = Presentation::open(deck(&[""])).unwrap();
@@ -483,6 +768,379 @@ fn set_chart_data_updates_a_workbook_table() {
     );
     assert!(sheet.contains("<t>east2</t>"), "{sheet}");
     assert!(sheet.contains("<tablePart r:id=\"rId1\"/>"), "{sheet}");
+    assert_integrity(&mut pres);
+}
+
+// ---- setChartData over a workbook laid out in rows ------------------------------
+
+const ACCOUNTING: &str = r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* &quot;-&quot;??_);_(@_)"#;
+
+/// A column chart over a workbook shaped like many real decks: categories
+/// across row 1, one series per row (both named the same), formulas in the
+/// second series, an unplotted totals row, a rich-text category, accounting
+/// formats, and caches holding noisy formula results.
+fn rows_chart() -> (Presentation, u32, String, String) {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let book = workbook_of(&mut pres, &part);
+
+    let cat = |row: u32| {
+        format!(
+            "<c:cat><c:strRef><c:f>Sheet1!$B$1:$E$1</c:f><c:strCache><c:ptCount val=\"4\"/><c:pt idx=\"0\"><c:v>2009</c:v></c:pt><c:pt idx=\"1\"><c:v>2010</c:v></c:pt><c:pt idx=\"2\"><c:v>2011</c:v></c:pt><c:pt idx=\"3\"><c:v>2012 (Proj)</c:v></c:pt></c:strCache></c:strRef></c:cat><!--{row}-->"
+        )
+    };
+    let series = format!(
+        "<c:ser><c:idx val=\"2\"/><c:order val=\"0\"/><c:tx><c:strRef><c:f>Sheet1!$A$2</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>Graph information</c:v></c:pt></c:strCache></c:strRef></c:tx>{}<c:val><c:numRef><c:f>Sheet1!$B$2:$E$2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"4\"/><c:pt idx=\"1\" formatCode=\"{ACCOUNTING}\"><c:v>0.45500000000000002</c:v></c:pt><c:pt idx=\"2\" formatCode=\"{ACCOUNTING}\"><c:v>1.5249999999999975</c:v></c:pt><c:pt idx=\"3\" formatCode=\"{ACCOUNTING}\"><c:v>2.2200000000000002</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:ser><c:idx val=\"0\"/><c:order val=\"1\"/><c:tx><c:strRef><c:f>Sheet1!$A$3</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>Graph information</c:v></c:pt></c:strCache></c:strRef></c:tx>{}<c:val><c:numRef><c:f>Sheet1!$B$3:$E$3</c:f><c:numCache><c:formatCode>{ACCOUNTING}</c:formatCode><c:ptCount val=\"4\"/><c:pt idx=\"0\"><c:v>-1</c:v></c:pt><c:pt idx=\"1\"><c:v>5.8330000000000002</c:v></c:pt><c:pt idx=\"2\"><c:v>5.8309999999999986</c:v></c:pt><c:pt idx=\"3\"><c:v>3.4999999999999987</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>",
+        cat(2),
+        cat(3)
+    );
+    let xml = text_of(&pres, &part);
+    let start = xml.find("<c:ser>").unwrap();
+    let end = xml.rfind("</c:ser>").unwrap() + "</c:ser>".len();
+    let xml = format!("{}{series}{}", &xml[..start], &xml[end..]);
+    pres.pkg.write(&part, xml.into_bytes(), None);
+
+    let mut inner = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    inner.write(
+        "/xl/worksheets/sheet1.xml",
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"{main}\"><dimension ref=\"A1:E4\"/><sheetData><row r=\"1\" spans=\"1:5\"><c r=\"B1\"><v>2009</v></c><c r=\"C1\"><v>2010</v></c><c r=\"D1\"><v>2011</v></c><c r=\"E1\" t=\"s\"><v>0</v></c></row><row r=\"2\" spans=\"1:5\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\" s=\"1\"/><c r=\"C2\" s=\"1\"><v>0.45500000000000002</v></c><c r=\"D2\" s=\"1\"><v>1.5249999999999999</v></c><c r=\"E2\" s=\"1\"><v>2.2200000000000002</v></c></row><row r=\"3\" spans=\"1:5\"><c r=\"A3\" t=\"s\"><v>1</v></c><c r=\"B3\" s=\"1\"><v>-1</v></c><c r=\"C3\" s=\"1\"><f>6.288-C2</f><v>5.8330000000000002</v></c><c r=\"D3\" s=\"1\"><f>7.356-D2</f><v>5.8309999999999995</v></c><c r=\"E3\" s=\"1\"><f>5.72-E2</f><v>3.4999999999999996</v></c></row><row r=\"4\" spans=\"1:5\"><c r=\"A4\" t=\"s\"><v>1</v></c><c r=\"B4\" s=\"1\"><f>SUM(B2:B3)</f><v>-1</v></c><c r=\"C4\" s=\"1\"><f>SUM(C2:C3)</f><v>6.288</v></c></row></sheetData></worksheet>"
+        )
+        .into_bytes(),
+        None,
+    );
+    inner.write(
+        "/xl/sharedStrings.xml",
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><sst xmlns=\"{main}\" count=\"4\" uniqueCount=\"2\"><si><r><t>2012 (</t></r><r><rPr><b/></rPr><t>Proj</t></r><r><t>)</t></r></si><si><t>Graph information</t></si></sst>"
+        )
+        .into_bytes(),
+        Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"),
+    );
+    inner.write(
+        "/xl/styles.xml",
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"{main}\"><numFmts count=\"1\"><numFmt numFmtId=\"43\" formatCode=\"{ACCOUNTING}\"/></numFmts><fonts count=\"1\"><font><sz val=\"10\"/><name val=\"Arial\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"43\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs></styleSheet>"
+        )
+        .into_bytes(),
+        None,
+    );
+    inner.write(
+        "/xl/calcChain.xml",
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><calcChain xmlns=\"{main}\"><c r=\"C3\" i=\"1\"/><c r=\"D3\"/><c r=\"E3\"/><c r=\"B4\"/><c r=\"C4\"/></calcChain>").into_bytes(),
+        Some("application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"),
+    );
+    let mut rels = inner.rels("/xl/workbook.xml").unwrap();
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    rels.add_internal(&format!("{rel}/sharedStrings"), "/xl/sharedStrings.xml");
+    rels.add_internal(&format!("{rel}/calcChain"), "/xl/calcChain.xml");
+    inner.write_rels(&rels);
+    pres.pkg.write(&book, inner.save().unwrap(), None);
+    (pres, shape, part, book)
+}
+
+/// The data the chart shows, as an editor sends it back unchanged.
+fn shown(c: &ChartOutline) -> (Vec<String>, Vec<ChartSeriesData>) {
+    let series = c.series.iter().map(|s| data(&s.name, &s.values)).collect();
+    (c.categories.clone(), series)
+}
+
+#[test]
+fn rows_workbook_outline_reads_names_formats_and_blanks() {
+    let (mut pres, shape, _, _) = rows_chart();
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.categories, ["2009", "2010", "2011", "2012 (Proj)"]);
+    assert_eq!(names(&c), ["Graph information", "Graph information"]);
+    assert_eq!(c.series[0].values[0], None, "a blank cell is a blank");
+    assert_eq!(c.series[0].format_code.as_deref(), Some("General"));
+    let accounting = ACCOUNTING.replace("&quot;", "\"");
+    assert_eq!(
+        c.series[0].point_format_codes,
+        [
+            None,
+            Some(accounting.clone()),
+            Some(accounting.clone()),
+            Some(accounting.clone())
+        ]
+    );
+    assert_eq!(
+        c.series[1].format_code.as_deref(),
+        Some(accounting.as_str())
+    );
+    assert!(c.series[1].point_format_codes.is_empty());
+    assert!(c.editable);
+}
+
+#[test]
+fn set_chart_data_patches_only_changed_cells_of_a_rows_workbook() {
+    let (mut pres, shape, part, book) = rows_chart();
+    let before = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series[0].values[1] = Some(0.5);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<c r=\"C2\" s=\"1\"><v>0.5</v></c>"),
+        "{sheet}"
+    );
+    for kept in [
+        "<c r=\"C3\" s=\"1\"><f>6.288-C2</f><v>5.8330000000000002</v></c>",
+        "<c r=\"D3\" s=\"1\"><f>7.356-D2</f>",
+        "<c r=\"B4\" s=\"1\"><f>SUM(B2:B3)</f>",
+        "<c r=\"E1\" t=\"s\"><v>0</v></c>",
+        "<c r=\"A2\" t=\"s\"><v>1</v></c>",
+        "<c r=\"A3\" t=\"s\"><v>1</v></c>",
+        "<c r=\"B2\" s=\"1\"/>",
+        "<c r=\"D2\" s=\"1\"><v>1.5249999999999999</v></c>",
+    ] {
+        assert!(sheet.contains(kept), "{kept} in {sheet}");
+    }
+    let after = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    for name in [
+        "/xl/sharedStrings.xml",
+        "/xl/styles.xml",
+        "/xl/calcChain.xml",
+    ] {
+        assert_eq!(
+            before.read(name).unwrap(),
+            after.read(name).unwrap(),
+            "{name}"
+        );
+    }
+    let workbook = workbook_text(&pres, &book, "/xl/workbook.xml");
+    assert!(workbook.contains("fullCalcOnLoad=\"1\""), "{workbook}");
+
+    // The caches are read back from the cells: formulas' results as the
+    // workbook holds them, formats as the cells carry them.
+    let xml = text_of(&pres, &part);
+    for expected in [
+        "<c:f>Sheet1!$A$2</c:f>",
+        "<c:f>Sheet1!$B$1:$E$1</c:f>",
+        "<c:f>Sheet1!$B$2:$E$2</c:f>",
+        "<c:f>Sheet1!$B$3:$E$3</c:f>",
+        "<c:pt idx=\"3\"><c:v>2012 (Proj)</c:v></c:pt>",
+        "<c:pt idx=\"0\"><c:v>2009</c:v></c:pt>",
+        "<c:pt idx=\"1\" formatCode=",
+    ] {
+        assert!(xml.contains(expected), "{expected} in {xml}");
+    }
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(
+        c.series[0].values,
+        [None, Some(0.5), Some(1.525), Some(2.22)]
+    );
+    assert_eq!(
+        c.series[1].values[2],
+        Some(5.8309999999999995),
+        "the workbook's result, not the cache's"
+    );
+    assert_eq!(names(&c), ["Graph information", "Graph information"]);
+    let accounting = ACCOUNTING.replace("&quot;", "\"");
+    assert_eq!(c.series[0].point_format_codes[1], Some(accounting.clone()));
+    assert_eq!(
+        c.series[1].format_code.as_deref(),
+        Some(accounting.as_str())
+    );
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_replacing_a_formula_drops_the_calculation_chain() {
+    let (mut pres, shape, _, book) = rows_chart();
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series[1].values[2] = Some(9.0);
+    series[1].name = "Forecast".into();
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<c r=\"D3\" s=\"1\"><v>9</v></c>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains("<c r=\"C3\" s=\"1\"><f>6.288-C2</f>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains("<c r=\"A3\" t=\"inlineStr\"><is><t>Forecast</t></is></c>"),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains("<c r=\"A2\" t=\"s\"><v>1</v></c>"),
+        "{sheet}"
+    );
+    let inner = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    assert!(!inner.has_part("/xl/calcChain.xml"));
+    assert_eq!(
+        names(&chart(&mut pres, 0, shape)),
+        ["Graph information", "Forecast"]
+    );
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_grows_and_shrinks_a_rows_workbook_in_place() {
+    let (mut pres, shape, part, book) = rows_chart();
+    let c = chart(&mut pres, 0, shape);
+    let (mut categories, mut series) = shown(&c);
+    // One more category: column F, past every series.
+    categories.push("2013".into());
+    series[0].values.push(Some(3.0));
+    series[1].values.push(None);
+    // One more series: row 4 holds the totals, so it goes to row 5.
+    series.push(data(
+        "Target",
+        &[Some(1.0), Some(2.0), None, Some(4.0), Some(5.0)],
+    ));
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    for expected in [
+        "<c r=\"F1\"><v>2013</v></c>",
+        "<c r=\"F2\"><v>3</v></c>",
+        "<c r=\"A5\" t=\"inlineStr\"><is><t>Target</t></is></c>",
+        "<c r=\"B5\"><v>1</v></c>",
+        "<c r=\"F5\"><v>5</v></c>",
+        "<c r=\"B4\" s=\"1\"><f>SUM(B2:B3)</f>",
+        "<dimension ref=\"A1:F5\"/>",
+    ] {
+        assert!(sheet.contains(expected), "{expected} in {sheet}");
+    }
+    assert!(!sheet.contains("r=\"D5\""), "blanks write no cell: {sheet}");
+    let xml = text_of(&pres, &part);
+    for expected in [
+        "<c:f>Sheet1!$B$1:$F$1</c:f>",
+        "<c:f>Sheet1!$B$3:$F$3</c:f>",
+        "<c:f>Sheet1!$A$5</c:f>",
+        "<c:f>Sheet1!$B$5:$F$5</c:f>",
+    ] {
+        assert!(xml.contains(expected), "{expected} in {xml}");
+    }
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.categories.len(), 5);
+    assert_eq!(
+        names(&c),
+        ["Graph information", "Graph information", "Target"]
+    );
+    assert_integrity(&mut pres);
+
+    // Dropping a series and a category shrinks the ranges and empties the
+    // cells they held; the totals row stays.
+    let (mut categories, mut series) = shown(&c);
+    categories.truncate(3);
+    series.truncate(1);
+    series[0].values.truncate(3);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:f>Sheet1!$B$2:$D$2</c:f>"), "{xml}");
+    assert_eq!(xml.matches("<c:ser>").count(), 1);
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        !sheet.contains("Target") && !sheet.contains("<v>5</v>"),
+        "{sheet}"
+    );
+    assert!(sheet.contains("<c r=\"E2\" s=\"1\"/>"), "{sheet}");
+    assert!(
+        sheet.contains("<c r=\"C4\" s=\"1\"><f>SUM(C2:C3)</f>"),
+        "{sheet}"
+    );
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_refuses_to_grow_over_other_cells() {
+    // A new chart keeps series in columns: categories in A2:A4, values in
+    // B and C. A note under the data blocks a fourth category.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let book = workbook_of(&mut pres, &part);
+    let mut inner = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    let sheet = String::from_utf8(inner.read("/xl/worksheets/sheet1.xml").unwrap().into_owned())
+        .unwrap()
+        .replace(
+            "</sheetData>",
+            "<row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t>Source: survey</t></is></c></row></sheetData>",
+        );
+    inner.write("/xl/worksheets/sheet1.xml", sheet.into_bytes(), None);
+    pres.pkg.write(&book, inner.save().unwrap(), None);
+
+    let c = chart(&mut pres, 0, shape);
+    let (mut categories, mut series) = shown(&c);
+    categories.push("West".into());
+    for s in &mut series {
+        s.values.push(Some(1.0));
+    }
+    let err = pres
+        .apply(
+            &[EditOp::SetChartData {
+                slide: 256,
+                shape,
+                categories: categories.clone(),
+                series: series.clone(),
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("A5"), "{err}");
+
+    // A new series takes the next free column.
+    let (categories, mut series) = shown(&c);
+    series.push(data("2026", &[Some(1.0), Some(2.0), Some(3.0)]));
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<c r=\"D1\" t=\"inlineStr\"><is><t>2026</t></is></c>"),
+        "{sheet}"
+    );
+    assert!(sheet.contains("<c r=\"D4\"><v>3</v></c>"), "{sheet}");
+    assert!(sheet.contains("Source: survey"), "{sheet}");
+    assert!(text_of(&pres, &part).contains("<c:f>Sheet1!$D$2:$D$4</c:f>"));
     assert_integrity(&mut pres);
 }
 

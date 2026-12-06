@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH due AS (\n                SELECT folder_id, uid_validity, uid\n                FROM imap_message_locations\n                WHERE link_id = $1\n                    AND vanished_at < $2\n                ORDER BY vanished_at\n                LIMIT $3\n            ),\n            expired AS (\n                DELETE FROM imap_message_locations l\n                USING due\n                WHERE l.link_id = $1\n                    AND l.folder_id = due.folder_id\n                    AND l.uid_validity = due.uid_validity\n                    AND l.uid = due.uid\n                RETURNING l.message_id, l.folder_id, l.uid_validity, l.uid\n            ),\n            gone AS (\n                SELECT message_id, count(*) AS expired_rows\n                FROM expired\n                GROUP BY message_id\n            ),\n            -- Orphaned when every location of the message is in this batch: count at\n            -- most rows + 1 of its locations, so a hot message costs one bounded probe.\n            orphaned AS (\n                SELECT g.message_id\n                FROM gone g\n                WHERE (\n                        SELECT count(*)\n                        FROM (\n                            SELECT 1\n                            FROM imap_message_locations l\n                            WHERE l.link_id = $1 AND l.message_id = g.message_id\n                            LIMIT g.expired_rows + 1\n                        ) found\n                    ) = g.expired_rows\n                    AND NOT EXISTS (\n                        SELECT 1 FROM imap_move_reservations r\n                        WHERE r.link_id = $1 AND r.message_id = g.message_id)\n            ),\n            deleted AS (\n                DELETE FROM imap_state_entries s\n                USING orphaned o\n                WHERE s.link_id = $1\n                    AND s.kind IN ('message', 'sent_source')\n                    AND s.key = o.message_id\n                    AND NOT EXISTS (\n                        SELECT 1\n                        FROM imap_state_entries fallback\n                        WHERE fallback.link_id = $1\n                            AND fallback.kind = 'message'\n                            AND fallback.key = o.message_id\n                            AND (fallback.document ->> 'sourceComplete')::boolean\n                            AND fallback.document ->> 'draftCorrelation' IS NOT NULL)\n                RETURNING s.kind\n            )\n            SELECT\n                (SELECT count(*) FROM expired) AS \"expired!\",\n                (SELECT count(*) FROM deleted WHERE kind = 'message') AS \"deleted_messages!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expired!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "deleted_messages!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "34d861f01f67839dd1e04dce967ca6d5273dbf7a46c58fdd957124e617366799"
+}

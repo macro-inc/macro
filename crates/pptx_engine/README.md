@@ -54,12 +54,27 @@ The same JSON
 vocabulary is used by the browser editor and by the `EditPresentation` AI
 tool; with the `schema` feature the operations derive JSON Schemas.
 
-Chart edits rewrite the chart part's data caches and the embedded workbook
-PowerPoint's "Edit Data" opens (its data sheet and any table over it; other
-workbook parts keep their bytes). Data and type edits apply to single-plot
-bar, column, line, pie, doughnut, and area charts with cached data (the
-outline's `chart.editable`); new charts are built through the same code and
-come with a generated workbook.
+The embedded workbook PowerPoint's "Edit Data" opens is a chart's data, and
+the chart part's caches are a copy of the cells its formulas name. A data
+edit (`edit/chart_cells.rs`) follows those formulas, series in rows or in
+columns: it writes only the cells whose value changed, grows ranges into
+free cells, puts a new series in the next free row or column, empties the
+cells of removed series and categories, and reads every cache back from the
+cells. Every other cell (formulas, totals, rich text, styles) keeps its
+bytes, and so does every other workbook part except three: the workbook
+part, marked to recalculate on open when it has formulas (the engine
+doesn't evaluate them); `calcChain.xml`, removed when a formula cell is
+overwritten; and a table over the data, whose edges that were the data's
+follow it. Growing into a cell that holds anything, or into another
+series' cells, is refused; a workbook whose named sheet can't be read is
+refused rather than half edited. Charts
+whose series name no cells rewrite the caches and lay the data sheet out
+afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
+give each series' number format and the formats single points override it
+with. Data and type edits apply to single-plot bar, column, line, pie,
+doughnut, and area charts with cached data (the outline's
+`chart.editable`); new charts are built through the same code and come with
+a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
@@ -192,7 +207,18 @@ DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
 those (`font::SUBSTITUTES`), and hosts can register more font files.
-`FontDb::missing_families` reports what a deck asked for but did not get.
+`Presentation::missing_fonts` reports what a deck asked for but did not get.
+
+Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
+`font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
+Express compressed files are reported, not decoded), plain TrueType/OpenType,
+and ECMA-376 GUID-obfuscated files, and reads each font's OS/2 `fsType`. Fonts
+whose license forbids embedding are not used. Every entry point that takes a
+`&FontDb` lays out with `FontDb::with_document_faces`, the host's faces plus
+the deck's, built once per host font set and never registered with it, so one
+deck's fonts never change another's. `Presentation::embedded_fonts` (wasm
+`embeddedFonts`) lists them with whether each is drawn. The unwrapping also
+takes Word's `.odttf` parts (keyed by `w:fontKey`), for `docx_engine`.
 
 ## Using it
 
@@ -222,11 +248,12 @@ sources changed).
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
   baseline ratchet, and runs edit round-trip checks over the whole corpus.
-  See [tests/corpus/README.md](tests/corpus/README.md).
+  `just pptx-loop` runs all of it with the pinned LibreOffice. See
+  [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
   `apps/web/src/features/block-pptx/browser-test`.
 
-Current state (53 decks, 511 slides; LibreOffice 24.2 references with the
+Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).

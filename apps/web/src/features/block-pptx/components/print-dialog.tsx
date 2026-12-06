@@ -12,6 +12,7 @@ import Printer from '@icon/system/regular/printer.svg';
 import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
+import { Input } from '@ui/components/Input';
 import { createSignal, For, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import { buildImagePdf, type PdfPage } from '../core/pdf';
@@ -25,6 +26,12 @@ import {
   parseSlideRange,
   slidesPerPage,
 } from '../core/print-layout';
+import {
+  DialogCheckbox,
+  DialogRadio,
+  DialogRadioGroup,
+  DialogSelect,
+} from './dialog-controls';
 
 /** Composed pages are drawn at this resolution. */
 const DPI = 150;
@@ -283,8 +290,6 @@ export function PrintDialog(props: {
       );
     });
 
-  const radio = 'flex items-center gap-2 text-ink text-sm';
-
   return (
     <Dialog
       open
@@ -311,94 +316,77 @@ export function PrintDialog(props: {
           <legend class="mb-1 font-medium text-ink-muted text-xs">
             Layout
           </legend>
-          <For each={LAYOUTS}>
-            {(l) => (
-              <label class={radio}>
-                <input
-                  type="radio"
-                  name="pptx-print-layout"
+          <DialogRadioGroup
+            label="Layout"
+            value={layout()}
+            onChange={(v) => setLayout(v as PrintLayout)}
+          >
+            <For each={LAYOUTS}>
+              {(l) => (
+                <DialogRadio
                   value={l.id}
-                  checked={layout() === l.id}
-                  data-testid={`pptx-print-layout-${l.id}`}
-                  onChange={() => setLayout(l.id)}
+                  label={l.label}
+                  testId={`pptx-print-layout-${l.id}`}
                 />
-                {l.label}
-              </label>
-            )}
-          </For>
+              )}
+            </For>
+          </DialogRadioGroup>
         </fieldset>
         <fieldset class="flex flex-col gap-1.5">
           <legend class="mb-1 font-medium text-ink-muted text-xs">
             Slides
           </legend>
-          <label class={radio}>
-            <input
-              type="radio"
-              name="pptx-print-which"
-              checked={which() === 'all'}
-              onChange={() => setWhich('all')}
+          <DialogRadioGroup
+            label="Slides"
+            value={which()}
+            onChange={(v) => setWhich(v as 'all' | 'current' | 'range')}
+          >
+            <DialogRadio value="all" label="All slides" />
+            <DialogRadio
+              value="current"
+              label={`Current slide (${props.current + 1})`}
             />
-            All slides
-          </label>
-          <label class={radio}>
-            <input
-              type="radio"
-              name="pptx-print-which"
-              checked={which() === 'current'}
-              onChange={() => setWhich('current')}
-            />
-            Current slide ({props.current + 1})
-          </label>
-          <label class={radio}>
-            <input
-              type="radio"
-              name="pptx-print-which"
-              checked={which() === 'range'}
-              onChange={() => setWhich('range')}
-            />
-            Slides
-            <input
-              type="text"
-              class="h-7 w-32 rounded-md border border-edge-muted bg-input px-2 text-ink text-sm placeholder:text-ink-placeholder"
-              placeholder="e.g. 1-3, 5"
-              data-testid="pptx-print-range"
-              value={range()}
-              onFocus={() => setWhich('range')}
-              onInput={(e) => setRange(e.currentTarget.value)}
-            />
-          </label>
+            <DialogRadio value="range" label="Slides">
+              <Input
+                size="sm"
+                class="w-32"
+                aria-label="Slide numbers"
+                placeholder="e.g. 1-3, 5"
+                data-testid="pptx-print-range"
+                value={range()}
+                onFocus={() => setWhich('range')}
+                onInput={(e) => setRange(e.currentTarget.value)}
+              />
+            </DialogRadio>
+          </DialogRadioGroup>
         </fieldset>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label class={radio}>
-            <input
-              type="checkbox"
-              checked={hidden()}
-              onChange={(e) => setHidden(e.currentTarget.checked)}
-            />
-            Print hidden slides
-          </label>
+          <DialogCheckbox
+            label="Print hidden slides"
+            checked={hidden()}
+            onChange={setHidden}
+          />
           <Show when={layout() === 'slides'}>
-            <label class={radio}>
-              <input
-                type="checkbox"
-                checked={frame()}
-                onChange={(e) => setFrame(e.currentTarget.checked)}
-              />
-              Frame slides
-            </label>
+            <DialogCheckbox
+              label="Frame slides"
+              checked={frame()}
+              onChange={setFrame}
+            />
           </Show>
           <Show when={layout() !== 'slides'}>
-            <label class={radio}>
+            <div class="flex items-center gap-2 text-ink text-sm">
               Paper
-              <select
-                class="h-7 rounded-md border border-edge-muted bg-input px-1 text-ink text-sm"
+              <DialogSelect
+                label="Paper"
+                class="w-28"
+                options={[
+                  { value: 'letter', label: 'Letter' },
+                  { value: 'a4', label: 'A4' },
+                ]}
                 value={paper()}
-                onChange={(e) => setPaper(e.currentTarget.value as Paper)}
-              >
-                <option value="letter">Letter</option>
-                <option value="a4">A4</option>
-              </select>
-            </label>
+                onChange={(v) => setPaper(v as Paper)}
+              />
+            </div>
           </Show>
         </div>
         <div class="flex items-center gap-2">
