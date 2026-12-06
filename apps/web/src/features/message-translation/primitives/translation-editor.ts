@@ -7,6 +7,7 @@ import {
   $copyNode,
   $getNodeByKey,
   $isElementNode,
+  $isTextNode,
   createEditor,
   type DOMExportOutput,
   type DOMExportOutputMap,
@@ -56,6 +57,19 @@ function $importKeyed(element: HTMLElement) {
   return { node: $copyNode(original) };
 }
 
+/** Lexical imports `<s>` only; replies may name strikethrough `del` or `strike`. */
+const strikethroughImport = () => ({
+  priority: 4 as const,
+  conversion: () => ({
+    node: null,
+    forChild: (child: LexicalNode) => {
+      if ($isTextNode(child) && !child.hasFormat('strikethrough'))
+        child.toggleFormat('strikethrough');
+      return child;
+    },
+  }),
+});
+
 function createTranslationEditor(exclusions: ExclusionCounts) {
   const exportForNode = exportForTranslation(exclusions);
   const exports: DOMExportOutputMap = new Map(
@@ -71,7 +85,15 @@ function createTranslationEditor(exclusions: ExclusionCounts) {
     onError: (error) => {
       throw error;
     },
-    html: { export: exports, import: { span: keyedImport, a: keyedImport } },
+    html: {
+      export: exports,
+      import: {
+        span: keyedImport,
+        a: keyedImport,
+        del: strikethroughImport,
+        strike: strikethroughImport,
+      },
+    },
   });
 }
 

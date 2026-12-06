@@ -138,11 +138,11 @@ describe('keyed translation blocks', () => {
 
   it('normalizes to text, formatting tags and keyed placeholders and links only', () => {
     const parsed = new DOMParser().parseFromString(
-      '<p class="x"><strong style="color:red"><b>Hello</b></strong> <a k="7" href="https://invalid.test" onclick="x()">wo<em>rld</em></a><span k="3" translate="no">kept?</span><span>plain</span><del>old</del><script>bad()</script><custom>!</custom></p>',
+      '<p class="x"><strong style="color:red"><b>Hello</b></strong> <a k="7" href="https://invalid.test" onclick="x()">wo<em>rld</em></a><span k="3" translate="no">kept?</span><span>plain</span><del>old</del><b k="9">bold</b><script>bad()</script><custom>!</custom></p>',
       'text/html'
     );
     expect(normalizedHtml(parsed.body)).toBe(
-      '<strong><b>Hello</b></strong> <a k="7">wo<em>rld</em></a><span k="3"></span>plain<del>old</del>!'
+      '<strong><b>Hello</b></strong> <a k="7">wo<em>rld</em></a><span k="3"></span>plain<del>old</del><b>bold</b>!'
     );
   });
 
@@ -302,8 +302,11 @@ describe('keyed translation blocks', () => {
       expect.stringContaining('Bonjour'),
       'Merci <b><strong>beaucoup</strong></b>',
     ]);
-    target.apply([null, 'Thanks <strong>a lot</strong>']);
+    target.apply([null, 'Thanks <strong>a lot</strong> <del>gone</del>']);
     expect(state).toContain('Bonjour');
+    expect(state).toMatch(
+      /"format":4[^}]*"text":"gone"|"text":"gone"[^}]*"format":4/
+    );
     expect(state).toMatch(
       /"format":1[^}]*"text":"a lot"|"text":"a lot"[^}]*"format":1/
     );

@@ -47,12 +47,11 @@ export function normalize(node: Node, doc: Document): Node[] {
   );
   const key = node.getAttribute('k');
   if (key && node.localName === 'span') return [keyed(doc, 'span', key)];
-  if (!(key && node.localName === 'a') && !isFormatTag(node.localName))
-    return children;
-
-  const element = key
-    ? keyed(doc, 'a', key)
-    : doc.createElement(node.localName);
+  let element: Element;
+  if (key && node.localName === 'a') element = keyed(doc, 'a', key);
+  else if (isFormatTag(node.localName))
+    element = doc.createElement(node.localName);
+  else return children;
   element.append(...children);
   return [element];
 }
