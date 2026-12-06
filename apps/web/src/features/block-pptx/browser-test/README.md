@@ -22,9 +22,11 @@ up here too: read resources through `createSettledResource`. Test-only `window.p
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);
 - `errors()` / `notices()`: messages the editor reported;
-- `externalEdit(ops)`: applies `EditOp`s to the stored copy with a second
-  engine instance and announces the change, as an AI `EditPresentation` call
-  does in the app.
+- `externalEdit(ops, { announce })`: applies `EditOp`s to the stored copy
+  with a second engine instance, stores a new version and announces the
+  change, as an AI `EditPresentation` call does in the app; `announce: false`
+  stores it without telling the editor;
+- `storedOutline()`: the stored copy's outline.
 
 Run the browser regressions (the configuration starts or reuses the fixture):
 
