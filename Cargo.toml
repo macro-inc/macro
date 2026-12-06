@@ -1344,8 +1344,6 @@ macro_authorization_core = { path = "crates/platform/auth/macro_authorization/co
 macro_authorization_inbound = { path = "crates/platform/auth/macro_authorization/inbound", default-features = false }
 macro_authorization_outbound = { path = "crates/platform/auth/macro_authorization/outbound", default-features = false }
 macro_aws_config = { path = "crates/aws/macro_aws_config" }
-macro_kms = { path = "crates/platform/auth/macro_kms" }
-metering_core = { path = "crates/billing/metering_core" }
 macro_axum_utils = { path = "crates/platform/http/macro_axum_utils" }
 macro_cache_client = { path = "crates/clients/services/macro_cache_client", default-features = false }
 macro_config = { path = "crates/platform/config/macro_config" }
@@ -1360,6 +1358,7 @@ macro_event_broker_core = { path = "crates/platform/events/macro_event_broker/co
 macro_event_broker_inbound = { path = "crates/platform/events/macro_event_broker/inbound" }
 macro_event_broker_outbound = { path = "crates/platform/events/macro_event_broker/outbound", default-features = false }
 macro_event_topics = { path = "crates/platform/events/macro_event_topics" }
+macro_kms = { path = "crates/platform/auth/macro_kms" }
 macro_middleware = { path = "crates/platform/http/macro_middleware", default-features = false }
 macro_queues = { path = "crates/platform/events/macro_queues" }
 macro_redis = { path = "crates/clients/vendors/macro_redis" }
