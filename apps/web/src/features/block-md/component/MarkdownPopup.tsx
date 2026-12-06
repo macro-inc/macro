@@ -55,6 +55,7 @@ import { trackMention, untrackMention } from '@core/signal/mention';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getScrollParentElement } from '@core/util/scrollParent';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import CheckIcon from '@icon/system/bold/check-bold.svg?component-solid';
 import SparkleIcon from '@icon/system/bold/sparkle-bold.svg?component-solid';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg?component-solid';
@@ -116,7 +117,9 @@ import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 const MENU_ID = 'markdown-popup';
 /** How long the toolbar waits after a selection settles before it shows. */
 const SHOW_DELAY_MS = 150;
-const LAST_HIGHLIGHT_KEY = 'markdown:last-highlight';
+const LAST_HIGHLIGHT_STORAGE = createUserScopedStorage(
+  'markdown:last-highlight'
+);
 const LAST_HIGHLIGHT_SCHEMA = z.enum(HIGHLIGHT_COLOR_TOKENS);
 export function MarkdownPopup(props: {
   highlightLayerRef: HTMLDivElement;
@@ -207,18 +210,25 @@ export function MarkdownPopup(props: {
     })
   );
 
-  // Shift Mod H repeats the last highlight color picked on this device.
+  const currentUserId = useUserId();
+
+  // Shift Mod H repeats the last highlight color this account picked.
   const [lastHighlight, setLastHighlight] = makePersistedState(
     createSignal<HighlightColorToken>(DEFAULT_HIGHLIGHT_COLOR),
     {
       storages: {
         restore: () => {
+          const userId = currentUserId();
+          if (!userId) return;
           const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
-            localStorage.getItem(LAST_HIGHLIGHT_KEY)
+            LAST_HIGHLIGHT_STORAGE.read(userId)
           );
           return parsed.success ? parsed.data : undefined;
         },
-        write: (token) => localStorage.setItem(LAST_HIGHLIGHT_KEY, token),
+        write: (token) => {
+          const userId = currentUserId();
+          if (userId) LAST_HIGHLIGHT_STORAGE.write(userId, token);
+        },
       },
     }
   );
@@ -241,8 +251,6 @@ export function MarkdownPopup(props: {
   onCleanup(() => {
     setNativeEditMenuSuppressed(false);
   });
-
-  const currentUserId = useUserId();
 
   const [locationCopied, setLocationCopied] = createSignal(false);
   const [convertibleListKey, setConvertibleListKey] = createSignal<
