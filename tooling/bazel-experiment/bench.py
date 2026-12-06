@@ -32,6 +32,7 @@ import fnmatch
 import json
 import os
 import platform
+import resource
 import shutil
 import signal
 import subprocess
@@ -173,6 +174,31 @@ class Edit:
         PENDING.write_text(json.dumps(pending))
 
 
+class Patch:
+    """Replace one exact snippet in a file for a whole scenario; restore its bytes afterwards.
+
+    Shares the pending-edits store with Edit, so an interrupted run restores it too.
+    """
+
+    def __init__(self, path: str, old: str, new: str, root: Path):
+        self.path = root / path
+        self.old = old
+        self.new = new
+        self.original: bytes | None = None
+
+    def apply(self) -> None:
+        text = self.path.read_text()
+        if text.count(self.old) != 1:
+            raise SystemExit(f"patch for {self.path} expects exactly one {self.old!r}; found {text.count(self.old)}")
+        self.original = text.encode()
+        pending = json.loads(PENDING.read_text()) if PENDING.exists() else {}
+        pending.setdefault(str(self.path), text)
+        PENDING.write_text(json.dumps(pending))
+        self.path.write_text(text.replace(self.old, self.new))
+
+    revert = Edit.revert
+
+
 def restore_pending_edits() -> None:
     if not PENDING.exists():
         return
@@ -288,7 +314,21 @@ def run_scenario(sc: Scenario, args, session: str, base_ctx: dict) -> bool:
                             ("teardown", sc.teardown), ("finish", sc.finish)):
             if text:
                 print(f"   {label}: {expand(text, ctx)}")
+        for path, _, _ in sc.patches:
+            print(f"   patched: {path}")
         return True
+    patches = [Patch(p, old, new, REPO) for p, old, new in sc.patches]
+    try:
+        for patch in patches:
+            patch.apply()
+        ok = run_runs(sc, args, session, ctx, cwd, env, runs, warmup, log_path, meta, versions, machine, cmd)
+    finally:
+        for patch in patches:
+            patch.revert()
+    return ok
+
+
+def run_runs(sc, args, session, ctx, cwd, env, runs, warmup, log_path, meta, versions, machine, cmd) -> bool:
     ok = True
     with log_path.open("ab") as log:
         if run_step("prepare", expand(sc.prepare, ctx), REPO, env, log) != 0:
@@ -328,6 +368,8 @@ def run_scenario(sc: Scenario, args, session: str, base_ctx: dict) -> bool:
                     )
                 if edit_ns:
                     res["edit_markers"] = edit_ns
+                if sc.patches:
+                    res["patched"] = [p for p, _, _ in sc.patches]
                 if sc.sizes:
                     res["sizes"] = {
                         label: dir_size(Path(expand(p, ctx)).expanduser())
@@ -425,6 +467,9 @@ def main() -> None:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--keep-going", action="store_true", help="continue after a failed scenario")
     args = ap.parse_args()
+    # No core dumps from anything this runs: an aborted Vitest run otherwise
+    # writes ~9 GB of cores into apps/web, inside the measured time.
+    resource.setrlimit(resource.RLIMIT_CORE, (0, resource.getrlimit(resource.RLIMIT_CORE)[1]))
 
     if args.cmd == "list":
         for s in SCENARIOS:

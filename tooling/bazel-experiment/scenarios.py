@@ -43,6 +43,9 @@ class Scenario:
     cwd: str = "."
     env: dict = field(default_factory=dict)  # value None unsets the variable
     edits: list = field(default_factory=list)  # [(path relative to cwd, "rust"|"ts")]
+    # [(path relative to the repo, old, new)]: applied before prepare, reverted after
+    # finish. Never also edit a patched file.
+    patches: list = field(default_factory=list)
     sizes: dict = field(default_factory=dict)  # label -> path, `du` after the run
     collect: str | None = None  # shell snippet whose stdout is stored on the line
     groups: list = field(default_factory=list)
@@ -67,9 +70,22 @@ JS_DEPS = (
     "{ [ -d packages/sdk/node_modules ] || (\\cd packages/sdk && bun install --frozen-lockfile); }"
 )
 NOCACHE = {"RUSTC_WRAPPER": None}
-# kache's own hit/miss report for the build that just ran in this tree.
-KACHE_LAST = "kache stats --last-build --root @CWD@ --json 2>/dev/null | head -c 4000"
+# Per-run kache hits and misses come from kache's event log afterwards
+# (kache_runs.py), not from `kache stats --last-build`: its sessions merge runs
+# less than five idle minutes apart.
 CLEAN_TARGET = "rm -rf target"
+
+# code_mode_assets' build.rs lists packages/sdk/bun.lock among its
+# rerun-if-changed inputs, but that file was deleted (fc6a8aa27ab). Cargo treats
+# a missing input as changed, so every build reruns the bun generator and
+# rebuilds code_mode_assets and the 7 crates above it in the local stack. The
+# `*.fixedinput` scenarios point the entry at an existing file for the run, to
+# show what a no-op and an edit cost without that bug.
+FIXED_INPUT = (
+    "crates/code_mode_assets/build.rs",
+    '    "packages/sdk/bun.lock",\n',
+    '    "packages/sdk/package.json", // bench: was the deleted packages/sdk/bun.lock\n',
+)
 
 INSTANCE = "bench-cargo"
 # --traces off: leaves the machine-wide LGTM collector other stacks share alone.
@@ -79,7 +95,16 @@ DESTROY_LOCAL = f"just destroy_local --instance {INSTANCE}"
 
 FRESH = "@SCRATCH@/fresh-wt"
 FRESH_ADD = f"git -C @REPO@ worktree add --detach {FRESH} @COMMIT@"
-FRESH_RM = f"git -C @REPO@ worktree remove --force {FRESH} 2>/dev/null; rm -rf {FRESH}; git -C @REPO@ worktree prune"
+# The stack's containers leave root-owned files in the worktree (Wrangler state,
+# Caddy data), which a plain `rm -rf` can't delete: hand them back first.
+FRESH_CHOWN = (
+    f"{{ [ ! -d {FRESH} ] || docker run --rm -v {FRESH}:/w alpine:3 "
+    f'sh -c "find /w ! -user $(id -u) -prune -exec chown -R $(id -u):$(id -g) {{}} +"; }}'
+)
+FRESH_RM = (
+    f"{FRESH_CHOWN}; git -C @REPO@ worktree remove --force {FRESH} 2>/dev/null; rm -rf {FRESH}; "
+    "git -C @REPO@ worktree prune"
+)
 FRESH_INSTANCE = "bench-fresh"
 
 
@@ -108,15 +133,25 @@ SCENARIOS: list[Scenario] = [
         "env.devshell",
         "nix develop @REPO@ --command true",
         "warm",
-        "enter the Nix dev shell (flake eval cached)",
+        "enter the Nix dev shell, tracked tree unchanged (warm-up = first entry at this commit)",
+        warmup=1,
+        groups=["env"],
+    ),
+    Scenario(
+        "env.devshell.dirty",
+        "nix develop @REPO@ --command true",
+        "incremental",
+        f"enter the Nix dev shell with one uncommitted edit to {LEAF}: Nix copies the tracked tree to the store",
+        edits=[(LEAF, "rust")],
         groups=["env"],
     ),
     Scenario(
         "env.bun_install.noop",
-        "bun install --frozen-lockfile && (\\cd packages/sdk && bun install --frozen-lockfile)",
+        "bun install --frozen-lockfile",
         "warm",
-        "bun install --frozen-lockfile (root + packages/sdk) with node_modules present",
+        "bun install --frozen-lockfile at the root (packages/sdk is a workspace member) with node_modules present",
         prepare=JS_DEPS,
+        warmup=1,
         groups=["env", "js"],
     ),
     # ------------------------------------------------------ local-stack build
@@ -142,7 +177,6 @@ SCENARIOS: list[Scenario] = [
         warmup=1,
         runs=3,
         timeout=7200,
-        collect=KACHE_LAST,
         groups=["build", "cold"],
     ),
     Scenario(
@@ -174,6 +208,38 @@ SCENARIOS: list[Scenario] = [
         edits=[(CORE, "rust")],
         groups=["build", "incr"],
     ),
+    Scenario(
+        "build.stack.noop.fixedinput",
+        STACK_BUILD,
+        "warm",
+        "local-stack binaries with nothing changed, code_mode_assets' stale build input fixed for the run",
+        prepare=JS_DEPS,
+        patches=[FIXED_INPUT],
+        warmup=1,
+        groups=["build", "fixedinput"],
+    ),
+    Scenario(
+        "build.stack.incr.leaf.fixedinput",
+        STACK_BUILD,
+        "incremental",
+        f"local-stack binaries after a one-line edit to {LEAF}, stale build input fixed",
+        prepare=JS_DEPS,
+        setup=STACK_BUILD,
+        patches=[FIXED_INPUT],
+        edits=[(LEAF, "rust")],
+        groups=["build", "incr", "fixedinput"],
+    ),
+    Scenario(
+        "build.stack.incr.core.fixedinput",
+        STACK_BUILD,
+        "incremental",
+        f"local-stack binaries after a one-line edit to {CORE}, stale build input fixed",
+        prepare=JS_DEPS,
+        setup=STACK_BUILD,
+        patches=[FIXED_INPUT],
+        edits=[(CORE, "rust")],
+        groups=["build", "incr", "fixedinput"],
+    ),
     # ------------------------------------------------------------- local stack
     Scenario(
         "run_local.fresh_instance",
@@ -187,6 +253,21 @@ SCENARIOS: list[Scenario] = [
         warmup=1,
         collect=f"just run_local status --instance {INSTANCE} --json 2>/dev/null | head -c 4000",
         groups=["run_local"],
+    ),
+    Scenario(
+        "run_local.fresh_instance.fixedinput",
+        RUN_LOCAL,
+        "warm",
+        "run_local --detach to ready on a new instance, code_mode_assets' stale build input fixed for the run "
+        "(its no-op cargo build is otherwise most of the time). The patch dirties the tracked tree, so "
+        "run_local's nix calls copy the tree first, as in any edited checkout: compare its stage times",
+        prepare=f"{JS_DEPS} && {STACK_BUILD} && {DESTROY_LOCAL}",
+        setup=DESTROY_LOCAL,
+        teardown=STOP_LOCAL,
+        finish=DESTROY_LOCAL,
+        patches=[FIXED_INPUT],
+        warmup=1,
+        groups=["run_local", "fixedinput"],
     ),
     Scenario(
         "run_local.restart",
@@ -238,11 +319,26 @@ SCENARIOS: list[Scenario] = [
         "test.web.vitest",
         "\\cd apps/web && bunx vitest run --fsModuleCache --testTimeout=15000 --maxWorkers=@JOBS@",
         "warm",
-        "apps/web Vitest suite (the `test` script, workers capped); warm-up fills the module cache",
+        "apps/web Vitest suite (the `test` script, workers capped); warm-up fills the module cache. "
+        "Unsharded, its main process passes Node's ~4 GB heap and aborts on this machine",
         prepare=JS_DEPS,
         warmup=1,
         stop_on_fail=False,
         collect="grep -E '^ +(Test Files|Tests) ' @LOG@ | tail -2 | tr -s ' ' | paste -sd ';'",
+        groups=["test", "js"],
+    ),
+    Scenario(
+        "test.web.vitest.shards",
+        "\\cd apps/web && rc=0 && for s in 1 2 3; do "
+        "bunx vitest run --fsModuleCache --testTimeout=15000 --maxWorkers=@JOBS@ --shard=$s/3 || rc=1; "
+        "done; exit $rc",
+        "warm",
+        "the whole apps/web Vitest suite as CI splits it (web-app-tests.yml: 3 shards), "
+        "one shard after another on this machine",
+        prepare=JS_DEPS,
+        warmup=1,
+        stop_on_fail=False,
+        collect="grep -E '^ +(Test Files|Tests) ' @LOG@ | tail -6 | tr -s ' ' | paste -sd ';'",
         groups=["test", "js"],
     ),
     Scenario(
@@ -286,6 +382,17 @@ SCENARIOS: list[Scenario] = [
         groups=["check"],
     ),
     Scenario(
+        "check.rust.fixedinput",
+        "just rust-check",
+        "warm",
+        "just rust-check with nothing changed, code_mode_assets' stale build input fixed for the run",
+        prepare=JS_DEPS,
+        patches=[FIXED_INPUT],
+        warmup=1,
+        timeout=7200,
+        groups=["check", "fixedinput"],
+    ),
+    Scenario(
         "check.rust.incr.core",
         "just rust-check",
         "incremental",
@@ -305,6 +412,18 @@ SCENARIOS: list[Scenario] = [
         timeout=7200,
         stop_on_fail=False,
         groups=["check"],
+    ),
+    Scenario(
+        "check.clippy.fixedinput",
+        "just clippy",
+        "warm",
+        "just clippy with nothing changed, code_mode_assets' stale build input fixed for the run",
+        prepare=JS_DEPS,
+        patches=[FIXED_INPUT],
+        warmup=1,
+        timeout=7200,
+        stop_on_fail=False,
+        groups=["check", "fixedinput"],
     ),
     Scenario(
         "check.full",
@@ -357,7 +476,6 @@ SCENARIOS: list[Scenario] = [
         teardown=FRESH_RM,
         runs=2,
         timeout=7200,
-        collect=KACHE_LAST,
         groups=["fresh"],
     ),
     Scenario(
