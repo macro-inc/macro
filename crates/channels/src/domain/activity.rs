@@ -8,10 +8,11 @@
 mod test;
 
 use ::activity::{
-    AccessRequest, Action, Activity, ActivitySource, Actor, AgentCredentialNeed, AgentRequest,
-    AgentRequestKind, CommonAction, DomainActivity, EntityType, Ingest, ParticipantChange,
-    event_time,
+    AccessRequest, Action, Activity, ActivitySource, Actor, AgentApprovalDanger,
+    AgentCredentialNeed, AgentRequest, AgentRequestKind, AgentRequestScreenshot, CommonAction,
+    DomainActivity, EntityType, Ingest, ParticipantChange, event_time,
 };
+use agent_approval_events::AgentApprovalTopicEvent;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -178,6 +179,66 @@ pub fn ingest_password_event(event_id: Uuid, event: &PasswordTopicEvent) -> Inge
         PasswordTopicEvent::AccessRequestResolved(_)
         | PasswordTopicEvent::CredentialChanged(_)
         | PasswordTopicEvent::CredentialRequestAnswered(_) => Ingest::Ignore,
+    }
+}
+
+/// Maps one `macro.agent_approvals` fact to channel activity: an agent's
+/// approval request becomes a request row in the channel it asked in, by the
+/// agent. An answer is addressed to the agent alone and is not activity; the
+/// card reads the request's state from the approvals service.
+pub fn ingest_agent_approval_event(event_id: Uuid, event: &AgentApprovalTopicEvent) -> Ingest {
+    match event {
+        AgentApprovalTopicEvent::Requested(m) => {
+            let danger = match m.danger {
+                agent_approval_events::AgentApprovalDanger::Payment => AgentApprovalDanger::Payment,
+                agent_approval_events::AgentApprovalDanger::SendMoney => {
+                    AgentApprovalDanger::SendMoney
+                }
+                agent_approval_events::AgentApprovalDanger::DeleteData => {
+                    AgentApprovalDanger::DeleteData
+                }
+                agent_approval_events::AgentApprovalDanger::IrreversibleSubmit => {
+                    AgentApprovalDanger::IrreversibleSubmit
+                }
+                agent_approval_events::AgentApprovalDanger::ShareSecret => {
+                    AgentApprovalDanger::ShareSecret
+                }
+                agent_approval_events::AgentApprovalDanger::PostPublicly => {
+                    AgentApprovalDanger::PostPublicly
+                }
+                agent_approval_events::AgentApprovalDanger::AcceptTerms => {
+                    AgentApprovalDanger::AcceptTerms
+                }
+                agent_approval_events::AgentApprovalDanger::ContactOutsider => {
+                    AgentApprovalDanger::ContactOutsider
+                }
+            };
+            let screenshot = m
+                .screenshot
+                .as_ref()
+                .map(|screenshot| AgentRequestScreenshot {
+                    file_id: screenshot.file_id.clone(),
+                    width: screenshot.width,
+                    height: screenshot.height,
+                });
+            Ingest::Insert(vec![exclusive(
+                event_id,
+                0,
+                Actor::new_from_user(m.agent_user_id.clone()),
+                None,
+                m.channel_id,
+                ChannelAction::AgentRequested(AgentRequest {
+                    request_id: m.request_id,
+                    agent_user_id: m.agent_user_id.clone(),
+                    kind: AgentRequestKind::Approval { danger, screenshot },
+                    purpose: m.purpose.clone(),
+                    expires_at: m.expires_at,
+                    addressed_to: m.addressed_to.clone(),
+                }),
+                event_time(event_id),
+            )])
+        }
+        AgentApprovalTopicEvent::Answered(_) => Ingest::Ignore,
     }
 }
 

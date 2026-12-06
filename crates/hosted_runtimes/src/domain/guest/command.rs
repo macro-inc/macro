@@ -15,9 +15,11 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use teammate_guest_protocol::command::{
-    AgentOutcome, Capability, GuestOutcome, HomeOutcome, RuntimeOutcome,
+    AgentOutcome, Capability, ClipboardOutcome, GuestOutcome, HomeOutcome, RuntimeOutcome,
+    ScreenOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, Progress};
+use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeRefusal};
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::Instrument as _;
 use uuid::Uuid;
@@ -310,9 +312,29 @@ pub fn outcome_kind(outcome: &GuestOutcome) -> &'static str {
         GuestOutcome::Runtime(RuntimeOutcome::Selected { .. }) => "runtime.selected",
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}) => "runtime.busy",
         GuestOutcome::Home(HomeOutcome::Rebuilt {}) => "home.rebuilt",
+        GuestOutcome::Home(HomeOutcome::Current {}) => "home.current",
         GuestOutcome::Home(HomeOutcome::Failed {}) => "home.failed",
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}) => "home.no_configuration",
         GuestOutcome::Home(HomeOutcome::Busy {}) => "home.busy",
+        GuestOutcome::Screen(ScreenOutcome::Taken {}) => "screen.taken",
+        GuestOutcome::Screen(ScreenOutcome::Released {}) => "screen.released",
+        GuestOutcome::Screen(ScreenOutcome::Superseded {}) => "screen.superseded",
+        GuestOutcome::Screen(ScreenOutcome::Identified {}) => "screen.identified",
+        GuestOutcome::Screen(ScreenOutcome::Failed {}) => "screen.failed",
+        GuestOutcome::Clipboard(ClipboardOutcome::Clear {}) => "clipboard.clear",
+        GuestOutcome::Clipboard(ClipboardOutcome::Secret {}) => "clipboard.secret",
+        GuestOutcome::Clipboard(ClipboardOutcome::Failed {}) => "clipboard.failed",
+    }
+}
+
+/// Why the guest refused a runtime install or update, for spans.
+pub fn runtime_refusal(outcome: &GuestOutcome) -> Option<RuntimeRefusal> {
+    match outcome {
+        GuestOutcome::Runtime(RuntimeOutcome::Finished {
+            result: GuestRuntimeOutcome::Refused { reason },
+            ..
+        }) => Some(*reason),
+        _ => None,
     }
 }
 
@@ -386,6 +408,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
             computer_id = %computer_id,
             command_id = %id,
             outcome = outcome_kind(&outcome),
+            refusal = runtime_refusal(&outcome).map(<&str>::from),
             recorded = tracing::field::Empty,
         );
         let recorded = self
@@ -525,6 +548,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommands
             command_id = %envelope.id,
             capability = <&str>::from(envelope.command.capability()),
             outcome = tracing::field::Empty,
+            refusal = tracing::field::Empty,
             wait_ms = tracing::field::Empty,
         );
         let started = tokio::time::Instant::now();
@@ -537,8 +561,15 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommands
             u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         );
         match &result {
-            Ok(outcome) => span.record("outcome", outcome_kind(outcome)),
-            Err(error) => span.record("outcome", error.kind()),
+            Ok(outcome) => {
+                span.record("outcome", outcome_kind(outcome));
+                if let Some(refusal) = runtime_refusal(outcome) {
+                    span.record("refusal", <&str>::from(refusal));
+                }
+            }
+            Err(error) => {
+                span.record("outcome", error.kind());
+            }
         };
         result
     }

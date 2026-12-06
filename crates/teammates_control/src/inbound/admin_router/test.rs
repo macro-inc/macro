@@ -12,6 +12,7 @@ use hosted_runtimes::domain::image_upgrade::{ImageFile, ImageFileName, ImageVers
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
+use hosted_runtimes::domain::runtime_update::AbandonReason;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use semver::Version;
@@ -25,7 +26,7 @@ use crate::domain::areas::agents::{
     ExpectedAgent, RemovalReason,
 };
 use crate::domain::areas::computers::{
-    ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
+    ComputerCommand, ComputerCommandKind, ComputerOutcome, ComputerSearch, Teammate, WakeFound,
 };
 use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
@@ -50,6 +51,30 @@ impl AdminAudit for Arc<RecordingAudit> {
     async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
         self.0.lock().unwrap().push(record);
         Ok(())
+    }
+
+    async fn first_done(
+        &self,
+        _area: &'static str,
+        _command: &'static str,
+        _target: &str,
+    ) -> Result<Option<crate::domain::AuditedRequest>, Self::Err> {
+        Ok(None)
+    }
+}
+
+/// Records each images command; answers with no releases.
+#[derive(Default)]
+struct RecordingImages {
+    received: Mutex<Vec<ImagesCommand>>,
+}
+
+impl ImagesArea for Arc<RecordingImages> {
+    async fn run(&self, command: ImagesCommand) -> Result<ImagesOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(ImagesOutcome::Releases {
+            releases: Vec::new(),
+        })
     }
 }
 
@@ -243,6 +268,52 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
         RuntimeCommandKind::Status => RuntimeCommand::Status {
             id: Uuid::from_u128(7),
         },
+        RuntimeCommandKind::Abandon => RuntimeCommand::Abandon {
+            id: Uuid::from_u128(7),
+            reason: AbandonReason::Recreate,
+            confirm: Uuid::from_u128(7),
+        },
+        RuntimeCommandKind::ClearHold => RuntimeCommand::ClearHold {
+            id: Uuid::from_u128(7),
+            confirm: Uuid::from_u128(7),
+        },
+    }
+}
+
+fn image_version(version: &str) -> ImageVersion {
+    ImageVersion::try_new(version).unwrap()
+}
+
+/// One example of each images command. A new command fails to compile
+/// here until it has one.
+fn images_example(kind: ImagesCommandKind) -> ImagesCommand {
+    let by = By::try_new("https://github.com/macro-inc/macro/actions/runs/1").unwrap();
+    match kind {
+        ImagesCommandKind::Status => ImagesCommand::Status {},
+        ImagesCommandKind::Releases => ImagesCommand::Releases {},
+        ImagesCommandKind::Publish => ImagesCommand::Publish {
+            version: image_version("macro-box-agent/2026-12-04a"),
+            source_sha: SourceSha::try_new(&"c".repeat(40)).unwrap(),
+            files: [
+                ImageFileName::Vmlinux,
+                ImageFileName::RootfsExt4,
+                ImageFileName::BootArgs,
+            ]
+            .into_iter()
+            .map(|name| ImageFile {
+                name,
+                sha256: Sha256::try_new(&"d".repeat(64)).unwrap(),
+                bytes: 1024,
+            })
+            .collect(),
+            by,
+        },
+        ImagesCommandKind::SetDesired => ImagesCommand::SetDesired {
+            family: ImageFamily::Agent,
+            version: image_version("macro-box-agent/2026-12-04a"),
+            expected: Some(image_version("macro-box-agent/2026-12-03e")),
+            by,
+        },
     }
 }
 
@@ -326,6 +397,9 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
 fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
     let agent = "macro|agent@agents.example.com".to_owned();
     match kind {
+        ComputerCommandKind::List => ComputerCommand::List {
+            search: ComputerSearch::default(),
+        },
         ComputerCommandKind::Show => ComputerCommand::Show {
             computer: computer(),
         },
@@ -693,6 +767,28 @@ async fn an_area_error_keeps_its_kind_and_status() {
             message: "the desired runtime changed since it was read: it is now 3.0.148".to_owned(),
         }
     );
+}
+
+#[tokio::test]
+async fn a_busy_area_is_a_conflict_of_its_own_kind() {
+    let busy = AdminError::Busy {
+        message: "a runtime update or recovery is holding the agent's computer; try again shortly"
+            .to_owned(),
+    };
+    let Recording { router, .. } = recording(Err(busy.clone()));
+
+    let (status, body) = send(
+        &router,
+        post(
+            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+            OPERATOR_KEY,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "busy");
+    assert_eq!(serde_json::from_value::<AdminError>(body).unwrap(), busy);
 }
 
 #[test]

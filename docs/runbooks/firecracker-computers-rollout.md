@@ -195,6 +195,14 @@ not shared across `zfs send`.
   service. Roll forward instead of back past one, or first clear the rows
   that hold it: the due timers of the new kind, and the computers that
   failed with the new failure.
+- **Image changes that need a recreate**: an agent computer enrolled before
+  one of these cannot take an image built after it by upgrade (its daemon's
+  stored state or protocol no longer fits); recreate it.
+  - #14162 (2026-12-05): `deployment.json` gains a required `environment`.
+    First image: `macro-box-agent/2026-12-05y`.
+  - #14165 (2026-12-05): guest protocol 1 to 2. The harness refuses older
+    daemons; an upgrade reaches them only with #14168, and only when the
+    stored state still fits.
 - **Rollback**: unpublish the bad image (no new purchases), then run a rolling
   upgrade back to the previous version (one the workflow published): each computer gets its previous system
   disk itself back (it is kept until the next upgrade). Nothing deletes
@@ -250,7 +258,8 @@ not acted on yet. An
 update's own `applied` (the guest daemon saw the new runtime start and its chat
 answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
-`hosted_runtime.runtime_version` records the release last applied to it.
+`hosted_runtime.runtime_bundle` and `runtime_digest` record the bundle last
+applied to it, and `runtime_version` the release that bundle was, if any.
 No migration seeds a channel: until an environment creates one, nothing
 rolls. The harness's release rollout pass rolls each channel out (below);
 it runs the same code in every environment, and the channel rows are the
@@ -318,15 +327,17 @@ changed. For each unpaused channel:
    computer not on the target, or an unsettled update) decides whether the pass reads the channel's computers at all (`idle`
    when not).
 3. Its computers are the agent computers pinned to it, or for the default
-   channel also those with no channel, except released ones. A computer's
-   `runtime_version` is written with the outcome of the update that applied
-   it (any channel's, or the CLI's, which records none) or with the guest's
-   applied first install (`runtime.install`), and cleared when
+   channel also those with no channel, except released ones. What a computer
+   runs (its bundle, and the release it was) is written with the outcome of
+   the update that applied it (any channel's, or the CLI's, whose bundle need
+   be no release) or with the guest's applied first install
+   (`runtime.install`), and cleared when
    its image changes, when a rollback fails, or when a lease takes over an
    update whose earlier lease may have reached the guest: the rollout then
    rolls its release to it again, which a guest already on it answers at
-   once. Each running computer whose `runtime_version`
-   differs gets an
+   once. Each running computer whose bundle is not the release's
+   (`sourceSha` and `digest`, whatever release name it was recorded under)
+   gets an
    `agent_runtime_update` row tagged with the channel, the release version
    and its batch, for the release's bundle (`sourceSha`, `digest`, a
    presigned URL of `agent-runtime-bundles/<sha>/runtime.tar.zst` asked to
@@ -335,7 +346,14 @@ changed. For each unpaused channel:
    channel wait or run at once (`MAX_IN_FLIGHT`), so none expires waiting
    for a claim; a batch fills as they finish. The runtime update pass runs
    each as it runs the CLI's, one at a time per replica, between the
-   teammate's wakes (the guest's drain guarantees that).
+   teammate's wakes (the guest's drain guarantees that). A computer whose
+   guest is running a `runtime.install` or another `runtime.update` (a
+   `hosted_runtime_guest_command` with no outcome, before its deadline) sits
+   the pass out: nothing starts on it and it counts toward nothing
+   (`guest_busy` on the pass's span), unless that update is the rollout's own.
+   A running, awake computer whose daemon is not connected sits the pass out
+   the same way (`daemon_disconnected`): an update sent to it would sit
+   unsettled until its deadline.
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
@@ -347,10 +365,12 @@ changed. For each unpaused channel:
    control plane refused because the computer slept before its claim is
    marked deferred (`deferred_at`): no try toward skipping the computer,
    but once it runs it still waits out the busy backoff.
-6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
+6. Outcomes: `applied` records the computer's bundle and release. `busy`,
    `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 guest
-   refusals in a row the computer is skipped for the release.
+   refusals in a row the computer is skipped for the release. A computer
+   that runs the release's bundle is done whatever its last try
+   said (one refused while its first install landed is not retried).
    `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `rolled_back` and `rollback_failed` pause the
@@ -456,26 +476,54 @@ release is refused while a runtime update is pending or needs operator
 recovery. Automatic hold clearance requires a successful upgrade to a
 different approved image on a running, idle guest with its daemon connected.
 
+An update the guest never started can be abandoned through the control plane,
+never by hand in SQL. Use it when a request sits unsettled on a computer whose
+guest daemon is disconnected (the lease keeps renewing until the deadline)
+and the hold blocks something that can't wait, such as removing the agent
+(release answers 500 while the update is pending):
+
+```sh
+teammates_admin --env dev runtime status <update id>
+teammates_admin --env dev runtime abandon <update id> --reason <recreate|other>
+```
+
+It asks for the update id typed again (`--yes` skips that) and is audited
+with its reason. It ends the request as `abandoned` (stamping `finished_at`)
+and releases its lease, so the computer is no longer held. It is refused
+(exit 6) once the controller recorded any step of the update (`fenced_at`,
+`restarted_at`, `from_version` or `back_online_at`): a started transaction
+finishes or rolls back on the guest, so never abandon a fenced update. An
+update that already ended is a conflict (exit 5), including one held as
+`needs_operator`, which `runtime clear-hold` clears after recovery (below). When a lease ever held the
+request, the guest may have been sent it, so what the computer runs is
+recorded as unknown and the rollout updates it again. A lease holder's late
+stamps or outcome for an abandoned update are ignored. The release rollout
+counts an abandoned update as no try, like a deferral: it neither counts
+toward skipping the computer nor applies the release, and the computer is
+retried after a backoff. `runtime status <id>` shows `abandoned` and who
+abandoned it, when and why, from the audit log.
+
 If the guest is ineligible for an image upgrade, use manual host recovery.
 After the guest daemon's `runtime.status` (the selection under
 `/home/.macro-agent-runtime/current`, no `transaction.json` left) shows
-settlement and the agent is ready, clear the exact hold in dev Postgres.
-Set the `computer_id` and `request_id` psql variables to the affected UUIDs
-and confirm the statement returns one row.
+settlement and the agent is ready, clear the exact hold through the control
+plane, never by hand in SQL:
 
-```sql
-UPDATE agent_runtime_update
-SET cleared_at = now()
-WHERE id = :'request_id'::uuid
-  AND computer_id = :'computer_id'::uuid
-  AND outcome = 'needs_operator'
-  AND cleared_at IS NULL
-RETURNING id, computer_id, cleared_at;
+```sh
+teammates_admin --env dev runtime clear-hold <update id>
 ```
 
-Service updates leave the guest daemon and the guest running. Cached bundles
-accumulate between reboots. Automatic pruning runs only at boot when the
-agent cgroup is empty, since a child can survive a service restart.
+It asks for the update id typed again (`--yes` skips that) and is audited. It
+stamps `cleared_at` on that update only while it ended `needs_operator`;
+clearing a cleared hold again answers cleared and keeps the first time. A
+pending update, or one that ended any other way, holds nothing to clear (a
+conflict, exit 5): abandon a pending one instead, if its guest never started
+it.
+
+Service updates leave the guest daemon and the guest running. The guest
+daemon prunes retired bundles at boot, before each runtime transaction and
+after each update, keeping any bundle a process in the agent's cgroup still
+runs from, since a child can survive a service restart.
 
 If `agent.env` changes during the candidate restart or readiness wait, the
 path unit's restart helper can time out after 20 seconds waiting for the
@@ -485,9 +533,19 @@ telemetry settings take effect on the next agent service restart.
 The workflow reports `applied`, `refused`, `rolled_back`,
 `rollback_failed`, `expired`, `needs_operator`, `busy`
 (the agent did not drain in time, or a restart, land or commit was in
-progress) or `incompatible` (the head failed the bundle's checks). An `agent_runtime_update` binary built before `busy`
+progress), `incompatible` (the head failed the bundle's checks) or
+`abandoned` (an operator ended it before the guest started it). An `agent_runtime_update` binary built before `busy`
 and `incompatible` existed fails on them with "invalid runtime update
-outcome"; run one built from the deployed commit. Use `journalctl -u macro-agent.service -u teammate-guest.service` on the
+outcome"; run one built from the deployed commit. A guest's `refused` names
+its reason (`runtime status <id>` prints it after the outcome, `--json` as
+`refusal`; stored in `agent_runtime_update.refusal`, and on the
+`computer.runtime_update.guest` span), such as `agentInactive` or
+`noReadinessReceipt` (repair the baseline's chat startup), `digestMismatch`
+or `notFromBundleOrigin` (the request is wrong), or `agentRunning` and
+`alreadyInstalled` (an install that should be an update);
+`teammate_guest_protocol::runtime::RuntimeRefusal` lists them all. A refusal
+with no reason is the control plane's own (the computer slept, or its guest
+can't update). Use `journalctl -u macro-agent.service -u teammate-guest.service` on the
 guest for invocation and rollback details. Restarting `teammate-guest.service`
 runs its recovery (`guest recover-runtime`), which restores a journaled
 transaction's previous runtime and restarts the agent on it. Check that the new
@@ -547,7 +605,7 @@ No customer data is migrated: there is none.
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
 - A computer that gave up (status failed): after fixing the cause,
-  retry it with `POST /internal/computers/<computer-id>/retry` on the harness
-  (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
+  `teammates_admin --env <env> computers retry <computer-id>`; a conflict
+  (exit 5) means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
 - Purchase traces: [computer setup traces](computer-setup-traces.md).

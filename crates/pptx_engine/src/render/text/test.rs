@@ -135,3 +135,96 @@ fn hanging_indent_margin_is_the_first_tab_stop() {
     let stop = l.lines[0].stops.iter().find(|s| s.index == 1).unwrap();
     assert!(stop.x > 7.2 + 27.5, "{}", stop.x);
 }
+
+#[test]
+fn arabic_after_digits_in_one_run_still_joins() {
+    let glyphs = |text: &str| -> Vec<u16> {
+        let l = lay(
+            &format!(
+                "<a:p><a:r><a:rPr lang=\"ar-SA\"><a:cs typeface=\"Noto Naskh Arabic\"/></a:rPr><a:t>{text}</a:t></a:r></a:p>"
+            ),
+            5_080_000,
+        );
+        l.runs
+            .iter()
+            .flat_map(|r| r.glyphs.iter().map(|g| g.id))
+            .collect()
+    };
+    let naskh = fonts()
+        .select("Noto Naskh Arabic", false, false)
+        .unwrap()
+        .face;
+    let isolated_beh = fonts().glyph(naskh, '\u{0628}').unwrap();
+    let joined = glyphs("\u{0628}\u{0628}");
+    assert!(!joined.contains(&isolated_beh), "{joined:?}");
+    // Digits and a space (no script of their own) share the segment.
+    let mixed = glyphs("2024 \u{0628}\u{0628}");
+    assert!(!mixed.contains(&isolated_beh), "{mixed:?}");
+    for g in &joined {
+        assert!(mixed.contains(g), "{g} missing from {mixed:?}");
+    }
+}
+
+#[test]
+fn spaced_letters_are_not_drawn_as_ligatures() {
+    let glyph_count = |rpr: &str, ppr: &str| -> usize {
+        let l = lay(
+            &format!(
+                "<a:p>{ppr}<a:r><a:rPr lang=\"en-US\" {rpr}><a:latin typeface=\"Carlito\"/></a:rPr><a:t>office</a:t></a:r></a:p>"
+            ),
+            5_080_000,
+        );
+        l.runs.iter().map(|r| r.glyphs.len()).sum()
+    };
+    // Carlito draws "ffi" as one ligature.
+    assert!(glyph_count("", "") < 6);
+    // With letter spacing, or spread across the line, each letter is drawn
+    // on its own so it can move apart from the others.
+    assert_eq!(glyph_count("spc=\"300\"", ""), 6);
+    assert_eq!(glyph_count("", "<a:pPr algn=\"dist\"/>"), 6);
+}
+
+/// Lays out paragraphs `xml` in a 100-point-square box whose `a:bodyPr`
+/// carries `body_pr` (attributes and children).
+fn lay_body(body_pr: &str, xml: &str) -> TextLayout {
+    let sp = text_box(2, 0, 0, 1_270_000, 1_270_000, xml).replace(
+        r#"<a:bodyPr wrap="square" rtlCol="0"><a:spAutoFit/></a:bodyPr>"#,
+        &format!("<a:bodyPr {body_pr}</a:bodyPr>"),
+    );
+    let mut p = Presentation::open(deck(&[&sp])).unwrap();
+    let ctx = p.slide_context(0).unwrap();
+    let tree = sp_tree(&ctx.slide.doc).unwrap();
+    let shapes = resolve_tree(
+        &WalkCtx {
+            ctx: &ctx,
+            inherit: Inherit::Slide,
+        },
+        &ctx.slide,
+        tree,
+    );
+    let body = shapes[0].text.clone().unwrap();
+    layout(&body, 100.0, 100.0, fonts(), LayoutParams::from_body(&body))
+}
+
+#[test]
+fn the_first_space_before_and_last_space_after_need_spc_first_last_para() {
+    // ECMA-376 Part 1, 21.1.2.1.1: without spcFirstLastPara, spacing
+    // applies only between paragraphs.
+    let para = "<a:p><a:pPr><a:spcBef><a:spcPts val=\"1200\"/></a:spcBef><a:spcAft><a:spcPts val=\"1200\"/></a:spcAft></a:pPr><a:r><a:rPr lang=\"en-US\" sz=\"1800\"/><a:t>x</a:t></a:r></a:p>";
+    let two = format!("{para}{para}");
+    let between = lay_body("anchor=\"b\">", &two);
+    let line = 18.0 * 1.2;
+    // Two lines and one 12 pt gap after the first and one before the second.
+    assert!((between.content_height - (2.0 * line + 24.0 + 7.2)).abs() < 0.01);
+    // Bottom-anchored text ends on the bottom inset, not 12 pt above it.
+    let last = between.lines.last().unwrap().baseline;
+    assert!((last - (100.0 - 3.6 - 18.0 * 0.2)).abs() < 0.01, "{last}");
+
+    let all = lay_body("anchor=\"b\" spcFirstLastPara=\"1\">", &two);
+    assert!((all.content_height - between.content_height - 24.0).abs() < 0.01);
+    let last = all.lines.last().unwrap().baseline;
+    assert!(
+        (last - (100.0 - 3.6 - 18.0 * 0.2 - 12.0)).abs() < 0.01,
+        "{last}"
+    );
+}

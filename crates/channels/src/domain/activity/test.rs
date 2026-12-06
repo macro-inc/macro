@@ -305,3 +305,66 @@ fn an_agents_credential_request_is_a_request_row_in_its_channel_by_the_agent() {
         Ingest::Ignore
     ));
 }
+
+#[test]
+fn an_agents_approval_request_is_a_request_row_in_its_channel_by_the_agent() {
+    let agent = user("macro|agent@example.com");
+    let owner = user("macro|owner@example.com");
+    let expires_at: chrono::DateTime<Utc> = "2026-12-04T12:00:00Z".parse().expect("valid time");
+    let requested = agent_approval_events::AgentApprovalTopicEvent::Requested(
+        agent_approval_events::AgentApprovalRequestedMetadata {
+            agent_user_id: agent.clone(),
+            team_id: Uuid::from_u128(1),
+            request_id: Uuid::from_u128(3),
+            channel_id: CHANNEL_ID,
+            danger: agent_approval_events::AgentApprovalDanger::DeleteData,
+            purpose: "Delete the old staging bucket?".into(),
+            screenshot: Some(agent_approval_events::AgentApprovalScreenshot {
+                file_id: "file-1".into(),
+                width: 640,
+                height: 480,
+            }),
+            expires_at,
+            addressed_to: vec![owner.clone()],
+        },
+    );
+    let Ingest::Insert(rows) = ingest_agent_approval_event(Uuid::now_v7(), &requested) else {
+        panic!("expected a request row");
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].entity_type, EntityType::Channel);
+    assert_eq!(rows[0].entity_id, CHANNEL_ID.to_string());
+    assert_eq!(rows[0].actor.as_ref(), "macro|agent@example.com");
+    assert_eq!(
+        rows[0].action,
+        Action::AgentRequested(AgentRequest {
+            request_id: Uuid::from_u128(3),
+            agent_user_id: user("macro|agent@example.com"),
+            kind: AgentRequestKind::Approval {
+                danger: AgentApprovalDanger::DeleteData,
+                screenshot: Some(AgentRequestScreenshot {
+                    file_id: "file-1".into(),
+                    width: 640,
+                    height: 480,
+                }),
+            },
+            purpose: "Delete the old staging bucket?".into(),
+            expires_at,
+            addressed_to: vec![owner],
+        })
+    );
+
+    // The answer is addressed to the agent alone and is not channel activity.
+    let answered = agent_approval_events::AgentApprovalTopicEvent::Answered(
+        agent_approval_events::AgentApprovalAnsweredMetadata {
+            recipient_user_id: agent,
+            team_id: Uuid::from_u128(1),
+            request_id: Uuid::from_u128(3),
+            status: agent_approval_events::AgentApprovalOutcome::Approved,
+        },
+    );
+    assert!(matches!(
+        ingest_agent_approval_event(Uuid::now_v7(), &answered),
+        Ingest::Ignore
+    ));
+}

@@ -166,9 +166,8 @@ pub struct FakeRepo {
     /// Computers whose runtime release was forgotten, in order: what an
     /// earlier lease of an update left them running is unknown.
     pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
-    /// The release each computer's guest installed before its agent first
-    /// started.
-    pub first_runtimes: Mutex<HashMap<ComputerId, semver::Version>>,
+    /// What each computer's guest installed before its agent first started.
+    pub first_runtimes: Mutex<HashMap<ComputerId, crate::domain::runtime_update::RunningRuntime>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -586,6 +585,18 @@ impl ComputerRepo for FakeRepo {
             .collect())
     }
 
+    async fn awake_person_computers(&self) -> Result<Vec<(HarnessId, ComputerId)>, FakeError> {
+        let agents = self.agents.lock().unwrap();
+        Ok(self
+            .computers
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|computer| computer.state.is_awake() && !agents.contains_key(&computer.id))
+            .filter_map(|computer| Some((computer.harness_id?, computer.id)))
+            .collect())
+    }
+
     async fn set_harness(
         &self,
         computer_id: ComputerId,
@@ -629,6 +640,14 @@ impl ComputerRepo for FakeRepo {
     ) -> Result<(), FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(computer) = self.computers.lock().unwrap().get_mut(&computer_id) {
+            if computer.image.as_ref() != Some(image) {
+                // What finished before the new image no longer speaks for it.
+                for update in self.runtime_updates.lock().unwrap().iter_mut() {
+                    if update.computer == computer_id && update.outcome.is_some() {
+                        update.before_image = true;
+                    }
+                }
+            }
             computer.image = Some(image.clone());
         }
         Ok(())
@@ -637,14 +656,14 @@ impl ComputerRepo for FakeRepo {
     async fn record_first_runtime(
         &self,
         computer_id: ComputerId,
-        release: &semver::Version,
+        installed: &crate::domain::runtime_update::RunningRuntime,
     ) -> Result<bool, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let mut first = self.first_runtimes.lock().unwrap();
         if first.contains_key(&computer_id) {
             return Ok(false);
         }
-        first.insert(computer_id, release.clone());
+        first.insert(computer_id, installed.clone());
         Ok(true)
     }
 
@@ -966,6 +985,7 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
 /// The deployment fixtures enroll into.
 pub fn deployment() -> crate::domain::enrollment::Deployment {
     crate::domain::enrollment::Deployment {
+        environment: crate::domain::enrollment::DeploymentEnvironment::Local,
         agent_harness_url: "http://10.210.0.1:8080".parse().unwrap(),
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),

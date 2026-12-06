@@ -56,9 +56,11 @@ teammates, Passwords and mail),
    SELECT id, name, admitting, endpoint IS NOT NULL AS connected,
           total_vcpus, total_memory_mib, memory_reported_at
    FROM hosted_runtime_host;
-   SELECT count(*) FROM hosted_runtime;
    SELECT count(*) FROM team_agents;
    ```
+
+   and the computers (`teammates_admin --env prod computers list`, none yet
+   on a new fleet).
 
    **Verify:** no host row named like the new host exists yet.
 5. Check the flags in PostHog: `enable-agent-teammates` (should already cover
@@ -221,8 +223,8 @@ Nothing registers a Firecracker host by itself. The harness drives every
 then asks the host for its hardware, refreshes the row's capacity and
 heartbeat, and refuses a host that answers with another name. Register the
 row through the control plane, closed to purchases
-([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md), with the
-`agent-harness-service` `prd` config's `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY`).
+([`teammates_admin hosts`](teammates-admin.md#hosts), under the
+`agent-harness-service` `prd` config).
 
 1. Read the host's certificate over IAP into `server.crt`:
    `cat /var/lib/firecracker-host-tls/server.crt`.
@@ -399,23 +401,19 @@ a non-staff account on another team does not see Settings → Computers.
 ## 6. Smoke test
 
 Create one teammate as a staff member who is an admin or owner of the team.
-Find its computer:
+Find its computer, the team's newest, and read its setup:
 
-```sql
-SELECT r.id, r.host_id, r.image, r.state->'phase'->>'phase' AS phase,
-       r.state->'setup' AS setup, r.setup_completed_at
-FROM hosted_runtime r
-JOIN team_agents a ON a.user_id = r.agent_user_id
-WHERE a.team_id = '<team id>'
-ORDER BY r.created_at DESC LIMIT 1;
+```sh
+teammates_admin --env prod computers list --team <team id> --limit 1
+teammates_admin --env prod computers show <computer id>
 ```
 
 | Check | Expected |
 | --- | --- |
-| `setup` milestones | `reserved_at`, `provisioned_at`, `booting_at`, `connected_at`, `agent_delivered_at`, `agent_online_at`, in that order; `waited_for_capacity` false |
-| Online | `agent_online_at` within about 10 s of `reserved_at` (dev's measure); the web app's `team-agent.add` span ends without a refusal |
-| Image and host | `image` is the staged version; `host_id` is the new host's |
-| Hello | a DM from the teammate to its creator within about 10-20 s of `agent_online_at` |
+| Setup milestones | reserved, provisioned, booting, connected, agent delivered, agent online, in that order; no `waited for host capacity` line |
+| Online | agent online within about 10 s of reserved (dev's measure); the web app's `team-agent.add` span ends without a refusal |
+| Image and host | the image is the staged version; the host is the new host |
+| Hello | a DM from the teammate to its creator within about 10-20 s of agent online |
 
 Traces, in Datadog APM (`env:prod`; production keeps default sampling, so
 search within the 15-minute live window):
@@ -455,53 +453,15 @@ approval**:
 teammates_admin --env prod computers retry <computer id>
 ```
 
-with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `prd`,
-loaded without printing them. It prints its status; a conflict means it has
+under `agent-harness-service`'s `prd` config, never printing its
+`TEAMMATES_OPERATOR_KEY` ([operator guide](teammates-admin.md#running-it)). It prints its status; a conflict means it has
 not given up.
 
-### 6.1 Remove a teammate on its owner's behalf — **Needs approval** on prod
+### 6.1 Remove or recreate a teammate on its owner's behalf — **Needs approval**
 
-When a teammate's owner asks for it to be removed, or can't do it themselves,
-run the same removal as Members, recorded as done by whoever invited the
-teammate. It releases the computer, keys, connections, mailbox and repository,
-then the membership and the seat; the account stays deactivated. The control
-plane audits it with a reason. Load `TEAMMATES_OPERATOR_KEY` as for `computers
-retry` above; on dev, use `--env dev` and the `dev` config.
-
-```sh
-teammates_admin --env prod agents list --owner <their email>
-teammates_admin --env prod agents show <user id or computer id>
-teammates_admin --env prod agents remove <user id or computer id> \
-  --reason <seat-ended|misbehaving|recreate|other> --dry-run
-teammates_admin --env prod agents remove <user id or computer id> \
-  --reason <seat-ended|misbehaving|recreate|other>
-```
-
-`remove` asks for the id typed again (`--yes` skips that), and is refused when
-the teammate's status or computer changed since you read it: read it again.
-Running it again finishes a removal that stopped part way.
-
-### 6.2 Create a teammate on its owner's behalf — **Needs approval** on prod
-
-To recreate a removed teammate, send its owner's own invite: the harness posts
-`POST /team_agents` to authentication_service as the owner (its internal key
-plus the owner's user id), so the teammate joins their team as theirs and its
-computer is bought on their plan, exactly as inviting it in Members does. The
-owner must be an admin or owner of their team; the control plane audits it
-with a reason. Load the key as above.
-
-```sh
-teammates_admin --env prod agents create --owner <their email> --name <name> \
-  [--team <team id>] [--job <job description>] --reason <recreate|other> --dry-run
-teammates_admin --env prod agents create --owner <their email> --name <name> \
-  [--team <team id>] [--job <job description>] --reason <recreate|other>
-```
-
-The dry run checks the name, the owner's team and role, and `--team`; only the
-invite checks the rollout and the plan. `create` asks for the owner's user id
-typed again (`--yes` skips that) and prints the new teammate's computer and
-its purchase key: after a timeout, rerun with `--purchase-key <key>` to retry
-without a second teammate. A `no room` conflict created nothing.
+Use `agents remove` and `agents create` with `--env prod` and the `prd`
+config, a dry run first:
+[operator guide](teammates-admin.md#remove-or-recreate-a-teammate-on-someones-behalf).
 
 ## 7. Monitoring
 
@@ -536,6 +496,9 @@ Never delete a host's durable disk or its pool: it holds every computer.
    harness's convergence pass moves existing computers back to it.
 5. To detach the fleet entirely: **Needs approval** delete `COMPUTERS_FLEET`
    from `prd` and redeploy; the harness logs `no computer fleet attached`.
+6. Never roll the harness back below the release with the daemon rename
+   (#14153) once a computer row exists: older builds can't read any computer
+   (Known traps).
 
 ## Known traps
 
@@ -553,6 +516,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
   (section 4).
 - **Goldens only on admitting hosts.** Staging and the goldens pass cover
   admitting hosts only; a host kept at `admitting = false` gets neither.
+- **Daemon rename mid-roll.** The release with #14153 renames the timer
+  `macrod_missing` to `daemon_missing`, the computer state keys
+  `macrod_connected` and `macrod_misses` to `daemon_connected` and
+  `daemon_misses`, and the `restart_macrod` effect to `restart_daemon`.
+  Migrations run before the roll, so old harness tasks fail on computer rows
+  until they stop (wait for one deployment, 3.3). A temporary trigger
+  rewrites anything an old task writes under the old names, so no step is
+  needed; the release after drops it. There is no down migration.
 - **Old ECS tasks linger.** After a deploy reports success, old tasks run for
   minutes and still serve with the old configuration. Wait for one deployment
   (3.3) before testing.
@@ -561,3 +532,28 @@ Never delete a host's durable disk or its pool: it holds every computer.
   teammate back, so retry only after fixing the cause.
 - **Shared egress addresses.** Dev and production harnesses leave through the
   same NAT; only the client certificate tells them apart (1.1).
+- **Guest protocol bumps.** A harness closes a guest daemon whose hello names
+  another `PROTOCOL_VERSION` (`teammate_guest_protocol`), and an image's
+  daemon speaks only its own. A release that bumps it (e.g. #14165, 1 to 2;
+  the screen, clipboard and home commands, 2 to 3) goes harness first, then an image rollout built from the same or a later
+  commit, back to back: between the two every agent computer's socket is
+  refused, so agents get no delivery, runtime update or restart (they keep
+  running what they have) until their image upgrade lands. After three missed
+  daemons (about 9 minutes) each computer pages `computer needs an operator`
+  and has its daemon restarted, which cannot help: keep the gap short. Roll
+  the image as an upgrade, not a recreate, so `/home` and the daemon's
+  credential stay. An image upgrade needs no connected daemon (it replaces
+  the refused one); it still waits for an idle computer, with no turn or open
+  screen, before the idle deadline. From protocol 3 a new capability is no
+  bump: a harness sets aside names it doesn't know (the connect span's
+  `unknown_capabilities`) and sends them nothing, so only a removed or
+  changed shape needs this order.
+- **Stored daemon state changes need a recreate.** The guest daemon keeps its
+  credential, generation and deployment under `/home/.system/teammate-guest/`,
+  which an image upgrade keeps, and there is no compatibility shim. An image
+  whose daemon reads that state differently (a new required field, as #14162's
+  `environment` in `deployment.json`) cannot start on a computer that stored it
+  under an older image: its daemon never connects, the upgrade rolls the
+  computer back, and with a protocol bump the rollback fails too. Recreate the
+  computers enrolled before such a change instead of upgrading them; the image
+  changes that need this are listed in the rollout runbook (section 4).

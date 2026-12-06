@@ -22,7 +22,9 @@ use harness_id::HarnessId;
 use harnesses::domain::models::CreateHostedPairing;
 use harnesses::domain::ports::{HarnessError, HarnessService};
 use harnesses::domain::service::HarnessServiceImpl;
-use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
+use hosted_runtimes::domain::enrollment::{
+    Deployment, DeploymentEnvironment, DeploymentSource, DeploymentUnavailable,
+};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
@@ -43,7 +45,7 @@ use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::config::{ComputerFleetConfig, Config};
+use crate::config::{ComputerFleetConfig, Config, Environment};
 
 pub(crate) mod agent_enrollment;
 pub(crate) mod agent_wake;
@@ -104,6 +106,21 @@ pub fn harness_service(pool: &PgPool) -> PgHarnessService {
         harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
         PgComputerAgents::new(pool.clone()),
     )
+}
+
+/// A computer's live harness, the one its enrollment pairs (by
+/// `computer_id`, the source `hosted_runtime.harness_id` is recorded from):
+/// what its screen's routes and links name.
+pub(crate) fn harness_of(pool: &PgPool) -> guest::HarnessOf {
+    let harnesses = Arc::new(harness_service(pool));
+    Arc::new(move |computer_id| {
+        let harnesses = Arc::clone(&harnesses);
+        Box::pin(async move {
+            HarnessService::computer_harness(&*harnesses, computer_id)
+                .await
+                .map_err(|error| rootcause::Report::new(error).into_dynamic())
+        })
+    })
 }
 
 /// The notification ingress the operator's setup notices go through.
@@ -193,11 +210,11 @@ pub(crate) async fn desired_runtime(
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
         }),
-        installed: Arc::new(move |computer_id, release| {
+        installed: Arc::new(move |computer_id, installed| {
             let operator = Arc::clone(&operator);
             Box::pin(async move {
                 operator
-                    .record_first_runtime(computer_id, &release)
+                    .record_first_runtime(computer_id, &installed)
                     .await
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
@@ -414,7 +431,10 @@ pub(crate) async fn operator(
     };
 
     // Fail startup on unresolvable addresses rather than at the first purchase.
-    ServiceDeployment.deployment()?;
+    let deployment = ServiceDeployment {
+        environment: config.environment,
+    };
+    deployment.deployment()?;
 
     let operator = ComputerOperator::start(
         PgComputerRepo::new(operator_pool(pool)),
@@ -425,7 +445,7 @@ pub(crate) async fn operator(
             PgTeamAgentsRepo::new(pool.clone()),
         ),
         SystemClock,
-        Arc::new(ServiceDeployment),
+        Arc::new(deployment),
         images,
     )
     .await
@@ -458,24 +478,31 @@ fn operator_pool(pool: &PgPool) -> PgPool {
 
 /// The deployment a computer joins: this service's own typed addresses,
 /// which local stacks override per fleet (`OVERRIDE_*`), resolved for each
-/// enrollment.
-pub struct ServiceDeployment;
+/// enrollment, in the service's configured environment.
+pub struct ServiceDeployment {
+    pub environment: Environment,
+}
 
 impl DeploymentSource for ServiceDeployment {
     fn deployment(&self) -> Result<Deployment, DeploymentUnavailable> {
-        resolve_deployment().map_err(|error| {
+        resolve_deployment(self.environment).map_err(|error| {
             tracing::error!(error = ?error, "could not resolve the computer deployment");
             DeploymentUnavailable
         })
     }
 }
 
-fn resolve_deployment() -> anyhow::Result<Deployment> {
+fn resolve_deployment(environment: Environment) -> anyhow::Result<Deployment> {
     use macro_service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
         TeammateRuntimeBucketUrl, TelemetryIntakeUrl,
     };
     Ok(Deployment {
+        environment: match environment {
+            Environment::Production => DeploymentEnvironment::Production,
+            Environment::Develop => DeploymentEnvironment::Develop,
+            Environment::Local => DeploymentEnvironment::Local,
+        },
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
         document_storage_url: DocumentStorageServiceUrl::new()?.parse_url()?,
         app_url: AppServiceUrl::new()?.parse_url()?,
@@ -707,7 +734,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::ClaudeStatus => shutdown
                     .run_until_cancelled(async {
-                        let computers = operator.awake_computers().await?;
+                        let computers = operator.awake_person_computers().await?;
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
                         Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
                     })

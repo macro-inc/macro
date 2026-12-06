@@ -85,6 +85,7 @@ enum RuntimeCommand {
     SetDesired { choice: RuntimeChoice /* Newest | Version */, expected: Option<Version> },
     Update { computer: ComputerId, bundle: RuntimeBundle, confirm: ComputerId },
     Status { id: Uuid },
+    Abandon { id: Uuid, reason: AbandonReason /* Recreate | Other */, confirm: Uuid },
 }
 ```
 
@@ -267,7 +268,7 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## The teammate guest daemon
 
-Status: built through the cut-over (2026-12-05); steps 7 and 8 remain.
+Status: built through step 7 (2026-12-05); step 8 remains.
 The control plane above is how operators reach
 the harness; this is how the harness reaches an agent teammate's computer.
 
@@ -300,7 +301,7 @@ There is no period with two sockets, no fallback to macrod, and no second creden
 | `ApplyAgent` → `/run/macro-agent-inbox` → root `macro-agent-apply` → `agent.env` + `browser-network.env` | `agent_env.rs`, `_agent-inbox.nix` | `agent.deliver`: the daemon installs both files itself; inbox and apply unit go |
 | Runtime update: fleet root exec of `macro-agent-runtime-update submit` (bundle JSON on stdin), `systemd-run` transaction, nom-parsed `phase=`/`result=` lines, `status` probe | `configured_fleet/runtime_update.rs`, `files/agent-runtime-update` | `runtime.update` and `runtime.status`: the transaction in Rust in the daemon, typed progress and outcome |
 | First runtime: the image's pinned release (`image-runtime.json`, `getFlake` of its commit) | `_image-runtime.nix` | `runtime.install` on first connect, of the environment's desired runtime; the image pin goes |
-| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.put` |
+| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.check` (step 7) |
 | Screen stream: `socat … TCP:127.0.0.1:5901` over fleet exec | `computers/screen/tunnel.rs` | Stays on fleet exec: bulk bytes on the host's vsock path, not the control socket |
 | Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes |
 | Home Manager rebuild after an image update | `files/home-rebuild` | `home.status` in the daemon's hello; `home.rebuild` on demand; the boot unit stays (it needs no harness) |
@@ -330,7 +331,7 @@ enum GuestCommand {
     Agent(AgentCommand),         // deliver { environment, browserNetwork }, remove
     Runtime(RuntimeCommand),     // install { bundle }, update { bundle }, status { id }
     Screen(ScreenCommand),       // take { driver }, release {}
-    Clipboard(ClipboardCommand), // put { secret }
+    Clipboard(ClipboardCommand), // check {} (as built; the plan said put { secret })
     Browser(BrowserCommand),     // lease { setting } | none {}
     Home(HomeCommand),           // rebuild {}
 }
@@ -555,7 +556,22 @@ but no agent computer depends on it.
   properties: no network, no namespaces, git with no checkout configuration or hooks),
   and `BundleDownload` (reqwest, no redirects, 512 MiB, 100 s). Extraction is in
   process (zstd, tar): files, directories and symlinks that stay inside, no setuid,
-  2 GiB, sealed read-only.
+  2 GiB, sealed read-only. The archive is deleted once extracted, and every extracted file
+  is synced and dropped from the page cache (`POSIX_FADV_DONTNEED`): a VM's cached pages
+  stay charged to its host, and the agent reads only part of a bundle.
+- The prune removes every bundle but the selection, a journaled transaction's previous
+  one, and any a process in the agent's cgroup (or below it) still runs from: its
+  executable, working directory or a mapped file is in it (the agent's unit is
+  `KillMode=process`, so an earlier runtime's children outlive a restart). The daemon
+  lists the cgroup's processes; `AgentView::scan_processes` reads their `/proc` entries as
+  the agent, in the inspection unit, so no capability is needed, and compares their paths
+  with the bundles directory as strings (the agent binds it at its own path; the
+  inspection unit doesn't). A process the scan can't read (a non-dumpable one), or doesn't
+  see while the daemon does (`ProtectProc` hides non-dumpable ones), keeps every bundle
+  that time, as does a failed scan or an unreadable selection or journal. It runs at boot,
+  at the start of every `runtime.*` transaction, and at the end of every update, as
+  `teammates.guest.runtime.prune` with `processes`, `unreadable`, `removed`, `in_use`,
+  `failed` and `outcome`.
 - Bundles download only from `RuntimeBundle::valid` against
   `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
   deployed-bucket fallback): agent computers are re-enrolled at the cut-over.
@@ -626,16 +642,17 @@ sign-ins and restarting the daemon.
   `_image-runtime.nix`, `image-runtime.json` and the `macro.box.agent.runtime` pin.
 - **No image runtime.** `macro-agent` starts only once a runtime is selected
   (`/home/.macro-agent-runtime/current`). A changed image still resets the
-  selection at boot, now to none, as `record_image` clears `runtime_version`. A
+  selection at boot, now to none, as `record_image` clears what the computer
+  runs (`runtime_bundle`, `runtime_digest`, `runtime_version`). A
   hello that names no runtime is a guest that needs one: the replica holding its
   socket sends `runtime.install` of the environment's desired runtime
   (`runtime_admin::desired_bundle`, the default channel's target) under a lock on
   that socket, and the agent's hand-off waits for it. `runtime.install` answers
   `applied` for the version already selected, and restarts the agent once it
   selects one (`agent.env`'s condition keeps it down until delivered). An
-  applied install records its release as the computer's `runtime_version`
-  (`record_first_runtime`, only while it records none), so the release rollout
-  sends no update to the release it already runs.
+  applied install records its bundle and release as what the computer runs
+  (`record_first_runtime`, only while it records nothing), so the release
+  rollout sends no update to the bundle it already runs.
 - **Presence.** An admitted socket applies `GuestConnected`; its close applies
   `GuestDisconnected` only when the socket was still its computer's (`disconnected`
   says so), so a replaced socket is no miss. They share macrod's transitions:
@@ -670,6 +687,102 @@ sign-ins and restarting the daemon.
   disk, so the new image's daemon reconnects with them; no generation bump is
   needed. A computer from before the cut-over has no daemon state and is
   recreated, per "No compatibility".
+
+### As built: typed runtime refusals (protocol 2)
+
+- A runtime command's `result` is internally tagged (`{"outcome": "refused",
+  "reason": "noReadinessReceipt"}`), and a refusal names its
+  `teammate_guest_protocol::runtime::RuntimeRefusal`: one variant per refusal
+  the daemon makes (the request and its origin, the lock and selection, each
+  staging and archive failure, an inactive or unreceipted baseline, a changed
+  behavior or baseline while draining, and the install-only `agentRunning` and
+  `alreadyInstalled`). No free text crosses the socket. The daemon's span keeps
+  `reason`: a refusal's string form, or fixed text for `busy` and
+  `incompatible`.
+- `PROTOCOL_VERSION` is 2: the old `result` (a bare string) no longer decodes,
+  so the harness closes a guest that speaks 1 rather than drop its outcomes.
+  No guest of protocol 1 is kept (agent computers are recreated on dev; prod
+  has none). A daemon's stored outcomes of protocol 1 are unreadable and
+  skipped; a recorded `hosted_runtime_guest_command` outcome of protocol 1
+  fails to decode on a retry of its id.
+- The harness records it: `agent_runtime_update.refusal` (text, set only on a
+  `refused` outcome; a refusal the control plane made itself has none), on the
+  `computer.runtime_update.guest`, `teammates.guest.send`,
+  `teammates.guest.outcome` and `teammates.guest.first_runtime` spans as
+  `refusal`, and in the `runtime update completed` log.
+  `teammates_admin runtime status <id>` prints it after the outcome, and
+  `--json` has it as `refusal`.
+
+### As built: screen, clipboard and home (step 7, protocol 3)
+
+- **Commands.** `screen.take { drive }` and `screen.release { drive, handBack }`
+  (`ScreenDrive`: the 24-hex drive id, the driver's display name, the start
+  in Unix ms; `HandBack`: the end and the note), `clipboard.check {}` and
+  `home.rebuild {}`, each with its capability, all listed by the daemon.
+  `Debug` leaves the name and note out; outcomes are kinds (`taken`,
+  `released`, `superseded`, `failed`; `clear`, `secret`, `failed`;
+  `rebuilt`, `current`, `noConfiguration`, `failed`, `busy`).
+- **Clipboard: a check, not a put.** The harness never puts a secret on the
+  clipboard: the teammate's secrets capability does, in the guest, and marks
+  it. What the exec script did, and `clipboard.check` does, is say whether a
+  mark still holds, before the relay passes the clipboard to a driver.
+- **Daemon** (`tooling/teammates_admin/src/guest/agent_home*`, `--agent-home`
+  config). It writes what the scripts wrote, macro's and 0644: the display
+  gate's `driver` (first), `screen-drive.json` and `screen-driver`; a
+  hand-back writes the record, removes the advisory and opens the gate only
+  while the advisory is gone or names its drive (else `superseded`). The
+  agent can write its home, so the unit binds the whole home (which the
+  agent can't replace) rather than a directory in it, and the daemon opens
+  everything below it through no symlink (one `openat` `O_NOFOLLOW` per
+  component; never `openat2`, which the unit's `RestrictSUIDSGID` seccomp
+  filter refuses with `ENOSYS`), reads only regular files, and replaces files by a staged
+  file created anew. `home.rebuild` restarts `macro-home-rebuild.service`
+  (the teammate's own rebuild, in its sandbox, under its lock), which now
+  also switches after `switch-failed`; the outcome is read from the status
+  around it (`active` before: `current`; `none`: `noConfiguration`; the unit
+  running: `busy`). Spans: `teammates.guest.screen.take` / `.release`
+  (`drive_id`), `teammates.guest.clipboard.check` (`marks`),
+  `teammates.guest.home.rebuild` (`status_before`, `status_after`).
+- **Harness.** `GuestScreen` (`computers/screen/guest_screen.rs`, the
+  `DriverSignal`) and `GuestClipboardSecrets` send through `GuestCommands`,
+  with the gate, the take-over's refusal and the hold unchanged: a take-over
+  counts only on `taken` (15 s deadline); a computer with no agent and no
+  guest has nothing to tell; hand-backs go from the same worker, latest per
+  computer; a clipboard check has 3 s and anything but `clear` holds the
+  clipboard. Span names stay (`computer.screen.tell`, `.driver_file`,
+  `.clipboard`), with `screen.outcome`. A hello whose home is
+  `switchFailed` is sent `home.rebuild` once per computer and image on a
+  replica (`teammates.guest.home_rebuild`). Deleted: `guest_files.rs` and its
+  scripts, the clipboard's `CHECK_SCRIPT`, and `record_harness` (the
+  `harness-id` file, written only after a harnessd connect, which agent
+  computers no longer make; `screen.identify` below writes it now).
+- **Harness id.** macrod's connect recorded `hosted_runtime.harness_id`
+  (`set_harness`), so it stayed NULL on cut-over agent computers. That broke
+  the captcha's take-over link and the web screen view's computer match
+  (`computer.harnessId`). A granted guest claim now records it in the
+  claim's transaction: the live `harnesses` row the enrollment pairs by
+  `computer_id`. Migration `20261206000000_hosted_runtime_harness_backfill`
+  fills it where it is NULL and is idempotent. The Claude sign-in refresh
+  reads `awake_person_computers`, which leaves agent computers out because
+  they run no harnessd.
+- **`screen.identify { harnessId }`.** The captcha reads `state/harness-id`,
+  which nothing wrote on a cut-over computer. A guest listing
+  `screenIdentify` is sent that same harness on every connect
+  (`teammates.guest.screen_identify`, through
+  `HarnessService::computer_harness`). The daemon writes the id plus a
+  newline through the same safe replace, and only when the id changed
+  (`teammates.guest.screen.identify`: `harness_id`, `changed`; outcome
+  `identified` or `failed`). It adds a capability: no protocol bump and no
+  stored state change. It reaches a computer through a harness deploy and an
+  image upgrade.
+- **Extensible capabilities.** The hello's list decodes into
+  `Capabilities { known, unknown }`: an unknown name is recorded on
+  `teammates.guest.connect` (`unknown_capability_count`,
+  `unknown_capabilities`), never stored or sent to. From here only a removed
+  or changed shape bumps `PROTOCOL_VERSION`; this change bumped it to 3, so it
+  rolls out harness first, then an image upgrade (the agent-teammates
+  runbook's guest protocol trap). Stored daemon state is unchanged: no
+  recreate.
 
 ## Related
 

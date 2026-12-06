@@ -10,7 +10,6 @@ import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { updateUserAuth } from '@core/auth';
 import { redirectToEmailAuth } from '@core/auth/email';
 import { publishLoginSuccess } from '@core/auth/login-events';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { toast } from '@core/component/Toast/Toast';
 import { settingsTabToSlug } from '@core/constant/settingsTabsConfig';
 import { useEmailLinks } from '@core/email-link';
@@ -32,7 +31,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { whenSettled } from '@core/util/whenSettled';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { useEmailConnectionProviders } from '@queries/auth/outlook-link';
 import {
@@ -47,6 +45,7 @@ import {
   useSearchParams,
 } from '@solidjs/router';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createMemo,
   createSignal,
@@ -67,12 +66,12 @@ type EmailAuthParams = {
 export function makeEmailAuthComponents(params: EmailAuthParams) {
   return {
     EmailCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignupCallback successPath={params.successPath} />
       </Suspense>
     ),
     EmailSignUp: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignUp
           callbackPath={params.callbackPath}
           successPath={params.successPath}
@@ -80,7 +79,7 @@ export function makeEmailAuthComponents(params: EmailAuthParams) {
       </Suspense>
     ),
     EmailLinkCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailLinkCallback
           successPath={params.successPath}
           linkCallbackPath={params.linkCallbackPath}
@@ -139,7 +138,7 @@ function EmailSignupCallback(props: Pick<EmailAuthParams, 'successPath'>) {
     }
   );
 
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
 }
 
 /**
@@ -203,7 +202,7 @@ function FinishingConnection(props: { onBack: () => void }) {
         role="status"
         class="flex max-w-sm flex-col items-center gap-3 text-center"
       >
-        <SpinnerIcon class="size-6 animate-spin motion-reduce:animate-none text-accent" />
+        <Spinner decorative class="size-6 text-accent" />
         <h1 class="text-sm font-semibold text-ink">
           Finishing account connection…
         </h1>
@@ -645,5 +644,14 @@ function EmailSignUp(
       returnPath: withAppPrefix(props.callbackPath),
     });
   });
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
+}
+
+/** A redirect in progress: the page is about to leave, so a spinner, not a skeleton. */
+function AuthRedirecting() {
+  return (
+    <div class="flex size-full items-center justify-center">
+      <Spinner size="lg" class="text-ink-muted" />
+    </div>
+  );
 }

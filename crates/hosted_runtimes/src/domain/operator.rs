@@ -238,10 +238,17 @@ where
             .map_err(internal)
     }
 
-    /// Every awake computer that has a harness, as `(harness, computer)`:
-    /// the ones whose Claude sign-in state the control plane refreshes.
+    /// Every awake computer that has a harness, as `(harness, computer)`.
     pub async fn awake_computers(&self) -> Result<Vec<(HarnessId, ComputerId)>, ComputerError> {
         self.repo.awake_computers().await.map_err(internal)
+    }
+
+    /// The awake computers whose Claude sign-in state the control plane
+    /// refreshes: a person's, as an agent teammate's runs no harnessd.
+    pub async fn awake_person_computers(
+        &self,
+    ) -> Result<Vec<(HarnessId, ComputerId)>, ComputerError> {
+        self.repo.awake_person_computers().await.map_err(internal)
     }
 
     /// The computer `harness_id` runs on, if any.
@@ -351,24 +358,29 @@ where
             .map(|_| ())
     }
 
-    /// `computer_id`'s guest installed `release` as its first runtime,
-    /// before its agent first started: record it as the computer's release,
-    /// so the release rollout doesn't send it the same release again.
+    /// `computer_id`'s guest installed `installed` as its first runtime,
+    /// before its agent first started: record it as what the computer runs,
+    /// so the release rollout doesn't send it the same bundle again.
     /// Whether it was recorded (not when the computer already records one).
     #[tracing::instrument(
         name = "computer.guest.first_runtime_recorded",
-        skip(self),
-        fields(computer_id = %computer_id, release = %release, recorded = tracing::field::Empty),
+        skip_all,
+        fields(
+            computer_id = %computer_id,
+            bundle = %installed.bundle.commit,
+            release = installed.release.as_ref().map(tracing::field::display),
+            recorded = tracing::field::Empty,
+        ),
         err
     )]
     pub async fn record_first_runtime(
         &self,
         computer_id: ComputerId,
-        release: &semver::Version,
+        installed: &crate::domain::runtime_update::RunningRuntime,
     ) -> Result<bool, ComputerError> {
         let recorded = self
             .repo
-            .record_first_runtime(computer_id, release)
+            .record_first_runtime(computer_id, installed)
             .await
             .map_err(internal)?;
         tracing::Span::current().record("recorded", recorded);

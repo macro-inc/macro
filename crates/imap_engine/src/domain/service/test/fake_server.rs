@@ -56,6 +56,8 @@ type Mutation = Box<dyn FnOnce(&mut FakeState) + Send>;
 /// Server state behind the lock.
 pub(crate) struct FakeState {
     pub(crate) caps: ServerCaps,
+    /// Every login is rejected.
+    pub(crate) reject_logins: bool,
     /// Keyed by wire path.
     pub(crate) folders: BTreeMap<String, FakeFolder>,
     /// Every command as `VERB arguments`, in order.
@@ -217,6 +219,7 @@ impl FakeServer {
     pub(crate) fn new(caps: ServerCaps) -> Arc<Self> {
         Arc::new(Self(Mutex::new(FakeState {
             caps,
+            reject_logins: false,
             folders: BTreeMap::new(),
             transcript: Vec::new(),
             pending: Vec::new(),
@@ -629,6 +632,9 @@ impl MailTransport for Arc<FakeServer> {
         &self,
         _: &Credentials,
     ) -> Result<Option<crate::domain::server_features::ServerFeatures>, Error> {
+        if self.with(|state| state.reject_logins) {
+            return Err(Error::CredentialsRejected);
+        }
         Ok(None)
     }
     async fn open_folders(&self, _: &Credentials) -> Result<Box<dyn FolderReader>, Error> {

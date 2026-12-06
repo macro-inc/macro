@@ -9,6 +9,7 @@
 
 use super::chart::xml_text;
 use super::chart_data::{column_name, number_text};
+use super::chart_sheet::drop_calc_chain;
 use super::ops::ChartSeriesData;
 use crate::error::{Error, Result};
 use crate::opc::Package;
@@ -268,26 +269,6 @@ fn rewrite_table(doc: &mut XmlDoc, data: &SheetData<'_>, headers: &[String]) -> 
     Ok(())
 }
 
-/// Removes the calculation chain, which lists formula cells the rewrite removed
-/// (Excel rebuilds it).
-fn drop_calc_chain(pkg: &mut Package, book: &str) -> Result<()> {
-    let mut rels = pkg.rels(book)?;
-    let chains: Vec<(String, String)> = rels
-        .iter()
-        .filter(|r| r.rel_type.ends_with("/calcChain"))
-        .map(|r| (r.id.clone(), rels.resolve(r)))
-        .collect();
-    if chains.is_empty() {
-        return Ok(());
-    }
-    for (id, target) in chains {
-        rels.remove(&id);
-        pkg.delete(&target);
-    }
-    pkg.write_rels(&rels);
-    Ok(())
-}
-
 /// Rewrites the data sheet (named `sheet`, else the first) of an embedded
 /// workbook; every other part keeps its bytes.
 pub(crate) fn update(bytes: &[u8], sheet: &str, data: &SheetData<'_>) -> Result<Vec<u8>> {
@@ -397,14 +378,17 @@ mod test {
             ChartSeriesData {
                 name: "Sales".into(),
                 values: vec![Some(1.0)],
+                ..Default::default()
             },
             ChartSeriesData {
                 name: "sales".into(),
                 values: vec![None],
+                ..Default::default()
             },
             ChartSeriesData {
                 name: String::new(),
                 values: vec![],
+                ..Default::default()
             },
         ];
         let d = data(&cats, &series);
@@ -422,6 +406,7 @@ mod test {
         let series = vec![ChartSeriesData {
             name: "Units".into(),
             values: vec![Some(3.5), None],
+            ..Default::default()
         }];
         let bytes = create(&data(&cats, &series)).unwrap();
         let pkg = Package::open(bytes).unwrap();

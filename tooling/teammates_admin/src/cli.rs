@@ -84,6 +84,8 @@ pub enum Exit {
     NotYet = 9,
     /// The operator did not type the confirmation.
     NotConfirmed = 10,
+    /// Something holds it for now: retry shortly.
+    Busy = 11,
 }
 
 impl Exit {
@@ -99,6 +101,7 @@ impl Exit {
             AdminError::Unauthorized => Self::Unauthorized,
             AdminError::NotFound { .. } => Self::NotFound,
             AdminError::Conflict { .. } => Self::Conflict,
+            AdminError::Busy { .. } => Self::Busy,
             AdminError::Refused { .. } => Self::Refused,
             AdminError::Unavailable { .. } | AdminError::Upstream { .. } => Self::Unavailable,
             AdminError::NotYet { .. } => Self::NotYet,

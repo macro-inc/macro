@@ -163,6 +163,7 @@ pub mod telemetry;
 mod tool;
 pub mod tool_search;
 mod toolset;
+pub mod transient_media;
 
 pub use annotations::{ToolAnnotated, ToolAnnotations, ToolKind};
 pub use caller::ToolCaller;

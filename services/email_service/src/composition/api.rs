@@ -325,6 +325,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         },
     );
     Ok(ApiContext {
+        agent_mail_snapshots: Arc::new(crate::composition::agent_mailboxes::mail_snapshots(
+            agent_mailboxes.clone(),
+            db.clone(),
+        )),
         agent_mail_admin: Arc::new(crate::composition::agent_mailboxes::mail_admin(
             &config,
             agent_mailboxes.clone(),
