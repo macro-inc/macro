@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailbox_messages\n            SET published_at = COALESCE(published_at, now()), relayed_at = now()\n            WHERE provider_mailbox_id = $1 AND message_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c7239d06b38f33e6857ef0e9598760abb4fb1c13a5606514ee2c14824aa8349"
+}

@@ -283,7 +283,7 @@ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJw
 
 pub(crate) type AgentApiKeysType = agent_api_keys::domain::AgentKeyService<
     agent_api_keys::outbound::PgAgentKeyRepo,
-    agent_api_keys::outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
+    agent_api_keys::outbound::KmsAgentKeyCipher<macro_kms::AwsKms>,
     agent_api_keys::outbound::EntitlementKeyPlans<
         ai_billing::outbound::RolesTeamsEntitlementSource<
             UserRolesAndPermissionsServiceImpl<MacroDB>,
@@ -310,7 +310,7 @@ pub(crate) struct ApiContext {
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
     /// Encrypts users' Cursor API keys.
-    pub cursor_api_key_cipher: Arc<dyn CursorApiKeyCipher>,
+    pub cursor_api_key_cipher: Arc<CursorApiKeyCipher<macro_kms::AwsKms>>,
     /// Agents' own Anthropic and OpenAI API keys.
     pub agent_api_keys: Arc<AgentApiKeysType>,
     /// Who may change an agent, for its API key.

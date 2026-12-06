@@ -1,17 +1,15 @@
 # properties
 
-Entity properties: definitions, options (including tags), values and CRM
-pipeline/stage definitions. Publishes mutations to `macro.properties`; read
-`README.md` before changing property or option writes. Soup owns sort/group SQL;
-keep definition authorization consistent across filtering, grouping and sorting.
+Entity property definitions, options, values and CRM stages. Publishes mutations
+to `macro.properties`; read `README.md` before changing writes. Soup owns
+sort/group SQL; keep definition authorization consistent across both.
 
 ## Checks
 
 - `cargo test -p properties` (local MacroDB).
 - `cargo test -p properties --no-default-features --features outbound`: the
   outbound-only build other services depend on.
-- `cargo check -p properties --lib --no-default-features --features outbound`:
-  verify SQL types without dev-dependency feature unification.
+- `cargo check -p properties --lib --no-default-features --features outbound`.
 
 ## Gotchas
 

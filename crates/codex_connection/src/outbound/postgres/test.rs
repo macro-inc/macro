@@ -1,40 +1,17 @@
 use super::*;
 use crate::domain::{LoginAttempt, LoginStatus};
+use crate::outbound::cipher::KmsStateCipher;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use std::collections::HashMap;
-use tokio::sync::Mutex;
+use macro_kms::FakeKms;
 use uuid::Uuid;
 
-// Store opaque handles in PostgreSQL while retaining plaintext solely inside this fake.
-#[derive(Default)]
-struct Cipher(Mutex<HashMap<Vec<u8>, Vec<u8>>>);
-#[async_trait]
-impl StateCipher for Cipher {
-    async fn encrypt(
-        &self,
-        _: &str,
-        state: &ConnectionState,
-    ) -> Result<EncryptedState, ConnectionError> {
-        let handle = Uuid::now_v7().as_bytes().to_vec();
-        self.0
-            .lock()
-            .await
-            .insert(handle.clone(), serde_json::to_vec(state).unwrap());
-        Ok(EncryptedState {
-            version: 1,
-            ciphertext: handle,
-            encrypted_data_key: vec![1],
-            nonce: vec![0; 12],
-            kms_key_id: "test".into(),
-        })
-    }
-    async fn decrypt(
-        &self,
-        _: &str,
-        envelope: &EncryptedState,
-    ) -> Result<ConnectionState, ConnectionError> {
-        Ok(serde_json::from_slice(self.0.lock().await.get(&envelope.ciphertext).unwrap()).unwrap())
-    }
+fn cipher() -> Arc<KmsStateCipher<FakeKms>> {
+    Arc::new(KmsStateCipher::writer(
+        FakeKms::new(),
+        "arn:aws:kms:us-east-1:000000000000:key/codex"
+            .parse()
+            .unwrap(),
+    ))
 }
 async fn user(pool: &PgPool, id: &str) {
     let uuid = Uuid::now_v7();
@@ -55,7 +32,7 @@ fn attempt() -> LoginAttempt {
 async fn owner_transactions_serialize_and_preserve_isolation(pool: PgPool) {
     user(&pool, "owner-a").await;
     user(&pool, "owner-b").await;
-    let repository = PostgresRepository::new(pool.clone(), Arc::new(Cipher::default()));
+    let repository = PostgresRepository::new(pool.clone(), cipher());
     let mut first = repository.lock("owner-a").await.unwrap();
     first.state().attempt = Some(attempt());
     let second = repository.lock("owner-a");
@@ -89,7 +66,7 @@ async fn owner_transactions_serialize_and_preserve_isolation(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn dropped_transaction_does_not_publish_state(pool: PgPool) {
     user(&pool, "owner-a").await;
-    let repository = PostgresRepository::new(pool, Arc::new(Cipher::default()));
+    let repository = PostgresRepository::new(pool, cipher());
     let mut pending = repository.lock("owner-a").await.unwrap();
     pending.state().attempt = Some(attempt());
     drop(pending);
@@ -138,7 +115,7 @@ async fn separate_service_replicas_rotate_one_owner_token_once(pool: PgPool) {
     use crate::domain::{ConnectionService, ConnectionServiceImpl, StoredConnection};
     let owner = "macro|owner@example.com";
     user(&pool, owner).await;
-    let cipher = Arc::new(Cipher::default());
+    let cipher = cipher();
     let repository = Arc::new(PostgresRepository::new(pool.clone(), cipher.clone()));
     let mut initial = repository.lock(owner).await.unwrap();
     initial.state().connection = Some(StoredConnection {

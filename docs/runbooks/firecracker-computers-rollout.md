@@ -143,22 +143,24 @@ not shared across `zfs send`.
   there. Placement does not look at goldens.
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
-  moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
-  computer ids or, left empty, every agent computer in the environment
-  (`hosted_runtime` rows with an agent teammate, not being destroyed, oldest
-  first; with none, it only stages the image and its goldens), batch size,
-  idle wait and reconnect timeout). It refuses a
+  moves it: the image convergence pass, once the image is its family's
+  desired one. The **Firecracker image rollout** workflow sets it (inputs:
+  `dev` or `prod`, the immutable version, the `main` commit it is built
+  from; on weekdays it also runs for dev on its own, as
+  `macro-box/<UTC date>n` from `main`). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. Whatever the build job built
+  cache bucket, and builds `teammates_admin`. Whatever the build job built
   (also when it failed or timed out) is pushed to the Nix binary cache, so the
   next build substitutes it; a cold cache can take hours, within the job's
-  five-hour limit. The in-VPC migrator runner verifies
-  the CLI's checksum and uses it to record the upgrade.
+  five-hour limit. Its roll-out job, with only the environment's
+  `TEAMMATES_OPERATOR_KEY` (from agent-harness-service's Doppler `dev` or
+  `prd`; prod only from `main` by a repository admin or maintainer), verifies
+  the CLI's checksum, then runs `images publish`, `images wait-staged` and
+  `images set-desired` for both families.
   Subsequent rollouts of the same version and source commit reuse its
-  published manifest. The harness's upgrade pass stages the image on each
+  published manifest. An upgrade of named computers (the `image-upgrade`
   host of the named computers and on every admitting Firecracker host
   (checked by hash), has each build the image's golden for every shape new
   computers are created in (`new_computer_shapes`) and for the shapes of the

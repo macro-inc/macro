@@ -147,6 +147,10 @@ const policies = {
   DeletePasswordFolder:
     'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
 } satisfies Record<
   string,
   | 'resolver'

@@ -1093,6 +1093,13 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+**PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
+in project create menus and the mobile create sheet) makes a blank 16:9
+deck through `POST /documents/create_presentation` and opens it. It is
+behind the `enable-pptx-create` PostHog flag, off by default everywhere
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
+`enable-pptx-editor`.
+
 Layout and test hooks:
 
 - **Ribbon** (`pptx-toolbar`): tabs `pptx-tab-<id>` for Home, Insert,
@@ -1787,8 +1794,9 @@ table cell. Not bound yet: Regroup, Paste Special, the animation painter,
 moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
-and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
-changes**, **Saving…**, or **Save failed**. Each save stores the whole file as a
+and when the editor closes (Cmd/Ctrl+S saves now). Saving shows no status;
+only a failed save shows `pptx-save-state` (**Save failed**, click to try
+again) beside Print. Each save stores the whole file as a
 new document version through `PUT /documents/{id}/simple_save` (limit
 100 MB). Viewers without edit access get the same view with editing disabled.
 

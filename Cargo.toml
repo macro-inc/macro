@@ -5,6 +5,7 @@ resolver = "2"
 exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/metering_core",
   "crates/pg_conflict_retry",
   "crates/egress_guard",
   "crates/imap_engine",
@@ -174,6 +175,7 @@ members = [
   "crates/macro_config",
   "crates/macro_event_broker",
   "crates/macro_event_topics",
+  "crates/macro_kms",
   "crates/macro_queues",
   "crates/macro_sync_service_jwt",
   "crates/maybe_send",

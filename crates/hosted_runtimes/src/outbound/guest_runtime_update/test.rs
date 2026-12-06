@@ -120,7 +120,7 @@ async fn an_update_sends_runtime_update_under_its_id_and_reports_steps_and_the_r
 }
 
 #[tokio::test]
-async fn busy_and_unsupported_guests_change_nothing_and_a_lost_outcome_is_unknown() {
+async fn busy_unsupported_and_expired_end_the_update_and_a_lost_outcome_is_unknown() {
     for (outcome, expected) in [
         (
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Busy {})),
@@ -129,6 +129,11 @@ async fn busy_and_unsupported_guests_change_nothing_and_a_lost_outcome_is_unknow
         (
             Err(GuestCommandError::Unsupported(Capability::RuntimeUpdate)),
             RuntimeUpdateOutcome::Refused.into(),
+        ),
+        // A retry whose command expired ends the update.
+        (
+            Err(GuestCommandError::Expired),
+            RuntimeUpdateOutcome::Expired.into(),
         ),
         // The guest's refusal keeps its reason.
         (

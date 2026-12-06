@@ -210,9 +210,18 @@ async fn gateway_with(
     upstream_url: &str,
     computer: Option<ComputerId>,
 ) -> (Router, AgentSession, Arc<RecordingUsage>) {
-    let repo = InMemoryAgentSessionRepo::new();
     let mut session = test_agent_session(AgentSessionId::new());
     session.harness = "macrod".into();
+    gateway_for(upstream_url, computer, session).await
+}
+
+/// A gateway serving `session`, whose bot runs on `computer`.
+async fn gateway_for(
+    upstream_url: &str,
+    computer: Option<ComputerId>,
+    session: AgentSession,
+) -> (Router, AgentSession, Arc<RecordingUsage>) {
+    let repo = InMemoryAgentSessionRepo::new();
     repo.insert_session(session.clone());
     repo.set_egress_token_hash(session.id, &SessionToken::new("session-secret").hash())
         .await
@@ -277,6 +286,63 @@ async fn a_session_off_a_macro_computer_is_refused_before_anthropic_is_called() 
     assert_eq!(body["error"]["type"], "permission_error");
     assert!(seen.lock().unwrap().is_empty());
     assert!(usage.0.lock().unwrap().is_empty());
+}
+
+/// opencode in a managed sandbox sends its session token as its Anthropic API
+/// key and names Haiku by its undated alias; the sandbox is Macro's, so no
+/// computer is asked for.
+#[tokio::test]
+async fn a_sandboxed_coder_session_is_forwarded_on_its_token_as_api_key() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.bot_id = bot_id::MACRO_CODER_BOT_ID;
+    session.harness = "opencode".into();
+    let (app, session, usage) = gateway_for(&upstream_url, None, session).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages")
+                .header("x-api-key", "session-secret")
+                .body(Body::from(
+                    r#"{"model":"claude-haiku-4-5","max_tokens":16,"messages":[]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].headers["x-api-key"], "upstream-key");
+    let events = usage.0.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].model, "claude-haiku-4-5");
+    assert_eq!(&events[0].user, session.owner_user().unwrap());
+}
+
+/// A token in `x-api-key` opens nothing a bearer would not: off a computer and
+/// outside Macro's sandbox, the session is still refused.
+#[tokio::test]
+async fn a_token_as_api_key_off_a_computer_is_still_refused() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, _usage) = gateway_with(&upstream_url, None).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages")
+                .header("x-api-key", "session-secret")
+                .body(Body::from(
+                    r#"{"model":"claude-sonnet-5","max_tokens":16,"messages":[]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -509,7 +575,7 @@ async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
             "type": "error",
             "error": {
                 "type": "invalid_request_error",
-                "message": "model `claude-3-opus-20240229` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-fable-5-1",
+                "message": "model `claude-3-opus-20240229` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-haiku-4-5, claude-fable-5-1",
             },
         })
     );

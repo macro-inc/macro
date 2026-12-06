@@ -4,7 +4,8 @@ End-to-end tests for WhatsApp linked devices: real session-service replicas
 (supervisor, advisory locks, account runners, whatsmeow clients, the encrypted
 Postgres device store) against `whatsapp_fake_server`, with DSS through
 `WhatsAppService` and `ExternalChatService<WhatsAppProvider>`, all in one
-`#[sqlx::test]` database. Nothing talks to WhatsApp or AWS (`FakeWhatsAppKms`).
+`#[sqlx::test]` database. Nothing talks to WhatsApp or AWS: the KMS is `macro_kms::FakeKms`, and each
+`SharedKms` uses its own key id, so a new one stands in for a lost key.
 Scenarios are in `src/test.rs` and `src/test/`. See
 [whatsapp_fake_server](../whatsapp_fake_server/AGENTS.md),
 [whatsapp_session_service](../../services/whatsapp_session_service/AGENTS.md) and

@@ -23,7 +23,7 @@ impl AgentPreset for HerdrTui {
     }
 
     fn detect(&self, commands: &dyn CommandLookup) -> Availability {
-        self.availability(HerdrSession::detect(), commands)
+        self.availability(commands.herdr(), commands)
     }
 
     fn recognizes(&self, harness: &Harness) -> bool {

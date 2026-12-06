@@ -99,7 +99,11 @@ vi.mock('@property/hooks', () => ({
 }));
 vi.mock('@property/hooks/usePropertyEntityLink', () => ({
   usePropertyEntityLink: () => ({
-    display: { name: () => 'Northwind', icon: () => null },
+    display: {
+      name: () => 'Northwind',
+      icon: () => null,
+      isLoading: () => false,
+    },
     canOpen: () => true,
     open: vi.fn(),
   }),
