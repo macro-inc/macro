@@ -1,0 +1,165 @@
+config:
+  aws:region: us-east-1
+  macro-connect:publicHost: connect.macro.com
+  # Macro's existing VPC and subnets, same as dev (read only; Connect creates
+  # its own security groups).
+  macro-connect:vpcId: vpc-0c7510191d4fc9263
+  macro-connect:publicSubnetIds:
+    - subnet-042a406ca5480af5d
+    - subnet-09bb402ca097d0aa9
+    - subnet-0b7efc5a66eef73e3
+  macro-connect:privateSubnetIds:
+    - subnet-03c3753c5342f434e
+    - subnet-0e2530cd19536fe10
+  macro-connect:ownAppCredentials:
+    dropbox:
+      clientId:
+        secure: AAABAM4yOYqKrgd6T3Kmw8KiY1LyzB11YwzknoppF01MN9y/kDRRTx2+cdgc0dY=
+      clientSecret:
+        secure: AAABAJjIztVTdh0NX8B0wO4bIDniJK8epRilTyg9ZIrlK5bN6mu0KbQxCdnI3C0=
+    github:
+      clientId:
+        secure: AAABAMFoQgLt3mTLF6adHYvwAI43rHNuP6dR03GCLTCymJ+2tzu7VwPq+kWJVDEk3Bghxw==
+      clientSecret:
+        secure: AAABALQEmpZw0pfkY29C0tAltK41HHOPv4Y96l3TSx7HRLebBUMf2z3pVpTv3d+BfvY5KkORXddO7dRN0XHKLQEYdsdYr3j5
+    gmail:
+      clientId:
+        secure: AAABAOVAdopS6KV99ffBSECPkUdzRuJRX7T2JoE95jyKeT1yaXDkWyFyXOqZW4ItOGSEMzRwBRn1MS/MWsfP0Tb6mrQCgqkF2wkzqwRjpr0KPPpygSiXue3CfB50EIcYHyCoScuVzpA=
+      clientSecret:
+        secure: AAABAOQqbOxZuOxyj3X2Iny/MBzKKaNxUMf69VRNpMEdtK9tITRczec92ZofgByWPu8C8AMFfZeBN22nvF/qyzJJYg==
+    google_analytics:
+      clientId:
+        secure: AAABANkLolTAlF9+5cbkQDMg+DwCcj2cRytW7amoSu2YGxI0qw9yd1hHGralxbUCQbvylRfY2JKMyBEXmmUUkD1c5vqVbsYQKcuUd6fTU0uohUH+q51K/IWR0NOrN6g50onYS4IUDQU=
+      clientSecret:
+        secure: AAABAHc5do0Js9lY3Z5Ylonja2gz7KwojLHFK2e30t7hwaMX0dvUXdnTFN8w6zoi4w45MOY8J/XJucVk5fAYPoJGTQ==
+    google_calendar:
+      clientId:
+        secure: AAABALY0MqDh/jPTlbBkyQ8aNzd8UOQymxZMZXXg+NdOZ265sG1wGwQr/xRUFHCx97A1vN3HQILGG9RmLPf7HmNbTnpWIrDmsWMmgeYOlwc5oeerIJUHPGvEb3mXMrMxpPR4LnvjmyU=
+      clientSecret:
+        secure: AAABAG/6bc7iQ2Iby4EiEq9am41vcNc7c9vHZsPBNZvlwjPrpcRqcg8dTzpuoiy2EDULtQcG2jjArz5h7dYZmxbaRg==
+    google_docs:
+      clientId:
+        secure: AAABAFUz6oL9EAtTx7weo1fpeMSObo0Ie5uHYuShLbETcMK1P0ZjCdxTMyR03eCGkYRxVx9cAXBch2w0J2nrzWs+BKwAkpmsmqKJY7lTfbuoOy1GtJNyzhjA198iTI6Fyey9H8+FnaI=
+      clientSecret:
+        secure: AAABAGuNexKG1a2A8zkgfdb8j39MLds7lBs9J7e2Qe43wjfCR8c0VbaTqcrvMb8H0HIiRthpEHY7Q4bmejGVO/P9Tw==
+      retired:
+        - clientId:
+            secure: AAABABjSY+o5ltkyglJNyzGTpmOijb4A+dbh48aE2FVeYd6O+gC1ol550gfMQAAMAfJ7z5AE6Lty8SJl362i2UIqVbzB8MWd8saRVZxuMRETX0IJE9Y3d4km3RbglQKcszLuWRJBMsw=
+          clientSecret:
+            secure: AAABADI8NBtbTTinsfrLD5BgVbxXm3My7GgKxZshwu7QanyyJweNP3yZkNR24SqKeFSdY01LfsMkr8iC5PiRllnouA==
+    google_drive:
+      clientId:
+        secure: AAABAFUz6oL9EAtTx7weo1fpeMSObo0Ie5uHYuShLbETcMK1P0ZjCdxTMyR03eCGkYRxVx9cAXBch2w0J2nrzWs+BKwAkpmsmqKJY7lTfbuoOy1GtJNyzhjA198iTI6Fyey9H8+FnaI=
+      clientSecret:
+        secure: AAABAGuNexKG1a2A8zkgfdb8j39MLds7lBs9J7e2Qe43wjfCR8c0VbaTqcrvMb8H0HIiRthpEHY7Q4bmejGVO/P9Tw==
+    google_search_console:
+      clientId:
+        secure: AAABAKybrj5U0ec5dpwpKY4E/xdyXWB5ZGp5BDwLgBNUBU+gvqDERL2uuxmNQIweIwEoW2Yaes9PFow6wybSwse/wqDFzj3sdXUVgK+U+jbMAtXj+CwqeY41F06v2fn0cZRUtuig8zI=
+      clientSecret:
+        secure: AAABAMR0YOj0ZFqoMdepP2CsgLGWfo+v5Iap4lr2ryFzmqCYlx+w5iTR/xzYpPjsNvn37LO6S4l4EuywqMQgR3PXdg==
+    google_sheets:
+      clientId:
+        secure: AAABAFUz6oL9EAtTx7weo1fpeMSObo0Ie5uHYuShLbETcMK1P0ZjCdxTMyR03eCGkYRxVx9cAXBch2w0J2nrzWs+BKwAkpmsmqKJY7lTfbuoOy1GtJNyzhjA198iTI6Fyey9H8+FnaI=
+      clientSecret:
+        secure: AAABAGuNexKG1a2A8zkgfdb8j39MLds7lBs9J7e2Qe43wjfCR8c0VbaTqcrvMb8H0HIiRthpEHY7Q4bmejGVO/P9Tw==
+      retired:
+        - clientId:
+            secure: AAABAPhJSYiiEwvgXO5TtOzrH6l4Vj/C0lvAe4bKISQVetSVdZ2MwSNnTguZ4ZPnc4E/OaZXhwOYLQoBsuqRf4FWbcyqXRqkccTfdMT3e7llAVNgHK7Wcwnkrz9hQNqud/wlBHoBCss=
+          clientSecret:
+            secure: AAABAIy+C4XObP/6vW8e2YmXMCLnW81NALRD76rVYGSIJmPfjMbv1/gczNk8cotcRk7tg9aolcedoTLxGn4yi4sxmA==
+    jira:
+      clientId:
+        secure: AAABAICvUplAznFVW8An6oFrpNR/brpWThol/pfl4wHXCZAVQKnujFaERUu2OVXgFDtIPFMIPbl0k8SGLiwqrw==
+      clientSecret:
+        secure: AAABALBbu/SAWB2mo9a7DfHXxKQ19Ba4Ocs3T6S8/zK4sCbpTeJFOiJdcLqr6P4mUIuSvl2d/aAf0Uduaw0T4AzGNxngcSeoIATIx7ycqAfGM60JQuW7Ym4LA9v/GUTAU/+SgQ/d6GhhbaH/
+    linear:
+      clientId:
+        secure: AAABAPpN/MpC4Eri0kSq/EdjE+NK4AK14mDGtqUndfo+Amvb2wwQ/PrF+9WdJXiKJdxmmesgkN+77fLIk3XWPQ==
+      clientSecret:
+        secure: AAABAIUhanC0ioQSKb0d7IZq9izxTeS1O4hE4nwzqzEHMvvXgcPeHRDli4HyPDJif6L9Xe4Qqk+rPWY0mUsbvQ==
+    notion:
+      clientId:
+        secure: AAABANVQQRaz6oGtKS1+JnsX6/qr5cdEUU6M10wUhpcnM9oayxo/AP2RDorREyX9j5IwPwxhyLfedykwK7WtsD8oqtY=
+      clientSecret:
+        secure: AAABAIyaAHYLb6Sda+U1l4Jciaz/Lyit0qyJcUhLZeuPZbkFzLq2fnDs4poI8y6IWe8KkBfPg/DCn/v39PSIPceDPScJQjVr0YF0G6mepLk9xA==
+    slack:
+      clientId:
+        secure: AAABAEcPrt139sSlZWd/rpxpzxhdgqewr/Zya0MeT7PG495xcCDUtN5NKNLQjKMfbjQk6F2w5DqMuewDuQ==
+      clientSecret:
+        secure: AAABAHnOkDtGxI+WoVBc7qGonPKoIQ+NEPifkaSI9NYSVWUFgAN2Y+jHnE4imf+naA4ybxq6IGRNSCR2vfWB0Q==
+    google_slides:
+      clientId:
+        secure: AAABAJX7n7PPPZ8OE3/niR5TsjDMKQ9BUXPYcSqLO3dW1nye5j6f2xc27F7inyazKvfhD5ZjpKYXiW5qboAmLl+/dQDi9Z5lPPJ0n0sMRZGHct0n/vdytkO/p9LPVVX/SBWRHs97kJE=
+      clientSecret:
+        secure: AAABAA6iEdWNbMeLb19gK2jJVtEkuCwZ2sSpfFcWOME0Mf7jbH1hL7uBI2jnzZS1GSS6Lap8VjG52rZ35O592DvoQQ==
+    google_tasks:
+      clientId:
+        secure: AAABAD5YDYpkDT2lCFlLdEqgvhJTcoM7S9kWGLiguYqKxJg1NrwZgPYJ8fq0EWMX1wS5nT633KGwehkGMxvS9CnG2vvJCbFHsECqrtTBaQaQf1YiwmTWAM8/VWLs+LOmpBbJA3G3K0E=
+      clientSecret:
+        secure: AAABAK2A5ZEN5lGv5CYQizlFn+q+YD+yxrrSb2cgRS6oxjMzIcmFvjdkJOESJSfWG+bbASV9ExAkEcN1rMtPMNpm9Q==
+    google_meet:
+      clientId:
+        secure: AAABAGoHpXZtT1ltu9d2JoceEcJp+SJRpXl672KYekI4IKf2AmeCdMTLi0O1KdaTDe+eUUj30vff8NpVQzRnHBlIMlHxbAwK4c+m2ksJqbszUM1nvs/1t7Zr0EtBgVcWjCfGcOIljdA=
+      clientSecret:
+        secure: AAABAIhGuV8A9L5nKALFwIjj/Knl0VndbcGFmfOYft8kTb9hhCkGssczgYROPzIdvLbYidgQFi6jxyFyuClxM/8U0Q==
+    google_chat:
+      clientId:
+        secure: AAABAGnW354vFxaXSVofuia3U5mThtr2xaCOzf4RuXKgBLWsOQykYncNzLLjYXL0h3MfgdLUvu2CrU4CgR5ayo0hhISQNy9SAWL569PFLq++EkSQvOBV3B+5OGDH+/LONu4ajicr64U=
+      clientSecret:
+        secure: AAABAK98ekE/YwLK4RpUFV9tWv0zTqxwRTXoDDTSgjTTVb0YYngYa7WH87NaY0kJDxaIJbnbRQhrgW+AyDI7Low8Cg==
+    google_classroom:
+      clientId:
+        secure: AAABAGxfuwTVIJ5TH/Nyq/x7uFSIWt3VBkP5p0ad5X/ZREcwVdFjWb75ksvGmOgj0n1eE4DNeYSoZi9Oz7U3UhXZqKcF+DWTzEUoGjAOFeq4mR0+QrRiqD5PcvSNMYI9pDs+baJIhtI=
+      clientSecret:
+        secure: AAABAP96/VvTIYt06ugcgdZhoVrl6hdEVHwHUyHz2Y1Xzq/eL2pMpvzSoS2F51jpuLWaGKkzhF75lCFrIB3CBt4m/Q==
+    dialpad:
+      clientId:
+        secure: AAABAN4U5WDq/wWVz+p1YjFBTVqiq7tMU8vasup4+QGrx0/3xsEMTo8HDxBIQL5nAlbRKZi6H1OW
+      clientSecret:
+        secure: AAABAD59G6GRJ9LZKblFZiyH1ttqqZS9uAb9a/zc+SJoBjYCaxkj934CZhxN5mMhBABVi1YTVd+xuhlbLqzdgJGSe81gAWz944P2oykbs4LtIQ==
+    google_forms:
+      clientId:
+        secure: AAABAK0+unWQ0F60biHr/iOHqRrio7YpZpSM+Xxf2TczIWorhZJu4YxM3UM3poh9FUOKQz9/SI3/5fhg3sQzXt0j+EJ4jG8fe3qtJGJV9S0JoSxYL/cfIm0LfNRWg+BHvTke7ae30jw=
+      clientSecret:
+        secure: AAABAMCYHhmQEW/zW+xm/l87jJaUZmTCfu50Qfq2yXpptdTWcVxqw4rovtSe2GLugd9OvLSYc5dqUJW98h4H/cxdsA==
+    youtube:
+      clientId:
+        secure: AAABAK0+unWQ0F60biHr/iOHqRrio7YpZpSM+Xxf2TczIWorhZJu4YxM3UM3poh9FUOKQz9/SI3/5fhg3sQzXt0j+EJ4jG8fe3qtJGJV9S0JoSxYL/cfIm0LfNRWg+BHvTke7ae30jw=
+      clientSecret:
+        secure: AAABAMCYHhmQEW/zW+xm/l87jJaUZmTCfu50Qfq2yXpptdTWcVxqw4rovtSe2GLugd9OvLSYc5dqUJW98h4H/cxdsA==
+    google_bigquery:
+      clientId:
+        secure: AAABAK0+unWQ0F60biHr/iOHqRrio7YpZpSM+Xxf2TczIWorhZJu4YxM3UM3poh9FUOKQz9/SI3/5fhg3sQzXt0j+EJ4jG8fe3qtJGJV9S0JoSxYL/cfIm0LfNRWg+BHvTke7ae30jw=
+      clientSecret:
+        secure: AAABAMCYHhmQEW/zW+xm/l87jJaUZmTCfu50Qfq2yXpptdTWcVxqw4rovtSe2GLugd9OvLSYc5dqUJW98h4H/cxdsA==
+    pipedrive:
+      clientId:
+        secure: AAABAORByQvZ+uJlwljDISuOHP/tEMGIkhucHzIZwGWnH/ucdogpRkq1J9Rshrgr
+      clientSecret:
+        secure: AAABAJiaho5M4we7wzU5EnvJflEn/JHnQAXlV5J9hTR79V/h7W0rc5iChF5b7z4ZXYrstdImxCSEQ0EZSNBPgWptXdbjccKk
+    meta_ads:
+      clientId:
+        secure: AAABAOs1weLbpAQqqZnc5pVYve0JRgqMGKVajTgF+SPX4m5qYF1wUU+YCiOqgYJF
+      clientSecret:
+        secure: AAABAHzTiRKl2YVOOwrF5sDRPGqZm4LXuycGbAmUU3ShKMVwnWP6x90kaC8Rof7vsSPVcuc1/yObi5fc7gQjyA==
+    hubspot:
+      clientId:
+        secure: AAABAE+8BRubyHTTVZavR5wD909UfNsdCxSDa3+ZOBM9JUWshScruJwMaZsS4TuiEf/Rn70ypm1HjDvGcGZKqtjBLKU=
+      clientSecret:
+        secure: AAABABjazt6kPfOfzb5AFRCtW/a903AkpHrr+q03WAwe0XEMhJxiWm2teIUrjq+IuBJox1HFrA005u2pOnHeYYqz04E=
+    highlevel:
+      clientId:
+        secure: AAABAPRVIhfcosjPYI6kH2yZEJ2oXhspTOMFszxMN/7GNYtRUi9mCn/PKHa3sVQj9LXFxpPll95aRVIVRsHOEpA=
+      clientSecret:
+        secure: AAABAEyFiPp9CxhMQI+a5rgxIc/GavLtje132AG5nsn1pEZSMSFsxNWcy5PsuPV+rguuBo2IrQpuVoLV/KqF+dvqnak=
+    autodesk:
+      clientId:
+        secure: AAABAB0HADxtKlUeBzmBlGfX4z4RVjDvR7FrRnZKgpVx6x3PjcMndF0OoHrIlDnSslhN2Ljp9NxzSRm6eSpQN4wMuQzvhQzHmJKKpwFheAE=
+      clientSecret:
+        secure: AAABAAdc7QvqKC/6fTOw/IPXeL1VPIkPck4MZ8+GGKn/Ts7Z5YsQN2YkbWvY4/nJawtLZIZ4iJEELbz2t9XZLY8ySa8JEeUgFzvY74az9EIwiP+rXdja01PxhdNIrD9z
+  macro-connect:customers:
+    secure: AAABAO1sbZn9nORL0ZNg7aX9Cj86Oq5O8z1Zsg7qYCEc/45CEwdN7dTZN8zZBLjUeDLSqXCw75SubbLeA8WxXSddWCW9EmQsTbz7mF6LbeUegRJNUFHgiha/IIJjTuFtlKpFW+tDIhu4z1+wr6Pa9jouH1bYyUy4j9Ng9J1y/8dEPP2AbvHsEW5JWtOyRTwFne/l/HE2zB+tgXRj20DsRKEaO957w7QW7wXO9tHlI/V/RFLqNXUrVZGkXOiQjUkAJw==
+  macro-connect:operatorKeyHashes:
+    secure: AAABAFyd1AbAPlZ5em7HU7Ce/X4e2slqvGLRSCZgC7sDRGNf7YFxVRzARm674EDwMasavQqT3g7rnRLM9uw0pBU51KDzL/w0JODGtv1n7VAhpxgxPq4YEPN0XOmbMB9b1ssZqQ==
+  macro-connect:adminTotpSecret:
+    secure: AAABAJG76i7f5/vMKeYiCpjgTPSUJqAWk1tKp/7kE/pZBduv6EEDycKJgf/JX9aNKQQSbKD06IbYlshkRdTWag==

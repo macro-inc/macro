@@ -201,6 +201,10 @@ older attempt; any other download error fails the job.
   separate `macro-openbao` account behind an NLB that DSS reaches through
   PrivateLink; dev's legacy vault still has its own internal ALB. Don't copy
   either for ordinary services.
+- `macro-connect` keeps its own ALB, Postgres and composed Secrets Manager
+  secret ([its AGENTS.md](../../infra/stacks/macro-connect/AGENTS.md)); it is
+  listed with `deploy_enabled: false` and deploys from its own repository
+  until cutover.
 - Dev MacroDB's primary and replica are both configured as `db.t4g.large`
   (8 GiB). Replica resizing requires a separate `macrodb` deployment; dev's
   `applyImmediately` setting makes that resize interrupt replica connections.
