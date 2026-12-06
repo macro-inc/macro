@@ -1989,8 +1989,12 @@ sheet; Cancel still discards drafts and Done still applies them.
 On a task or project, and in the task composer, the Assignees menu lists
 **People**, then an **Agents** section headed by one muted line: "Agents start
 working as soon as you assign them, using your AI allowance." It offers only
-agents you can use: your own and your team's, plus the built-in session agents
-with the same availability as message mentions (classic Macro is left out). The server refuses an agent you can't use; the menu offers a subset of the
+agents you can assign by the server's rule: live agents (they run sessions and
+aren't deleted) that are system agents or are owned by you or a team you are
+in; never another person's private agent, and never classic Macro. One function
+(`canAssignAgent` in `features/property/agent-assignee`) decides it for both
+menus; the built-in session agents also follow the same rollout as message
+mentions. The server refuses an agent you can't use; the menu offers a subset of the
 agents it allows (it also leaves out agents behind rollout flags and retired
 ones). The
 assigned agent's row says **Works automatically**; with one assigned, every
@@ -2012,8 +2016,10 @@ Assignees pill and the agent in its own pill after it: **<agent> works
 automatically** in the title row, the second part muted, and the agent's whole
 name alone in the narrower Properties row. An agent with no photo shows a plain
 muted robot; Macro, Cursor and Codex keep their marks. With no agent, someone
-who can edit sees a dashed **Assign to agent** pill. Both open the menu at the
-Agents section. Lists, filters, search and grouping keep showing agents among
+who can edit sees a dashed **Assign to agent** pill. It opens a menu of agents
+alone, titled **Assign to agent** on phones: no People section, and a search
+finds agents only. The agent's own pill opens the whole menu at its Agents
+section. Lists, filters, search and grouping keep showing agents among
 the assignees.
 Select an agent in the task composer, then create the task to start its session.
 For an existing task, add an agent to Assignees and dismiss the picker to save and

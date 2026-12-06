@@ -3,7 +3,7 @@ import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import type { BadgeSize, BadgeVariant } from '@ui';
 import { cn } from '@ui';
 import { Show } from 'solid-js';
-import { useProperty } from '../core/context';
+import { type PropertyEditorSection, useProperty } from '../core/context';
 import { PropertyCaret } from '../extractors/PropertyCaret';
 import { propertyPillClasses } from '../extractors/property-pill-classes';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
@@ -22,14 +22,14 @@ type AgentPillStyle = {
  * Opens the Assignees menu at its Agents section, from a pill inside the
  * property's `Property.Root`.
  */
-function useOpenAtAgents() {
+function useOpenAtAgents(section: PropertyEditorSection) {
   const ctx = useProperty();
   const readOnly = () => !ctx.canEdit() || ctx.property().isMetadata;
   const open = (event: MouseEvent & { currentTarget: HTMLElement }) => {
     event.stopPropagation();
     if (readOnly()) return;
     if (ctx.onEdit) ctx.onEdit(ctx.property(), event.currentTarget);
-    else ctx.openEditor(event.currentTarget, 'agents');
+    else ctx.openEditor(event.currentTarget, section);
   };
   return { readOnly, open };
 }
@@ -51,7 +51,9 @@ export function AgentPill(
   }
 ) {
   const display = usePropertyUserDisplay(() => props.agentId);
-  const { readOnly, open } = useOpenAtAgents();
+  // Changing the agent opens the whole menu at Agents, where the people are
+  // too and the current agent can be unchecked.
+  const { readOnly, open } = useOpenAtAgents('agents');
   const role = () =>
     props.host === 'INITIATIVE'
       ? t('agentAssignee.projectAgent')
@@ -102,10 +104,12 @@ export function AgentPill(
 
 /**
  * The empty agent slot for someone who can edit: a dashed "Assign to agent"
- * pill that opens the Assignees menu at Agents. Nothing for a viewer.
+ * pill that opens the Assignees menu listing agents alone. Nothing for a
+ * viewer.
  */
 export function AssignToAgentPill(props: AgentPillStyle) {
-  const { readOnly, open } = useOpenAtAgents();
+  // Assigning one opens a menu of the agents alone.
+  const { readOnly, open } = useOpenAtAgents('agents-only');
   return (
     <Show when={!readOnly()}>
       <button

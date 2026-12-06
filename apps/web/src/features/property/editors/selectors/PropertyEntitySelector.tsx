@@ -561,11 +561,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   // An Assignees picker with an Agents section lists its agents there, after
   // the people, whatever the people's order puts first.
   const agentSection = () => props.config.agents;
-  const listRows = createMemo(() =>
-    agentSection()
-      ? sortedEntities().filter((entity) => !isBotPrincipalId(entity.id))
-      : sortedEntities()
-  );
+  const listRows = createMemo(() => {
+    const section = agentSection();
+    if (!section) return sortedEntities();
+    // An agents-only menu lists no people, also when its search matches one.
+    if (section.only) return [];
+    return sortedEntities().filter((entity) => !isBotPrincipalId(entity.id));
+  });
   const agentRows = createMemo(() =>
     agentSection()
       ? sortedEntities().filter((entity) => isBotPrincipalId(entity.id))

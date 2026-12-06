@@ -238,23 +238,24 @@ vi.mock('@queries/team/teams', () => ({
   }),
 }));
 vi.mock('../../queries/agent-assignees', () => ({
-  useAgentAssignees: (enabled: () => boolean) => () =>
-    enabled()
-      ? [
-          {
-            id: 'bot|00000000-0000-0000-0000-000000000123',
-            name: 'Research assistant',
-            email: '@research',
-          },
-          {
-            id: 'bot|00000000-0000-0000-0000-000000000456',
-            name: 'Bid assistant',
-            email: '@bid',
-          },
-        ]
-      : [],
-  useOwnAgentAssignees: (enabled: () => boolean) => () =>
-    enabled() ? ownAgents.list : undefined,
+  useAssignableAgents: (enabled: () => boolean) => ({
+    agents: () =>
+      enabled()
+        ? [
+            {
+              id: 'bot|00000000-0000-0000-0000-000000000123',
+              name: 'Research assistant',
+              email: '@research',
+            },
+            {
+              id: 'bot|00000000-0000-0000-0000-000000000456',
+              name: 'Bid assistant',
+              email: '@bid',
+            },
+          ]
+        : [],
+    own: () => (enabled() ? ownAgents.list : undefined),
+  }),
 }));
 // The question reads the project's tasks and opens a dialog; this stands in
 // for a person answering it.
@@ -349,7 +350,7 @@ function setup(
   {
     withPanel = true,
     section,
-  }: { withPanel?: boolean; section?: 'agents' } = {}
+  }: { withPanel?: boolean; section?: 'agents' | 'agents-only' } = {}
 ) {
   const onSave = vi.fn(
     async (
@@ -668,6 +669,33 @@ describe('the Agents section', () => {
     fireEvent.click(screen.getByText('Dismiss'));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(savedIds(onSave)).toEqual([userId, agentId]);
+  });
+
+  it('lists agents alone when opened from Assign to agent', async () => {
+    const onSave = setup(task, property, EntityEditor, {
+      section: 'agents-only',
+    });
+    expect(screen.queryByText('People')).toBeNull();
+    expect(screen.queryByText('Alice')).toBeNull();
+    expect(screen.getByText('Research assistant')).toBeTruthy();
+    // A search finds agents, never people.
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'alice' },
+    });
+    await waitFor(() =>
+      expect(screen.getByText('No agents found')).toBeTruthy()
+    );
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'bid' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Research assistant')).toBeNull()
+    );
+    fireEvent.click(screen.getByText('Bid assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    // The people already assigned stay.
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(savedIds(onSave)).toEqual([userId, otherAgentId]);
   });
 
   it('offers to create an agent only to someone with none of their own', () => {

@@ -49,6 +49,8 @@ export type AgentSectionConfig = {
   create?: Accessor<{ label: string; open: () => void } | undefined>;
   /** Highlight the first agent when the picker opens. */
   startAtAgents?: boolean;
+  /** List the agents alone: no People section, and a search finds agents. */
+  only?: boolean;
 };
 
 export type EntitySelectorConfig = {

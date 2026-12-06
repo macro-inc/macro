@@ -46,7 +46,7 @@ import {
 import { OptionCheckBox } from '../editors/selectors/OptionCheckBox';
 import { useOutsideAssignees } from '../editors/selectors/outside-assignees';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
-import { useAgentAssignees } from '../queries/agent-assignees';
+import { useAssignableAgents } from '../queries/agent-assignees';
 import type {
   Property,
   PropertyApiValues,
@@ -106,7 +106,7 @@ export function EntityPropertyEditor(props: {
     return property.id;
   };
   const isAssignees = () => definitionId() === SYSTEM_PROPERTY_IDS.ASSIGNEES;
-  const agents = useAgentAssignees(isAssignees);
+  const agents = useAssignableAgents(isAssignees).agents;
   const team = useTeamMembers(isAssignees);
   const [localSelectedRefs, setLocalSelectedRefs] = createSignal(
     props.property ? selectedEntityRefs(props.property) : []

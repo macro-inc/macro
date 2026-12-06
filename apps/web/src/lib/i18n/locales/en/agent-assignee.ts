@@ -9,6 +9,8 @@ export default {
   replaces: 'Replaces {{name}}',
   createAgent: 'Create an agent',
   assignToAgent: 'Assign to agent',
+  searchAgents: 'Search agents…',
+  noAgents: 'No agents found',
   confirmTitle: 'Add {{agent}} to {{project}}?',
   confirmBody:
     '{{agent}} will work on every task created in or moved into {{project}} from now on, using your AI allowance.',

@@ -16,8 +16,11 @@ export type PropertyPickFn = (
   entityNames?: ReadonlyMap<string, string>
 ) => Promise<void>;
 
-/** A part of a picker an editor can open at. */
-export type PropertyEditorSection = 'agents';
+/**
+ * A part of a picker an editor can open at: the Assignees menu's Agents
+ * section, or that menu listing agents alone.
+ */
+export type PropertyEditorSection = 'agents' | 'agents-only';
 
 export type PropertyEditFn = (property: Property, anchor?: HTMLElement) => void;
 

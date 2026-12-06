@@ -75,7 +75,7 @@ vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
 }));
 vi.mock('../queries/agent-assignees', () => ({
-  useAgentAssignees: () => () => [],
+  useAssignableAgents: () => ({ agents: () => [], own: () => undefined }),
 }));
 vi.mock('./hooks/useEntitiesForProperty', () => ({
   useEntitiesForProperty: (

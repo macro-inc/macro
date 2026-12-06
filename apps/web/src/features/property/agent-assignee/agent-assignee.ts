@@ -1,5 +1,6 @@
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
+import type { Bot } from '@service-storage/generated/schemas/bot';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 import { getEntityValues, isEntityProperty } from '../utils/typeGuards';
@@ -164,4 +165,57 @@ export async function projectAgentWriteAllowed(
     liveTaskCount: taskCount,
   });
   return asks ? question.confirm(agentId, taskCount) : true;
+}
+
+/** The parts of an agent's record that decide who may assign it. */
+export type AgentRecord = Pick<
+  Bot,
+  'has_agent' | 'deleted_at' | 'kind' | 'owner'
+>;
+
+/** Who is assigning: their user id and the teams they are in. */
+export type AgentViewer = {
+  userId: string | undefined;
+  teamIds: ReadonlySet<string>;
+};
+
+/**
+ * Whether someone may assign an agent, by the rule the server enforces on
+ * every Assignees write (`crates/bots` `assignee_agents.rs`, the task trigger's
+ * own gate): a live agent (it runs sessions, not deleted) that is a system
+ * agent, or one they own or one their team owns. Classic Macro runs no
+ * sessions and is never one. A menu may offer fewer, never more.
+ */
+export function canAssignAgent(
+  agent: AgentRecord,
+  viewer: AgentViewer
+): boolean {
+  if (!agent.has_agent || agent.deleted_at) return false;
+  if (!viewer.userId) return false;
+  if (agent.kind === 'system') return true;
+  const owner = agent.owner;
+  if (!owner) return false;
+  if ('user_id' in owner) return owner.user_id === viewer.userId;
+  return viewer.teamIds.has(owner.team_id);
+}
+
+/**
+ * The agents a roster may offer for assigning: those the viewer's own and
+ * team agents (`ownIds`, already checked with `canAssignAgent`) and the
+ * built-in session agents (`isBuiltIn`), which are system agents. Anything
+ * else a roster carries, such as another person's private agent, is dropped.
+ */
+export function keepAssignable<T extends { id: string }>(
+  roster: readonly T[],
+  ownIds: ReadonlySet<string>,
+  isBuiltIn: (id: string) => boolean,
+  viewer: AgentViewer
+): T[] {
+  const builtIn = canAssignAgent(
+    { has_agent: true, deleted_at: null, kind: 'system', owner: null },
+    viewer
+  );
+  return roster.filter(
+    (agent) => ownIds.has(agent.id) || (builtIn && isBuiltIn(agent.id))
+  );
 }

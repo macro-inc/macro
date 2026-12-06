@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { EntityProperty } from '../types';
 import {
+  type AgentRecord,
   addedAgentId,
   agentRowHint,
   assignedAgentId,
+  canAssignAgent,
+  keepAssignable,
   needsProjectAgentConfirmation,
   projectAgentWriteAllowed,
   splitAssignees,
@@ -185,5 +188,75 @@ describe('a write giving a project a new agent', () => {
       )
     ).toBe(true);
     expect([...empty.asked, ...peopleOnly.asked]).toEqual([]);
+  });
+});
+
+describe('who may assign an agent', () => {
+  const DANA_ID = 'macro|dana@example.com';
+  const viewer = { userId: DANA_ID, teamIds: new Set(['team-a']) };
+  const agent = (overrides: Partial<AgentRecord>): AgentRecord => ({
+    has_agent: true,
+    deleted_at: null,
+    kind: 'owned',
+    owner: { type: 'user', user_id: DANA_ID },
+    ...overrides,
+  });
+
+  it('allows their own agents, their teams’ and the system agents', () => {
+    expect(canAssignAgent(agent({}), viewer)).toBe(true);
+    expect(
+      canAssignAgent(
+        agent({ owner: { type: 'team', team_id: 'team-a' } }),
+        viewer
+      )
+    ).toBe(true);
+    expect(canAssignAgent(agent({ kind: 'system', owner: null }), viewer)).toBe(
+      true
+    );
+  });
+
+  it("refuses another person's or team's, a deleted one, and one that runs no sessions", () => {
+    expect(
+      canAssignAgent(
+        agent({ owner: { type: 'user', user_id: 'macro|erin@example.com' } }),
+        viewer
+      )
+    ).toBe(false);
+    expect(
+      canAssignAgent(
+        agent({ owner: { type: 'team', team_id: 'team-b' } }),
+        viewer
+      )
+    ).toBe(false);
+    expect(
+      canAssignAgent(agent({ deleted_at: '2026-12-06T00:00:00Z' }), viewer)
+    ).toBe(false);
+    // Classic Macro is a system bot without an agent.
+    expect(
+      canAssignAgent(
+        agent({ kind: 'system', owner: null, has_agent: false }),
+        viewer
+      )
+    ).toBe(false);
+    expect(canAssignAgent(agent({ owner: null }), viewer)).toBe(false);
+    expect(
+      canAssignAgent(agent({}), { userId: undefined, teamIds: new Set() })
+    ).toBe(false);
+  });
+
+  it('keeps only own, team and built-in agents of a roster', () => {
+    const roster = [
+      { id: BID },
+      { id: 'bot|00000000-0000-0000-0000-0000000000e1' },
+      { id: 'bot|cursor' },
+    ];
+    expect(
+      keepAssignable(
+        roster,
+        new Set([BID]),
+        (id) => id === 'bot|cursor',
+        viewer
+      ).map(({ id }) => id)
+    ).toEqual([BID, 'bot|cursor']);
   });
 });

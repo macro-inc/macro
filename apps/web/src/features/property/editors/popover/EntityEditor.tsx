@@ -34,10 +34,7 @@ import {
 } from '../../agent-assignee/agent-assignee';
 import { useProjectAgentGuard } from '../../agent-assignee/project-agent-guard';
 import { useProperty } from '../../core/context';
-import {
-  useAgentAssignees,
-  useOwnAgentAssignees,
-} from '../../queries/agent-assignees';
+import { useAssignableAgents } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
 import { PickerRowsSkeleton } from '../picker-skeleton';
@@ -288,8 +285,12 @@ function EntityEditorSelector(
   });
   const host = agentAssigneeHost(props.selfFilter?.entityType);
   const withAgents = listsAgents(property, props.selfFilter);
-  const agents = useAgentAssignees(() => isAssignees);
-  const ownAgents = useOwnAgentAssignees(() => withAgents);
+  const assignable = useAssignableAgents(() => isAssignees);
+  const agents = assignable.agents;
+  const ownAgents = assignable.own;
+  // Opened from Assign to agent: the menu lists agents alone.
+  const agentsOnly =
+    withAgents && useProperty().editorSection() === 'agents-only';
   const team = useTeamMembers(() => isAssignees);
   const outside = useOutsideAssignees({
     enabled: () => isAssignees,
@@ -305,6 +306,7 @@ function EntityEditorSelector(
   const users = createMemo(
     () => {
       if (!isAssignees) return team.users();
+      if (agentsOnly) return [...agents()];
       const picked = pickedOutsiders(props.draft.picked(), {
         team: team.users(),
         viewerId: viewerId(),
@@ -325,7 +327,7 @@ function EntityEditorSelector(
   const ctx = useProperty();
   const layout = useSplitLayout();
   const agentName = (id: string) =>
-    users().find((user) => user.id === id)?.name || 'Agent';
+    [...users(), ...agents()].find((user) => user.id === id)?.name || 'Agent';
   const agentSection = (): AgentSectionConfig => ({
     hint: (id) => {
       const hint = agentRowHint(
@@ -348,7 +350,8 @@ function EntityEditorSelector(
               openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
           }
         : undefined,
-    startAtAgents: ctx.editorSection() === 'agents',
+    startAtAgents: ctx.editorSection() === 'agents' || agentsOnly,
+    only: agentsOnly,
   });
 
   // A project asks before a new agent joins it while tasks are already in
@@ -364,7 +367,7 @@ function EntityEditorSelector(
   }
 
   const showRosterStatus = () => {
-    if (!isAssignees) return false;
+    if (!isAssignees || agentsOnly) return false;
 
     return team.isLoading() || team.isError();
   };
@@ -403,16 +406,21 @@ function EntityEditorSelector(
         <PropertyEntitySelector
           config={{
             isMultiSelect: property.isMultiSelect,
-            placeholder:
-              props.entityPicker?.placeholder ??
-              `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
-            emptyMessage: props.entityPicker?.emptyMessage,
+            placeholder: agentsOnly
+              ? t('agentAssignee.searchAgents')
+              : (props.entityPicker?.placeholder ??
+                `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`),
+            emptyMessage: agentsOnly
+              ? t('agentAssignee.noAgents')
+              : props.entityPicker?.emptyMessage,
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
             users: isAssignees ? users : undefined,
-            addressLookup: isAssignees ? { invite: props.invite } : undefined,
-            outsideTeam: isAssignees ? outside.isOutside : undefined,
+            addressLookup:
+              isAssignees && !agentsOnly ? { invite: props.invite } : undefined,
+            outsideTeam:
+              isAssignees && !agentsOnly ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
             agents: withAgents ? agentSection() : undefined,
@@ -447,14 +455,14 @@ function EntityEditorSelector(
           onCancel={props.onCancel}
         />
       </Suspense>
-      <Show when={isAssignees && team.isLoading()}>
+      <Show when={isAssignees && !agentsOnly && team.isLoading()}>
         <PickerRowsSkeleton
           label={t('viewMenus.loadingTeamMembers')}
           leading="avatar"
           count={3}
         />
       </Show>
-      <Show when={isAssignees && team.isError()}>
+      <Show when={isAssignees && !agentsOnly && team.isError()}>
         <div role="status" class="shrink-0 px-3 py-2 text-sm text-ink-muted">
           {t('viewMenus.teamMembersUnavailable')}
         </div>
@@ -518,7 +526,12 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
   return (
     <>
       <PickerSheet.Header
-        title={draft.property.displayName}
+        title={
+          ctx.editorSection() === 'agents-only' &&
+          listsAgents(draft.property, props.selfFilter)
+            ? t('agentAssignee.assignToAgent')
+            : draft.property.displayName
+        }
         onDone={() => fireAndForget(draft.closeAndSave(), 'property-editor')}
       />
       <PickerSheet.Body>
