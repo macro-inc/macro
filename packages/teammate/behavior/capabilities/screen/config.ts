@@ -1,6 +1,6 @@
 /**
- * Where a take-over's files are: the harness's, under the agent's home
- * (`services/agent_harness_service/src/computers/screen/guest_files.rs`), and
+ * Where a take-over's files are: the guest daemon's, under the agent's home
+ * (`tooling/teammates_admin/src/guest/agent_home/screen.rs`), and
  * the area's own record of what it handled. Nothing else in the area names a
  * path.
  */

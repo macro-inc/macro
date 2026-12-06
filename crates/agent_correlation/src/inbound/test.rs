@@ -57,6 +57,7 @@ fn mint(
         agent_correlation_id: correlation,
         agent_session_id: None,
         routine_id: routine,
+        routine_run: None,
         agent_scope: scope.map(str::to_owned),
     })
     .unwrap()
@@ -205,6 +206,90 @@ async fn propagate_scopes_the_signed_routine_beside_the_correlation() {
     // Only the correlation is looked up; the routine's signature is its authority.
     assert_eq!(repository.calls.load(Ordering::SeqCst), 1);
     assert_eq!(crate::context::current_routine(), None);
+}
+
+/// A run's token puts the run in scope, so the AI its handlers record is
+/// attributed to it; a token that names no run, like a dry run's, puts none.
+#[tokio::test]
+async fn propagate_scopes_the_signed_routine_run() {
+    use tower::ServiceExt;
+
+    let state = CorrelationState {
+        jwt: JwtValidationArgs::testing_macro_token("fixture", PUBLIC),
+        repository: Arc::new(Repository {
+            calls: AtomicUsize::new(0),
+        }),
+    };
+    let app = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::post(|| async {
+                let run = crate::context::current_routine_run();
+                Json(serde_json::json!({
+                    "routine": run.map(|run| run.routine_id),
+                    "run": run.map(|run| run.run_id),
+                    "root": run.map(|run| run.root_id),
+                    "step": run.and_then(|run| run.step),
+                }))
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(state, propagate));
+    let routine = Uuid::from_u128(0x7001);
+    let run = macro_auth::macro_api_token::RoutineRun {
+        routine_id: routine,
+        run_id: Uuid::from_u128(0x7002),
+        root_id: Uuid::from_u128(0x7003),
+        step: Some(1),
+    };
+    let run_token = encode_macro_api_token(EncodeMacroApiTokenArgs {
+        fusionauth_id: "fixture".into(),
+        macro_user_id: "macro|owner@example.com".into(),
+        organization_id: None,
+        issuer: "fixture".into(),
+        private_key: PRIVATE.into(),
+        expiry_seconds: 60,
+        agent_id: None,
+        agent_via: None,
+        agent_correlation_id: None,
+        agent_session_id: None,
+        routine_id: Some(routine),
+        routine_run: Some(run),
+        agent_scope: None,
+    })
+    .unwrap();
+    for (bearer, expected) in [
+        (
+            run_token,
+            serde_json::json!({
+                "routine": routine, "run": run.run_id, "root": run.root_id, "step": 1,
+            }),
+        ),
+        (
+            routine_token(routine, None, None),
+            serde_json::json!({ "routine": null, "run": null, "root": null, "step": null }),
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header("authorization", format!("Bearer {bearer}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            expected
+        );
+    }
 }
 
 /// A scoped session's request outside its scope is refused before any
@@ -513,6 +598,7 @@ async fn a_scoped_token_in_the_cookie_scopes_the_request_whatever_else_it_carrie
         agent_correlation_id: None,
         agent_session_id: None,
         routine_id: None,
+        routine_run: None,
         agent_scope: None,
     })
     .unwrap();
@@ -656,6 +742,7 @@ async fn propagate_refuses_tokens_of_different_users() {
         agent_correlation_id: None,
         agent_session_id: None,
         routine_id: None,
+        routine_run: None,
         agent_scope: None,
     })
     .unwrap();

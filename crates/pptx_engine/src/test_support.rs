@@ -68,9 +68,24 @@ pub fn deck(slides: &[&str]) -> Vec<u8> {
 
 /// A deck with slides and extra media parts (`(part name, bytes)`, related as rId10+ from every slide).
 pub fn deck_with_media(slides: &[&str], media: &[(&str, &[u8])]) -> Vec<u8> {
+    build_deck(slides, media, &[])
+}
+
+/// One embedded font part: the typeface, its slot element (`regular`,
+/// `bold`, `italic`, `boldItalic`), its file name under `ppt/fonts/`, and
+/// its bytes.
+pub type EmbeddedFontPart<'a> = (&'a str, &'a str, &'a str, &'a [u8]);
+
+/// A deck with slides and embedded fonts (`p:embeddedFontLst`, one entry
+/// per typeface in order of first appearance).
+pub fn deck_with_embedded_fonts(slides: &[&str], fonts: &[EmbeddedFontPart<'_>]) -> Vec<u8> {
+    build_deck(slides, &[], fonts)
+}
+
+fn build_deck(slides: &[&str], media: &[(&str, &[u8])], fonts: &[EmbeddedFontPart<'_>]) -> Vec<u8> {
     let mut w = Writer::new();
     let mut ct = String::from(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#,
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="fntdata" ContentType="application/x-fontdata"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#,
     );
     for i in 1..=slides.len() {
         ct.push_str(&format!(r#"<Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>"#));
@@ -106,8 +121,30 @@ pub fn deck_with_media(slides: &[&str], media: &[(&str, &[u8])]) -> Vec<u8> {
         "theme".into(),
         "theme/theme1.xml".into(),
     ));
+    let mut typefaces: Vec<(&str, String)> = Vec::new();
+    for (n, (typeface, slot, file, _)) in fonts.iter().enumerate() {
+        // After the slides' and the theme's ids.
+        let rid = format!("rId{}", slides.len() + 3 + n);
+        pres_rels.push((rid.clone(), "font".into(), format!("fonts/{file}")));
+        let slot = format!(r#"<p:{slot} r:id="{rid}"/>"#);
+        match typefaces.iter_mut().find(|(t, _)| t == typeface) {
+            Some((_, slots)) => slots.push_str(&slot),
+            None => typefaces.push((typeface, slot)),
+        }
+    }
+    let embedded = if typefaces.is_empty() {
+        String::new()
+    } else {
+        let entries: String = typefaces
+            .iter()
+            .map(|(t, slots)| {
+                format!(r#"<p:embeddedFont><p:font typeface="{t}"/>{slots}</p:embeddedFont>"#)
+            })
+            .collect();
+        format!("<p:embeddedFontLst>{entries}</p:embeddedFontLst>")
+    };
     let pres = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>{sld_ids}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:lvl1pPr marL="0" algn="l" defTabSz="914400"><a:defRPr sz="1800" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:defaultTextStyle></p:presentation>"#
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>{sld_ids}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>{embedded}<p:defaultTextStyle><a:lvl1pPr marL="0" algn="l" defTabSz="914400"><a:defRPr sz="1800" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:defaultTextStyle></p:presentation>"#
     );
     files.push(("ppt/presentation.xml".into(), pres.into_bytes()));
     let pr: Vec<(&str, &str, &str)> = pres_rels
@@ -167,6 +204,9 @@ pub fn deck_with_media(slides: &[&str], media: &[(&str, &[u8])]) -> Vec<u8> {
     }
     for (name, bytes) in media {
         files.push((format!("ppt/media/{name}"), bytes.to_vec()));
+    }
+    for (_, _, file, bytes) in fonts {
+        files.push((format!("ppt/fonts/{file}"), bytes.to_vec()));
     }
     for (name, data) in &files {
         w.add(
