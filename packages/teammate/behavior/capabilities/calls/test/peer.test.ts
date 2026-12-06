@@ -8,6 +8,7 @@ import {
   mostTurnChars,
   onText,
   peerTurns,
+  talking,
   turnTimes,
 } from '../peer.ts';
 
@@ -137,6 +138,11 @@ test('turns go by data only when everyone else is an agent that has sent one', (
   expect(peerTurns([tod], new Set())).toBe(false);
   expect(peerTurns([tod, ann], new Set(['macro|tod']))).toBe(false);
   expect(peerTurns([], new Set())).toBe(false);
+  // A recorded call's transcription agent and recorder never talk, so they never keep turns off data.
+  const transcriber = { identity: 'agent-AJ_x', agent: false, service: true };
+  expect(peerTurns([tod, transcriber], new Set(['macro|tod']))).toBe(true);
+  expect(peerTurns([transcriber], new Set())).toBe(false);
+  expect(talking([tod, transcriber, ann])).toEqual([tod, ann]);
 });
 
 test('when two agents collide, exactly one answers', () => {

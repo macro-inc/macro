@@ -195,7 +195,6 @@ export function SelectionPane(props: {
           <button
             type="button"
             class="shrink-0 rounded p-1 text-ink-muted hover:text-ink disabled:opacity-50"
-            classList={{ 'opacity-0 group-hover:opacity-100': !s().hidden }}
             aria-label={s().hidden ? 'Show' : 'Hide'}
             aria-pressed={s().hidden}
             data-testid="pptx-selection-eye"
