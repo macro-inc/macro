@@ -26,7 +26,9 @@ and sorting.
 - `src/outbound/record_merge.rs` moves a merged CRM record's values inside the
   merging domain's transaction, locking rows in key order.
 - CRM records use `entity_access` CRM rules. Legacy deal writes stay frozen
-  (`reject_company_deal_field`, internal callers too). Hide Company values only
+  only on Company targets (`reject_company_deal_field`, internal callers too);
+  same-name task/contact fields retain normal single-select write behavior.
+  Hide Company values only
   when their current snapshot matches `crm_company_deal_copies`; preserve
   uncopied/archived values and every non-company value. Company definition
   listings use recorded retired ids, never the name "Deal Stage" alone.

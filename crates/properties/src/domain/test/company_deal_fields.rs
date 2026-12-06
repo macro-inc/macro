@@ -47,6 +47,109 @@ fn repo_reading(definition: PropertyDefinition) -> MockPropertiesRepo {
     repo
 }
 
+// Tasks have document access receipts; exercise their resolved storage type.
+const TASK: &str = "01970000-0000-7000-8000-00000000a001";
+const CONTACT: &str = "01970000-0000-7000-8000-00000000a002";
+
+fn repo_for_team_stage_target(entity_type: EntityType) -> MockPropertiesRepo {
+    let mut repo = repo_reading(team_stage());
+    if entity_type == EntityType::Task {
+        expect_task_storage(&mut repo, Uuid::parse_str(TASK).unwrap());
+    }
+    repo
+}
+
+#[tokio::test]
+async fn a_teams_single_select_deal_stage_can_be_set_and_cleared_on_tasks_and_contacts() {
+    for (entity_id, entity_type) in [(TASK, EntityType::Task), (CONTACT, EntityType::Contact)] {
+        for option_id in [Some(Uuid::from_u128(0x52)), None] {
+            let mut repo = repo_for_team_stage_target(entity_type);
+            if option_id.is_some() {
+                repo.expect_count_valid_property_options()
+                    .times(1)
+                    .returning(|_, _| Box::pin(async { Ok(1) }));
+            }
+            let expected_value = option_id.map(|id| PropertyValue::SelectOption(vec![id]));
+            repo.expect_upsert_entity_property()
+                .withf(move |id, kind, definition, value| {
+                    id == entity_id
+                        && *kind == entity_type
+                        && *definition == team_stage().id
+                        && *value == expected_value
+                })
+                .times(1)
+                .returning(|id, kind, definition, value| {
+                    let snapshot = entity_property_mutation(id, kind, definition, value);
+                    Box::pin(async move { Ok(snapshot) })
+                });
+            let events = RecordingEventBroker::default();
+            let service = service_with_event_broker(repo, events.clone());
+            let result = service
+                .set_entity_property(
+                    &edit_receipt(entity_id, entity_type),
+                    team_stage().id,
+                    option_id.map(|option_id| SetPropertyValue::SelectOption { option_id }),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result.property.entity_type, entity_type);
+            assert_eq!(
+                result.value,
+                option_id.map(|id| PropertyValue::SelectOption(vec![id]))
+            );
+            assert_eq!(events.events().len(), 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_teams_single_select_deal_stage_uses_normal_option_validation_on_tasks_and_contacts() {
+    for (entity_id, entity_type) in [(TASK, EntityType::Task), (CONTACT, EntityType::Contact)] {
+        for operation in 0..3 {
+            // Only the single-entity bulk API resolves task storage before
+            // rejecting an invalid single-select delta.
+            let repo = if operation == 1 {
+                repo_for_team_stage_target(entity_type)
+            } else {
+                repo_reading(team_stage())
+            };
+            let events = RecordingEventBroker::default();
+            let service = service_with_event_broker(repo, events.clone());
+            let receipt = edit_receipt(entity_id, entity_type);
+            let option_id = Uuid::from_u128(0x52);
+            let error = match operation {
+                0 => service
+                    .add_entity_property_option(&receipt, team_stage().id, option_id)
+                    .await
+                    .unwrap_err(),
+                1 => service
+                    .bulk_update_entity_property_options(
+                        &receipt,
+                        vec![crate::domain::model::EntityPropertyOptionUpdate {
+                            property_definition_id: team_stage().id,
+                            add_option_ids: vec![option_id],
+                            remove_option_ids: vec![],
+                        }],
+                    )
+                    .await
+                    .unwrap_err(),
+                _ => service
+                    .bulk_update_entities_property_options(
+                        &[receipt],
+                        team_stage().id,
+                        vec![option_id],
+                        vec![],
+                    )
+                    .await
+                    .unwrap_err(),
+            };
+            assert!(matches!(error, PropertiesErr::Validation(message)
+                if message == "Option add/remove is only supported for multi-select properties"));
+            assert!(events.events().is_empty());
+        }
+    }
+}
+
 #[tokio::test]
 async fn set_entity_property_refuses_a_companys_stage_owner_and_revenue() {
     for (definition, value) in [

@@ -888,7 +888,9 @@ where
                     property_definition_id
                 ))
             })?;
-        reject_company_deal_field(&property_definition)?;
+        if entity_type == EntityType::Company {
+            reject_company_deal_field(&property_definition)?;
+        }
         self.require_definition_access(access.auth(), &property_definition)
             .await?;
 
@@ -1141,7 +1143,9 @@ where
                 ))
             })?;
 
-        reject_company_deal_field(&property_definition)?;
+        if access.entity_type() == AccessEntityType::CrmCompany {
+            reject_company_deal_field(&property_definition)?;
+        }
         self.require_definition_access(access.auth(), &property_definition)
             .await?;
         if !property_definition.is_multi_select {
@@ -1277,7 +1281,9 @@ where
             .collect::<Vec<_>>();
         let visible = self.visible_definition_ids(access.auth(), &owners).await?;
         for (update, property_definition) in updates.iter().zip(&definitions) {
-            reject_company_deal_field(property_definition)?;
+            if entity_type == EntityType::Company {
+                reject_company_deal_field(property_definition)?;
+            }
             if !visible.contains(&property_definition.id) {
                 return Err(PropertiesErr::NotFound);
             }
@@ -1375,7 +1381,14 @@ where
                 .collect());
         }
 
-        reject_company_deal_field(&property_definition)?;
+        // The shared delta is invalid for the entire call if it targets a
+        // frozen Company field. Other targets keep ordinary option validation.
+        if access
+            .iter()
+            .any(|receipt| receipt.entity_type() == AccessEntityType::CrmCompany)
+        {
+            reject_company_deal_field(&property_definition)?;
+        }
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),

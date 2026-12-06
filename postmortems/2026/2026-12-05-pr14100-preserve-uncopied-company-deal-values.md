@@ -62,13 +62,15 @@ source: written
 
 Archived companies lost access to their legacy deal fields, including after
 restore. A team's own single-select Deal Stage on a contact or task also
-vanished from ordinary property reads.
+vanished from ordinary property reads and rejected otherwise valid edits.
 
 ## Root cause
 
 Read removal assumed the additive copy had covered every company, although it
 skipped archived/locked companies and could precede late legacy writes. A
-name/type predicate also treated unrelated definitions as retired.
+name/type predicate also treated unrelated definitions as retired. The write
+guard applied company retirement to every entity type rather than checking the
+resolved storage target or authorized receipt.
 
 ## Fix
 
@@ -76,6 +78,8 @@ Keep uncopied values readable under existing entity access. Copy an archived
 deal only during transactional restore, and retry visible values in bounded,
 committed batches. Hide only matching ledger snapshots and use recorded
 retirement ids for company catalogs; other entity values remain readable.
+Apply the legacy write freeze only to Company targets; preserve ordinary
+single-select set/clear and option-delta validation for tasks and contacts.
 Refresh the restored record's property and pipeline caches, draining pre-write
 GraphQL requests before the final read. Disable edit/remove controls for frozen
 legacy fields. Recheck existing entries' company references under their cell
@@ -93,7 +97,9 @@ Full diff review, read-only dev reproduction, and failing data/service regressio
 Regressions cover uncopied reads, same-name custom selects, restore idempotence,
 late source changes without overwriting pipeline edits, restore rollback,
 concurrent entry reference edits, pipeline trash/unsharing, refresh failures,
-and pending-read/session races.
+and pending-read/session races. Write regressions exercise genuine task storage
+resolution and contact targets: set/clear succeed, option APIs retain normal
+single-select validation, and Company mutations remain refused.
 Database review checks narrowed restore plans with stale and fresh statistics.
 
 ## Prior art
@@ -101,4 +107,5 @@ Database review checks narrowed restore plans with stale and fresh statistics.
 - [#13374](https://github.com/macro-inc/macro/pull/13374): additive copies defer locked/late values; keeping storage alone does not preserve the read surface.
 - [#13448](https://github.com/macro-inc/macro/pull/13448): retirement must prove replacement coverage before suppressing reads.
 - [#6273](https://github.com/macro-inc/macro/pull/6273): preserve stable stage identities through custom mappings.
+- Existing `check_value_removal` scopes retirement to Company; task receipts resolve through document subtypes. Keep option-delta APIs restricted to multi-select fields.
 - [#6270](https://github.com/macro-inc/macro/pull/6270): bulk and individual property reads must agree.
