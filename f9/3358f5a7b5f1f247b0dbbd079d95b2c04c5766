@@ -1,0 +1,19 @@
+apps/web/src/features/block-pr/data/pr-changes.test.ts
+  s_bd4f75cad6b733::t_161c0af6a4d21e 173-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f93358f5a7b5f1f247b0dbbd079d95b2c04c5766",
+  "prompts": {},
+  "sessions": {
+    "s_bd4f75cad6b733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0633da25-61d4-49be-b9d3-af9967c54e4c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
