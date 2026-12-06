@@ -5,6 +5,10 @@ import { throwOnErr } from '@core/util/result';
 import { propertiesServiceClient } from '@service-properties/client';
 import type { PatchTaskSettingsRequest } from '@service-properties/generated/schemas/patchTaskSettingsRequest';
 import type { TaskSettings } from '@service-properties/generated/schemas/taskSettings';
+import {
+  acknowledgeGraphqlRestWrite,
+  getGraphqlCacheHost,
+} from '@service-storage/graphql-soup';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import {
   assertQueryAccount,
@@ -14,6 +18,7 @@ import {
 } from '../auth/account-scope';
 import { useQueryAccount } from '../auth/use-query-account';
 import { queryClient } from '../client';
+import { publishTaskPolicyChange } from './task-policy-changes';
 
 const taskSettingsKey = (account: QueryAccount | undefined) =>
   ['task-settings', account?.userId, account?.session] as const;
@@ -74,6 +79,10 @@ export function usePatchTaskSettingsMutation() {
     onSettled: (_data, _error, _request, _result, context) => {
       const captured = mutationQueryAccount(context);
       if (!isCurrentQueryAccount(captured)) return;
+      // A lost response can still mean the policy write committed.
+      const host = getGraphqlCacheHost();
+      if (host) acknowledgeGraphqlRestWrite(host);
+      publishTaskPolicyChange(captured);
       fireAndForget(
         queryClient.invalidateQueries({ queryKey: taskSettingsKey(captured) }),
         'tasks-settings'

@@ -69,6 +69,7 @@ Use canonical server definition labels at API conversion boundaries and in views
 
 Task side-panel actions keep Status, Blocked by, and Blocking attached. Clear relationships through their editor instead of generic Remove from entity so reciprocal optimistic and canonical effects stay together. The existing status menu retains its search, touch behavior, options, icons, ordering, and selected presentation; only the blocker section and owner-policy Completed guard extend it. Removing a blocker is a separate tooltip-labeled button and never activates the task link. Its right-edge fade reuses `RowActionFade` from conversation rows, appears on hover/focus-within, and stays visible on touch without reserving row width.
 The Completed guard reads `completionPolicyEnabled` from authoritative dependency facts; never infer policy from the viewer's team or an owner ID. Team-wide tasks use their owner's team policy, private/individual-only shares use personal policy, and teamless owners always use personal policy.
+Task policy writes refresh mounted dependency documents and their existing bounded related-state batches. Fence pre-write GraphQL responses before publishing the account-scoped refresh; never refresh unrelated property queries or retain disposed readers.
 
 `extractors/PropertyEmpty.tsx` shares empty-value glyphs across task list rows,
 board cards, group and column headers, and pickers: the wide ascending priority

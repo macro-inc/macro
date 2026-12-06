@@ -1,6 +1,9 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { Telemetry } from '@macro-inc/observability';
+import { isCurrentQueryAccount } from '@queries/auth/account-scope';
+import { taskPolicyChange } from '@queries/properties/task-policy-changes';
 import {
   TaskDependenciesDocument,
   TaskDependencyStatesDocument,
@@ -9,7 +12,14 @@ import {
   getGraphqlSoupClient,
   mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
-import { type Accessor, createMemo, createSignal, indexArray } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  indexArray,
+  on,
+} from 'solid-js';
 import { validate as validateUuid } from 'uuid';
 import {
   type DependencyMember,
@@ -20,7 +30,7 @@ import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 
 /** Task detail reads share the normalized dependency record used by list rows. */
 export function createTaskDependencyQuery(taskId: Accessor<string>) {
-  return createLiveQuery(
+  const query = createLiveQuery(
     TaskDependenciesDocument,
     () =>
       taskId()
@@ -38,6 +48,20 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
       },
     })
   );
+  createEffect(
+    on(
+      taskPolicyChange,
+      (change) => {
+        if (!isCurrentQueryAccount(change) || !taskId()) return;
+        fireAndForget(
+          query.refetch({ requestPolicy: 'network-only' }),
+          'task-dependencies-policy'
+        );
+      },
+      { defer: true }
+    )
+  );
+  return query;
 }
 
 /** Search pages hydrate facts in bounded batches, not one request per task row. */
@@ -71,6 +95,21 @@ export function createTaskDependencyStatesSource(
         requestPolicy: 'cache-and-network',
         keepPreviousData: false,
       })
+    )
+  );
+  createEffect(
+    on(
+      taskPolicyChange,
+      (change) => {
+        if (!isCurrentQueryAccount(change)) return;
+        for (const query of queries()) {
+          fireAndForget(
+            query.refetch({ requestPolicy: 'network-only' }),
+            'task-dependency-states-policy'
+          );
+        }
+      },
+      { defer: true }
     )
   );
   const states = createMemo(
