@@ -427,6 +427,13 @@ describe('Project templates', () => {
         createdTaskIds: ['created-task'],
         completedTasks: 1,
         totalTasks: 2,
+        skippedAgents: [
+          { agent: 'bot|01a1793c-85f8-7961-885a-1718b0f0a9e1' },
+          {
+            agent: 'bot|01a1793c-85f8-7961-885a-1718b0f0a9e2',
+            taskId: 'created-task',
+          },
+        ],
       });
     }) as typeof fetch;
     const macro = new Macro({
@@ -449,6 +456,12 @@ describe('Project templates', () => {
     ]);
     expect(result.state).toBe('partial_failure');
     expect(result.templateRevision).toBe(1);
+    expect(
+      result.skippedAgents.map(({ agent, task }) => [agent.id, task?.id]),
+    ).toEqual([
+      ['01a1793c-85f8-7961-885a-1718b0f0a9e1', undefined],
+      ['01a1793c-85f8-7961-885a-1718b0f0a9e2', 'created-task'],
+    ]);
     expect(await requests[2].clone().json()).toEqual({
       templateId: 'template-id',
       creationId: 'retry-id',
@@ -485,6 +498,7 @@ describe('Project templates', () => {
           createdTaskIds: ['created-task'],
           completedTasks: attempt,
           totalTasks: 2,
+          skippedAgents: [],
         });
       }
       return new Response(null, { status: 404 });

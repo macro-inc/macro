@@ -14,7 +14,7 @@ use models_properties::EntityType;
 use models_properties::api::SetPropertyValue;
 use models_properties::shared::{DateValue, EntityReference};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use system_properties::SystemPropertyKey;
 use task_templates::domain::TaskTemplateConfiguration;
 use utoipa::ToSchema;
@@ -92,6 +92,22 @@ pub struct Snapshot {
     pub project_created: bool,
     /// Tasks acknowledged by repository.
     pub completed_tasks: Vec<Uuid>,
+    /// Agents left off at admission because the applier may not use them.
+    #[serde(default)]
+    pub skipped_agents: Vec<SkippedAgent>,
+}
+
+/// An agent the template names that the applier may not put to work (another
+/// person's private agent, a team's they aren't in, a deleted one), left off
+/// so the rest of the project is still created.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedAgent {
+    /// The agent left off, `bot|<uuid>`.
+    pub agent: String,
+    /// The starter task it was for; absent for the project's own agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<Uuid>,
 }
 
 /// Result state for one application attempt.
@@ -122,6 +138,9 @@ pub struct ApplyResponse {
     pub created_task_ids: Vec<Uuid>,
     /// Admitted revision to retain across retries, even after the template changes or is deleted.
     pub template_revision: i64,
+    /// Agents the template names that were left off because the applier may
+    /// not use them; the project and its tasks are created without them.
+    pub skipped_agents: Vec<SkippedAgent>,
 }
 
 /// Application error, separate from entity-creation failure state.
@@ -186,6 +205,18 @@ pub trait TaskConfigurations: Send + Sync {
     ) -> impl Future<Output = Result<Option<TaskTemplateConfiguration>, Self::Err>> + Send;
 }
 
+/// Which agents the applier may put to work, by the bots domain's rules.
+pub trait Agents: Send + Sync {
+    /// Lookup error.
+    type Err: std::error::Error + Send + Sync + 'static;
+    /// Whether `user` may set `agent` on a project or task.
+    fn usable(
+        &self,
+        user: &str,
+        agent: &BotIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
 /// Idempotent entity creation, keyed by the IDs in the prepared plan.
 pub trait Entities: Send + Sync {
     /// Entity error.
@@ -206,19 +237,21 @@ pub trait Entities: Send + Sync {
 }
 
 /// Application service with independent persistence, lookup, and entity ports.
-pub struct Service<'a, R, T, E> {
+pub struct Service<'a, R, T, E, A> {
     repository: &'a R,
     configurations: &'a T,
     entities: &'a E,
+    agents: &'a A,
 }
 
-impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E> {
+impl<'a, R: Repository, T: TaskConfigurations, E: Entities, A: Agents> Service<'a, R, T, E, A> {
     /// Compose application ports.
-    pub fn new(repository: &'a R, configurations: &'a T, entities: &'a E) -> Self {
+    pub fn new(repository: &'a R, configurations: &'a T, entities: &'a E, agents: &'a A) -> Self {
         Self {
             repository,
             configurations,
             entities,
+            agents,
         }
     }
 
@@ -332,6 +365,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
                 .map(|task| task.id)
                 .collect(),
             template_revision: snapshot.request.revision,
+            skipped_agents: snapshot.skipped_agents,
         })
     }
 
@@ -408,6 +442,36 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
             &cleared,
         )?;
         let project_id = macro_uuid::generate_uuid_v7();
+        // Agents the applier may not use are left off rather than failing
+        // every retry of the create; each is checked once.
+        let mut verdicts: HashMap<String, bool> = HashMap::new();
+        let mut skipped_agents = Vec::new();
+        let mut project_agents = Vec::new();
+        for value in &input.property_values {
+            if value.property_definition_id != SystemPropertyKey::AGENT_UUID {
+                continue;
+            }
+            let SetPropertyValue::EntityReference { reference } = &value.value else {
+                continue;
+            };
+            if !self
+                .usable(user, &reference.entity_id, &mut verdicts)
+                .await?
+            {
+                project_agents.push(reference.entity_id.clone());
+            }
+        }
+        if !project_agents.is_empty() {
+            input.property_values.retain(|value| {
+                !matches!(&value.value, SetPropertyValue::EntityReference { reference }
+                    if value.property_definition_id == SystemPropertyKey::AGENT_UUID
+                        && project_agents.contains(&reference.entity_id))
+            });
+            skipped_agents.extend(project_agents.into_iter().map(|agent| SkippedAgent {
+                agent,
+                task_id: None,
+            }));
+        }
         let mut tasks = Vec::with_capacity(config.starter_tasks.len());
         for starter in &config.starter_tasks {
             let resolved = match starter.task_template_id {
@@ -459,8 +523,19 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
                     }),
                 )
             };
+            let task_id = macro_uuid::generate_uuid_v7();
+            let mut agent = starter.agent.clone();
+            if let Some(own) = &agent
+                && !self.usable(user, own.as_ref(), &mut verdicts).await?
+            {
+                skipped_agents.push(SkippedAgent {
+                    agent: own.to_string(),
+                    task_id: Some(task_id),
+                });
+                agent = None;
+            }
             tasks.push(PreparedTask {
-                id: macro_uuid::generate_uuid_v7(),
+                id: task_id,
                 project_id,
                 configuration,
                 assignee: match &starter.assignee {
@@ -469,7 +544,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
                         .unwrap_or(StarterAssignee::Unassigned),
                     other => other.clone(),
                 },
-                agent: starter.agent.clone(),
+                agent,
                 start: task_start,
                 due: task_due,
                 calendar_days,
@@ -487,7 +562,27 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
             tasks,
             project_created: false,
             completed_tasks: Vec::new(),
+            skipped_agents,
         })
+    }
+
+    /// Whether `user` may use the agent `id` names, asked once per agent; an
+    /// id that names no agent is not usable.
+    async fn usable(
+        &self,
+        user: &str,
+        id: &str,
+        verdicts: &mut HashMap<String, bool>,
+    ) -> Result<bool, Error> {
+        if let Some(usable) = verdicts.get(id) {
+            return Ok(*usable);
+        }
+        let usable = match BotIdStr::try_from(id.to_owned()) {
+            Ok(agent) => self.agents.usable(user, &agent).await.map_err(port)?,
+            Err(_) => false,
+        };
+        verdicts.insert(id.to_owned(), usable);
+        Ok(usable)
     }
 }
 
