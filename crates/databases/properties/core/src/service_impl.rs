@@ -59,9 +59,8 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
-    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
-    reject_derived_property, retain_non_deal_properties,
+    extract_option_ids_from_property_value, is_property_applicable_to, reject_company_deal_field,
+    reject_derived_property,
 };
 use visibility::definition_viewer;
 
@@ -377,6 +376,31 @@ where
                 })
             })
             .collect()
+    }
+
+    async fn copied_deal_fields(
+        &self,
+        access: &[ViewReceipt],
+    ) -> Result<HashSet<(String, Uuid)>, PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        let companies = access
+            .iter()
+            .filter(|receipt| receipt.entity_type() == AccessEntityType::CrmCompany)
+            .filter_map(|receipt| Uuid::parse_str(receipt.entity_id()).ok())
+            .collect::<Vec<_>>();
+        if companies.is_empty() {
+            return Ok(HashSet::new());
+        }
+        Ok(self
+            .repository
+            .copied_company_deal_properties(&companies)
+            .await
+            .map_err(anyhow::Error::from)?
+            .into_iter()
+            .map(|(company, definition)| (company.to_string(), definition))
+            .collect())
     }
 
     /// Check definition visibility before removing values. Retired company
@@ -706,15 +730,15 @@ where
                     .collect::<Vec<_>>(),
             )
             .await?;
+        let copied = self
+            .copied_deal_fields(std::slice::from_ref(access))
+            .await?;
         properties.retain(|property| {
             visible.contains(&property.property_definition_id)
-                && !is_company_deal_definition(
+                && !copied.contains(&(
+                    access.entity_id().to_string(),
                     property.property_definition_id,
-                    &property.owner,
-                    &property.display_name,
-                    property.data_type,
-                    property.is_multi_select,
-                )
+                ))
         });
         Ok(properties)
     }
@@ -737,7 +761,10 @@ where
         access: &ViewReceipt,
         property_definition_id: Uuid,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
-        if is_system_company_deal_field(property_definition_id) {
+        let copied = self
+            .copied_deal_fields(std::slice::from_ref(access))
+            .await?;
+        if copied.contains(&(access.entity_id().to_string(), property_definition_id)) {
             return Ok(None);
         }
         match self
@@ -766,10 +793,13 @@ where
         access: &ViewReceipt,
         property_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        let copied = self
+            .copied_deal_fields(std::slice::from_ref(access))
+            .await?;
         let mut property_ids: Vec<Uuid> = property_ids
             .iter()
             .copied()
-            .filter(|id| !is_system_company_deal_field(*id))
+            .filter(|id| !copied.contains(&(access.entity_id().to_string(), *id)))
             .collect();
         if property_ids.is_empty() {
             return Ok(HashMap::new());
@@ -864,7 +894,9 @@ where
                     property_definition_id
                 ))
             })?;
-        reject_company_deal_field(&property_definition)?;
+        if entity_type == EntityType::Company {
+            reject_company_deal_field(&property_definition)?;
+        }
         self.require_definition_access(access.auth(), &property_definition)
             .await?;
 
@@ -1117,7 +1149,9 @@ where
                 ))
             })?;
 
-        reject_company_deal_field(&property_definition)?;
+        if access.entity_type() == AccessEntityType::CrmCompany {
+            reject_company_deal_field(&property_definition)?;
+        }
         self.require_definition_access(access.auth(), &property_definition)
             .await?;
         if !property_definition.is_multi_select {
@@ -1253,7 +1287,9 @@ where
             .collect::<Vec<_>>();
         let visible = self.visible_definition_ids(access.auth(), &owners).await?;
         for (update, property_definition) in updates.iter().zip(&definitions) {
-            reject_company_deal_field(property_definition)?;
+            if entity_type == EntityType::Company {
+                reject_company_deal_field(property_definition)?;
+            }
             if !visible.contains(&property_definition.id) {
                 return Err(PropertiesErr::NotFound);
             }
@@ -1351,7 +1387,14 @@ where
                 .collect());
         }
 
-        reject_company_deal_field(&property_definition)?;
+        // The shared delta is invalid for the entire call if it targets a
+        // frozen Company field. Other targets keep ordinary option validation.
+        if access
+            .iter()
+            .any(|receipt| receipt.entity_type() == AccessEntityType::CrmCompany)
+        {
+            reject_company_deal_field(&property_definition)?;
+        }
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1497,9 +1540,19 @@ where
             .await
             .map_err(anyhow::Error::from)?;
 
+        let retired = if for_entity_type == Some(EntityType::Company) {
+            self.repository
+                .retired_company_deal_definitions(
+                    &definitions.iter().map(|d| d.id).collect::<Vec<_>>(),
+                )
+                .await
+                .map_err(anyhow::Error::from)?
+        } else {
+            Vec::new()
+        };
         Ok(definitions
             .into_iter()
-            .filter(|d| !is_company_deal_property(d))
+            .filter(|d| !retired.contains(&d.id))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.id, et))
@@ -1526,9 +1579,22 @@ where
             .await
             .map_err(anyhow::Error::from)?;
 
+        let retired = if for_entity_type == Some(EntityType::Company) {
+            self.repository
+                .retired_company_deal_definitions(
+                    &definitions
+                        .iter()
+                        .map(|d| d.definition.id)
+                        .collect::<Vec<_>>(),
+                )
+                .await
+                .map_err(anyhow::Error::from)?
+        } else {
+            Vec::new()
+        };
         Ok(definitions
             .into_iter()
-            .filter(|d| !is_company_deal_property(&d.definition))
+            .filter(|d| !retired.contains(&d.definition.id))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))
@@ -2226,7 +2292,12 @@ where
             )
             .await?;
         properties.retain(|property| visible.contains(&property.definition.id));
-        retain_non_deal_properties(&mut properties);
+        let copied = self
+            .copied_deal_fields(std::slice::from_ref(access))
+            .await?;
+        properties.retain(|property| {
+            !copied.contains(&(access.entity_id().to_string(), property.definition.id))
+        });
         Ok(properties)
     }
 
@@ -2325,6 +2396,7 @@ where
 
         // Return canonical keys while preserving the internal key only at the
         // repository boundary and the caller's definition scope on every row.
+        let copied = self.copied_deal_fields(access).await?;
         let mut result = HashMap::with_capacity(subjects.len());
         for (subject, receipt) in subjects.into_iter().zip(access) {
             // One canonical row can serve several receipts. Intersect their
@@ -2337,7 +2409,11 @@ where
             properties.retain(|property| {
                 visible.is_some_and(|ids| ids.contains(&property.definition.id))
             });
-            retain_non_deal_properties(properties);
+            if receipt.entity_type() == AccessEntityType::CrmCompany {
+                properties.retain(|property| {
+                    !copied.contains(&(receipt.entity_id().to_string(), property.definition.id))
+                });
+            }
         }
 
         Ok(result)

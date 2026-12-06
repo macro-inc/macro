@@ -1,14 +1,16 @@
+import { propertiesKeys } from '@queries/properties/keys';
 import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { storageServiceClient } from '@service-storage/client';
-import { cleanup, render } from '@solidjs/testing-library';
-import { QueryClient } from '@tanstack/solid-query';
+import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
+import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSetCompanyHiddenMutation } from './companies';
 import { crmKeys } from './keys';
 
 const cache = vi.hoisted(() => ({
   commit: vi.fn(async () => {}),
+  refreshCompanyDeals: vi.fn(async () => {}),
   isCurrent: () => true,
 }));
 vi.mock('@service-storage/crm-visibility', () => ({
@@ -29,6 +31,7 @@ const company = {
   contacts: [],
 };
 let client: QueryClient;
+const disposers: (() => void)[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   client = new QueryClient({
@@ -39,19 +42,18 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  cleanup();
+  for (const dispose of disposers) dispose();
+  disposers.length = 0;
   client.clear();
 });
 function mount() {
-  let mutation!: ReturnType<typeof useSetCompanyHiddenMutation>;
-  render(() => {
-    mutation = useSetCompanyHiddenMutation({
+  return createRoot((disposeRoot) => {
+    disposers.push(disposeRoot);
+    return useSetCompanyHiddenMutation({
       client,
       storage: storageServiceClient,
     });
-    return null;
   });
-  return mutation;
 }
 it('does not archive with an incomplete cached roster when the fresh roster fails', async () => {
   client.setQueryData(crmKeys.company(company.id).queryKey, company);
@@ -153,4 +155,49 @@ it('re-reads cache-maintained company lists on restore, People lists both ways, 
   } finally {
     unregister();
   }
+});
+
+it('settles the committed write and remaining refreshes when restored Properties fail', async () => {
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(ok(company));
+  const properties = propertiesKeys.entity({
+    entityType: 'COMPANY',
+    entityId: company.id,
+  }).queryKey;
+  client.setQueryData(properties, ['legacy owner']);
+  let failed!: () => void;
+  const propertyFailed = new Promise<void>((resolve) => {
+    failed = resolve;
+  });
+  const observer = new QueryObserver(client, {
+    queryKey: properties,
+    staleTime: Infinity,
+    queryFn: async () => {
+      failed();
+      throw new Error('Properties unavailable');
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  let release!: () => void;
+  let committed = false;
+  cache.commit.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    committed = true;
+  });
+  let committedWhenRefreshed = false;
+  cache.refreshCompanyDeals.mockImplementationOnce(async () => {
+    committedWhenRefreshed = committed;
+  });
+  const restoring = mount().mutateAsync({
+    companyId: company.id,
+    hidden: false,
+  });
+  await propertyFailed;
+  release();
+  await expect(restoring).resolves.toBeUndefined();
+  expect(cache.refreshCompanyDeals).toHaveBeenCalledOnce();
+  expect(committedWhenRefreshed).toBe(true);
+  expect(storageServiceClient.setCompanyHidden).toHaveBeenCalledOnce();
+  unsubscribe();
 });

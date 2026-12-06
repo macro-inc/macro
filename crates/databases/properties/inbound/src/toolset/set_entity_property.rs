@@ -67,7 +67,7 @@ Tasks always have these system properties (use these property_definition_id valu
 A task can belong to one project:
 - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
 
-CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
+CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
 
 Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
 - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.

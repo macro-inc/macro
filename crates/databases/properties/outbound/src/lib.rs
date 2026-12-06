@@ -1,5 +1,6 @@
 //! Part of `properties`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
+mod company_deal_copies;
 #[cfg(test)]
 mod conflicts_test;
 #[cfg(test)]
