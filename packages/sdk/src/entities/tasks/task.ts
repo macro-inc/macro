@@ -518,20 +518,20 @@ function dayValue(day: string, withTime: boolean | undefined) {
 }
 
 /**
- * Property values for a new task, or `null` to keep the service's defaults
- * (creator assigned, Not started). Sending any value replaces those defaults,
- * so the defaults are spelled out here.
- */
-/**
  * A task created without `assignees` is the creating person's: for an agent,
  * the person it acts for, never the agent, which would start working on it.
  * A bot acting for its team has no person and leaves the task unassigned.
  */
 async function defaultAssignees(client: MacroClient): Promise<User[]> {
-  const person = await client.actingUserId();
-  return person ? [User.byId(client, person)] : [];
+  const person = await client.actingUser();
+  return person ? [person] : [];
 }
 
+/**
+ * Property values for a new task, or `null` to keep the service's defaults
+ * (creator assigned, Not started). Sending any value replaces those defaults,
+ * so the defaults are spelled out here.
+ */
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],

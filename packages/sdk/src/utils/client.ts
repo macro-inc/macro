@@ -277,9 +277,10 @@ export class MacroClient {
    * one), the user a bot acts for via `requestedAs`, or `undefined` for a
    * bot acting for its team. Never the bot itself.
    */
-  async actingUserId(): Promise<string | undefined> {
-    if (this.authConfig.type === 'bot') return this.requestedAs;
-    return (await User.me(this)).id;
+  async actingUser(): Promise<User | undefined> {
+    if (this.authConfig.type === 'bot')
+      return this.requestedAs ? User.byId(this, this.requestedAs) : undefined;
+    return User.me(this);
   }
 
   /**
