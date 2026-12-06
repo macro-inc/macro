@@ -1,0 +1,23 @@
+apps/web/src/features/tasks-view/views/mobile/task-detail-pane.test.tsx
+  s_100690819d4e99::t_5beafa0dd0fc53 1-5,7-9,11-17,19,21-27
+  s_100690819d4e99::t_a5e608d0f4f24d 6,10,18,20
+apps/web/src/features/tasks-view/views/mobile/task-detail-pane.tsx
+  s_100690819d4e99::t_a5e608d0f4f24d 7,10,13,17-26
+  s_100690819d4e99::t_c2b79d7b4e24bd 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d68444930dd932cc1e23e153b5367345b8feb2d6",
+  "prompts": {},
+  "sessions": {
+    "s_100690819d4e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf7ee99d-59a1-48fc-a048-e0e1dc0e1ba2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
