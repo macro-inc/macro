@@ -17301,6 +17301,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "console_error_panic_hook",
+ "crc32fast",
  "font_db",
  "gif",
  "harfrust",
