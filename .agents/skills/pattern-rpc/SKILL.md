@@ -18,7 +18,8 @@ transport, not the contract: callers see traits and newtypes, never `tonic` or
 
 ## Role model
 
-`crates/firecracker_host_rpc`, on top of `crates/macro_rpc` (PR #12888).
+`crates/clients/services/firecracker_host_rpc`, on top of
+`crates/platform/http/macro_rpc` (PR #12888).
 It is the model because it is the full shape for a real service:
 - proto, private generated code, conversions, a service trait and a server adapter;
 - a client that implements the same trait;
@@ -51,7 +52,7 @@ It replaced the host's REST API in one cutover, with no REST fallback.
 
 ## How we do it
 
-- **Crate.** `crates/<name>_rpc` contains:
+- **Crate.** `crates/clients/services/<name>_rpc` contains:
   - `proto/<name>/v1/<name>.proto`. The package must not start with `macro`,
     because that is a Rust keyword and prost would write `r#macro`.
   - `build.rs`, which runs `protox` (no `protoc` binary) and then
