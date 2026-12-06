@@ -49,7 +49,7 @@ pub enum AgentWakeRequest {
 
 /// Asks for the wake of the computer that runs an agent teammate inside
 /// the caller's transaction, so the request commits with whatever made the
-/// agent need waking (`crates/teammate_events`).
+/// agent need waking (`crates/ai/teammates/teammate_events`).
 pub trait AgentWakeRequests<Transaction>: Send + Sync {
     /// Adapter failure type.
     type Err: std::error::Error + Send + Sync + 'static;

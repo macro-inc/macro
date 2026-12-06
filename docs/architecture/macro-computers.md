@@ -240,7 +240,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   it missed once its streams reopen, and a one-off reminder that came due
   while it slept fires late instead of being dropped.
   These sources are moving, one per change, to one per-agent event log
-  (`crates/teammate_events`, nothing emits into it yet): a producer emits a
+  (`crates/ai/teammates/teammate_events`, nothing emits into it yet): a producer emits a
   `TeammateEvent` in the transaction that changes its own state, and a kind
   that wakes asks for the wake in that same transaction (`hosted_runtimes`'
   `AgentWakeRequests`). The computer pulls the log by cursor with `GET

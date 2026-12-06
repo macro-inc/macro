@@ -1,5 +1,5 @@
 //! An agent teammate's computer reading the server-side events that woke
-//! it (`crates/teammate_events`), as the agent itself (its API key):
+//! it (`crates/ai/teammates/teammate_events`), as the agent itself (its API key):
 //!
 //! - `GET /computers/agents/me/events?after=<seq>&wait=<seconds>`: up to
 //!   100 events after `after` (the last ack when absent), oldest first. With
