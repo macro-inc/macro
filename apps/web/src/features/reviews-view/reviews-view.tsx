@@ -29,6 +29,8 @@ import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { useUserContext } from '@core/context/user';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -431,6 +433,14 @@ function ReviewsRoot() {
                     : githubLink.data?.status
               }
               search={search()}
+              listVisible={listVisible()}
+              onSearchInList={(text) => {
+                setSearch(text);
+                runHotkeyCommand(
+                  panel.splitHotkeyScope,
+                  TOKENS.soup.searchList
+                );
+              }}
               hasFilters={
                 activeReviewsFilterCount(activeFilters()) >
                 (statusTab() === 'open' ? 1 : 0)

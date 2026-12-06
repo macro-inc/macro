@@ -792,6 +792,47 @@ fn initiative_name_literals_are_escaped_and_not_like_patterns() {
     assert!(sql.contains("strpos("));
 }
 
+/// A page that matches names runs under a statement timeout, so a find read
+/// the web abandoned stops on the database; other lists keep the pool's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn name_filters_run_under_a_statement_timeout(pool: PgPool) -> anyhow::Result<()> {
+    let documents = |expr| EntityFilterAst {
+        document_filter: Some(Arc::new(expr)),
+        ..EntityFilterAst::default()
+    };
+    let initiative_name = EntityFilterAst {
+        initiative_filter: Some(Arc::new(Expr::is_not(Expr::val(
+            InitiativeLiteral::NameContains("plan".into()),
+        )))),
+        ..EntityFilterAst::default()
+    };
+    for (label, filter, expected) in [
+        (
+            "document name",
+            documents(Expr::and(
+                Expr::val(DocumentLiteral::SubType(DocumentSubType::Task)),
+                Expr::val(DocumentLiteral::NameContains("plan".into())),
+            )),
+            "15s",
+        ),
+        ("negated initiative name", initiative_name, "15s"),
+        (
+            "no name",
+            documents(Expr::val(DocumentLiteral::SubType(DocumentSubType::Task))),
+            "0",
+        ),
+    ] {
+        let mut transaction = begin_dynamic_query(&pool).await?;
+        bound_slow_reads(&mut transaction, &filter, &DynamicArms::new(&filter)).await?;
+        let timeout =
+            sqlx::query_scalar!(r#"SELECT current_setting('statement_timeout') AS "timeout!""#)
+                .fetch_one(&mut *transaction)
+                .await?;
+        assert_eq!(timeout, expected, "{label}");
+    }
+    Ok(())
+}
+
 mod bounded_access;
 mod counted_grants;
 mod name_sort;

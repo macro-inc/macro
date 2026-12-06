@@ -1,4 +1,7 @@
 import { useListInteractions } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import {
   resolveEntityActionViewContext,
   toEntityActionListState,
@@ -10,9 +13,12 @@ import {
 } from '@app/features/soup';
 import { TutorialRow } from '@app/features/video-tutorials';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
+import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -24,6 +30,7 @@ import {
   ListEntity,
   ListLayoutProvider,
 } from '@entity';
+import { entityFindText } from '@entity/extractors/entity-title';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, EmptyStatePanel } from '@ui';
@@ -209,6 +216,36 @@ export function DriveList() {
     },
   });
 
+  // Cmd+F finds within the loaded files wherever the header's search takes
+  // the key (not inside a folder); Enter pages the list as scrolling would.
+  const find = createListFindController({
+    viewKind: 'drive',
+    rows: source.items,
+    keyOf: (row) => row.id,
+    textOf: (row) => entityFindText(row.entity),
+    root: viewport,
+    scrollToIndex: (index) =>
+      virtualizer()?.scrollToIndex(index, { align: 'center' }),
+    firstVisibleIndex: () => {
+      const handle = virtualizer();
+      return handle?.findItemIndex(handle.scrollOffset);
+    },
+    paging: {
+      hasMore: () => source.hasMore() && !source.error(),
+      loadMore,
+    },
+    searchInList: (text) => {
+      state.setSearch(text);
+      runHotkeyCommand(panel.splitHotkeyScope, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => grid()?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: panel.splitHotkeyScope,
+    find,
+    enabled: () => panel.isPanelActive() && !state.projectId(),
+  });
+
   useEntityActionHotkeys({
     scopeId: panel.splitHotkeyScope,
     list: actionState,
@@ -298,6 +335,9 @@ export function DriveList() {
           tabIndex={0}
           class="@container/u-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
         >
+          <Show when={find.isOpen()}>
+            <ListFindBar controller={find} listName={t('nav.drive')} />
+          </Show>
           <ListLayoutProvider ref={grid}>
             <Switch>
               <Match when={!forceEmptyState() && showError()}>
@@ -428,6 +468,7 @@ export function DriveList() {
                           </Show>
                           <div
                             id={rowElementId(row.id)}
+                            data-list-find-key={row.id}
                             role="row"
                             aria-selected={list.selection.isSelected(row.id)}
                           >

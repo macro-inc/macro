@@ -9,8 +9,12 @@ import { match } from 'ts-pattern';
 import { type EntityData, isGithubPrEntity } from '../types/entity';
 import { isSearchEntity, searchMemberAddress } from '../types/search';
 
-function extractRawTitle(entity: EntityData): JSX.Element {
-  return match<EntityData, JSX.Element>(entity)
+/**
+ * The title a row shows for an entity, as text: what Cmd+F in a list matches
+ * and highlights. A pull request's number is drawn beside it separately.
+ */
+export function entityTitleText(entity: EntityData): string {
+  return match<EntityData, string>(entity)
     .with({ type: 'document' }, (e) =>
       formatDocumentName(e.name, e.fileType, {
         fullyQualifiedBlockName: true,
@@ -31,14 +35,7 @@ function extractRawTitle(entity: EntityData): JSX.Element {
       { type: 'routine' },
       (e) => e.name || blockNameToDefaultFile('routine')
     )
-    .when(isGithubPrEntity, (e) => (
-      <>
-        {e.metadata.name}{' '}
-        <span class="text-ink-extra-muted font-normal">
-          #{e.metadata.number}
-        </span>
-      </>
-    ))
+    .when(isGithubPrEntity, (e) => e.metadata.name)
     .with({ type: 'foreign' }, (e) => e.name)
     .with({ type: 'crm_company' }, (e) => e.name || 'Unknown Company')
     .with(
@@ -57,6 +54,35 @@ function extractRawTitle(entity: EntityData): JSX.Element {
     .with({ type: 'harness' }, (entity) => entity.name)
     .with({ type: 'team' }, (entity) => entity.name)
     .exhaustive(() => 'Untitled');
+}
+
+/**
+ * Everything a list row shows for an entity as text, title first: the text
+ * Cmd+F in a list matches. Secondary fields are the ones rows print: an
+ * email's sender, a contact's email and company, a company's domains.
+ */
+export function entityFindText(entity: EntityData): string {
+  const secondary: Array<string | null | undefined> = [];
+  if (entity.type === 'email') {
+    secondary.push(entity.senderName, entity.senderEmail);
+  } else if (entity.type === 'crm_contact') {
+    secondary.push(entity.email, entity.companyName);
+  } else if (entity.type === 'crm_company') {
+    secondary.push(...entity.domains.map((domain) => domain.domain));
+  }
+  return [entityTitleText(entity), ...secondary].filter(Boolean).join('\n');
+}
+
+function extractRawTitle(entity: EntityData): JSX.Element {
+  if (!isGithubPrEntity(entity)) return entityTitleText(entity);
+  return (
+    <>
+      {entity.metadata.name}{' '}
+      <span class="text-ink-extra-muted font-normal">
+        #{entity.metadata.number}
+      </span>
+    </>
+  );
 }
 
 function extractSearchHighlight(entity: EntityData): string | undefined {

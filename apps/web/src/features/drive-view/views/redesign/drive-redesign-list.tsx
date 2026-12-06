@@ -1,4 +1,8 @@
 import { createListController } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { LIST_FIND_KEY_ATTRIBUTE } from '@app/components/list/find/list-find-highlight';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import {
   createFolderDropTargets,
   resolveEntityActionViewContext,
@@ -8,6 +12,8 @@ import { SoupEntityContextMenu } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -22,6 +28,7 @@ import {
   OwnerLabel,
   ProjectBreadCrumb,
 } from '@entity';
+import { entityFindText } from '@entity/extractors/entity-title';
 import ShareIcon from '@icon/share.svg';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
@@ -355,6 +362,7 @@ function DriveListRowItem(props: {
         aria-selected={props.selected}
         aria-busy={isPendingFolder() || undefined}
         data-drive-row-id={props.row.id}
+        data-list-find-key={props.depth === 0 ? props.row.id : undefined}
         data-focused={props.focused ? 'true' : undefined}
         class={cn(
           'group/row relative flex h-11 min-w-0 items-center gap-1.5 px-3 text-sm transition-colors select-none',
@@ -951,6 +959,76 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     );
   });
 
+  // The top-level rows in the order they show, without those in a collapsed
+  // group, as the Switch below renders them.
+  const shownRows = createMemo((): readonly DriveDisplayRow[] => {
+    if (display.isRecentTab()) {
+      return recentGroups().flatMap((group) =>
+        browse.isGroupExpanded(`recent:${group.bucket}`) ? group.items : []
+      );
+    }
+    const sectioned =
+      display.isSharedTab() &&
+      display.shareScope() === 'all' &&
+      display.sharedGroups().sectioned;
+    if (!sectioned) return rows();
+    return display
+      .sharedBuckets()
+      .flatMap((bucket) =>
+        browse.isGroupExpanded(`shared:${bucket}`)
+          ? (display.sharedGroup(bucket)?.items ?? [])
+          : []
+      );
+  });
+  const findRowElements = () =>
+    viewportRef()?.querySelectorAll<HTMLElement>(
+      `[${LIST_FIND_KEY_ATTRIBUTE}]`
+    ) ?? [];
+
+  // Cmd+F finds within the loaded files; Enter pages the list as scrolling
+  // would (sections that page on their own keep their own Load more).
+  const find = createListFindController({
+    viewKind: 'drive',
+    rows: shownRows,
+    keyOf: (row) => row.id,
+    textOf: (row) => entityFindText(row.entity),
+    root: viewportRef,
+    // The rows aren't virtualized: every shown row is in the DOM.
+    scrollToIndex: (index) => {
+      const key = shownRows()[index]?.id;
+      if (key === undefined) return;
+      viewportRef()
+        ?.querySelector(`[${LIST_FIND_KEY_ATTRIBUTE}="${CSS.escape(key)}"]`)
+        ?.scrollIntoView({ block: 'center' });
+    },
+    firstVisibleIndex: () => {
+      const viewport = viewportRef();
+      if (!viewport) return undefined;
+      const top = viewport.getBoundingClientRect().top;
+      const first = [...findRowElements()].find(
+        (element) => element.getBoundingClientRect().bottom > top
+      );
+      const key = first?.getAttribute(LIST_FIND_KEY_ATTRIBUTE);
+      const index = shownRows().findIndex((row) => row.id === key);
+      return index < 0 ? undefined : index;
+    },
+    paging: {
+      hasMore: () =>
+        source.hasMore() && !source.error() && !display.pagesBySection(),
+      loadMore: () => source.loadMore(),
+    },
+    searchInList: (text) => {
+      state.setSearch(text);
+      runHotkeyCommand(panel.splitHotkeyScope, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => gridRef()?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: panel.splitHotkeyScope,
+    find,
+    enabled: panel.isPanelActive,
+  });
+
   const allSelected = () =>
     rows().length > 0 && browse.selectedEntities().length === rows().length;
 
@@ -1029,6 +1107,9 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         onPointerDown={() => browse.setKeyboardNav(false)}
         onKeyDown={handleKeyDown}
       >
+        <Show when={find.isOpen()}>
+          <ListFindBar controller={find} listName={t('nav.drive')} />
+        </Show>
         {/* Structured Column Header */}
         <Show when={rows().length > 0 || isCreatingInlineHere()}>
           <div

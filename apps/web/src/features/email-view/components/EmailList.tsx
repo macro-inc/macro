@@ -10,6 +10,9 @@ import {
   type ListKey,
   useListInteractions,
 } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import { StickyVirtualizer } from '@app/components/list/StickyVirtualizer';
 import { ViewShellListActiveContext } from '@app/components/view-shell/view-shell-context';
 import { CommandState } from '@app/features/command/state';
@@ -36,6 +39,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSplitAutofocus } from '@components/app/split-layout/utils/createSplitAutofocus';
 import { toast } from '@core/component/Toast/Toast';
 import { useAddInboxFlow } from '@core/email-link';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
@@ -48,6 +52,7 @@ import {
   ListLayoutProvider,
   type WithNotification,
 } from '@entity';
+import { entityFindText } from '@entity/extractors/entity-title';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -140,9 +145,14 @@ type EmailThreadRow = Extract<EmailDataSourceItem, { kind: 'entity' }>;
 const isGroupHeaderRow = (row: EmailDataSourceItem) =>
   row.kind === 'group-header';
 
+/** A thread row's Cmd+F key: its row id; headers and load-more rows have none. */
+const emailRowFindKey = (row: EmailDataSourceItem) =>
+  row.kind === 'entity' ? row.id : undefined;
+
 export function EmailList(props: EmailListProps) {
   const {
     state,
+    setState,
     source,
     list,
     registerListActivationHandler,
@@ -752,6 +762,36 @@ export function EmailList(props: EmailListProps) {
     }
   }
 
+  // Cmd+F finds within the loaded threads, where the search key would focus
+  // the header's search; Enter pages the list as scrolling to its end would.
+  const find = createListFindController({
+    viewKind: 'mail',
+    rows,
+    keyOf: emailRowFindKey,
+    textOf: (row) => (row.kind === 'entity' ? entityFindText(row.entity) : ''),
+    root: viewport,
+    scrollToIndex: (index) =>
+      virtualizer()?.scrollToIndex(index, { align: 'center' }),
+    firstVisibleIndex: () => {
+      const handle = virtualizer();
+      return handle?.findItemIndex(handle.scrollOffset);
+    },
+    paging: {
+      hasMore: () => source.hasMore() && !source.error(),
+      loadMore: () => source.loadMore(),
+    },
+    searchInList: (text) => {
+      setState('search', text);
+      runHotkeyCommand(panel.splitHotkeyScope, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => grid()?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: panel.splitHotkeyScope,
+    find,
+    enabled: () => panel.isPanelActive() && canSearchEmailTab(state.tab),
+  });
+
   const listTarget = tourTarget(EMAIL_TOUR.list);
   return (
     <MaybeSoupEntityActionDrawerManager keepOnWideTouch>
@@ -768,6 +808,9 @@ export function EmailList(props: EmailListProps) {
         tabIndex={0}
         class="soup-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none [--color-list-highlighted:var(--color-active)]"
       >
+        <Show when={find.isOpen()}>
+          <ListFindBar controller={find} listName={t('nav.email')} />
+        </Show>
         <Show when={state.tab === 'drafts'}>
           <QueuedSendStatus inboxIds={state.inboxIds} />
         </Show>
@@ -892,6 +935,7 @@ export function EmailList(props: EmailListProps) {
                       ref={registerVirtualizer}
                       cache={initialCache}
                       data={rows()}
+                      findKey={emailRowFindKey}
                       scrollRef={viewport()}
                       startMargin={listStartMargin()}
                       isSticky={

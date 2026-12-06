@@ -1,10 +1,14 @@
 import { useListInteractions } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import {
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
 import { DateGroupHeading } from '@app/features/next-soup/soup-view/date-group-heading';
 import { TutorialRow } from '@app/features/video-tutorials';
+import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import {
   type OpenPrLink,
@@ -21,6 +25,7 @@ import {
   ListEntity,
   ListLayoutProvider,
 } from '@entity';
+import { entityFindText } from '@entity/extractors/entity-title';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import type { GithubLinkStatus } from '@queries/auth/github-link';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -39,7 +44,7 @@ import {
   Switch,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
-import { buildReviewsRows } from '../core/reviews-rows';
+import { buildReviewsRows, type ReviewsRow } from '../core/reviews-rows';
 import type { ReviewsListController } from '../primitives/create-reviews-list-controller';
 import { useReviewsMergeabilityQuery } from '../queries/use-reviews-mergeability-query';
 import type { useReviewsQuery } from '../queries/use-reviews-query';
@@ -70,12 +75,20 @@ export type ReviewsListProps = {
   githubIdentityLoading: boolean;
   githubAccountStatus?: GithubLinkStatus | 'error';
   search: string;
+  /** False while a pull request's detail covers the list. */
+  listVisible: boolean;
+  /** Takes Cmd+F's text into the header's search (its Cmd+Shift+F). */
+  onSearchInList: (text: string) => void;
   hasFilters: boolean;
   onClearSearch: () => void;
   onClearFilters: () => void;
   onOpen: (foreignEntityId: string, newSplit: boolean) => void;
   links: ReviewsListLinks;
 };
+
+/** A pull request row's Cmd+F key: its review's id; headings have none. */
+const reviewRowFindKey = (row: ReviewsRow) =>
+  row.kind === 'review' ? row.review.id : undefined;
 
 function ReviewListElement(props: JSX.HTMLAttributes<HTMLUListElement>) {
   return <ul {...props} aria-label="Pull requests" />;
@@ -98,6 +111,7 @@ function ReviewRow(props: {
       <ContextMenu.Trigger
         as="div"
         class="w-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        data-list-find-key={props.review.id}
         role="button"
         tabIndex={0}
         aria-label={`${props.review.metadata.name}, ${props.review.metadata.owner}/${props.review.metadata.repo}`}
@@ -303,8 +317,42 @@ export function ReviewsList(props: ReviewsListProps) {
     queueMicrotask(checkNearEnd);
   });
 
+  // Cmd+F finds within the loaded pull requests; Enter pages the list as
+  // scrolling to its end would.
+  const find = createListFindController({
+    viewKind: 'reviews',
+    rows,
+    keyOf: reviewRowFindKey,
+    textOf: (row) => (row.kind === 'review' ? entityFindText(row.review) : ''),
+    root: listElement,
+    scrollToIndex: (index) =>
+      virtualizer()?.scrollToIndex(index, { align: 'center' }),
+    firstVisibleIndex: () => {
+      const handle = virtualizer();
+      return handle?.findItemIndex(handle.scrollOffset);
+    },
+    paging: {
+      hasMore: () =>
+        source.hasMore() && !source.pageError() && !missingIdentity(),
+      loadMore,
+    },
+    searchInList: props.onSearchInList,
+    fallbackFocus: () => listElement()?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: panel.splitHotkeyScope,
+    find,
+    enabled: () => panel.isPanelActive() && props.listVisible,
+  });
+
   return (
-    <section aria-label="Reviews" class="flex size-full min-h-0 flex-col">
+    <section
+      aria-label="Reviews"
+      class="relative flex size-full min-h-0 flex-col"
+    >
+      <Show when={find.isOpen()}>
+        <ListFindBar controller={find} listName={t('nav.reviews')} />
+      </Show>
       <Suspense fallback={<ReviewRowsSkeleton />}>
         <Switch>
           <Match

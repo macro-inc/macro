@@ -23,6 +23,8 @@ import { SoupFiltersBar } from '@app/features/next-soup/soup-view/filters-bar/so
 import { SoupViewContextSort } from '@app/features/next-soup/soup-view/filters-bar/soup-view-context-sort';
 import { useFilterRefinements } from '@app/features/next-soup/soup-view/filters-bar/use-filter-refinements';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { debounce } from '@core/util/debounce';
@@ -205,6 +207,8 @@ export function CrmWorkspaceView(props: {
     onOpenEntity?: (entity: EntityData) => boolean;
     clearPeopleSearch: () => void;
     editList?: () => void;
+    /** Takes Cmd+F's text into the header's search, for its find bar. */
+    searchInList: (text: string) => void;
   }) => JSX.Element;
 }) {
   // Before the shell below reads the preference.
@@ -779,6 +783,14 @@ export function CrmWorkspaceView(props: {
                         : undefined,
                       clearPeopleSearch,
                       editList: activeList() ? editActiveList : undefined,
+                      searchInList: (text) => {
+                        if (peopleActive()) searchPeople(text);
+                        else view.setSearchText(text);
+                        runHotkeyCommand(
+                          view.host.scopeId,
+                          TOKENS.soup.searchList
+                        );
+                      },
                     })}
                   </div>
                 </Show>

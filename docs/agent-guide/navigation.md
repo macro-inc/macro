@@ -2233,6 +2233,22 @@ restart rules still apply.
   Notifications, `n` Recent, `y` Activity, `l` Calls, `v` Reviews, `x`
   External. A view may add letters the app doesn't use (`g g` jumps to the top
   of a list).
+- `Ctrl/Cmd+F` in a list, with `find-in-view-lists` on (desktop only), finds
+  within exactly the list on screen and never changes it: matches on screen
+  highlight as you type and the first page of the list's own query with the
+  term is read ("3 of 50+" while more pages exist; "in loaded rows" when some
+  of the list can only be matched in the rows loaded so far). `Enter`/
+  `Shift+Enter` (and `Ctrl/Cmd+G` while the field has focus) scroll to the
+  next or previous match; a step within five of the end of the known matches
+  reads the next page, and a match below the loaded rows loads the list down
+  to it with its progress in the bar. `Escape` closes the bar and stops what
+  is loading. The bar's
+  **Search in <list>** button moves the text to the list's own search box,
+  which `Ctrl/Cmd+Shift+F` now opens (what `Ctrl/Cmd+F` did before). In the
+  Search view `Ctrl/Cmd+F` finds in the results and `Ctrl/Cmd+Shift+F` takes
+  the query field. Lists with find: Recent, Folders, Calls, Search, Customers
+  (Companies and People), a Drive folder block, Tasks, Mail, Reviews,
+  Projects, Drive and the Agents sidebar.
 - In Email and Tasks search, `Escape` returns focus to the list and keeps the query.
   Use the search field's clear button to clear it.
 - Splits: `` ` `` split, `Shift+Esc` maximize. `Shift+H`/`J`/`K`/`L` and

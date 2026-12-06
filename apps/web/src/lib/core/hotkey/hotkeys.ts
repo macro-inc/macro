@@ -24,6 +24,7 @@ import {
   setHotkeyTokenMap,
   setPressedKeys,
 } from './state';
+import type { HotkeyToken } from './tokens';
 import {
   HOTKEY_PRIORITY_DEFAULT,
   type HotkeyCommand,
@@ -609,6 +610,31 @@ export function attachGlobalDOMScope(el: Element) {
   onCleanup(() => {
     el.removeEventListener('focusin', handleFocusIn);
   });
+}
+
+/**
+ * Runs the command registered under `token` on a scope, or on the nearest
+ * scope above it with one whose condition holds, as pressing its key there
+ * would, for a control that does what a shortcut does (a find bar's "Search
+ * in <list>" runs the list's Cmd+Shift+F). Returns whether one handled it.
+ */
+export function runHotkeyCommand(scopeId: string, token: HotkeyToken): boolean {
+  let scopeNode = hotkeyScopeTree.get(scopeId);
+  while (scopeNode) {
+    const commands = scopeNode.commands
+      .filter(
+        (command) =>
+          command.hotkeyToken === token && (command.condition?.() ?? true)
+      )
+      .sort((a, b) => (b.handlerPriority ?? 0) - (a.handlerPriority ?? 0));
+    for (const command of commands) {
+      if (command.keyDownHandler?.()) return true;
+    }
+    scopeNode = scopeNode.parentScopeId
+      ? hotkeyScopeTree.get(scopeNode.parentScopeId)
+      : undefined;
+  }
+  return false;
 }
 
 /**

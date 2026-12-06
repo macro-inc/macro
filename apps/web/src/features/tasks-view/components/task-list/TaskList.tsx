@@ -1,10 +1,14 @@
 import { type ListActivation, useListInteractions } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import { ListViewport } from '@app/components/list/ListViewport';
 import {
   resolveEntityActionViewContext,
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { soupFindReader } from '@app/features/next-soup/soup-view/soup-view-find';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import {
   MaybeSoupEntityActionDrawerManager,
@@ -22,7 +26,8 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { HotkeyTags } from '@core/hotkey/constants';
-import { registerHotkey } from '@core/hotkey/hotkeys';
+import { registerHotkey, runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
@@ -34,6 +39,7 @@ import {
   ListLayoutProvider,
   type TaskEntityWithProperties,
 } from '@entity';
+import { entityFindText } from '@entity/extractors/entity-title';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
@@ -100,6 +106,10 @@ export type TaskListProps = {
   scrollStart?: number;
   stickyInset?: number;
 };
+
+/** A task row's Cmd+F key: its task's id; headers and load-more rows have none. */
+const taskRowFindKey = (row: TasksDataSourceItem) =>
+  row.kind === 'entity' ? row.entity.id : undefined;
 
 export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
@@ -371,6 +381,43 @@ export function TaskList(props: TaskListProps) {
     },
   });
 
+  // Cmd+F finds within the tasks on screen and reads the rest of the list's
+  // own query; Enter pages the list (or a group) to a match below them.
+  const find = createListFindController({
+    viewKind: 'tasks',
+    rows: visibleRows,
+    keyOf: taskRowFindKey,
+    textOf: (row) => (row.kind === 'entity' ? entityFindText(row.entity) : ''),
+    groupOf: (row) => (row.kind === 'entity' ? row.groupId : undefined),
+    isHitShown: (hit) => hit.group === undefined || isGroupExpanded(hit.group),
+    root: viewport,
+    scrollToIndex: (index) =>
+      virtualizer()?.scrollToIndex(index, { align: 'center' }),
+    firstVisibleIndex: () => {
+      const handle = virtualizer();
+      return handle?.findItemIndex(handle.scrollOffset);
+    },
+    paging: {
+      hasMore: (hit) =>
+        hit.group === undefined
+          ? source.hasMore()
+          : visibleRows().some(
+              (row) => row.kind === 'load-more' && row.groupId === hit.group
+            ),
+      loadMore: (hit) =>
+        hit.group === undefined
+          ? source.loadMore()
+          : source.loadMoreGroup(hit.group),
+    },
+    reader: source.findQuery ? soupFindReader(source.findQuery) : undefined,
+    searchInList: (text) => {
+      setState('search', text);
+      runHotkeyCommand(panel.splitHotkeyScope, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => grid()?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({ scopeId: panel.splitHotkeyScope, find });
+
   let restoredScroll = false;
   function registerVirtualizer(handle?: VirtualizerHandle) {
     setVirtualizer(handle);
@@ -487,6 +534,12 @@ export function TaskList(props: TaskListProps) {
           class="flex min-h-0 min-w-0 flex-col px-2 @min-[640px]/u-list:px-3 mobile:px-1"
           classList={{ 'size-full': !props.scrollContainer }}
         >
+          <Show when={find.isOpen()}>
+            <ListFindBar
+              controller={find}
+              listName={panel.handle.displayName() || t('nav.tasks')}
+            />
+          </Show>
           <ListLayoutProvider ref={grid}>
             <Show when={!isMobile() && !isTouchDevice()}>
               <TaskListHeader
@@ -582,6 +635,7 @@ export function TaskList(props: TaskListProps) {
 
                 <Match when={true}>
                   <ListViewport
+                    findKey={taskRowFindKey}
                     ref={registerVirtualizer}
                     viewportRef={setViewport}
                     items={visibleRows()}

@@ -525,6 +525,7 @@ export function ProjectsCollection(props: {
                 definitions={definitions.properties}
                 scopeId={props.scopeId}
                 isActive={props.isActive}
+                findListName={title()}
                 canOpenInNewSplit={props.canOpenInNewSplit}
                 onOpen={props.onOpen}
                 onCopyLink={props.onCopyLink}

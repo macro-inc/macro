@@ -107,6 +107,7 @@ import {
   localDraftEntities,
   localDraftMatchesFilters,
 } from '@queries/email/local-draft-source';
+import type { SoupFindQuery } from '@queries/soup/find';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type {
   GroupMeta as ApiGroupMeta,
@@ -273,6 +274,12 @@ export interface SoupViewContextValues {
   isFetchingGroupPage: (groupKey: string) => boolean;
   hasNextGroupPage: (groupKey: string) => boolean;
   groupPageError: (groupKey: string) => unknown;
+  /**
+   * What Cmd+F reads beyond the loaded rows: the list's own Soup input and
+   * its client membership test. Undefined while a search's results replace
+   * the list, or while the list has no input it can read.
+   */
+  findQuery: Accessor<SoupFindQuery | undefined>;
 }
 
 const SoupViewContext = createContext<SoupViewContextValues>();
@@ -2012,6 +2019,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     isFetchingGroupPage,
     hasNextGroupPage,
     groupPageError,
+    findQuery: (): SoupFindQuery | undefined => {
+      if (!enabled() || search.isSearching()) return undefined;
+      try {
+        return { input: itemsInput(), shows: groupEntityFilter() };
+      } catch {
+        // The list reports a filter it can't read, and has no query to find in.
+        return undefined;
+      }
+    },
   };
 
   return { context, rows: builtRows };

@@ -1214,6 +1214,17 @@ export const enableWholeDayDates = defineFlag({
 });
 
 /**
+ * Cmd+F in a list finds within exactly the list on screen (its filters, sort
+ * and grouping): it highlights and scrolls, never changes the list. The list's
+ * own search box moves to Cmd+Shift+F. Off keeps Cmd+F on the search box.
+ */
+export const findInViewLists = defineFlag({
+  key: 'find-in-view-lists',
+  env: 'FIND_IN_VIEW_LISTS',
+  default: onInDev,
+});
+
+/**
  * The third-party integrations outage notice, on Agents and at the top of
  * Settings → Integrations, while our main connector provider (Pipedream) is
  * down. Off by default everywhere, dev

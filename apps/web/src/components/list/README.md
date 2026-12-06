@@ -114,6 +114,32 @@ A list's own `activation.shouldHandleKeyEvent` takes
 precedence (Mail, Agents, Notifications); a list without either keeps Enter over
 every control in its scope.
 
+### Find in a list
+
+`find/create-list-find-controller.ts` is Cmd+F over a list (flag
+`find-in-view-lists`): it satisfies `FindBarController` for
+`find/ListFindBar.tsx`, matches the rows' shown text, highlights the rows on
+screen through the CSS Custom Highlight API (rows carry `data-list-find-key`,
+which `ListViewport` and `StickyVirtualizer` set from `findKey`), and jumps by
+scrolling, paging the list forward through its own `loadMore` (or
+`loadThrough`, id-only gap pages) when a match is below the loaded rows. It
+never refetches, filters or scrolls the list while typing.
+
+A `reader` gives one `ListFindPager` per term over the list's own query.
+Find is never exhaustive in one go: typing reads the first page, and each
+later page is read only because a step came within five of the end of the
+known matches, one page in flight at a time; the bar counts "3 of 50+" until
+paging ends. Soup lists use `soupFindReader` (`lib/queries/soup/find.ts`: the
+on-device cache, 500 rows at a time, when it evaluates the whole query, else
+Soup GraphQL pages of 100 with each kind's text predicate). Register Cmd+F
+with `useListFindHotkeys` on the scope the list's `useViewControlHotkeys`
+uses; that hook moves the search box to Cmd+Shift+F.
+
+`browser-test/list-find.browser.e2e.ts` runs the controller over a
+100,000-row synthetic list that counts every request (scenarios S1-S11 and
+S14 of the find test plan; each prints a `FIND-METRIC` line):
+`bunx playwright test --config src/components/list/browser-test/playwright.config.ts list-find`.
+
 ## Applying the pattern
 
 Inbox's model owns Signal/Noise/All admission, notification enrichment, read

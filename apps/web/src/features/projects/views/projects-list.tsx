@@ -1,6 +1,11 @@
 import { useListInteractions } from '@app/components/list';
+import { createListFindController } from '@app/components/list/find/create-list-find-controller';
+import { ListFindBar } from '@app/components/list/find/ListFindBar';
+import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import { ListViewport } from '@app/components/list/ListViewport';
 import { TaskGroupHeader } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
+import { runHotkeyCommand } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { EntitySelectionToolbarModal } from '@entity/EntitySelectionToolbarModal';
@@ -16,7 +21,10 @@ import {
 } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 import type { ProjectsContext } from '../context/projects-context';
-import type { createProjectCollection } from '../primitives/project-collection';
+import type {
+  createProjectCollection,
+  ProjectListItem,
+} from '../primitives/project-collection';
 import {
   PROJECT_GRID_COLUMNS,
   PROJECT_TOUCH_GRID_COLUMNS,
@@ -34,12 +42,21 @@ export type ProjectsListProps = ProjectRowMenuHost & {
   definitions: Accessor<readonly Property[]>;
   scopeId: string;
   isActive: Accessor<boolean>;
+  /**
+   * The list's name for Cmd+F, which finds within its loaded projects where
+   * the host's search box would take the key; without it the list has none.
+   */
+  findListName?: string;
   /** The focusable grid, for callers that hand keyboard focus back. */
   ref?: (element: HTMLDivElement) => void;
   loadingContent: JSX.Element;
   errorContent: JSX.Element;
   emptyContent: JSX.Element;
 };
+
+/** A project row's Cmd+F key: its row id; headers and load-more rows have none. */
+const projectRowFindKey = (row: ProjectListItem) =>
+  row.kind === 'entity' ? row.id : undefined;
 
 /**
  * The project rows with their group headers, menus, keyboard model,
@@ -49,6 +66,7 @@ export function ProjectsList(props: ProjectsListProps) {
   const collection = props.collection;
   const list = collection.list;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
+  const [viewport, setViewport] = createSignal<HTMLDivElement>();
   const [timestampHeaderWidth, setTimestampHeaderWidth] =
     createSignal<number>();
   let grid: HTMLDivElement | undefined;
@@ -110,6 +128,33 @@ export function ProjectsList(props: ProjectsListProps) {
     )
       fireAndForget(collection.loadMore(), 'projects');
   };
+  const find = createListFindController({
+    viewKind: 'projects',
+    rows: collection.items,
+    keyOf: projectRowFindKey,
+    textOf: (row) => (row.kind === 'entity' ? row.entity.project.name : ''),
+    root: viewport,
+    scrollToIndex: (index) =>
+      virtualizer()?.scrollToIndex(index, { align: 'center' }),
+    firstVisibleIndex: () => {
+      const handle = virtualizer();
+      return handle?.findItemIndex(handle.scrollOffset);
+    },
+    paging: {
+      hasMore: collection.hasMore,
+      loadMore: collection.loadMore,
+    },
+    searchInList: (text) => {
+      collection.setSearch(text);
+      runHotkeyCommand(props.scopeId, TOKENS.soup.searchList);
+    },
+    fallbackFocus: () => grid?.focus({ preventScroll: true }),
+  });
+  useListFindHotkeys({
+    scopeId: props.scopeId,
+    find,
+    enabled: () => props.isActive() && props.findListName !== undefined,
+  });
   const backgroundError = () => {
     const state = collection.state();
     return state.kind === 'ready' ? state.backgroundError : undefined;
@@ -134,6 +179,11 @@ export function ProjectsList(props: ProjectsListProps) {
               : `${timestampHeaderWidth()}px`,
         }}
       >
+        <Show when={find.isOpen() && props.findListName}>
+          {(listName) => (
+            <ListFindBar controller={find} listName={listName()} />
+          )}
+        </Show>
         <ProjectListHeader
           onSortUpdated={() => collection.setSort('updated')}
           updatedSelected={collection.sort() === 'updated'}
@@ -157,6 +207,8 @@ export function ProjectsList(props: ProjectsListProps) {
           <Match when={true}>
             <ListViewport
               touchInset
+              findKey={projectRowFindKey}
+              viewportRef={setViewport}
               ref={(handle) => {
                 setVirtualizer(handle);
                 handle?.scrollTo(collection.scrollOffset());

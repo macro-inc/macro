@@ -130,7 +130,7 @@ fn id_runs_bind_as_arrays_whatever_their_size() {
             ),
             (
                 Expr::and(Expr::or(any_of(&a), name()), Expr::is_not(any_of(&b))),
-                " AND ((d.id = ANY($9::text[]) OR STRPOS(LOWER(d.name), 'acme') > 0) AND (NOT d.id = ANY($10::text[])))",
+                " AND ((d.id = ANY($9::text[]) OR d.name ILIKE '%acme%') AND (NOT d.id = ANY($10::text[])))",
                 vec![strings(&a), strings(&b)],
             ),
         ] {
@@ -349,6 +349,10 @@ async fn flat_pages_match_bound_id_sets(pool: PgPool) -> anyhow::Result<()> {
             ),
             vec![STANDALONE, IN_B],
         ),
+        ("a name in any case", name("DOCUMENT IN B"), vec![IN_B]),
+        // LIKE wildcards in a name match literally: `_` is not any character.
+        ("a name with a wildcard", name("document_in b"), vec![]),
+        ("a name with a percent", name("document%b"), vec![]),
         ("empty association", any_of(&[]), vec![]),
         (
             "negated empty association",

@@ -22,6 +22,8 @@ export function ListViewport<T>(props: {
   start?: JSX.Element;
   /** Reserve floating touch chrome inside this list's own scroller. */
   touchInset?: boolean;
+  /** A row's Cmd+F key (`data-list-find-key`), where its find highlights. */
+  findKey?: (item: T) => string | undefined;
   children: (item: T) => JSX.Element;
 }) {
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
@@ -67,6 +69,7 @@ export function ListViewport<T>(props: {
             props.focusedIndex >= 0 ? [props.focusedIndex] : undefined
           }
           onScroll={props.onScroll}
+          findKey={props.findKey}
         >
           {(row) => <div>{props.children(row)}</div>}
         </StickyVirtualizer>

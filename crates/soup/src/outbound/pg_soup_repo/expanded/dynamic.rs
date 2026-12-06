@@ -24,7 +24,6 @@ pub(in crate::outbound::pg_soup_repo) use initiative::{
     build_initiative_filter, initiative_access_clause, initiative_opted_in,
 };
 
-#[cfg(test)]
 use item_filters::ast::initiative::InitiativeLiteral;
 use std::str::FromStr;
 
@@ -159,32 +158,29 @@ pub(in crate::outbound::pg_soup_repo) struct ShareSourceSlots {
     pub(in crate::outbound::pg_soup_repo) team_or_channel: usize,
 }
 
-/// Whether `expr` mentions any [`ShareSource`] literal.
-fn expr_contains_share_source<T>(
-    expr: &Expr<T>,
-    is_share_source: impl Fn(&T) -> bool + Copy,
-) -> bool {
+/// Whether `expr` mentions any literal `is_wanted` accepts.
+fn expr_mentions<T>(expr: &Expr<T>, is_wanted: impl Fn(&T) -> bool + Copy) -> bool {
     match expr {
         Expr::And(a, b) | Expr::Or(a, b) => {
-            expr_contains_share_source(a, is_share_source)
-                || expr_contains_share_source(b, is_share_source)
+            expr_mentions(a, is_wanted) || expr_mentions(b, is_wanted)
         }
-        Expr::Not(a) => expr_contains_share_source(a, is_share_source),
-        Expr::Literal(lit) => is_share_source(lit),
+        Expr::Not(a) => expr_mentions(a, is_wanted),
+        Expr::Literal(lit) => is_wanted(lit),
     }
 }
 
 /// Whether any arm of `filter_ast` references [`ShareSource`].
 fn filter_uses_share_source(filter_ast: &EntityFilterAst) -> bool {
     filter_ast.document_filter.as_deref().is_some_and(|expr| {
-        expr_contains_share_source(expr, |lit| matches!(lit, DocumentLiteral::ShareSource(_)))
+        expr_mentions(expr, |lit| matches!(lit, DocumentLiteral::ShareSource(_)))
     }) || filter_ast.project_filter.as_deref().is_some_and(|expr| {
-        expr_contains_share_source(expr, |lit| matches!(lit, ProjectLiteral::ShareSource(_)))
+        expr_mentions(expr, |lit| matches!(lit, ProjectLiteral::ShareSource(_)))
     }) || filter_ast.database_filter.as_deref().is_some_and(|expr| {
-        expr_contains_share_source(expr, |lit| matches!(lit, DatabaseLiteral::ShareSource(_)))
-    }) || filter_ast.form_filter.as_deref().is_some_and(|expr| {
-        expr_contains_share_source(expr, |lit| matches!(lit, FormLiteral::ShareSource(_)))
-    })
+        expr_mentions(expr, |lit| matches!(lit, DatabaseLiteral::ShareSource(_)))
+    }) || filter_ast
+        .form_filter
+        .as_deref()
+        .is_some_and(|expr| expr_mentions(expr, |lit| matches!(lit, FormLiteral::ShareSource(_))))
 }
 
 /// Parameter slots for `(direct_source_ids, team_or_channel_source_ids)` when
@@ -1427,7 +1423,7 @@ fn strip_share_source_conjunction<T: Clone>(
                     Some((combined, stripped))
                 }
                 (Some((ss, left_expr)), None)
-                    if !expr_contains_share_source(b, |lit| extract(lit).is_some()) =>
+                    if !expr_mentions(b, |lit| extract(lit).is_some()) =>
                 {
                     let right_expr = clone_expr(b);
                     Some((
@@ -1439,7 +1435,7 @@ fn strip_share_source_conjunction<T: Clone>(
                     ))
                 }
                 (None, Some((ss, right_expr)))
-                    if !expr_contains_share_source(a, |lit| extract(lit).is_some()) =>
+                    if !expr_mentions(a, |lit| extract(lit).is_some()) =>
                 {
                     let left_expr = clone_expr(a);
                     Some((
@@ -1741,10 +1737,20 @@ fn document_literal_sql(
         DocumentLiteral::EmailAttachmentParticipant(email) => {
             email_attachment_participant_predicate(&email, "d.id")
         }
-        DocumentLiteral::NameContains(name) => format!(
-            "STRPOS(LOWER(d.name), {}) > 0",
-            sql_string_literal(&name.to_lowercase())
-        ),
+        // ILIKE, not STRPOS, so `idx_document_name_trgm` can find the few
+        // names a rare term matches instead of reading every accessible
+        // document. The term's LIKE wildcards are escaped to match literally.
+        DocumentLiteral::NameContains(name) => {
+            let mut pattern = String::from("%");
+            for c in name.chars() {
+                if matches!(c, '\\' | '%' | '_') {
+                    pattern.push('\\');
+                }
+                pattern.push(c);
+            }
+            pattern.push('%');
+            format!("d.name ILIKE {}", sql_string_literal(&pattern))
+        }
         // The Soup domain replaces CRM associations with the associated
         // document ids before querying, so an unresolved one matches nothing.
         DocumentLiteral::CrmAssociated(_) => "FALSE".to_string(),
@@ -3739,14 +3745,31 @@ async fn begin_dynamic_query(db: &PgPool) -> Result<Transaction<'static, Postgre
     Ok(transaction)
 }
 
-/// The database and form arms read every grant the viewer holds on their
-/// kind before they sort, as `source_items` does not hold them yet, so a
-/// page whose query runs either arm runs under a statement timeout.
-async fn bound_grant_scans(
+/// Whether the filter matches a document's or initiative's name: Cmd+F in a
+/// list, or a task search.
+fn filter_matches_names(filter_ast: &EntityFilterAst) -> bool {
+    filter_ast.document_filter.as_deref().is_some_and(|expr| {
+        expr_mentions(expr, |lit| matches!(lit, DocumentLiteral::NameContains(_)))
+    }) || filter_ast.initiative_filter.as_deref().is_some_and(|expr| {
+        expr_mentions(expr, |lit| {
+            matches!(lit, InitiativeLiteral::NameContains(_))
+        })
+    })
+}
+
+/// Runs a page under a statement timeout when its query can read all the
+/// viewer's rows of a kind before its `LIMIT` stops it. The database and form
+/// arms read every grant the viewer holds on their kind before they sort, as
+/// `source_items` does not hold them yet. A name predicate reads every row
+/// the list's other filters admit when the term matches few names; the web
+/// abandons a find read the user typed past, and sqlx does not cancel the
+/// statement, so the timeout is what stops it on the database.
+async fn bound_slow_reads(
     transaction: &mut Transaction<'static, Postgres>,
+    filter_ast: &EntityFilterAst,
     arms: &DynamicArms,
 ) -> Result<(), sqlx::Error> {
-    if arms.databases || arms.forms {
+    if arms.databases || arms.forms || filter_matches_names(filter_ast) {
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut **transaction)
             .await?;
@@ -3784,7 +3807,12 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     }
 
     let mut transaction = begin_dynamic_query(db).await?;
-    bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
+    bound_slow_reads(
+        &mut transaction,
+        cursor.filter(),
+        &DynamicArms::new(cursor.filter()),
+    )
+    .await?;
     let sources = fetch_user_sources(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &sources).await?;
@@ -4506,7 +4534,12 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let mut transaction = begin_dynamic_query(db).await?;
-    bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
+    bound_slow_reads(
+        &mut transaction,
+        cursor.filter(),
+        &DynamicArms::grouped(cursor.filter()),
+    )
+    .await?;
     let sources = fetch_user_sources(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &sources).await?;

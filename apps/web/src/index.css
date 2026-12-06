@@ -2068,3 +2068,13 @@ input[type="number"] {
   color: var(--color-accent-ink);
   background-color: var(--color-accent-bg);
 }
+
+/* Cmd+F in a list (list-find-highlight.ts): every match on screen, and the
+   one the last jump landed on. */
+::highlight(list-find) {
+  background-color: rgb(from var(--color-accent) r g b / 0.2);
+}
+::highlight(list-find-active) {
+  color: var(--color-accent-ink);
+  background-color: rgb(from var(--color-accent) r g b / 0.45);
+}
