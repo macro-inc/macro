@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14212
 title: "fix(macro-box): list only the agent desktop's apps in Openbox's menu"
 date: 2026-12-06
 area: "macro-box"
@@ -14,7 +14,7 @@ source: written
 
 # fix(macro-box): list only the agent desktop's apps in Openbox's menu
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged _not yet_.
+[#14212](https://github.com/macro-inc/macro/pull/14212), merged _not yet_.
 
 ## Symptom
 
