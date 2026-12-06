@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import type { EventTransparency } from '@service-calendar/generated/schemas/eventTransparency';
 import type { EventVisibility } from '@service-calendar/generated/schemas/eventVisibility';
 import type { CalendarUpdateScope } from '@service-email/client';
@@ -93,8 +92,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const rangeErrorField = () =>
     eventRangeErrorField(
       state(),
-      controller.dateRangeError() !== undefined &&
-        controller.dateRangeError() !== t('calendar.invalidTimeZoneRange')
+      controller.dateRangeIssue() !== undefined &&
+        controller.dateRangeIssue() !== 'skipped-zone-time'
     );
   const metadataIsDisabled = () => {
     if (formIsDisabled() || detailsLocked()) return true;

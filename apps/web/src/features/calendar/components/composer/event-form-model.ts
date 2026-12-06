@@ -29,6 +29,7 @@ import {
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
+import { match } from 'ts-pattern';
 import {
   type CalendarCallChoice,
   getCalendarCall,
@@ -93,6 +94,12 @@ export function eventDateValidationError(
 }
 /** A date or time control of the composer's range. */
 export type EventRangeField = `${'start' | 'end'}-${'date' | 'time'}`;
+
+/** Why a range can't be saved; `skipped-zone-time` names no single control. */
+export type DateRangeIssue =
+  | 'end-date-before-start'
+  | 'end-time-before-start'
+  | 'skipped-zone-time';
 
 /**
  * The one control a range problem is about: an entry that is missing or not
@@ -723,25 +730,31 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       ? initial.importedPointTime
       : undefined;
   };
-  const dateRangeError = createMemo(() => {
+  const dateRangeIssue = createMemo((): DateRangeIssue | undefined => {
     const current = options.state();
     if (!current.start || !current.end) return undefined;
-    if (current.allDay) {
-      return current.end < current.start
-        ? t('calendar.endDateBeforeStart')
-        : undefined;
-    }
+    if (current.allDay)
+      return current.end < current.start ? 'end-date-before-start' : undefined;
     if (eventDateValidationError(current)) return undefined;
     const timeZone = options.clockTimeZone?.();
     const start = clockInstant(current.start, timeZone);
     const end = clockInstant(current.end, timeZone);
     // Only another zone than the device's leaves a well-formed time naming no
     // moment: one its daylight-saving change skips.
-    if (!start || !end) return t('calendar.invalidTimeZoneRange');
+    if (!start || !end) return 'skipped-zone-time';
     return end <= start && !unchangedImportedPoint()
-      ? t('calendar.endTimeBeforeStart')
+      ? 'end-time-before-start'
       : undefined;
   });
+  const dateRangeError = () => {
+    const issue = dateRangeIssue();
+    if (!issue) return undefined;
+    return match(issue)
+      .with('end-date-before-start', () => t('calendar.endDateBeforeStart'))
+      .with('end-time-before-start', () => t('calendar.endTimeBeforeStart'))
+      .with('skipped-zone-time', () => t('calendar.invalidTimeZoneRange'))
+      .exhaustive();
+  };
   const eventTime = createMemo(
     () =>
       buildEventTime(options.state(), options.clockTimeZone?.()) ??
@@ -776,6 +789,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     recurrenceLines,
     recurrenceConfig,
     dateRangeError,
+    dateRangeIssue,
     eventTime,
     canSave,
     replaceInitialValues,

@@ -796,6 +796,7 @@ export function createCalendarEventFormController(
     changeRecurrenceChoice,
     recurrenceLines: recurrence.recurrenceLines,
     dateRangeError: recurrence.dateRangeError,
+    dateRangeIssue: recurrence.dateRangeIssue,
     pastEventWarning,
     eventTime: recurrence.eventTime,
     conferenceError,
