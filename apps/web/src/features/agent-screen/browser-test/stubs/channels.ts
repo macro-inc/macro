@@ -14,7 +14,7 @@ const DM = {
   agentDm: null,
 } as const;
 
-// As the real hooks, each takes the id or an accessor for it.
+// The real `useChannel` takes the id or an accessor for it.
 type ChannelId = string | Accessor<string>;
 
 const channel = (channelId: ChannelId) =>
