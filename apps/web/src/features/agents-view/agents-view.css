@@ -253,12 +253,13 @@
 	}
 
 	/* Keep the greeting above center, independent of the draft and repository
-	   bar height. A notice sits in the first row, which grows only when the
-	   notice does not fit, so showing or dismissing it leaves the composer put. */
+	   bar height. A notice sits in the first row, which never shrinks below
+	   40% - 60px and grows only for a notice taller than that, so showing or
+	   dismissing it leaves the composer put. Home's grid copies this track. */
 	.agents-view .newchat[data-active] {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(auto, max(0px, calc(40% - 60px))) auto 1fr;
+		grid-template-rows: minmax(max(0px, calc(40% - 60px)), auto) auto 1fr;
 		justify-items: center;
 		align-items: start;
 		gap: 0;

@@ -18,7 +18,7 @@ source: written
 
 # fix(ai): keep the composer in place when the outage notice is dismissed
 
-[#14417](https://github.com/macro-inc/macro/pull/14417), merged 2026-12-06.
+[#14417](https://github.com/macro-inc/macro/pull/14417).
 
 ## Symptom
 
@@ -35,10 +35,11 @@ row shrank by 0.4h: dismissing the notice moved the composer up by 0.6h.
 ## Fix
 
 The notice now sits inside the grid's first row, the empty space above the
-greeting, sized `minmax(auto, max(0px, calc(40% - 60px)))`: the row keeps its
-size while the notice fits, so the composer no longer depends on it. Agents
-passes it through a new `notice` slot on `NewChatPage`; Home puts it in the
-row's placeholder.
+greeting, sized `minmax(max(0px, calc(40% - 60px)), auto)`: the row never
+shrinks below its old fixed size and grows only for a notice taller than that,
+so neither the notice nor a growing draft moves the composer. Agents passes it
+through a new `notice` slot on `NewChatPage`; Home puts it in the row's
+placeholder.
 
 ## How it was found
 
@@ -48,8 +49,9 @@ before and after dismissing the notice (37.2px on both surfaces).
 ## Prevention
 
 `agents-view/browser-test/outage-notice.browser.e2e.ts` dismisses the notice
-on the new conversation page and fails if the composer moves; it fails with the
-old placement (37.2px).
+on the new conversation page and fails if the composer moves (it fails with the
+old placement, 37.2px), and types a long draft in a short window and fails if
+the greeting moves (it fails with a row that may shrink below 40% - 60px).
 
 ## Prior art
 
