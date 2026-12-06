@@ -164,7 +164,7 @@ Every edit updates the data model and the cached drawing PowerPoint shows.
 
 The engine lays out Basic Block List, Vertical and Horizontal Bullet List,
 Basic Process, Basic Chevron Process, Basic Cycle, Basic Radial, Hierarchy,
-Organization Chart, Basic Venn, and Basic Pyramid itself (shapes,
+Organization Chart, Table Hierarchy, Basic Venn, and Basic Pyramid itself (shapes,
 connectors, and one autofit font size per text level, colored from the color
 and style definitions). Other layouts, and graphics whose shapes were moved
 or restyled in PowerPoint, keep their drawing: text, colors, and style

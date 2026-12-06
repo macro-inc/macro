@@ -105,6 +105,7 @@ function StructureMenu(props: {
 }) {
   return (
     <RibbonPopover
+      large
       label={props.gallery.label}
       text={props.gallery.label}
       icon={<span class="sr-only">{props.gallery.label}</span>}
@@ -149,6 +150,7 @@ export function EquationTab(props: {
     <>
       <RibbonGroup label="Tools">
         <RibbonPopover
+          large
           label="Equation"
           text="Equation"
           icon={<MathOperations class="size-3.5" />}
@@ -167,6 +169,7 @@ export function EquationTab(props: {
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Linear format"
           tooltip="Edit the equation as linear (LaTeX) text"
           data-testid="pptx-equation-linear"
@@ -177,6 +180,7 @@ export function EquationTab(props: {
           Linear
         </RibbonTextButton>
         <RibbonTextButton
+          large
           aria-label="Display"
           tooltip="Put the equation on its own line (display) or inline"
           aria-pressed={eq.display()}
@@ -193,6 +197,7 @@ export function EquationTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Symbols">
         <RibbonPopover
+          large
           label="Symbols"
           text="Symbols"
           icon={<span class="text-sm leading-none">±∞</span>}
