@@ -485,9 +485,10 @@ impl ConnectionManager {
         self.close_socket(connection_id);
 
         // Once the lease has expired, the eviction pass deletes the rows of
-        // every socket this instance held, with bounded concurrency, and peers
-        // delete what it misses: a delete from each closing socket would only
-        // repeat it, all at once.
+        // every socket this instance held, with bounded concurrency, and
+        // leaves what it misses to later sends, which may queue them for
+        // pruning once peers judge this instance dead: a delete from each
+        // closing socket would only repeat the pass, all at once.
         if !self.lease.holds() {
             return Ok(());
         }

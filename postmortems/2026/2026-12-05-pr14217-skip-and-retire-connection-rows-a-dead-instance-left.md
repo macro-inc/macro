@@ -67,29 +67,29 @@ at most 50 seconds apart with none failing between them, from the read that
 finds the entry missing and again from the first read after a gap or a
 failed read. An instance watches at most 8,192 peers, and at the bound
 registry entries take the places of dead peers gone from it, the longest
-gone first. A send skips rows of a dead instance and queues them, as far as
-a bounded queue has room, for one background pruner
-(`service/orphan_pruner.rs`) that re-judges each when its turn comes and
-deletes it only if its owner, `created_at` and `last_ping` are unchanged. A
-row is pruned only after a send to its entity finds it, so an entity that
-gets no more sends keeps its orphaned rows. Nothing is judged from a read
-over two minutes old or for a row written or pinged around the read. A row
-naming no instance, from before this change, is never judged: nothing says
-its writer stopped, so the rows already left need a one-off delete once no
-task of the old version runs, selecting only rows with no `gateway_id` and
-deleting each on that condition. The first check to find an instance's own
-heartbeat unrecorded for half the dead threshold expires its lease for good:
-it refuses new sockets, and its next heartbeat round, normally well within
-the other half of the threshold, drops its open ones and exits. A heartbeat
-only renews an entry that still exists: one refused because its entry was
-deleted exits the same way at once. So peers counting the entry's absence
-never judge a running instance dead while it serves. A task suspended for
-longer than the dead threshold is the exception: it serves until its first
-heartbeat round after it resumes, or on, if both its clocks show under half
-the threshold since its last heartbeat and no renewal finds its entry
-deleted. Every registry call, and the background orphan and exit-sweep
-deletes, has a timeout; closing a socket and retiring a malformed row on
-read do not. Relay failures log once per send.
+gone first. A send skips rows of a dead instance and queues some of them,
+within a per-send bound and while a bounded queue has room, for one
+background pruner (`service/orphan_pruner.rs`) that re-judges each when its
+turn comes and deletes it only if its owner, `created_at` and `last_ping`
+are unchanged. A row is pruned only after a send to its entity finds it, so
+an entity that gets no more sends keeps its orphaned rows. Nothing is judged
+from a read over two minutes old or for a row written or pinged around the
+read. A row naming no instance, from before this change, is never judged:
+nothing says its writer stopped, so the rows already left need a one-off
+delete once no task of the old version runs, selecting only rows with no
+`gateway_id` and deleting each on that condition. The first check to find an
+instance's own heartbeat unrecorded for half the dead threshold expires its
+lease for good: it refuses new sockets, and its next heartbeat round,
+normally well within the other half of the threshold, drops its open ones
+and exits. A heartbeat only renews an entry that still exists: one refused
+because its entry was deleted exits the same way at once. So peers counting
+the entry's absence never judge a running instance dead while it serves. A
+task suspended for longer than the dead threshold is the exception: it
+serves until its first heartbeat round after it resumes, or on, if both its
+clocks show under half the threshold since its last heartbeat and no renewal
+finds its entry deleted. Every registry call, and the background orphan and
+exit-sweep deletes, has a timeout; closing a socket and retiring a malformed
+row on read do not. Relay failures log once per send.
 
 ## How it was found
 

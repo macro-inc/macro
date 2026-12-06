@@ -72,8 +72,8 @@ where
             .partition(|connection| manager.has_connection(&connection.connection_id));
     // Rows a dead instance left behind have no socket anywhere: relaying to
     // them published the message once per row, for no one, and counted the
-    // row as a delivery. They are queued for the pruner as far as its queue
-    // has room; the send never waits on it.
+    // row as a delivery. Some of them are queued for the pruner, within its
+    // per-send and queue bounds; the send never waits on it.
     let remote_connections = {
         let skip = tracing::info_span!(
             "connection_gateway.skip_orphaned_rows",
