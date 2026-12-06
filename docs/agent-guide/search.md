@@ -430,8 +430,9 @@ window and resets its virtual focus/scroll instead of retaining the directory.
 CRM aliases resolve against personal contacts for only their current window;
 late resolution must preserve the row's UI identity. Sender/speaker/creator facets
 search local contact windows while open and retain selected labels independently.
-Assignee facets keep their team/agent roster, the outsiders you assigned on
-this device, and selected outsiders.
+Assignee facets keep their team roster, the outsiders you assigned on this
+device, selected outsiders, and agents; picking an agent filters on the task's
+Agent field, and a person and an agent picked together match either.
 Verify off-page selection and Only on desktop and phone. A short/empty window
 may still offer Next; it is not proof that the directory is exhausted.
 Returning to a previously paged query or exclusion policy restarts at its first

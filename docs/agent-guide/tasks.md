@@ -1964,12 +1964,14 @@ with the PR's status, title, `owner/repo#N`, and line changes. Clicking it opens
 Macro in a new split (in place on touch devices); a PR Macro has not synced yet opens on
 GitHub instead.
 
-Assignees lists and searches you, current team members and available agents,
+Assignees lists and searches you and people (current team members, then people
+outside the team); on a task or project the same menu also lists available
+agents under **Agents**, which it saves to the Agent field (see [Agent](#agent)),
 keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
 or **My projects**). Unsearched, it lists you, then team members, then people
-outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
+outside the team, then (in the People-and-Agents menu) agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
 other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
@@ -2028,31 +2030,38 @@ whole address can, that an address without an account offers Invite on an
 existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
-The Assignees picker offers people and available agents together. Agent rows show
-their name and an `Agent` label; saved agents also show their `@handle`. Search by
-name or handle to find one. Built-in session agents follow the same availability
-as message mentions, alongside your own and team agents.
-Select an agent in the task composer, then create the task to start its session.
-For an existing task, add an agent to Assignees and dismiss the picker to save and
-start the session. Discussion gains one message linking to the assigned agent's
+On a task or project the Assignees and Agent pills open one menu: **People**
+(saved to Assignees) then **Agents** (saved to the single Agent field). Agent
+rows show their name and say **Works automatically**, or **Replaces <name>**
+while another agent is set. Search by name or handle to find one. Built-in
+session agents follow the same availability as message mentions, alongside
+your own and team agents; classic Macro, which replies without a session, is
+not offered. Assignees never holds an agent: the server refuses one there with
+an error naming the Agent field.
+Pick an agent in the task composer, then create the task to start its session.
+For an existing task, pick an agent and dismiss the menu to save it as the
+task's Agent and start the session. Picking another agent replaces it and stops
+the previous agent's session; picking the current agent again clears the Agent
+and stops its session. Discussion gains one message linking to the agent's
 session; progress and final answers stay in that session. The agent retains the
 original task reference in its session instructions and updates the task's
 description or status as appropriate. It must not post or edit discussion messages
-unless explicitly asked. This also applies to task assignments inherited from a
-project. When the task belongs to a project the assigning user can view, the
-startup prompt links that project and tells the agent to read its current
-description before starting work. The assignment instructions and task details
-are private startup context; no message is posted as you. People and agents
-can remain assigned together. Removing an agent and saving, then assigning it
-again starts a new session; saving an unchanged assignment does not restart it.
+unless explicitly asked. This also applies to a task that gets its project's
+agent when created in or moved into the project. When the task belongs to a
+project the assigning user can view, the startup prompt links that project and
+tells the agent to read its current description before starting work. The
+assignment instructions and task details are private startup context; no
+message is posted as you. People stay in Assignees alongside the task's Agent.
+Clearing the Agent and saving, then setting the same agent again starts a new
+session; saving an unchanged Agent does not restart it.
 Work an agent teammate starts is held to fan-out limits. A chain of agent runs
 that a teammate's assignment started may be two runs deep: when an agent in the
-second run assigns a task to another agent, that agent posts "I didn't start on
-this task…" in the task's Discussion and no session starts; mentioning it there,
-or removing it from Assignees and adding it again, starts it. At most three
+second run sets another agent as a task's Agent, that agent posts "I didn't
+start on this task…" in the task's Discussion and no session starts; mentioning
+it there, or clearing the Agent and setting it again, starts it. At most three
 sessions caused in one teammate's chain run at once; the rest stay queued in
-their sessions and start in order as earlier ones finish. Assignments people
-make, and chains they started, are not limited.
+their sessions and start in order as earlier ones finish. Agents people set,
+and chains they started, are not limited.
 
 Selecting Status or Priority dismisses the picker immediately, without waiting
 for the save request. With the GraphQL cache active, the pill updates
