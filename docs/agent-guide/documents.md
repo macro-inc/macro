@@ -1136,7 +1136,9 @@ Layout and test hooks:
   clips up to 50 MB, or 2 MB in a shared presentation because the sync
   service keeps presentations under 4 MB, are embedded with a poster frame
   or speaker icon), Comment (`pptx-insert-comment`), Text
-  box (`pptx-insert-textbox`), and Link (`pptx-insert-link`). A selected
+  box (`pptx-insert-textbox`, pressed while armed: a click on the slide places
+  a 300 pt box there, a drag sets its width, the box opens for editing, and
+  Escape or the button again disarms it), and Link (`pptx-insert-link`). A selected
   video or audio shape shows Play (`pptx-media-play`), which plays it over
   the shape (`pptx-media-player`, with `pptx-media-video` or
   `pptx-media-audio`) until the slide is clicked; in a slide show a click on
@@ -1244,7 +1246,8 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
@@ -1252,7 +1255,10 @@ Layout and test hooks:
   handles resize (several shapes scale together) and rotate. The rotation
   handle shows a curved-arrow rotate cursor and each resize handle the
   two-headed arrow along its on-screen direction (turned with the shape); the
-  stage keeps that cursor while the handle is dragged. Right-click opens
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection.
+  Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
@@ -1271,7 +1277,10 @@ Layout and test hooks:
   (`core/click-count.ts`): pointer events carry no click count. Escape
   stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
   redo that text's own steps in place, keeping the caret in the text; a step
-  that changed anything else ends editing first. Vertical text (Text Direction) is edited in place too: the
+  that changed anything else ends editing first. Keys typed while editing is
+  still starting (right after a double-click, Insert ▸ Text box, or a click
+  into a table cell) land in that text in order, so tests need not wait for
+  the caret before typing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
@@ -1287,9 +1296,19 @@ Layout and test hooks:
   vertical cell's row grows to its text). Drag a column or row border of a
   selected table to resize it. To move a table that is already selected,
   drag near the frame's edge, or click outside it first.
-- **Charts**: double-click a chart, or **Edit data** (`pptx-chart-edit-data`)
-  on Chart Design, opens the data grid (`pptx-chart-data`, cells
-  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`); Chart Design
+- **Charts**: double-click a chart, **Edit data** (`pptx-chart-edit-data`)
+  on Chart Design, or **Edit data…** in its context menu opens its data. A
+  chart whose data lives in its embedded workbook (every inserted chart, and
+  most PowerPoint ones; the outline's `chart.data`) opens that workbook in a
+  spreadsheet grid docked under the slide (`pptx-chart-data`, the grid is
+  `role="grid"`, cells `[data-address="B2"]`, close `pptx-chart-data-close`,
+  errors `pptx-chart-data-error`): cells show their Excel formats, formulas
+  recalculate, the cells the chart reads are outlined (names red, categories
+  purple, values blue), and the chart redraws as each cell is committed, all
+  one undo step per opening. Typing just past the data adds a category or a
+  series; inserting or deleting rows and columns from the headers moves the
+  chart's ranges. Other charts open a simple dialog (cells
+  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`). Chart Design
   also changes the type (`pptx-chart-type`), title, legend, data labels, and
   colors.
 - **Equations** (Office Math, typeset by the engine): Insert ▸ **Equation**
@@ -1611,7 +1630,8 @@ Layout and test hooks:
   (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
   one, or before the first with Shift+Tab, it leaves the stage), F6 and
   Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
-  (`data-pptx-region`), PageUp/PageDown
+  (`data-pptx-region`; the rail's tab stop is the current slide's
+  thumbnail, which the arrows move), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).
@@ -3365,8 +3385,12 @@ updates live and shows each collaborator's caret with their name
   including headers, footers and tracked changes. Macro comment threads are
   not written into the file; Word comments (including the agent's
   `addComment` ones) are.
-- The stored upload is not rewritten yet. Search, the PDF export and AI
-  `ReadContent` still see the original file.
+- The stored upload is never rewritten. With the document owner's
+  `docx-live-export` flag on, the server reads the live copy instead:
+  `/export` downloads, copies, text (`ReadContent`, `/text-content`, chat
+  attachments), email attachments (as a PDF) and search, whose hits open
+  here at their paragraph. With the flag off they see the original file, and
+  the converted PDF view always does.
 - **Ask Macro**, in the header beside **Share**, opens the agent composer in
   a split with the document mentioned (nothing sends automatically).
 - AI `ReadWordDocument` and `EditWordDocument` read and edit the live copy, so
