@@ -3,16 +3,16 @@
 //!
 //! Outbound adapters for the documents domain.
 
+/// The production adapters behind the document routes and tools.
 #[cfg(feature = "ai_tools")]
+pub mod adapters;
 pub mod convert_word_pdf;
 #[cfg(feature = "service")]
 pub mod document_sync;
 
 #[cfg(feature = "document_create_adapters")]
 pub mod document_bytes_upload;
-#[cfg(feature = "outbound")]
 pub mod docx_live_flag;
-#[cfg(feature = "outbound")]
 pub mod editing_activity;
 #[cfg(feature = "ai_tools")]
 pub mod editing_worker_client;

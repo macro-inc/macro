@@ -3,7 +3,7 @@
 
 use anyhow::Context;
 use aws_sdk_s3::primitives::ByteStream;
-use model::convert::ConvertRequest;
+use shared_types::convert::ConvertRequest;
 
 use documents_core::ports::WordPdfConverter;
 

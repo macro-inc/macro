@@ -4360,7 +4360,7 @@ impl crate::ports::DocxLiveFlag for DocxLiveFake {
 /// A Word document edited in Macro: the web editor's room of the NDA after a
 /// second peer typed into it (`crates/docx_engine/scripts/loro_fixtures.ts`).
 const EDITED_WORD_ROOM: &[u8] =
-    include_bytes!("../../../../docx_engine/tests/fixtures/loro/nda.loro");
+    include_bytes!("../../../../../engines/docx_engine/tests/fixtures/loro/nda.loro");
 
 #[tokio::test]
 async fn a_word_copy_copies_the_room_its_edits_live_in() {
@@ -4411,7 +4411,7 @@ async fn a_word_copy_copies_the_room_its_edits_live_in() {
                 &CreationPrincipal::User(test_user()),
                 "copied contract".to_string(),
                 None,
-                Some(model::sync_service::SyncServiceVersionID {
+                Some(shared_types::sync_service::SyncServiceVersionID {
                     peer: "9".to_string(),
                     counter: 41,
                 }),

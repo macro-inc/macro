@@ -5,21 +5,15 @@
 //! documents are read. Word documents are stored as extracted parts and read
 //! back as the archive the storage service exports.
 
-use documents_core::design::DesignFiles;
-use documents_core::illustrator::IllustratorFiles;
-use documents_core::photoshop::PhotoshopFiles;
-use documents_core::presentation::{PresentationFiles, PresentationWrite, StoredPresentation};
-use documents_core::word_document::WordDocumentFiles;
 use anyhow::Context;
 use aws_sdk_s3::primitives::ByteStream;
 use documents_core::design::DesignFiles;
 use documents_core::illustrator::IllustratorFiles;
 use documents_core::photoshop::PhotoshopFiles;
-use documents_core::presentation::PresentationFiles;
+use documents_core::presentation::{PresentationFiles, PresentationWrite, StoredPresentation};
 use documents_core::word_document::WordDocumentFiles;
 use futures::{StreamExt, TryStreamExt};
 use macro_db_client::document::ConditionalSave;
-use model::document::FileType;
 use pptx_engine::zip::{WriteData, Writer};
 use s3_key::build_cloud_storage_bucket_document_key;
 use shared_types::document::FileType;

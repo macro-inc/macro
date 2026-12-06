@@ -28,7 +28,7 @@ use {
 };
 
 use super::save::save_document;
-use documents_hex::domain::ports::DocxLiveFlag;
+use documents_core::ports::DocxLiveFlag;
 
 #[derive(serde::Deserialize)]
 pub struct Params {

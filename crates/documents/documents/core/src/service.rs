@@ -395,10 +395,7 @@ impl<
     /// Read Word documents' rooms where [`crate::ports::DocxLiveFlag`] says so: copies
     /// copy the room and text is the room's.
     #[must_use]
-    pub fn with_docx_live(
-        mut self,
-        flag: std::sync::Arc<dyn crate::ports::DocxLiveFlag>,
-    ) -> Self {
+    pub fn with_docx_live(mut self, flag: std::sync::Arc<dyn crate::ports::DocxLiveFlag>) -> Self {
         self.docx_live = Some(flag);
         self
     }
@@ -415,11 +412,10 @@ impl<
         let Some(snapshot) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
-        let text =
-            tokio::task::spawn_blocking(move || crate::docx_live::room_text(&snapshot))
-                .await
-                .map_err(|e| DocumentError::Internal(e.into()))?
-                .map_err(DocumentError::Internal)?;
+        let text = tokio::task::spawn_blocking(move || crate::docx_live::room_text(&snapshot))
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?
+            .map_err(DocumentError::Internal)?;
         if let Some(text) = &text {
             tracing::Span::current().record("chars", text.chars().count());
         }
@@ -1724,11 +1720,10 @@ impl<
         let Some(snapshot) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
-        let built =
-            tokio::task::spawn_blocking(move || crate::docx_live::room_docx(&snapshot))
-                .await
-                .map_err(|e| DocumentError::Internal(e.into()))?
-                .map_err(DocumentError::Internal)?;
+        let built = tokio::task::spawn_blocking(move || crate::docx_live::room_docx(&snapshot))
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?
+            .map_err(DocumentError::Internal)?;
         let Some(built) = built else {
             return Ok(None);
         };

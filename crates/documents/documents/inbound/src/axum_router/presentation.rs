@@ -5,12 +5,7 @@
 //! it was based on.
 
 use super::DocumentRouterState;
-use documents_core::{
-    create::{NewDocumentMetadata, NonMarkdownFileType},
-    models::DocumentError,
-    ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite},
-};
+use crate::axum_router::DocumentRejection;
 use axum::{
     Extension, Json,
     body::Bytes,
@@ -24,7 +19,7 @@ use documents_core::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     models::DocumentError,
     ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError},
+    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite},
 };
 use entity_registry_inbound::CreationPrincipalExtractor;
 use pptx_engine::EditOp;
@@ -398,38 +393,43 @@ pub async fn save_presentation_file_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
     Query(query): Query<PresentationSaveQuery>,
     body: Bytes,
-) -> Result<PresentationSaveResponse, DocumentError> {
-    ensure_presentation(&document)?;
-    if body.is_empty() {
-        return Err(DocumentError::BadRequest(
-            "send the presentation file as the request body".to_string(),
-        ));
+) -> Result<PresentationSaveResponse, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async {
+        ensure_presentation(&document)?;
+        if body.is_empty() {
+            return Err(DocumentError::BadRequest(
+                "send the presentation file as the request body".to_string(),
+            ));
+        }
+        let written = state
+            .presentations
+            .save(
+                access.entity_access_receipt,
+                body.to_vec(),
+                query.expected_version,
+            )
+            .await
+            .map_err(presentation_error)?;
+        Ok(match written {
+            PresentationWrite::Saved { version } => {
+                PresentationSaveResponse::Saved(PresentationSaved { version })
+            }
+            PresentationWrite::Conflict { latest } => {
+                PresentationSaveResponse::Conflict(PresentationSaveConflict {
+                    latest_version: latest,
+                })
+            }
+        })
     }
-    let written = state
-        .presentations
-        .save(
-            access.entity_access_receipt,
-            body.to_vec(),
-            query.expected_version,
-        )
-        .await
-        .map_err(presentation_error)?;
-    Ok(match written {
-        PresentationWrite::Saved { version } => {
-            PresentationSaveResponse::Saved(PresentationSaved { version })
-        }
-        PresentationWrite::Conflict { latest } => {
-            PresentationSaveResponse::Conflict(PresentationSaveConflict {
-                latest_version: latest,
-            })
-        }
-    })
+    .await;
+    result.map_err(DocumentRejection)
 }
