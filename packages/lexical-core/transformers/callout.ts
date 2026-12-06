@@ -80,8 +80,10 @@ export function createCalloutTransformer(
     replace: () => false,
     export: (node) => {
       if (!$isCalloutNode(node)) return null;
+      // Export can run on a bare EditorState read, with no active editor to
+      // filter by; transformers for unregistered nodes never match anyway.
       const body = $convertToMarkdownString(
-        $bodyTransformers(transformers(), transformer),
+        transformers().filter((t) => t !== transformer),
         node
       ).trim();
       const lines = body ? body.split('\n') : [];

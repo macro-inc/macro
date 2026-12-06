@@ -275,6 +275,26 @@ export function $liftOutOfCallouts(blocks: LexicalNode[]): void {
 }
 
 /**
+ * Backspace at the very start of a callout's first paragraph unwraps the
+ * callout. Lexical's own deletion would instead merge that line into the
+ * block before the callout. Returns whether it handled the key.
+ */
+export function $unwrapCalloutOnBackspace(selection: RangeSelection): boolean {
+  if (!selection.isCollapsed() || selection.anchor.offset !== 0) return false;
+  const anchor = selection.anchor.getNode();
+  const paragraph = $isParagraphNode(anchor) ? anchor : anchor.getParent();
+  if (!$isParagraphNode(paragraph)) return false;
+  if (!anchor.is(paragraph) && !anchor.is(paragraph.getFirstDescendant())) {
+    return false;
+  }
+  const callout = paragraph.getParent();
+  if (!$isCalloutNode(callout) || paragraph.getPreviousSibling() !== null) {
+    return false;
+  }
+  return callout.collapseAtStart(selection);
+}
+
+/**
  * Enter in a callout's empty last paragraph moves that paragraph out below
  * the callout, so the writer leaves it. Returns whether it handled the key.
  */

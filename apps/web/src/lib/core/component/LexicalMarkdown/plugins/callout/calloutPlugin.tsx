@@ -7,6 +7,7 @@ import {
   $exitCalloutOnEnter,
   $isCalloutNode,
   $normalizeCalloutChildren,
+  $unwrapCalloutOnBackspace,
   CALLOUT_ICON_CLASS,
   CalloutNode,
   type CalloutTone,
@@ -18,6 +19,7 @@ import {
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
   createCommand,
+  DELETE_CHARACTER_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
   type LexicalCommand,
   type LexicalEditor,
@@ -110,6 +112,18 @@ function registerCalloutPlugin(
       () => {
         const selection = $getSelection();
         return $isRangeSelection(selection) && $exitCalloutOnEnter(selection);
+      },
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      DELETE_CHARACTER_COMMAND,
+      (isBackward) => {
+        const selection = $getSelection();
+        return (
+          isBackward &&
+          $isRangeSelection(selection) &&
+          $unwrapCalloutOnBackspace(selection)
+        );
       },
       COMMAND_PRIORITY_LOW
     ),

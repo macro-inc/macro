@@ -23,6 +23,7 @@ import {
   $isCalloutNode,
   $liftOutOfCallouts,
   $normalizeCalloutChildren,
+  $unwrapCalloutOnBackspace,
   $wrapInCallout,
   type CalloutNode,
 } from '../nodes/CalloutNode';
@@ -149,6 +150,14 @@ describe('callout markdown', () => {
     );
   });
 
+  it('exports from a bare editor state read', () => {
+    const { editor, transformers } = importMarkdown('> [!TIP]\n> Body');
+    const markdown = editor
+      .getEditorState()
+      .read(() => $convertToMarkdownString(transformers));
+    expect(markdown).toBe('> [!TIP]\n> Body');
+  });
+
   it('keeps a plain quote a quote', () => {
     const { editor } = importMarkdown('> just a quote');
     editor.read(() => {
@@ -267,6 +276,34 @@ describe('callout node', () => {
           'a',
           'b',
         ]);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('unwraps on backspace at its start, after another block', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const text = $createTextNode('inside');
+        const first = $createParagraphNode().append(text);
+        $getRoot().append(
+          $createParagraphNode().append($createTextNode('before')),
+          $createCalloutNode().append(first)
+        );
+        const selection = $createRangeSelection();
+        selection.anchor.set(text.getKey(), 1, 'text');
+        selection.focus.set(text.getKey(), 1, 'text');
+        expect($unwrapCalloutOnBackspace(selection)).toBe(false);
+        selection.anchor.set(text.getKey(), 0, 'text');
+        selection.focus.set(text.getKey(), 0, 'text');
+        expect($unwrapCalloutOnBackspace(selection)).toBe(true);
+        expect(
+          $getRoot()
+            .getChildren()
+            .map((child) => child.getTextContent())
+        ).toEqual(['before', 'inside']);
+        expect($getRoot().getChildren().some($isCalloutNode)).toBe(false);
       },
       { discrete: true }
     );
