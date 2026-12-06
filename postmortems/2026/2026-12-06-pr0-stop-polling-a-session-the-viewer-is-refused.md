@@ -39,9 +39,9 @@ replays the request, so every poll was two requests.
 `FORBIDDEN`. An approved access request reads the session again and resumes
 the poll, first cancelling a read still in flight: with nothing cached, the
 refetch would join it, and its refusal from before the grant would stop the
-poll again. A remount or gateway reconnect reads it again too. A 404 (a session read before its create commits) and transient
-failures keep polling, so a session that is starting is still followed until
-it is ready.
+poll again. A remount or gateway reconnect reads it again too. A 404 (a
+session read before its create commits) and transient failures keep polling,
+so a session that is starting is still followed until it is ready.
 
 ## How it was found
 
