@@ -539,6 +539,7 @@ async function moveDssEntities(
   // A selection with listed rows is one online action, even if its first
   // chunk starts connected. None of its chunks can outlive it in the queue.
   const queueable = listed.length === 0;
+  let queued = false;
   const whenOnline = <T>(write: () => Promise<T>) =>
     onlineManager.isOnline()
       ? write()
@@ -563,16 +564,17 @@ async function moveDssEntities(
             )
           );
         };
-        const results = await (queueable ? send() : whenOnline(send));
+        const sent = await (queueable ? send() : whenOnline(send));
         assertDssAction(action);
-        for (const [index, result] of results.entries()) {
+        queued ||= sent.queued;
+        for (const [index, result] of sent.results.entries()) {
           if (result.__typename === 'GraphqlMutationSuccess') {
             const entity = items[index];
             action.moved.push(entity);
             trackMove(entity, projectId);
           }
         }
-        return results.every(
+        return sent.results.every(
           (result) => result.__typename === 'GraphqlMutationSuccess'
         );
       },
@@ -591,7 +593,8 @@ async function moveDssEntities(
       action.span.run(() => refetchResources({ refreshFolders: false }));
     if (!movedSoup || !movedFolders || !movedListed)
       throw new Error('One or more DSS items failed to move');
-    return { success: true };
+    // A queued chunk hasn't committed and can still be rejected.
+    return { success: true, queued };
   };
   return queueable ? write() : whenOnline(write);
 }

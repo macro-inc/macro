@@ -15,6 +15,7 @@ import { getPermissions } from '@core/component/SharePermissions';
 import type { FileDownloadController } from '@core/util/createFileDownload';
 import { buildEntityData } from '@entity';
 import { useItemIdentity } from '@queries/preview';
+import { useLiveDocumentMetadata } from '@queries/storage/document-metadata';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Show } from 'solid-js';
@@ -52,19 +53,28 @@ export function FileDetailBreadcrumbItem(props: {
     props.fallbackName ??
     'Untitled';
   useSplitDisplayName(documentName);
+  const appearance = () =>
+    accessible()?.appearance === undefined
+      ? props.documentMetadata.appearance
+      : accessible()?.appearance;
+  // Built from the metadata, so the menu and the commands know the folder the
+  // file is in even when Quick Access hasn't loaded it, and learn of a move.
+  const metadata = useLiveDocumentMetadata(() => props.documentMetadata);
+  const entity = () =>
+    buildEntityData({
+      id: documentId(),
+      name: documentName(),
+      blockName: props.blockType,
+      ownerId: props.documentMetadata.owner,
+      projectId: metadata().projectId ?? undefined,
+      appearance: appearance(),
+    });
 
   useBlockEntityCommands({
     id: documentId(),
     scopeId: panel.splitHotkeyScope,
     onDeleted: props.onClose,
-    resolveEntity: () =>
-      buildEntityData({
-        id: documentId(),
-        name: documentName(),
-        blockName: props.blockType,
-        ownerId: props.documentMetadata.owner,
-        projectId: props.documentMetadata.projectId ?? undefined,
-      }),
+    resolveEntity: entity,
   });
 
   return (
@@ -99,11 +109,7 @@ export function FileDetailBreadcrumbItem(props: {
                       : props.blockType
                   }
                   size="xs"
-                  appearance={
-                    accessible()?.appearance === undefined
-                      ? props.documentMetadata.appearance
-                      : accessible()?.appearance
-                  }
+                  appearance={appearance()}
                   class="shrink-0"
                 />
                 <span class="truncate">{documentName()}</span>
@@ -116,6 +122,7 @@ export function FileDetailBreadcrumbItem(props: {
                 name={documentName()}
                 ops={fileOperations()}
                 entityKind={props.blockType}
+                entity={entity()}
                 permissions={getPermissions(props.userAccessLevel)}
                 onDuplicate={(id) => props.onDuplicate(id, documentName())}
                 onDelete={props.onClose}

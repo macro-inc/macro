@@ -304,7 +304,7 @@ it.each([
         { entity: { type: 'DOCUMENT', id: 'first' }, projectId: null },
         { entity: { type: 'DOCUMENT', id: 'second' }, projectId: null },
       ])
-    ).resolves.toEqual(results);
+    ).resolves.toEqual({ results, queued });
     expect(mocks.refresh.mock.calls).toMatchObject(expected);
   }
 );

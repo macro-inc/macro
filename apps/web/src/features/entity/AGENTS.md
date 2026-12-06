@@ -48,3 +48,5 @@ From `apps/web`:
   for search rows
 - `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
   for where a channel row shows a member's address
+- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts move-to-folder.browser.e2e.ts`
+  for the Move to folder picker

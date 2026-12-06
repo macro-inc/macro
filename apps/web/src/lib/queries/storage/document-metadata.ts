@@ -3,6 +3,7 @@ import type { DocumentMetadata } from '@service-storage/generated/schemas';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import { queryOptions, useQueries, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { queryClient } from '../client';
 import { entityKeys } from './keys';
 
@@ -51,6 +52,56 @@ export function seedDocumentMetadata(metadata: DocumentMetadata) {
   queryClient.setQueryData(
     documentMetadataQueryOptions(metadata.documentId).queryKey,
     metadata
+  );
+}
+
+function loadedDocumentMetadataQueryOptions(loaded: DocumentMetadata) {
+  return queryOptions({
+    ...documentMetadataQueryOptions(loaded.documentId),
+    initialData: loaded,
+  });
+}
+
+/**
+ * Metadata a load already read, kept current: while no fresher copy is
+ * cached it is shown without asking again, and it is read again when a write
+ * marks it stale. A committed folder move this client makes is written in
+ * directly.
+ */
+export function useLiveDocumentMetadata(
+  loaded: Accessor<DocumentMetadata>
+): Accessor<DocumentMetadata> {
+  const query = useQuery(() =>
+    loadedDocumentMetadataQueryOptions(unwrap(loaded()))
+  );
+  return () => query.data ?? loaded();
+}
+
+/**
+ * Writes a committed folder move this client made into the moved documents'
+ * cached metadata. A read already running is dropped, since it may have
+ * started before the move committed. A first read, with nothing cached to
+ * write into, keeps running.
+ */
+export async function recordDocumentFolderMove(
+  documentIds: readonly string[],
+  folder: { id: string | null; name: string }
+) {
+  await Promise.all(
+    documentIds.map(async (documentId) => {
+      const { queryKey } = documentMetadataQueryOptions(documentId);
+      if (queryClient.getQueryData(queryKey) === undefined) return;
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(
+        queryKey,
+        (cached) =>
+          cached && {
+            ...cached,
+            projectId: folder.id,
+            projectName: folder.id === null ? null : folder.name,
+          }
+      );
+    })
   );
 }
 
