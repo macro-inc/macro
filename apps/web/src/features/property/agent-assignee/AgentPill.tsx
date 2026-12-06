@@ -76,7 +76,7 @@ export function AgentPill(
       {/* The same avatar the people pill gives a person beside it. */}
       <AgentPortrait
         id={props.agentId}
-        name={display.name()}
+        name={display.knownName()}
         photoUrl={display.photoUrl()}
       />
       <Show

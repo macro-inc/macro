@@ -186,7 +186,7 @@ export function usePropertyEntityDisplay(
         isAgentAssigneeId(entityId()) ? (
           <AgentPortrait
             id={entityId()}
-            name={user.name()}
+            name={user.knownName()}
             photoUrl={user.photoUrl()}
           />
         ) : (

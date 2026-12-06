@@ -29,6 +29,24 @@ describe('agentPicture', () => {
     ).toEqual({ kind: 'initial', initial: 'R' });
   });
 
+  it('leaves the avatar blank while the name loads, never a stand-in letter', () => {
+    expect(agentPicture({ id: RESEARCH, name: undefined })).toEqual({
+      kind: 'initial',
+      initial: '',
+    });
+    expect(
+      agentPicture({
+        id: RESEARCH,
+        name: undefined,
+        photoUrl: 'https://example.com/research.png',
+      })
+    ).toEqual({
+      kind: 'photo',
+      url: 'https://example.com/research.png',
+      initial: '',
+    });
+  });
+
   it("keeps Macro's own mark, photo or not", () => {
     expect(
       agentPicture({
