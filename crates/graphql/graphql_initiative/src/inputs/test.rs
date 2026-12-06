@@ -76,7 +76,7 @@ fn malformed_initial_values_fail_before_the_service_is_called() {
 fn parent_folder_id_converts_losslessly_on_create_and_update() {
     use super::UpdateInitiativeInput;
     use async_graphql::MaybeUndefined;
-    use initiative::domain::models::UpdateInitiativeRequest;
+    use project_core::models::UpdateInitiativeRequest;
 
     let folder = Uuid::from_u128(0x42);
     let mut create = input(vec![]);

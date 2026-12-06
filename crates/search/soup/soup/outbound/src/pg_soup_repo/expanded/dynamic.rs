@@ -3486,7 +3486,7 @@ struct ChatRow {
 
 #[derive(Debug, FromRow)]
 struct ProjectRow {
-    appearance: Option<sqlx::types::Json<model_entity::EntityAppearance>>,
+    appearance: Option<sqlx::types::Json<entity_kind::EntityAppearance>>,
     id: String,
     user_id: String,
     name: String,

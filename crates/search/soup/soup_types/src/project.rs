@@ -28,7 +28,7 @@ pub struct SoupProject<T = ()> {
 
     /// Entity-owned icon and color overrides (populated from the linked initiative for backing folders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub appearance: Option<model_entity::EntityAppearance>,
+    pub appearance: Option<entity_kind::EntityAppearance>,
 
     /// The time the project was created
     pub created_at: chrono::DateTime<Utc>,

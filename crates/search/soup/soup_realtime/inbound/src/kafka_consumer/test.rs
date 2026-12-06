@@ -1492,7 +1492,7 @@ fn an_initiative_update_from_before_lost_access_existed_still_decodes() {
 
 #[test]
 fn initiative_events_emit_backing_and_parent_folder_patches_for_drive() {
-    use initiative::domain::{events::InitiativeChange, models::InitiativeId};
+    use project_core::{events::InitiativeChange, models::InitiativeId};
 
     let init_id = InitiativeId::from_uuid(Uuid::from_u128(101));
     let folder_id = Uuid::from_u128(102);

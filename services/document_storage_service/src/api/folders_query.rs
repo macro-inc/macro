@@ -4,10 +4,10 @@ use std::{collections::HashMap, sync::Arc};
 
 use async_graphql::async_trait::async_trait;
 use chrono::{TimeZone, Utc};
+use entity_kind::EntityAppearance;
 use folder_core::ports::ProjectService;
 use graphql_soup::{FoldersQueryError, FoldersQueryReader};
 use macro_user_id::user_id::MacroUserIdStr;
-use entity_kind::EntityAppearance;
 use shared_types::project::Project;
 use soup_types::project::SoupProject;
 use sqlx::PgPool;

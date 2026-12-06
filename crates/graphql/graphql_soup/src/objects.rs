@@ -1267,7 +1267,7 @@ impl<E: SoupEntityEdges> GraphqlSoupInitiative<E> {
             parent: self
                 .0
                 .parent_folder_id
-                .map(|id| graphql_entity(model_entity::EntityType::Project, id)),
+                .map(|id| graphql_entity(entity_kind::EntityType::Project, id)),
             created_at: Some(self.0.created_at.to_rfc3339()),
             updated_at: Some(self.0.updated_at.to_rfc3339()),
             viewed_at: self.0.viewed_at.map(|ts| ts.to_rfc3339()),
@@ -2107,7 +2107,7 @@ where
     }
 
     /// Entity-owned icon and color overrides, populated from the linked project for backing folders.
-    async fn appearance(&self) -> Option<Json<model_entity::EntityAppearance>> {
+    async fn appearance(&self) -> Option<Json<entity_kind::EntityAppearance>> {
         self.0.appearance.clone().map(Json)
     }
 

@@ -512,9 +512,9 @@ async fn project_folder_links_hydrate_on_initiative_and_backing_project(
     let backing_folder_id = Uuid::from_u128(0xfa000000000000000000000000000002);
     let initiative_id = Uuid::from_u128(0xfa000000000000000000000000000003);
     let share_perm_id = Uuid::from_u128(0xfa000000000000000000000000000004);
-    let appearance_json = serde_json::to_value(model_entity::EntityAppearance {
+    let appearance_json = serde_json::to_value(entity_kind::EntityAppearance {
         icon: None,
-        color: Some(model_entity::AppearanceColor::Blue),
+        color: Some(entity_kind::AppearanceColor::Blue),
     })?;
 
     sqlx::query!(
@@ -666,7 +666,7 @@ async fn project_folder_links_hydrate_on_initiative_and_backing_project(
     )));
 
     // 4. Unexpanded by_ids hydrates initiative_id and appearance on the backing folder.
-    let unexpanded = crate::outbound::pg_soup_repo::unexpanded::by_ids::unexpanded_soup_by_ids(
+    let unexpanded = crate::pg_soup_repo::unexpanded::by_ids::unexpanded_soup_by_ids(
         &pool,
         viewer,
         &[EntityType::Project.with_entity_string(backing_folder_id.to_string())],
