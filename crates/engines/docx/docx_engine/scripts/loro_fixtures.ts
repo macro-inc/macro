@@ -29,7 +29,7 @@ import {
   readV1State,
   sharedParagraphTexts,
   writeCollabState,
-} from '../../../../apps/web/src/features/block-write/core/docx-loro';
+} from '../../../../../apps/web/src/features/block-write/core/docx-loro';
 
 const wasmDir = process.argv[2];
 if (!wasmDir) throw new Error('usage: loro_fixtures.ts <wasm package dir>');
