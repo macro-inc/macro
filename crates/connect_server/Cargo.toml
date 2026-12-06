@@ -1,0 +1,60 @@
+[package]
+name = "connect_server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+aws-sdk-sesv2 = { workspace = true }
+axum = { workspace = true }
+connect_accounts = { path = "../connect_accounts" }
+connect_admin = { path = "../connect_admin" }
+connect_api_connectors = { path = "../connect_api_connectors" }
+connect_client = { path = "../connect_client" }
+connect_connections = { path = "../connect_connections" }
+connect_core = { path = "../connect_core" }
+connect_gateway = { path = "../connect_gateway" }
+connect_platform = { path = "../connect_platform" }
+connect_registry = { path = "../connect_registry" }
+connect_site = { path = "../connect_site" }
+connect_store = { path = "../connect_store" }
+connect_vendor_mock = { path = "../connect_vendor_mock" }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "signal", "sync", "time"] }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+url = { workspace = true }
+zeroize = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+html-escape = { workspace = true }
+futures = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+connect_vendor_mock = { path = "../connect_vendor_mock" }
+connect_store = { path = "../connect_store", features = ["test-support"] }
+connect_api_connectors = { path = "../connect_api_connectors", features = ["test-support"] }
+connect_gateway = { path = "../connect_gateway", features = ["test-support"] }
+connect_connections = { path = "../connect_connections", features = ["test-support"] }
+connect_admin = { path = "../connect_admin", features = ["test-support"] }
+connect_accounts = { path = "../connect_accounts", features = ["test-support"] }
+connect_site = { path = "../connect_site", features = ["test-support"] }
+connect_core = { path = "../connect_core", features = ["test-support"] }
+http-body-util = { workspace = true }
+# The streamable HTTP client is only for tests: production speaks MCP through
+# its own capped client (RUSTSEC-2026-0462 is in rmcp's).
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
+tower = { workspace = true }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

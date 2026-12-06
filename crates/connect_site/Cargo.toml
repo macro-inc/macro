@@ -1,0 +1,21 @@
+[package]
+name = "connect_site"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# `onward_url`, for tests in other crates that follow a connect form's answer.
+test-support = []
+
+[dependencies]
+axum = { workspace = true }
+connect_client = { path = "../connect_client" }
+html-escape = { workspace = true }
+sha2 = { workspace = true }
+url = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+chrono = { workspace = true }
+connect_registry = { path = "../connect_registry" }

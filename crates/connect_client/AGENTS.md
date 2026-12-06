@@ -9,7 +9,7 @@ The public Rust surface for Macro Connect customers. API changes here are breaki
 - `src/lib.rs`: authenticated async client, error mapping, and MCP gateway address.
 - `catalog_icon` fetches public SVG icons so customer apps do not call the Connect API directly from the browser.
 - `src/wire.rs`: shared request and response types used by the client and
-  `connect_service`.
+  Connect's crates.
 - Catalog entries expose an optional typed `oauth_client` label; API-key entries
   omit it.
 - Catalog entries list `pipedream_app_slugs`, the Pipedream apps each one
@@ -26,14 +26,15 @@ The public Rust surface for Macro Connect customers. API changes here are breaki
 ## Scope
 
 - Owns: customer-facing Rust API and HTTP wire contract.
-- Not here: Connect server policy or storage → `connect_service`.
+- Not here: Connect server policy or storage → the Connect crates
+  (`connect_server` composes them).
 
 ## Boundaries
 
 - Depends on: `macro_tower_layers` for trace injection and third-party crates;
   never on another Connect crate, so Macro crates can depend on it alone.
 - Used by: Macro (`crates/connectors`) and other Connect customers;
-  `connect_service` imports only `wire`. A breaking change here breaks Macro's
+  Connect's crates import only `wire`. A breaking change here breaks Macro's
   build in the same PR: fix `crates/connectors` with it.
 
 ## Checks

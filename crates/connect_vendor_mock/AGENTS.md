@@ -17,7 +17,7 @@ choices the mock makes: [README.md](README.md).
 ## Checks
 
 - `cargo nextest run -p connect_vendor_mock`
-- `connect_service`'s `vendor_mock_test` holds each profile to its registry app.
+- `connect_server`'s `vendor_mock_test` holds each profile to its registry app.
 
 ## Gotchas
 

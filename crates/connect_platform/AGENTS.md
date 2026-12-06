@@ -15,7 +15,7 @@ inbound HTTP tracing for Macro Connect services.
 ## Scope
 
 - Owns: Connect's process configuration and transport telemetry.
-- Not here: service-specific settings or routes → `services/connect_service`.
+- Not here: service-specific settings or routes → `connect_server`.
 
 ## Boundaries
 

@@ -5312,8 +5312,58 @@
       "crates/remote_env_var",
       "crates/workspace-hack"
     ],
+    "connect_accounts": [
+      "crates/connect_accounts",
+      "crates/connect_client",
+      "crates/connect_core",
+      "crates/connect_site",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_admin": [
+      "crates/connect_admin",
+      "crates/connect_client",
+      "crates/connect_core",
+      "crates/connect_registry",
+      "crates/connect_site",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_api_connectors": [
+      "crates/connect_api_connectors",
+      "crates/connect_client",
+      "crates/connect_core",
+      "crates/connect_gateway",
+      "crates/connect_registry",
+      "crates/connect_site",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
     "connect_client": [
       "crates/connect_client",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_connections": [
+      "crates/connect_client",
+      "crates/connect_connections",
+      "crates/connect_core",
+      "crates/connect_registry",
+      "crates/connect_site",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_core": [
+      "crates/connect_client",
+      "crates/connect_core",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_gateway": [
+      "crates/connect_client",
+      "crates/connect_core",
+      "crates/connect_gateway",
+      "crates/connect_registry",
       "crates/macro_tower_layers",
       "crates/workspace-hack"
     ],
@@ -5333,14 +5383,60 @@
       "crates/connect_registry",
       "crates/workspace-hack"
     ],
-    "connect_service": [
+    "connect_server": [
+      "crates/connect_accounts",
+      "crates/connect_admin",
+      "crates/connect_api_connectors",
       "crates/connect_client",
+      "crates/connect_connections",
+      "crates/connect_core",
+      "crates/connect_gateway",
       "crates/connect_platform",
       "crates/connect_registry",
+      "crates/connect_server",
+      "crates/connect_site",
+      "crates/connect_store",
+      "crates/connect_vendor_mock",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_service": [
+      "crates/connect_accounts",
+      "crates/connect_admin",
+      "crates/connect_api_connectors",
+      "crates/connect_client",
+      "crates/connect_connections",
+      "crates/connect_core",
+      "crates/connect_gateway",
+      "crates/connect_platform",
+      "crates/connect_registry",
+      "crates/connect_server",
+      "crates/connect_site",
+      "crates/connect_store",
       "crates/connect_vendor_mock",
       "crates/macro_tower_layers",
       "crates/workspace-hack",
       "services/connect_service"
+    ],
+    "connect_site": [
+      "crates/connect_client",
+      "crates/connect_site",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_store": [
+      "crates/connect_accounts",
+      "crates/connect_admin",
+      "crates/connect_api_connectors",
+      "crates/connect_client",
+      "crates/connect_connections",
+      "crates/connect_core",
+      "crates/connect_gateway",
+      "crates/connect_registry",
+      "crates/connect_site",
+      "crates/connect_store",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
     ],
     "connect_vendor_mock": [
       "crates/connect_vendor_mock",
