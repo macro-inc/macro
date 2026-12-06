@@ -21,10 +21,7 @@ and sorting.
   Duplicate bulk targets intersect every supplied viewer's definition scope.
   `activity_visibility.rs` applies that same policy to retained activity values.
 
-- Task and project Assignees hold at most one agent, and only agents the writer
-  may use (`service_impl/agent_assignees.rs`, README "Agents in Assignees").
-  Every host building the service calls `with_agent_assignees`; without it,
-  a write adding an agent fails closed.
+- Assignees rules for agents: README "Agents in Assignees".
 - `get_property_values` reads explicit definition ids on one authorized
   entity; empty ids return nothing, never the whole catalog.
 - `src/outbound/record_merge.rs` moves a merged CRM record's values inside the

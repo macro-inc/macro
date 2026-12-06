@@ -63,6 +63,8 @@ the project's agent (the last listed, for a project saved with several) only if
 the task holds no agent, under the property's locks in one transaction, and
 publishes `entity_property.updated` with `inherited_from_project`; a task with
 an agent publishes nothing. A project's own Assignees change touches no task.
+Every host that builds the service calls `with_agent_assignees`; without it,
+a write that adds an agent fails closed (`service_impl/agent_assignees.rs`).
 
 ### Keys and ordering
 
