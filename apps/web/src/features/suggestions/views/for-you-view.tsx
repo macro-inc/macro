@@ -1,5 +1,4 @@
 import { ViewShell, ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -11,6 +10,7 @@ import UndoIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createEffect,
@@ -55,19 +55,19 @@ export function ForYouRefresh(props: { refresh: Refresh }) {
 
 function FeedSkeleton() {
   return (
-    <ListSkeleton.Root label={t('suggestions.loading')} class="flex flex-col">
+    <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col">
       <For each={[0, 1, 2, 3, 4]}>
         {() => (
           <div class="flex h-14 items-center gap-3 px-4">
-            <ListSkeleton.Bar class="size-8 rounded-lg" />
+            <Skeleton.Box radius="full" class="size-8 rounded-lg" />
             <div class="flex flex-1 flex-col gap-2">
-              <ListSkeleton.Bar class="h-3 w-2/5" />
-              <ListSkeleton.Bar class="h-2.5 w-3/5" />
+              <Skeleton.Box radius="full" class="h-3 w-2/5" />
+              <Skeleton.Box radius="full" class="h-2.5 w-3/5" />
             </div>
           </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

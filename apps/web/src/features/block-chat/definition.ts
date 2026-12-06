@@ -10,12 +10,14 @@ import { fetchAndCacheChat } from '@queries/cognition/chat-data';
 import type { Entity } from '@service-cognition/generated/schemas/entity';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { err, ok } from 'neverthrow';
+import { ChatSkeleton } from './component/chat-skeleton';
 
 export const DEFAULT_CHAT_NAME = 'New Chat';
 
 export type AttachmentWithoutId = Entity;
 
 export const definition = defineBlock({
+  loading: ChatSkeleton,
   name: 'chat',
   description: '',
   defaultFilename: DEFAULT_CHAT_NAME,
