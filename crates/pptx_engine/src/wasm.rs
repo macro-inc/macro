@@ -351,6 +351,18 @@ impl PptxDocument {
         self.editor.can_redo()
     }
 
+    /// The id of the step undo would revert (absent when there is none).
+    #[wasm_bindgen(js_name = undoStep)]
+    pub fn undo_step(&self) -> Option<u32> {
+        self.editor.undo_step()
+    }
+
+    /// The id of the step redo would re-apply (absent when there is none).
+    #[wasm_bindgen(js_name = redoStep)]
+    pub fn redo_step(&self) -> Option<u32> {
+        self.editor.redo_step()
+    }
+
     /// Serializes the current state to `.pptx` bytes.
     pub fn save(&mut self) -> Result<Vec<u8>, JsError> {
         self.editor.save().map_err(js_err)
