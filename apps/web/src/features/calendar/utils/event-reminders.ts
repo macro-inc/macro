@@ -73,9 +73,11 @@ function formatReminderAmount(minutes: number): string {
 
 /** Several offsets with one "before": "10 min, 1 day before". */
 export function formatReminderList(minutes: readonly number[]): string {
+  // A list of separate reminders ("10分、1日前"), never one combined
+  // duration, which the `unit` type would read it as.
   const list = new Intl.ListFormat(formatLocale(), {
-    type: 'unit',
-    style: 'short',
+    type: 'conjunction',
+    style: 'narrow',
   });
   const before = minutes.filter((offset) => offset > 0);
   return list.format([
