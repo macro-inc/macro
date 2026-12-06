@@ -17,7 +17,7 @@ import type { SearchIndexId } from './search-filters';
  * (`type:task`, `status:in_progress`, `tag:finance`, `assignee:me`,
  * `in:#launch`, and beside channels `from:me` and `in:launch`), by the
  * service's own rules
- * (`crates/search_service/src/api/search/search_operators.rs`; both test
+ * (`crates/search/search_service/inbound/src/api/search/search_operators.rs`; both test
  * suites read `typed_operators.json` beside it). The email operators
  * (`subject:`, `is:unread`) are Mail's (`email-search-operators.ts`) and read
  * the terms these leave.

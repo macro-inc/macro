@@ -727,7 +727,7 @@ the shimmer.
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
   GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
   and Gemini 3.8 Flash on Gemini 4 Hydrogen
-  (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
+  (`ai_chat_core::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
   the default runtime and applies that model to the next send, hiding the repository controls while keeping the mode bar visible.
@@ -915,7 +915,7 @@ the shimmer.
   This works in herdr 0.9 and in the herdr app (herdr-core, which names its `hc` in each terminal's `HC_BIN`),
   where session tabs open in macrod's space. Under herdr-core, Codex reports no
   status, so its permission prompts must be answered in Herdr; see "Herdr
-  versions" in `crates/coding_agent_worker/README.md`.
+  versions" in `crates/ai/teammates/macrod/README.md`.
   Native Herdr sessions offer `/compact`, `/init`, and `/fast` in the slash menu;
   Codex also offers `/ultrafast`. Macro confirms delivery of speed commands;
   check their result and any confirmation in Herdr. For Claude, use `/fast on`
@@ -2576,7 +2576,7 @@ must stay hidden; subsequent live messages must still appear.
   shows the agent's rule text as its tooltip. `More options` holds any further
   remembered choices with their full rule text. Native Herdr sessions (Claude
   Code or Codex in herdr) offer `Always allow` for recognized approval
-  dialogs; see `crates/coding_agent_worker/README.md`. Channel Magic Chips expose the same
+  dialogs; see `crates/ai/teammates/macrod/README.md`. Channel Magic Chips expose the same
   approval card in place of their loading state, alongside existing questions.
   Only authenticated users with **Edit** or **Owner** session access may answer;
   bot, harness, and internal-service credentials cannot approve on their behalf.

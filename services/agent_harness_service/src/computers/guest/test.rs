@@ -3,14 +3,14 @@
 use std::time::Duration;
 
 use futures::{SinkExt as _, StreamExt as _};
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
-use hosted_runtimes::domain::guest::command::{
+use hosted_runtimes_core::enrollment::EnrollmentGeneration;
+use hosted_runtimes_core::guest::command::{
     CommandEvent, GuestPresence, RecordedFrame, RecordedOutcome, Sent, SentCommand,
 };
-use hosted_runtimes::domain::guest::{
+use hosted_runtimes_core::guest::{
     ClaimVerdict, GuestClaim, GuestCredentialId, GuestIdentity, GuestStore,
 };
-use hosted_runtimes::domain::runtime_update::RuntimeBundle;
+use hosted_runtimes_core::runtime_update::RuntimeBundle;
 use teammate_guest_protocol::command::{
     Capabilities, Capability, GuestCommand, GuestOutcome, HomeOutcome, RuntimeCommand,
     RuntimeOutcome, ScreenCommand, ScreenOutcome,

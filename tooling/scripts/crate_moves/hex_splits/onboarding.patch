@@ -1,0 +1,122 @@
+diff --git a/crates/accounts/onboarding/core/Cargo.toml b/crates/accounts/onboarding/core/Cargo.toml
+index 5be661e2ef4..646ba6a580a 100644
+--- a/crates/accounts/onboarding/core/Cargo.toml
++++ b/crates/accounts/onboarding/core/Cargo.toml
+@@ -8,7 +8,7 @@ version = "0.1.0"
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+-connectors = { workspace = true }
++connectors_core = { workspace = true, default-features = false }
+ generic_email_domains = { workspace = true }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+diff --git a/crates/accounts/onboarding/core/src/service.rs b/crates/accounts/onboarding/core/src/service.rs
+index 11bad3f3d54..a4e48ca9699 100644
+--- a/crates/accounts/onboarding/core/src/service.rs
++++ b/crates/accounts/onboarding/core/src/service.rs
+@@ -3,7 +3,7 @@
+ 
+ use super::models::{ConnectedServer, DismissedPrompts, OnboardingRow, OnboardingState, PromptId};
+ use super::ports::{OnboardingError, OnboardingRepo, Result};
+-use connectors::{ConnectionManagementService, Status};
++use connectors_core::{models::Status, service::ConnectionManagementService};
+ use generic_email_domains::is_generic_email_domain;
+ use macro_user_id::email::ReadEmailParts;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/accounts/onboarding/outbound/src/pg_onboarding_repo.rs b/crates/accounts/onboarding/outbound/src/pg_onboarding_repo.rs
+index 0b1bc92230a..b8ebe07a9cf 100644
+--- a/crates/accounts/onboarding/outbound/src/pg_onboarding_repo.rs
++++ b/crates/accounts/onboarding/outbound/src/pg_onboarding_repo.rs
+@@ -60,7 +60,8 @@ impl OnboardingRepo for PgOnboardingRepo {
+             user.as_ref(),
+         )
+         .fetch_one(&self.pool)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         row.try_into()
+     }
+ 
+@@ -76,7 +77,8 @@ impl OnboardingRepo for PgOnboardingRepo {
+             user.as_ref(),
+         )
+         .fetch_optional(&self.pool)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         row.map(TryInto::try_into).transpose()
+     }
+ 
+@@ -105,13 +107,14 @@ impl OnboardingRepo for PgOnboardingRepo {
+             skipped,
+         )
+         .fetch_one(&self.pool)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         row.try_into()
+     }
+ 
+     #[tracing::instrument(skip(self), err)]
+     async fn delete_row(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(db_error)?;
+         sqlx::query!(
+             r#"
+             DELETE FROM user_onboarding
+@@ -120,7 +123,8 @@ impl OnboardingRepo for PgOnboardingRepo {
+             user.as_ref(),
+         )
+         .execute(&mut *tx)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         sqlx::query!(
+             r#"
+             DELETE FROM user_dismissed_prompt
+@@ -129,8 +133,9 @@ impl OnboardingRepo for PgOnboardingRepo {
+             user.as_ref(),
+         )
+         .execute(&mut *tx)
+-        .await?;
+-        tx.commit().await?;
++        .await
++        .map_err(db_error)?;
++        tx.commit().await.map_err(db_error)?;
+         Ok(())
+     }
+ 
+@@ -146,7 +151,8 @@ impl OnboardingRepo for PgOnboardingRepo {
+             user.as_ref(),
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         Ok(rows)
+     }
+ 
+@@ -166,16 +172,14 @@ impl OnboardingRepo for PgOnboardingRepo {
+             prompt.as_ref(),
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+         Ok(())
+     }
+ }
+ 
+-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
+-// works on sqlx results throughout the crate's outbound code. The raw sqlx
+-// error travels inside the report.
+-impl From<sqlx::Error> for onboarding_core::ports::OnboardingError {
+-    fn from(e: sqlx::Error) -> Self {
+-        Self::Db(rootcause::report!(e).into_dynamic())
+-    }
++// The domain error stays sqlx-free; this adapter owns the mapping. The raw
++// sqlx error travels inside the report.
++fn db_error(e: sqlx::Error) -> onboarding_core::ports::OnboardingError {
++    onboarding_core::ports::OnboardingError::Db(rootcause::report!(e).into_dynamic())
+ }
