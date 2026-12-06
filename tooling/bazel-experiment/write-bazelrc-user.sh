@@ -32,11 +32,13 @@ fi
 path="$(jq -r '.variables.PATH.value' "$env_json" | tr ':' '\n' | grep '^/nix/store/' | paste -sd:)"
 # `nix develop` keeps the caller's PATH after the shell's, and web scripts and
 # their tests spawn two tools the shell does not provide: git (tests that make
-# their own repository) and hostname (scripts/dev-https.ts). Add the host's,
-# resolved to their store paths so every worktree writes the same PATH.
+# their own repository) and hostname (scripts/dev-https.ts). js_run appends the
+# host's (//bazel/js:extra_path), resolved to their store paths so every
+# worktree writes the same value.
+extra=""
 for tool in git hostname; do
   dir="$(dirname "$(readlink -f "$(command -v "$tool")")")"
-  case ":$path:" in *":$dir:"*) ;; *) path="$path:$dir" ;; esac
+  case ":$path:$extra:" in *":$dir:"*) ;; *) extra="${extra:+$extra:}$dir" ;; esac
 done
 
 {
@@ -50,10 +52,11 @@ done
   # Only /nix/store entries: the same value in every worktree, so the shared
   # disk cache keys of the actions that use it don't split.
   echo "common --action_env=PATH=$path"
+  echo "build --//bazel/js:extra_path=$extra"
   if [ "${BAZEL_EXPERIMENT_WASM_MACHINE_CACHE:-1}" != 0 ]; then
     # wasm actions copy an entry of the machine cache `just run_local` and CI's
     # script fill when one has the package's key (bazel/js/wasm_pack.mjs).
-    echo "build --action_env=WASM_PKG_CACHE_DIR=$HOME/.cache/macro-local/wasm-pkgs"
+    echo "build --//bazel/js:wasm_machine_cache=$HOME/.cache/macro-local/wasm-pkgs"
   fi
   # Shared machine: cap Bazel's parallelism instead of using every core.
   echo "build --jobs=$jobs"

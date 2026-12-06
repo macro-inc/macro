@@ -2,7 +2,7 @@
 
 This is the boundary with the Rust side. The action runs the apps/web justfile's
 `build-*-wasm` recipe (wasm-pack and cargo from the Nix dev shell, through
---action_env PATH) against the crates in the workspace, and declares only the
+the action env's PATH) against the crates in the workspace, and declares only the
 package's content key (@wasm_keys) as input instead of the crate closure's files.
 The key is the one CI's wasm package cache trusts: it hashes every tracked file
 of the closure, its Cargo.lock slice, the toolchain and Nix pins and the
@@ -16,6 +16,7 @@ is incremental, as with `just`. When the Rust side builds wasm32 with
 rules_rust, this rule becomes a wasm-bindgen step over its output.
 """
 
+load("//bazel/js:settings.bzl", "JsSettingInfo")
 load("//bazel/js:wasm_packages.bzl", "WASM_PACKAGES")
 
 def _resources(_os, _inputs):
@@ -26,6 +27,7 @@ def _wasm_pack_pkg_impl(ctx):
     pkg = WASM_PACKAGES[ctx.attr.pkg]
     out = ctx.actions.declare_directory(ctx.label.name)
     log = ctx.actions.declare_file(ctx.label.name + ".wasm-pack.log")
+    cache = ctx.attr._machine_cache[JsSettingInfo].value
     spec = ctx.actions.declare_file(ctx.label.name + ".wasm-pack.json")
     ctx.actions.write(spec, json.encode_indent({
         "key": ctx.file.key.path,
@@ -44,7 +46,11 @@ def _wasm_pack_pkg_impl(ctx):
         # Reads the workspace's crates by path, so it can't run in a sandbox.
         execution_requirements = {"no-sandbox": "1"},
         resource_set = _resources,
+        # The whole default shell environment: cargo builds C dependencies with
+        # the dev shell's cc wrapper, whose variables the Rust side's
+        # .bazelrc.user passes as action env (wasm_pack.mjs forwards them).
         use_default_shell_env = True,
+        env = {"WASM_PKG_CACHE_DIR": cache} if cache else {},
     )
     return [DefaultInfo(files = depset([out]))]
 
@@ -54,6 +60,7 @@ wasm_pack_pkg = rule(
     attrs = {
         "key": attr.label(mandatory = True, allow_single_file = True, doc = "@wasm_keys//:<pkg>.key"),
         "pkg": attr.string(mandatory = True, values = sorted(WASM_PACKAGES)),
+        "_machine_cache": attr.label(default = "//bazel/js:wasm_machine_cache", providers = [JsSettingInfo]),
         "_node": attr.label(default = "@node//:bin/node", allow_single_file = True, executable = True, cfg = "exec"),
         "_script": attr.label(default = "//bazel/js:wasm_pack.mjs", allow_single_file = True),
     },

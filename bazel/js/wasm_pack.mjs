@@ -8,8 +8,9 @@
 // directory (the parent of --output_user_root), shared by every worktree, so a
 // rebuild is incremental and a second worktree reuses compiled dependencies.
 //
-// With WASM_PKG_CACHE_DIR in the action env (write-bazelrc-user.sh sets it to
-// the machine cache `just run_local` fills, ~/.cache/macro-local/wasm-pkgs),
+// With WASM_PKG_CACHE_DIR in the action env (from //bazel/js:wasm_machine_cache;
+// the bazelrc writer points it at the machine cache `just run_local` fills,
+// ~/.cache/macro-local/wasm-pkgs),
 // an entry named <package>-<key> is copied instead of building: the key is the
 // one apps/web/scripts/cached-wasm-build.sh names entries by. Read only.
 //

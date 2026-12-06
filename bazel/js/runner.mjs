@@ -153,9 +153,9 @@ const tmp = join(work, '.tmp');
 mkdirSync(home);
 mkdirSync(tmp);
 const env = {
-  // The pinned Node and Bun first, then the action's PATH (--action_env: the dev
-  // shell's Nix store paths plus git and hostname; tests spawn bash, just,
-  // coreutils, git).
+  // The pinned Node and Bun first, then the action's PATH (the dev shell's Nix
+  // store paths, then //bazel/js:extra_path's git and hostname; tests spawn
+  // bash, just, coreutils, git).
   PATH: [dirname(resolve(spec.node)), dirname(resolve(spec.bun)), join(work, 'node_modules/.bin'), process.env.PATH]
     .filter(Boolean)
     .join(':'),

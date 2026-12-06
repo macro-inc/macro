@@ -6,6 +6,8 @@ installed node_modules is read by path and not hashed per file: the stamp
 changes whenever anything the install reads changes.
 """
 
+load(":settings.bzl", "JsSettingInfo")
+
 # Bazel's local scheduler reserves this many CPUs for an action (the tool's own
 # worker count should match). resource_set takes a top-level function.
 def _cpu1(_os, _n):
@@ -27,6 +29,15 @@ def _pair(f):
     if f.short_path.startswith("../"):
         return []
     return [f.path, f.short_path]
+
+def _action_path(ctx):
+    # Only PATH from --action_env (the dev shell's Nix store PATH, which tests
+    # spawn bash, just and coreutils from), plus //bazel/js:extra_path. Not the
+    # whole default shell environment: the Rust side's toolchain variables
+    # there would change these actions' keys without changing what they do.
+    path = ctx.configuration.default_shell_env.get("PATH", "")
+    extra = ctx.attr._extra_path[JsSettingInfo].value
+    return ":".join([p for p in [path, extra] if p])
 
 JsResultInfo = provider(
     doc = "A js_run action's log and, for record_status, its exit-code file.",
@@ -95,9 +106,7 @@ def _js_run_impl(ctx):
         progress_message = "%s %%{label}" % ctx.attr.mnemonic,
         execution_requirements = {tag: "1" for tag in ctx.attr.execution_tags},
         resource_set = _RESOURCES[ctx.attr.cpus],
-        # --action_env: PATH (the dev shell's Nix store PATH, which tests
-        # spawn bash, just and coreutils from) and nothing else the tools read.
-        use_default_shell_env = True,
+        env = {"PATH": _action_path(ctx)},
     )
     if status:
         return [DefaultInfo(files = depset([log, status])), JsResultInfo(log = log, status = status)]
@@ -118,6 +127,7 @@ js_run = rule(
         "record_status": attr.bool(doc = "Record the tool's exit code as <name>.status and succeed: for tests, whose failures are cached results that js_check_test reports, not build errors. No outputs besides the log."),
         "srcs": attr.label_list(allow_files = True),
         "_bun": attr.label(default = "@bun_linux_x64//:bun", allow_single_file = True),
+        "_extra_path": attr.label(default = "//bazel/js:extra_path", providers = [JsSettingInfo]),
         "_node": attr.label(default = "@node//:bin/node", allow_single_file = True, executable = True, cfg = "exec"),
         "_npm_links": attr.label(default = "@npm//:links.json", allow_single_file = True),
         "_npm_stamp": attr.label(default = "@npm//:stamp", allow_single_file = True),

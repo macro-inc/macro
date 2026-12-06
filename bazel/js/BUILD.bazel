@@ -1,3 +1,5 @@
+load(":settings.bzl", "js_string_flag")
+
 # Scripts the JS rules run (defs.bzl, wasm.bzl) and the repository rules read.
 exports_files(
     [
@@ -6,5 +8,23 @@ exports_files(
         "wasm_keys.ts",
         "wasm_pack.mjs",
     ],
+    visibility = ["//visibility:public"],
+)
+
+# Directories js_run appends to the action's PATH, for the host tools web tests
+# spawn that the dev shell does not provide (git, hostname). Store paths, so
+# every worktree gives the same value and the same action keys.
+js_string_flag(
+    name = "extra_path",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+# A machine cache of wasm-pack packages (`just run_local`'s
+# ~/.cache/macro-local/wasm-pkgs) the wasm actions restore a package from when
+# it holds the package's key. Empty: always build.
+js_string_flag(
+    name = "wasm_machine_cache",
+    build_setting_default = "",
     visibility = ["//visibility:public"],
 )
