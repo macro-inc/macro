@@ -20,7 +20,7 @@ struct FakeError;
 struct Row {
     computer_id: ComputerId,
     capability: Capability,
-    outcome: Option<GuestOutcome>,
+    outcome: Option<RecordedOutcome>,
     progressed: u32,
     acked: u32,
 }
@@ -59,7 +59,7 @@ impl GuestCommandStore for FakeStore {
         })
     }
 
-    async fn outcome(&self, id: Uuid) -> Result<Option<GuestOutcome>, FakeError> {
+    async fn outcome(&self, id: Uuid) -> Result<Option<RecordedOutcome>, FakeError> {
         Ok(self
             .0
             .rows
@@ -103,7 +103,7 @@ impl GuestCommandStore for FakeStore {
         };
         let first = row.outcome.is_none();
         if first {
-            row.outcome = Some(outcome.clone());
+            row.outcome = Some(RecordedOutcome::Guest(outcome.clone()));
         }
         Ok(Some(RecordedFrame {
             first,
@@ -302,7 +302,7 @@ async fn a_waiter_hears_progress_and_the_outcome_and_a_retry_finds_it_recorded()
                 .unwrap()
                 .get_mut(&envelope.id)
                 .unwrap()
-                .outcome = Some(applied());
+                .outcome = Some(RecordedOutcome::Guest(applied()));
         })),
     );
     let (progress, mut reported) = tokio::sync::mpsc::unbounded_channel();
@@ -353,7 +353,7 @@ async fn a_waiter_reads_an_outcome_that_landed_while_it_was_not_subscribed() {
                 .unwrap()
                 .get_mut(&envelope.id)
                 .unwrap()
-                .outcome = Some(applied());
+                .outcome = Some(RecordedOutcome::Guest(applied()));
         })),
     );
     let (progress, _reported) = tokio::sync::mpsc::unbounded_channel();
@@ -466,7 +466,7 @@ async fn an_outcome_is_recorded_once_and_published_once() {
     assert_eq!(
         row,
         Row {
-            outcome: Some(applied()),
+            outcome: Some(RecordedOutcome::Guest(applied())),
             progressed: 1,
             acked: 2,
             ..pending_row()
@@ -484,4 +484,42 @@ async fn an_outcome_is_recorded_once_and_published_once() {
             (COMMAND, CommandEvent::Outcome { outcome: applied() }),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_retry_of_an_expired_command_is_expired_and_a_late_outcome_is_not_kept() {
+    let harness = harness(vec![Capability::RuntimeUpdate], Vec::new(), None);
+    harness.shared.rows.lock().unwrap().insert(
+        COMMAND,
+        Row {
+            outcome: Some(RecordedOutcome::Expired),
+            ..pending_row()
+        },
+    );
+    let (progress, _reported) = tokio::sync::mpsc::unbounded_channel();
+
+    let retried = harness
+        .service
+        .send(COMPUTER, update_envelope(), progress)
+        .await;
+    assert!(matches!(retried, Err(GuestCommandError::Expired)));
+    assert!(harness.forwarded.lock().unwrap().is_empty());
+
+    // The guest's outcome after the expiry is acked, but neither kept nor
+    // published.
+    harness
+        .service
+        .finished(COMPUTER, COMMAND, applied())
+        .await
+        .unwrap();
+    harness.service.acked(COMPUTER, COMMAND).await.unwrap();
+    assert_eq!(
+        harness.shared.rows.lock().unwrap()[&COMMAND],
+        Row {
+            outcome: Some(RecordedOutcome::Expired),
+            acked: 1,
+            ..pending_row()
+        }
+    );
+    assert!(harness.published.lock().unwrap().is_empty());
 }

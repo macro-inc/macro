@@ -5,7 +5,7 @@ use std::time::Duration;
 use futures::{SinkExt as _, StreamExt as _};
 use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
 use hosted_runtimes::domain::guest::command::{
-    CommandEvent, GuestPresence, RecordedFrame, Sent, SentCommand,
+    CommandEvent, GuestPresence, RecordedFrame, RecordedOutcome, Sent, SentCommand,
 };
 use hosted_runtimes::domain::guest::{
     ClaimVerdict, GuestClaim, GuestCredentialId, GuestIdentity, GuestStore,
@@ -101,7 +101,7 @@ impl GuestStore for FakeGuests {
 /// A sent command as the fake records it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct CommandRow {
-    outcome: Option<GuestOutcome>,
+    outcome: Option<RecordedOutcome>,
     progressed: u32,
     acked: u32,
 }
@@ -132,7 +132,7 @@ impl GuestCommandStore for FakeCommands {
         Ok(Sent::Pending)
     }
 
-    async fn outcome(&self, id: Uuid) -> Result<Option<GuestOutcome>, FakeError> {
+    async fn outcome(&self, id: Uuid) -> Result<Option<RecordedOutcome>, FakeError> {
         Ok(self
             .0
             .lock()
@@ -169,7 +169,7 @@ impl GuestCommandStore for FakeCommands {
         };
         let first = row.outcome.is_none();
         if first {
-            row.outcome = Some(outcome.clone());
+            row.outcome = Some(RecordedOutcome::Guest(outcome.clone()));
         }
         Ok(Some(RecordedFrame {
             first,
@@ -625,7 +625,7 @@ async fn a_forwarded_command_reaches_the_guest_and_its_outcome_is_recorded_then_
     assert_eq!(
         served.commands.lock().unwrap()[&id],
         CommandRow {
-            outcome: Some(outcome.clone()),
+            outcome: Some(RecordedOutcome::Guest(outcome.clone())),
             progressed: 1,
             acked: 2,
         }
@@ -694,7 +694,9 @@ async fn a_guest_serving_screen_identify_is_told_its_harness_on_connect() {
     );
     assert_eq!(
         served.commands.lock().unwrap()[&envelope.id].outcome,
-        Some(GuestOutcome::Screen(ScreenOutcome::Identified {}))
+        Some(RecordedOutcome::Guest(GuestOutcome::Screen(
+            ScreenOutcome::Identified {}
+        )))
     );
     // Only the guest that serves it was looked up for.
     assert_eq!(*served.harness_asked.lock().unwrap(), [COMPUTER]);
@@ -791,11 +793,11 @@ impl GuestCommandStore for AnsweredCommands {
 
     async fn record_sent(&self, command: &SentCommand) -> Result<Sent, FakeError> {
         self.sent.lock().unwrap().push(command.capability);
-        Ok(Sent::Finished(self.outcome.clone()))
+        Ok(Sent::Finished(RecordedOutcome::Guest(self.outcome.clone())))
     }
 
-    async fn outcome(&self, _id: Uuid) -> Result<Option<GuestOutcome>, FakeError> {
-        Ok(Some(self.outcome.clone()))
+    async fn outcome(&self, _id: Uuid) -> Result<Option<RecordedOutcome>, FakeError> {
+        Ok(Some(RecordedOutcome::Guest(self.outcome.clone())))
     }
 
     async fn record_progress(

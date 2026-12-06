@@ -239,12 +239,12 @@ where
             .map_err(internal)
     }
 
-    /// Delete teammate guest commands past their retention; see
-    /// [`command::prune`].
+    /// Expire teammate guest commands that will get no outcome, and delete
+    /// those past their retention; see [`command::prune`].
     pub async fn prune_guest_commands<Store: GuestCommandRetention>(
         &self,
         store: &Store,
-    ) -> Result<u64, ComputerError> {
+    ) -> Result<command::Pruned, ComputerError> {
         command::prune(store, self.clock.now())
             .await
             .map_err(internal)
