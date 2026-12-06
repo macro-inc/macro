@@ -10,5 +10,5 @@ export type EditOpOneOfOnefoursevenOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnefoursevenOp = {
-  setShapeHidden: 'setShapeHidden',
+  setShapeLink: 'setShapeLink',
 } as const;
