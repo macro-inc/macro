@@ -179,6 +179,28 @@ test('Heading 4 comes from the menu and from its trigger', async ({ page }) => {
   ]);
 });
 
+test('Toggle comes from the Lists section', async ({ page }) => {
+  const menu = await openMenu(page);
+  await page.keyboard.type('toggle');
+  await expect(menu.getByRole('option', { name: /Toggle/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Details');
+  await expect(documentEditor(page).locator('.md-toggle-summary')).toHaveText(
+    'Details'
+  );
+});
+
+test('Callout comes from the Text section', async ({ page }) => {
+  const menu = await openMenu(page);
+  await page.keyboard.type('callout');
+  await expect(menu.getByRole('option', { name: /Callout/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Heads up');
+  await expect(documentEditor(page).locator('.md-callout')).toContainText(
+    'Heads up'
+  );
+});
+
 test('Date inserts today with its picker open', async ({ page }) => {
   await openMenu(page);
   await page.keyboard.type('date');
