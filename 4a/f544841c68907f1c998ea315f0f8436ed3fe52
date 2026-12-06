@@ -1,0 +1,74 @@
+apps/web/src/features/tasks-view/views/task-gantt-view.tsx
+  s_c5fc8f722f6966::t_d75b994482d710 323-328,347
+apps/web/src/features/next-soup/soup-view/views/tasks/task-group-header.tsx
+  s_c5fc8f722f6966::t_bee8f69cba1265 4,11,36-50,80-87,119-125
+apps/web/src/features/tasks-view/components/task-list/TaskGroupHeader.tsx
+  s_c5fc8f722f6966::t_d2fadf65e280a7 2
+  s_c5fc8f722f6966::t_bbd6e307f0496b 27,67-68,82-85,95-98,198-203
+apps/web/src/features/tasks-view/tasks-tab-search.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 42
+apps/web/src/features/tasks-view/core/task-board.ts
+  s_c5fc8f722f6966::t_dcfd4797a91c3e 9,20,33,47,81
+apps/web/src/features/tasks-view/views/task-board-view.tsx
+  s_c5fc8f722f6966::t_a178463400e34c 184-185,248,321-323,492-495
+apps/web/src/features/tasks-view/queries/task-board.test.ts
+  s_c5fc8f722f6966::t_ff4b715d36799f 191-233,262-287
+apps/web/src/features/next-soup/soup-view/views/tasks/task-grid-template.ts
+  s_c5fc8f722f6966::t_bee8f69cba1265 36-44
+apps/web/src/features/tasks-view/queries/task-board.ts
+  s_c5fc8f722f6966::t_c131e98068ab39 355-357
+  s_c5fc8f722f6966::t_d2fadf65e280a7 352-353
+  s_c5fc8f722f6966::t_41d1ffd3572a83 5,44,69,74,79,81-83,93-100,112-114,178,199,348-351
+  s_c5fc8f722f6966::t_0b8fd3ed8bc865 354
+apps/web/src/features/tasks-view/filters/task-saved-view.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 95
+apps/web/src/features/next-soup/soup-view/views/tasks/list-property-value.css
+  s_c5fc8f722f6966::t_7aee70d82158ac 5,23
+apps/web/src/features/tasks-view/components/task-list/task-grid-template.ts
+  s_c5fc8f722f6966::t_fadf69886e01bf 12,24,70-78,96,105,117
+apps/web/src/features/tasks-view/components/task-list/task-list.css
+  s_c5fc8f722f6966::t_fadf69886e01bf 5,15,56,66
+apps/web/src/features/tasks-view/queries/task-query.ts
+  s_c5fc8f722f6966::t_905debda825107 117-121
+apps/web/src/features/tasks-view/components/task-board-property.tsx
+  s_c5fc8f722f6966::t_a178463400e34c 65-66,103-104
+apps/web/src/features/tasks-view/components/task-list/TaskGridLayout.tsx
+  s_c5fc8f722f6966::t_fadf69886e01bf 346
+apps/web/src/features/tasks-view/task-composer.ts
+  s_c5fc8f722f6966::t_905debda825107 34
+apps/web/src/lib/i18n/locales/en/view-menus.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 82,144
+apps/web/src/features/tasks-view/constants.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 86
+apps/web/src/features/tasks-view/persistence.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 27
+apps/web/src/features/tasks-view/core/task-board-optimism.ts
+  s_c5fc8f722f6966::t_dcfd4797a91c3e 48-49
+apps/web/src/features/tasks-view/components/task-list/TaskListHeader.tsx
+  s_c5fc8f722f6966::t_fadf69886e01bf 9,116-121
+  s_c5fc8f722f6966::t_2e73226f889dbe 122-123
+apps/web/src/features/next-soup/soup-view/views/tasks/TaskListHeader.tsx
+  s_c5fc8f722f6966::t_bbcf235fa5fb6d 5,35
+apps/web/src/features/next-soup/soup-view/group-options.ts
+  s_c5fc8f722f6966::t_bee8f69cba1265 72
+apps/web/src/lib/queries/soup/grouped/api.ts
+  s_c5fc8f722f6966::t_905debda825107 130,155
+apps/web/src/features/tasks-view/types.ts
+  s_c5fc8f722f6966::t_c04b3a5852bf2c 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4af544841c68907f1c998ea315f0f8436ed3fe52",
+  "prompts": {},
+  "sessions": {
+    "s_c5fc8f722f6966": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4da0ec7-4a99-4a75-a369-f536bd7235b1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
