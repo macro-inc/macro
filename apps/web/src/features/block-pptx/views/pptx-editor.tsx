@@ -124,6 +124,7 @@ import {
   StageMenuItems,
 } from '../components/stage-context-menu';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
+import { selectionAnnouncement, slideName } from '../core/announce';
 import {
   caretSegment,
   positionAt,
@@ -490,6 +491,14 @@ export function PptxEditor() {
   const focusInput = () => input?.focus({ preventScroll: true });
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
+  /** The stage's accessible name: the slide (or layout) being edited. */
+  const stageName = () =>
+    slideName(
+      session.slideIndex(),
+      session.outline()?.slides.length ?? 0,
+      session.currentSlide()?.title,
+      masterActive() ? 'Layout' : 'Slide'
+    );
   /**
    * The editor control focused last (the ribbon button, thumbnail or stage a
    * dialog or the show was opened from); closing them returns focus there.
@@ -1008,11 +1017,34 @@ export function PptxEditor() {
     }
     tableGesture = null;
     setTableRange(null);
-    // A click on a selected SmartArt graphic picks the node under it.
-    if (!e.shiftKey && !toggle) {
-      const slide = session.currentSlide();
-      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
+    // The second press of a double-click on text starts editing with the
+    // word selected while still down, so a drag from it selects by words
+    // instead of moving the shape.
+    const slide = session.currentSlide();
+    const hit =
+      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+        ? slide && hitTest(slide.shapes, at)
+        : undefined;
+    if (
+      hit?.textEditable &&
+      hit.kind !== 'chart' &&
+      hit.kind !== 'table' &&
+      !hit.smartArt
+    ) {
+      e.preventDefault();
+      fireAndForget(
+        (async () => {
+          await editor.startEditing(hit.id, at, undefined, 'word', true);
+          pickEquationAt(at);
+        })(),
+        'pptx-editor'
+      );
+      focusInput();
+      return;
     }
+    // A click on a selected SmartArt graphic picks the node under it.
+    if (!e.shiftKey && !toggle)
+      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
     editor.pointerDown(at, { shift: e.shiftKey, toggle, clicks });
     if (editor.editing()) {
       e.preventDefault();
@@ -1239,14 +1271,25 @@ export function PptxEditor() {
 
   const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
-  const undo = async () => {
+  // Undo while editing text stays in the text when the step only changed
+  // that text, as in PowerPoint; any other step ends editing first. Steps
+  // run one after another, so a quick second Ctrl+Z sees what the first did.
+  let lastStep: Promise<unknown> = Promise.resolve();
+  const step = async (redoing: boolean) => {
+    if (editor.editing() && (await editor.undoText(redoing))) {
+      focusInput();
+      return;
+    }
     if (editor.editing()) editor.stopEditing();
-    await session.undo();
+    await (redoing ? session.redo() : session.undo());
   };
-  const redo = async () => {
-    if (editor.editing()) editor.stopEditing();
-    await session.redo();
+  const queueStep = (redoing: boolean) => {
+    const next = lastStep.then(() => step(redoing));
+    lastStep = next.catch(() => {});
+    return next;
   };
+  const undo = () => queueStep(false);
+  const redo = () => queueStep(true);
 
   /** Shortcuts shared by the stage and the text being edited. */
   const sharedShortcut = (e: KeyboardEvent): boolean => {
@@ -2827,6 +2870,9 @@ export function PptxEditor() {
                         tabIndex={0}
                         data-testid="pptx-stage"
                         data-pptx-region="stage"
+                        role="application"
+                        aria-roledescription="slide"
+                        aria-label={stageName()}
                         data-owns-arrow-keys
                         class="absolute inset-0 outline-none"
                         classList={{
@@ -3373,6 +3419,15 @@ export function PptxEditor() {
               />
             )}
           </Show>
+          {/* Screen readers hear the selection, or the slide with none. */}
+          <div
+            class="sr-only"
+            role="status"
+            aria-live="polite"
+            data-testid="pptx-announcer"
+          >
+            {selectionAnnouncement(editor.selection(), stageName())}
+          </div>
           <div
             class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
             data-testid="pptx-status-bar"
@@ -3397,18 +3452,18 @@ export function PptxEditor() {
             <span class="flex-1" />
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 items-center hover:text-ink"
+              aria-pressed={notesVisible()}
               onClick={() => setNotesVisible((v) => !v)}
             >
               Notes
             </button>
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
               classList={{ 'text-ink': !sorter() && !masterActive() }}
               aria-pressed={!sorter() && !masterActive()}
               aria-label="Normal view"
-              title="Normal"
               data-testid="pptx-view-normal"
               onClick={() => {
                 if (masterActive())
@@ -3420,11 +3475,10 @@ export function PptxEditor() {
             </button>
             <button
               type="button"
-              class="hover:text-ink"
+              class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
               classList={{ 'text-ink': sorter() }}
               aria-pressed={sorter()}
               aria-label="Slide sorter"
-              title="Slide sorter"
               data-testid="pptx-view-sorter"
               onClick={() => {
                 if (masterActive())
@@ -3440,7 +3494,7 @@ export function PptxEditor() {
             <Show when={!sorter()}>
               <button
                 type="button"
-                class="hover:text-ink"
+                class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
                 aria-label="Zoom out"
                 onClick={() => zoomBy(1 / 1.25)}
               >
@@ -3457,7 +3511,7 @@ export function PptxEditor() {
               />
               <button
                 type="button"
-                class="hover:text-ink"
+                class="inline-flex h-6 min-w-6 items-center justify-center hover:text-ink"
                 aria-label="Zoom in"
                 onClick={() => zoomBy(1.25)}
               >
@@ -3465,8 +3519,8 @@ export function PptxEditor() {
               </button>
               <button
                 type="button"
-                class="w-10 text-right tabular-nums hover:text-ink"
-                title="Fit slide to window"
+                class="inline-flex h-6 w-10 items-center justify-end tabular-nums hover:text-ink"
+                aria-label={`${Math.round((scale() / PX_PER_PT) * 100)}%, fit slide to window`}
                 data-testid="pptx-zoom"
                 onClick={() => setZoom('fit')}
               >

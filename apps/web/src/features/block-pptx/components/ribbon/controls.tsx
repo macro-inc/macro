@@ -708,7 +708,10 @@ export function RibbonPopover(props: {
           when={large() || sheet}
           fallback={
             <>
-              {props.icon}
+              {/* The label names the button; a glyph icon (Aa, A⁺) is decoration. */}
+              <span aria-hidden="true" class="contents">
+                {props.icon}
+              </span>
               <Show when={props.text}>
                 {(text) => (
                   <Show when={props.icon !== undefined} fallback={text()}>
@@ -720,7 +723,10 @@ export function RibbonPopover(props: {
             </>
           }
         >
-          <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
+          <span
+            aria-hidden="true"
+            class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6"
+          >
             {props.icon}
           </span>
           <span class="flex min-w-0 max-w-full items-center gap-0.5">
@@ -733,6 +739,7 @@ export function RibbonPopover(props: {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          aria-label={props.label}
           as={Dropdown.ContentFrame}
           data-ribbon-menu
           class={cn(

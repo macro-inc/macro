@@ -3,7 +3,9 @@
  * no authentication, routes, or document storage. Saving keeps the bytes in
  * memory; `window.pptxFixture` exposes them to tests, and `externalEdit`
  * stands in for an edit saved elsewhere (an AI tool call) by applying
- * operations to the stored copy with a second engine instance.
+ * operations to the stored copy with a second engine instance. With
+ * `?collab`, the deck opens over shared maps on a local Loro document, as the
+ * app opens it (its undo history included), without a sync service.
  */
 
 import '@fontsource-variable/inter';
@@ -14,6 +16,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
+import { LoroDoc } from 'loro-crdt';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import { PptxSkeleton } from '../components/pptx-skeleton';
@@ -23,7 +26,11 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
-import { openWorkerPresentation } from '../queries/presentation-engine';
+import {
+  buildPresentationSeed,
+  openCollaborativePresentation,
+  openWorkerPresentation,
+} from '../queries/presentation-engine';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
@@ -80,6 +87,18 @@ declare global {
   }
 }
 
+/** The app's collaborative engine over a document no one else shares. */
+async function openLocalCollab(bytes: ArrayBuffer) {
+  const doc = new LoroDoc();
+  // One stored version, the one opened.
+  const stored = { bytes: bytes.slice(0), version: 1 };
+  doc.import(await buildPresentationSeed(stored, () => new LoroDoc()));
+  return openCollaborativePresentation(doc, {
+    stored,
+    fetchVersion: async () => bytes.slice(0),
+  });
+}
+
 /** A slide render: which slide, how wide, and when it finished (ms). */
 interface RenderRecord {
   index: number;
@@ -106,6 +125,7 @@ function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
+  const collab = params.has('collab');
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -171,7 +191,10 @@ function Fixture() {
     stored = new Uint8Array(bytes.slice(0));
     version = 1;
     try {
-      setEngine(logRenders(await openWorkerPresentation(bytes), renders));
+      const opened = collab
+        ? await openLocalCollab(bytes)
+        : await openWorkerPresentation(bytes);
+      setEngine(logRenders(opened, renders));
     } catch (e) {
       showError(e);
     }
