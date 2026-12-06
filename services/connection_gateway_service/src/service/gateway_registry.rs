@@ -214,11 +214,15 @@ impl Liveness<'_> {
 /// [GATEWAY_READ_GAP_LIMIT] apart with none failing between them, so the
 /// count starts again from the read that finds an entry missing, and from
 /// the first read after a gap or a failed read, unless the instance is dead
-/// already.
+/// already. An instance stays dead until a new heartbeat, until its entry
+/// reads as unreadable, or until its observation ends: after a day missing,
+/// or earlier when its place goes to another at the bound. A row that still
+/// names it is heard of afresh then, and relayed until it is judged again.
 ///
 /// It watches at most [GATEWAY_OBSERVED_CAPACITY] instances. At the bound,
 /// an instance the registry holds takes the place of one judged dead and
-/// gone from the registry, so forgetting dead entries makes room.
+/// gone from the registry, the longest gone first, so forgetting dead
+/// entries makes room.
 #[derive(Debug, Default)]
 pub(crate) struct RegistryObserver {
     seen: HashMap<GatewayId, Observation>,
@@ -242,8 +246,8 @@ struct Observation {
     /// What the latest read held for it.
     entry: Held,
     /// Judged dead by the latest read. Once it is, absence restarts no
-    /// count: it stays dead until a new heartbeat, or until its entry reads
-    /// as unreadable.
+    /// count: it stays dead until a new heartbeat, until its entry reads as
+    /// unreadable, or until its observation ends.
     dead: bool,
 }
 
