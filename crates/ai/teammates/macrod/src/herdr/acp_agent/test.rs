@@ -8,23 +8,13 @@ fn agent_names_satisfy_herdr() {
 }
 
 #[test]
-fn prompts_keep_text_and_reference_files() {
-    let prompt = json!([
-        {"type": "text", "text": "build a todo app"},
-        {"type": "resource_link", "uri": "file:///repo/spec.md", "name": "spec.md"},
-        {"type": "image", "data": "..."},
-    ]);
-    assert_eq!(prompt_text(&prompt), "build a todo app\n@/repo/spec.md");
-}
-
-#[test]
 fn macro_mcp_servers_become_claude_config() {
-    let servers = [
-        json!({"type": "http", "name": "macro", "url": "https://x/mcp",
-            "headers": [{"name": "Authorization", "value": "Bearer t"}]}),
-        json!({"name": "local", "command": "srv", "args": ["--x"], "env": [{"name": "K", "value": "V"}]}),
-        json!({"type": "http", "url": "https://nameless"}),
-    ];
+    let servers: Vec<McpServer> = serde_json::from_value(json!([
+        {"type": "http", "name": "macro", "url": "https://x/mcp",
+            "headers": [{"name": "Authorization", "value": "Bearer t"}]},
+        {"name": "local", "command": "srv", "args": ["--x"], "env": [{"name": "K", "value": "V"}]},
+    ]))
+    .unwrap();
     assert_eq!(
         Value::Object(claude_mcp_servers(&servers)),
         json!({
@@ -218,7 +208,10 @@ async fn restore_replays_history_and_observes_local_turns_without_a_macro_prompt
     append_turn(&transcript, "first", "historical prompt");
     let (adapter, mut output) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id, "cwd":root.path(), "mcpServers":[]}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id, "cwd":root.path(), "mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     let history: Vec<_> = std::iter::from_fn(|| output.try_recv().ok()).collect();
@@ -265,7 +258,10 @@ async fn restore_rejects_a_different_workspace_or_agent() {
     let (adapter, mut output) = test_adapter(root.path());
     assert!(
         adapter
-            .load_session(&json!({"sessionId":id,"cwd":"/other"}))
+            .load_session(
+                serde_json::from_value(json!({"sessionId":id,"cwd":"/other", "mcpServers":[]}))
+                    .unwrap()
+            )
             .await
             .is_err()
     );
@@ -275,7 +271,10 @@ async fn restore_rejects_a_different_workspace_or_agent() {
     adapter.store.save(&record).unwrap();
     assert!(
         adapter
-            .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+            .load_session(
+                serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                    .unwrap()
+            )
             .await
             .is_err()
     );
@@ -288,10 +287,13 @@ async fn observer_waits_until_the_macro_prompt_response_has_been_sent() {
     let transcript = save_transcript(root.path(), &id);
     let (adapter, mut output) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
     append_turn(&transcript, "first", "local prompt");
     assert!(
@@ -318,7 +320,10 @@ async fn a_live_native_session_does_not_pretend_to_change_its_model() {
     save_transcript(root.path(), &id);
     let (adapter, _) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert!(
@@ -346,10 +351,13 @@ async fn an_unconfirmed_submission_never_sends_an_extra_enter_or_reports_success
     save_transcript(root.path(), &id);
     let (adapter, _) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     let mut guard = session.live.lock().await;
     let error = adapter
         .follow(
@@ -391,10 +399,13 @@ async fn a_cancelled_turn_presses_esc_until_the_native_agent_stops() {
     save_transcript(root.path(), &id);
     let (adapter, _) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     let mut guard = session.live.lock().await;
     let cancel = CancellationToken::new();
     cancel.cancel();
@@ -433,7 +444,11 @@ async fn commands_are_advertised_after_successful_new_and_load_responses() {
     let root = tempfile::tempdir().unwrap();
     let (adapter, mut output) = test_adapter(root.path());
     adapter
-        .respond_to_request(json!(1), "session/new", json!({"cwd":root.path()}))
+        .respond_to_request(
+            RequestId::Number(1),
+            "session/new",
+            json!({"cwd":root.path(), "mcpServers":[]}),
+        )
         .await;
     let response = output.try_recv().unwrap();
     let id = response["result"]["sessionId"].as_str().unwrap();
@@ -448,9 +463,9 @@ async fn commands_are_advertised_after_successful_new_and_load_responses() {
 
     adapter
         .respond_to_request(
-            json!(2),
+            RequestId::Number(2),
             "session/load",
-            json!({"sessionId":id, "cwd":root.path()}),
+            json!({"sessionId":id, "cwd":root.path(), "mcpServers":[]}),
         )
         .await;
     assert_eq!(output.try_recv().unwrap()["id"], 2);
@@ -463,9 +478,9 @@ async fn commands_are_advertised_after_successful_new_and_load_responses() {
 
     adapter
         .respond_to_request(
-            json!(3),
+            RequestId::Number(3),
             "session/load",
-            json!({"sessionId":id, "cwd":"/wrong"}),
+            json!({"sessionId":id, "cwd":"/wrong", "mcpServers":[]}),
         )
         .await;
     assert!(output.try_recv().unwrap().get("error").is_some());
@@ -514,12 +529,15 @@ async fn check_control_delivery(kind: TuiAgent, command: &str, reject: bool) {
     record.kind = kind;
     adapter.store.save(&record).unwrap();
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     // Loading may inspect the native footer; only command delivery is under test.
     std::fs::write(&calls, "").unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     let outcome = tokio::time::timeout(Duration::from_secs(2), adapter.prompt(&session, command))
         .await
         .expect("native controls do not wait for transcript output");
@@ -585,9 +603,11 @@ esac
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
     let (adapter, _) = test_adapter(root.path());
-    let created = adapter.new_session(&json!({"cwd":root.path()})).unwrap();
+    let created = adapter
+        .new_session(serde_json::from_value(json!({"cwd":root.path(),"mcpServers":[]})).unwrap())
+        .unwrap();
     let session = adapter
-        .session(&json!({"sessionId":created["sessionId"]}))
+        .session(&serde_json::from_value(json!(created["sessionId"])).unwrap())
         .unwrap();
 
     adapter
@@ -624,11 +644,14 @@ async fn a_late_codex_item_never_answers_a_waiting_macro_prompt() {
     let (mut adapter, mut output) = test_adapter(root.path());
     Arc::get_mut(&mut adapter).unwrap().options.kind = TuiAgent::Codex;
     adapter
-        .load_session(&json!({"sessionId":id, "cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id, "cwd":root.path(), "mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     while output.try_recv().is_ok() {}
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
     // Held throughout, so the observer stays out of the way.
     let mut guard = session.live.lock().await;
@@ -734,10 +757,13 @@ async fn a_prompt_to_a_busy_native_session_waits_for_its_turn_then_submits() {
     Arc::get_mut(&mut adapter).unwrap().herdr =
         Some(queueing_herdr(root.path(), &transcript, "working"));
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
     let mut file = std::fs::OpenOptions::new()
         .append(true)
@@ -803,10 +829,13 @@ async fn a_stop_while_a_prompt_waits_reports_it_was_never_delivered() {
     Arc::get_mut(&mut adapter).unwrap().herdr =
         Some(queueing_herdr(root.path(), &transcript, "working"));
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
     let mut file = std::fs::OpenOptions::new()
         .append(true)
@@ -824,7 +853,7 @@ async fn a_stop_while_a_prompt_waits_reports_it_was_never_delivered() {
         async move {
             adapter
                 .respond_to_request(
-                    json!("prompt-1"),
+                    RequestId::Str("prompt-1".to_owned()),
                     "session/prompt",
                     json!({"sessionId":id, "prompt":[{"type":"text", "text":"from macro"}]}),
                 )
@@ -842,7 +871,7 @@ async fn a_stop_while_a_prompt_waits_reports_it_was_never_delivered() {
         next().await["params"]["update"]["content"]["text"],
         "typed in herdr"
     );
-    adapter.cancel(&json!({"sessionId":session.id}));
+    adapter.cancel(&SessionId::new(session.id.clone()));
     prompt.await.unwrap();
 
     let response = next().await;
@@ -871,10 +900,13 @@ async fn a_prompt_dismisses_the_exit_confirmation_a_second_ctrl_c_left() {
     Arc::get_mut(&mut adapter).unwrap().herdr =
         Some(queueing_herdr(root.path(), &transcript, "blocked"));
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
 
     let outcome = tokio::time::timeout(
@@ -943,7 +975,11 @@ async fn session_list_names_stored_sessions_whose_herdr_agent_still_runs() {
     Arc::get_mut(&mut adapter).unwrap().herdr = Some(HerdrCli::new(script, None));
 
     adapter
-        .respond_to_request(json!("macro-connection-1"), "session/list", json!({}))
+        .respond_to_request(
+            RequestId::Str("macro-connection-1".to_owned()),
+            "session/list",
+            json!({}),
+        )
         .await;
 
     assert_eq!(
@@ -989,7 +1025,7 @@ async fn session_list_is_empty_without_herdr() {
     let (adapter, mut output) = test_adapter(root.path());
 
     adapter
-        .respond_to_request(json!(1), "session/list", json!({}))
+        .respond_to_request(RequestId::Number(1), "session/list", json!({}))
         .await;
 
     assert_eq!(
@@ -1027,10 +1063,13 @@ async fn a_closed_native_agent_is_reported_once_and_other_herdr_failures_never()
     save_transcript(root.path(), &id);
     let (adapter, mut output) = test_adapter(root.path());
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     let mut guard = session.live.lock().await;
     let live = guard.as_mut().unwrap();
 
@@ -1073,7 +1112,10 @@ async fn a_local_turn_without_a_transcript_ending_settles_once_herdr_is_idle() {
     Arc::get_mut(&mut adapter).unwrap().herdr =
         Some(queueing_herdr(root.path(), &transcript, "working"));
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     // A turn typed in the TUI whose CLI exits before answering: the
@@ -1198,11 +1240,13 @@ async fn background_session(
     Arc::get_mut(&mut adapter).unwrap().herdr =
         Some(background_herdr(root, &transcript, &id, status));
     adapter
-        .load_session(&json!({"sessionId":id, "cwd":root}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id, "cwd":root, "mcpServers":[]})).unwrap(),
+        )
         .await
         .unwrap();
     while output.try_recv().is_ok() {}
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     BackgroundSession {
         adapter,
         session,
@@ -1375,7 +1419,7 @@ async fn stopping_an_observed_turn_presses_nothing_once_the_transcript_ended_it(
             .unwrap()
     };
 
-    adapter.cancel(&json!({"sessionId":session.id}));
+    adapter.cancel(&SessionId::new(session.id.clone()));
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(!herdr_calls(root.path()).contains("send-keys"));
 
@@ -1388,7 +1432,7 @@ async fn stopping_an_observed_turn_presses_nothing_once_the_transcript_ended_it(
         next().await["params"]["update"]["content"]["text"],
         "another prompt"
     );
-    adapter.cancel(&json!({"sessionId":session.id}));
+    adapter.cancel(&SessionId::new(session.id.clone()));
     let ended = next().await;
     assert_eq!(ended["method"], "_session/turn_complete");
     assert_eq!(ended["params"]["outcome"]["kind"], "cancelled");
@@ -1432,4 +1476,21 @@ async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
 
     assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_session_with_an_unreadable_mcp_server_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, _) = test_adapter(root.path());
+
+    let error = adapter
+        .request(
+            "session/new",
+            json!({"cwd": root.path(), "mcpServers": [{"type": "http", "name": "macro", "url": "https://x/mcp"}]}),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::InvalidParams);
+    assert!(lock(&adapter.sessions).is_empty());
 }
