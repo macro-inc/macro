@@ -306,7 +306,8 @@ test('a deck changed elsewhere unannounced is never saved over', async ({
   await open(page, KITCHEN_SINK, '&autosave=0');
   const at = await center(page, TITLE);
   await page.mouse.dblclick(at.x, at.y);
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double-click starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   const state = page.getByTestId('pptx-save-state');
