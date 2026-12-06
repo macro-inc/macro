@@ -58,10 +58,15 @@ declare global {
       notices: () => string[];
       /**
        * Applies `ops` to the stored copy as another client would, then
-       * announces it; in collaboration mode it stores a version and tells
-       * nobody, as an agent's edit does.
+       * announces it (unless `announce` is false); in collaboration mode it
+       * stores a version and tells nobody, as an agent's edit does.
        */
-      externalEdit: (ops: EditOp[]) => Promise<EditResult>;
+      externalEdit: (
+        ops: EditOp[],
+        options?: { announce?: boolean }
+      ) => Promise<EditResult>;
+      /** The stored copy's outline (single-user mode). */
+      storedOutline: () => Promise<DeckOutline>;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
         status: () => string;
@@ -114,7 +119,10 @@ function Fixture() {
   let version = 1;
   const watchers = new Set<() => void>();
 
-  async function externalEdit(ops: EditOp[]): Promise<EditResult> {
+  async function externalEdit(
+    ops: EditOp[],
+    { announce = true }: { announce?: boolean } = {}
+  ): Promise<EditResult> {
     const other = await openWorkerPresentation(
       stored.slice().buffer as ArrayBuffer
     );
@@ -123,7 +131,7 @@ function Fixture() {
       if (!result) throw new Error('The edit was refused.');
       stored = await other.save();
       version++;
-      for (const watcher of watchers) watcher();
+      if (announce) for (const watcher of watchers) watcher();
       return result;
     } finally {
       other.close();
@@ -139,6 +147,16 @@ function Fixture() {
     errors,
     notices,
     externalEdit,
+    storedOutline: async () => {
+      const copy = await openWorkerPresentation(
+        stored.slice().buffer as ArrayBuffer
+      );
+      try {
+        return await copy.outline();
+      } finally {
+        copy.close();
+      }
+    },
     renders: () => renders,
   };
 
