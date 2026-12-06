@@ -58,9 +58,10 @@ Team admins and owners can read the repo with their Macro credential.
    fails a purchase: if it fails, what was made is undone and a plain computer
    is bought, which gets today's default coding agent.
 2. **The computer is created** from the agent image, because it has an agent.
-3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
-   it connects; the guest installs it as `agent.env`, the agent service's
-   systemd credential.
+3. **The service hands the guest daemon the agent's environment**
+   (`agent.deliver`) once it connects, after the desired runtime
+   (`runtime.install`) when the guest has none; the daemon installs it as
+   `agent.env`, the agent service's systemd credential.
 4. **The launcher** clones the repo into the workspace, rewrites its
    `.git/config` from what git needs (the agent's git identity, the
    exact-repo credential helper, `origin`), since a sandboxed script could
@@ -93,9 +94,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image (a
-  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
-  its release channel rolls out.
+  the agent's own lands), Muppet and the teammate package from the runtime
+  bundle: the desired runtime a new computer installs first, then what its
+  release channel rolls out. The image carries none.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
@@ -151,7 +152,7 @@ The agent's process is the only one that holds its credentials.
 
 The runtime's contract with the image (variables, exit codes, files) is in
 `packages/starter-agent/README.md`. The harness renders `agent.json` from the
-template it was built with, which can be newer than the image's runtime: the
+template it was built with, which can be newer than the computer's runtime: the
 runtime ignores and reports `agent.json` keys it doesn't know.
 
 ## Self-edits
@@ -168,6 +169,13 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
+
+Any other move of HEAD outside `state/` leaves a restart pending the same
+way: an answer to a brain migration at once, and the agent's own commit of
+its code, `AGENT.md` or settings, or the owner's commits a pull brings in,
+at the heartbeat's next commit (`restartOnHeadMove`, span
+`agent.restart.head_move`). Until the agent runs HEAD, the guest's runtime
+updater refuses (`liveBehaviorDiffersFromHead`).
 
 ## Connected apps
 
@@ -190,7 +198,12 @@ service) with the agent's key, behind `enable-agent-teammates` and
 vault and checked by the capability. It searches items (never values),
 copies a field or a TOTP code to the X clipboard (one paste or 20 s),
 creates and updates items, and requests access, learning the owner's answer
-by polling. Items the agent created are usable at once; shared ones need the
+by polling. With no item it can find, it posts a request card in the
+conversation (`requestFromPeople`); the vault's
+`passwords.credential_request.answered` hint, or the poll for an expiry, wakes
+it with the item's handle or the refusal, each in a wake of its own. A
+conversation that wake posts nothing in gets a plain notice of the outcome,
+so nobody waits on a card that ended. Items the agent created are usable at once; shared ones need the
 owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
 

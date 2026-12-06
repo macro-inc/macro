@@ -157,6 +157,27 @@ impl GuestStore for PgGuests {
         )
         .execute(&mut *transaction)
         .await?;
+        // The computer's harness, as macrod's connect records it on a
+        // person's computer (`set_harness`): the live one its enrollment
+        // paired, which the screen and the computer list name. An agent
+        // computer runs no macrod, so its guest's claim records it.
+        sqlx::query!(
+            r#"
+            UPDATE hosted_runtime c SET harness_id = h.id
+            FROM harnesses h
+            WHERE c.id = $1
+              AND h.computer_id = c.id
+              AND h.deleted_at IS NULL
+              AND c.harness_id IS DISTINCT FROM h.id
+              AND NOT EXISTS (
+                  SELECT 1 FROM hosted_runtime other
+                  WHERE other.harness_id = h.id AND other.id <> c.id
+              )
+            "#,
+            computer,
+        )
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await?;
         Ok(verdict)
     }
@@ -220,6 +241,7 @@ impl GuestStore for PgGuests {
         let hello = &connection.hello;
         let capabilities: Vec<String> = hello
             .capabilities
+            .known
             .iter()
             .map(|capability| <&str>::from(*capability).to_owned())
             .collect();
@@ -305,15 +327,16 @@ impl GuestStore for PgGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), PgComputerError> {
-        sqlx::query!(
+    ) -> Result<bool, PgComputerError> {
+        let forgotten = sqlx::query!(
             "DELETE FROM hosted_runtime_guest_connection WHERE computer_id = $1 AND connection_id = $2",
             computer_id.as_uuid(),
             connection.as_uuid(),
         )
         .execute(&self.pool)
-        .await?;
-        Ok(())
+        .await?
+        .rows_affected();
+        Ok(forgotten > 0)
     }
 }
 

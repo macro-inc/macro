@@ -145,7 +145,7 @@ pub struct TeamAgents {
 }
 
 /// Input for inviting an agent teammate and buying its computer.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
@@ -515,6 +515,10 @@ pub enum TeamAgentError {
     /// settles.
     #[error("the agent's computer purchase is still confirming; try again in a minute")]
     PurchaseConfirming,
+    /// A runtime update or its recovery holds the agent's computer, so it
+    /// can't be released yet; try again once it lets go.
+    #[error("a runtime update or recovery is holding the agent's computer; try again shortly")]
+    ComputerBusy,
     /// An earlier request with this purchase key is still setting up the
     /// agent and hasn't bought its computer yet.
     #[error("this invite is still being set up; try again in a moment")]

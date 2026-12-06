@@ -63,7 +63,7 @@ window, then verify the group has aged out.
    `computer.firecracker.reachable` from the control plane with host readiness.
    A host that runs guests may still have a dead agent or collector. Ask the
    fleet operator to turn the host's admitting off
-   (`teammates_admin hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
+   (`teammates_admin --env <env> hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
    change backend identity or delete its registration.
 2. On the affected host, inspect service state and bounded logs:
 
@@ -85,6 +85,15 @@ window, then verify the group has aged out.
    firecracker-host client --endpoint <endpoint.toml> list
    firecracker-host client --endpoint <endpoint.toml> get <computer-id>
    ```
+
+   A host agent only the harness can reach (its firewall admits the harness's
+   egress) is reachable through a harness task where the stack enables ECS
+   Exec (`agent-harness-service:operator_exec`, on in dev): forward a local
+   port to the agent with Session Manager's
+   `AWS-StartPortForwardingSessionToRemoteHost` (target
+   `ecs:<cluster>_<task id>_<service container's runtime id>`) and point the
+   endpoint file's `url` at `https://127.0.0.1:<port>`, which the agent's
+   certificate names.
 
 4. After identifying the cause and obtaining approval for the intervention,
    repair it and restart only `firecracker-host.service` if necessary. The
@@ -239,7 +248,7 @@ files around the move operation.
    hosts list`:
 
    ```sh
-   teammates_admin computers move <computer-id> --to-host <destination-host-id>
+   teammates_admin --env <env> computers move <computer-id> --to-host <destination-host-id>
    ```
 
    It prints the move record, not a completed migration. A conflict refuses
@@ -252,7 +261,7 @@ files around the move operation.
 4. Read progress the same way:
 
    ```sh
-   teammates_admin computers moves <computer-id>
+   teammates_admin --env <env> computers moves <computer-id>
    ```
 
    It lists moves newest first and omits move tickets. Track the specific
@@ -309,14 +318,14 @@ override key), hand each running teammate its environment again:
 
 ```bash
 doppler run --project agent-harness-service --config dev -- \
-  env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+  cargo run -p teammates_admin -- --env dev \
   computers redeliver <computer id | macro|agent email>
 ```
 
 It asks for the typed id unless `--yes`. The harness issues the environment
-afresh for the running guest (the same enrollment generation) and hands it
-down macrod's socket; `macro-agent-apply` rewrites `agent.env`, which restarts
-the agent. The command prints whether it was handed over and fails if not.
+afresh for the running guest (the same enrollment generation) and hands it to
+the guest daemon (`agent.deliver`), which rewrites `agent.env`; that restarts
+the agent. The command prints whether the guest installed it and fails if not.
 
 - The agent's previous API key keeps working until the agent reports online
   with the new one (`team_agents.agent_online`, field `retired_keys`), so a

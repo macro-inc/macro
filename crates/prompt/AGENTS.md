@@ -17,9 +17,9 @@ context, live in `agent` and `agent_harness`. Check: `cargo test -p prompt`.
 
 ## Gotchas
 
-- `src/mention_tags.md` is shared word for word with the teammate charter
-  (`packages/teammate/behavior/prompt/charter/mention-tags.md`); a teammate test
-  fails when they differ. Change both, and keep tool names in `mentions.rs`.
+- `src/mention_tags.md` holds the mention-tag rules; keep tool names in
+  `mentions.rs`. Agent teammates don't use it: they write chips and cards with
+  the SDK's `msg` and `card` (`packages/teammate/behavior/prompt/charter/chips.md`).
 - Direct session-aware search and listing stay available in code mode; never
   route conversation work to legacy chat tools or SDK namespaces.
 - Code mode reads and edits canvases through `document.canvas()`, never

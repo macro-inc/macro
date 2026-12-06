@@ -4,7 +4,7 @@ use super::axis::{Fixed, auto_scale};
 use super::canvas::{Block, Canvas, LINE_HEIGHT};
 use super::dlabel::{self, Pending};
 use super::legend::category_text;
-use super::model::{ChartModel, GroupModel, TickLabels};
+use super::model::{ChartModel, GroupModel, NumFmt, TickLabels};
 use super::numfmt;
 use super::style::{Role, apply, resolve_line};
 use crate::path::{Path, Point, Rect};
@@ -178,9 +178,9 @@ pub(crate) fn radar(
             cv.stroke(&p, &l);
         }
         if va.tick_labels != TickLabels::None {
-            let fmt = match &va.num_fmt {
-                Some(f) if !f.linked => f.code.clone(),
-                _ => g
+            let fmt = match va.num_fmt.as_ref().and_then(NumFmt::axis_code) {
+                Some(code) => code.to_owned(),
+                None => g
                     .series
                     .iter()
                     .find_map(|s| s.val.as_ref().and_then(|v| v.format.clone()))
