@@ -1,12 +1,14 @@
 /**
  * Debug page for the event composer's parts: each row at rest (left) and open
- * (right), per variant. Each pair edits its own local draft; Save records the
- * submit on the page and writes nothing. Mounted at
+ * (right), per variant, then the whole composer assembled from the same parts
+ * for a new and an existing event. Each pair and composer edits its own local
+ * draft; Save records the submit on the page and writes nothing. Mounted at
  * `/debug/calendar-composer-debug` in local builds.
  */
 
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
+import { Layer } from '@ui';
 import { addDays, format, set } from 'date-fns';
 import { createSignal, For, type JSX } from 'solid-js';
 import { EventComposer } from '../../components/composer/EventComposer';
@@ -235,6 +237,51 @@ function Pair(props: {
   );
 }
 
+/** The whole composer from the parts, in the desktop card's surface. */
+function Assembled(props: {
+  label: string;
+  variant: Variant;
+  resolveAppLink: ReturnType<typeof useMacroMentionLinkResolver>;
+}) {
+  const draft = DRAFTS[props.variant];
+  const { model, submits } = createDebugComposer(draft);
+  return (
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-ink-extra-muted">
+        Composer · {props.label}
+        {submits() ? ` · submitted ${submits()}× (not saved)` : ''}
+      </p>
+      <Layer depth={3}>
+        <div class="portal-scope menu-surface flex w-119 flex-col rounded-3xl">
+          <EventComposer.Root model={model}>
+            <div class="flex flex-col gap-3 px-6 pt-4 pb-3">
+              <div class="flex flex-col gap-1">
+                <EventComposer.Title autofocus={false} />
+                <EventComposer.Kind />
+              </div>
+              <div class="flex flex-col gap-3">
+                <EventComposer.When />
+                <EventComposer.Description
+                  resolveAppLink={props.resolveAppLink}
+                />
+                <EventComposer.Guests />
+                <EventComposer.Call />
+                <EventComposer.Location />
+                <EventComposer.Calendar />
+              </div>
+              <EventComposer.Notices />
+            </div>
+            <EventComposer.Footer
+              onCancel={() => {}}
+              saveError={draft.saveError}
+            />
+          </EventComposer.Root>
+        </div>
+      </Layer>
+    </div>
+  );
+}
+
 export default function CalendarComposerDebug() {
   const resolveAppLink = useMacroMentionLinkResolver();
   const rows: {
@@ -318,6 +365,18 @@ export default function CalendarComposerDebug() {
             </section>
           )}
         </For>
+        <section class="flex flex-wrap items-start gap-10">
+          <Assembled
+            label="new event"
+            variant="empty"
+            resolveAppLink={resolveAppLink}
+          />
+          <Assembled
+            label="existing event"
+            variant="existing"
+            resolveAppLink={resolveAppLink}
+          />
+        </section>
       </div>
     </div>
   );
