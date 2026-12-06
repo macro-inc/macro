@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-06-pr14337-say-when-a-done-queued-offline-is-refused-after-reconnect.md
+  s_b2cbdb4e1ab6bd::t_36ab2c7078def9 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c0e34c66cb80e096f20572203c115e21f882ab02",
+  "prompts": {},
+  "sessions": {
+    "s_b2cbdb4e1ab6bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3169f404-708a-4bf7-a33d-51ada3a0ed6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
