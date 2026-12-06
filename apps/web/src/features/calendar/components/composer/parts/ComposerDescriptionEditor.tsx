@@ -62,12 +62,12 @@ export function ComposerDescriptionEditor(
     });
   return (
     <TextField.Surface
-      data-slot="composer-text-surface"
       data-disabled={model.fieldIsDisabled('description') || undefined}
       class={cn(
         // A 36px field like the location's: the editor's first and last blocks
-        // add their 6px to this, so a line sits 8px in.
-        'min-h-9 px-3 py-px',
+        // add their 6px to this, so a line sits 8px in. No focus edge: the
+        // caret shows focus.
+        'min-h-9 px-3 py-px keyboard:has-focus-visible:border-transparent not-touch:not-data-disabled:hover:overlay-button-tertiary-hover',
         props.resting && 'bg-transparent'
       )}
     >

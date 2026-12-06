@@ -48,10 +48,10 @@ export function ComposerCustomReminder(props: {
           })
         }
         variant="value"
-        size="select"
+        size="field"
         type="text"
         inputMode="numeric"
-        class="w-20"
+        class="w-20 rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover"
         aria-label={t('calendar.customReminderAmount')}
         aria-invalid={invalid() || undefined}
         disabled={props.disabled}
@@ -97,7 +97,7 @@ export function ComposerCustomReminder(props: {
       <Button
         variant="secondary"
         size="select"
-        class="ml-auto"
+        class="ml-auto h-9"
         disabled={props.disabled || minutes() === undefined}
         onClick={add}
       >

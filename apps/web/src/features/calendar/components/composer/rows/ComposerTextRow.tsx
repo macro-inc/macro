@@ -127,7 +127,8 @@ export function ComposerTextRow(props: TextRowProps) {
             <Input
               ref={input}
               variant="value"
-              size="select"
+              size="field"
+              class="rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover"
               type="text"
               aria-label={t('calendar.location')}
               placeholder={label()}

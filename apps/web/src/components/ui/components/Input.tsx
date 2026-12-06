@@ -7,11 +7,8 @@ import { createVariants, type VariantProps } from '../utils/variants';
 
 type NativeInputSize = number;
 
-/**
- * Shared labelled control heights, plus the form-field role and the `select`
- * role a field takes among value selects; button-only roles stay excluded.
- */
-export type InputSize = LabeledControlSize | 'field' | 'select';
+/** Shared labelled control heights, plus the form-field role; button-only roles stay excluded. */
+export type InputSize = LabeledControlSize | 'field';
 
 // Single-line inputs are pills like Buttons on desktop, so their text sits further in.
 const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
@@ -21,8 +18,6 @@ const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
   lg: 'h-9 px-3.5 text-base',
   xl: 'h-12 px-4 text-base',
   field: 'h-9 px-3 text-base',
-  // Matches the Button `select` frame: a field among value selects.
-  select: 'h-9 rounded-lg px-3 text-sm',
 };
 
 // Touch keeps its rounded fields and their original inset.
@@ -33,7 +28,6 @@ const TOUCH_INPUT_SHAPE: Record<InputSize, string> = {
   lg: 'rounded-lg px-3',
   xl: 'rounded-lg px-4',
   field: 'rounded-full px-3',
-  select: 'rounded-lg px-3',
 };
 
 /** Shared focus treatment for outlined text-entry controls. */
@@ -80,9 +74,7 @@ export type InputClassOptions = {
 export function inputClasses(options: InputClassOptions = {}): string {
   return cn(
     inputVariants({ variant: options.variant, size: options.size }),
-    isTouchDevice()
-      ? TOUCH_INPUT_SHAPE[options.size ?? 'md']
-      : options.size !== 'select' && 'rounded-full',
+    isTouchDevice() ? TOUCH_INPUT_SHAPE[options.size ?? 'md'] : 'rounded-full',
     options.class
   );
 }

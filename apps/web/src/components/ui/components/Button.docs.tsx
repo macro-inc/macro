@@ -65,7 +65,6 @@ function SizesDemo() {
               'field',
               'sheet',
               'sheet-row',
-              'summary',
             ] as const
           }
         >

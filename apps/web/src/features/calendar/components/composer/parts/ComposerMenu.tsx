@@ -23,6 +23,8 @@ export function ComposerMenuTrigger(
       variant="value"
       finish="flat"
       size="select"
+      // No focus ring: an open menu shows itself; keyboard focus takes the hover fill.
+      class="h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover"
       fullWidth={props.field}
       disabled={props.disabled}
       aria-label={props.label}

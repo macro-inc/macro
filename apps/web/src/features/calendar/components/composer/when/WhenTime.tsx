@@ -35,7 +35,8 @@ export function WhenTime(props: {
       open={when.state.active === key()}
       compact={props.compact}
       invalid={composer.rangeErrorField() === `${props.endpoint}-time`}
-      size="select"
+      // 36px like the selects beside it, with no focus ring.
+      class="h-9 keyboard:has-focus-visible:inset-ring-0 not-touch:has-enabled:hover:overlay-button-tertiary-hover"
       onPointerDownOutside={closeMenuWithoutCreatingEvent}
       onOpen={(reset) => when.open(key(), reset)}
       onClose={() => when.open('when')}

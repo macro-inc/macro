@@ -24,6 +24,11 @@ import {
   onMount,
   Show,
 } from 'solid-js';
+import './calendar-composer-surface.css';
+import {
+  CALENDAR_COMPOSER_DOCK_WIDTH,
+  CALENDAR_COMPOSER_WIDTH,
+} from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 
 type ComposerSession = NonNullable<CalendarComposerSession['state']['session']>;
 
@@ -192,7 +197,9 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
               'rounded-none border-r border-edge shadow-none': docked(),
             }}
             style={{
-              width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',
+              width: docked()
+                ? `${dockRect()?.width ?? CALENDAR_COMPOSER_DOCK_WIDTH}px`
+                : `${CALENDAR_COMPOSER_WIDTH}px`,
               height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
               'max-width': docked() ? undefined : `${maxWidth()}px`,
               'max-height': `${maxHeight()}px`,

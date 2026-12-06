@@ -27,7 +27,9 @@ export function ComposerSummary(props: {
     <Button
       ref={props.ref}
       variant="row"
-      size="summary"
+      size="select"
+      // A one- or two-line summary; the row's fill marks keyboard focus.
+      class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
       fullWidth
       disabled={props.disabled}
       onClick={() => opened(props.name, props.onOpen)}
@@ -59,6 +61,7 @@ export function ComposerPlaceholder(props: {
       ref={props.ref}
       variant="row"
       size="select"
+      class="h-9 focus-visible:outline-none"
       fullWidth
       aria-label={props.value ? undefined : props.label}
       disabled={props.disabled}
