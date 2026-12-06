@@ -42,6 +42,8 @@ export default {
   connection: 'Connection',
   username: 'Username',
   emailAddress: 'Email address',
+  addressHint:
+    'Enter the address of the inbox to connect. Macro looks up its mail servers.',
   serverSettings: 'Server settings',
   appPasswordHelp: 'Create an app password',
   password: 'Password or app password',
