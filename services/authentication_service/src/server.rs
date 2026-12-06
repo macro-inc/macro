@@ -600,10 +600,10 @@ async fn run_server() -> anyhow::Result<()> {
     ));
 
     let codex_connection = if let Some(key_id) = config.codex_oauth_kms_key_id() {
-        let cipher = Arc::new(codex_connection::outbound::cipher::EnvelopeCipher::new(
-            aws_sdk_kms::Client::new(&aws_config),
-            key_id,
-        )?);
+        let cipher = Arc::new(codex_connection::outbound::cipher::KmsStateCipher::writer(
+            macro_kms::AwsKms::new(&aws_config),
+            key_id.parse::<macro_kms::KmsKeyId>()?,
+        ));
         let repository = Arc::new(
             codex_connection::outbound::postgres::PostgresRepository::new(db.clone(), cipher),
         );
