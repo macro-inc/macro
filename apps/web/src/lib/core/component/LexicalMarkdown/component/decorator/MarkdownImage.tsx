@@ -8,8 +8,10 @@ import { URL_PARAMS } from '@block-md/constants';
 import { copyLink } from '@block-md/util/copyLink';
 import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { Lightbox } from '@core/component/Lightbox';
+import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { copyImageToClipboard, downloadImage } from '@core/util/imageActions';
 import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
@@ -74,6 +76,7 @@ import {
   imagePlacement,
   LIST_ITEM_IMAGE_MAX_WIDTH,
   presetScale,
+  settledCrop,
 } from './imageLayout';
 import { MediaLoadingPlaceholder } from './MediaLoadingPlaceholder';
 
@@ -94,7 +97,6 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   let toolbarRef: HTMLDivElement | undefined;
 
   const lexicalWrapper = useContext(LexicalWrapperContext);
-  const selection = () => lexicalWrapper?.selection;
   const editor = () => lexicalWrapper?.editor;
   const interactable = () => lexicalWrapper?.isInteractable() ?? false;
   const canEdit = () => interactable() && (editor()?.isEditable() ?? false);
@@ -120,7 +122,11 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [scale, setScale] = createSignal(props.scale);
   const [anchor, setAnchor] = createSignal<HTMLDivElement>();
   const [inListItem, setInListItem] = createSignal(false);
-  const [rangeSelected, setRangeSelected] = createSignal(false);
+  // How the editor's selection holds this image: picked on its own, or inside
+  // a text selection. Read from the editor state, so it holds while blurred.
+  const [selectedAs, setSelectedAs] = createSignal<'none' | 'node' | 'range'>(
+    'none'
+  );
   const [resizing, setResizing] = createSignal(false);
   const [popupOpen, setPopupOpen] = createSignal(false);
   // The toolbar hides on a click elsewhere, even when that click (outside the
@@ -210,10 +216,12 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     );
   });
 
-  const isSelectedAsNode = () => {
-    const sel = selection();
-    if (!sel) return false;
-    return sel.type === 'node' && sel.nodeKeys.has(props.key);
+  const isSelectedAsNode = () => selectedAs() === 'node';
+  const $selectedAs = () => {
+    const sel = $getSelection();
+    if ($isNodeSelection(sel)) return sel.has(props.key) ? 'node' : 'none';
+    if (!$isRangeSelection(sel) || sel.isCollapsed()) return 'none';
+    return $getNodeByKey(props.key)?.isSelected(sel) ? 'range' : 'none';
   };
 
   // A new selection brings back a toolbar a click elsewhere hid.
@@ -260,7 +268,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const applyCrop = () => {
     const draft = cropDraft();
     if (!draft) return;
-    updateImage((node) => node.setCrop(draft));
+    updateImage((node) => node.setCrop(settledCrop(draft)));
     setCropDraft(undefined);
     focusEditor();
   };
@@ -290,8 +298,19 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     );
   };
 
-  const columnWidth = () =>
-    containerRef.parentElement?.clientWidth ?? effectiveDims()[0];
+  // The decorator's mount is `display: contents`, so the column is the first
+  // ancestor with a box: the list item or the editor root.
+  const columnWidth = () => {
+    let box = containerRef.parentElement;
+    while (box && box.clientWidth === 0) box = box.parentElement;
+    if (!box) return effectiveDims()[0];
+    const style = getComputedStyle(box);
+    return (
+      box.clientWidth -
+      Number.parseFloat(style.paddingLeft) -
+      Number.parseFloat(style.paddingRight)
+    );
+  };
 
   const toolbarActions = (): ImageToolbarActions => {
     const loaded = state() === 'ok';
@@ -427,17 +446,11 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           },
           COMMAND_PRIORITY_HIGH
         ),
-        // Tint the image while a text selection runs across it.
         e.registerUpdateListener(({ editorState }) => {
-          setRangeSelected(
-            editorState.read(() => {
-              const sel = $getSelection();
-              if (!$isRangeSelection(sel) || sel.isCollapsed()) return false;
-              return $getNodeByKey(props.key)?.isSelected(sel) ?? false;
-            })
-          );
+          setSelectedAs(editorState.read($selectedAs));
         })
       );
+      setSelectedAs(e.getEditorState().read($selectedAs));
 
       setTimeout(() => {
         e.dispatchCommand(ON_MEDIA_COMPONENT_MOUNT_COMMAND, [
@@ -529,6 +542,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       <DialogClosesOnNavigation />
       <div
         ref={containerRef}
+        // Editor shells that swallow clicks let this one through.
+        data-lexical-interactive
         class={cn(
           'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
           match(placement())
@@ -615,7 +630,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             }
           />
 
-          <Show when={rangeSelected()}>
+          <Show when={selectedAs() === 'range'}>
             <div class="pointer-events-none absolute inset-0 bg-accent/20" />
           </Show>
 
@@ -676,26 +691,30 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         </Show>
       </div>
 
-      <Show when={showToolbar() && anchor()}>
-        {(toolbarAnchor) => (
-          <ImageToolbar
-            ref={(element) => {
-              toolbarRef = element;
-            }}
-            anchor={toolbarAnchor()}
-            column={editor()?.getRootElement() ?? undefined}
-            nodeKey={props.key}
-            canEdit={canEdit()}
-            placement={placement()}
-            cropping={!!cropDraft()}
-            alt={props.alt}
-            actions={toolbarActions()}
-            onEscape={focusEditor}
-            onPopupOpenChange={setPopupOpen}
-            onHoverChange={setHover}
-          />
-        )}
-      </Show>
+      {/* Outside the editable text, like the selection toolbar; touch
+      toolbars escape the split to sit above mobile chrome. */}
+      <ScopedPortal scope={isTouchDevice() ? 'global' : 'local'}>
+        <Show when={showToolbar() && anchor()}>
+          {(toolbarAnchor) => (
+            <ImageToolbar
+              ref={(element) => {
+                toolbarRef = element;
+              }}
+              anchor={toolbarAnchor()}
+              column={editor()?.getRootElement() ?? undefined}
+              nodeKey={props.key}
+              canEdit={canEdit()}
+              placement={placement()}
+              cropping={!!cropDraft()}
+              alt={props.alt}
+              actions={toolbarActions()}
+              onEscape={focusEditor}
+              onPopupOpenChange={setPopupOpen}
+              onHoverChange={setHover}
+            />
+          )}
+        </Show>
+      </ScopedPortal>
 
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />

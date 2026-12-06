@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { ImageCrop } from '@macro-inc/lexical-core';
-import { For, type JSX, onMount } from 'solid-js';
+import { For, onMount } from 'solid-js';
 import {
   CROP_HANDLES,
   type CropHandle,
@@ -62,7 +62,7 @@ export function ImageCropOverlay(props: ImageCropOverlayProps) {
     target.addEventListener('pointercancel', onUp);
   };
 
-  const onKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (e) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     const delta = {
       ArrowLeft: [-KEY_STEP, 0],
       ArrowRight: [KEY_STEP, 0],
@@ -99,7 +99,7 @@ export function ImageCropOverlay(props: ImageCropOverlayProps) {
           height: `${props.crop.height * 100}%`,
         }}
         onPointerDown={(e) => startDrag(e, 'move')}
-        onKeyDown={onKeyDown}
+        on:keydown={onKeyDown}
       >
         <For each={CROP_HANDLES}>
           {(handle) => (

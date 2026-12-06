@@ -19,7 +19,7 @@ import { IMAGE_ALT_MAX_LENGTH } from '@macro-inc/lexical-core';
 import { Button, Dropdown, Hotkey, Input } from '@ui';
 import { Toolbar } from '@ui/components/Toolbar';
 import type { NodeKey } from 'lexical';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { ImageCommentActions } from './ImageCommentActions';
 import type { ImagePlacement } from './imageLayout';
 
@@ -92,7 +92,7 @@ export function ImageToolbar(props: ImageToolbarProps) {
     props.onPopupOpenChange(open || menuOpen());
   };
 
-  const onKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (e) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
@@ -108,12 +108,14 @@ export function ImageToolbar(props: ImageToolbarProps) {
         }}
         aria-label={t('markdownImage.toolbarLabel')}
         data-image-toolbar
+        // Editor shells that swallow clicks and keys let these through.
+        data-lexical-interactive
         // Keep the editor's selection on the image while pressing buttons.
         onMouseDown={(e) => {
           if (e.target instanceof HTMLInputElement) return;
           e.preventDefault();
         }}
-        onKeyDown={onKeyDown}
+        on:keydown={onKeyDown}
         onMouseEnter={() => props.onHoverChange?.(true)}
         onMouseLeave={() => props.onHoverChange?.(false)}
       >
@@ -369,12 +371,13 @@ function ImageAltPopover(props: {
     >
       <form
         data-image-alt
+        data-lexical-interactive
         class="menu-surface flex w-[min(360px,90vw)] items-center gap-1.5 p-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           save();
         }}
-        onKeyDown={(e) => {
+        on:keydown={(e) => {
           if (e.key !== 'Escape') return;
           e.preventDefault();
           e.stopPropagation();
