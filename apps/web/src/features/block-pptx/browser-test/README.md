@@ -7,6 +7,10 @@ and exposed to tests. It verifies the editor and engine integration, not
 storage or permissions.
 
 From `apps/web` (build the engine first with `just ensure-pptx-engine-wasm`):
+it rebuilds when the engine's sources, `Cargo.lock`, toolchain or build flags
+differ from what the wasm was built from, by content (`input-key.txt` beside
+the wasm), and the suite refuses to start against a wasm built from anything
+else (`wasm-check.ts`).
 
 ```sh
 bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
@@ -17,7 +21,9 @@ Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
-collaborative engine and undo history (no sync service), `theme=<name>`
+collaborative engine and undo history (no sync service; `collab=2` shares
+slide text as rich text, format 2, and `pptxFixture.remoteInsert` types in
+it as another person would), `theme=<name>`
 (`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
 the fonts the deck names (and picked ones) from Google Fonts, as the app does
 (off by default so the regressions stay offline). The editor renders
@@ -51,7 +57,8 @@ with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, selecting text by click, double-click, triple-click,
-drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
+drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), two people
+typing in one shared text (`pptx-shared-text.browser.e2e.ts`), dragging and
 resizing, panning a zoomed stage with the middle button or Space and a drag
 (`pptx-pan.browser.e2e.ts`), the handles' rotate and resize cursors, also on a
 rotated shape and while dragged (`pptx-cursors.browser.e2e.ts`), inserting
@@ -72,13 +79,25 @@ buttons, icons, then one button that opens the group), and Show tabs only
 (Ctrl+F1) opens the body over the slide. The same file checks that View ▸
 Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown.
+`pptx-dialog-close.browser.e2e.ts` closes a dialog in the task that opened
+it: a presentation dialog, and the fixture's `openAnimatedDialog`, which
+plays the shared desktop open animation the editor's own dialogs skip. Either
+must be gone at once, the page taking the next click.
 `pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
 desktop, through the app's hotkey root (the fixture mounts it as the app
 does), and on a touch tablet, where the root is off and the editor runs the
-same table itself. The real-world decks (`corpus/wild/`) are in Git LFS: run
-`git lfs pull` if they open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+same table itself. `pptx-keytips.browser.e2e.ts` taps Alt and F10 and types
+KeyTips down to a command, a field, and a menu. `pptx-ribbon-sheet.browser.e2e.ts`
+taps a split command in the phone sheet (`sheet.html`, the real `RibbonSheet`
+and `RibbonSplitButton`): one tile, whose menu leads with the command. The
+real-world decks (`corpus/wild/`) are in Git LFS: run `git lfs pull` if they
+open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
+
+`/ai-tool-rows.html` mounts the chat rows of `RenderPresentation` and
+`EditPresentation` results; its test answers the deck render route with
+generated PNGs and checks the rows load slide images only from that route.
 
 ## Collaboration
 

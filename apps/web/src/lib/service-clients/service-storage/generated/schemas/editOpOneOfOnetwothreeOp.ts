@@ -10,5 +10,5 @@ export type EditOpOneOfOnetwothreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnetwothreeOp = {
-  setSlideLayout: 'setSlideLayout',
+  pasteShapes: 'pasteShapes',
 } as const;

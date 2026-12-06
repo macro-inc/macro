@@ -6,14 +6,19 @@
 //!
 //! - the first character of each cluster draws the cluster's glyphs
 //!   ([`Item::parts`]);
-//! - the cluster's advance is shared out evenly over its characters, so a
-//!   caret can stop inside a ligature, and character spacing still applies
-//!   to every character;
-//! - a right-to-left run's items are put in visual order.
+//! - a left-to-right cluster's advance is shared out evenly over its
+//!   characters, so a caret can stop inside a ligature; a right-to-left
+//!   cluster's first character takes all of it, so the glyphs it draws stay
+//!   over the cluster once the line is put in visual order;
+//! - character spacing applies to every character.
+//!
+//! Runs are shaped in logical order, in the direction of their embedding
+//! level; lines are put in visual order after breaking
+//! ([`crate::bidi::reorder`]).
 
 use super::{Item, ItemKind};
 use crate::font::FontDb;
-use crate::font::shaping::{ScriptRun, ShapeFeatures};
+use crate::font::shaping::{RunDirection, ScriptRun, ShapeFeatures};
 use crate::model::text::{Align, Paragraph};
 
 /// Whether an item can join a shaped segment.
@@ -34,7 +39,7 @@ pub(super) fn shape_items(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) 
             continue;
         }
         let face = items[i].choice.map(|c| c.face);
-        let (run, size) = (items[i].run, items[i].size);
+        let (run, size, level) = (items[i].run, items[i].size, items[i].level);
         let mut script = ScriptRun::default();
         script.admits(items[i].ch);
         let mut j = i + 1;
@@ -43,6 +48,7 @@ pub(super) fn shape_items(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) 
             && items[j].run == run
             && items[j].choice.map(|c| c.face) == face
             && items[j].size == size
+            && items[j].level == level
             && script.admits(items[j].ch)
         {
             j += 1;
@@ -85,7 +91,12 @@ fn shape_segment(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
         kern,
         ligatures: !spread,
     };
-    let Some(shaped) = fonts.shape(choice.face, &text, features) else {
+    let direction = if items[0].level % 2 == 1 {
+        RunDirection::RightToLeft
+    } else {
+        RunDirection::LeftToRight
+    };
+    let Some(shaped) = fonts.shape(choice.face, &text, direction, features) else {
         return;
     };
     let item_at = |cluster: u32| offsets.partition_point(|&o| o <= cluster).saturating_sub(1);
@@ -131,9 +142,13 @@ fn shape_segment(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
             parts.push((glyph, pen + dx, dy));
             pen += advance;
         }
-        let share = pen / count;
         for (n, k) in (c.first..c.end).enumerate() {
             let it = &mut items[k];
+            let share = match (shaped.rtl, n) {
+                (false, _) => pen / count,
+                (true, 0) => pen,
+                (true, _) => 0.0,
+            };
             it.adv = share + props.spacing;
             it.glyph_w = it.adv;
             if n == 0 {
@@ -145,41 +160,4 @@ fn shape_segment(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
             }
         }
     }
-
-    if shaped.rtl {
-        // Lines are laid out left to right: put the items in visual order,
-        // each cluster's characters after its first.
-        let order: Vec<usize> = clusters.iter().flat_map(|c| c.first..c.end).collect();
-        let mut taken: Vec<Option<Item>> = items.iter_mut().map(|it| Some(take(it))).collect();
-        for (slot, k) in order.into_iter().enumerate() {
-            if let Some(item) = taken[k].take() {
-                items[slot] = item;
-            }
-        }
-    }
-}
-
-/// Moves an item out, leaving an empty placeholder.
-fn take(it: &mut Item) -> Item {
-    std::mem::replace(
-        it,
-        Item {
-            kind: ItemKind::Space,
-            src: it.src,
-            run: it.run,
-            choice: None,
-            glyph: None,
-            size: it.size,
-            adv: 0.0,
-            ascent: it.ascent,
-            descent: it.descent,
-            shift: it.shift,
-            break_after: false,
-            ch: ' ',
-            upright: false,
-            glyph_w: 0.0,
-            math: None,
-            parts: None,
-        },
-    )
 }

@@ -125,6 +125,7 @@ user_api_key = { path = "../../crates/user_api_key", features = ["postgres"] }
 agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
 computer_wake_client = { path = "../../crates/computer_wake_client" }
 teammate_work_log = { path = "../../crates/teammate_work_log", features = ["outbound"] }
+teammate_events = { path = "../../crates/teammate_events" }
 teammate_billing = { path = "../../crates/teammate_billing", features = ["outbound"] }
 hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["inbound", "outbound", "ports"] }
 http = { workspace = true }

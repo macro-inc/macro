@@ -1178,7 +1178,8 @@ Layout and test hooks:
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
   **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
-  thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
+  thumbnails reorder by dragging (on touch, by holding a thumbnail still
+  until it lifts, then dragging; `pptx-phone.browser.e2e.ts`); right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
   slide (`aria-selected`; the status bar shows `pptx-status-selected`);
@@ -1257,8 +1258,12 @@ Layout and test hooks:
   two-headed arrow along its on-screen direction (turned with the shape); the
   stage keeps that cursor while the handle is dragged. A middle-button drag,
   or a left drag while Space is held with the stage focused, pans the zoomed
-  stage (`pptx-stage-host`, grab cursor) without changing the selection.
-  Right-click opens
+  stage (`pptx-stage-host`, grab cursor) without changing the selection. On
+  touch a finger on a shape selects and moves it, handles grow
+  (`pptx-handle-target-<handle>`, up to 44px), two fingers pinch to zoom and
+  pan, one finger dragged outside the shapes pans a zoomed slide or swipes to
+  the next or previous slide, a double tap outside the shapes fits the slide,
+  and a held finger there opens the slide's menu. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
@@ -1284,6 +1289,12 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
+  On touch, a tap on the selected text shape edits it with the caret at the
+  tap (a first tap only selects), a double tap edits with the word selected, a finger held on the
+  text being edited selects the word there, a selection shows knobs at its
+  ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
+  it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
+  opened by touch while small on screen is zoomed in on.
 - **Tables**: press a table that isn't selected and drag to move it, or
   release without dragging to type in the clicked cell in place (same
   caret); Tab and
@@ -1457,12 +1468,28 @@ Layout and test hooks:
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell; on phones every
-  pane opens as a bottom sheet (the fixture's `?phone`).
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones, and on touch tablets
+  narrower than 900px (upright), every pane opens as a bottom sheet (the
+  fixture's `?phone`), and turning a tablet moves an open pane between the
+  side and the sheet (`pptx-tablet.browser.e2e.ts`).
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
+  Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
+  slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
+  bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
+  `pptx-phone-insert`, `pptx-phone-new-slide`, `pptx-phone-comments`,
+  `pptx-phone-more`). Insert and More open the ribbon's tab contents in a
+  sheet (`pptx-phone-ribbon`; pick a tab by its radio,
+  `getByRole('radio', { name: 'Home' })`). A chart's Edit Data opens its
+  grid under the slide. More ▸ View ▸ Slide Sorter shows the sorter in place
+  of the slide. No notes or status bar.
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
   fill, `pptx-background-reset` to follow the layout's background,
-  `pptx-background-apply-all` and `pptx-background-done`.
+  `pptx-background-apply-all` and `pptx-background-done`. While nothing is
+  selected, the Format pane shows the same fields inline under "Format
+  background" (`pptx-pane-background`), as PowerPoint's does.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
@@ -1739,6 +1766,20 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+**KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
+typing key there). Tap Alt or press F10, and each ribbon tab
+shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
+G Design, K Transitions, A Animations, S Slide Show, R Review, W View, M Slide
+Master, and J plus a letter for the contextual tabs (JD Shape Format, JP
+Picture Format, JT and JL for tables, JC Chart Design, JS SmartArt Design, JE
+Equation). Typing one opens the tab and shows its commands' letters; a
+command that opens a menu shows the menu's, and a field (font, size) takes
+the keyboard. Common commands keep PowerPoint's letters (Alt, H, 1 is Bold;
+Alt, H, F, S the font size); the rest are given letters from their names,
+never one that starts another (`core/keytips.ts`). Escape clears a partly
+typed letter, then goes up a level; another Alt tap, a click, or any other
+key puts them away. Keys typed while they show never reach the slide.
+
 Not bound, because the browser keeps them: new presentation (Ctrl+N, and
 the Mac's Cmd+Shift+N for a new slide), the font dialog's Ctrl+T, close and
 quit (Ctrl+W, Ctrl+Q), the Mac's view keys (Cmd+1–4), and Ctrl+Tab in a
@@ -1779,6 +1820,23 @@ new version (`saveAs` creates an edited copy instead). When an `EditPresentation
 editor of that deck reloads in place and says **Updated with changes made
 elsewhere.** If it holds unsaved edits it keeps them and says the deck also
 changed elsewhere; saving those edits replaces the other version.
+
+Macro AI also looks at slides: `RenderPresentation` renders up to 8 slides
+with the engine into at most two PNGs (one per slide for one or two, two-column
+sheets of four otherwise), and an `EditPresentation` result shows the slides
+it changed the same way (not for `saveAs`). The model sees those images only
+in that turn; the conversation keeps only the stored renders' file ids. Their
+chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
+the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
+with the viewer's access to the deck. SDK programs render with
+`document.renderPresentation({ slides })`.
+
+New decks come from `POST /documents/create_presentation`
+(`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
+`fileExtension: "pptx"` and empty content, or the SDK's
+`macro.documents.createPresentation({ name })`. Each stores the engine's blank
+deck (16:9, Office theme, the eleven standard layouts, one empty Title Slide)
+as an ordinary `.pptx` that opens at `/app/pptx/<documentId>`.
 
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:

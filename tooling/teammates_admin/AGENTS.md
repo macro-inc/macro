@@ -3,11 +3,11 @@
 The operator CLI for agent teammates: `teammates_admin --env <local|dev|prod> <area> <verb>` (no
 default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`, `runtime`, `images`, `mail`
 (all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
-`GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables by
-default, `--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
+`GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables, or
+`--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
 guest daemon on an agent computer: it installs and updates the runtime
 (`guest/transaction`), delivers the agent, serves `guest/agent_home`, keeping outcomes till acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
-the computer image builds `--no-default-features`, free of sqlx, axum and AWS (outside
+the computer image builds `--no-default-features`, free of sqlx, axum, AWS (outside
 workspace-hack).
 
 ## Recipes

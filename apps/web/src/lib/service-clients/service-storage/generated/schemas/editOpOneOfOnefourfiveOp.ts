@@ -10,5 +10,5 @@ export type EditOpOneOfOnefourfiveOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnefourfiveOp = {
-  setShapeName: 'setShapeName',
+  replaceText: 'replaceText',
 } as const;

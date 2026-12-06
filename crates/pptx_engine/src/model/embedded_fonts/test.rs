@@ -169,17 +169,18 @@ fn saving_keeps_the_font_parts() {
 }
 
 #[test]
-fn compressed_embeds_are_reported_and_their_family_stays_missing() {
-    // A MicroType Express compressed EOT: header only, as far as the engine reads.
+fn compressed_embeds_are_drawn() {
+    // A MicroType Express compressed EOT, as PowerPoint writes.
+    let mtx: &[u8] =
+        include_bytes!("../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
     let mut eot = vec![0u8; 102];
-    let data = b"MTX-compressed font data";
-    let size = (eot.len() + data.len()) as u32;
+    let size = (eot.len() + mtx.len()) as u32;
     eot[0..4].copy_from_slice(&size.to_le_bytes());
-    eot[4..8].copy_from_slice(&(data.len() as u32).to_le_bytes());
+    eot[4..8].copy_from_slice(&(mtx.len() as u32).to_le_bytes());
     eot[8..12].copy_from_slice(&0x0002_0001u32.to_le_bytes());
     eot[12..16].copy_from_slice(&0x4u32.to_le_bytes());
     eot[34..36].copy_from_slice(&0x504Cu16.to_le_bytes());
-    eot.extend_from_slice(data);
+    eot.extend_from_slice(mtx);
     let bytes = deck_with_embedded_fonts(
         &[&slide("Squeezed")],
         &[("Squeezed", "regular", "font1.fntdata", &eot)],
@@ -187,12 +188,12 @@ fn compressed_embeds_are_reported_and_their_family_stays_missing() {
     let mut pres = Presentation::open(bytes).unwrap();
     assert_eq!(
         pres.embedded_fonts().unwrap()[0].status,
-        EmbeddedFontStatus::Compressed
+        EmbeddedFontStatus::Installable
     );
     let mut base = FontDb::new();
     base.register(CALADEA.to_vec());
     pres.render_slide(0, 240, &base).unwrap();
-    assert!(pres.missing_fonts(&base).iter().any(|m| m == "Squeezed"));
+    assert!(!pres.missing_fonts(&base).iter().any(|m| m == "Squeezed"));
 }
 
 #[test]
@@ -360,4 +361,38 @@ fn families_still_missing_stay_listed_after_the_host_registers_another() {
     let missing = pres.missing_fonts(&host);
     assert!(!missing.iter().any(|m| m == "Carlito"), "{missing:?}");
     assert!(missing.iter().any(|m| m == "Nowhere Sans"), "{missing:?}");
+}
+
+#[test]
+fn hands_out_the_regular_bytes_of_a_drawn_embedded_family() {
+    let restricted = with_fs_type(CALADEA, 0x0002);
+    let bytes = deck_with_embedded_fonts(
+        &[&slide("Éclat Serif")],
+        &[
+            ("Éclat Serif", "bold", "font1.fntdata", CALADEA_BOLD),
+            ("Éclat Serif", "regular", "font2.fntdata", CALADEA),
+            ("Locked", "regular", "font3.fntdata", &restricted),
+        ],
+    );
+    let mut pres = Presentation::open(bytes).unwrap();
+    let data = pres.embedded_font_data(" éclat serif ").unwrap();
+    assert_eq!(data.as_slice(), CALADEA);
+    assert!(pres.embedded_font_data("Locked").is_none());
+    assert!(pres.embedded_font_data("Nowhere").is_none());
+}
+
+#[test]
+fn lists_every_character_the_text_uses_once() {
+    let bytes = crate::test_support::deck(&[&text_box(
+        2,
+        0,
+        0,
+        914400,
+        914400,
+        r#"<a:p><a:r><a:rPr lang="ja-JP"/><a:t>売上 売上 abc</a:t></a:r></a:p>"#,
+    )]);
+    let mut pres = Presentation::open(bytes).unwrap();
+    let chars = pres.text_characters();
+    assert!(chars.contains('売') && chars.contains('上') && chars.contains('c'));
+    assert_eq!(chars.matches('売').count(), 1);
 }

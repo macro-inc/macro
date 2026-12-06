@@ -57,6 +57,39 @@ fn number_formats() {
 }
 
 #[test]
+fn format_color_sections() {
+    use super::numfmt::color;
+    let code = "\"$\"#,##0_);[Red]\\(\"$\"#,##0\\)";
+    assert_eq!(color(-5.0, code), Rgba::from_hex("FF0000"));
+    assert_eq!(color(5.0, code), None);
+    assert_eq!(color(1.0, "[Blue]0;[Color3]-0"), Rgba::from_hex("0000FF"));
+    assert_eq!(color(-1.0, "[Blue]0;[Color3]-0"), Rgba::from_hex("FF0000"));
+    assert_eq!(color(1.0, "[$-409]0"), None, "locale tags set no color");
+}
+
+#[test]
+fn value_axis_labels_take_their_format_color() {
+    // Bars from -40 to 40, with negatives formatted [Red] on the value axis.
+    let axes = AXES
+        .replace(
+            r#"<c:max val="100"/><c:min val="0"/>"#,
+            r#"<c:max val="40"/><c:min val="-40"/>"#,
+        )
+        .replace(
+            r#"<c:majorGridlines/>"#,
+            r#"<c:majorGridlines/><c:numFmt formatCode="0;[Red]\-0" sourceLinked="0"/>"#,
+        );
+    let plot = format!(
+        r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart>{axes}"#,
+        ser(0, "S", "", &["A", "B"], &[-30.0, 30.0])
+    );
+    let red = fills(&render(&chart(&plot, false)), "FF0000");
+    assert!(!red.is_empty(), "the negative tick labels are red");
+    // All red is left of the plot (the value axis labels).
+    assert!(red.iter().all(|r| r.x < 60.0), "{red:?}");
+}
+
+#[test]
 fn linked_axis_formats_keep_the_cached_code() {
     let fmt = |code: &str, linked| super::model::NumFmt {
         code: code.into(),

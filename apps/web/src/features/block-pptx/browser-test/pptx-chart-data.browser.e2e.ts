@@ -209,3 +209,227 @@ test('grid edits, formulas included, are saved into the file', async ({
   await page.locator(`[data-address="${second}"]`).dblclick();
   await expect(page.locator('textarea:focus')).toHaveValue('=2*3');
 });
+
+/** Runs a row or column header's context-menu item in the data grid. */
+async function headerMenu(
+  page: Page,
+  role: 'rowheader' | 'columnheader',
+  name: string,
+  item: RegExp
+) {
+  await page
+    .getByTestId('pptx-chart-data')
+    .getByRole(role)
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test("inserting and deleting rows and columns moves the chart's ranges", async ({
+  page,
+}) => {
+  await openChartData(page);
+  const ranges = async () => (await firstChart(page)).chart.data?.ranges;
+  const shape = async () => {
+    const { chart } = await firstChart(page);
+    return {
+      categories: chart.categories.length,
+      series: chart.series.length,
+      ranges: chart.data?.ranges,
+    };
+  };
+  const original = await shape();
+  expect(original.ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'B1', values: 'B2:B5' },
+      { name: 'C1', values: 'C2:C5' },
+    ],
+  });
+
+  // A row inserted inside the data adds a category to every range.
+  await headerMenu(page, 'rowheader', '3', /^Insert .*above$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A6',
+    series: [
+      { name: 'B1', values: 'B2:B6' },
+      { name: 'C1', values: 'C2:C6' },
+    ],
+  });
+  await expect
+    .poll(async () => (await shape()).categories)
+    .toBe(original.categories + 1);
+  await headerMenu(page, 'rowheader', '3', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A column inserted before the series moves them right.
+  await headerMenu(page, 'columnheader', 'B', /^Insert .*left$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'C1', values: 'C2:C5' },
+      { name: 'D1', values: 'D2:D5' },
+    ],
+  });
+  await headerMenu(page, 'columnheader', 'B', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A series typed into the next column joins the chart.
+  await typeIn(page, 'D1', 'Forecast');
+  await typeIn(page, 'D2', '7');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.series.length, chart.series.at(-1)?.values[0]];
+    })
+    .toEqual([original.series + 1, 7]);
+  await expect
+    .poll(async () => (await ranges())?.series.at(-1))
+    .toEqual({ name: 'D1', values: 'D2:D5' });
+});
+
+test("edits a bubble chart's sizes in the grid", async ({ page }) => {
+  await openChartData(page, 'generated/charts-advanced.pptx', 'bubble');
+  const { chart } = await chartOfKind(page, 'bubble');
+  const sizes = chart.data?.ranges.series[0].sizes;
+  if (!sizes) throw new Error('The bubble chart reads no size cells.');
+  await typeIn(page, sizes.split(':')[0], '9');
+  await expect
+    .poll(
+      async () => (await chartOfKind(page, 'bubble')).chart.series[0].sizes?.[0]
+    )
+    .toBe(9);
+});
+
+test('undoing a deleted series in the grid brings back its plot', async ({
+  page,
+}) => {
+  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&autosave=0`);
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await page.getByTestId('pptx-tab-insert').click();
+  await page.getByTestId('pptx-insert-chart').click();
+  await page.getByTestId('pptx-chart-column-clustered').click();
+  await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
+  await page.getByTestId('pptx-chart-data-close').click();
+  const chart = async () =>
+    (await outline(page)).slides[0].shapes.findLast((s) => s.kind === 'chart')
+      ?.chart;
+  // Series 2 (column C) becomes a line: a column + line combination.
+  await page.getByTestId('pptx-tab-chart-design').click();
+  await page.getByTestId('pptx-chart-combo-open').click();
+  await page.getByTestId('pptx-chart-combo-1-line').click();
+  const plotOf = async (name: string) => {
+    const c = await chart();
+    const series = c?.series.find((s) => s.name === name);
+    return series && c?.plots[series.plot]?.kind;
+  };
+  await expect.poll(() => plotOf('Series 2')).toBe('line');
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('pptx-chart-edit-data').click();
+  await expect(page.getByRole('grid')).toBeFocused();
+  await headerMenu(page, 'columnheader', 'C', /^Delete /);
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 3']);
+
+  // The grid's Undo restores the series as it was: a line, not a copy of
+  // a column series.
+  await page.getByRole('grid').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 2', 'Series 3']);
+  expect(await plotOf('Series 2')).toBe('line');
+  expect(await plotOf('Series 1')).toBe('column');
+
+  // Redo in the reopened grid deletes it again.
+  await expect(page.getByRole('grid')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 3']);
+});
+
+/** Right-clicks the middle of a chart on the current slide. */
+async function rightClickChart(
+  page: Page,
+  deck: { width: number },
+  shape: { x: number; y: number; w: number; h: number }
+) {
+  const box = await page.getByTestId('pptx-stage').boundingBox();
+  if (!box) throw new Error('The stage is not visible.');
+  const scale = box.width / deck.width;
+  await page.mouse.click(
+    box.x + (shape.x + shape.w / 2) * scale,
+    box.y + (shape.y + shape.h / 2) * scale,
+    { button: 'right' }
+  );
+}
+
+test('a chart without workbook cells edits in the simple dialog, keeping untouched digits', async ({
+  page,
+}) => {
+  // This deck's charts carry their values but no embedded workbook.
+  await page.goto(
+    `/?deck=${encodeURIComponent('generated/lo-roundtrip-kitchen-sink.pptx')}&autosave=0`
+  );
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const chartOn = async () => {
+    const deck = await outline(page);
+    const shape = deck.slides[6].shapes.find((s) => s.kind === 'chart');
+    if (!shape?.chart) throw new Error('Slide 7 has no chart.');
+    return { deck, shape, chart: shape.chart, slideId: deck.slides[6].id };
+  };
+  const { chart, shape, slideId } = await chartOn();
+  expect(chart.editable).toBe(true);
+  expect(chart.data).toBeUndefined();
+  // A stored value with binary float noise, as files often hold.
+  const noisy = 6.478000000000002;
+  await page.evaluate(
+    ({ slide, shape, categories, series }) =>
+      window.pptxFixture.externalEdit([
+        { op: 'setChartData', slide, shape, categories, series },
+      ]),
+    {
+      slide: slideId,
+      shape: shape.id,
+      categories: chart.categories,
+      series: chart.series.map((s, i) => ({
+        name: s.name,
+        values: s.values.map((v, j) => (i === 0 && j === 0 ? noisy : v)),
+      })),
+    }
+  );
+  await expect
+    .poll(async () => (await chartOn()).chart.series[0].values[0])
+    .toBe(noisy);
+
+  await page.getByTestId('pptx-thumbnail').nth(6).click();
+  const { deck: shown, shape: target } = await chartOn();
+  await rightClickChart(page, shown, target);
+  await page.getByRole('menuitem', { name: 'Edit data…' }).click();
+  const dialog = page.getByTestId('pptx-chart-data');
+  await expect(dialog).toBeVisible();
+  // No spreadsheet grid: the simple table, showing 15 significant digits.
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-chart-cell-1-1')).toHaveValue('6.478');
+  await page.getByTestId('pptx-chart-cell-2-1').fill('31.25');
+  await page.getByTestId('pptx-chart-apply').click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => (await chartOn()).chart.series[0].values.slice(0, 2))
+    .toEqual([noisy, 31.25]);
+});
+
+test('viewers cannot open a chart’s data', async ({ page }) => {
+  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&readonly`);
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const { deck, shape } = await firstChart(page);
+  await rightClickChart(page, deck, shape);
+  await expect(
+    page.getByRole('menuitem', { name: 'Edit data…' })
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-chart-data')).toHaveCount(0);
+});

@@ -51,7 +51,7 @@ graphql	GraphqlUser.emailLinks	both		crates/graphql_email/src/user_query.rs:62
 graphql	GraphqlUser.emailSendAttempt	both		crates/complete_graph/src/schema.rs:1243
 graphql	GraphqlUser.emailThread	both		crates/complete_graph/src/schema.rs:1254
 graphql	GraphqlUser.pendingEmailSends	both		crates/complete_graph/src/schema.rs:1232
-http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:178
+http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:190
 http	DELETE /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:12
 http	DELETE /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	DELETE /email/drafts/{id}	both		services/email_service/src/api/email/drafts.rs:24
@@ -62,14 +62,15 @@ http	DELETE /email/labels/{id}	both		services/email_service/src/api/email/labels
 http	DELETE /email/links/{link_id}	both		services/email_service/src/api/email/links.rs:16
 http	DELETE /email/links/{link_id}/calendar	both		services/email_service/src/api/email/links.rs:17
 http	DELETE /email/sync	both		services/email_service/src/api/email/sync.rs:9
-http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:209
+http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:222
 http	DELETE /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:29
 http	DELETE /internal/delete_user/{id}	both		services/email_service/src/api/internal.rs:31
-http	GET /email/agent-mailbox	both		crates/agent_mailbox/src/inbound/axum_router.rs:167
-http	GET /email/agent-mailbox/arrivals	both		crates/agent_mailbox/src/inbound/axum_router.rs:173
-http	GET /email/agent-mailbox/caps	both		crates/agent_mailbox/src/inbound/axum_router.rs:182
-http	GET /email/agent-mailbox/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:168
-http	GET /email/agent-mailbox/messages/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:172
+http	GET /email/agent-mailbox	both		crates/agent_mailbox/src/inbound/axum_router.rs:179
+http	GET /email/agent-mailbox/arrivals	both		crates/agent_mailbox/src/inbound/axum_router.rs:185
+http	GET /email/agent-mailbox/caps	both		crates/agent_mailbox/src/inbound/axum_router.rs:194
+http	GET /email/agent-mailbox/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:180
+http	GET /email/agent-mailbox/messages/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:184
+http	GET /email/agent-mailbox/snapshots/{snapshotId}	both		crates/agent_mailbox/src/inbound/axum_router.rs:698
 http	GET /email/attachments/{id}	both		services/email_service/src/api/email/attachments.rs:8
 http	GET /email/attachments/{id}/document_id	both		services/email_service/src/api/email/attachments.rs:9
 http	GET /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:24
@@ -96,11 +97,11 @@ http	GET /email/threads/{thread_id}/calendar-invitations	both		services/email_se
 http	GET /email/threads/{thread_id}/draft-reply/origins	both		services/email_service/src/api.rs:144
 http	GET /email/threads/{thread_id}/read-receipts	both		services/email_service/src/api.rs:136
 http	GET /health	both		services/email_service/src/api/health.rs:18
-http	GET /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:209
-http	GET /internal/agent-mailboxes/user/{user_id}/index	both		crates/agent_mailbox/src/inbound/axum_router.rs:223
-http	GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:224
-http	GET /internal/agent-mailboxes/user/{user_id}/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:215
-http	GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:219
+http	GET /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:222
+http	GET /internal/agent-mailboxes/user/{user_id}/index	both		crates/agent_mailbox/src/inbound/axum_router.rs:236
+http	GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:237
+http	GET /internal/agent-mailboxes/user/{user_id}/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:228
+http	GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:232
 http	GET /internal/backfill/provider/gmail/{id}	gmail		services/email_service/src/api/internal.rs:30
 http	GET /internal/messages/{id}	both		services/email_service/src/api/internal.rs:17
 http	GET /internal/recent_messages/{user_id}	both		services/email_service/src/api/internal.rs:33
@@ -115,8 +116,10 @@ http	PATCH /email/threads/{id}/archived	both		services/email_service/src/api/ema
 http	PATCH /email/threads/{id}/labels	both		crates/email/src/inbound/axum/thread_labels_router.rs:114
 http	PATCH /email/threads/{id}/state	both		crates/email/src/inbound/axum/thread_labels_router.rs:118
 http	PATCH /email/threads/{thread_id}/project	both		crates/email/src/inbound/axum/thread_project_router.rs:91
-http	POST /email/agent-mailbox/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:168
-http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/agent_mailbox/src/inbound/axum_router.rs:174
+http	POST /email/agent-mailbox/expectations	both		crates/agent_mailbox/src/inbound/axum_router.rs:195
+http	POST /email/agent-mailbox/me/snapshots	both		crates/agent_mailbox/src/inbound/axum_router.rs:697
+http	POST /email/agent-mailbox/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:180
+http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/agent_mailbox/src/inbound/axum_router.rs:186
 http	POST /email/agent-mailbox/webhooks/deadsimple	both		crates/agent_mailbox/src/inbound/webhook.rs:230
 http	POST /email/calendar-events/{event_id}/forward	both		services/email_service/src/api.rs:132
 http	POST /email/contacts/block	both		services/email_service/src/api/email/contacts.rs:13
@@ -128,7 +131,7 @@ http	POST /email/drafts/{id}/attachments/{attachment_id}/complete	both		services
 http	POST /email/drafts/{id}/forwarded-attachments	both		services/email_service/src/api/email/drafts.rs:35
 http	POST /email/drafts/{id}/resolve	both		crates/email/src/inbound/axum/draft_router.rs:38
 http	POST /email/drafts/{id}/transfer	both		services/email_service/src/api/email/drafts.rs:26
-http	POST /email/init	both		services/email_service/src/api/email.rs:52
+http	POST /email/init	both		services/email_service/src/api/email.rs:55
 http	POST /email/labels	both		services/email_service/src/api/email/labels.rs:17
 http	POST /email/links/health-check	both		services/email_service/src/api/email/links.rs:15
 http	POST /email/links/imap	imap		services/email_service/src/api/imap.rs:26
@@ -141,7 +144,7 @@ http	POST /email/threads/{id}/seen	both		services/email_service/src/api/email/th
 http	POST /email/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:140
 http	POST /email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy	both		services/email_service/src/api.rs:128
 http	POST /gmail/webhook	gmail		services/email_service/src/api/gmail.rs:8
-http	POST /internal/admin/mail	both		crates/agent_mailbox/src/inbound/admin_router.rs:65
+http	POST /internal/admin/mail	both		crates/agent_mailbox/src/inbound/admin_router.rs:68
 http	POST /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:28
 http	POST /internal/messages/batch	both		services/email_service/src/api/internal.rs:18
 http	POST /internal/messages/senders	both		services/email_service/src/api/internal.rs:22
@@ -151,25 +154,25 @@ http	POST /outlook/webhook/{attempt}	outlook		services/email_service/src/api/out
 http	PUT /email/draft-reply/settings	both		services/email_service/src/api.rs:148
 http	PUT /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	PUT /email/filters	both		crates/email/src/inbound/axum/email_filter_router.rs:146
-http	PUT /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:209
-kafka	macro.email:LinkConnected	both	/event_type=email.link_connected	crates/email/src/domain/events.rs:455
-kafka	macro.email:LinkDisconnected	both	/event_type=email.link_disconnected	crates/email/src/domain/events.rs:459
-kafka	macro.email:LinkReauthRequired	both	/event_type=email.link_reauth_required	crates/email/src/domain/events.rs:463
-kafka	macro.email:MessageDeleted	gmail	/event_type=email.message_deleted	crates/email/src/domain/events.rs:485
-kafka	macro.email:MessageDraftSynced	both	/event_type=email.message_draft_synced	crates/email/src/domain/events.rs:475
-kafka	macro.email:MessageReceived	both	/event_type=email.message_received	crates/email/src/domain/events.rs:471
-kafka	macro.email:MessageSendCancelled	both	/event_type=email.message_send_cancelled	crates/email/src/domain/events.rs:495
-kafka	macro.email:MessageSendQueued	both	/event_type=email.message_send_queued	crates/email/src/domain/events.rs:491
-kafka	macro.email:MessageSent	both	/event_type=email.message_sent	crates/email/src/domain/events.rs:481
-kafka	macro.email:ThreadArchived	both	/event_type=email.thread_archived	crates/email/src/domain/events.rs:500
-kafka	macro.email:ThreadBackfilled	both	/event_type=email.thread_backfilled	crates/email/src/domain/events.rs:535
-kafka	macro.email:ThreadLabelsUpdated	both	/event_type=email.thread_labels_updated	crates/email/src/domain/events.rs:531
-kafka	macro.email:ThreadProjectChanged	both	/event_type=email.thread_project_changed	crates/email/src/domain/events.rs:524
-kafka	macro.email:ThreadRead	both	/event_type=email.thread_read	crates/email/src/domain/events.rs:510
-kafka	macro.email:ThreadSpamChanged	both	/event_type=email.thread_spam_changed	crates/email/src/domain/events.rs:520
-kafka	macro.email:ThreadStarred	both	/event_type=email.thread_starred	crates/email/src/domain/events.rs:515
-kafka	macro.email:ThreadTrashed	both	/event_type=email.thread_trashed	crates/email/src/domain/events.rs:505
-kafka	macro.email:ThreadsReindexRequested	both	/event_type=email.threads_reindex_requested	crates/email/src/domain/events.rs:540
+http	PUT /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:222
+kafka	macro.email:LinkConnected	both	/event_type=email.link_connected	crates/email/src/domain/events.rs:462
+kafka	macro.email:LinkDisconnected	both	/event_type=email.link_disconnected	crates/email/src/domain/events.rs:466
+kafka	macro.email:LinkReauthRequired	both	/event_type=email.link_reauth_required	crates/email/src/domain/events.rs:470
+kafka	macro.email:MessageDeleted	gmail	/event_type=email.message_deleted	crates/email/src/domain/events.rs:492
+kafka	macro.email:MessageDraftSynced	both	/event_type=email.message_draft_synced	crates/email/src/domain/events.rs:482
+kafka	macro.email:MessageReceived	both	/event_type=email.message_received	crates/email/src/domain/events.rs:478
+kafka	macro.email:MessageSendCancelled	both	/event_type=email.message_send_cancelled	crates/email/src/domain/events.rs:502
+kafka	macro.email:MessageSendQueued	both	/event_type=email.message_send_queued	crates/email/src/domain/events.rs:498
+kafka	macro.email:MessageSent	both	/event_type=email.message_sent	crates/email/src/domain/events.rs:488
+kafka	macro.email:ThreadArchived	both	/event_type=email.thread_archived	crates/email/src/domain/events.rs:507
+kafka	macro.email:ThreadBackfilled	both	/event_type=email.thread_backfilled	crates/email/src/domain/events.rs:542
+kafka	macro.email:ThreadLabelsUpdated	both	/event_type=email.thread_labels_updated	crates/email/src/domain/events.rs:538
+kafka	macro.email:ThreadProjectChanged	both	/event_type=email.thread_project_changed	crates/email/src/domain/events.rs:531
+kafka	macro.email:ThreadRead	both	/event_type=email.thread_read	crates/email/src/domain/events.rs:517
+kafka	macro.email:ThreadSpamChanged	both	/event_type=email.thread_spam_changed	crates/email/src/domain/events.rs:527
+kafka	macro.email:ThreadStarred	both	/event_type=email.thread_starred	crates/email/src/domain/events.rs:522
+kafka	macro.email:ThreadTrashed	both	/event_type=email.thread_trashed	crates/email/src/domain/events.rs:512
+kafka	macro.email:ThreadsReindexRequested	both	/event_type=email.threads_reindex_requested	crates/email/src/domain/events.rs:547
 lambda	email_refresh_handler	gmail		services/email_refresh_service/src/handler.rs:9
 lambda	email_scheduled_handler	both		services/email_scheduled_service/src/handler.rs:6
 lambda	email_sfs_delete_handler	both		services/email_sfs_delete_service/src/handler.rs:9

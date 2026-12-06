@@ -41,6 +41,7 @@ import {
   RibbonLayoutContext,
   type RibbonLevel,
 } from './controls';
+import { KeyTips } from './keytips';
 import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './metrics';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
@@ -134,6 +135,18 @@ export interface RibbonEnv {
 }
 
 const RibbonContext = createContext<RibbonEnv>();
+
+/** Gives ribbon tab contents shown outside the ribbon (the phone's ribbon sheet) their env. */
+export function RibbonProvider(props: {
+  env: RibbonEnv;
+  children: JSX.Element;
+}) {
+  return (
+    <RibbonContext.Provider value={props.env}>
+      {props.children}
+    </RibbonContext.Provider>
+  );
+}
 
 export function useRibbon(): RibbonEnv {
   const env = useContext(RibbonContext);
@@ -405,6 +418,7 @@ export function Ribbon(props: {
             </Show>
           </RibbonLayoutContext.Provider>
         </div>
+        <KeyTips ribbon={() => root} />
       </div>
     </RibbonContext.Provider>
   );

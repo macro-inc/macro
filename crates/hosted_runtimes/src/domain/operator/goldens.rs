@@ -2,8 +2,7 @@
 //! of each image new computers are created from, in every shape they are
 //! created in, so creates rarely wait on a golden build. An image upgrade
 //! builds its image's goldens before it rolls; this pass covers what it
-//! does not: the images new computers are configured with switching to one
-//! no upgrade prepared, a host added later, and a golden a host lost.
+//! does not: a host added later, and a golden a host lost.
 //!
 //! Every replica runs it: building a golden that is ready or building is a
 //! no-op on the host. A golden whose build failed is logged as an error once
@@ -63,23 +62,14 @@ where
     Time: Clock,
     SetupNotifier: SetupNotices,
 {
-    /// Keep ready goldens of `images`, the images new computers are created
-    /// from (deduplicated here), on every admitting Firecracker host.
-    pub fn with_golden_images(mut self, mut images: Vec<GuestImage>) -> Self {
-        images.sort_unstable();
-        images.dedup();
-        self.golden_images = images;
-        self
-    }
-
     /// One goldens pass: on every admitting Firecracker host, build each
-    /// golden of the configured images and new computers' shapes the host
-    /// lacks.
+    /// golden of the images new computers are created from, in new
+    /// computers' shapes, that the host lacks.
     #[tracing::instrument(
         name = "computer.goldens.ensure",
         skip_all,
         fields(
-            images = self.golden_images.len(),
+            images = Empty,
             hosts = Empty,
             ready = Empty,
             building = Empty,
@@ -93,13 +83,17 @@ where
     )]
     pub async fn ensure_goldens(&self) -> Result<GoldensPass, ComputerError> {
         let mut pass = GoldensPass::default();
-        if self.golden_images.is_empty() {
+        let mut images = self.images.every().await.map_err(internal)?;
+        images.sort_unstable();
+        images.dedup();
+        tracing::Span::current().record("images", images.len());
+        if images.is_empty() {
             return Ok(pass);
         }
         let hosts = self.admitting_firecracker_hosts().await?;
         pass.hosts = hosts.len();
         for record in &hosts {
-            if let Err(error) = self.ensure_host_goldens(record, &mut pass).await {
+            if let Err(error) = self.ensure_host_goldens(record, &images, &mut pass).await {
                 pass.unreachable += 1;
                 tracing::warn!(host_id = %record.id, host = %record.name, error = ?error, "could not keep a host's goldens ready");
             }
@@ -121,10 +115,11 @@ where
     async fn ensure_host_goldens(
         &self,
         record: &HostRecord,
+        images: &[GuestImage],
         pass: &mut GoldensPass,
     ) -> Result<(), ComputerError> {
         let fleet = self.fleet.fleet(record).map_err(internal)?;
-        for image in &self.golden_images {
+        for image in images {
             for shape in new_computer_shapes() {
                 let state = match fleet.golden(image, shape).await {
                     Ok(state) => state,

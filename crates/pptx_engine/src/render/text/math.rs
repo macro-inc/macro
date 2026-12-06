@@ -70,6 +70,7 @@ pub(super) fn math_item(
         glyph_w: bx.width,
         math: Some(Arc::new(bx)),
         parts: None,
+        level: 0,
     }
 }
 
