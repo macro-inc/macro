@@ -31,8 +31,10 @@ Internal Markdown persists an explicit removal as
 The optional `unlinked` field imports as the existing `UnlinkedTextNode`; `format`
 preserves its text formatting. Older clients ignore these fields and render a
 normal link using the normalized URL. Removed labels that contain no URL export
-as ordinary formatted text. Ordinary link payloads are unchanged. External Markdown exports
-removed links as escaped literal text.
+as ordinary formatted text. A label with text color or highlight also carries
+`styledText` with the label's formatted Markdown. Readers of the original
+payload can still use `text`. External Markdown exports removed links as
+escaped literal text.
 
 Before this marker existed, removed links could be saved as plain URL text or as
 ordinary link payloads. Their original intent cannot be recovered; legacy bare
@@ -47,6 +49,21 @@ Markdown link to any other URL imports as its text alone; use
 Lexical's `TRANSFORMERS`, whose `LINK` does not check. PR and booking mentions
 drop such a URL from saved JSON, and the web renderers check again before
 rendering an anchor or opening a URL.
+
+## Text formatting in Markdown
+
+Internal Markdown stores text color as `<span data-color="red">text</span>`.
+Highlights use `==text==` for yellow and add `data-highlight` to a span for
+other colors, as in
+`==<span data-color="red" data-highlight="blue">text</span>==`.
+Unrecognized color tokens are discarded while the span's text is retained.
+External Markdown writes highlights as `<mark>text</mark>` and drops colors.
+External import reads `<mark>` as a highlight. Internal and combined import
+read it as a comment mark.
+
+Center and right alignment are stored on the first line of a paragraph or
+heading, as in `## Title <!-- align: right -->`. List items, quotes and table
+cells ignore the marker. External export drops the marker.
 
 ## Canvas text
 

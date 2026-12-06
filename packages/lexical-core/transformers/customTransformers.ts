@@ -3,6 +3,7 @@ import { $isListNode } from '@lexical/list';
 import {
   CHECK_LIST,
   type ElementTransformer,
+  HIGHLIGHT,
   LINK,
   ORDERED_LIST,
   type TextMatchTransformer,
@@ -14,7 +15,10 @@ import { $isHeadingNode } from '@lexical/rich-text';
 import { $unwrapNode } from '@lexical/utils';
 import { $isElementNode, type ElementNode, type LexicalNode } from 'lexical';
 import { isAllowedLinkUrl } from '../utils/link-url';
-import { HTML_TEXT_FORMAT_TRANSFORMERS } from './htmlTextFormats';
+import {
+  EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
+  HTML_TEXT_FORMAT_TRANSFORMERS,
+} from './htmlTextFormats';
 
 const customTransformer = (
   original: ElementTransformer
@@ -69,6 +73,7 @@ const MARKDOWN_LINK: TextMatchTransformer = {
   replace: (textNode, match) => {
     const linkTextNode = LINK.replace?.(textNode, match);
     if (!linkTextNode) return linkTextNode;
+    linkTextNode.setStyle(textNode.getStyle());
     const linkNode = linkTextNode.getParent();
     if ($isLinkNode(linkNode) && !isAllowedLinkUrl(linkNode.getURL())) {
       $unwrapNode(linkNode);
@@ -82,12 +87,31 @@ export const STANDARD_TRANSFORMERS: Transformer[] = TRANSFORMERS.map((t) =>
   t === LINK ? MARKDOWN_LINK : t
 );
 
-export const CUSTOM_TRANSFORMERS: Transformer[] = [
-  ...HTML_TEXT_FORMAT_TRANSFORMERS,
-  ...STANDARD_TRANSFORMERS.filter((t) => {
-    return t !== CHECK_LIST && t !== ORDERED_LIST && t !== UNORDERED_LIST;
-  }),
+export const EXTERNAL_STANDARD_TRANSFORMERS = STANDARD_TRANSFORMERS.filter(
+  (transformer) => transformer !== HIGHLIGHT
+);
+
+const CUSTOM_LIST_TRANSFORMERS = [
   orderedListTransformer,
   customTransformer(CHECK_LIST),
   customTransformer(UNORDERED_LIST),
+];
+
+function withCustomLists(transformers: Transformer[]) {
+  return [
+    ...transformers.filter(
+      (t) => t !== CHECK_LIST && t !== ORDERED_LIST && t !== UNORDERED_LIST
+    ),
+    ...CUSTOM_LIST_TRANSFORMERS,
+  ];
+}
+
+export const CUSTOM_TRANSFORMERS: Transformer[] = [
+  ...HTML_TEXT_FORMAT_TRANSFORMERS,
+  ...withCustomLists(STANDARD_TRANSFORMERS),
+];
+
+export const EXTERNAL_CUSTOM_TRANSFORMERS: Transformer[] = [
+  ...EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
+  ...withCustomLists(EXTERNAL_STANDARD_TRANSFORMERS),
 ];

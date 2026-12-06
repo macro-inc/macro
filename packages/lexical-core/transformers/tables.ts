@@ -26,9 +26,13 @@ import {
 import { match } from 'ts-pattern';
 import {
   CUSTOM_TRANSFORMERS,
+  EXTERNAL_STANDARD_TRANSFORMERS,
   STANDARD_TRANSFORMERS,
 } from './customTransformers';
-import { HTML_TEXT_FORMAT_TRANSFORMERS } from './htmlTextFormats';
+import {
+  EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
+  HTML_TEXT_FORMAT_TRANSFORMERS,
+} from './htmlTextFormats';
 import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
 import {
   E_BLOCK_EQUATION_NODE,
@@ -56,11 +60,13 @@ import {
   I_THEME_MENTION,
   I_USER_MENTION,
 } from './mentions';
+import { IGNORE_TEXT_ALIGNMENT } from './textAlignment';
 import {
   BR_TAG_TO_LINE_BREAK,
   codeFenceLines,
   HTML_ENTITY_TRANSFORMERS,
   LINK_XML,
+  MARK_XML,
 } from './transformers';
 import { UNKNOWN_MENTION } from './unknownMention';
 import { I_VIDEO } from './video';
@@ -154,6 +160,7 @@ const REG_EXP_XML_TABLE_CELL = xmlMatcherWithAttrs(TAG_TABLE_CELL, 'gs');
 const internalTransformersWithinTables: Transformer[] = [
   CHECK_LIST,
   LINK_XML,
+  MARK_XML,
   I_USER_MENTION,
   I_GROUP_MENTION,
   I_DOCUMENT_MENTION,
@@ -169,6 +176,7 @@ const internalTransformersWithinTables: Transformer[] = [
   I_IMAGE_CONSTRAINED,
   IMAGE,
   I_VIDEO,
+  IGNORE_TEXT_ALIGNMENT,
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
   ...STANDARD_TRANSFORMERS,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
@@ -317,7 +325,7 @@ const REG_EXP_TABLE_ROW_DIVIDER = /^[ \t]*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 // Chips export in the order EXTERNAL_TRANSFORMERS gives them, so a cell writes
 // each chip as a paragraph does.
-const externalTransformersWithinTables: Transformer[] = [
+const tableCellTransformers: Transformer[] = [
   BR_TAG_TO_LINE_BREAK,
   CHECK_LIST,
   E_USER_MENTION,
@@ -339,14 +347,19 @@ const externalTransformersWithinTables: Transformer[] = [
   IMAGE,
   I_VIDEO,
   ...HTML_ENTITY_TRANSFORMERS,
-  ...HTML_TEXT_FORMAT_TRANSFORMERS,
-  ...STANDARD_TRANSFORMERS,
+  IGNORE_TEXT_ALIGNMENT,
+];
+
+const externalTransformersWithinTables: Transformer[] = [
+  ...tableCellTransformers,
+  ...EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
+  ...EXTERNAL_STANDARD_TRANSFORMERS,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
 ];
 
 // Cells import every inline chip a paragraph imports, since agents write them
 // in cells too. These only import: a cell exports chips as a paragraph does.
-const importTransformersWithinTables: Transformer[] = [
+const internalChipTransformers: Transformer[] = [
   LINK_XML,
   I_USER_MENTION,
   I_GROUP_MENTION,
@@ -358,8 +371,20 @@ const importTransformersWithinTables: Transformer[] = [
   I_THEME_MENTION,
   I_CONNECT_APP,
   I_EQUATION_NODE,
+];
+
+const externalTableImportTransformers: Transformer[] = [
+  ...internalChipTransformers,
   ...externalTransformersWithinTables,
-  UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
+];
+
+const internalPipeTableImportTransformers: Transformer[] = [
+  ...internalChipTransformers,
+  MARK_XML,
+  ...tableCellTransformers,
+  ...HTML_TEXT_FORMAT_TRANSFORMERS,
+  ...STANDARD_TRANSFORMERS,
+  UNKNOWN_MENTION,
 ];
 
 function getTableColumnsSize(table: TableNode): number {
@@ -367,13 +392,16 @@ function getTableColumnsSize(table: TableNode): number {
   return $isTableRowNode(row) ? row.getChildrenSize() : 0;
 }
 
-function createTableCell(cellContent: string): TableCellNode {
+function createTableCell(
+  cellContent: string,
+  transformers: Transformer[]
+): TableCellNode {
   const cellNode = new TableCellNode();
   // Export escapes cell newlines as `\n` so rows stay on one line; restore
   // them so multi-line content (lists, multiple blocks) survives the trip.
   $convertFromMarkdownString(
     cellContent.replace(/\\n/g, '\n').trim(),
-    importTransformersWithinTables,
+    transformers,
     cellNode,
     true
   );
@@ -450,13 +478,18 @@ function escapeCellPipes(markdown: string): string {
   return escaped;
 }
 
-function mapToTableCells(textContent: string): Array<TableCellNode> | null {
+function mapToTableCells(
+  textContent: string,
+  transformers: Transformer[]
+): Array<TableCellNode> | null {
   const match = textContent.match(REG_EXP_TABLE_ROW);
   if (!match || !match[1]) {
     return null;
   }
 
-  return splitTableRow(match[1]).map((text) => createTableCell(text));
+  return splitTableRow(match[1]).map((text) =>
+    createTableCell(text, transformers)
+  );
 }
 
 /** The alignment each `:---`, `:---:` or `---:` marker of a delimiter row sets. */
@@ -622,7 +655,18 @@ export const E_TABLE_NODE: ElementTransformer = {
     }
     return output.join('\n');
   },
-  replace: (parentNode, _unused, match) => {
+  replace: createPipeTableImporter(externalTableImportTransformers),
+};
+
+export const I_PIPE_TABLE_NODE: ElementTransformer = {
+  ...E_TABLE_NODE,
+  replace: createPipeTableImporter(internalPipeTableImportTransformers),
+};
+
+function createPipeTableImporter(
+  transformers: Transformer[]
+): ElementTransformer['replace'] {
+  return (parentNode, _unused, match) => {
     // A delimiter right after a table's first row makes that row the header.
     // Anywhere else a delimiter-looking line imports as an ordinary row.
     const tableAbove = parentNode.getPreviousSibling();
@@ -651,7 +695,7 @@ export const E_TABLE_NODE: ElementTransformer = {
       return;
     }
 
-    const matchCells = mapToTableCells(match[0]);
+    const matchCells = mapToTableCells(match[0], transformers);
     if (matchCells == null) {
       return;
     }
@@ -673,7 +717,7 @@ export const E_TABLE_NODE: ElementTransformer = {
         break;
       }
 
-      const cells = mapToTableCells(firstChild.getTextContent());
+      const cells = mapToTableCells(firstChild.getTextContent(), transformers);
       if (cells == null) {
         break;
       }
@@ -692,7 +736,9 @@ export const E_TABLE_NODE: ElementTransformer = {
       table.append(tableRow);
 
       for (let i = 0; i < maxCells; i++) {
-        tableRow.append(i < cells.length ? cells[i] : createTableCell(''));
+        tableRow.append(
+          i < cells.length ? cells[i] : createTableCell('', transformers)
+        );
       }
     }
 
@@ -712,5 +758,5 @@ export const E_TABLE_NODE: ElementTransformer = {
 
     parentNode.replace(table);
     table.selectEnd();
-  },
-};
+  };
+}

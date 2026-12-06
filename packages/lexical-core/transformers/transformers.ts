@@ -9,15 +9,18 @@ import {
   LinkNode,
 } from '@lexical/link';
 import { $createMarkNode, MarkNode } from '@lexical/mark';
-import type {
-  ElementTransformer,
-  MultilineElementTransformer,
-  TextFormatTransformer,
-  TextMatchTransformer,
-  Transformer,
+import {
+  $convertFromMarkdownString,
+  type ElementTransformer,
+  type MultilineElementTransformer,
+  TEXT_FORMAT_TRANSFORMERS,
+  type TextFormatTransformer,
+  type TextMatchTransformer,
+  type Transformer,
 } from '@lexical/markdown';
 import {
   $createLineBreakNode,
+  $createParagraphNode,
   $createTextNode,
   $isDecoratorNode,
   $isParagraphNode,
@@ -44,6 +47,11 @@ import {
 import { findNextAutoLinkMatch } from '../utils/auto-link';
 import { HTML_ENTITIES } from '../utils/html-entities';
 import { isAllowedLinkUrl } from '../utils/link-url';
+import {
+  HTML_TEXT_FORMAT_TRANSFORMERS,
+  hasStoredTextColors,
+  wrapTextWithHtmlFormats,
+} from './htmlTextFormats';
 import {
   replaceTextWithUnknownMention,
   UnknownMentionNode,
@@ -239,19 +247,45 @@ function exportUnlinkedText(
 ): string {
   const text = node.getTextContent();
   const link = findNextAutoLinkMatch(text, 'common-tlds');
-  if (!link) return exportFormat(node, text);
+  if (!link)
+    return wrapTextWithHtmlFormats(node, exportFormat(node, text), false);
+  const styledText = hasStoredTextColors(node)
+    ? wrapTextWithHtmlFormats(node, exportFormat(node, text), false)
+    : undefined;
   return wrapXml('m-link', {
     url: link.url,
     text,
     title: '',
     unlinked: true,
     format: node.getFormat(),
+    styledText,
   });
+}
+
+const LINK_LABEL_TRANSFORMERS = [
+  ...HTML_TEXT_FORMAT_TRANSFORMERS,
+  ...TEXT_FORMAT_TRANSFORMERS,
+];
+
+function $importStyledLinkLabel(text: unknown, markdown: unknown): TextNode[] {
+  if (typeof markdown !== 'string') return [];
+  const holder = $createParagraphNode();
+  $convertFromMarkdownString(markdown, LINK_LABEL_TRANSFORMERS, holder);
+  const label = holder.getFirstChild();
+  if (
+    !$isParagraphNode(label) ||
+    holder.getChildrenSize() !== 1 ||
+    label.getTextContent() !== text
+  ) {
+    return [];
+  }
+  const children = label.getChildren();
+  return children.every($isTextNode) ? children : [];
 }
 
 export const LINK_XML: TextMatchTransformer = {
   dependencies: [LinkNode, UnlinkedTextNode, UnknownMentionNode],
-  export: (node, _exportChildren, exportFormat) => {
+  export: (node, exportChildren, exportFormat) => {
     if ($isUnlinkedTextNode(node))
       return exportUnlinkedText(node, exportFormat);
     if ($isAutoLinkNode(node) && node.getIsUnlinked()) {
@@ -263,10 +297,15 @@ export const LINK_XML: TextMatchTransformer = {
     }
     if (!$isLinkNode(node)) return null;
     const text = node.getTextContent();
+    // Keep the plain label for readers that only know the original link payload.
+    const styledText = node.getAllTextNodes().some(hasStoredTextColors)
+      ? exportChildren(node)
+      : undefined;
     return wrapXml('m-link', {
       url: escapeUrl(node.getURL()),
       text,
       title: node.getTitle() || '',
+      styledText,
     });
   },
   importRegExp: xmlMatcher('m-link'),
@@ -277,25 +316,32 @@ export const LINK_XML: TextMatchTransformer = {
       for (const field of ['url', 'text']) {
         if (!(field in res)) throw new Error(`Missing field ${field}`);
       }
+      const styledLabel = $importStyledLinkLabel(res.text, res.styledText);
       if (res.unlinked === true) {
         const format = typeof res.format === 'number' ? res.format : 0;
+        const styledChild = styledLabel.find((child) => child.getStyle());
         textNode.replace(
-          $createUnlinkedTextNode(res.text).setFormat(
-            format | textNode.getFormat()
-          )
+          $createUnlinkedTextNode(res.text)
+            .setFormat(format | textNode.getFormat())
+            .setStyle(styledChild?.getStyle() ?? textNode.getStyle())
         );
         return;
       }
-      const linkTextNode = $createTextNode(res.text);
-      linkTextNode.setFormat(textNode.getFormat());
+      const label =
+        styledLabel.length > 0 ? styledLabel : [$createTextNode(res.text)];
+      for (const child of label) {
+        child.setFormat(child.getFormat() | textNode.getFormat());
+        if (!child.getStyle()) child.setStyle(textNode.getStyle());
+      }
       // The payload is stored as written, so a URL a link may not open (such
       // as `javascript:`) keeps only its text.
       if (typeof res.url !== 'string' || !isAllowedLinkUrl(res.url)) {
-        textNode.replace(linkTextNode);
+        for (const child of label) textNode.insertBefore(child);
+        textNode.remove();
         return;
       }
       const linkNode = $createLinkNode(res.url, { title: res.title });
-      linkNode.append(linkTextNode);
+      linkNode.append(...label);
       textNode.replace(linkNode);
     } catch (e) {
       console.error('Error in LINK_XML replace:', e);
@@ -319,7 +365,11 @@ export const UNLINKED_TEXT: TextMatchTransformer = {
       : node.getChildren().filter($isTextNode);
     return texts
       .map((text) =>
-        exportFormat(text, text.getTextContent()).replace(/[:.@/]/g, '\\$&')
+        wrapTextWithHtmlFormats(
+          text,
+          exportFormat(text, text.getTextContent()).replace(/[:.@/]/g, '\\$&'),
+          true
+        )
       )
       .join('');
   },

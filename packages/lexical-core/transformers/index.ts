@@ -5,7 +5,10 @@ import { AUTO_LINK, ESCAPED_AUTO_LINK } from './auto-link';
 import { I_AWAIT_NODE } from './await';
 import { HTML_BLOCKQUOTE, I_MACRO_QUOTE } from './classedBlock';
 import { I_CURSOR_SYSTEM_NOTIFICATION } from './cursorSystemNotification';
-import { CUSTOM_TRANSFORMERS } from './customTransformers';
+import {
+  CUSTOM_TRANSFORMERS,
+  EXTERNAL_CUSTOM_TRANSFORMERS,
+} from './customTransformers';
 import { I_DATABASE_QUERY, I_DATABASE_QUERY_BLOCK } from './databaseQuery';
 import { createDetailsTransformer } from './details';
 import { I_HTML_RENDER } from './htmlRender';
@@ -47,7 +50,11 @@ import {
 import { E_PASTE_NODE, I_PASTE_NODE } from './paste';
 import { E_REPLY_TARGET_NODE, I_REPLY_TARGET_NODE } from './reply-target';
 import { E_SNAPSHOT_NODE, I_SNAPSHOT_NODE } from './snapshot';
-import { E_TABLE_NODE, I_TABLE_NODE } from './tables';
+import { E_TABLE_NODE, I_PIPE_TABLE_NODE, I_TABLE_NODE } from './tables';
+import {
+  IGNORE_TEXT_ALIGNMENT,
+  TEXT_ALIGNMENT_TRANSFORMERS,
+} from './textAlignment';
 import {
   BR_TAG_TO_LINE_BREAK,
   HR,
@@ -79,6 +86,7 @@ export const INTERNAL_TRANSFORMERS: Transformer[] = [
   I_SNAPSHOT_NODE, // Must be before mentions to avoid matching inner tags in snapshot content
   I_PASTE_NODE, // Must be before mentions to avoid matching inner tags in paste content
   I_HTML_RENDER,
+  ...TEXT_ALIGNMENT_TRANSFORMERS,
   PRESERVE_LINES,
   VIDEO_LINK, // Must be before LINK_XML to catch video URLs
   LINK_XML, // Prefer internal xml link to handle []() in link text
@@ -130,7 +138,6 @@ export const EXTERNAL_TRANSFORMERS: Transformer[] = [
   I_DATABASE_QUERY_BLOCK,
   I_DATABASE_QUERY,
   HR,
-  MARK_XML,
   VIDEO_LINK,
   I_VIDEO,
   IMAGE,
@@ -163,7 +170,8 @@ export const EXTERNAL_TRANSFORMERS: Transformer[] = [
   E_WATERMARK,
   E_SNAPSHOT_NODE,
   ...HTML_ENTITY_TRANSFORMERS,
-  ...CUSTOM_TRANSFORMERS,
+  IGNORE_TEXT_ALIGNMENT,
+  ...EXTERNAL_CUSTOM_TRANSFORMERS,
   ESCAPED_AUTO_LINK,
   AUTO_LINK,
   UNKNOWN_MENTION, // Must be last to act as fallback for unrecognized XML tags
@@ -180,6 +188,7 @@ export const ALL_TRANSFORMERS: Transformer[] = [
   I_PASTE_NODE, // Must be before mentions to avoid matching inner tags in paste content
   I_HTML_RENDER,
   E_PASTE_NODE,
+  ...TEXT_ALIGNMENT_TRANSFORMERS,
   PRESERVE_LINES,
   VIDEO_LINK, // Must be before LINK_XML to catch video URLs
   LINK_XML, // Prefer internal xml link to handle []() in link text
@@ -192,7 +201,7 @@ export const ALL_TRANSFORMERS: Transformer[] = [
   listItemImage(I_IMAGE_CONSTRAINED, IMAGE),
   BR_TAG_TO_LINE_BREAK,
   I_TABLE_NODE,
-  E_TABLE_NODE,
+  I_PIPE_TABLE_NODE,
   HTML_BLOCKQUOTE,
   E_SNAPSHOT_NODE,
   I_USER_MENTION,

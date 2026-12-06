@@ -24,6 +24,7 @@ import {
   I_DOCUMENT_MENTION,
   I_USER_MENTION,
 } from './mentions';
+import { IGNORE_TEXT_ALIGNMENT } from './textAlignment';
 import { xmlMatcher } from './transformers';
 import {
   replaceElementWithUnknownMention,
@@ -39,6 +40,7 @@ const REG_EXP_HTML_BLOCKQUOTE_TAG = /<\/?blockquote\b[^>]*>/gi;
 // Transformers used inside macro_quote blocks
 const MACRO_QUOTE_TRANSFORMERS = [
   I_HTML_RENDER,
+  IGNORE_TEXT_ALIGNMENT,
   ...CUSTOM_TRANSFORMERS,
   I_EQUATION_NODE,
   I_USER_MENTION,
@@ -56,6 +58,7 @@ function htmlBlockquoteTransformers() {
     QUOTED_DETAILS,
     HTML_BLOCKQUOTE,
     I_HTML_RENDER,
+    IGNORE_TEXT_ALIGNMENT,
     ...CUSTOM_TRANSFORMERS,
     I_EQUATION_NODE,
     I_USER_MENTION,

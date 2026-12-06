@@ -1,4 +1,6 @@
 import { createHeadlessEditor } from '@lexical/headless';
+import { $isLinkNode } from '@lexical/link';
+import { $isMarkNode } from '@lexical/mark';
 import {
   $convertFromMarkdownString,
   $convertSelectionToMarkdownString,
@@ -10,6 +12,7 @@ import {
   $createTextNode,
   $getRoot,
   $getSelection,
+  $isElementNode,
   type TextFormatType,
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
@@ -22,6 +25,7 @@ import {
 
 type TextSpec = {
   formats: TextFormatType[];
+  style?: string;
   text: string;
 };
 
@@ -30,8 +34,8 @@ function createEditorFromText(specs: TextSpec[]) {
   editor.update(
     () => {
       const paragraph = $createParagraphNode();
-      for (const { formats, text } of specs) {
-        const textNode = $createTextNode(text);
+      for (const { formats, style = '', text } of specs) {
+        const textNode = $createTextNode(text).setStyle(style);
         for (const format of formats) {
           textNode.toggleFormat(format);
         }
@@ -70,6 +74,7 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
           'bold',
           'italic',
           'underline',
+          'highlight',
           'superscript',
           'subscript',
         ].filter((format): format is TextFormatType => node.hasFormat(format)),
@@ -175,5 +180,317 @@ describe('HTML text format Markdown transformers', () => {
         );
       })
     ).toBe('<u>derl</u>');
+  });
+});
+
+describe('text color and highlight Markdown', () => {
+  it.each([
+    {
+      formats: [],
+      style: 'color: var(--md-text-red);',
+      markdown: '<span data-color="red">text</span>',
+      external: 'text',
+    },
+    {
+      formats: ['highlight'],
+      style: '',
+      markdown: '==text==',
+      external: '<mark>text</mark>',
+    },
+    {
+      formats: ['highlight'],
+      style: 'background-color: var(--md-highlight-blue);',
+      markdown: '==<span data-highlight="blue">text</span>==',
+      external: '<mark>text</mark>',
+    },
+    {
+      formats: ['highlight'],
+      style:
+        'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+      markdown: '==<span data-color="red" data-highlight="blue">text</span>==',
+      external: '<mark>text</mark>',
+    },
+  ] satisfies (Omit<TextSpec, 'text'> & {
+    markdown: string;
+    external: string;
+  })[])('stores $markdown', ({ formats, style, markdown, external }) => {
+    const editor = createEditorFromText([{ formats, style, text: 'text' }]);
+
+    for (const transformers of [INTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
+      expect(exportMarkdown(editor, transformers)).toBe(markdown);
+      const imported = importMarkdown(markdown, transformers);
+      expect(readTextSpecs(imported)).toEqual([{ formats, text: 'text' }]);
+      expect(
+        imported.read(() => $getRoot().getAllTextNodes()[0].getStyle())
+      ).toBe(style);
+    }
+    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(external);
+  });
+
+  it('preserves adjoining colors within shared bold, italic and highlight runs', () => {
+    const editor = createEditorFromText([
+      {
+        formats: ['bold', 'italic', 'underline', 'highlight'],
+        style: 'color: var(--md-text-red);',
+        text: 'red',
+      },
+      {
+        formats: ['bold', 'italic', 'highlight'],
+        style: 'background-color: var(--md-highlight-pink);',
+        text: 'pink',
+      },
+    ]);
+    const markdown =
+      '**==*<u><span data-color="red">red</span></u><span data-highlight="pink">pink</span>*==**';
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(markdown);
+    const imported = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
+    expect(readTextSpecs(imported)).toEqual([
+      { formats: ['bold', 'italic', 'underline', 'highlight'], text: 'red' },
+      { formats: ['bold', 'italic', 'highlight'], text: 'pink' },
+    ]);
+    expect(
+      imported.read(() =>
+        $getRoot()
+          .getAllTextNodes()
+          .map((node) => node.getStyle())
+      )
+    ).toEqual([
+      'color: var(--md-text-red);',
+      'background-color: var(--md-highlight-pink);',
+    ]);
+  });
+
+  it('keeps the content and default highlight when stored tokens are invalid', () => {
+    const editor = importMarkdown(
+      '<span data-color="not-a-color">first</span> ==<span data-color="blue" data-highlight="==">second</span>== <span data-highlight="">third</span>',
+      INTERNAL_TRANSFORMERS
+    );
+    expect(editor.read(() => $getRoot().getTextContent())).toBe(
+      'first second third'
+    );
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(
+      'first ==<span data-color="blue">second</span>== third'
+    );
+  });
+
+  it('keeps literal tag text and equals signs inside colored text', () => {
+    const editor = createEditorFromText([
+      {
+        formats: ['highlight'],
+        style:
+          'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+        text: 'x == y </span> </mark>',
+      },
+    ]);
+    for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+      const markdown = exportMarkdown(editor, transformers);
+      const reloaded = importMarkdown(markdown, transformers);
+      expect(readTextSpecs(reloaded)).toEqual([
+        { formats: ['highlight'], text: 'x == y </span> </mark>' },
+      ]);
+    }
+  });
+
+  it('preserves colored link labels and bare URLs when reloaded', () => {
+    const editor = importMarkdown(
+      '[==<span data-color="red" data-highlight="blue">label</span>==](https://example.com) <span data-color="green">https://example.com/under_score</span>',
+      INTERNAL_TRANSFORMERS
+    );
+    const reloaded = importMarkdown(
+      exportMarkdown(editor, INTERNAL_TRANSFORMERS),
+      INTERNAL_TRANSFORMERS
+    );
+    expect(
+      reloaded.read(() =>
+        $getRoot()
+          .getAllTextNodes()
+          .flatMap((node) => {
+            const parent = node.getParent();
+            if (!$isLinkNode(parent)) return [];
+            return [[node.getTextContent(), node.getStyle(), parent.getURL()]];
+          })
+      )
+    ).toEqual([
+      [
+        'label',
+        'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+        'https://example.com',
+      ],
+      [
+        'https://example.com/under_score',
+        'color: var(--md-text-green);',
+        'https://example.com/under_score',
+      ],
+    ]);
+    expect(exportMarkdown(reloaded, EXTERNAL_TRANSFORMERS)).toBe(
+      '[<mark>label</mark>](https://example.com) [https://example.com/under_score](https://example.com/under_score)'
+    );
+  });
+
+  it('imports external marks as highlights and keeps internal comment marks', () => {
+    const markdown = '<mark>marked</mark>';
+    const external = importMarkdown(markdown, EXTERNAL_TRANSFORMERS);
+    expect(readTextSpecs(external)).toEqual([
+      { formats: ['highlight'], text: 'marked' },
+    ]);
+    expect(exportMarkdown(external, INTERNAL_TRANSFORMERS)).toBe('==marked==');
+
+    for (const transformers of [INTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
+      const internal = importMarkdown(markdown, transformers);
+      expect(
+        internal.read(() =>
+          $isMarkNode($getRoot().getAllTextNodes()[0].getParent())
+        )
+      ).toBe(true);
+      expect(readTextSpecs(internal)).toEqual([
+        { formats: [], text: 'marked' },
+      ]);
+    }
+  });
+
+  it('uses the same color and highlight forms inside table cells', () => {
+    const editor = importMarkdown(
+      '| ==<span data-color="red" data-highlight="blue">cell</span>== |\n| --- |',
+      ALL_TRANSFORMERS
+    );
+    const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+    expect(internal).toContain(
+      '==<span data-color="red" data-highlight="blue">cell</span>=='
+    );
+    const reloaded = importMarkdown(internal, INTERNAL_TRANSFORMERS);
+    expect(exportMarkdown(reloaded, EXTERNAL_TRANSFORMERS)).toBe(
+      '| <mark>cell</mark> |\n| --- |'
+    );
+    const external = importMarkdown(
+      '| <mark>cell</mark> |\n| --- |',
+      EXTERNAL_TRANSFORMERS
+    );
+    expect(readTextSpecs(external)).toEqual([
+      { formats: ['highlight'], text: 'cell' },
+    ]);
+    const combined = importMarkdown(
+      '| <mark>cell</mark> |\n| --- |',
+      ALL_TRANSFORMERS
+    );
+    expect(
+      combined.read(() =>
+        $isMarkNode($getRoot().getAllTextNodes()[0].getParent())
+      )
+    ).toBe(true);
+  });
+
+  it('preserves the style on a copied range and emits nothing for a caret', () => {
+    const editor = createEditorFromText([
+      {
+        formats: ['highlight'],
+        style: 'background-color: var(--md-highlight-blue);',
+        text: 'before picked after',
+      },
+    ]);
+
+    editor.update(() => $getRoot().getAllTextNodes()[0].select(7, 13), {
+      discrete: true,
+    });
+    const copy = editor.read(() =>
+      $convertSelectionToMarkdownString(INTERNAL_TRANSFORMERS, $getSelection())
+    );
+    expect(copy).toBe('==<span data-highlight="blue">picked</span>==');
+    const pasted = importMarkdown(copy, ALL_TRANSFORMERS);
+    expect(readTextSpecs(pasted)).toEqual([
+      { formats: ['highlight'], text: 'picked' },
+    ]);
+    expect(pasted.read(() => $getRoot().getAllTextNodes()[0].getStyle())).toBe(
+      'background-color: var(--md-highlight-blue);'
+    );
+
+    editor.update(() => $getRoot().getAllTextNodes()[0].select(4, 4), {
+      discrete: true,
+    });
+    expect(
+      editor.read(() =>
+        $convertSelectionToMarkdownString(
+          INTERNAL_TRANSFORMERS,
+          $getSelection()
+        )
+      )
+    ).toBe('');
+  });
+});
+
+describe('block alignment Markdown', () => {
+  it.each([
+    ['paragraph', 'Some **text**', 'center', 'Some text'],
+    ['heading', '# Title', 'right', 'Title'],
+    ['heading', '## Title', 'center', 'Title'],
+    ['heading', '### Title', 'right', 'Title'],
+    ['heading', '#### Title', 'center', 'Title'],
+    ['heading', '##### Title', 'right', 'Title'],
+    ['heading', '###### Title', 'center', 'Title'],
+  ] as const)(
+    'round-trips %s alignment in %s',
+    (type, text, format, visibleText) => {
+      const markdown = `${text} <!-- align: ${format} -->`;
+      for (const transformers of [INTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
+        const editor = importMarkdown(markdown, transformers);
+        expect(editor.getEditorState().toJSON().root.children).toMatchObject([
+          { type, format },
+        ]);
+        expect(editor.read(() => $getRoot().getTextContent())).toBe(
+          visibleText
+        );
+        expect(exportMarkdown(editor, transformers)).toBe(markdown);
+        expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(text);
+      }
+    }
+  );
+
+  it('strips alignment metadata from list items, quotes and table cells', () => {
+    const editor = importMarkdown(
+      '- list <!-- align: center -->\n\n> **quote** <!-- align: right -->\n\n| cell <!-- align: center --> |\n| --- |',
+      ALL_TRANSFORMERS
+    );
+    expect(
+      editor.read(() =>
+        $getRoot()
+          .getAllTextNodes()
+          .map((node) => {
+            const parent = node.getParent();
+            return [
+              node.getTextContent(),
+              $isElementNode(parent) && parent.getFormatType(),
+            ];
+          })
+      )
+    ).toEqual([
+      ['list', ''],
+      ['quote', ''],
+      ['cell', ''],
+    ]);
+    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(
+      '- list\n\n> **quote**\n\n| cell |\n| --- |'
+    );
+  });
+
+  it('preserves alignment for empty paragraphs and paragraphs with line breaks', () => {
+    const markdown =
+      'first <!-- align: center -->  \nsecond\n\n<!-- align: right -->\n\nafter';
+    const editor = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
+    expect(editor.getEditorState().toJSON().root.children).toMatchObject([
+      { type: 'paragraph', format: 'center' },
+      { type: 'paragraph', format: 'right' },
+      { type: 'paragraph', format: '' },
+    ]);
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(markdown);
+  });
+
+  it('leaves alignment comments inside code as literal text', () => {
+    const markdown =
+      '`<!-- align: center -->`\n\n```\ntext <!-- align: right -->\n```';
+    const editor = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
+    expect(editor.getEditorState().toJSON().root.children).toMatchObject([
+      { type: 'paragraph', format: '' },
+      { type: 'code', format: '' },
+    ]);
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(markdown);
   });
 });
