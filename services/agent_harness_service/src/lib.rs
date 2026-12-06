@@ -105,8 +105,7 @@ use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter
 use agent_harness::outbound::containers::HarnessContainers;
 use agent_harness::outbound::cursor::{CursorContainerManager, PgCursorApiKeys, PostgresJournal};
 use agent_harness::outbound::daytona::{
-    AnthropicApiKey as AnthropicApiKeySecret, DaytonaApiKey as DaytonaApiKeySecret,
-    DaytonaContainerManager, DaytonaSettings, Snapshot,
+    DaytonaApiKey as DaytonaApiKeySecret, DaytonaContainerManager, DaytonaSettings, Snapshot,
 };
 use agent_harness::outbound::egress::EgressProvisioner;
 use agent_harness::outbound::forward::RedisCommandForwarder;
@@ -511,16 +510,8 @@ pub async fn run() -> anyhow::Result<()> {
     // Containers: the sandbox provider (local Docker when a developer has
     // opted in, Daytona otherwise) plus Cursor cloud agents for the `@cursor`
     // bot, routed per session.
-    // The Anthropic key rides into every sandbox's environment; without it the
-    // runtime has no model provider at all (`container/opencode.json` enables
-    // only `anthropic`), so managed sessions would advertise no models and
-    // fail every prompt.
-    if config.anthropic_api_key.trim().is_empty() {
-        tracing::warn!(
-            "ANTHROPIC_API_KEY is unset: managed sandboxes have no model provider; external agent sessions are unaffected"
-        );
-    }
-    let anthropic_api_key = AnthropicApiKeySecret::new(config.anthropic_api_key.clone());
+    // A sandbox's model calls go through the egress's Anthropic gateway on
+    // its session token; no provider key enters a sandbox.
     let sandbox = if config.dev_dangerous_local_containers {
         if !matches!(config.environment, Environment::Local) {
             anyhow::bail!("DEV_DANGEROUS_LOCAL_CONTAINERS is only allowed when ENVIRONMENT=local");
@@ -535,7 +526,6 @@ pub async fn run() -> anyhow::Result<()> {
             docker_binary: config.local_container_docker_binary.clone(),
             image: config.local_container_image.clone(),
             network: network.to_owned(),
-            anthropic_api_key: anthropic_api_key.clone(),
         }))
     } else {
         // Credential-less boot is deliberate: external sessions need no
@@ -551,7 +541,6 @@ pub async fn run() -> anyhow::Result<()> {
                 api_url: config.daytona_api_url.clone(),
                 api_key: DaytonaApiKeySecret::new(config.daytona_api_key.clone()),
                 snapshot: Snapshot::new(config.daytona_snapshot.clone()),
-                anthropic_api_key,
             },
             pending_commands.clone(),
         ))
