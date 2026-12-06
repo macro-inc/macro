@@ -262,6 +262,22 @@ fn a_box_and_whisker_draws_a_box_per_category() {
 }
 
 #[test]
+fn a_box_and_whisker_keeps_its_values_format_and_means_in_range() {
+    let xml = include_str!("fixtures/boxWhisker.xml")
+        .replace(r#"formatCode="General""#, r#"formatCode="0%""#);
+    let mut m = model(&xml).expect("a box and whisker");
+    let s = &m.groups[0].series[0];
+    assert_eq!(s.val.as_ref().unwrap().format.as_deref(), Some("0%"));
+    // A mean beyond the whiskers and dots still fits on the value axis.
+    let east = m.groups[0].series[0].boxes.as_mut().unwrap().points[0]
+        .as_mut()
+        .unwrap();
+    east.mean = 500.0;
+    let (_, hi) = super::super::plot::value_extent(&m.groups[0]).unwrap();
+    assert!(hi >= 500.0, "extent reaches the mean ({hi})");
+}
+
+#[test]
 fn an_empty_val_scaling_keeps_the_percent_axis_bounds() {
     let xml = include_str!("fixtures/clusteredColumn_pareto.xml").replace(
         r#"<cx:axis id="2"><cx:valScaling max="1" min="0"/>"#,

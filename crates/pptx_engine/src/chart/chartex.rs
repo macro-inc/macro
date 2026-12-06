@@ -993,7 +993,8 @@ fn box_whisker(
                 count: medians.len(),
                 text: medians.iter().map(|m| m.map(|m| m.to_string())).collect(),
                 nums: medians,
-                format: None,
+                // The source values' format labels the value axis.
+                format: dim_of(data, data_id(cx, node), "val").and_then(|v| v.format.clone()),
                 point_formats: Vec::new(),
                 numeric: true,
                 outer: Vec::new(),
