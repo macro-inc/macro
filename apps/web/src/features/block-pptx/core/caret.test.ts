@@ -256,6 +256,98 @@ describe('highlights over lines whose text overlaps', () => {
     ]);
   });
 
+  it('split text that overlaps across a gap between the line boxes', () => {
+    // Exact line spacing and paragraph spacing: the boxes are 1pt apart,
+    // the text still overlaps by 6pt.
+    const gapped: TextLayoutInfo = {
+      ...layout,
+      lines: [
+        { ...layout.lines[0], textTop: -2, textBottom: 19 },
+        {
+          ...layout.lines[1],
+          top: 16,
+          bottom: 31,
+          textTop: 13,
+          textBottom: 33,
+        },
+      ],
+    };
+    const quads = selectionQuads(
+      gapped,
+      { paragraph: 0, offset: 0 },
+      { paragraph: 0, offset: 11 }
+    );
+    expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
+      [198, 216],
+      [216, 233],
+    ]);
+  });
+
+  it('never draw a strip twice when three lines overlap', () => {
+    // A small middle line whose text both tall neighbours reach past.
+    const line = (paragraph: number, top: number, text: [number, number]) => ({
+      paragraph,
+      top,
+      bottom: top + 15,
+      baseline: top + 12,
+      textTop: text[0],
+      textBottom: text[1],
+      stops: [0, 1, 2].map((i) => ({ index: i, x: 5 + i * 10 })),
+    });
+    const three: TextLayoutInfo = {
+      ...layout,
+      paragraphs: ['ab', 'cd', 'ef'],
+      lines: [
+        line(0, 0, [-5, 26]),
+        line(1, 15, [18, 22]),
+        line(2, 30, [14, 50]),
+      ],
+    };
+    const quads = selectionQuads(
+      three,
+      { paragraph: 0, offset: 0 },
+      { paragraph: 2, offset: 2 }
+    );
+    // The first line's text meets the middle one's at 22; the last line's
+    // reaches up past the middle line, which is covered already.
+    expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
+      [195, 222],
+      [222, 222],
+      [222, 250],
+    ]);
+  });
+
+  it('split each column on its own', () => {
+    // Two columns of two lines; the selection runs from the first column's
+    // second line into the second column.
+    const line = (paragraph: number, top: number, x: number) => ({
+      paragraph,
+      top,
+      bottom: top + 15,
+      baseline: top + 12,
+      textTop: top - 1,
+      textBottom: top + 18,
+      stops: [0, 1, 2].map((i) => ({ index: i, x: x + i * 10 })),
+    });
+    const columns: TextLayoutInfo = {
+      ...layout,
+      paragraphs: ['ab', 'cd', 'ef', 'gh'],
+      lines: [line(0, 0, 5), line(1, 15, 5), line(2, 0, 105), line(3, 15, 105)],
+    };
+    const quads = selectionQuads(
+      columns,
+      { paragraph: 1, offset: 0 },
+      { paragraph: 3, offset: 2 }
+    );
+    // The first column's line keeps its whole extent; the second column's
+    // lines meet halfway through their overlap.
+    expect(quads.map((q) => [q[0].y, q[2].y])).toEqual([
+      [214, 233],
+      [199, 216],
+      [216, 233],
+    ]);
+  });
+
   it('split lines that stack upward too', () => {
     // Mongolian-style text lists its lines from the far side, bottom first.
     const up: TextLayoutInfo = {
