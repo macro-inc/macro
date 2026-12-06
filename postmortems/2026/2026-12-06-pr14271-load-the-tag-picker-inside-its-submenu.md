@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14271
 title: "fix(tags): load the tag picker inside its submenu"
 date: 2026-12-06
 area: "tags"
@@ -8,21 +8,23 @@ crates:
 paths:
   - "apps/web/src/features/property/tags/EntityTagSubmenu.tsx"
   - "apps/web/src/features/property/tags/EntityTagSubmenu.test.tsx"
+  - "apps/web/src/features/property/tags/tag-picker-session.ts"
   - "apps/web/tests/email-e2e/ways-organise-title.spec.ts"
   - "apps/web/tests/email-e2e/states-list-long.spec.ts"
   - "apps/web/tests/email-e2e/states-settings-accounts.spec.ts"
   - "apps/web/tests/email-e2e/ways-thread-phone.spec.ts"
+  - "apps/web/tests/email-e2e/harness/states-list.ts"
   - "apps/web/tests/email-e2e/ledger/manifest/list.ts"
   - "apps/web/tests/email-e2e/ledger/manifest/settings.ts"
   - "apps/web/tests/email-e2e/ledger/proofs.tsv"
-  - "postmortems/2026/2026-12-06-pr0-load-the-tag-picker-inside-its-submenu.md"
+  - "postmortems/2026/2026-12-06-pr14271-load-the-tag-picker-inside-its-submenu.md"
 severity: user-facing
 source: written
 ---
 
 # fix(tags): load the tag picker inside its submenu
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14271](https://github.com/macro-inc/macro/pull/14271), merged YYYY-MM-DD.
 
 ## Symptom
 
@@ -45,10 +47,14 @@ and the menu left the pointer, so the picker never stayed open.
 
 ## Fix
 
-`EntityTagSubmenu` wraps the picker in its own `Suspense`, with a
-"Loading tags" skeleton in the submenu as its fallback. The view and the
-menu stay where they are while the tags load. The three tests that read
-the old loading text follow the Skeleton library's states instead.
+The submenu keeps one content element and loads the picker inside it,
+behind a "Loading tags" skeleton, so the view and the menu stay where they
+are and focus stays in the submenu. A picker dismissed while it loads runs
+no effects, so it still holds the empty selection it started with: it now
+writes the selection only when something was staged, and one tag add runs
+at a time, since a repeated Enter no longer meets a saved picker. The
+three tests that read the old loading text follow the Skeleton library's
+states instead.
 
 ## How it was found
 
@@ -57,10 +63,8 @@ run of the test against bundles built before and after #14127.
 
 ## Prevention
 
-A unit test opens the submenu under a `Suspense` standing for the view,
-with tags that are still loading, and checks that the view stays and the
-submenu shows "Loading tags" until they arrive. "every way to tag a
-thread" covers the real menu after the subject.
+"every way to tag a thread" covers the real menu after the subject and
+fails without the submenu's own boundary.
 
 ## Prior art
 
