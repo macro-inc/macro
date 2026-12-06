@@ -1,0 +1,38 @@
+crates/properties/src/domain/service_impl.rs
+  s_d9c35e768c688a::t_0c0dc3af54cd4a 120,1041-1042,1070-1071,1073-1074,1076-1077,1080-1084,1086,1088,1091-1092,1095-1109
+crates/properties/src/domain/test/agent_field.rs
+  s_d9c35e768c688a::t_47888388ab0ebe 14,20,27
+crates/properties/src/domain/ports.rs
+  s_d9c35e768c688a::t_b3e6373ee3ddbc 294-297,302-303
+crates/agent_trigger/src/domain/project_assignment.rs
+  s_d9c35e768c688a::t_870ebc3b2403c7 1,35,95,203,206-207,221,244
+crates/properties/src/outbound/entity_property_queries/test.rs
+  s_d9c35e768c688a::t_b38f8a1c396dcc 115,163
+  s_d9c35e768c688a::t_1bc4a9e388c1fa 39,44,49,53-54,64,74,77,80-104,106-114,116-124,129,141-142,147,149,151,153-155,157,164-171
+crates/properties/src/domain/test/project_agents.rs
+  s_d9c35e768c688a::t_9069d39e67f974 10-11,38,94,130,152,165,188,214,255,271,290
+  s_d9c35e768c688a::t_47888388ab0ebe 1-4,7,19-20,33-37,39-65,85-86,90-91,93,111,113-115,118-119,121-123,125-126,129,136-142,145-146,150,156,158-162,164,170,174-187,189-197,201-205,223-225,227-232,246-247,249-252,254,261,270,289
+crates/properties/src/domain/service.rs
+  s_d9c35e768c688a::t_0c0dc3af54cd4a 107-111,113
+crates/properties/src/outbound/properties_pg_repo.rs
+  s_d9c35e768c688a::t_b3e6373ee3ddbc 448-449,454-456,461
+crates/properties/src/outbound/entity_property_queries.rs
+  s_d9c35e768c688a::t_b3e6373ee3ddbc 287-292,297,302-303,311-314,321-330
+  s_d9c35e768c688a::t_fdafac02627fc0 293-296,316-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c2e414e5dad532761afa4043458bb21ae0d68b2e",
+  "prompts": {},
+  "sessions": {
+    "s_d9c35e768c688a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50ab8598-ca42-4611-beb0-820de26d9944",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
