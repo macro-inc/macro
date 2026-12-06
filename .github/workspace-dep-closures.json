@@ -14447,6 +14447,7 @@
     "message_translation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
