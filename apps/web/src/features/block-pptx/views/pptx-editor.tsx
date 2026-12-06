@@ -9,6 +9,7 @@ import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import type {
   CellRef,
+  ChartDataRanges,
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
@@ -125,6 +126,7 @@ import {
   type MenuTarget,
   StageMenuItems,
 } from '../components/stage-context-menu';
+import type { ChartSheetEdit } from '../context/chart-sheet-source';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
 import { selectionAnnouncement, slideName } from '../core/announce';
 import {
@@ -133,6 +135,7 @@ import {
   type SelectUnit,
   selectionQuads,
 } from '../core/caret';
+import { type ChartRangeRole, chartRangeRoles } from '../core/chart-sheet';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
 import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
@@ -253,6 +256,19 @@ type TableGesture =
 const PAINT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M2 2v15l4-4 3 6 2-1-3-6h5z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/><g transform="translate(12 10) scale(0.06)"><path d="M232,32a8,8,0,0,0-8-8c-44.08,0-89.31,49.71-114.43,82.63A60,60,0,0,0,32,164c0,30.88-19.54,44.73-20.47,45.37A8,8,0,0,0,16,224H92a60,60,0,0,0,57.37-77.57C182.3,121.31,232,76.08,232,32Z" fill="#fff" stroke="#000" stroke-width="18"/></g></svg>'
 )}") 2 2, copy`;
+
+/** The kinds of ranges a chart reads, in the colour key's order. */
+function chartRoles(ranges: ChartDataRanges): ChartRangeRole[] {
+  const present = new Set(chartRangeRoles(ranges).map((r) => r.role));
+  const order: ChartRangeRole[] = [
+    'name',
+    'categories',
+    'x',
+    'values',
+    'sizes',
+  ];
+  return order.filter((role) => present.has(role));
+}
 
 /** The Edit Data grid, loaded (with the spreadsheet grid and its
  * calculation engine) only when a chart's data opens. */
@@ -2134,25 +2150,90 @@ export function PptxEditor() {
     return setFont(font);
   };
 
-  /** The chart whose data editor is open. */
-  const [chartDataShape, setChartDataShape] = createSignal<number | null>(null);
+  /** The chart whose data editor is open, on its slide: a new value per
+   * open, so the same id on another slide (or reopened) is read anew. */
+  const [chartDataShape, setChartDataShape] = createSignal<{
+    slideId: number;
+    id: number;
+  } | null>(null);
+  const openChartData = (id: number) => {
+    const slideId = session.currentSlide()?.id;
+    setChartDataShape(slideId === undefined ? null : { slideId, id });
+  };
+  const chartShape = (open: { slideId: number; id: number }) => {
+    const slide = session.outline()?.slides.find((s) => s.id === open.slideId);
+    const walk = (list: ShapeOutline[]): ShapeOutline | undefined => {
+      for (const s of list) {
+        if (s.id === open.id) return s;
+        const child = s.children && walk(s.children);
+        if (child) return child;
+      }
+      return undefined;
+    };
+    return slide && walk(slide.shapes);
+  };
   /** The open chart, when its data lives in its workbook's cells: the grid
    * edits those (else the simple data dialog edits the chart's own data). */
   // Read once per opened chart: the grid's own edits change the outline's
   // ranges, which must not reopen it.
   const chartDataSource = createMemo(
-    on(chartDataShape, (id) =>
+    on(chartDataShape, (open) =>
       untrack(() => {
-        const slideId = session.currentSlide()?.id;
-        if (id === null || slideId === undefined) return;
-        const data = editor.findShape(id)?.chart?.data;
+        if (!open) return;
+        const data = chartShape(open)?.chart?.data;
         const embeddedBytes = context.engine.embeddedBytes;
         if (!data || !embeddedBytes) return;
-        return { id, slideId, data, embeddedBytes };
+        return { ...open, data, embeddedBytes };
       })
     )
   );
-  const chartEditor = (shape: ShapeOutline) => setChartDataShape(shape.id);
+  // The open chart as the grid's last commit left it. Anything else that
+  // changes it (Undo, Redo, another editor) opens the grid again on what
+  // the chart holds now, so the grid never commits over it.
+  let gridCommits = 0;
+  let acknowledged: string | undefined;
+  const chartKey = (open: { slideId: number; id: number }) => {
+    const chart = chartShape(open)?.chart;
+    return (
+      chart &&
+      JSON.stringify([chart.categories, chart.series, chart.data?.ranges])
+    );
+  };
+  createEffect(
+    on(chartDataSource, (open) => {
+      acknowledged = open && untrack(() => chartKey(open));
+    })
+  );
+  createEffect(
+    on(
+      () => {
+        const open = chartDataSource();
+        return open && chartKey(open);
+      },
+      (key) => {
+        const open = untrack(chartDataSource);
+        if (!open || gridCommits > 0 || key === acknowledged) return;
+        setChartDataShape(
+          key === undefined ? null : { slideId: open.slideId, id: open.id }
+        );
+      },
+      { defer: true }
+    )
+  );
+  const commitChartCells = async (
+    open: { slideId: number; id: number },
+    edit: ChartSheetEdit
+  ) => {
+    gridCommits++;
+    try {
+      const result = await commands.setChartCells(open.slideId, open.id, edit);
+      if (!result) throw new Error('The chart did not update.');
+    } finally {
+      gridCommits--;
+      acknowledged = chartKey(open);
+    }
+  };
+  const chartEditor = (shape: ShapeOutline) => openChartData(shape.id);
 
   let replacePictureInput!: HTMLInputElement;
   const replacePicture = (file: File) => commands.replaceImage(file);
@@ -2365,7 +2446,7 @@ export function PptxEditor() {
               choice.grouping,
               sampleChartData()
             );
-            if (id !== undefined) setChartDataShape(id);
+            if (id !== undefined) openChartData(id);
           })(),
           'pptx-editor'
         );
@@ -2387,7 +2468,7 @@ export function PptxEditor() {
         {(shape) => (
           <ChartDesignTab
             shape={shape()}
-            onEditData={() => setChartDataShape(shape().id)}
+            onEditData={() => openChartData(shape().id)}
           />
         )}
       </Show>
@@ -3586,13 +3667,13 @@ export function PptxEditor() {
           <Show when={chartDataSource()} keyed>
             {(open) => (
               <ChartDataPanel
-                title={editor.findShape(open.id)?.name ?? 'Chart'}
+                title={chartShape(open)?.name ?? 'Chart'}
+                roles={chartRoles(open.data.ranges)}
                 readonly={readonly()}
                 source={embeddedChartSheet({
                   data: open.data,
                   embeddedBytes: open.embeddedBytes,
-                  commit: (edit) =>
-                    commands.setChartCells(open.slideId, open.id, edit),
+                  commit: (edit) => commitChartCells(open, edit),
                   finish: () => session.breakGroup(),
                 })}
                 onClose={() => {
@@ -3744,8 +3825,8 @@ export function PptxEditor() {
       />
       <Show
         when={
-          chartDataShape() !== null && !chartDataSource()
-            ? editor.findShape(chartDataShape()!)
+          chartDataShape() && !chartDataSource()
+            ? chartShape(chartDataShape()!)
             : undefined
         }
       >
