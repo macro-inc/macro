@@ -137,4 +137,24 @@ test('the image toolbar is reachable from the keyboard', async ({
   await expect(toolbar).toBeVisible();
   await page.getByRole('heading', { name: 'Image toolbar' }).click();
   await expect(toolbar).toHaveCount(0);
+
+  // A click into the text closes the alt field with the toolbar, and the
+  // toolbar stays closed once the selection moves.
+  await image.click();
+  await toolbar.getByRole('button', { name: 'Edit alt text' }).click();
+  await expect(page.getByRole('textbox', { name: 'Alt text' })).toBeFocused();
+  await editor.getByText('Text above the image.').click();
+  await expect(page.getByRole('textbox', { name: 'Alt text' })).toHaveCount(0);
+  await expect(toolbar).toHaveCount(0);
+
+  // Enter on Cancel cancels the crop rather than applying it.
+  await image.click();
+  await toolbar.getByRole('button', { name: 'Crop' }).click();
+  const area = page.getByRole('group', { name: 'Crop area' });
+  await expect(area).toBeFocused();
+  await area.press('Shift+ArrowLeft');
+  await toolbar.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(area).toHaveCount(0);
+  expect(await savedMarkdown(page)).not.toMatch(/"crop"/);
 });

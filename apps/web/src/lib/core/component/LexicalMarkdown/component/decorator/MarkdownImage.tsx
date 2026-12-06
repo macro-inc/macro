@@ -489,6 +489,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       if (!(target instanceof Element)) return;
       if (containerRef.contains(target) || toolbarRef?.contains(target)) return;
       if (target.closest('[role="menu"], [data-image-alt]')) return;
+      // The toolbar unmounts with its menu or field open, so they never
+      // report closing.
+      setPopupOpen(false);
       setDismissed(true);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -509,6 +512,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         !(containerRef.contains(target) || toolbarRef?.contains(target))
       )
         return;
+      // Enter on a toolbar button (Cancel, Done) is that button's.
+      if (e.key === 'Enter' && toolbarRef?.contains(target)) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === 'Enter') applyCrop();
