@@ -53,7 +53,7 @@ nix develop -c python3 bazel/rust/gen_build.py           # or --check
 
 Rerun after any `Cargo.toml`/`Cargo.lock` change, a new crate, a new
 `include_str!`-style read outside a crate, or a new `.sqlx` query. Cost: about
-1–1.5 minutes on solaris (five `cargo tree`/`metadata` resolutions, ~45 s, plus
+1–1.5 minutes on the test machine (five `cargo tree`/`metadata` resolutions, ~45 s, plus
 a scan of every tracked `.rs`/`.sql` file, ~35 s, I/O bound). After a manifest
 change crate_universe also re-splices on the next build
 (`CARGO_BAZEL_REPIN=1 tooling/bazel-experiment/bazel build ...`): about 7
@@ -432,7 +432,7 @@ refuse unless both are running, and take the ports from the containers.
 its own pair (the tests that hard-code 6379 then fail).
 
 `--config=testdb` also caps concurrency: libtest runs as many tests at once as
-the machine has cores in every test target, and 24 targets at once on solaris
+the machine has cores in every test target, and 24 targets at once on the test machine
 (96 cores) ran Postgres (600 connections) out, failing four crates with
 `PoolTimedOut` and timing out `agent_harness`. 12 targets of 8 threads
 (`--local_test_jobs`, `RUST_TEST_THREADS`) keep about 96 tests in flight.
@@ -498,7 +498,7 @@ pipelining stays off.
 
 ## Numbers
 
-Measured on solaris: 96 cores, shared with other sessions the whole time.
+Measured on one 96-core Linux machine, shared with other sessions the whole time.
 Bazel was capped at 24 or 32 jobs. Load is the 1-minute load average at the start
 and end of a run. Every number is one run: read them as sizes, not
 benchmarks (the experiment's benchmark task measures Bazel against cargo
