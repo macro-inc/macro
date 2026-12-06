@@ -103,10 +103,11 @@ pkgs.testers.runNixOSTest {
           environ = agent.succeed(f"tr '\\0' '\\n' < /proc/{openbox_pid}/environ").splitlines()
           assert f"XDG_CONFIG_DIRS={config_dirs}" in environ, "Openbox runs without the agent's menu"
           menu = ElementTree.fromstring(agent.succeed(f"cat {config_dirs.split(':')[0]}/openbox/menu.xml"))
-          commands = [element.text.split()[0] for element in menu.iter("{http://openbox.org/3.4/menu}execute")]
+          commands = [(element.text or "").strip() for element in menu.iter("{http://openbox.org/3.4/menu}execute")]
           assert commands, "Openbox's menu lists no apps"
+          assert all(commands), f"an Openbox menu item starts nothing: {commands}"
           for command in commands:
-              agent.succeed(f"{as_agent} sh -c {shlex.quote('command -v ' + command)}")
+              agent.succeed(f"{as_agent} sh -c {shlex.quote('command -v ' + command.split()[0])}")
 
       with subtest("the desktop tools drive the browser's address bar and the system file picker"):
           # The file to upload, in a small directory the browser's /tmp shares.
