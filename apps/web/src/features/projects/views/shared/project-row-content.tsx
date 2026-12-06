@@ -27,6 +27,7 @@ export const PROJECT_GRID_COLUMNS = [
   'status',
   'priority',
   'assignees',
+  'agent',
   'dueDate',
   'timestamp',
 ] as const satisfies readonly TaskGridColumnId[];
@@ -35,6 +36,7 @@ export const PROJECT_TOUCH_GRID_COLUMNS = [
   'status',
   'priority',
   'assignees',
+  'agent',
   'dueDate',
 ] as const satisfies readonly TaskGridColumnId[];
 export const GRID_STYLE = taskGridTemplate(PROJECT_GRID_COLUMNS);

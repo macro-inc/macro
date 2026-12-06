@@ -3,6 +3,7 @@ import {
   isSoupRowVisible,
 } from '@app/features/soup/collection/rows';
 import type { SoupGroup } from '@app/features/soup/collection/types';
+import { t } from '@app/lib/i18n';
 import type { Property } from '@property/types';
 import { type Accessor, createMemo } from 'solid-js';
 import type {
@@ -20,10 +21,12 @@ export function createProjectGanttRows(options: {
   scope: Accessor<string>;
   isExpanded: (id: string) => boolean;
 }) {
-  // Remember assignees seen in this scope, including a group emptied by a move.
+  const groupsByUser = () =>
+    options.grouping() === 'assignee' || options.grouping() === 'agent';
+  // Remember assignees or agents seen in this scope, including a group emptied by a move.
   const assignees = createMemo<{ scope: string; ids: string[] }>((previous) => {
     const scope = options.scope();
-    if (options.grouping() !== 'assignee') return { scope, ids: [] };
+    if (!groupsByUser()) return { scope, ids: [] };
     const ids = previous?.scope === scope ? previous.ids.slice() : [];
     for (const group of options.groups()) {
       if (group.id && !ids.includes(group.id)) ids.push(group.id);
@@ -39,7 +42,7 @@ export function createProjectGanttRows(options: {
         current.set(id, { id, label, count: 0, entities: [] });
     };
     const property = options.property();
-    if (grouping === 'assignee') {
+    if (groupsByUser()) {
       for (const id of assignees().ids) add(id, id);
     } else if (property?.valueType === 'SELECT_STRING') {
       for (const option of property.options ?? []) {
@@ -47,7 +50,13 @@ export function createProjectGanttRows(options: {
       }
     }
     if (!property?.isRequired) {
-      add('', grouping === 'assignee' ? 'Unassigned' : `No ${grouping}`);
+      const label =
+        grouping === 'assignee'
+          ? 'Unassigned'
+          : grouping === 'agent'
+            ? t('viewMenus.noAgent')
+            : `No ${grouping}`;
+      add('', label);
     }
     return [...current.values()];
   });

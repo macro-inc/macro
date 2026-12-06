@@ -7,6 +7,7 @@ import CalendarIcon from '@icon/system/regular/calendar.svg';
 import PriorityIcon from '@icon/system/regular/chart-bar.svg';
 import StatusIcon from '@icon/system/regular/circle-dashed.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { Modals } from '@property/component/modal';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
@@ -61,6 +62,11 @@ export function ProjectListHeader(props: {
           label="Assignees"
           area="assignees"
           narrowIcon={<UsersIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Agent"
+          area="agent"
+          narrowIcon={<SparkleIcon class="size-4" />}
         />
         <ListColumnHeader
           label="Due date"

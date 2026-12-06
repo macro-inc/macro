@@ -15,7 +15,7 @@ const settingsSchema = z.strictObject({
   dueAfter: calendarDate,
   mine: z.boolean(),
   sort: z.enum(['updated', 'created']),
-  groupBy: z.enum(['none', 'status', 'priority', 'assignee']),
+  groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'agent']),
 });
 const scopeSchema = z.enum(['all', 'assigned-to-me', 'created-by-me']);
 const definitionSchema = z
