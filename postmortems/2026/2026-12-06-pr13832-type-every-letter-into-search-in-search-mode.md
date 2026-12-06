@@ -1,13 +1,12 @@
 ---
 pr: 13832
 title: "fix(create-menu): type every letter into search in Search mode"
-date: 2026-12-04
+date: 2026-12-06
 area: "create-menu"
 crates:
   - "web"
   - "docs"
 paths:
-  - "apps/docs/AGENTS.md"
   - "apps/docs/product/canvas.mdx"
   - "apps/docs/product/channels.mdx"
   - "apps/docs/product/drive.mdx"
@@ -25,7 +24,7 @@ source: written
 
 # fix(create-menu): type every letter into search in Search mode
 
-[#13832](https://github.com/macro-inc/macro/pull/13832), merged 2026-12-04.
+[#13832](https://github.com/macro-inc/macro/pull/13832), merged 2026-12-06.
 
 ## Symptom
 
