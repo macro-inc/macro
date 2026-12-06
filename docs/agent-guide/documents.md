@@ -1436,8 +1436,8 @@ Layout and test hooks:
   stays a picture with its image in place), replaces the shapes, and is
   selected (Fragment selects every piece); curves stay curves. Engine and
   AI spelling: `mergeShapes` with `shapes` in selection order.
-- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it;
-  Format background… opens the slide background. Icon tabs (a radio group
+- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it.
+  Icon tabs (a radio group
   named Format: Fill & line, Effects, Size & position, Picture for pictures,
   Text box) switch sections. Every control shows the effective value,
   inherited from the layout, master or theme or not. **Fill & line**: fill
@@ -1452,13 +1452,17 @@ Layout and test hooks:
   `pptx-pane-recolor`, `pptx-pane-transparency`, crop edges in percent
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
   **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
-  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings. The
-  background's `pptx-background-reset` follows the layout's background.
+  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings.
   Sliders apply while dragged, one undo step per drag. A fill edit changes
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell.
+  Comments and Spelling panes share the same 320px shell; on phones every
+  pane opens as a bottom sheet (the fixture's `?phone`).
+- **Format background** (right-click the slide or a thumbnail, or Design ▸
+  Format Background): a dialog (`pptx-background-dialog`) with the slide's
+  fill, `pptx-background-reset` to follow the layout's background,
+  `pptx-background-apply-all` and `pptx-background-done`.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape

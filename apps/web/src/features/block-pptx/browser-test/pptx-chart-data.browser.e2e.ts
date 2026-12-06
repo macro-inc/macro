@@ -10,6 +10,18 @@ function outline(page: Page) {
   });
 }
 
+/** The first chart of `kind` (any kind: the first slide's first chart). */
+async function chartOfKind(page: Page, kind?: string) {
+  const deck = await outline(page);
+  for (const [slide, s] of deck.slides.entries()) {
+    const shape = s.shapes.find(
+      (x) => x.kind === 'chart' && (!kind || x.chart?.kind === kind)
+    );
+    if (shape?.chart) return { deck, shape, chart: shape.chart, slide };
+  }
+  throw new Error(`No ${kind ?? ''} chart.`);
+}
+
 async function firstChart(page: Page) {
   const deck = await outline(page);
   const shape = deck.slides[0].shapes.find((s) => s.kind === 'chart');
@@ -17,12 +29,20 @@ async function firstChart(page: Page) {
   return { deck, shape, chart: shape.chart };
 }
 
-/** Opens the first chart's data grid from its context menu. */
-async function openChartData(page: Page) {
-  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&autosave=0`);
+/** Opens a chart's data grid from its context menu: the first chart of
+ * `deck`'s first slide, or of the slide holding a chart of `kind`. */
+async function openChartData(page: Page, deckName = CHARTS, kind?: string) {
+  await page.goto(`/?deck=${encodeURIComponent(deckName)}&autosave=0`);
   await expect(page.getByTestId('pptx-editor')).toBeVisible();
   await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
-  const { deck, shape } = await firstChart(page);
+  const { deck, shape, slide } = await chartOfKind(page, kind);
+  if (slide > 0) {
+    await page.getByTestId('pptx-thumbnail').nth(slide).click();
+    await expect(page.getByTestId('pptx-thumbnail').nth(slide)).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+  }
   const box = await page.getByTestId('pptx-stage').boundingBox();
   if (!box) throw new Error('The stage is not visible.');
   const scale = box.width / deck.width;
@@ -102,4 +122,20 @@ test('keeps the deck shortcuts out of the grid', async ({ page }) => {
     )
     .toBe(true);
   await expect(page.getByRole('grid')).toBeFocused();
+});
+
+test("edits a scatter chart's x and y values in the grid", async ({ page }) => {
+  await openChartData(page, 'generated/charts-advanced.pptx', 'scatter');
+  const { chart } = await chartOfKind(page, 'scatter');
+  const ranges = chart.data?.ranges;
+  const x = ranges?.series[0].x;
+  if (!ranges || !x) throw new Error('The scatter chart reads no x cells.');
+  await typeIn(page, x.split(':')[0], '0.5');
+  await typeIn(page, ranges.series[0].values.split(':')[0], '42');
+  await expect
+    .poll(async () => {
+      const s = (await chartOfKind(page, 'scatter')).chart.series[0];
+      return [s.x?.[0], s.values[0]];
+    })
+    .toEqual([0.5, 42]);
 });
