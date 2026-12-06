@@ -25,3 +25,22 @@ export const greetDefault = (
   context: Context,
   input: Partial<typeof defaults> = {}
 ) => greet(context, { ...defaults, ...input }.name);
+
+const sent = (status: 'posted' | 'failed') => ({ status });
+
+/** Whether a greeting got through: an alias derived from a value. */
+export type Sent = ReturnType<typeof sent>;
+
+/** Sends a greeting, saying whether it got through. */
+export const send = async (
+  context: Context,
+  name: string
+): Promise<{ readonly delivery: Sent['status'] }> => ({
+  delivery: (await greet(context, name)) === '' ? 'failed' : 'posted',
+});
+
+/** Greets again unless the last one got through. */
+export const resend = (
+  context: Context,
+  { delivery }: { readonly delivery: Sent['status'] }
+) => (delivery === 'posted' ? Promise.resolve('') : greet(context, 'again'));
