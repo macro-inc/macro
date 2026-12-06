@@ -579,6 +579,17 @@ describe('the People-and-Agents menu', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('writes a pick once, however many times the menu is dismissed', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.click(screen.getByText('Bid assistant'));
+    // Escape and the popover's own dismissal can both reach the close.
+    const dismiss = screen.getByText('Dismiss');
+    fireEvent.click(dismiss);
+    fireEvent.click(dismiss);
+    await waitFor(() => expect(onSave.saveProperty).toHaveBeenCalled());
+    expect(onSave.saveProperty).toHaveBeenCalledOnce();
+  });
+
   it('clears the agent when the current one is picked again, from its own pill', async () => {
     const onSave = setup(
       { entityType: 'TASK', blockId: 'task-id' },
