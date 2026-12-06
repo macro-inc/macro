@@ -6,6 +6,7 @@
  */
 
 /**
- * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+ * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+column, line, and area charts (kept or the type's default when omitted).
  */
 export type EditOpOneOfOnezerofiveGrouping = string | null;

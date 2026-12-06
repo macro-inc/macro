@@ -1,0 +1,36 @@
+[package]
+edition = "2024"
+name = "agent_mailbox_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
+axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+hex = { workspace = true }
+hmac = { workspace = true }
+macro_user_id = { workspace = true, features = ["schema"] }
+opentelemetry = { workspace = true, features = ["metrics"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["v5", "v7", "serde"] }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+agent_mailbox_core = { workspace = true, default-features = false, features = ["wire", "test-utils"] }
+axum = { workspace = true }
+model_user = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+urlencoding = { workspace = true }

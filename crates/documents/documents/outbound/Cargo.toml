@@ -1,0 +1,78 @@
+[package]
+edition = "2024"
+name = "documents_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+import_copies_test_support = ["dep:macro_db_client"]
+purge = ["dep:macro_db_client", "dep:macro_sha_count_client", "dep:sqs_client", "dep:comms_db_client"]
+ai_tools = ["dep:async-trait", "dep:macro_tower_layers", "dep:reqwest", "dep:static_file_service_client", "dep:macro_db_client", "dep:pptx_engine", "document_create_adapters", "documents_core/ai_tools"]
+attachment = ["dep:reqwest"]
+backfill_binary = ["markdown_init"]
+default = ["ai_tools", "schema", "document_create_adapters", "service", "documents_core/default"]
+document_create = ["documents_core/document_create"]
+document_create_adapters = ["dep:comms_db_client", "dep:reqwest", "document_create", "markdown_init", "documents_core/document_create_adapters"]
+markdown_init = []
+schema = ["macro_user_id/schema", "pptx_engine?/openapi", "documents_core/schema"]
+service = ["documents_core/service"]
+
+[dependencies]
+feature_flags_core = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+aws-sdk-s3 = {workspace = true}
+base64 = {workspace = true}
+chrono = { workspace = true }
+comms_db_client = { workspace = true, optional = true }
+document_sub_type = { workspace = true, default-features = true }
+documents_core = {workspace = true, default-features = false, features = ["document_create_adapters", "schema"]}
+entity_access_db_utils = {workspace = true}
+entity_kind = { workspace = true }
+entity_registry_db_utils = {workspace = true}
+futures = { workspace = true }
+hex = {workspace = true}
+lexical_client = {workspace = true}
+macro_aws_config = { workspace = true, features = ["s3"] }
+macro_db_client = { workspace = true, default-features = true, optional = true }
+macro_sha_count_client = { workspace = true, optional = true }
+macro_sync_service_jwt = { workspace = true }
+macro_tower_layers = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+permissions_types = { workspace = true }
+pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
+redis = {workspace = true, features = ["aio", "tokio-rustls-comp"]}
+reqwest = { workspace = true, optional = true }
+static_file_service_client = { workspace = true, optional = true }
+rootcause = { workspace = true }
+s3_key = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+share_permission_db_utils = {workspace = true}
+shared_types = { workspace = true, default-features = true }
+sqlx = {workspace = true}
+sqs_client = { workspace = true, default-features = true, optional = true }
+sync_service_client = { workspace = true }
+thiserror = { workspace = true }
+tokio = {workspace = true}
+tokio-retry = {workspace = true}
+tracing = { workspace = true }
+uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+activity_outbound = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+entity_registry_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+axum = { workspace = true }
+bot_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+macro_env_var = { workspace = true }
+mockall = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+wiremock = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

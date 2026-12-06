@@ -26,13 +26,13 @@ fn service() -> Router {
         .behavior_version(BehaviorVersion::latest())
         .region(Region::new("us-east-1"))
         .build();
-    service_with(aws, macro_authorization::NoUserApiKeyAuthorizer)
+    service_with(aws, macro_authorization_core::ports::NoUserApiKeyAuthorizer)
 }
 
 /// The real router over `aws`, with `user_api_keys` deciding user API keys.
 fn service_with(
     aws: macro_aws_config::SdkConfig,
-    user_api_keys: impl macro_authorization::UserApiKeyAuthorizer,
+    user_api_keys: impl macro_authorization_core::ports::UserApiKeyAuthorizer,
 ) -> Router {
     let jwt = JwtValidationArgs::testing_macro_token("fixture", PUBLIC);
     let config = Config {
@@ -43,7 +43,7 @@ fn service_with(
         ),
         static_storage_bucket: StaticStorageBucket::new_testing("bucket"),
         internal_api_key: InternalApiKey::Comptime("internal"),
-        database_url: database_env_vars::DatabaseUrl::Comptime("postgres://unused"),
+        database_url: datastore_env_vars::DatabaseUrl::Comptime("postgres://unused"),
     };
     let state = AppState {
         metadata_client: DynamodbClient::new(&aws, "files".to_owned()),
@@ -60,7 +60,7 @@ fn service_with(
                 api_key: "internal".to_owned(),
                 default_user_id: Some(MACRO_INTERNAL_USER_ID.to_owned()),
             },
-            macro_authorization::NoBotAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
             user_api_keys,
         ))),
     };
@@ -216,8 +216,8 @@ async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(po
         )))
         .build();
     let keys = || {
-        macro_authorization::PgUserApiKeyAuthorizer::new(
-            macro_authorization::PgUserApiKeyAuthorizationRepo::new(pool.clone()),
+        macro_authorization_outbound::PgUserApiKeyAuthorizer::new(
+            macro_authorization_outbound::PgUserApiKeyAuthorizationRepo::new(pool.clone()),
         )
     };
 

@@ -1,7 +1,7 @@
 // The list's shape (badge, one line, fold after five, newest activity first)
 // follows the personified agents list of #12978.
 import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
-import { markdownToPlainText } from '@macro-inc/lexical-core/utils/parsers';
+import { plainMessageLine } from '@core/util/plain-message-line';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
 
@@ -81,29 +81,6 @@ export function teammatePresence(
       return 'online';
     })
     .exhaustive();
-}
-
-/**
- * A message's Markdown as one line of plain text for a row: mentions read as
- * their names; inline formatting, list and heading markers, and link targets
- * are dropped.
- */
-export function plainMessageLine(markdown: string): string {
-  return markdownToPlainText(markdown)
-    .split('\n')
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2')
-        .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?![\w*])/g, '$1$2')
-        .replace(/(^|\W)_(\S(?:.*?\S)?)_(?!\w)/g, '$1$2')
-        .replace(/`([^`]*)`/g, '$1')
-    )
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /**

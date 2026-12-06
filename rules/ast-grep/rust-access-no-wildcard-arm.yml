@@ -8,7 +8,7 @@ note: |-
   alternative of an `|` pattern) would silently classify a future variant
   (usually as internal, sometimes as public). Name each variant, grouping
   variants that share a declaration with `|`. See
-  `crates/event_access/ACCESS_MODEL.md`.
+  `crates/platform/events/event_access/ACCESS_MODEL.md`.
 files:
   - crates/**
   - services/**

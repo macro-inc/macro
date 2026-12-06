@@ -1780,6 +1780,12 @@ a {
 @utility dialog-overlay-open-animation {
   animation: var(--animate-dialog-overlay-open);
 
+  /* Closed before its open animation started, the dialog would otherwise
+     stay mounted until that animation ended, the page inert under it. */
+  &[data-closed] {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
@@ -1789,6 +1795,12 @@ a {
   transform-origin: center;
   animation: var(--animate-dialog-content-open);
 
+  /* Closed before its open animation started, the dialog would otherwise
+     stay mounted until that animation ended, the page inert under it. */
+  &[data-closed] {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
@@ -1796,6 +1808,12 @@ a {
 
 @utility dialog-fullscreen-open-animation {
   animation: var(--animate-dialog-fullscreen-open);
+
+  /* Closed before its open animation started, the dialog would otherwise
+     stay mounted until that animation ended, the page inert under it. */
+  &[data-closed] {
+    animation: none;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;

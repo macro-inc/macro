@@ -170,6 +170,7 @@ import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
 import { showJobs } from './events/handlers/steer.ts';
+import { teammateEventsHandlers } from './events/handlers/teammate-events.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
@@ -178,6 +179,7 @@ import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 import { secretsSources } from './events/sources/secrets.ts';
+import { teammateEventsSources } from './events/sources/teammate-events.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -422,6 +424,8 @@ export const assistant = (
   });
   const telemetry = telemetryContext(base);
   const mailboxEvents = mailboxSources(mailbox.decorations);
+  // The server's per-agent event log; each area moves its events onto it.
+  const teammateEvents = teammateEventsSources(base);
   // The budget's bookkeeping, in its `run` bucket: who heard the paused
   // line, when the owner heard credits ran out, and the last
   // `usage.restored` handled.
@@ -591,6 +595,8 @@ export const assistant = (
     .use(diagnosisHandlers(telemetry))
     .use(steerCapabilities)
     .use(mailboxHandlers(mailboxEvents))
+    .use(teammateEvents)
+    .use(teammateEventsHandlers(teammateEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

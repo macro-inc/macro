@@ -19,7 +19,6 @@ import {
   onCleanup,
   onMount,
   Show,
-  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CellAction } from '../../block-spreadsheet/components/SpreadsheetCellMenu';
@@ -216,6 +215,20 @@ function RangeKey(props: { color: string; label: string }) {
   );
 }
 
+/** The data sheet's cells as the snapshot holds them, by their sources:
+ * read from the snapshot, not the store, which may not hold them yet. */
+function openedCells(snapshot: ChartSheetSnapshot): Record<string, SheetCell> {
+  const sheet = snapshot.workbook.sheets.find(
+    (s) => s.name.toLowerCase() === snapshot.sheet.toLowerCase()
+  );
+  const out: Record<string, SheetCell> = {};
+  for (const [address, cell] of Object.entries(sheet?.cells ?? {})) {
+    if (!cell.value) continue;
+    out[address] = { source: cell.value, number: literalNumber(cell) };
+  }
+  return out;
+}
+
 function ChartSheetGrid(props: {
   snapshot: ChartSheetSnapshot;
   source: ChartSheetSource;
@@ -246,10 +259,45 @@ function ChartSheetGrid(props: {
   // change: undoing or redoing one brings its cells back, and these ranges
   // with them.
   const rangesByCells = new Map<string, ChartDataRanges>();
-  const cellsKey = () => JSON.stringify(store.cells());
+  // The ranges before each row or column change, by the cells before it:
+  // undoing back to those cells undoes the change itself.
+  const beforeStructure = new Map<string, ChartDataRanges>();
+  // The cells' sources, in address order: what a history step restores.
+  const cellsKey = () =>
+    JSON.stringify(
+      Object.entries(store.cells())
+        .filter(([, cell]) => cell.value)
+        .map(([address, cell]) => [address, cell.value])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
   const afterHistory = () => {
     const restored = rangesByCells.get(cellsKey());
     if (restored) sync.restore(restored);
+  };
+  // Undoing a row or column change goes through the presentation's history:
+  // a series the change removed comes back as it was (its plot and
+  // formatting), which the cells alone can't restore. The grid then opens
+  // again on what the chart holds.
+  const undo = () =>
+    batch(() => {
+      store.undo();
+      const before = beforeStructure.get(cellsKey());
+      if (!before) {
+        afterHistory();
+        return;
+      }
+      sync.halt();
+      fireAndForget(
+        props.source.undoStructure(before, sync.commitsSinceStructure() + 1),
+        'pptx-chart-data'
+      );
+    });
+  const redo = async () => {
+    if (await props.source.redoStructure()) return;
+    batch(() => {
+      store.redo();
+      afterHistory();
+    });
   };
   const calculation = createCalculation(store.cells, store.rowCount, {
     workbook: store.workbook,
@@ -258,14 +306,8 @@ function ChartSheetGrid(props: {
   });
   const grid = createGridController({
     ...store,
-    undo: () => {
-      store.undo();
-      afterHistory();
-    },
-    redo: () => {
-      store.redo();
-      afterHistory();
-    },
+    undo,
+    redo: () => fireAndForget(redo(), 'pptx-chart-data'),
     canEdit: editable,
     sheetId: store.activeSheetId,
     copyCells: calculation.copy,
@@ -311,13 +353,14 @@ function ChartSheetGrid(props: {
   });
   const sync = createChartSheetSync({
     cells: sheetCells,
-    // Before any calculation: the workbook as the chart's data was read.
-    opened: untrack(sheetCells),
+    // The workbook as the chart's data was read, before any calculation.
+    opened: openedCells(props.snapshot),
     settled: () =>
       !calculation.busy() &&
       store.activeSheetId() in calculation.workbookValues(),
     ranges: props.snapshot.ranges,
     commit: props.source.commit,
+    isolate: props.source.finish,
   });
   const highlights = () =>
     chartRangeRoles(sync.ranges()).map(({ bounds, role }) => ({
@@ -370,6 +413,7 @@ function ChartSheetGrid(props: {
           });
           rangesByCells.set(key, ranges);
           rangesByCells.set(cellsKey(), next);
+          beforeStructure.set(key, ranges);
         } finally {
           setStructureBusy(false);
         }
