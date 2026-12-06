@@ -1245,7 +1245,11 @@ export function PptxEditor() {
     if (hit.textEditable)
       fireAndForget(
         (async () => {
+          const slideId = session.currentSlide()?.id;
           await startEditing(hit.id, at, 'word');
+          // The slide changed while the text box opened: nothing to pick or
+          // zoom to on this one.
+          if (session.currentSlide()?.id !== slideId) return;
           pickEquationAt(at);
           // Opened by a finger: a box small on screen is zoomed in on.
           if (pan.touching()) zoomToText(boxOf(hit));
@@ -2167,7 +2171,14 @@ export function PptxEditor() {
     return start && end ? { start, end } : undefined;
   };
   /** The end of the selected text a finger is dragging, and the other end. */
-  let draggedEnd: { fixed: TextPos } | null = null;
+  let draggedEnd: {
+    fixed: TextPos;
+    /**
+     * From the finger to the middle of the dragged end's line (slide points):
+     * the knob sits above or below its line, so the finger is off it.
+     */
+    offsetY: number;
+  } | null = null;
   const onSelectionEndDown = (which: 'start' | 'end', e: PointerEvent) => {
     const edit = editor.editing();
     if (!edit) return;
@@ -2175,7 +2186,12 @@ export function PptxEditor() {
     e.preventDefault();
     const { anchor, focus } = edit.selection;
     const [from, to] = orderRange(anchor, focus);
-    draggedEnd = { fixed: which === 'start' ? to : from };
+    const line =
+      edit.layout && caretSegment(edit.layout, which === 'start' ? from : to);
+    draggedEnd = {
+      fixed: which === 'start' ? to : from,
+      offsetY: line ? (line[0].y + line[1].y) / 2 - toSlide(e).y : 0,
+    };
     stage.setPointerCapture(e.pointerId);
   };
   /** Moves the dragged end of the selection; returns whether one is dragged. */
@@ -2186,7 +2202,8 @@ export function PptxEditor() {
       draggedEnd = null;
       return false;
     }
-    const pos = positionAt(layout, toSlide(e));
+    const at = toSlide(e);
+    const pos = positionAt(layout, { x: at.x, y: at.y + draggedEnd.offsetY });
     if (pos) editor.selectText(draggedEnd.fixed, pos);
     return true;
   };
@@ -2207,20 +2224,31 @@ export function PptxEditor() {
     host.scrollTop = STAGE_MARGIN + box.y * s - host.clientHeight * 0.25;
   };
 
+  /** The height the on-screen keyboard covers of the stage (CSS px). */
+  const [keyboardInset, setKeyboardInset] = createSignal(0);
   /**
    * When the on-screen keyboard (or anything else) shrinks the visible area
    * while text is edited by touch, scrolls the caret back into view.
    */
   const keepCaretInView = () => {
-    const caret = overlay().caret ?? touchSelectionEnds()?.end;
-    if (!pan.touching() || !caret || !stageHost || !stage) return;
-    const stageBox = stage.getBoundingClientRect();
+    if (!stageHost || !stage) return;
     const hostBox = stageHost.getBoundingClientRect();
     const viewport = window.visualViewport;
     const bottom = Math.min(
       hostBox.bottom,
       viewport ? viewport.offsetTop + viewport.height : window.innerHeight
     );
+    // The keyboard covers the host's lower part without shrinking it (the
+    // page resizes only the visual viewport): room as tall as it covers lets
+    // even a slide at fit scroll the caret above it.
+    setKeyboardInset(
+      pan.touching() && editor.editing()
+        ? Math.max(0, hostBox.bottom - bottom)
+        : 0
+    );
+    const caret = overlay().caret ?? touchSelectionEnds()?.end;
+    if (!pan.touching() || !caret) return;
+    const stageBox = stage.getBoundingClientRect();
     const y = stageBox.top + caret[1].y * scale();
     const margin = 24;
     if (y > bottom - margin) stageHost.scrollTop += y - (bottom - margin);
@@ -2970,6 +2998,14 @@ export function PptxEditor() {
                 data-stage-canvas
                 class="flex min-h-full min-w-full items-center justify-center"
                 style={{
+                  // Scroll room under the slide for the keyboard; the slide
+                  // stays centered in the part above it.
+                  'padding-bottom': keyboardInset()
+                    ? `${keyboardInset()}px`
+                    : undefined,
+                  'min-height': keyboardInset()
+                    ? `calc(100% + ${keyboardInset()}px)`
+                    : undefined,
                   width:
                     zoom() === 'fit'
                       ? undefined
@@ -3127,7 +3163,12 @@ export function PptxEditor() {
                               readonly={readonly()}
                               onCut={cutCommand}
                               onCopy={copyCommand}
-                              onPaste={pasteCommand}
+                              onPaste={() =>
+                                fireAndForget(
+                                  clipboard.pasteText(),
+                                  'pptx-editor'
+                                )
+                              }
                               onSelectAll={() => editor.selectAllText()}
                             />
                           )}

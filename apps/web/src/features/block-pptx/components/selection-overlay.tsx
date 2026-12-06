@@ -171,13 +171,33 @@ export function SelectionOverlay(props: {
               <For each={HANDLES}>
                 {(handle) => {
                   const p = () => handlePosition(box(), handle);
+                  /**
+                   * The finger target's center, pushed outward from the
+                   * shape so it reaches in at most a quarter of the shape's
+                   * short side: the middle of a short shape stays a move.
+                   */
+                  const targetCenter = () => {
+                    const b = box();
+                    const t = target();
+                    const reach = Math.min(t / 2, Math.min(b.w, b.h) / 4);
+                    const cx = b.x + b.w / 2;
+                    const cy = b.y + b.h / 2;
+                    const dx = p().x - cx;
+                    const dy = p().y - cy;
+                    const length = Math.hypot(dx, dy) || 1;
+                    const push = t / 2 - reach;
+                    return {
+                      x: p().x + (dx / length) * push,
+                      y: p().y + (dy / length) * push,
+                    };
+                  };
                   return (
                     <>
                       <Show when={props.touch}>
                         <rect
                           data-testid={`pptx-handle-target-${handle}`}
-                          x={p().x - target() / 2}
-                          y={p().y - target() / 2}
+                          x={targetCenter().x - target() / 2}
+                          y={targetCenter().y - target() / 2}
                           width={target()}
                           height={target()}
                           class="pointer-events-auto fill-transparent"

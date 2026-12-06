@@ -276,11 +276,45 @@ test('text on touch: a double tap or a held finger selects a word, with knobs an
     )
     .toBeLessThan(first.x - 40);
 
-  // Select all from the bar keeps the editing.
+  // Select all from the bar selects the whole title and keeps the editing:
+  // from a word in the middle, both ends move out.
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: at.x, y: at.y }],
+  });
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  // The middle word is selected again: its end is where it was first.
+  await expect
+    .poll(async () =>
+      Math.abs(
+        (await page.getByTestId('pptx-selection-end-end').boundingBox())!.x -
+          first.x
+      )
+    )
+    .toBeLessThan(5);
+  const startBefore = (await page
+    .getByTestId('pptx-selection-end-start')
+    .boundingBox())!.x;
+  const endBefore = (await page
+    .getByTestId('pptx-selection-end-end')
+    .boundingBox())!.x;
   await page
     .getByTestId('pptx-text-touch-bar')
     .getByRole('button', { name: 'Select all' })
     .tap();
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId('pptx-selection-end-end').boundingBox())!.x
+    )
+    .toBeGreaterThan(endBefore + 10);
+  expect(
+    (await page.getByTestId('pptx-selection-end-start').boundingBox())!.x
+  ).toBeLessThan(startBefore - 10);
   await expect(page.getByTestId('pptx-text-touch-bar')).toBeVisible();
 });
 

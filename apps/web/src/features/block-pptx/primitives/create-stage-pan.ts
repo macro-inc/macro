@@ -194,11 +194,21 @@ export function createStagePan(options: {
     longPress = setTimeout(() => {
       longPress = undefined;
       if (gesture !== 'pending') return;
-      // Still and held: the stage's own long press (the slide's menu, not
-      // the menu of whatever was right-clicked before).
-      gesture = 'stage';
+      // Still and held: the slide's menu, not the menu of whatever was
+      // right-clicked before. It opens now, as a right-click would: a
+      // replayed press would start the menu's own, second hold timer.
+      gesture = 'held';
       touch.holdCanvas();
-      replay('pointerdown', finger);
+      finger.target.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: finger.x,
+          clientY: finger.y,
+          button: 2,
+        })
+      );
     }, LONG_PRESS_MS);
     return true;
   };
@@ -212,6 +222,15 @@ export function createStagePan(options: {
     const dy = e.clientY - finger.y;
     finger.x = e.clientX;
     finger.y = e.clientY;
+    // A finger on content that moved past the slop is dragging, not holding,
+    // even if it comes back before the hold would fire.
+    if (
+      gesture === 'stage' &&
+      longPress &&
+      Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >=
+        TOUCH_SLOP
+    )
+      stopLongPress();
     if (gesture === 'pinch') {
       const after = spread();
       // Zoom about where the fingers were, then follow them.
@@ -391,6 +410,7 @@ export function createStagePan(options: {
     document.addEventListener('keyup', onKeyUp, capture);
     window.addEventListener('blur', release);
     onCleanup(() => {
+      stopLongPress();
       host.removeEventListener('pointerdown', onPointerDown, capture);
       host.removeEventListener('pointermove', onPointerMove, capture);
       host.removeEventListener('pointerup', onPointerEnd, capture);
