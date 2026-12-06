@@ -16,17 +16,8 @@ workspace-hack).
   `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
 - Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
-  harness, which holds the grants, catalog and bucket. How to run and use each area:
+  harness, which holds the grants, catalog and bucket. Each command's use and refusals:
   [operator guide](../../docs/runbooks/teammates-admin.md).
-
-- `mail release` refuses a seated agent; `delete-orphan` only a mailbox `list` marks `orphan`
-  (email_service checks the typed id). `agents create` is the owner's Members invite, sent as them;
-  `computers redeliver` re-hands a running teammate its environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
-- Commands that change what computers run ask for the typed channel name or computer id; the harness
-  refuses an `edit` from stale settings. `runtime set-desired <version|newest>` sends the desired
-  version it read (`--expected`) and is refused if it changed; `runtime update`'s `{version, digest,
-  url}` request file is read and never printed; `runtime abandon` ends only an unstarted update
-  ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
 - `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
   workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 

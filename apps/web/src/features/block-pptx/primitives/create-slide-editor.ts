@@ -33,8 +33,10 @@ import {
   lineEdge,
   logicalArrow,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
+  orderRange,
   positionAt,
   type SelectUnit,
   textEnd,
@@ -1209,6 +1211,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
       }
       let focus = selection.focus;
       let goalX: number | undefined;
+      // Ctrl+Up/Down (Option on a Mac) moves by paragraph; Cmd+Up/Down and
+      // Ctrl+Home/End go to the start or end of all the text.
+      const vertical = key === 'up' || key === 'down';
+      const edge = key === 'home' || key === 'end';
+      const toTextEdge = (vertical && opts.line) || (edge && opts.word);
+      if (toTextEdge || (vertical && opts.word)) {
+        const forward = key === 'down' || key === 'end';
+        const start = { paragraph: 0, offset: 0 };
+        if (!toTextEdge) focus = moveParagraph(layout, focus, forward ? 1 : -1);
+        else focus = forward ? textEnd(layout) : start;
+        setEditingSelection({
+          anchor: opts.extend ? selection.anchor : focus,
+          focus,
+        });
+        return;
+      }
       switch (key) {
         case 'left':
         case 'right': {
@@ -1300,6 +1318,33 @@ export function createSlideEditor(options: SlideEditorOptions) {
         props: { link, linkTip: link ? (tip ?? '') : undefined },
       });
       await runText(ops, to, undefined);
+    });
+  }
+
+  /** Applies a command built for the selected text, then selects what it says. */
+  function editSelection(
+    build: (
+      target: TextTarget,
+      layout: TextLayoutInfo,
+      range: [TextPos, TextPos]
+    ) => { ops: EditOp[]; select: TextSelection } | null
+  ) {
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const s = slide();
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!s || !edit?.layout || !t || isCollapsed(edit.selection)) return;
+      const command = build(
+        t,
+        edit.layout,
+        orderRange(edit.selection.anchor, edit.selection.focus)
+      );
+      if (!command || command.ops.length === 0) return;
+      const step = await session.applyStep(command.ops);
+      await refreshEditing();
+      setEditingSelection(command.select);
+      noteTextStep(step, s.id, edit, edit.selection);
     });
   }
 
@@ -1417,6 +1462,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     expectEditing,
     inTurn,
     selectText,
+    editSelection,
     selectedText,
     formatWith,
     formatSource,

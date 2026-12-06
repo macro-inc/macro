@@ -71,9 +71,12 @@ split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
 (Ctrl+F1) opens the body over the slide. The same file checks that View ▸
 Zoom shows the zoom the slide is drawn at under Fit and steps from it.
-`pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. The
-real-world decks (`corpus/wild/`) are in Git LFS: run `git lfs pull` if they
-open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+`pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown.
+`pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
+desktop, through the app's hotkey root (the fixture mounts it as the app
+does), and on a touch tablet, where the root is off and the editor runs the
+same table itself. The real-world decks (`corpus/wild/`) are in Git LFS: run
+`git lfs pull` if they open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
