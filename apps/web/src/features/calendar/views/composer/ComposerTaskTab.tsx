@@ -17,7 +17,10 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { ComposerFieldRow } from '../../components/composer/parts/ComposerFieldRow';
+import {
+  ComposerFieldRow,
+  composerFieldButtonClasses,
+} from '../../components/composer/parts/ComposerFieldRow';
 import { ComposerKind } from '../../components/composer/parts/ComposerKind';
 import { ComposerTaskResults } from '../../components/composer/task-tab/ComposerTaskResults';
 import { useCalendarComposer } from '../../context/calendar-composer-context';
@@ -223,7 +226,8 @@ export function ComposerTaskTab(props: {
         <div class="flex items-center gap-1">
           <Button
             variant="ghost"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={pending()}
             onClick={props.onCancel}
           >
@@ -231,7 +235,8 @@ export function ComposerTaskTab(props: {
           </Button>
           <Button
             variant="primary"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={pending() || !selected() || !slot() || !!refusal()}
             onClick={() => {
               const task = selected();

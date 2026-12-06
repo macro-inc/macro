@@ -13,6 +13,7 @@ export function sheetRowButtonClasses(className?: string) {
     className
   );
 }
+
 /** A sheet row with a stable icon gutter and a freely composed value column. */
 export function SheetRow(props: SheetRowProps) {
   return (

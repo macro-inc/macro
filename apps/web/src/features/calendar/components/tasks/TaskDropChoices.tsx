@@ -5,7 +5,10 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Button, Tabs } from '@ui';
 import { createMemo, type JSX, Match, onMount, Show, Switch } from 'solid-js';
 import type { TaskDropChoice } from '../../core/task-drop';
-import { ComposerFieldRow } from '../composer/parts/ComposerFieldRow';
+import {
+  ComposerFieldRow,
+  composerFieldButtonClasses,
+} from '../composer/parts/ComposerFieldRow';
 import { ComposerHeader } from '../composer/parts/ComposerHeader';
 
 /**
@@ -129,7 +132,8 @@ export function TaskDropChoices(props: {
         <div class="flex items-center gap-1">
           <Button
             variant="ghost"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={props.pending}
             onClick={props.onCancel}
           >
@@ -137,7 +141,8 @@ export function TaskDropChoices(props: {
           </Button>
           <Button
             variant="primary"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={props.pending}
             onClick={props.onConfirm}
           >

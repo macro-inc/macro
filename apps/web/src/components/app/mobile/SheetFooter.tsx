@@ -12,6 +12,7 @@ import { createStore } from 'solid-js/store';
 export function sheetActionClasses(className?: string) {
   return cn('min-h-11 touch:min-h-11 px-4 py-2 text-base', className);
 }
+
 /** Tracks whether the sheet scroller has content below its visible viewport. */
 function createScrollEdges(source: Accessor<HTMLElement | undefined>) {
   const [edges, setEdges] = createStore({ below: false });

@@ -2,6 +2,10 @@ import { formatLocale, t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { whenDateLabel } from '../../../core/when-summary';
+import {
+  composerFieldButtonClasses,
+  composerSelectTriggerClasses,
+} from '../parts/ComposerFieldRow';
 
 export function WhenDate(props: {
   endpoint: 'start' | 'end';
@@ -13,8 +17,12 @@ export function WhenDate(props: {
   return (
     <Button
       variant="value"
-      size={props.desktop ? 'select' : 'field'}
-      class={props.desktop ? 'w-20' : 'w-[110px]'}
+      size="md"
+      class={
+        props.desktop
+          ? composerSelectTriggerClasses('w-20')
+          : composerFieldButtonClasses('w-[110px]')
+      }
       data-composer-date={props.endpoint}
       aria-label={t(
         props.endpoint === 'start'

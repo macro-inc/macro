@@ -6,6 +6,7 @@ import { createStore } from 'solid-js/store';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { createComposerReminders } from '../../../primitives/create-composer-reminders';
 import { formatReminderOffset } from '../../../utils/event-reminders';
+import { composerSelectTriggerClasses } from '../parts/ComposerFieldRow';
 
 /** Full-width reminder picker for the desktop composer. */
 export function ComposerReminderSelect() {
@@ -51,7 +52,8 @@ export function ComposerReminderSelect() {
         <Dropdown.Trigger
           variant="value"
           finish="flat"
-          size="select"
+          size="md"
+          class={composerSelectTriggerClasses()}
           fullWidth
           aria-label={t('calendar.reminder')}
           disabled={disabled()}

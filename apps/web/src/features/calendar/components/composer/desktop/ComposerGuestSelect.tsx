@@ -9,6 +9,7 @@ import { composerGuestName } from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { ComposerGuestPicker } from '../guests/ComposerGuestPicker';
+import { composerSelectTriggerClasses } from '../parts/ComposerFieldRow';
 import { ComposerGuestStack } from './ComposerGuestStack';
 
 /** Full-width guest selector for the desktop composer. */
@@ -35,7 +36,8 @@ export function ComposerGuestSelect() {
           as={Button}
           variant="value"
           finish="flat"
-          size="select"
+          size="md"
+          class={composerSelectTriggerClasses()}
           fullWidth
           disabled={disabled()}
           aria-label={t('calendar.guests')}
