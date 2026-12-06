@@ -56,11 +56,15 @@ Internal Markdown stores text color as `<span data-color="red">text</span>`.
 Highlights use `==text==` for yellow and add `data-highlight` to a span for
 other colors, as in
 `==<span data-color="red" data-highlight="blue">text</span>==`.
-Highlights spanning inline code and ordinary text use `data-highlight` on
-each segment, including `data-highlight="yellow"` for the default color.
+At a highlight boundary between inline code and ordinary text, each adjacent
+segment has its own `data-highlight` wrapper. This includes
+`data-highlight="yellow"` for the default color. The ordinary text wrapper
+adds `data-md-text="true"` and carries punctuation as character references
+and emphasis as HTML tags. The importer restores the text in one pass.
 Unrecognized color tokens are discarded while the span's text is retained.
 External Markdown writes highlights as `<mark data-highlight="true">text</mark>`
-and drops colors. Every importer reads the attributed tag as a highlight.
+and drops colors. It uses the same `data-md-text` attribute for ordinary text
+at code boundaries. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 

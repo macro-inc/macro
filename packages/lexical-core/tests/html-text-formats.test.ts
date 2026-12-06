@@ -48,6 +48,14 @@ function createEditorFromText(specs: TextSpec[]) {
   return editor;
 }
 
+function highlightedTextSpecs(count: number): TextSpec[] {
+  return Array.from({ length: count }, (_, index) => ({
+    formats: ['highlight'],
+    style: index % 2 === 0 ? '' : 'background-color: var(--md-highlight-blue);',
+    text: 'x',
+  }));
+}
+
 function importMarkdown(markdown: string, transformers: Transformer[]) {
   const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
   editor.update(() => $convertFromMarkdownString(markdown, transformers), {
@@ -87,7 +95,15 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
 
 function expectStyledRoundTrip(specs: TextSpec[]) {
   const editor = createEditorFromText(specs);
-  for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+  // External export drops colors, so Lexical can merge neighbors whose
+  // color was their only difference.
+  const withoutColors = createEditorFromText(
+    specs.map((spec) => ({ ...spec, style: '' }))
+  );
+  for (const [transformers, expected] of [
+    [INTERNAL_TRANSFORMERS, editor],
+    [EXTERNAL_TRANSFORMERS, withoutColors],
+  ] as const) {
     const markdown = exportMarkdown(editor, transformers);
     for (const importer of [transformers, ALL_TRANSFORMERS]) {
       const restored = importMarkdown(markdown, importer);
@@ -95,7 +111,9 @@ function expectStyledRoundTrip(specs: TextSpec[]) {
         restored.read(() => $getRoot().getTextContent()),
         markdown
       ).toBe(specs.map(({ text }) => text).join(''));
-      expect(readTextSpecs(restored), markdown).toEqual(readTextSpecs(editor));
+      expect(readTextSpecs(restored), markdown).toEqual(
+        readTextSpecs(expected)
+      );
       expect(
         restored.read(() =>
           $getRoot()
@@ -104,8 +122,10 @@ function expectStyledRoundTrip(specs: TextSpec[]) {
         ),
         markdown
       ).toEqual(
-        specs.map(({ style }) =>
-          transformers === INTERNAL_TRANSFORMERS ? (style ?? '') : ''
+        expected.read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .map((node) => node.getStyle())
         )
       );
     }
@@ -554,6 +574,107 @@ describe('text color and highlight Markdown', () => {
       ]);
     }
   );
+
+  it.each([
+    ['', 'yellow'],
+    ['background-color: var(--md-highlight-blue);', 'blue'],
+    [
+      'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+      'red text and blue highlight',
+    ],
+  ])('preserves literal text at a code boundary (%s, %s)', (style) => {
+    expect.hasAssertions();
+    const code: TextSpec = {
+      formats: ['code', 'highlight'],
+      style,
+      text: 'cd',
+    };
+    for (const text of ['a*', 'a`', 'a\\\\', 'x\u00a0', '\u00a0x']) {
+      const plain: TextSpec = { formats: ['highlight'], style, text };
+      expectStyledRoundTrip([plain, code]);
+      expectStyledRoundTrip([code, plain]);
+    }
+    for (const format of ['italic', 'strikethrough'] as const) {
+      const plain: TextSpec = {
+        formats: [format, 'highlight'],
+        style,
+        text: 'x',
+      };
+      expectStyledRoundTrip([plain, code]);
+      expectStyledRoundTrip([code, plain]);
+    }
+  });
+
+  it('keeps adjacent highlight colors on both sides of split code', () => {
+    expect.hasAssertions();
+    const redBlue =
+      'color: var(--md-text-red);background-color: var(--md-highlight-blue);';
+    const purpleGreen =
+      'color: var(--md-text-purple);background-color: var(--md-highlight-green);';
+    expectStyledRoundTrip([
+      { formats: ['bold', 'highlight'], style: redBlue, text: 'pre ' },
+      { formats: ['bold', 'code', 'highlight'], style: redBlue, text: 'abc' },
+      {
+        formats: ['bold', 'code', 'highlight'],
+        style: purpleGreen,
+        text: 'def',
+      },
+      { formats: ['bold', 'highlight'], style: purpleGreen, text: ' end' },
+    ]);
+  });
+
+  it('round-trips a partial selection across a highlighted code boundary', () => {
+    const style =
+      'color: var(--md-text-red);background-color: var(--md-highlight-blue);';
+    const editor = createEditorFromText([
+      { formats: ['italic', 'highlight'], style, text: 'skip a*\u00a0' },
+      { formats: ['code', 'highlight'], style, text: 'b`\\rest' },
+    ]);
+    editor.update(
+      () => {
+        const [plain, code] = $getRoot().getAllTextNodes();
+        plain.select(5).focus.set(code.getKey(), 3, 'text');
+      },
+      { discrete: true }
+    );
+    for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+      const markdown = editor.read(() =>
+        $convertSelectionToMarkdownString(transformers, $getSelection())
+      );
+      const pasted = importMarkdown(markdown, ALL_TRANSFORMERS);
+      expect(readTextSpecs(pasted), markdown).toEqual([
+        { formats: ['italic', 'highlight'], text: 'a*\u00a0' },
+        { formats: ['code', 'highlight'], text: 'b`\\' },
+      ]);
+      const expected = transformers === INTERNAL_TRANSFORMERS ? style : '';
+      expect(
+        pasted.read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .map((node) => node.getStyle())
+        )
+      ).toEqual([expected, expected]);
+    }
+  });
+
+  it('exports long runs of highlighted text in linear time', () => {
+    const small = createEditorFromText(highlightedTextSpecs(1000));
+    const large = createEditorFromText(highlightedTextSpecs(4000));
+    exportMarkdown(small, INTERNAL_TRANSFORMERS);
+    expect(
+      exportMarkdown(large, INTERNAL_TRANSFORMERS).match(/x/g)
+    ).toHaveLength(4000);
+    const measure = (editor: ReturnType<typeof createHeadlessEditor>) => {
+      return Math.min(
+        ...Array.from({ length: 3 }, () => {
+          const start = performance.now();
+          exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+          return performance.now() - start;
+        })
+      );
+    };
+    expect(measure(large)).toBeLessThan(measure(small) * 8 + 40);
+  });
 
   it.each(['', 'background-color: var(--md-highlight-blue);'])(
     'preserves a plain backslash directly before highlighted code (%s)',
