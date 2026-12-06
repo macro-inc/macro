@@ -308,10 +308,18 @@ export const runContactBackfill = Effect.fn('runContactBackfill')(function* (
 export function useContactBackfill(
   userId: Accessor<string | undefined>,
   host: Accessor<BackfillHost | undefined>,
-  generation: Accessor<number>
+  generation: Accessor<number>,
+  /** Goes up on each change that says `storage: 'reset'`. */
+  resets: Accessor<number>
 ): void {
   const account = useQueryAccount();
   const listsSelected = useContactListsSelected();
+  // The invalidation a complete pass last covered, for this user and list
+  // selection. It outlives an engine replacement: the checkpoint is per storage
+  // generation, so storage that was reset is scanned anyway. A told reset
+  // forgets it: a page back from the back-forward cache or a freeze missed the
+  // invalidations sent while it was away.
+  let processed = { scope: '', invalidation: -1, resets: 0 };
   createEffect(() => {
     const owner = account();
     const id = userId();
@@ -321,7 +329,10 @@ export function useContactBackfill(
     const lists = listsSelected();
     if (!owner || owner.userId !== id || !id || !cache || cache.disabled)
       return;
-    let processedInvalidation = -1;
+    const scope = `${id}:${lists}`;
+    const told = untrack(resets);
+    if (processed.scope !== scope || processed.resets !== told)
+      processed = { scope, invalidation: -1, resets: told };
     const cycle = Effect.tryPromise((signal) =>
       Telemetry.span('contacts.backfill', async (span) => {
         const requested = untrack(contactRefreshRevision);
@@ -330,7 +341,12 @@ export function useContactBackfill(
         try {
           const result = await Effect.runPromise(
             runContactBackfill(id, cache, {
-              refresh: requested !== processedInvalidation,
+              // A run of an earlier selection, or from before a told reset, can
+              // finish after this one starts.
+              refresh:
+                processed.scope !== scope ||
+                processed.resets !== told ||
+                requested !== processed.invalidation,
               lists,
               onProgress: (progress) => {
                 span.setAttr('contacts.sync_state', progress.kind);
@@ -363,7 +379,7 @@ export function useContactBackfill(
             result.checkpoint.completedAt !== null &&
             result.checkpoint.completedAt >= startedAt
           )
-            processedInvalidation = requested;
+            processed = { scope, invalidation: requested, resets: told };
         } catch (error) {
           span.setAttr(
             'contacts.sync_state',

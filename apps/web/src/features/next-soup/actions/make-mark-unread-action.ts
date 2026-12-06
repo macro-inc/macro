@@ -5,7 +5,6 @@ import {
   useMarkThreadAsSeenMutation,
   useMarkThreadAsUnreadMutation,
 } from '@queries/email/thread';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import type { EntityActionListState } from './entity-action-context';
 
 /**
@@ -31,17 +30,7 @@ export const makeMarkUnreadAction = () => {
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkUnreadFailed'));
-      // Restore the optimistically-flipped rows to the server's state.
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
-      return;
     }
-
-    toast.success(
-      targets.length > 1
-        ? t('entityActions.toastMarkedUnreadCount', { count: targets.length })
-        : t('entityActions.toastMarkedUnread'),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
   };
 
   /** Signature parity with the mark-done actions — no navigation or
@@ -72,23 +61,14 @@ export const makeMarkReadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markSeenMutation.mutateAsync({ threadId: entity.id })
+        markSeenMutation.mutateAsync({ threadId: entity.id, unread: true })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkReadFailed'));
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
-      return;
     }
-
-    toast.success(
-      targets.length > 1
-        ? t('entityActions.toastMarkedReadCount', { count: targets.length })
-        : t('entityActions.toastMarkedRead'),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
   };
 
   /** Signature parity with the mark-done actions — no navigation or

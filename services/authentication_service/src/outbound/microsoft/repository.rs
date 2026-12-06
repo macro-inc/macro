@@ -1,4 +1,8 @@
-use crate::domain::microsoft::{token::EncryptedMicrosoftToken, *};
+use crate::domain::microsoft::*;
+use macro_db_client::in_progress_user_link::{
+    BeginInboxLinkError, InboxLinkAttempt, begin_inbox_link,
+};
+use macro_kms::{AeadCiphertext, KmsCiphertext, KmsKeyArn, Nonce, SchemeVersion, SealedEnvelope};
 use sqlx::PgPool;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -18,6 +22,17 @@ impl PgMicrosoftGrants {
 
 fn database_error(_: sqlx::Error) -> MicrosoftAuthError {
     MicrosoftAuthError::Unavailable
+}
+
+/// `encryption_version` is an `integer` column; the scheme version is an
+/// `i16` everywhere else.
+fn scheme_version(stored: i32) -> Result<SchemeVersion, MicrosoftAuthError> {
+    let version = i16::try_from(stored).map_err(|_| MicrosoftAuthError::Unavailable)?;
+    Ok(SchemeVersion::new(version))
+}
+
+fn stored_version(version: SchemeVersion) -> i32 {
+    i32::from(version.get())
 }
 
 #[async_trait::async_trait]
@@ -66,14 +81,14 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
         &self,
         owner: Uuid,
         reconnect: Option<Uuid>,
-    ) -> Result<email::domain::inbox_entitlement::InboxConnectionFacts, MicrosoftAuthError> {
+    ) -> Result<email_core::inbox_entitlement::InboxConnectionFacts, MicrosoftAuthError> {
         let facts=sqlx::query!(r#"SELECT
             EXISTS(SELECT 1 FROM "RolesOnUsers" ru JOIN "RolesOnPermissions" rp ON rp."roleId"=ru."roleId" WHERE ru."userId"=u.id AND rp."permissionId"='read:professional_features') AS "professional!",
             (SELECT count(*) FROM email_links l WHERE l.macro_id=u.id OR EXISTS(SELECT 1 FROM macro_user_links a WHERE a.link_id=l.id AND a.primary_macro_id=u.id)) AS "inboxes!",
             EXISTS(SELECT 1 FROM email_links l WHERE l.id=$2 AND l.provider='OUTLOOK' AND (l.macro_id=u.id OR EXISTS(SELECT 1 FROM macro_user_links a WHERE a.link_id=l.id AND a.primary_macro_id=u.id))) AS "reconnecting!"
             FROM "User" u WHERE u.macro_user_id=$1 LIMIT 1"#,owner,reconnect)
             .fetch_optional(&self.db).await.map_err(|_|MicrosoftAuthError::Unavailable)?.ok_or(MicrosoftAuthError::InvalidIdentity)?;
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: facts.professional,
             accessible_inboxes: facts.inboxes,
             reconnecting: facts.reconnecting,
@@ -94,30 +109,19 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
     }
     async fn begin_link(&self, attempt: &LinkAttempt) -> Result<(), MicrosoftAuthError> {
         let mut tx = self.db.begin().await.map_err(database_error)?;
-        // Serialize the cap check for this principal, including concurrent starts.
-        sqlx::query!(
-            "SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
-            attempt.owner.to_string()
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(database_error)?;
-        let result = sqlx::query!(
-            r#"
-            INSERT INTO in_progress_user_link (id, macro_user_id, email_provider)
-            SELECT $1, $2, 'OUTLOOK'
-            WHERE (SELECT count(*) FROM in_progress_user_link
-                WHERE macro_user_id = $2 AND created_at > now() - interval '24 hours') < 5
-        "#,
+        begin_inbox_link(
+            &mut tx,
+            attempt.owner,
             attempt.id,
-            attempt.owner
+            InboxLinkAttempt::Outlook,
         )
-        .execute(&mut *tx)
         .await
-        .map_err(database_error)?;
-        if result.rows_affected() != 1 {
-            return Err(MicrosoftAuthError::TooManyAttempts);
-        }
+        .map_err(|error| match error {
+            BeginInboxLinkError::TooManyPending { retry_at } => {
+                MicrosoftAuthError::TooManyAttempts { retry_at }
+            }
+            BeginInboxLinkError::Database(error) => database_error(error),
+        })?;
         sqlx::query!(r#"
             INSERT INTO microsoft_link_attempts
                 (id, identity_provider_id, redirect_uri, return_uri, pkce_verifier, oidc_nonce, expires_at, calendar_requested)
@@ -172,7 +176,7 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
         &self,
         attempt: &LinkAttempt,
         identity: &VerifiedGrant,
-        envelope: &EncryptedMicrosoftToken,
+        envelope: &SealedEnvelope,
         grant_id: Uuid,
     ) -> Result<(), MicrosoftAuthError> {
         let mut tx = self.db.begin().await.map_err(database_error)?;
@@ -197,8 +201,9 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
                 WHERE g.fusionauth_user_id=$1 AND g.email_address=$2 AND g.mailbox_id IS NOT NULL
                     AND (g.mailbox_id IS DISTINCT FROM $6 OR g.tenant_id IS DISTINCT FROM $4 OR g.subject_id IS DISTINCT FROM $5))
         "#, owner, identity.email, grant_id, identity.tenant_id, identity.subject_id,
-            identity.mailbox_id, &identity.scopes, envelope.refresh_token_ciphertext,
-            envelope.encrypted_data_key, envelope.nonce, i32::from(envelope.encryption_version), envelope.kms_key_id)
+            identity.mailbox_id, &identity.scopes, envelope.ciphertext.as_bytes(),
+            envelope.encrypted_data_key.as_bytes(), envelope.nonce.as_bytes().as_slice(),
+            stored_version(envelope.version), envelope.kms_key_id.as_str())
             .execute(&mut *tx).await.map_err(database_error)?;
         if saved.rows_affected() != 1 {
             return Err(MicrosoftAuthError::OwnershipConflict);
@@ -268,7 +273,10 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
     ) -> Result<StoredGrant, MicrosoftAuthError> {
         let row = sqlx::query!(r#"
             SELECT g.grant_id AS "grant_id!", g.generation, g.revision, g.fusionauth_user_id, g.email_address,
-                g.refresh_token_ciphertext, g.encrypted_data_key, g.nonce, g.encryption_version, g.kms_key_id,g.scopes,
+                g.refresh_token_ciphertext AS "refresh_token_ciphertext: AeadCiphertext",
+                g.encrypted_data_key AS "encrypted_data_key: KmsCiphertext",
+                g.nonce AS "nonce: Nonce", g.encryption_version,
+                g.kms_key_id AS "kms_key_id: KmsKeyArn", g.scopes,
                 g.refresh_refused_at
             FROM microsoft_oauth_grant_versions g JOIN email_links l ON l.grant_id = g.grant_id
                 AND l.grant_generation = g.generation AND l.fusionauth_user_id = g.fusionauth_user_id
@@ -284,14 +292,11 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
             revision: row.revision,
             owner: row.fusionauth_user_id,
             email: row.email_address,
-            envelope: EncryptedMicrosoftToken {
-                refresh_token_ciphertext: row.refresh_token_ciphertext,
+            envelope: SealedEnvelope {
+                version: scheme_version(row.encryption_version)?,
+                ciphertext: row.refresh_token_ciphertext,
                 encrypted_data_key: row.encrypted_data_key,
                 nonce: row.nonce,
-                encryption_version: row
-                    .encryption_version
-                    .try_into()
-                    .map_err(|_| MicrosoftAuthError::Unavailable)?,
                 kms_key_id: row.kms_key_id,
             },
             refresh_refused_at: row.refresh_refused_at,
@@ -306,7 +311,10 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
     ) -> Result<StoredGrant, MicrosoftAuthError> {
         let row = sqlx::query!(r#"
             SELECT g.grant_id AS "grant_id!", g.generation, g.revision, g.fusionauth_user_id, g.email_address,
-                g.refresh_token_ciphertext, g.encrypted_data_key, g.nonce, g.encryption_version, g.kms_key_id,g.scopes,
+                g.refresh_token_ciphertext AS "refresh_token_ciphertext: AeadCiphertext",
+                g.encrypted_data_key AS "encrypted_data_key: KmsCiphertext",
+                g.nonce AS "nonce: Nonce", g.encryption_version,
+                g.kms_key_id AS "kms_key_id: KmsKeyArn", g.scopes,
                 g.refresh_refused_at
             FROM microsoft_oauth_grant_versions g JOIN email_links l ON l.grant_id = g.grant_id
                 AND l.grant_generation = g.generation AND l.fusionauth_user_id = g.fusionauth_user_id
@@ -323,14 +331,11 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
             revision: row.revision,
             owner: row.fusionauth_user_id,
             email: row.email_address,
-            envelope: EncryptedMicrosoftToken {
-                refresh_token_ciphertext: row.refresh_token_ciphertext,
+            envelope: SealedEnvelope {
+                version: scheme_version(row.encryption_version)?,
+                ciphertext: row.refresh_token_ciphertext,
                 encrypted_data_key: row.encrypted_data_key,
                 nonce: row.nonce,
-                encryption_version: row
-                    .encryption_version
-                    .try_into()
-                    .map_err(|_| MicrosoftAuthError::Unavailable)?,
                 kms_key_id: row.kms_key_id,
             },
             refresh_refused_at: row.refresh_refused_at,
@@ -359,7 +364,7 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
         &self,
         grant: &StoredGrant,
         lease: Uuid,
-        envelope: &EncryptedMicrosoftToken,
+        envelope: &SealedEnvelope,
         scopes: &[String],
     ) -> Result<bool, MicrosoftAuthError> {
         let result = sqlx::query!(r#"
@@ -372,8 +377,9 @@ impl MicrosoftGrantRepository for PgMicrosoftGrants {
                 AND EXISTS(SELECT 1 FROM email_links l WHERE l.grant_id=g.grant_id AND l.grant_generation=g.generation
                     AND l.fusionauth_user_id=g.fusionauth_user_id AND lower(l.email_address)=g.email_address
                     AND l.provider='OUTLOOK' AND (l.is_sync_active OR l.disconnect_requested_at IS NOT NULL))
-        "#, grant.id, grant.generation, grant.revision, lease, envelope.refresh_token_ciphertext,
-            envelope.encrypted_data_key, envelope.nonce, i32::from(envelope.encryption_version), envelope.kms_key_id, scopes)
+        "#, grant.id, grant.generation, grant.revision, lease, envelope.ciphertext.as_bytes(),
+            envelope.encrypted_data_key.as_bytes(), envelope.nonce.as_bytes().as_slice(),
+            stored_version(envelope.version), envelope.kms_key_id.as_str(), scopes)
             .execute(&self.db).await.map_err(database_error)?;
         Ok(result.rows_affected() == 1)
     }

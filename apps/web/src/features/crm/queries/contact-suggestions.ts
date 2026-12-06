@@ -1,12 +1,9 @@
-import type { CrmContactEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
-import { queryReadyGate } from '@queries/gate';
 import { soupKeys } from '@queries/soup/keys';
 import { fetchCrmContacts } from '@service-storage/crm-contacts';
 import { infiniteQueryOptions, useInfiniteQuery } from '@tanstack/solid-query';
-import { type Accessor, createMemo } from 'solid-js';
+import type { Accessor } from 'solid-js';
 import type { CrmRecordDependencies } from './dependencies';
-import { toCrmContactEntity } from './graphql';
 
 function crmContactsQueryOptions(
   searchTerm: string,
@@ -51,20 +48,4 @@ export function useCrmContactsQuery(
     () => crmContactsQueryOptions(search().trim(), limit, enabled()),
     () => deps.client
   );
-}
-
-/** Seeds Quick Access with the most recent visible contacts across the viewer's teams. */
-export function useQuickAccessCrmContactsQuery(
-  deps: CrmRecordDependencies,
-  enabled: Accessor<boolean>
-) {
-  const query = useCrmContactsQuery(deps, enabled, () => '', 500);
-  const contacts = createMemo<CrmContactEntity[]>(() =>
-    enabled() && queryReadyGate(query)
-      ? query.data.pages.flatMap((page) =>
-          page.contacts.map(toCrmContactEntity)
-        )
-      : []
-  );
-  return { query, contacts };
 }

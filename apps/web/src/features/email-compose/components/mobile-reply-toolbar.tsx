@@ -7,6 +7,7 @@ import { MobileComposeActions } from './mobile-compose-actions';
 /** Same header controls as new email, with Back returning to the thread. */
 export function MobileReplyToolbar(props: {
   onBack: () => void;
+  discard?: { label: string; disabled: boolean; onDiscard: () => void };
   attachRef: (element: HTMLButtonElement) => void;
   onSend: () => void;
   sendLabel: string;

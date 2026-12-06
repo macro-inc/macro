@@ -1,0 +1,120 @@
+diff --git a/crates/ai/web_search/core/Cargo.toml b/crates/ai/web_search/core/Cargo.toml
+index f6f516abeae..6d3c6991609 100644
+--- a/crates/ai/web_search/core/Cargo.toml
++++ b/crates/ai/web_search/core/Cargo.toml
+@@ -6,8 +6,9 @@ publish = false
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-ai_billing = { workspace = true }
+-ai_usage = { workspace = true }
++ai_tool_annotations = { workspace = true }
++ai_billing_core = { workspace = true }
++ai_usage_core = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+ chrono = { workspace = true }
+diff --git a/crates/ai/web_search/core/src/models.rs b/crates/ai/web_search/core/src/models.rs
+index 6948122b193..176b091b9f3 100644
+--- a/crates/ai/web_search/core/src/models.rs
++++ b/crates/ai/web_search/core/src/models.rs
+@@ -192,7 +192,7 @@ pub enum WebSearchError {
+     InvalidRequest(String),
+     /// Shared AI admission refused the request.
+     #[error(transparent)]
+-    Admission(#[from] ai_billing::AiAdmissionError),
++    Admission(#[from] ai_billing_core::AiAdmissionError),
+     /// No provider credentials are configured.
+     #[error("{0}")]
+     NotConfigured(String),
+@@ -233,3 +233,17 @@ impl From<ProviderError> for WebSearchError {
+         }
+     }
+ }
++
++impl ai_tool_annotations::ToolAnnotated for WebSearch {
++    const ANNOTATIONS: ai_tool_annotations::ToolAnnotations =
++        ai_tool_annotations::ToolAnnotations::read_only("Search the web")
++            .with_open_world()
++            .without_idempotent();
++}
++
++impl ai_tool_annotations::ToolAnnotated for WebFetch {
++    const ANNOTATIONS: ai_tool_annotations::ToolAnnotations =
++        ai_tool_annotations::ToolAnnotations::read_only("Fetch a web page")
++            .with_open_world()
++            .without_idempotent();
++}
+diff --git a/crates/ai/web_search/core/src/service.rs b/crates/ai/web_search/core/src/service.rs
+index 64f0d706e7b..40ba5ff5272 100644
+--- a/crates/ai/web_search/core/src/service.rs
++++ b/crates/ai/web_search/core/src/service.rs
+@@ -3,8 +3,8 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_billing::AiAdmissionService;
+-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
++use ai_billing_core::AiAdmissionService;
++use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ 
+diff --git a/crates/ai/web_search/core/src/service/test.rs b/crates/ai/web_search/core/src/service/test.rs
+index 7066ec75bb1..56c01874fb7 100644
+--- a/crates/ai/web_search/core/src/service/test.rs
++++ b/crates/ai/web_search/core/src/service/test.rs
+@@ -1,7 +1,9 @@
+ use std::sync::{Arc, Mutex};
+ 
+-use ai_billing::{AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService};
+-use ai_usage::{AiFeature, UsageAmount, UsageEvent, UsageRecorder};
++use ai_billing_core::{
++    AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService,
++};
++use ai_usage_core::{AiFeature, UsageAmount, UsageEvent, UsageRecorder};
+ use async_trait::async_trait;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+@@ -80,7 +82,7 @@ impl AiAdmissionService for Denied {
+         &'a self,
+         _: &'a MacroUserIdStr<'_>,
+         _: AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         Box::pin(async { Err(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)) })
+     }
+ }
+diff --git a/crates/ai/web_search/inbound/src/toolset.rs b/crates/ai/web_search/inbound/src/toolset.rs
+index 513a5b1bcfc..1ffb1e5ad8a 100644
+--- a/crates/ai/web_search/inbound/src/toolset.rs
++++ b/crates/ai/web_search/inbound/src/toolset.rs
+@@ -3,8 +3,7 @@
+ use std::sync::Arc;
+ 
+ use ai_toolset::{
+-    AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
+-    ToolCallError, ToolResult,
++    AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolCallError, ToolResult,
+ };
+ use async_trait::async_trait;
+ use macro_uuid::Uuid;
+@@ -33,18 +32,6 @@ pub fn web_toolset() -> AsyncToolCollection<WebToolContext> {
+         .add_tool::<WebFetch, WebToolContext>()
+ }
+ 
+-impl ToolAnnotated for WebSearch {
+-    const ANNOTATIONS: ToolAnnotations = ToolAnnotations::read_only("Search the web")
+-        .with_open_world()
+-        .without_idempotent();
+-}
+-
+-impl ToolAnnotated for WebFetch {
+-    const ANNOTATIONS: ToolAnnotations = ToolAnnotations::read_only("Fetch a web page")
+-        .with_open_world()
+-        .without_idempotent();
+-}
+-
+ fn tool_error(error: WebSearchError) -> ToolCallError {
+     ToolCallError {
+         description: format!("{}: {error}", error.code()),

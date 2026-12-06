@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"DocumentInstance\" (\"documentId\", sha) VALUES ($1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd40ef68739098d2dd619a54cecd391ab11357d4eeb30998e6e8a5ac4b028a86"
+}

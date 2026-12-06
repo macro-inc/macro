@@ -1,42 +1,28 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
+import type { ComputerOffer, ComputerStatus } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 
 /** Where to also copy every screenshot, for a PR; unset keeps them in test-results. */
 const screenshotDirectory = process.env.COMPUTERS_SCREENSHOT_DIR;
 
-const offers: SizeOffer[] = [
-  {
-    size: 'standard',
-    vcpus: 2,
-    memoryGb: 8,
-    diskGb: 64,
-    quote: {
-      size: 'standard',
-      priceId: 'price_standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-    },
-    soldOut: false,
-  },
-];
+const offer: ComputerOffer = {
+  vcpus: 4,
+  memoryGb: 8,
+  diskGb: 100,
+  soldOut: false,
+};
 
 const computer: ComputerStatus = {
   id: 'computer-1',
   name: "Maya's Agent Box",
-  size: 'standard',
-  vcpus: 2,
+  vcpus: 4,
   memoryGib: 8,
-  diskGib: 64,
+  diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'creating', position: 1, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'maya@example.com',
   createdAt: new Date().toISOString(),
   harnessId: null,
@@ -110,8 +96,8 @@ test('closes during setup, is told the computer is ready, and finishes from the 
     computers = [computer];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -129,9 +115,7 @@ test('closes during setup, is told the computer is ready, and finishes from the 
   await pace(page);
   await page.getByRole('button', { name: 'Get a computer' }).click();
   await pace(page);
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   // Buy waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
@@ -237,8 +221,8 @@ test('a failed setup notice says why and reopens setup to Retry', async ({
   await page.route('**/auth/team/computers', (route) =>
     json(route, 200, [failed])
   );
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/offer', (route) =>
+    json(route, 200, offer)
   );
   await page.goto('/?after=guided');
   await expect(row(page)).toContainText(

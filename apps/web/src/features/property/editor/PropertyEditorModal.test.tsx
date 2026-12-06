@@ -25,7 +25,11 @@ function definition(
   };
 }
 
-const STAGE = definition('00000001-0000-0000-0000-000000000010', 'Stage', true);
+const INDUSTRY = definition(
+  '0193a9f0-0000-7000-8000-0000000000a2',
+  'Industry',
+  false
+);
 const PARENT_TASK = definition(
   '00000001-0000-0000-0000-000000000005',
   'Parent Task',
@@ -40,7 +44,7 @@ const PHONE = definition(
 // What the properties service answers for `for_entity_type`: everything
 // without one, otherwise only the definitions an entity of that type takes.
 const APPLICABLE: Partial<Record<EntityType, PropertyDefinition[]>> = {
-  COMPANY: [STAGE, PHONE],
+  COMPANY: [INDUSTRY, PHONE],
   CONTACT: [PHONE],
   TASK: [PARENT_TASK, PHONE],
 };
@@ -59,7 +63,7 @@ vi.mock('@queries/properties/definitions', () => ({
       const forEntityType = params().forEntityType;
       const definitions = forEntityType
         ? (APPLICABLE[forEntityType] ?? [])
-        : [STAGE, PARENT_TASK, PHONE];
+        : [INDUSTRY, PARENT_TASK, PHONE];
       return definitions.map((item) => ({
         definition: item,
         property_options: [],
@@ -95,11 +99,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openSelector(entity: PropertyEditorEntity) {
+function openSelector(
+  entity: PropertyEditorEntity,
+  hiddenDefinitionIds?: string[]
+) {
   render(() => (
     <PropertyEditorDialog
       isOpen
-      state={{ mode: 'selector', selectedEntities: [entity] }}
+      state={{
+        mode: 'selector',
+        selectedEntities: [entity],
+        hiddenDefinitionIds,
+      }}
       onModeChange={vi.fn()}
       onTargetChange={vi.fn()}
       onClose={vi.fn()}
@@ -116,14 +127,14 @@ it('offers a contact only the properties it can take', () => {
   openSelector({ id: 'contact-1', name: 'Ada', entityType: 'CONTACT' });
 
   expect(listed('Phone')).toBe(true);
-  expect(listed('Stage')).toBe(false);
+  expect(listed('Industry')).toBe(false);
   expect(listed('Parent Task')).toBe(false);
 });
 
 it('offers a company its own properties but no task-only ones', () => {
   openSelector({ id: 'company-1', name: 'Acme', entityType: 'COMPANY' });
 
-  expect(listed('Stage')).toBe(true);
+  expect(listed('Industry')).toBe(true);
   expect(listed('Phone')).toBe(true);
   expect(listed('Parent Task')).toBe(false);
 });
@@ -141,5 +152,14 @@ it('treats a task picked from a list as a task, not a document', () => {
 
   expect(listed('Parent Task')).toBe(true);
   expect(listed('Phone')).toBe(true);
-  expect(listed('Stage')).toBe(false);
+  expect(listed('Industry')).toBe(false);
+});
+
+it('leaves out the properties its opener already shows as rows', () => {
+  openSelector({ id: 'task-1', name: 'Write the brief', entityType: 'TASK' }, [
+    PARENT_TASK.id,
+  ]);
+
+  expect(listed('Parent Task')).toBe(false);
+  expect(listed('Phone')).toBe(true);
 });

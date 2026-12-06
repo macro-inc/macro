@@ -1,26 +1,33 @@
-import { clause, compileClause, confine } from '@app/features/soup/filters';
 import {
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+  clause,
+  compileGraphqlClause,
+  confine,
+  graphqlFiltersFromFacetTrees,
+} from '@app/features/soup/filters';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { conversationCodeDetails } from './conversation-code-details';
 
 /** The existing Soup API hydrates one authorized session, never an owner history. */
-export function sessionCodeQuery(
+export function sessionCodeSoupInput(
   id: string,
   ownerId: string
-): SoupAstItemsQueryArgs {
+): SoupInitialInput {
   return {
-    params: { expand: true, sort_method: 'updated_at', limit: 1 },
-    body: compileClause(
-      confine({
-        asf: clause.and(
-          clause.eq('includeAgentSessions', true),
-          clause.eq('agentSessionId', id),
-          clause.eq('agentSessionOwnerId', ownerId)
-        ),
-      })
+    limit: 1,
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    filters: graphqlFiltersFromFacetTrees(
+      compileGraphqlClause(
+        confine({
+          asf: clause.and(
+            clause.eq('includeAgentSessions', true),
+            clause.eq('agentSessionId', id),
+            clause.eq('agentSessionOwnerId', ownerId)
+          ),
+        })
+      )
     ),
   };
 }
@@ -30,8 +37,8 @@ export function createSessionCodeDetailsSource(
   id: Accessor<string | undefined>,
   ownerId: Accessor<string | undefined>
 ) {
-  const query = useSoupAstItemsQuery(
-    () => sessionCodeQuery(id() ?? '', ownerId() ?? ''),
+  const query = useSoupItemsQuery(
+    () => sessionCodeSoupInput(id() ?? '', ownerId() ?? ''),
     () => ({ enabled: Boolean(id() && ownerId()), keepPreviousData: false })
   );
   return () => {

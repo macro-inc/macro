@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Show } from 'solid-js';
 import { CollapsibleList } from '../components/CollapsibleList';
 import type { EntityData } from '../types/entity';
@@ -23,12 +24,20 @@ export function ContentHits(props: ExtractorContentHitsProps) {
     return props.entity.search.contentHitData ?? [];
   };
 
+  const visibleCount = () => props.visibleCount ?? 1;
+
   return (
     <Show when={contentHits().length > 0}>
       <CollapsibleList
         items={contentHits()}
-        visibleCount={props.visibleCount ?? 1}
-        expandText={(count) => `Show more [${count}]`}
+        visibleCount={visibleCount()}
+        // With none shown (Search rows), they are matches, not more of them.
+        expandText={(count) =>
+          visibleCount() > 0
+            ? t('searchResults.moreMatches', { count })
+            : t('searchResults.showMatches', { count })
+        }
+        collapseText={t('common.showLess')}
       >
         {(hit, index, count) => (
           <SearchContentHitRow

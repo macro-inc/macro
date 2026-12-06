@@ -230,8 +230,8 @@ Migrating Quick Access alone leaves other callers retaining the entire corpus.
   open a fresh file for it and native caches upgrade in place; do not add another
   rollout mechanism for contacts unnecessarily.
 
-See [client cache architecture](../../crates/client/README.md#streaming-text-search)
-and [search measurements](../../crates/client/search-performance.md). These are
+See [client cache architecture](../../docs/architecture/graphql-cache.md#streaming-text-search)
+and [search measurements](../../docs/architecture/graphql-cache-search-performance.md). These are
 branch changes, not a claim that the feature is deployed.
 
 ## Current sources of retention
@@ -298,8 +298,8 @@ and search projection, not a new database or bespoke contact-storage subsystem.
   metadata from their source of truth. Do not use this foreground page operation
   for full background ingestion until phase 2 omits retained page wrappers.
 
-Read [contacts ownership](../../crates/contacts/AGENTS.md),
-[schema conventions](../../crates/complete_graph/AGENTS.md), and the
+Read [contacts ownership](../../crates/comms/contacts/AGENTS.md),
+[schema conventions](../../crates/graphql/complete_graph/AGENTS.md), and the
 [GraphQL field guide](../guides/add-graphql-field.md) before implementing.
 Keep deployed full-list APIs compatible until their clients can be retired.
 
@@ -448,7 +448,11 @@ The runner uses 250 ms between pages, a 15-minute maintenance cadence, and a
 15-minute minimum between completed scans. Invalidations do not interrupt or
 rewind an active pass. Hourly passes refresh profile/address-book names even
 without graph events. Leadership/account/generation changes interrupt the job;
-interrupted scans resume from their last durable cursor.
+interrupted scans resume from their last durable cursor. A restart after an
+engine replacement keeps the invalidation the last complete scan covered, so
+without a new invalidation it waits out the hour like any other scan. A change
+that says `storage: 'reset'` forgets it, since a page back from the
+back-forward cache or a freeze missed the invalidations sent while it was away.
 
 An invalidation that names its changed contacts (`{"changed": [ids]}`, at most
 500; the contacts worker sends the other end of each connection it wrote) also

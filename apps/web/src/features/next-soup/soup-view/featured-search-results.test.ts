@@ -2,10 +2,9 @@ import type { EntityData } from '@entity';
 import type { WithSearch } from '@entity/types/search';
 import { expect, it } from 'vitest';
 import {
-  featuredDocumentIds,
   featureSearchResults,
   rankBestMatches,
-  withFeaturedDocumentData,
+  withFeaturedRowData,
 } from './featured-search-results';
 
 const localSearch = {
@@ -38,12 +37,8 @@ const soupTask = {
   properties: [{ id: 'p1', definition: { id: 'status' } }],
 } as unknown as EntityData;
 
-it('reads Soup rows for featured documents and tasks only', () => {
-  expect(featuredDocumentIds([localChannel, localTask])).toEqual(['task-1']);
-});
-
 it('gives a featured task its Soup properties and keeps its name highlight', () => {
-  const [channel, task] = withFeaturedDocumentData(
+  const [channel, task] = withFeaturedRowData(
     [localChannel, localTask],
     [soupTask]
   );
@@ -55,8 +50,23 @@ it('gives a featured task its Soup properties and keeps its name highlight', () 
   });
 });
 
+it('gives a featured channel its Soup row, as a featured task gets its', () => {
+  const soupChannel = {
+    id: 'channel-1',
+    type: 'channel',
+    name: 'budget',
+    updatedAt: 1_700_000_000_000,
+  } as unknown as EntityData;
+  const [channel] = withFeaturedRowData([localChannel], [soupChannel]);
+  expect(channel).toMatchObject({
+    id: 'channel-1',
+    updatedAt: 1_700_000_000_000,
+    search: localSearch,
+  });
+});
+
 it('leaves a featured row as it is until its Soup row loads', () => {
-  expect(withFeaturedDocumentData([localTask], [])).toEqual([localTask]);
+  expect(withFeaturedRowData([localTask], [])).toEqual([localTask]);
 });
 
 it('features only the rows the list still shows, in featured order', () => {

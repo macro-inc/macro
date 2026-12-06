@@ -11,9 +11,12 @@ import {
   type EmailThreadLoadGateProps,
 } from './EmailThreadLoadGate';
 
+type Thread = { is_read: boolean };
+
 const markers = vi.hoisted(() => ({
   mounts: [] as string[],
   releases: [] as string[],
+  unread: [] as (boolean | undefined)[],
 }));
 const localDrafts = vi.hoisted(() => vi.fn<() => LocalDraft[]>(() => []));
 vi.mock('@queries/email/local-draft-source', () => ({
@@ -21,9 +24,12 @@ vi.mock('@queries/email/local-draft-source', () => ({
 }));
 beforeEach(() => localDrafts.mockReset().mockReturnValue([]));
 vi.mock('@notifications', () => ({
-  EmailReadMarker: (props: { threadId: string }) => {
+  EmailReadMarker: (props: { threadId: string; unread?: () => boolean }) => {
     const id = props.threadId;
-    onMount(() => markers.mounts.push(id));
+    onMount(() => {
+      markers.mounts.push(id);
+      markers.unread.push(props.unread?.());
+    });
     onCleanup(() => markers.releases.push(id));
     return <span data-testid="read-marker">{props.threadId}</span>;
   },
@@ -36,9 +42,6 @@ vi.mock('@core/component/AccessErrorViews/NotFound', () => ({
 }));
 vi.mock('@core/component/AccessErrorViews/Unauthorized', () => ({
   default: () => <div>Access denied</div>,
-}));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
 }));
 afterEach(cleanup);
 
@@ -173,10 +176,10 @@ it('clears the previous thread and read marker when a reused host navigates', ()
   setRoute('second');
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByTestId('read-marker')).toBeNull();
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   setPending(true);
   expect(screen.getByTestId('title').textContent).toBe('Loading email');
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   expect(unmounted).toHaveBeenCalledOnce();
   setData(fixture('second'));
   setPending(false);
@@ -188,13 +191,13 @@ it('clears the previous thread and read marker when a reused host navigates', ()
 });
 
 it('shows loading while identity resolution has not started the thread query', () => {
-  const [data, setData] = createSignal<string>();
+  const [data, setData] = createSignal<Thread>();
   const [error, setError] = createSignal<EntityLoadError>();
   render(() => (
     <EmailThreadLoadGate
       result={{ data, error, isPending: () => false }}
       notificationSource={
-        {} as EmailThreadLoadGateProps<string>['notificationSource']
+        {} as EmailThreadLoadGateProps<Thread>['notificationSource']
       }
       threadId="thread"
       onRetry={() => {}}
@@ -202,23 +205,49 @@ it('shows loading while identity resolution has not started the thread query', (
       <div>Email content</div>
     </EmailThreadLoadGate>
   ));
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   expect(screen.queryByTestId('read-marker')).toBeNull();
   expect(screen.queryByText(/unexpected error/)).toBeNull();
 
   setError('LOAD_FAILED');
   expect(screen.getByText('Unable to load this email')).toBeTruthy();
-  expect(screen.queryByText('Loading')).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Loading email' })).toBeNull();
 
   setError(undefined);
-  expect(screen.getByText('Loading')).toBeTruthy();
-  setData('thread');
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
+  setData({ is_read: true });
   expect(screen.getByText('Email content')).toBeTruthy();
   expect(screen.getByTestId('read-marker')).toBeTruthy();
 });
 
+// A thread opened unread by a link gets its message read flags back with the
+// mark; one already read does not pay for them.
+it.each([true, false])(
+  'tells the read marker whether a thread opened with is_read=%s is unread',
+  (isRead) => {
+    markers.unread.length = 0;
+    render(() => (
+      <EmailThreadLoadGate
+        result={{
+          data: () => ({ is_read: isRead }),
+          error: () => undefined,
+          isPending: () => false,
+        }}
+        notificationSource={
+          {} as EmailThreadLoadGateProps<Thread>['notificationSource']
+        }
+        threadId="thread"
+        onRetry={() => {}}
+      >
+        <div>Email content</div>
+      </EmailThreadLoadGate>
+    ));
+    expect(markers.unread).toEqual([!isRead]);
+  }
+);
+
 it('retains the mounted composer during identity revalidation but respects server deletion', () => {
-  const [data, setData] = createSignal<string>();
+  const [data, setData] = createSignal<Thread>();
   const [pending, setPending] = createSignal(true);
   const [error, setError] = createSignal<EntityLoadError>();
   const unmounted = vi.fn();
@@ -231,7 +260,7 @@ it('retains the mounted composer during identity revalidation but respects serve
       result={{ data, error, isPending: pending }}
       // The read marker is mocked; this test exercises the real load gate.
       notificationSource={
-        {} as EmailThreadLoadGateProps<string>['notificationSource']
+        {} as EmailThreadLoadGateProps<Thread>['notificationSource']
       }
       threadId="local-thread"
       onRetry={() => {}}
@@ -240,14 +269,14 @@ it('retains the mounted composer during identity revalidation but respects serve
     </EmailThreadLoadGate>
   ));
   expect(screen.queryByRole('textbox')).toBeNull();
-  setData('local-thread');
+  setData({ is_read: true });
   setPending(false);
   const editor = screen.getByRole('textbox') as HTMLInputElement;
   editor.value = 'Keep unsaved text';
   editor.focus();
   setPending(true);
   expect(screen.getByRole('textbox')).toBe(editor);
-  setData('server-thread');
+  setData({ is_read: true });
   setPending(false);
   expect(screen.getByRole('textbox')).toBe(editor);
   expect(editor.value).toBe('Keep unsaved text');
@@ -263,13 +292,13 @@ it('restarts read marking for cached navigation without remounting the body', ()
   markers.mounts.length = 0;
   markers.releases.length = 0;
   const [id, setId] = createSignal('a');
-  const [data, setData] = createSignal<string | undefined>('cached');
+  const [data, setData] = createSignal<Thread | undefined>({ is_read: true });
   const [pending, setPending] = createSignal(false);
   render(() => (
     <EmailThreadLoadGate
       threadId={id()}
       notificationSource={
-        {} as EmailThreadLoadGateProps<string>['notificationSource']
+        {} as EmailThreadLoadGateProps<Thread>['notificationSource']
       }
       result={{ data, error: () => undefined, isPending: pending }}
       onRetry={() => {}}

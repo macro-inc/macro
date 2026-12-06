@@ -6,13 +6,10 @@ type CompanyListItem = {
   id: string;
   name?: string | null;
   domains: string[];
-  stage?: { label: string } | null;
 };
 type ListCompaniesResponse = { companies: CompanyListItem[] };
 type GetCompanyResponse = CompanyListItem & {
   description?: string | null;
-  ownerUserId?: string | null;
-  revenue?: number | null;
   contacts: unknown[];
 };
 
@@ -22,14 +19,6 @@ export const pluralize = (
   plural = `${singular}s`
 ) => `${count} ${count === 1 ? singular : plural}`;
 
-function companySubtitle(company: CompanyListItem) {
-  const parts: string[] = [];
-  const domain = company.domains[0];
-  if (domain) parts.push(domain);
-  if (company.stage) parts.push(company.stage.label);
-  return parts.join(' · ');
-}
-
 function CompanyRow(props: { company: CompanyListItem }) {
   return (
     <Tool.ListItem icon={<Buildings class="size-4" />}>
@@ -37,11 +26,9 @@ function CompanyRow(props: { company: CompanyListItem }) {
         <div class="truncate text-xs text-ink">
           {props.company.name ?? props.company.domains[0] ?? props.company.id}
         </div>
-        <Show when={companySubtitle(props.company)}>
-          {(subtitle) => (
-            <div class="truncate text-xs text-ink-placeholder">
-              {subtitle()}
-            </div>
+        <Show when={props.company.domains[0]}>
+          {(domain) => (
+            <div class="truncate text-xs text-ink-placeholder">{domain()}</div>
           )}
         </Show>
       </div>
@@ -69,13 +56,6 @@ export function GetCompanyToolResponse(props: GetCompanyResponse) {
     const rows: { label: string; value: string }[] = [];
     if (props.domains.length > 0) {
       rows.push({ label: 'Domains', value: props.domains.join(', ') });
-    }
-    if (props.stage) rows.push({ label: 'Stage', value: props.stage.label });
-    if (props.ownerUserId) {
-      rows.push({ label: 'Owner', value: props.ownerUserId });
-    }
-    if (props.revenue !== undefined && props.revenue !== null) {
-      rows.push({ label: 'Revenue', value: `$${props.revenue}` });
     }
     rows.push({
       label: 'Contacts',

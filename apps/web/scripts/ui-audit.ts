@@ -23,7 +23,27 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import ts from 'typescript';
+import type {
+  Expression,
+  JsxAttributes,
+  JsxTagNameExpression,
+  Node,
+} from 'typescript/ast';
+import { ScriptKind } from 'typescript/ast';
+import {
+  isIdentifier,
+  isImportDeclaration,
+  isJsxAttribute,
+  isJsxExpression,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isNamedImports,
+  isNoSubstitutionTemplateLiteral,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isTemplateExpression,
+} from 'typescript/ast/is';
+import { API } from 'typescript/async';
 
 const SRC = 'src';
 /** The library's own source: usage inside it is implementation, not adoption. */
@@ -168,17 +188,17 @@ export function classifyToken(token: string): ClassKind {
  * spacing the caller owns.
  */
 function tagNames(
-  tag: ts.JsxTagNameExpression
+  tag: JsxTagNameExpression
 ): { root: string; full: string } | undefined {
-  if (ts.isIdentifier(tag)) return { root: tag.text, full: tag.text };
-  if (ts.isPropertyAccessExpression(tag)) {
+  if (isIdentifier(tag)) return { root: tag.text, full: tag.text };
+  if (isPropertyAccessExpression(tag)) {
     const parts: string[] = [];
-    let current: ts.Expression = tag;
-    while (ts.isPropertyAccessExpression(current)) {
+    let current: Expression = tag;
+    while (isPropertyAccessExpression(current)) {
       parts.unshift(current.name.text);
       current = current.expression;
     }
-    if (!ts.isIdentifier(current)) return undefined;
+    if (!isIdentifier(current)) return undefined;
     parts.unshift(current.text);
     return { root: current.text, full: parts.join('.') };
   }
@@ -186,31 +206,31 @@ function tagNames(
 }
 
 /** Every string literal reachable from a class attribute, so `cn('a', x && 'b')` is covered. */
-function classStrings(attributes: ts.JsxAttributes): string[] {
+function classStrings(attributes: JsxAttributes): string[] {
   const found: string[] = [];
 
   for (const attribute of attributes.properties) {
-    if (!ts.isJsxAttribute(attribute)) continue;
-    const name = ts.isIdentifier(attribute.name)
+    if (!isJsxAttribute(attribute)) continue;
+    const name = isIdentifier(attribute.name)
       ? attribute.name.text
       : attribute.name.getText();
     if (name !== 'class' && name !== 'className') continue;
 
     const initializer = attribute.initializer;
     if (!initializer) continue;
-    if (ts.isStringLiteral(initializer)) {
+    if (isStringLiteral(initializer)) {
       found.push(initializer.text);
       continue;
     }
-    if (ts.isJsxExpression(initializer) && initializer.expression) {
-      const visit = (node: ts.Node) => {
-        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    if (isJsxExpression(initializer) && initializer.expression) {
+      const visit = (node: Node) => {
+        if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
           found.push(node.text);
-        } else if (ts.isTemplateExpression(node)) {
+        } else if (isTemplateExpression(node)) {
           found.push(node.head.text);
           for (const span of node.templateSpans) found.push(span.literal.text);
         }
-        ts.forEachChild(node, visit);
+        node.forEachChild(visit);
       };
       visit(initializer.expression);
     }
@@ -219,120 +239,121 @@ function classStrings(attributes: ts.JsxAttributes): string[] {
   return found;
 }
 
-function scan(file: string) {
+async function scan(api: API, file: string) {
   const text = readFileSync(file, 'utf8');
-  const source = ts.createSourceFile(
-    file,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  );
-  scannedFiles++;
+  const parsed = await api.createSourceFile(file, text, {
+    scriptKind: ScriptKind.TSX,
+  });
+  try {
+    const source = parsed.sourceFile;
+    scannedFiles++;
 
-  /** Local binding name -> canonical `@ui` export. */
-  const localToCanonical = new Map<string, string>();
+    /** Local binding name -> canonical `@ui` export. */
+    const localToCanonical = new Map<string, string>();
 
-  const collectImports = (node: ts.Node) => {
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      const module = node.moduleSpecifier.text;
-      if (module === '@ui' || module.startsWith('@ui/components/')) {
-        const bindings = node.importClause?.namedBindings;
-        if (bindings && ts.isNamedImports(bindings)) {
-          for (const element of bindings.elements) {
-            const canonical = (element.propertyName ?? element.name).text;
-            localToCanonical.set(element.name.text, canonical);
+    const collectImports = (node: Node) => {
+      if (
+        isImportDeclaration(node) &&
+        isStringLiteral(node.moduleSpecifier)
+      ) {
+        const module = node.moduleSpecifier.text;
+        if (module === '@ui' || module.startsWith('@ui/components/')) {
+          const bindings = node.importClause?.namedBindings;
+          if (bindings && isNamedImports(bindings)) {
+            for (const element of bindings.elements) {
+              const canonical = (element.propertyName ?? element.name).text;
+              localToCanonical.set(element.name.text, canonical);
+            }
           }
         }
       }
+      node.forEachChild(collectImports);
+    };
+    collectImports(source);
+
+    // `cn` and friends are utilities, not components.
+    for (const helper of ['cn', 'buttonClasses', 'badgeClasses', 'badgeTriggerClasses']) {
+      localToCanonical.delete(helper);
     }
-    ts.forEachChild(node, collectImports);
-  };
-  collectImports(source);
 
-  // `cn` and friends are utilities, not components.
-  for (const helper of ['cn', 'buttonClasses', 'badgeClasses', 'badgeTriggerClasses']) {
-    localToCanonical.delete(helper);
-  }
+    const lineOf = (node: Node) =>
+      source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
-  const lineOf = (node: ts.Node) =>
-    source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    const record = (
+      tag: { root: string; full: string },
+      attributes: JsxAttributes,
+      node: Node
+    ) => {
+      const line = lineOf(node);
 
-  const record = (
-    tag: { root: string; full: string },
-    attributes: ts.JsxAttributes,
-    node: ts.Node
-  ) => {
-    const line = lineOf(node);
-
-    if (tag.root === tag.root.toLowerCase() && tag.root in HAND_ROLLED) {
-      let stat = handRolled.get(tag.root);
-      if (!stat) {
-        stat = {
-          element: tag.root,
-          suggested: HAND_ROLLED[tag.root] ?? null,
-          usages: 0,
-          files: new Set(),
-          sites: [],
-        };
-        handRolled.set(tag.root, stat);
+      if (tag.root === tag.root.toLowerCase() && tag.root in HAND_ROLLED) {
+        let stat = handRolled.get(tag.root);
+        if (!stat) {
+          stat = {
+            element: tag.root,
+            suggested: HAND_ROLLED[tag.root] ?? null,
+            usages: 0,
+            files: new Set(),
+            sites: [],
+          };
+          handRolled.set(tag.root, stat);
+        }
+        stat.usages++;
+        stat.files.add(file);
+        stat.sites.push({ file, line, classes: classStrings(attributes).join(' ') });
+        return;
       }
+
+      const canonical = localToCanonical.get(tag.root);
+      if (!canonical) return;
+
+      // Report under the slot actually used, with the import's canonical name as
+      // the root so a renamed import still lands on the right component.
+      const reported =
+        tag.full === tag.root
+          ? canonical
+          : `${canonical}.${tag.full.split('.').slice(1).join('.')}`;
+      const stat = statFor(reported);
       stat.usages++;
       stat.files.add(file);
-      stat.sites.push({ file, line, classes: classStrings(attributes).join(' ') });
-      return;
-    }
 
-    const canonical = localToCanonical.get(tag.root);
-    if (!canonical) return;
+      const classes = classStrings(attributes).join(' ').trim();
+      if (!classes) return;
+      stat.withClass++;
 
-    // Report under the slot actually used, with the import's canonical name as
-    // the root so a renamed import still lands on the right component.
-    const reported =
-      tag.full === tag.root
-        ? canonical
-        : `${canonical}.${tag.full.split('.').slice(1).join('.')}`;
-    const stat = statFor(reported);
-    stat.usages++;
-    stat.files.add(file);
-
-    const classes = classStrings(attributes).join(' ').trim();
-    if (!classes) return;
-    stat.withClass++;
-
-    const tokens = classes.split(/\s+/).filter(Boolean);
-    const overrides: string[] = [];
-    for (const token of tokens) {
-      const kind = classifyToken(token);
-      if (kind === 'override') overrides.push(baseUtility(token));
-      else if (kind === 'unknown') {
-        unclassified.set(
-          baseUtility(token),
-          (unclassified.get(baseUtility(token)) ?? 0) + 1
-        );
+      const tokens = classes.split(/\s+/).filter(Boolean);
+      const overrides: string[] = [];
+      for (const token of tokens) {
+        const kind = classifyToken(token);
+        if (kind === 'override') overrides.push(baseUtility(token));
+        else if (kind === 'unknown') {
+          unclassified.set(
+            baseUtility(token),
+            (unclassified.get(baseUtility(token)) ?? 0) + 1
+          );
+        }
       }
-    }
 
-    if (overrides.length > 0) {
-      stat.withOverride++;
-      stat.sites.push({ file, line, classes });
-      for (const token of overrides) {
-        stat.overrideTokens.set(token, (stat.overrideTokens.get(token) ?? 0) + 1);
+      if (overrides.length > 0) {
+        stat.withOverride++;
+        stat.sites.push({ file, line, classes });
+        for (const token of overrides) {
+          stat.overrideTokens.set(token, (stat.overrideTokens.get(token) ?? 0) + 1);
+        }
       }
-    }
-  };
+    };
 
-  const visit = (node: ts.Node) => {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = tagNames(node.tagName);
-      if (tag) record(tag, node.attributes, node);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
+    const visit = (node: Node) => {
+      if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) {
+        const tag = tagNames(node.tagName);
+        if (tag) record(tag, node.attributes, node);
+      }
+      node.forEachChild(visit);
+    };
+    visit(source);
+  } finally {
+    await parsed.dispose();
+  }
 }
 
 // --- report -----------------------------------------------------------------
@@ -367,7 +388,12 @@ if (import.meta.main) {
   const sitesIndex = args.indexOf('--sites');
   const sitesFor = sitesIndex >= 0 ? args[sitesIndex + 1] : undefined;
 
-  for (const file of collectFiles(SRC)) scan(file);
+  const api = new API();
+  try {
+    for (const file of collectFiles(SRC)) await scan(api, file);
+  } finally {
+    await api.close();
+  }
 
   const ranked = [...components.values()].sort((a, b) => b.usages - a.usages);
   const rateOf = (stat: ComponentStat) =>

@@ -41,7 +41,7 @@ on:
 jobs:
   build-deploy:
     name: Build and Deploy Website
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci;job.priority=${{ matrix.environment == 'prod' && '10' || '50' }}
     concurrency:
       group: deploy-website-${{ matrix.environment }}
       cancel-in-progress: false

@@ -26,7 +26,7 @@ describe('mobile search session', () => {
   it('keeps full text while editing, then resets on whitespace', () => {
     state.open();
     state.setQuery('teo');
-    state.searchFullText();
+    state.searchFullText('all');
     state.setQuery('teo update');
     expect(state.mode()).toBe('full-text');
     expect(state.query()).toBe('teo update');
@@ -38,14 +38,14 @@ describe('mobile search session', () => {
   it('ignores repeated open and starts a new session in name mode after close', () => {
     state.open();
     state.setQuery('teo');
-    state.searchFullText();
+    state.searchFullText('all');
     state.open();
     expect(state.mode()).toBe('full-text');
     state.close();
     state.open();
     expect(state.query()).toBe('');
     expect(state.mode()).toBe('name');
-    state.searchFullText();
+    state.searchFullText('all');
     expect(state.mode()).toBe('name');
   });
   it("keeps an opener's bindings until their token is edited, and starts it as a search", () => {

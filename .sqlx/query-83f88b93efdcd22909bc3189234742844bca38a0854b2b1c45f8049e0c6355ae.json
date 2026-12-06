@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT (request.channel IS NOT NULL AND NOT EXISTS (\n                       SELECT 1 FROM release_channel channel\n                       WHERE channel.channel = request.channel\n                         AND channel.paused_at IS NULL\n                         AND COALESCE(channel.candidate_runtime_version,\n                                      channel.runtime_version) = request.release_version\n                         AND (computer.runtime_channel = channel.channel\n                              OR (computer.runtime_channel IS NULL AND channel.is_default))\n                   )) AS \"halted!\"\n            FROM agent_runtime_update request\n            JOIN hosted_runtime computer ON computer.id = request.computer_id\n            WHERE request.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "halted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "83f88b93efdcd22909bc3189234742844bca38a0854b2b1c45f8049e0c6355ae"
+}

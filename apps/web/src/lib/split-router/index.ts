@@ -75,7 +75,7 @@ export {
   filterRouteSearch,
   routeParams,
 } from './routes/queries';
-export { replacePaneSearchParams } from './routes/search';
+export { parsePaneSearch, replacePaneSearchParams } from './routes/search';
 export {
   createSearchParamsCodec,
   type SearchParamsCodec,

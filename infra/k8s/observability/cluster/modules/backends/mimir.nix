@@ -10,6 +10,9 @@
 # Same endpoints as Prometheus had, at Mimir's paths (endpoints.nix):
 # remote write at /api/v1/push, OTLP at /otlp/v1/metrics, the query API under
 # /prometheus. Same 30 days, exemplars on.
+#
+# The ruler evaluates recording rules only (`macro.backends.mimir.ruleNamespaces`),
+# read from a ConfigMap; alert rules are Grafana's, so they reach GoAlert.
 { config, lib, ... }:
 let
   shared = import ./lib.nix;
@@ -28,6 +31,18 @@ let
     gossip = 7946;
   };
   data = "/data";
+
+  # Without multitenancy every series belongs to the tenant `anonymous`, and
+  # the ruler's local store is a directory per tenant.
+  rules = "/rules";
+  tenant = "anonymous";
+  ruleNamespaces = config.macro.backends.mimir.ruleNamespaces;
+  ruleFiles = lib.mapAttrs' (
+    namespace: groups: lib.nameValuePair "${namespace}.yaml" (shared.toYAML { inherit groups; })
+  ) ruleNamespaces;
+  recordingOnly = lib.all (
+    groups: lib.all (group: lib.all (rule: rule ? record && !(rule ? alert)) group.rules) groups
+  ) (lib.attrValues ruleNamespaces);
 
   mimirConfig = shared.toYAML {
     multitenancy_enabled = false;
@@ -60,12 +75,26 @@ let
       tsdb.dir = "${data}/tsdb";
       bucket_store.sync_dir = "${data}/tsdb-sync";
     };
-    # The ruler is part of `all`. Grafana evaluates the alert rules, so it has
-    # none, but it still needs somewhere to look.
-    ruler_storage.storage_prefix = "ruler";
-    ruler.rule_path = "${data}/ruler";
+    # The ruler is part of `all`; the replicas share its groups out over its
+    # ring. Its rules are the ConfigMap's files, read-only: rules sent to its
+    # API are refused. It rereads them every minute (Mimir's default is ten),
+    # so a change needs no restart.
+    ruler_storage = {
+      backend = "local";
+      local.directory = rules;
+    };
+    ruler = {
+      rule_path = "${data}/ruler";
+      poll_interval = "1m";
+    };
     compactor.data_dir = "${data}/compactor";
     activity_tracker.filepath = "${data}/metrics-activity.log";
+
+    # Each sample goes to all three ingesters, two of them in other zones, and
+    # Mimir sends them uncompressed by default: about 10 times the bytes the
+    # senders' snappy remote write took in, most of the cluster's cross-zone
+    # traffic.
+    ingester_client.grpc_client_config.grpc_compression = "snappy";
 
     ingester.ring = {
       replication_factor = 3;
@@ -93,28 +122,77 @@ let
       # metrics and the samplers' span metrics and service graphs.
       max_global_series_per_user = 450000;
       # So that one metric whose label turns out to be free text can't take
-      # them all. The largest has about 3k.
-      max_global_series_per_metric = 20000;
+      # them all. The span metrics, by endpoint, peer and status, expect about
+      # 15k each at prod; their connector caps series per service and
+      # sampler replica, not per metric, so a bad sender can take more.
+      max_global_series_per_metric = 50000;
       # OTLP delta counts and histograms are stored as they come instead of
       # refused; queries sum them with sum_over_time. Experimental in Mimir.
       otel_native_delta_ingestion = true;
       # Mimir's 10k samples/s would cut off senders catching up after an
-      # outage; the host takes about 900/s.
-      ingestion_rate = 50000;
-      ingestion_burst_size = 500000;
+      # outage; the cluster takes about 3k/s. Each distributor enforces its
+      # share (a third), and the edge, in two zones, writes to the two
+      # distributors there: 75k leaves 50k usable.
+      ingestion_rate = 75000;
+      ingestion_burst_size = 750000;
+      # When a series was first and last written in a range, without a
+      # subquery. Experimental in Mimir.
+      enabled_promql_experimental_functions = "ts_of_first_over_time,ts_of_last_over_time";
+      # Samples up to the retention old are accepted after newer ones:
+      # history copied in afterwards (`nix run .#backfill-alb`), and senders
+      # catching up after an outage. Mimir holds them in the ingesters until
+      # their next block cut, so a backfill shows in queries older than 12 h
+      # only after two or three hours.
+      out_of_order_time_window = "30d";
     };
   };
 
   memoryLimitMiB = 3072;
 in
 {
-  applications.mimir = {
+  options.macro.backends.mimir.ruleNamespaces = lib.mkOption {
+    # A name is a ConfigMap key (at most 253 characters, with `.yaml`) and a
+    # file name: no dots, slashes or colons.
+    type = lib.types.addCheck (lib.types.attrsOf (lib.types.listOf lib.types.attrs)) (
+      namespaces:
+      lib.all (name: builtins.match "[a-z][a-z0-9_-]{0,62}" name != null) (lib.attrNames namespaces)
+    );
+    default = { };
+    example = {
+      errors = [
+        {
+          name = "errors.issues";
+          interval = "1m";
+          rules = [
+            {
+              record = "job:up:sum";
+              expr = "sum by (job) (up)";
+            }
+          ];
+        }
+      ];
+    };
+    description = ''
+      Recording rules Mimir's ruler evaluates and writes back to Mimir: one rule
+      file (namespace) per attribute, each a list of Prometheus rule groups.
+      Recording rules only; alerts are Grafana-managed so they route through
+      GoAlert. `nix run .#validate` checks them with promtool.
+    '';
+  };
+
+  config.applications.mimir = {
     inherit namespace;
 
     resources = {
       serviceAccounts.${name}.automountServiceAccountToken = false;
 
       configMaps.${name}.data."mimir.yaml" = mimirConfig;
+      # Mounted as a directory, not by subPath, so a change reaches running
+      # pods without a restart.
+      configMaps."${name}-rules".data =
+        assert lib.assertMsg recordingOnly
+          "macro.backends.mimir.ruleNamespaces holds recording rules only; alert rules are Grafana's (grafana-provisioning).";
+        ruleFiles;
 
       statefulSets.${name}.spec = {
         replicas = 3;
@@ -199,6 +277,10 @@ in
                     name = "tmp";
                     mountPath = "/tmp";
                   }
+                  {
+                    name = "rules";
+                    mountPath = "${rules}/${tenant}";
+                  }
                 ];
               }
             ];
@@ -210,6 +292,10 @@ in
               {
                 name = "tmp";
                 emptyDir = { };
+              }
+              {
+                name = "rules";
+                configMap.name = "${name}-rules";
               }
             ];
           };
@@ -227,7 +313,9 @@ in
       };
 
       services = {
-        ${name}.spec = {
+        # Writers and readers go to the replica in their own zone, which
+        # replicates to the others (`shared.sameZone`).
+        ${name}.spec = shared.sameZone // {
           inherit selector;
           ports = [
             {

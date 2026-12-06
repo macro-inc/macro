@@ -3,7 +3,7 @@ import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler'
 import CopyIcon from '@icon/system/regular/copy.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import type { Bot } from '@service-storage/generated/schemas/bot';
-import { Badge, Button, Item } from '@ui';
+import { Badge, Button, CopyButton, Item } from '@ui';
 import { Show } from 'solid-js';
 
 export function ChannelBotRow(props: {
@@ -11,7 +11,8 @@ export function ChannelBotRow(props: {
   editable: boolean;
   removing: boolean;
   onOpen: () => void;
-  onCopyWebhook: () => void;
+  /** Resolves to whether the URL was copied; the button checks in place. */
+  onCopyWebhook: () => Promise<boolean>;
   onRemove: () => void;
 }) {
   const description = () =>
@@ -55,15 +56,16 @@ export function ChannelBotRow(props: {
       </a>
       <div class="absolute right-3 top-1/2 -translate-y-1/2">
         <Item.Actions>
-          <Button
+          <CopyButton
             variant="ghost"
             aria-label="Copy webhook URL"
             tooltip="Copy webhook URL"
             size="icon-sm"
-            onClick={props.onCopyWebhook}
-          >
-            <CopyIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
+            onClick={() => props.onCopyWebhook()}
+            icon={
+              <CopyIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+            }
+          />
           <Show when={props.editable}>
             <Button
               variant="danger"

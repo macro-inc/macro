@@ -75,11 +75,6 @@ export const TUTORIAL_VIDEOS = {
     title: 'Learn how to use Macro Agents',
     length: '1:05',
   },
-  macrod: {
-    feature: 'MacroD',
-    title: 'Learn how to use MacroD',
-    length: '1:17',
-  },
   'teams-admin': {
     feature: 'Teams & Admin',
     title: 'Learn how to use Macro Teams & Admin',

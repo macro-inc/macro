@@ -33,6 +33,20 @@ export type ScreenInputEvent =
  */
 export type ScreenDriver = { name: string | null; isYou: boolean };
 
+/**
+ * What the agent is doing, in one short present-tense line the server
+ * composed ("Solving the CAPTCHA…"): plain text, shown as-is. `idle` when no
+ * wake runs (then "Idle" or what is next). `at`: when it was written, RFC 3339.
+ * `listeningUntil`: the end of the listening session running now (RFC 3339);
+ * absent when none runs, and from older harnesses.
+ */
+export type ScreenActivity = {
+  line: string;
+  kind: 'working' | 'idle';
+  at: string;
+  listeningUntil?: string | null;
+};
+
 /** The `state` message: who drives, whether the agent is held, what is shown. */
 export type ScreenState = {
   driver: ScreenDriver | null;
@@ -54,6 +68,12 @@ export type ScreenState = {
    * harnesses.
    */
   leaseId?: string | null;
+  /**
+   * The agent's status line: sent with every state, and again when it
+   * changes. Null before the agent has said anything; absent from older
+   * harnesses.
+   */
+  activity?: ScreenActivity | null;
   transport: ScreenTransportKind;
   viewers: number;
 };
@@ -146,6 +166,11 @@ export type ScreenSessionHandlers = {
   /** The guest framebuffer size, for coordinate mapping; called on every resize. */
   onFrameSize: (size: ScreenFrameSize) => void;
   onError: (error: ScreenError) => void;
+  /**
+   * The guest's clipboard changed, as text (`fromGuestClipboard` checked).
+   * The harness sends it only to the driver.
+   */
+  onClipboard: (text: string) => void;
   /**
    * The session is over: the `ended` message's reason, or the client's own
    * (`ScreenClientEndReason`).

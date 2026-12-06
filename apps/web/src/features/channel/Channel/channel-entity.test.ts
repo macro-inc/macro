@@ -10,14 +10,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client,
-  mapGraphqlSoupPage: (data: {
-    user: { soup: { items: ChannelEntity[] } };
-  }) => ({
-    items: data.user.soup.items,
-  }),
 }));
-vi.mock('@queries/soup/transform-utils', () => ({
-  mapApiSoupItemToEntity: (entity: ChannelEntity) => entity,
+// The fake server returns entities as its records.
+vi.mock('@queries/soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: (entity: ChannelEntity) => entity,
 }));
 
 import { useChannelByIdQuery, useChannelEntity } from './channel-entity';

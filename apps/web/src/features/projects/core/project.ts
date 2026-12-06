@@ -39,6 +39,8 @@ export type ProjectFilters = {
   dueAfter?: string;
   sort?: 'updated' | 'created';
   descending?: boolean;
+  /** Only projects linked to this CRM company or contact. */
+  crmRecord?: { type: 'company' | 'contact'; id: string };
 };
 
 export type ProjectListGroupBy = 'none' | 'status' | 'priority' | 'assignee';

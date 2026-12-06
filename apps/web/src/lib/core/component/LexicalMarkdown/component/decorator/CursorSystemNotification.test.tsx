@@ -3,12 +3,17 @@
  */
 
 import { fireEvent, render } from '@solidjs/testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CursorSystemNotification,
   conclusionTone,
+  conclusionWord,
+  decodeNotificationText,
   details,
+  eventLabel,
   kindLabel,
+  notificationMarkdown,
+  senderLabel,
   sourceLabel,
 } from './CursorSystemNotification';
 
@@ -33,6 +38,19 @@ const ci = {
 
 beforeEach(() => {
   mocks.openExternalUrl.mockReset();
+  // jsdom has no layout; the body's overflow check is covered in the browser suite.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('CursorSystemNotification', () => {
@@ -132,6 +150,94 @@ describe('CursorSystemNotification', () => {
   );
 });
 
+const prComment = {
+  key: 'k',
+  theme: {},
+  source: 'github',
+  text: [
+    '&lt;!-- coderabbit-ai-generated:v1 --&gt;',
+    '',
+    '&gt; Currently processing new changes in this PR.',
+    '',
+    '&lt;details&gt;',
+    '&lt;summary&gt;&lt;strong&gt;Review info&lt;/strong&gt;&lt;/summary&gt;',
+    '',
+    '- **Review profile**: CHILL',
+    '',
+    '&lt;/details&gt;',
+  ].join('\n'),
+  attributes: {
+    pr: 'https://github.com/macro-inc/macro/pull/13199',
+    action: 'created',
+    sender: 'coderabbitai[bot]',
+    commentUrl:
+      'https://github.com/macro-inc/macro/pull/13199#issuecomment-7358301410',
+    subscriptionId: 'sub_24131954',
+    subscriptionType: 'github:pull_request:pr',
+  },
+};
+
+describe('a pull request comment', () => {
+  it('names the event and who raised it, and keeps bookkeeping out of the chips', () => {
+    const view = render(() => <CursorSystemNotification {...prComment} />);
+    const card = view.getByRole('region', { name: 'GitHub notification' });
+    expect(card.textContent).toContain('Pull request comment');
+    expect(card.textContent).toContain('coderabbitai');
+    expect(card.textContent).not.toContain('coderabbitai[bot]');
+    expect(card.textContent).not.toContain('Pull request pr');
+    for (const name of ['pr:', 'action:', 'sender:', 'commentUrl:']) {
+      expect(card.textContent).not.toContain(name);
+    }
+    expect(card.querySelector('[data-tone]')).toBeNull();
+  });
+
+  it('opens the pull request and the comment from their chips', () => {
+    const view = render(() => <CursorSystemNotification {...prComment} />);
+    fireEvent.click(view.getByText('#13199'));
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(
+      'https://github.com/macro-inc/macro/pull/13199'
+    );
+    fireEvent.click(view.getByRole('link', { name: 'Open' }));
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(
+      prComment.attributes.commentUrl
+    );
+  });
+
+  it('decodes the escaped body and cleans it as the PR block cleans comments', () => {
+    const markdown = notificationMarkdown(prComment.text);
+    expect(markdown).not.toContain('&lt;');
+    expect(markdown).not.toContain('<!--');
+    expect(markdown).toContain(
+      '> Currently processing new changes in this PR.'
+    );
+    expect(markdown).toContain('<details>');
+    expect(markdown).toContain('Review info');
+    expect(markdown).toContain('**Review profile**: CHILL');
+  });
+
+  it('decodes entities in one pass, keeping what the author escaped', () => {
+    expect(decodeNotificationText('a &amp;lt; b &amp; c &quot;d&#39;')).toBe(
+      `a &lt; b & c "d'`
+    );
+  });
+
+  it('keeps a non-GitHub body as plain text', () => {
+    const view = render(() => (
+      <CursorSystemNotification
+        key="k"
+        theme={{}}
+        source="slack"
+        text="*not bold* &lt;m-user-mention&gt;x&lt;/m-user-mention&gt;"
+        attributes={{ subscriptionType: 'slack:thread' }}
+      />
+    ));
+    const body = view.container.querySelector('[data-notification-body]');
+    expect(body?.textContent).toBe(
+      '*not bold* <m-user-mention>x</m-user-mention>'
+    );
+  });
+});
+
 describe('labels', () => {
   it('names known sources and title-cases the rest', () => {
     expect(sourceLabel('github')).toBe('GitHub');
@@ -145,7 +251,38 @@ describe('labels', () => {
     expect(kindLabel('slack:thread')).toBe('Thread reply');
     expect(kindLabel('timer')).toBe('Timer');
     expect(kindLabel('github:release_published')).toBe('Release published');
+    expect(kindLabel('github:pr')).toBe('Pull request');
+    expect(kindLabel('github:pull_request:pr')).toBe('Pull request');
     expect(kindLabel(undefined)).toBe('Notification');
+  });
+
+  it('sharpens a pull request event to a comment when it points at one', () => {
+    expect(eventLabel(prComment.attributes)).toBe('Pull request comment');
+    expect(eventLabel({ subscriptionType: 'github:pull_request:pr' })).toBe(
+      'Pull request'
+    );
+    expect(eventLabel({ subscriptionType: 'github:ci:branch' })).toBe(
+      'CI checks'
+    );
+  });
+
+  it('shows a GitHub sender as GitHub shows the login', () => {
+    expect(senderLabel('github', { sender: 'coderabbitai[bot]' })).toBe(
+      'coderabbitai'
+    );
+    expect(senderLabel('slack', { sender: 'someone[bot]' })).toBe(
+      'someone[bot]'
+    );
+    expect(senderLabel('github', {})).toBeUndefined();
+  });
+
+  it('counts an action as a status only when it says more than "new"', () => {
+    expect(conclusionWord({ action: 'created' })).toBeUndefined();
+    expect(conclusionWord({ action: 'opened' })).toBeUndefined();
+    expect(conclusionWord({ action: 'closed' })).toBe('closed');
+    expect(conclusionWord({ action: 'closed', conclusion: 'merged' })).toBe(
+      'merged'
+    );
   });
 
   it('colours a conclusion by outcome', () => {

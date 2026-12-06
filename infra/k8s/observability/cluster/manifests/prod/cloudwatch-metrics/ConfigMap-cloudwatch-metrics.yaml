@@ -1,0 +1,298 @@
+apiVersion: v1
+data:
+  config.alloy: |-
+    prometheus.exporter.cloudwatch "alb" {
+      sts_region = "us-east-1"
+      aws_sdk_version_v2 = true
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(cloud-storage-service|authentication-service|connection-gateway|fusion-auth|static-file-service|email-service|agent-harness-service|calendar-service|lexical-service|macro-connect|preview-gateway|notifications|contacts|image-proxy-service|unfurl-service)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "RequestCount"
+          statistics = ["Sum"]
+        }
+        metric {
+          name = "HTTPCode_Target_5XX_Count"
+          statistics = ["Sum"]
+        }
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["SampleCount"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(cloud-storage-service|image-proxy-service)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:1.024)"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(authentication-service|calendar-service|macro-connect|preview-gateway)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:0.256)"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(connection-gateway|fusion-auth|static-file-service|notifications)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:0.128)"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(email-service)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:0.512)"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(agent-harness-service)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:2.048)"]
+        }
+      }
+      discovery {
+        type = "AWS/ApplicationELB"
+        regions = ["us-east-1"]
+        search_tags = { environment = "^prod$", project = "^(lexical-service|contacts|unfurl-service)$" }
+        dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
+        period = "5m"
+        length = "5m"
+        delay = "5m"
+        add_cloudwatch_timestamp = true
+        nil_to_zero = false
+        metric {
+          name = "TargetResponseTime"
+          statistics = ["TC(:4.096)"]
+        }
+      }
+    }
+
+    prometheus.scrape "alb" {
+      targets = prometheus.exporter.cloudwatch.alb.targets
+      job_name = "cloudwatch-alb"
+      scrape_interval = "150s"
+      scrape_timeout = "60s"
+      forward_to = [prometheus.relabel.alb.receiver]
+    }
+
+    // Only the objectives' target groups, under the names and labels the
+    // dashboards read.
+    prometheus.relabel "alb" {
+      forward_to = [prometheus.remote_write.mimir.receiver]
+      rule {
+        action = "keep"
+        regex = "aws_applicationelb_httpcode_target_5_xx_count_sum|aws_applicationelb_request_count_sum|aws_applicationelb_target_response_time_sample_count|aws_applicationelb_target_response_time_tc__([0-9]+)_([0-9]+)_"
+        source_labels = ["__name__"]
+      }
+      rule {
+        action = "keep"
+        regex = "targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50|targetgroup/prod-authentication-service-tg/6457a6700b0c522c|targetgroup/prod-connection-gateway-tg/3c4bcedb38b609a4|targetgroup/fusionauth-tg-prod/56b463450eced819|targetgroup/static-file-service-tg-prod/7b07415b70731fb9|targetgroup/prod-email-service-tg/749488f725379ace|targetgroup/prod-agent-harness-service-tg/d5af309ef5dd7efb|targetgroup/prod-calendar-service-tg/cd6db2ae978f1a86|targetgroup/prod-lexical-service-tg/cb554d8517bbf332|targetgroup/prod-ee37c85f29753d2f3cb06a429b/2c6a8e802915b53a|targetgroup/preview-gateway-prod-tg/5b68edb86d7eaa90|targetgroup/prod-notification-service-tg/971753bb85795da6|targetgroup/prod-contacts-service-tg/b084b26b03230022|targetgroup/prod-image-proxy-service-tg/72675827f5304184|targetgroup/prod-unfurl-service-tg/963012c694d87841"
+        source_labels = ["dimension_TargetGroup"]
+      }
+      rule {
+        regex = "targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50"
+        replacement = "cloud-storage-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-authentication-service-tg/6457a6700b0c522c"
+        replacement = "authentication-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-connection-gateway-tg/3c4bcedb38b609a4"
+        replacement = "connection-gateway"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/fusionauth-tg-prod/56b463450eced819"
+        replacement = "fusionauth"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/static-file-service-tg-prod/7b07415b70731fb9"
+        replacement = "static-file-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-email-service-tg/749488f725379ace"
+        replacement = "email-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-agent-harness-service-tg/d5af309ef5dd7efb"
+        replacement = "agent-harness-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-calendar-service-tg/cd6db2ae978f1a86"
+        replacement = "calendar-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-lexical-service-tg/cb554d8517bbf332"
+        replacement = "lexical-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-ee37c85f29753d2f3cb06a429b/2c6a8e802915b53a"
+        replacement = "macro-connect"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/preview-gateway-prod-tg/5b68edb86d7eaa90"
+        replacement = "preview-gateway"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-notification-service-tg/971753bb85795da6"
+        replacement = "notification-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-contacts-service-tg/b084b26b03230022"
+        replacement = "contacts-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-image-proxy-service-tg/72675827f5304184"
+        replacement = "image-proxy-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        regex = "targetgroup/prod-unfurl-service-tg/963012c694d87841"
+        replacement = "unfurl-service"
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "service"
+      }
+      rule {
+        source_labels = ["dimension_TargetGroup"]
+        target_label = "target_group"
+      }
+      rule {
+        source_labels = ["dimension_LoadBalancer"]
+        target_label = "load_balancer"
+      }
+      rule {
+        regex = "aws_applicationelb_target_response_time_tc__([0-9]+)_([0-9]+)_"
+        replacement = "$1.$2"
+        source_labels = ["__name__"]
+        target_label = "le"
+      }
+      rule {
+        regex = "aws_applicationelb_target_response_time_tc__([0-9]+)_([0-9]+)_"
+        replacement = "alb_target_responses_within"
+        source_labels = ["__name__"]
+        target_label = "__name__"
+      }
+      rule {
+        regex = "aws_applicationelb_request_count_sum"
+        replacement = "alb_target_requests"
+        source_labels = ["__name__"]
+        target_label = "__name__"
+      }
+      rule {
+        regex = "aws_applicationelb_httpcode_target_5_xx_count_sum"
+        replacement = "alb_target_5xx"
+        source_labels = ["__name__"]
+        target_label = "__name__"
+      }
+      rule {
+        regex = "aws_applicationelb_target_response_time_sample_count"
+        replacement = "alb_target_responses"
+        source_labels = ["__name__"]
+        target_label = "__name__"
+      }
+      rule {
+        replacement = "cloudwatch-alb"
+        target_label = "job"
+      }
+      rule {
+        action = "labelkeep"
+        regex = "__name__|job|service|target_group|load_balancer|le"
+      }
+    }
+
+    prometheus.remote_write "mimir" {
+      endpoint {
+        url = "http://mimir.observability.svc.cluster.local:8080/api/v1/push"
+      }
+    }
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/component: config
+    app.kubernetes.io/instance: cloudwatch-metrics
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: alloy
+    app.kubernetes.io/part-of: alloy
+    app.kubernetes.io/version: v1.22.0
+    helm.sh/chart: alloy-1.16.0
+  name: cloudwatch-metrics
+  namespace: observability

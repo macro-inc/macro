@@ -1,10 +1,13 @@
 import type { EntityItem } from '@core/context/quickAccess';
 import type { EmailEntity } from '@entity';
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
-  RECENT_EMAIL_THREADS_ARGS,
+  RECENT_EMAIL_THREADS_INPUT,
   useEmailSearchMention,
 } from './useEmailSearchMention';
 
@@ -151,7 +154,7 @@ vi.mock('@queries/soup/items', async () => {
   const { createRenderEffect } = await import('solid-js');
   return {
     QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
-    useSoupAstItemsQuery: (
+    useSoupItemsQuery: (
       _args: unknown,
       options: () => { enabled: boolean }
     ) => {
@@ -275,6 +278,8 @@ it('keeps a mixed menu on search, so an empty term lists no threads', () => {
   dispose();
 });
 
-it('reads the recent threads from GraphQL Soup', () => {
-  expect(soupRestFallback(RECENT_EMAIL_THREADS_ARGS)).toBeUndefined();
+it('asks for the recent threads it asked for before', () => {
+  expect(firstPageRecord(RECENT_EMAIL_THREADS_INPUT)).toEqual(
+    recordedFirstPage('email.mention-recent-threads')
+  );
 });

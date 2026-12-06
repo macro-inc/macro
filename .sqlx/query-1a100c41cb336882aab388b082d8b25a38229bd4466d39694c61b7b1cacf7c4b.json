@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT message_id, thread_id, direction, from_address, to_addresses,\n                        cc_addresses, subject, preview, NULL::text AS text_body, at,\n                        injection_risk, send_state, send_at\n                    FROM agent_mailbox_messages\n                    WHERE user_id = $1 AND (at, message_id) < ($2, $3)\n                    ORDER BY at DESC, message_id DESC\n                    LIMIT $4\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "direction",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "from_address",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "to_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "cc_addresses",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "preview",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "text_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "injection_risk",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "send_state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "send_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "1a100c41cb336882aab388b082d8b25a38229bd4466d39694c61b7b1cacf7c4b"
+}

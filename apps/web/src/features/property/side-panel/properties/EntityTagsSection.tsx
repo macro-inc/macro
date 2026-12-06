@@ -8,6 +8,7 @@ import { useDocTags } from '@property/tags/useDocTags';
 import { useTagsQuery } from '@queries/properties/tags';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { buttonClasses } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 
 export interface EntityTagsSectionProps {
@@ -51,7 +52,14 @@ export function EntityTagsSection(props: EntityTagsSectionProps) {
             <span class="text-xs text-ink-extra-muted">Tags unavailable</span>
           }
         >
-          <Suspense fallback={<SidePanel.Loading />}>
+          <Suspense
+            fallback={
+              <Skeleton.Root label="Loading tags" class="flex gap-1.5">
+                <Skeleton.Box radius="full" class="h-6 w-16" />
+                <Skeleton.Box radius="full" class="h-6 w-20" />
+              </Skeleton.Root>
+            }
+          >
             <div class="text-xs">
               <TagsRow
                 entityId={props.entityId}

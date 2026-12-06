@@ -19,6 +19,16 @@ export const routineTargetSchema = z.discriminatedUnion('kind', [
 
 export type RoutineTarget = z.infer<typeof routineTargetSchema>;
 
+/**
+ * A target as a draft keeps it: also an agent not picked yet (an empty id),
+ * as a routine opened from someone's template has where their agent was.
+ * Saving still needs a `routineTargetSchema` target.
+ */
+export const draftTargetSchema = z.union([
+  routineTargetSchema,
+  z.strictObject({ kind: z.literal('agent'), agentId: z.literal('') }),
+]);
+
 export function routineTargetsEqual(
   a: RoutineTarget,
   b: RoutineTarget

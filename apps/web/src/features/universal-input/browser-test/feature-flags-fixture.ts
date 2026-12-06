@@ -1,13 +1,12 @@
 /** Deterministic optional editor capabilities; rollout flags are controlled by URL parameters. */
 export function useFeatureFlag(flag?: { key: string }) {
+  const params = new URLSearchParams(window.location.search);
   return () => ({
     enabled:
-      flag?.key === 'enable-universal-input' &&
-      new URLSearchParams(window.location.search).has('eligible') &&
-      !(
-        flag?.key === 'enable-universal-input' &&
-        new URLSearchParams(window.location.search).has('no-universal')
-      ),
+      (flag?.key === 'enable-universal-input' &&
+        params.has('eligible') &&
+        !params.has('no-universal')) ||
+      (flag?.key === 'enable-search-operators' && params.has('typed-search')),
     loading: false,
   });
 }

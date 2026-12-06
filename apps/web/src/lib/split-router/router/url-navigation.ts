@@ -235,12 +235,14 @@ export function createUrlNavigation(options: {
     connect(): () => void {
       const unsubscribe = history.subscribe(follow);
       const stopIntercept = history.intercept?.(intercept);
+      const stopSkipping = history.skip?.(url.showsRemoved);
 
       fireAndForget(load(url.lastKnown()), 'split-router');
 
       return () => {
         unsubscribe();
         stopIntercept?.();
+        stopSkipping?.();
       };
     },
   };

@@ -112,7 +112,7 @@
   scrollbar-width: none;
 }
 .feature-phone-screens::-webkit-scrollbar { display: none; }
-.feature-phone-screens li { flex: 0 1 220px; min-width: 0; }
+.feature-phone-screens li { flex: 0 1 220px; min-width: 180px; }
 .feature-phone-screens li:first-child { margin-inline-start: auto; }
 .feature-phone-screens li:last-child { margin-inline-end: auto; }
 /* The phone's screen: the capture inset from the rounded corners on the app's own background. */
@@ -137,7 +137,7 @@
   margin: 0;
   color: var(--feature-copy-color, var(--color-ink-muted));
   font: 370 14px/1.55 'Inter Variable', Inter, sans-serif;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 /* Phones: keep app text readable and scroll the screen sideways instead. */

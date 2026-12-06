@@ -19,6 +19,7 @@ import { deepEqual } from '@core/util/compareUtils';
 import { debounce, throttle } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
@@ -31,14 +32,16 @@ import {
   SoupChannelDirectoryBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
   graphqlSoupCacheUpdatesLiveSince,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { promiseTimeout, until } from '@solid-primitives/promise';
 import { AsyncQueuer, Batcher } from '@tanstack/pacer';
 import {
@@ -156,7 +159,8 @@ const FULL_READ_PRIMARY_CONCURRENCY = 4;
 // The fallback's by-id reads settle a batch at a time; the channels they
 // decide are laid over the network's at most this often.
 const CONFIRM_RENDER_MS = 250;
-// The lane saves its checkpoint after every page, in whichever tab runs it.
+// The lane saves its checkpoint after every page, in whichever tab runs it
+// (the streamed sync saves it every 10 s while its first pass runs).
 // Silence this long before it finishes means it stalled (that tab closed or
 // stopped mid-pass, or a request hung), and the directory pages the network
 // itself rather than stay partial.
@@ -1399,15 +1403,18 @@ export function createByIdReader(
       if (again.length > 0) retryOrFail(again);
     } catch (error) {
       if (reset.aborted) return;
-      Telemetry.error(error, { surface: 'channel-directory-by-id' });
+      if (!isCacheNavigationCancellation(error))
+        Telemetry.error(error, { surface: 'channel-directory-by-id' });
       retryOrFail(ids);
     }
   };
 
   const queuer = new AsyncQueuer<string[]>(readBatch, {
     concurrency: BY_ID_CONCURRENCY,
-    onError: (error) =>
-      Telemetry.error(error, { surface: 'channel-directory-by-id' }),
+    onError: (error) => {
+      if (!isCacheNavigationCancellation(error))
+        Telemetry.error(error, { surface: 'channel-directory-by-id' });
+    },
   });
   const batcher = new Batcher<string>((ids) => queuer.addItem(ids), {
     wait: BY_ID_WAIT_MS,
@@ -2268,7 +2275,8 @@ export function createCachedChannelDirectory(
         render();
       } catch (error) {
         if (signal.aborted || run !== fallbackRun) return;
-        Telemetry.error(error, { surface: 'channel-directory-fallback' });
+        if (!isCacheNavigationCancellation(error))
+          Telemetry.error(error, { surface: 'channel-directory-fallback' });
         span.setAttr('channel_directory.fallback_outcome', 'failed');
         fallback = { status: 'failed' };
         render();
@@ -2398,17 +2406,21 @@ export function createCachedChannelDirectory(
       }
     } catch (error) {
       if (controller.signal.aborted) return false;
+      // A page leaving cancels its reads; they did not fail.
+      const report = !isCacheNavigationCancellation(error);
       if (deadline.aborted) {
         // What it was asked to read waits for the next one, which runs when
         // something asks: running again now would only pile another read
         // behind the one that never answered.
         wantFull = true;
-        Telemetry.error(error, { surface: 'channel-directory-refresh' });
+        if (report)
+          Telemetry.error(error, { surface: 'channel-directory-refresh' });
         return false;
       }
       // Read again in the cache's new hands.
       if (error instanceof ContactDirectoryScopeError) wantFull = true;
-      else Telemetry.error(error, { surface: 'channel-directory-refresh' });
+      else if (report)
+        Telemetry.error(error, { surface: 'channel-directory-refresh' });
     }
     return wantFull || wantKeys.size > 0;
   });

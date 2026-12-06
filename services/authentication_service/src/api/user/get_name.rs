@@ -8,9 +8,12 @@ use macro_db_client::user::get_user_name::get_user_name;
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use model::user::UserName;
+use shared_types::response::ErrorResponse;
+use shared_types::user::UserName;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Retrieves the name of a particular user.
 #[utoipa::path(
@@ -28,7 +31,7 @@ pub async fn handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
 ) -> Result<Response, Response> {
-    let user_name = get_user_name(
+    let mut user_name = get_user_name(
         &ctx.db,
         &authorization.authorization.user.user_context.fusion_user_id,
     )
@@ -37,5 +40,14 @@ pub async fn handler(
             tracing::error!(error=?e, user_id = %authorization.authorization.user.user_context.user_id, "failed to update user name");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
+    // This name's id is the account's uuid, so the caller's own id says
+    // which address to show.
+    let caller = authorization
+        .authorization
+        .user
+        .user_context
+        .user_id
+        .as_str();
+    user_name.email = ctx.shown_emails.emails(&[caller]).await.pop().flatten();
     Ok((StatusCode::OK, Json(user_name)).into_response())
 }

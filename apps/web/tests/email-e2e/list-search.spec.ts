@@ -75,8 +75,15 @@ for (const provider of PROVIDERS) {
       await expect(field).toHaveValue('zeppelin');
       await expect(page.getByText('No results for "zeppelin"')).toBeVisible();
 
-      // Escape again, now in the list, clears the search.
+      // Escape again, now in the list, keeps it; the field's close button
+      // ends it.
       await page.keyboard.press('Escape');
+      await expect(field).toHaveValue('zeppelin');
+      await expect(page.getByText('No results for "zeppelin"')).toBeVisible();
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: 'Close search' })
+        .click();
       await expect(page.getByText('No results for "zeppelin"')).toHaveCount(0);
       await expect(field).toHaveCount(0);
       await expect.poll(() => rowIds(page)).toEqual([alpha.id]);

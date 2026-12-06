@@ -453,6 +453,25 @@ export async function scheduleElsewhere(
 }
 
 /**
+ * Cancels a draft's schedule the way another tab or device does, through the
+ * email service as the signed-in user: the draft is editable again.
+ */
+export async function unscheduleElsewhere(
+  mailbox: Mailbox,
+  draftId: string
+): Promise<void> {
+  const generation = await draftGeneration(mailbox, draftId);
+  const response = await mailbox.api(
+    `/email/email/drafts/scheduled/${draftId}?draft_generation=${generation}`,
+    { method: 'DELETE' }
+  );
+  if (!response.ok)
+    throw new Error(
+      `unscheduling answered ${response.status}: ${await response.text()}`
+    );
+}
+
+/**
  * Deletes a saved draft the way another tab or device does, through the
  * email service as the signed-in user.
  */
@@ -565,7 +584,7 @@ async function outlookMailbox(mailbox: Mailbox) {
 /**
  * The body of the Outlook mailbox's draft with this subject, and its id, if
  * the mailbox holds one. Macro writes its drafts into the mailbox only for
- * Outlook (crates/email/src/outbound/mailbox_pg/drafts.rs).
+ * Outlook (crates/email/email/outbound/src/mailbox_pg/drafts.rs).
  */
 export async function mailboxDraft(
   mailbox: Mailbox,

@@ -1,4 +1,7 @@
-import { QuestionCardSkeleton } from '@app/features/database-query/components/answer-skeleton';
+import {
+  QuestionCardSkeleton,
+  ValueSkeleton,
+} from '@app/features/database-query/components/answer-skeleton';
 import { lazy } from '@core/util/lazy';
 import {
   $createDatabaseQueryNode,
@@ -25,6 +28,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { takeDraftQuestionOpen } from './draft-question-open';
 import { LazyDecorator } from './LazyDecorator';
 
 /** Presses on these do their own thing instead of selecting the block. */
@@ -105,6 +109,9 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     selectBlock();
   };
   const [, source] = splitProps(props, ['key', 'theme']);
+  const openDraft = wrapper
+    ? takeDraftQuestionOpen(wrapper.editor, props.key)
+    : false;
   const save = (data: DatabaseQueryData) => {
     if (!canEdit() || !wrapper) return;
     wrapper.editor.update(() => {
@@ -141,7 +148,22 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
   };
   // Until its code loads, a block keeps the card's place in the document.
   const loading = () => (
-    <Show when={props.displayMode !== 'scalar'} fallback={placeholder()}>
+    <Show
+      when={props.displayMode !== 'scalar'}
+      fallback={
+        // A known title stands in for the value; otherwise a bar holds its place.
+        <Show
+          when={props.title || props.chart?.title}
+          fallback={
+            <span class="mx-0.5 rounded border border-edge-muted bg-hover px-1.5 py-0.5 text-sm text-ink">
+              <ValueSkeleton />
+            </span>
+          }
+        >
+          {placeholder()}
+        </Show>
+      }
+    >
       <QuestionCardSkeleton
         title={props.title || props.chart?.title || 'Database answer'}
         displayMode={props.displayMode}
@@ -154,6 +176,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     <Suspense fallback={loading()}>
       <LiveQuestion
         source={source}
+        openDraft={openDraft}
         onSave={canEdit() ? save : undefined}
         onDiscard={canEdit() ? discard : undefined}
       />
@@ -169,9 +192,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
   );
   const placeholder = () => (
     <span class="mx-0.5 rounded border border-edge-muted bg-hover px-1.5 py-0.5 text-sm text-ink">
-      {props.title ||
-        props.chart?.title ||
-        (!props.queryId ? 'Opening database…' : 'Database answer')}
+      {props.title || props.chart?.title || 'Database answer'}
     </span>
   );
   return (

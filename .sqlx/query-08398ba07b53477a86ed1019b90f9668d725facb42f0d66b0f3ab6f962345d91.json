@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime computer\n            SET runtime_channel = $2\n            FROM (\n                SELECT id, runtime_channel FROM hosted_runtime WHERE id = $1 FOR UPDATE\n            ) previous\n            WHERE computer.id = previous.id\n            RETURNING previous.runtime_channel\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runtime_channel",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "08398ba07b53477a86ed1019b90f9668d725facb42f0d66b0f3ab6f962345d91"
+}

@@ -1,4 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  openFixture,
+  serveFromNode,
+} from '../../calendar/browser-test/serve-from-node';
+
+test.beforeEach(({ page }) => serveFromNode(page));
 
 const deliverJoinRequests = (page: Page) =>
   page.evaluate(() => window.calendarPreview.deliverJoinRequests());
@@ -25,7 +31,7 @@ const GUEST_EDITORS = [
 type GuestEditor = (typeof GUEST_EDITORS)[number];
 
 async function openDetails(page: Page, query: string) {
-  await page.goto(`/?${query}`);
+  await openFixture(page, `/?${query}`);
   const anchor = page.getByRole('button', {
     name: 'Planning review',
     exact: true,
@@ -59,6 +65,28 @@ async function openGuestEditor(page: Page, editor: GuestEditor, query: string) {
   const dialog = page.getByRole('dialog', { name: editor.label });
   await expect(dialog).toBeVisible();
   return { anchor, trigger, dialog };
+}
+
+/** A point on empty Saturday time that neither popover covers. */
+async function emptyTime(page: Page) {
+  const point = await page.evaluate(() => {
+    const column = document
+      .querySelector('.fc-timegrid-col[data-date="2026-10-31"]')
+      ?.getBoundingClientRect();
+    if (!column) return null;
+    const x = column.x + column.width / 2;
+    for (const lane of document.querySelectorAll('.fc-timegrid-slot-lane')) {
+      const rect = lane.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      if (y < innerHeight * 0.6 || y > innerHeight * 0.9) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.fc') && !hit.closest('[role="dialog"]'))
+        return { x, y };
+    }
+    return null;
+  });
+  if (!point) throw new Error('Expected empty grid time beside the popovers');
+  return point;
 }
 
 /** Picks two people, then checks the picker, both of them and the action are fully visible. */
@@ -127,13 +155,16 @@ test.describe('desktop popover', () => {
       await expect
         .poll(async () => Math.abs((await box(details)).height - withRequests))
         .toBeLessThan(2);
+      // The card resizes before Floating UI has updated its position.
+      await expect
+        .poll(async () => (await box(details)).bottom)
+        .toBeLessThanOrEqual(viewportHeight);
       const after = await box(details);
       // It slides up by what no longer fits instead of flipping above the event.
       expect(before.y - after.y).toBeLessThanOrEqual(
         after.height - before.height + 1
       );
       expect(after.bottom).toBeGreaterThan(event.bottom + 1);
-      expect(after.bottom).toBeLessThanOrEqual(viewportHeight);
       await expect(
         details.getByRole('button', { name: 'Add as guest', exact: true })
       ).toBeInViewport({ ratio: 1 });
@@ -222,6 +253,35 @@ test.describe('desktop guest editors', () => {
           await expectGuestEditorUsable(page, editor, dialog);
         });
       });
+
+      test.describe('over the grid', () => {
+        test.use({ viewport: { width: 1280, height: 1000 } });
+
+        test('a click on empty time closes it without starting an event', async ({
+          page,
+        }) => {
+          const { dialog } = await openGuestEditor(page, editor, 'grid');
+          // Opening the editor schedules outside-press handling and autofocus.
+          await expect(dialog.getByPlaceholder('Add guests...')).toBeFocused();
+          const details = page.getByRole('dialog', { name: 'Planning review' });
+          const created = page
+            .getByRole('list', { name: 'New events' })
+            .getByRole('listitem');
+          const slot = await emptyTime(page);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(dialog).toBeHidden();
+          await expect(details).toBeVisible();
+          await expect(created).toHaveCount(0);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(details).toBeHidden();
+          await expect(created).toHaveCount(0);
+
+          await page.mouse.click(slot.x, slot.y);
+          await expect(created).toHaveCount(1);
+        });
+      });
     });
   }
 });
@@ -232,7 +292,7 @@ test('the phone sheets keep the picker, the chosen people and the action in view
 }) => {
   test.skip(!isMobile, 'Desktop shows a popover');
   for (const editor of GUEST_EDITORS) {
-    await page.goto(`/?guests=${editor.kind}`);
+    await openFixture(page, `/?guests=${editor.kind}`);
     await page
       .getByRole('button', { name: 'Planning review', exact: true })
       .click();
@@ -252,7 +312,7 @@ test('the phone drawer shows join requests that arrive after it opens', async ({
   isMobile,
 }) => {
   test.skip(!isMobile, 'Desktop shows a popover');
-  await page.goto('/');
+  await openFixture(page, '/');
   await page
     .getByRole('button', { name: 'Planning review', exact: true })
     .click();
@@ -313,7 +373,7 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
 }) => {
   let details: Locator;
   if (isMobile) {
-    await page.goto('/?addresses=long');
+    await openFixture(page, '/?addresses=long');
     await page
       .getByRole('button', { name: 'Planning review', exact: true })
       .click();
@@ -328,4 +388,69 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
   const address = await expectAddressWraps(details, NAMED_GUEST.address);
   expect(address.y).toBeGreaterThanOrEqual((await box(name)).bottom - 1);
   await expectAddressWraps(details, ADDRESS_ONLY_GUEST);
+});
+
+async function openSeries(page: Page, isMobile: boolean, query = 'series') {
+  if (!isMobile) return (await openDetails(page, query)).details;
+  await openFixture(page, `/?${query}`);
+  await page
+    .getByRole('button', { name: 'Planning review', exact: true })
+    .click();
+  const details = page.getByRole('dialog', { name: 'Planning review' });
+  await expect(details).toBeVisible();
+  return details;
+}
+
+// `?series` repeats on Thursdays at 9 pm in New York. Its occurrence comes
+// without a zone, as the server sends it, so only the series names New York.
+test.describe('a New York series read in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test("repeats on the reader's Fridays and gives its own time", async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile);
+
+    await expect(
+      details.getByText('Weekly on Friday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveText(
+      /^Original time: 9:00\sPM EDT · America\/New_York$/
+    );
+  });
+});
+
+test.describe('a New York series read in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('repeats on Thursdays without repeating its time', async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile);
+
+    await expect(
+      details.getByText('Weekly on Thursday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveCount(0);
+  });
+});
+
+// `?series=utc` keeps the series in UTC with its rule on Fridays, as Outlook
+// keeps some meetings it imported from another calendar's invitation.
+test.describe('a series Outlook keeps in UTC, read in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test("repeats on the reader's Thursdays and names no original time", async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile, 'series=utc');
+
+    await expect(
+      details.getByText('Weekly on Thursday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveCount(0);
+  });
 });

@@ -59,7 +59,11 @@ Messages backed off after their own failures don't count. Every other folder
 claim of a sync loop takes the longest-due importing folder first, so a walk
 reads its next page soon after its import has room however late the polls
 run; the other claims take the longest-due folder of either kind, where
-importing folders and polls compete by how long they have been due. Enumerate spans name the claim in
+importing folders and polls compete by how long they have been due. An
+import-first claim whose importing folders all come back paced goes on to the
+longest-due folder instead of giving up the turn, which would leave the polls
+only the other half of the turns while every import is queued.
+Enumerate spans name the claim in
 `@outlook.claim` (`import_first`, `longest_due`, `live_pass`). A new import's Inbox
 round is due first and its Sent round next, so their pages are read before
 the other folders', which Graph lists alphabetically (Archive, Deleted Items).
@@ -68,6 +72,14 @@ longest-due import round has waited for a claim, normally a few seconds: a
 long wait means the import-first claims are not reaching it. With
 the live pass on, the folder's new mail does not wait for its walk
 ([New mail during an import](#new-mail-during-an-import)).
+
+Messages are read new mail first, then the messages of any import that
+started in the last 15 minutes, then every other import's in the order they
+were queued. A mailbox whose import already has two messages being read is
+passed over until one finishes, as Microsoft's request gate would refuse a
+third. Reconcile spans name the line in `@outlook.claim` (`live`,
+`new_import`, `import`): a new inbox's first messages read as `new_import`
+within a minute of its import starting.
 
 A message whose own reads keep failing stops retrying: after 3 refusals Graph
 won't change (`permanent`, such as an undecodable response, or `forbidden`, a
@@ -147,12 +159,12 @@ folder's import round ends. Its enumerate spans read `@outlook.stream_kind:mail_
   (`round_started_at`); a round that began before that column existed is
   covered only from that page, until a resync or re-import restarts it.
 - Turn it off in PostHog: the workers read it every minute
-  (`outlook.feature_flag.refresh` spans with
+  (`feature_flag.refresh` spans with
   `@feature_flag.key:enable-outlook-import-live-pass`), stop claiming live
   passes and start new import rounds unordered. Open passes are deleted as
   their rounds end; nothing needs cleaning up. A worker that cannot read the
-  flag treats it as off and logs "could not read the outlook import live pass
-  flag".
+  flag treats it as off and emits a warning with the `feature_flag.key`
+  field identifying the failed evaluation.
 
 ## Reading notified messages
 
@@ -168,7 +180,7 @@ message read. Folder polls stay as the fallback for missed notifications.
   person property `environment = dev`; widen it to production after a dev
   round trip (send the Outlook test inbox mail, see it in the app within
   seconds). Turn it off in PostHog; the API reads it every minute
-  (`outlook.feature_flag.refresh` spans), and rows already queued are read as
+  (`feature_flag.refresh` spans), and rows already queued are read as
   usual.
 - Nothing is queued for a mailbox whose folders are still importing, or that
   already has 50 live messages due; its folder pages list the rest.
@@ -214,7 +226,7 @@ to a day, or a bug.
 Graph itself throttled more than 2% (warning) or 10% (critical) of the
 Outlook requests that reached it in 15 minutes. The ratio adds 100 requests to
 the denominator, so a quiet quarter hour needs a few more 429s to alert. The
-Redis gate (`crates/email_api_client/src/outbound/microsoft_gate.rs`)
+Redis gate (`crates/email/email_api_client/outbound/src/microsoft_gate.rs`)
 holds every mailbox below Graph's published limits for all Microsoft mail and
 calendar callers together, and a Graph 429 cools the mailbox down, so Graph
 should not throttle. An import reads within a smaller share of those limits

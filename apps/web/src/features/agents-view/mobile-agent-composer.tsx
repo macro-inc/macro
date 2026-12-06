@@ -10,6 +10,7 @@ import { openAgentsPage } from './primitives/open-page';
 import { createAgentRosterSource } from './queries/agent-roster-source';
 import { NewChatPage, type StartConversation } from './views/NewChatPage';
 import './agents-view.css';
+import { Skeleton } from '@ui/components/Skeleton';
 
 /** The mobile accessory uses the same agent choices and send contract as Home. */
 function Composer() {
@@ -84,10 +85,12 @@ export function MobileAgentComposer() {
   return (
     <Suspense
       fallback={
-        <div
-          class="h-(--mobile-chrome-button-size)"
-          aria-label="Loading agent composer"
-        />
+        <Skeleton.Root label="Loading agent composer">
+          <Skeleton.Box
+            radius="full"
+            class="h-(--mobile-chrome-button-size) w-full"
+          />
+        </Skeleton.Root>
       }
     >
       <Composer />

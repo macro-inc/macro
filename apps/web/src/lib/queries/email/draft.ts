@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { sleep } from '@core/util/sleep';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { invalidateAllSoup, refetchSoupEntity } from '@queries/soup/cache';
+import { invalidateAllSoup } from '@queries/soup/cache';
 import { emailClient } from '@service-email/client';
 import type {
   ApiDraftInput,
@@ -21,8 +21,6 @@ type CreateDraftParams = {
   draft: ApiDraftInput;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
-  /** Skip updating soup when the thread will immediately be marked done. */
-  skipSoupRefetch?: boolean;
 };
 
 /**
@@ -43,20 +41,13 @@ export function useSaveDraftMutation(
         onError(error) {
           console.error('Failed to save draft', error);
         },
-        onSuccess(data, vars) {
+        onSuccess() {
           try {
             void queryClient
               .invalidateQueries({
                 queryKey: emailKeys.previews._def,
               })
               .catch(Telemetry.error);
-            const threadId = data.draft.thread_db_id;
-            if (!threadId) return;
-            if (!vars.skipSoupRefetch) {
-              void refetchSoupEntity(threadId, 'emailThread').catch(
-                Telemetry.error
-              );
-            }
           } catch (error) {
             Telemetry.error(error);
           }
@@ -74,7 +65,7 @@ type DeleteDraftParams = {
   threadId?: string;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
-  /** Skip updating soup when the thread will immediately be marked done. */
+  /** Skip the recently viewed refresh when the thread will immediately be marked done. */
   skipSoupRefetch?: boolean;
 };
 
@@ -110,18 +101,6 @@ export function useDeleteDraftMutation(
               })
               .catch(Telemetry.error);
             if (vars.skipSoupRefetch) return;
-            // Refetch the thread (not the deleted draft) so its draft-derived
-            // fields settle. No-op for compose drafts, whose thread is deleted
-            // along with the draft, so the refetch finds nothing to update.
-            if (vars.threadId) {
-              void refetchSoupEntity(vars.threadId, 'emailThread').catch(
-                Telemetry.error
-              );
-            }
-            // Discarding a draft changes view membership — the thread leaves
-            // Signal/Drafts and a noise thread re-enters Noise — which a
-            // single-entity patch can't express, so the soup list queries must
-            // refetch. Mirrors the archive flow in EmailContext.
             invalidateAllSoup();
           } catch (error) {
             Telemetry.error(error);

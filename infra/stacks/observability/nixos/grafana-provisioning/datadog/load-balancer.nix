@@ -1,5 +1,5 @@
 # infra/stacks/monitoring/monitors/load-balancer.ts
-{ q, ... }:
+{ lib, q, ... }:
 let
   # Datadog's `level:prod OR environment:prod*` load balancers, by region:
   # the ones it evaluated when this was written.
@@ -19,6 +19,12 @@ let
     ];
     us-east-2 = [ "app/observability-a77ca6f/fbcdce04c386aea2" ];
   };
+  # The legacy compare and convert load balancers: their rare slow requests,
+  # averaged over a quiet hour, crossed 3s with nothing failing.
+  legacyDocumentAlbs = [
+    "app/macro-compare-service-lb/1403c0c4572b1193"
+    "app/macro-convert-service-lb/6ea37176f7f205ca"
+  ];
   count = region: metricName: id: {
     inherit id;
     reducer = "sum";
@@ -53,6 +59,7 @@ let
   # Every load balancer, as Datadog's `{*}`: dev too.
   healthy = region: {
     monitor = "alb-low-healthy-hosts";
+    noData = "KeepLast";
     part = region;
     datadogId = 16891631;
     route = "page";
@@ -77,6 +84,37 @@ let
     translation = "Healthy hosts per target group and zone, averaged per load balancer as Datadog does (1.57 for prod-gateway-alb in both when compared), for every load balancer in the region, dev too, as Datadog's `{*}`; a rule per region. The series label is the load balancer.";
     comparison = "Replay, 2026-11-13 05:00 to 11-28 00:00 UTC, with SEARCH over 5-minute averages, since Metrics Insights reaches back only 3 hours: fired in neither, on any of the 27 load balancers in both regions. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: Grafana's rules errored on every evaluation until their Metrics Insights query got a statistic (Grafana refuses a CloudWatch query without one). Since that reached Grafana at 2026-11-28 00:04, state history records no Error or NoData state for them, and neither system has fired.";
   };
+  responseTime = region: {
+    monitor = "alb-high-response-time";
+    duplicateDelivery = true;
+    noData = "KeepLast";
+    part = region;
+    datadogId = 16891718;
+    route = "notify";
+    name = "High average response time for alb {{loadbalancer.name}}";
+    environment = "prod";
+    service = "alb";
+    tagLabels.loadbalancer = "LoadBalancer";
+    interval = "5m";
+    inputs = [
+      {
+        id = "seconds";
+        reducer = "mean";
+        query = q.cloudwatch {
+          inherit region;
+          namespace = "AWS/ApplicationELB";
+          metricName = "TargetResponseTime";
+          dimensions.LoadBalancer = lib.subtractLists legacyDocumentAlbs prod.${region};
+          statistic = "Average";
+        };
+      }
+    ];
+    window = 3600;
+    delay = 900;
+    comparator = ">";
+    critical = 3;
+    translation = "Target response time per load balancer, averaged over the hour: Datadog's prod set when this was written less the two legacy document load balancers it excludes, a rule per region. CloudWatch's load balancer series weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.";
+  };
 in
 {
   source = "monitors/load-balancer.ts";
@@ -86,5 +124,7 @@ in
     (healthy "us-east-2")
     (non200 "us-east-1")
     (non200 "us-east-2")
+    (responseTime "us-east-1")
+    (responseTime "us-east-2")
   ];
 }

@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH reference AS MATERIALIZED (\n                   SELECT DISTINCT referenced.id AS referenced_id, r.id AS row_id, r.table_id,\n                          r.position\n                   FROM UNNEST($2::text[]) AS referenced(id)\n                   CROSS JOIN LATERAL (\n                       SELECT ep.entity_id, ep.property_definition_id\n                       FROM entity_properties ep\n                       WHERE ep.entity_type = 'DATABASE_ROW'\n                         AND ep.values ->> 'type' = 'EntityReference'\n                         AND ep.values -> 'value' @> jsonb_build_array(\n                             jsonb_build_object('entity_type', $1::text, 'entity_id', referenced.id)\n                         )\n                       OFFSET 0\n                   ) AS cell\n                   -- A row cell's entity id is its row id's canonical text;\n                   -- anything else names no row, and must not abort the statement.\n                   JOIN database_rows r\n                     ON r.id = (CASE\n                         WHEN cell.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                         THEN cell.entity_id\n                     END)::uuid\n                   JOIN database_columns c\n                     ON c.table_id = r.table_id AND c.property_definition_id = cell.property_definition_id\n               ),\n               ranked AS (\n                   SELECT reference.referenced_id, reference.row_id, p.id AS pipeline_id,\n                          p.primary_column_id,\n                          row_number() OVER (\n                              PARTITION BY reference.referenced_id\n                              ORDER BY p.name, p.id, reference.position, reference.row_id\n                          ) AS rank\n                   FROM reference\n                   -- Fenced so each match finds its pipeline by its table,\n                   -- rather than a stale plan hashing every pipeline.\n                   CROSS JOIN LATERAL (\n                       SELECT p.id, p.name, p.primary_column_id\n                       FROM crm_pipeline_entities p\n                       WHERE p.table_id = reference.table_id AND p.trashed_at IS NULL\n                       OFFSET 0\n                   ) AS p\n               )\n               SELECT ranked.referenced_id AS \"referenced_id!\", ranked.pipeline_id AS \"pipeline_id!\",\n                      ranked.row_id AS \"row_id!\",\n                      CASE WHEN primary_cell.values ->> 'type' = 'EntityReference'\n                           THEN primary_cell.values -> 'value' -> 0 ->> 'entity_id'\n                      END AS record_id,\n                      CASE WHEN primary_cell.values ->> 'type' = 'String'\n                           THEN primary_cell.values ->> 'value'\n                      END AS title\n               FROM ranked\n               -- A generic pipeline's primary column can be deleted.\n               LEFT JOIN database_columns pc ON pc.id = ranked.primary_column_id\n               LEFT JOIN entity_properties primary_cell\n                 ON primary_cell.entity_id = ranked.row_id::text\n                AND primary_cell.entity_type = 'DATABASE_ROW'\n                AND primary_cell.property_definition_id = pc.property_definition_id\n               WHERE ranked.rank <= $3\n               ORDER BY ranked.referenced_id, ranked.rank",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "referenced_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "pipeline_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "row_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "record_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "1dca0999b475c360c869aeec29ce55f49663dc069cc77eeebd7e939bd4f93ce8"
+}

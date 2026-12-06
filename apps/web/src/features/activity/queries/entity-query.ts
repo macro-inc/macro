@@ -1,5 +1,8 @@
 import { createUrqlQuery } from '@app/lib/urql-solid/create-urql-query';
-import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import {
+  buildGraphqlCrmContactSoupInput,
+  buildGraphqlEntitySoupInput,
+} from '@queries/soup/graphql/entity-input';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
   EntityActivityDocument,
@@ -24,11 +27,18 @@ type EntityActivityQueryOptions = {
   limit?: number;
 };
 
+/** The Soup query that finds one entity for its activity, if it has one. */
+export function entityActivityInput(entityType: EntityType, entityId: string) {
+  return entityType === 'CONTACT'
+    ? buildGraphqlCrmContactSoupInput(entityId)
+    : buildGraphqlEntitySoupInput(entityType, entityId);
+}
+
 /**
  * Live urql query for one Soup-backed entity's recent activity, newest
- * first. Reuses the exact-single-entity Soup input builder, so the same
- * entity types are supported (everything but `USER`) and the query pauses
- * (`isEnabled` false) for the rest.
+ * first. Reuses the exact-single-entity Soup input builders, so the same
+ * entity types are supported (everything but `USER`, CRM contacts through
+ * their opt-in filter) and the query pauses (`isEnabled` false) for the rest.
  */
 export function createEntityActivityQuery(
   context: Pick<ActivityContext, 'graphql'>,
@@ -37,7 +47,7 @@ export function createEntityActivityQuery(
   const input = createMemo(() => {
     const entityId = options.entityId();
     if (!options.enabled() || entityId.length === 0) return undefined;
-    return buildGraphqlEntitySoupInput(options.entityType(), entityId);
+    return entityActivityInput(options.entityType(), entityId);
   });
 
   const client = createMemo(context.graphql);

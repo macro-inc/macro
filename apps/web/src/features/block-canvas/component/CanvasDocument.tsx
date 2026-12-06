@@ -6,13 +6,14 @@ import {
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
 } from 'solid-js';
 import type { CanvasFile } from '../core/document-format';
 import { type CanvasLoadResult, loadCanvasFile } from '../core/load-document';
 import type { CanvasView } from '../core/view';
 import { importCanvasMarkdown } from '../primitives/text-lexical';
-import { Loading } from './Loading';
+import { CanvasSkeleton } from './CanvasSkeleton';
 
 const CanvasNextDocument = lazy(() => import('../canvas-next-document'));
 
@@ -28,6 +29,14 @@ export type CanvasDocumentProps = {
   shared?: boolean;
   canEdit: boolean;
   isNested?: boolean;
+  /** Opened as a deck (the Slides block): it opens on its slides. */
+  deck?: boolean;
+  /**
+   * Whether decks are offered: the Slides view and importing Claude decks.
+   * Off keeps the canvas on its board. Undefined while that is not known yet;
+   * a canvas that would open on its slides waits for it.
+   */
+  decks: boolean | undefined;
   view?: CanvasView;
   locationParams?: Record<string, string | string[] | undefined>;
   registerMethods?: (methods: Partial<CanvasDocumentMethods>) => void;
@@ -77,12 +86,14 @@ function CanvasDocumentLoader(props: CanvasDocumentProps) {
   );
   usePending('canvas.parse', () => loaded.loading);
   return (
-    <Show when={!loaded.loading} fallback={<Loading />}>
+    <Show when={!loaded.loading} fallback={<CanvasSkeleton />}>
       <Switch>
         <Match when={loaded()?.kind === 'next' && loaded()} keyed>
           {(result) =>
             result.kind === 'next' && (
-              <CanvasNextDocument {...props} initial={result.file} />
+              <Suspense fallback={<CanvasSkeleton />}>
+                <CanvasNextDocument {...props} initial={result.file} />
+              </Suspense>
             )
           }
         </Match>

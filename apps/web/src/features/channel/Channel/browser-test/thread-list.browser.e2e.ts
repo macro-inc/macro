@@ -100,6 +100,24 @@ test('reopening the channel at another width keeps the message being read in pla
   await expectAnchorKept(page, anchor);
 });
 
+test('reopening on a window loaded around another message keeps the message being read in place', async ({
+  page,
+}) => {
+  await readHistory(page);
+  const anchor = await readingAnchor(page);
+  const index = Number(anchor.id.replace('message-', ''));
+
+  // Back after the cached window was dropped: only the rows around the one
+  // being read are loaded, so the old absolute offset means another message.
+  await page.evaluate(
+    (index) => window.reopenChannel({ first: index - 40, last: index + 40 }),
+    index
+  );
+  await settle(page);
+  await expect(page.locator('[data-message="message-0"]')).toHaveCount(0);
+  await expectAnchorKept(page, anchor);
+});
+
 test('scrolling up after the pane narrows moves only by the scroll', async ({
   page,
 }) => {
@@ -125,4 +143,110 @@ test('a pane that narrows at the latest message stays at the latest message', as
   await setPaneWidth(page, '50%');
   expect(await distanceFromBottom(page)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-message="message-199"]')).toBeInViewport();
+});
+
+test('insets that follow the published scroll state settle', async ({
+  page,
+}) => {
+  await page.goto('/?insetsFromScroll');
+  await expect(page.locator('[data-message="message-199"]')).toBeVisible();
+  await settle(page);
+
+  // Each publish hands the list new insets; a list that published again for
+  // equal ones never let the page answer.
+  const before = await page.evaluate(() => window.publishes);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.publishes)).toBe(before);
+});
+
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    if (active?.matches('[data-composer]')) return 'composer';
+    if (active?.matches('[data-message-list]')) return 'message list';
+    return active?.tagName.toLowerCase();
+  });
+
+const findFromComposer = async (page: Page) => {
+  await page.goto('/?find');
+  await page.locator('[data-composer]').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
+  await page.keyboard.type('fix');
+  await expect(page.getByPlaceholder('Find')).toHaveValue('fix');
+};
+
+test('Escape in the find bar gives the composer back with its caret', async ({
+  page,
+}) => {
+  await findFromComposer(page);
+
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByPlaceholder('Find')).toHaveCount(0);
+  expect(await focused(page)).toBe('composer');
+  await page.keyboard.type('Z');
+  expect(await page.evaluate(() => window.composerText())).toBe('hello worldZ');
+});
+
+test('the close button and the open shortcut give the focus back too', async ({
+  page,
+}) => {
+  await findFromComposer(page);
+  await page.keyboard.press('ControlOrMeta+f');
+  expect(await focused(page)).toBe('composer');
+
+  await page.locator('[data-message-list]').focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
+  await page.getByRole('button', { name: 'Close find bar' }).click();
+  expect(await focused(page)).toBe('message list');
+});
+
+test('closing the find bar goes back to where the field was last entered from', async ({
+  page,
+}) => {
+  await findFromComposer(page);
+  await page.locator('[data-message-list]').focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await focused(page)).toBe('message list');
+
+  await findFromComposer(page);
+  await page.locator('[data-message-list]').click();
+  await page.getByPlaceholder('Find').click();
+  await page.keyboard.press('Escape');
+  expect(await focused(page)).toBe('message list');
+});
+
+test('the composer keeps a caret it moved while the find bar was open', async ({
+  page,
+}) => {
+  await findFromComposer(page);
+  await page.locator('[data-composer]').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' more');
+  await page.getByPlaceholder('Find').click();
+
+  await page.keyboard.press('Escape');
+
+  expect(await focused(page)).toBe('composer');
+  await page.keyboard.type('Z');
+  expect(await page.evaluate(() => window.composerText())).toBe(
+    'hello world moreZ'
+  );
+});
+
+test('a find bar opened from a menu gives the focus to the message list', async ({
+  page,
+}) => {
+  await page.goto('/?find');
+  await page.getByRole('button', { name: 'Find in channel' }).click();
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+
+  expect(await focused(page)).toBe('message list');
 });

@@ -167,6 +167,29 @@ test('preserves a manual body edit while model extraction supplies email address
   await expect(page.getByTestId('submission-count')).toHaveText('0');
 });
 
+test('asks for no more predictions when an input method commits what it composed', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Your input', exact: true });
+  await input.fill('Research notes about launch dates');
+  const classifications = page.getByTestId('classification-count');
+  await expect(classifications).toHaveText('1');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', {
+    text: 'か',
+    selectionStart: 1,
+    selectionEnd: 1,
+  });
+  await expect(classifications).toHaveText('2');
+  await cdp.send('Input.insertText', { text: 'か' });
+  await cdp.detach();
+  await expect(input).toHaveText('Research notes about launch datesか');
+  // Past the queue's 200 ms throttle and the 80 ms classification.
+  await page.waitForTimeout(600);
+  await expect(classifications).toHaveText('2');
+});
+
 test('predicts a new type while the previous extraction is still running', async ({
   page,
 }) => {
@@ -212,7 +235,7 @@ test('starts blank and preserves the editor, focus, caret and undo as calendar f
   );
   await expect(
     page.getByRole('combobox', { name: 'event start time', exact: true })
-  ).toHaveValue('3:00 PM');
+  ).toHaveValue('3:00pm');
   await expect(
     page.getByRole('button', { name: 'Guests', exact: true })
   ).toBeVisible();
@@ -340,9 +363,9 @@ test('shows the AM/PM assumption and lets a manual start edit override it', asyn
     name: 'event start time',
     exact: true,
   });
-  await expect(start).toHaveValue('7:00 PM');
+  await expect(start).toHaveValue('7:00pm');
   await expect(
-    page.getByText('Assumed 7:00 PM for', { exact: false })
+    page.getByText('Assumed 7:00pm for', { exact: false })
   ).toBeVisible();
   await start.click();
   const time = start;
@@ -350,9 +373,9 @@ test('shows the AM/PM assumption and lets a manual start edit override it', asyn
   await time.press('Enter');
   await time.press('Escape');
   await expect(
-    page.getByText('Assumed 7:00 PM for', { exact: false })
+    page.getByText('Assumed 7:00pm for', { exact: false })
   ).not.toBeVisible();
-  await expect(start).toHaveValue('7:00 AM');
+  await expect(start).toHaveValue('7:00am');
   await expect(
     page.getByRole('switch', { name: 'All day', exact: true })
   ).toHaveCount(0);
@@ -388,7 +411,14 @@ test('keeps note tags with the draft through inference, switching types', async 
   await page
     .getByRole('button', { name: 'Change or select tags', exact: true })
     .click();
-  await page.getByText('Launch', { exact: true }).click();
+  // The row's checkbox carries its name for screen readers first; click the
+  // name the row shows.
+  await page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('textbox', { name: 'Change or add tags' }) })
+    .getByText('Launch', { exact: true })
+    .last()
+    .click();
   await input.click();
   await input.fill('Research notes with more detail');
   await expect(
@@ -416,14 +446,21 @@ test('uses the shared AI picker and exposes its real connection and creation act
     .getByRole('textbox', { name: 'Your input', exact: true })
     .fill('Help me plan the launch');
   await chooseType(page, 'AI');
-  const picker = page.getByRole('button', { name: 'Agent', exact: true });
+  const picker = page.getByRole('button', {
+    name: 'Choose an agent or model',
+    exact: true,
+  });
+  const chooser = page.getByRole('dialog', {
+    name: 'Choose an agent or model',
+    exact: true,
+  });
   await picker.click();
-  await page.getByRole('menuitem', { name: /Cursor/ }).click();
+  // The card's name button reads Model while no model is chosen.
+  await chooser.getByRole('button', { name: 'Model', exact: true }).click();
+  await chooser.getByRole('button', { name: 'Cursor', exact: true }).click();
   await expect(page.getByTestId('agent-action')).toContainText('connect:');
-  await picker.click();
-  await page
-    .getByRole('menuitem', { name: 'Create agent', exact: true })
-    .click();
+  await chooser.getByRole('button', { name: 'Model', exact: true }).click();
+  await chooser.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByTestId('agent-action')).toHaveText('create');
 });
 
@@ -561,10 +598,10 @@ test('keeps a manual weekly rule visible and submitted after moving the event st
   await page.getByRole('gridcell', { name: '11', exact: true }).click();
   await expect(repeats).toContainText('Custom');
   await expect(
-    page.getByRole('button', { name: 'SA', exact: true })
+    page.getByRole('button', { name: 'Saturday', exact: true })
   ).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('button', { name: 'SU', exact: true })
+    page.getByRole('button', { name: 'Sunday', exact: true })
   ).toHaveAttribute('aria-pressed', 'false');
   await expect(create).toBeEnabled();
   await create.click();
@@ -605,21 +642,33 @@ test('keeps Command K open while choosing an AI agent', async ({ page }) => {
     .click();
   const text = 'Help me plan the next product launch';
   await page.getByPlaceholder('Search...', { exact: true }).fill(text);
-  const dialog = page.getByRole('dialog');
-  const input = dialog.getByRole('textbox', {
-    name: 'Your input',
-    exact: true,
-  });
+  const yourInput = { name: 'Your input', exact: true } as const;
+  const dialog = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('textbox', yourInput) });
+  const input = dialog.getByRole('textbox', yourInput);
   await expect(input).toHaveText(text);
-  const picker = dialog.getByRole('button', { name: 'Agent', exact: true });
-  await picker.click();
-  const create = page.getByRole('menuitem', {
-    name: 'Create agent',
+  const picker = dialog.getByRole('button', {
+    name: 'Choose an agent or model',
     exact: true,
   });
+  await picker.click();
+  const chooser = page.getByRole('dialog', {
+    name: 'Choose an agent or model',
+    exact: true,
+  });
+  // The card's name button reads Model while no model is chosen.
+  await chooser.getByRole('button', { name: 'Model', exact: true }).click();
+  const create = page.getByRole('button', { name: 'New', exact: true });
   await expect(create).toBeVisible();
+  // Escape steps back from the list to the card, then closes the chooser,
+  // leaving Command K open with the draft.
   await page.keyboard.press('Escape');
   await expect(create).not.toBeVisible();
+  await expect(chooser).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chooser).not.toBeVisible();
+  await expect(picker).toBeFocused();
   await expect(input).toBeVisible();
   await expect(input).toHaveText(text);
   await input.click();
@@ -640,10 +689,10 @@ test('selects an event end after midnight through the shared time control', asyn
     name: 'event end time',
     exact: true,
   });
-  await expect(end).toHaveValue('4:00 PM');
+  await expect(end).toHaveValue('4:00pm');
   await end.fill('1am');
   await end.press('Enter');
-  await expect(end).toHaveValue('1:00 AM');
+  await expect(end).toHaveValue('1:00am');
   await page.getByRole('button', { name: 'Create event', exact: true }).click();
   await expect(page.getByTestId('last-submission')).toContainText(
     '"end":"2026-10-11T01:00"'

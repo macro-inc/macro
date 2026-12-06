@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ids.message_id AS \"message_id!\"\n            FROM (SELECT DISTINCT unnest($2::text[]) AS message_id) ids\n            WHERE EXISTS (\n                SELECT 1\n                FROM imap_message_locations l\n                WHERE l.link_id = $1\n                    AND l.message_id = ids.message_id\n                    AND l.vanished_at IS NULL\n                    AND NOT EXISTS (\n                        SELECT 1 FROM imap_folder_state fs\n                        WHERE fs.link_id = l.link_id\n                            AND fs.folder_id = l.folder_id\n                            AND fs.uid_validity <> 0\n                            AND fs.uid_validity <> l.uid_validity)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM imap_location_retirements r\n                            WHERE r.link_id = l.link_id\n                                AND r.folder_id = l.folder_id\n                                AND r.uid_validity = l.uid_validity)\n                    AND NOT EXISTS (\n                        SELECT 1\n                        FROM unnest($3::text[], $4::bigint[], $5::bigint[]) AS x (folder_id, uid_validity, uid)\n                        WHERE x.folder_id = l.folder_id\n                            AND x.uid_validity = l.uid_validity\n                            AND x.uid = l.uid))\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3a78ec04d2c8934b9ed7a84289625944927393b21b3c1fdd75fab76472bca27d"
+}

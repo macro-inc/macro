@@ -1,0 +1,286 @@
+import { describe, expect, test } from 'bun:test';
+import type { CommitResult } from '../commit.ts';
+import { batchMessage, committer, pacing, waitFor } from '../committer.ts';
+
+/** A clock that only moves when the test moves it; sleepers wake as it passes them. */
+const manualClock = (start: string) => {
+  let now = Temporal.Instant.from(start);
+  let sleepers: {
+    readonly until: Temporal.Instant;
+    readonly wake: () => void;
+  }[] = [];
+  const settle = async (): Promise<void> => {
+    for (let round = 0; round < 20; round += 1) await Promise.resolve();
+  };
+  return {
+    now: () => now,
+    sleep: (ms: number) =>
+      new Promise<void>((wake) => {
+        sleepers.push({
+          until: now.add({ milliseconds: Math.max(0, ms) }),
+          wake,
+        });
+      }),
+    /** Moves time forward, waking every sleeper on the way, in order. */
+    advance: async (seconds: number): Promise<void> => {
+      const end = now.add({ seconds });
+      for (;;) {
+        await settle();
+        const next = sleepers
+          .filter(({ until }) => Temporal.Instant.compare(until, end) <= 0)
+          .sort((a, b) => Temporal.Instant.compare(a.until, b.until))[0];
+        if (next === undefined) break;
+        sleepers = sleepers.filter((sleeper) => sleeper !== next);
+        if (Temporal.Instant.compare(next.until, now) > 0) now = next.until;
+        next.wake();
+      }
+      now = end;
+      await settle();
+    },
+  };
+};
+
+const start = '2026-12-01T12:00:00Z';
+
+const recording = (result: CommitResult = 'pushed') => {
+  const messages: string[] = [];
+  return {
+    messages,
+    commit: async (message: string): Promise<CommitResult> => {
+      messages.push(message);
+      return result;
+    },
+  };
+};
+
+describe('waitFor', () => {
+  const now = Temporal.Instant.from(start);
+  test('an urgent change settles briefly; anything else waits a beat', () => {
+    expect(
+      waitFor({
+        firstAsked: now,
+        urgent: true,
+        lastCommit: undefined,
+        now,
+      }).total('seconds')
+    ).toBe(2);
+    expect(
+      waitFor({
+        firstAsked: now,
+        urgent: false,
+        lastCommit: undefined,
+        now,
+      }).total('seconds')
+    ).toBe(60);
+  });
+  test('never sooner than the gap after the last commit', () => {
+    const lastCommit = now.subtract({ seconds: 3 });
+    expect(
+      waitFor({ firstAsked: now, urgent: true, lastCommit, now }).total(
+        'seconds'
+      )
+    ).toBe(7);
+  });
+  test('never negative', () => {
+    expect(
+      waitFor({
+        firstAsked: now.subtract({ minutes: 5 }),
+        urgent: false,
+        lastCommit: undefined,
+        now,
+      }).sign
+    ).toBe(0);
+  });
+});
+
+describe('batchMessage', () => {
+  test('names the job and what happened', () => {
+    expect(
+      batchMessage([
+        { what: 'blocked', job: 'sign up for Slack', urgent: true },
+      ])
+    ).toBe('teammate: job "sign up for Slack" blocked');
+    expect(
+      batchMessage([
+        { what: 'reported', job: 'a', urgent: true },
+        { what: 'done', job: 'a', urgent: true },
+      ])
+    ).toBe('teammate: job "a" reported, done');
+    expect(
+      batchMessage([
+        { what: 'created', job: 'a', urgent: true },
+        { what: 'created', job: 'b', urgent: true },
+        { what: 'reported', job: 'a', urgent: true },
+      ])
+    ).toBe('teammate: 3 updates (2 jobs)');
+    expect(batchMessage([{ what: 'sessions', urgent: false }])).toBe(
+      'teammate: sessions'
+    );
+  });
+});
+
+describe('committer', () => {
+  test('batches urgent changes that arrive together into one commit', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    await clock.advance(1);
+    commits.soon({ what: 'reported', job: 'a', urgent: true });
+    expect(git.messages).toEqual([]);
+    await clock.advance(1);
+    expect(git.messages).toEqual(['teammate: job "a" created, reported']);
+  });
+
+  test('keeps the gap between commits', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    await clock.advance(2);
+    expect(git.messages).toHaveLength(1);
+    commits.soon({ what: 'done', job: 'a', urgent: true });
+    // Asked at 2 s, right after a commit: it waits out the 10 s gap, to 12 s.
+    await clock.advance(9);
+    expect(git.messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(git.messages).toEqual([
+      'teammate: job "a" created',
+      'teammate: job "a" done',
+    ]);
+  });
+
+  test('an urgent change does not wait out a pending beat', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    commits.soon({ what: 'sessions', urgent: false });
+    await clock.advance(10);
+    commits.soon({ what: 'blocked', job: 'a', urgent: true });
+    await clock.advance(5);
+    // The first ask was 10 s before, so the urgent settle has long passed.
+    expect(git.messages).toEqual(['teammate: 2 updates (1 job)']);
+    await clock.advance(120);
+    expect(git.messages).toHaveLength(1);
+  });
+
+  test('a batch that did not reach the remote is tried again, backing off', async () => {
+    const clock = manualClock(start);
+    const results: CommitResult[] = ['push-failed', 'pull-failed', 'pushed'];
+    const messages: string[] = [];
+    const lines: string[] = [];
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
+      clock,
+      log: (line) => lines.push(line),
+    });
+    commits.soon({ what: 'done', job: 'a', urgent: true });
+    expect(commits.failingSince()).toBeUndefined();
+    await clock.advance(2);
+    expect(messages).toHaveLength(1);
+    // Failing since the first failure, until a batch goes through.
+    const firstFailure = commits.failingSince();
+    expect(firstFailure?.toString()).toBe(
+      Temporal.Instant.from(start).add({ seconds: 2 }).toString()
+    );
+    // 20 s after the first failure, then 40 s after the second.
+    await clock.advance(19);
+    expect(messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(messages).toHaveLength(2);
+    expect(commits.failingSince()).toEqual(firstFailure);
+    await clock.advance(40);
+    expect(commits.failingSince()).toBeUndefined();
+    expect(messages).toEqual([
+      'teammate: job "a" done',
+      'teammate: job "a" done',
+      'teammate: job "a" done',
+    ]);
+    expect(lines).toEqual([
+      'committer: push-failed; retrying in 20 s',
+      'committer: pull-failed; retrying in 40 s',
+    ]);
+    // Through: nothing more to commit.
+    await clock.advance(600);
+    expect(messages).toHaveLength(3);
+  });
+
+  test('a commit that throws keeps its changes for the next try', async () => {
+    const clock = manualClock(start);
+    let fail = true;
+    const messages: string[] = [];
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        if (fail) throw new Error('lock busy');
+        return 'pushed';
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    await clock.advance(2);
+    fail = false;
+    await clock.advance(pacing.gap.total('seconds') * 2);
+    expect(messages).toEqual([
+      'teammate: job "a" created',
+      'teammate: job "a" created',
+    ]);
+  });
+
+  test('flush commits what is pending at once', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    commits.soon({ what: 'sessions', urgent: false });
+    expect(await commits.flush()).toBe('pushed');
+    expect(git.messages).toEqual(['teammate: sessions']);
+    expect(await commits.flush()).toBeUndefined();
+  });
+  test('a failed batch that was not urgent retries after its backoff, not another beat', async () => {
+    const clock = manualClock(start);
+    const results: CommitResult[] = ['push-failed', 'pushed'];
+    const messages: string[] = [];
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'session', urgent: false });
+    await clock.advance(60);
+    expect(messages).toHaveLength(1);
+    await clock.advance(19);
+    expect(messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(messages).toHaveLength(2);
+  });
+
+  test('a wait that a commit in between made too early waits again, keeping the gap', async () => {
+    const clock = manualClock(start);
+    const at: number[] = [];
+    const began = Temporal.Instant.from(start);
+    const commits = committer({
+      // Each commit takes 2 s.
+      commit: async () => {
+        at.push(clock.now().since(began).total('seconds'));
+        await clock.sleep(2_000);
+        return 'pushed';
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    // The first commit starts at 2 s and ends at 4 s; an ask at 3 s is due
+    // 10 s after that commit ended, not 2 s after it was asked.
+    await clock.advance(3);
+    commits.soon({ what: 'reported', job: 'a', urgent: true });
+    await clock.advance(30);
+    expect(at).toEqual([2, 14]);
+  });
+});

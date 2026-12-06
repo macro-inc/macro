@@ -1,0 +1,26 @@
+[package]
+edition = "2024"
+name = "dictation_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-openai = { workspace = true, features = ["audio"] }
+backoff = { workspace = true }
+dictation_core = { workspace = true, default-features = false }
+genai_telemetry = { workspace = true }
+macro_env_var = { workspace = true }
+opus-pure = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+symphonia = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+bytes = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = { workspace = true }

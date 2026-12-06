@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts p\n               SET egress_id = $3\n              FROM call_record_sessions s\n             WHERE s.room_name = $2 AND s.call_record_id = $1\n               AND p.call_id = $1\n               AND p.started_at = s.started_at\n               AND p.stopped_at >= s.ended_at\n               AND p.egress_id IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1730fd99e1e98d6b2f217a2fd77cfabfc380393f493dc1620f20b7be710f885"
+}

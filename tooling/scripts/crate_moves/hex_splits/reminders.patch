@@ -1,0 +1,905 @@
+diff --git a/crates/email/reminders/core/Cargo.toml b/crates/email/reminders/core/Cargo.toml
+index 9509b7c9b69..ade9d82ee1a 100644
+--- a/crates/email/reminders/core/Cargo.toml
++++ b/crates/email/reminders/core/Cargo.toml
+@@ -5,19 +5,22 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
++# Exposes service internals to the outbound crate's tests.
++test-utils = []
+ dispatch = ["ports"]
+ dispatch-sqs = ["dispatch", "outbound"]
+-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
++inbound = ["dep:utoipa", "entity_access_core/inbound", "ports"]
+ notify = ["outbound"]
+ outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:tracing", "dep:email"]
++ports = ["dep:entity_access_core", "dep:tracing", "dep:email_core"]
+ postgres = ["outbound"]
+ 
+ [dependencies]
++test_visibility = { workspace = true }
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true, features = ["serde"] }
+-email = { workspace = true, optional = true, features = ["ports"] }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++email_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+@@ -27,6 +30,6 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-email = { workspace = true, features = ["outbound"] }
++email_core = { workspace = true, default-features = false, features = ["outbound"] }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/email/reminders/core/src/email_collection.rs b/crates/email/reminders/core/src/email_collection.rs
+index c70f7c9fc84..3bd36d1256c 100644
+--- a/crates/email/reminders/core/src/email_collection.rs
++++ b/crates/email/reminders/core/src/email_collection.rs
+@@ -65,7 +65,7 @@ impl EmailReminderCursor {
+ #[derive(Debug, Clone, Default)]
+ pub struct EmailReminderQuery {
+     /// Email filters evaluated by the owning read service.
+-    pub filters: email::domain::followup::ReminderThreadFilter,
++    pub filters: email_core::followup::ReminderThreadFilter,
+     /// Opaque cursor also binds the request to its filter scope.
+     pub cursor: Option<String>,
+     /// Domain clamps this to the supported page size.
+diff --git a/crates/email/reminders/core/src/email_collection/service.rs b/crates/email/reminders/core/src/email_collection/service.rs
+index cec77349cc0..3d03753c71b 100644
+--- a/crates/email/reminders/core/src/email_collection/service.rs
++++ b/crates/email/reminders/core/src/email_collection/service.rs
+@@ -1,8 +1,8 @@
+ //! Scan private reminder candidates and authorize before producing public pages.
+ use std::collections::HashSet;
+ 
+-use email::domain::followup::{EmailFollowupMailbox, ReminderThreadFilter};
+-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
++use email_core::followup::{EmailFollowupMailbox, ReminderThreadFilter};
++use entity_access_core::{models::AccessError, ports::EntityAccessService};
+ use uuid::Uuid;
+ 
+ use super::*;
+diff --git a/crates/email/reminders/core/src/email_followup.rs b/crates/email/reminders/core/src/email_followup.rs
+index 04d034ce175..a8161e7162f 100644
+--- a/crates/email/reminders/core/src/email_followup.rs
++++ b/crates/email/reminders/core/src/email_followup.rs
+@@ -7,7 +7,7 @@
+ 
+ use super::{models::ReminderError, ports::RemindersRepo};
+ use chrono::{DateTime, Utc};
+-use email::domain::followup::ReplyBaseline;
++use email_core::followup::ReplyBaseline;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/email/reminders/core/src/email_followup/dispatch.rs b/crates/email/reminders/core/src/email_followup/dispatch.rs
+index 0d57741f116..1dcdb5b35dc 100644
+--- a/crates/email/reminders/core/src/email_followup/dispatch.rs
++++ b/crates/email/reminders/core/src/email_followup/dispatch.rs
+@@ -4,7 +4,7 @@ use crate::{
+     models::{DeliveryOutcome, DueFiring, ReminderError, SweepSummary},
+     ports::{Clock, ReminderDispatch, ReminderDispatchRepo},
+ };
+-use email::domain::followup::EmailFollowupMailbox;
++use email_core::followup::EmailFollowupMailbox;
+ 
+ /// Wraps notification delivery with email reconciliation and inbox return.
+ pub struct EmailReminderDispatch<D, R, E, C> {
+diff --git a/crates/email/reminders/core/src/email_followup/reminder_service.rs b/crates/email/reminders/core/src/email_followup/reminder_service.rs
+index 6f173a79fb1..23a7956342b 100644
+--- a/crates/email/reminders/core/src/email_followup/reminder_service.rs
++++ b/crates/email/reminders/core/src/email_followup/reminder_service.rs
+@@ -4,14 +4,13 @@ use crate::{
+     models::*,
+     ports::{Clock, RemindersService},
+ };
+-use email::domain::followup::EmailFollowupMailbox;
++use email_core::followup::EmailFollowupMailbox;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+ /// Application-facing service for email snoozes.
+ #[derive(Clone)]
+-pub struct EmailRemindersService<R, E, C, A = entity_access::domain::ports::NoOpEntityAccessService>
+-{
++pub struct EmailRemindersService<R, E, C, A = entity_access_core::ports::NoOpEntityAccessService> {
+     email: EmailFollowupService<R, E, C>,
+     access: A,
+ }
+@@ -20,7 +19,7 @@ impl<R, E, C> EmailRemindersService<R, E, C> {
+     pub fn new(email: EmailFollowupService<R, E, C>) -> Self {
+         Self {
+             email,
+-            access: entity_access::domain::ports::NoOpEntityAccessService,
++            access: entity_access_core::ports::NoOpEntityAccessService,
+         }
+     }
+ }
+@@ -37,7 +36,7 @@ impl<
+     R: EmailFollowupRepo,
+     E: EmailFollowupMailbox,
+     C: Clock,
+-    A: entity_access::domain::ports::EntityAccessService,
++    A: entity_access_core::ports::EntityAccessService,
+ > RemindersService for EmailRemindersService<R, E, C, A>
+ {
+     async fn list_email_reminders(
+diff --git a/crates/email/reminders/core/src/email_followup/service.rs b/crates/email/reminders/core/src/email_followup/service.rs
+index 14a68dad7e8..41b10336535 100644
+--- a/crates/email/reminders/core/src/email_followup/service.rs
++++ b/crates/email/reminders/core/src/email_followup/service.rs
+@@ -3,7 +3,7 @@
+ use super::*;
+ use crate::ports::{Clock, SystemClock};
+ use chrono::{DateTime, Utc};
+-use email::domain::followup::EmailFollowupMailbox;
++use email_core::followup::EmailFollowupMailbox;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+@@ -17,6 +17,47 @@ pub struct EmailFollowupService<R, E, C = SystemClock> {
+     pub(crate) clock: C,
+ }
+ 
++/// Every part of an [`EmailFollowupService`], so the outbound crate's tests
++/// can assemble one with their own clock.
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub struct EmailFollowupParts<R, E, C> {
++    pub repo: R,
++    pub mailbox: E,
++    pub clock: C,
++}
++
++#[cfg(any(test, feature = "test-utils"))]
++impl<R, E, C> From<EmailFollowupParts<R, E, C>> for EmailFollowupService<R, E, C> {
++    fn from(parts: EmailFollowupParts<R, E, C>) -> Self {
++        Self {
++            repo: parts.repo,
++            mailbox: parts.mailbox,
++            clock: parts.clock,
++        }
++    }
++}
++
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++impl<R, E, C> EmailFollowupService<R, E, C> {
++    /// The reminder repository, for the outbound crate's tests.
++    pub fn repo(&self) -> &R {
++        &self.repo
++    }
++
++    /// The email mailbox port, for the outbound crate's tests.
++    pub fn mailbox(&self) -> &E {
++        &self.mailbox
++    }
++
++    /// The clock, for the outbound crate's tests.
++    pub fn clock(&self) -> &C {
++        &self.clock
++    }
++}
++
+ impl<R, E> EmailFollowupService<R, E> {
+     /// Compose email behavior without importing its outbound adapter.
+     pub fn new(repo: R, mailbox: E) -> Self {
+@@ -311,6 +352,7 @@ impl<R: EmailFollowupRepo, E: EmailFollowupMailbox, C: Clock> EmailFollowupServi
+         }
+     }
+ 
++    test_visible! {
+     /// Return an eligible conversation before the existing persistent alert is sent.
+     /// Must run under the user/thread lock, retained through notification delivery.
+     pub(crate) async fn return_due_locked(
+@@ -344,4 +386,5 @@ impl<R: EmailFollowupRepo, E: EmailFollowupMailbox, C: Clock> EmailFollowupServi
+         self.repo.save_followup(record, None, None).await?;
+         Ok(true)
+     }
++    }
+ }
+diff --git a/crates/email/reminders/core/src/lib.rs b/crates/email/reminders/core/src/lib.rs
+index e34dc5ade5d..15fd42f22f4 100644
+--- a/crates/email/reminders/core/src/lib.rs
++++ b/crates/email/reminders/core/src/lib.rs
+@@ -3,6 +3,11 @@
+ //!
+ //! Domain layer for reminders.
+ 
++// Not every feature set uses `test_visible!`.
++#[allow(unused_imports)]
++#[macro_use]
++extern crate test_visibility;
++
+ #[cfg(feature = "ports")]
+ pub mod email_collection;
+ pub mod models;
+diff --git a/crates/email/reminders/inbound/Cargo.toml b/crates/email/reminders/inbound/Cargo.toml
+index 6fdecff9334..ad0530788a9 100644
+--- a/crates/email/reminders/inbound/Cargo.toml
++++ b/crates/email/reminders/inbound/Cargo.toml
+@@ -50,7 +50,7 @@ entity_kind = { workspace = true }
+ macro_db_migrator = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_user = { workspace = true }
+-reminders_outbound = { workspace = true, default-features = false }
++reminders_outbound = { workspace = true, default-features = false, features = ["postgres"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+diff --git a/crates/email/reminders/inbound/src/axum_router.rs b/crates/email/reminders/inbound/src/axum_router.rs
+index e0b130a8041..4b29cb52d72 100644
+--- a/crates/email/reminders/inbound/src/axum_router.rs
++++ b/crates/email/reminders/inbound/src/axum_router.rs
+@@ -92,18 +92,35 @@ where
+         .with_state(state)
+ }
+ 
+-impl IntoResponse for ReminderError {
++/// A reminders domain error on its way out of an HTTP handler.
++#[derive(Debug)]
++pub struct ReminderApiError(pub ReminderError);
++
++impl std::fmt::Display for ReminderApiError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(formatter)
++    }
++}
++
++impl From<ReminderError> for ReminderApiError {
++    fn from(error: ReminderError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for ReminderApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let ReminderApiError(error) = self;
++        let status_code = match &error {
+             ReminderError::NotFound | ReminderError::EntityNotFound => StatusCode::NOT_FOUND,
+             ReminderError::BadRequest(_) => StatusCode::BAD_REQUEST,
+             ReminderError::EntityAccessDenied => StatusCode::FORBIDDEN,
+             ReminderError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             ReminderError::Internal(_) => {
+-                tracing::error!(error=?self, "reminders internal server error");
++                tracing::error!(error=?error, "reminders internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),
+@@ -128,7 +145,7 @@ pub async fn get_email_followup_handler<S, Eas, Auth>(
+     State(state): State<RemindersRouterState<S, Eas, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(thread_id): Path<Uuid>,
+-) -> Result<Json<reminders_core::email_followup::EmailFollowupResponse>, ReminderError>
++) -> Result<Json<reminders_core::email_followup::EmailFollowupResponse>, ReminderApiError>
+ where
+     S: RemindersService,
+     Eas: EntityAccessService,
+@@ -156,7 +173,7 @@ pub async fn set_email_followup_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(thread_id): Path<Uuid>,
+     Json(command): Json<reminders_core::email_followup::EmailFollowupCommand>,
+-) -> Result<Json<reminders_core::email_followup::EmailFollowup>, ReminderError>
++) -> Result<Json<reminders_core::email_followup::EmailFollowup>, ReminderApiError>
+ where
+     S: RemindersService,
+     Eas: EntityAccessService,
+diff --git a/crates/email/reminders/inbound/src/axum_router/email_collection.rs b/crates/email/reminders/inbound/src/axum_router/email_collection.rs
+index d6e0d5dc354..c1c70db028d 100644
+--- a/crates/email/reminders/inbound/src/axum_router/email_collection.rs
++++ b/crates/email/reminders/inbound/src/axum_router/email_collection.rs
+@@ -60,7 +60,7 @@ pub async fn list_email_reminders_handler<
+     State(state): State<RemindersRouterState<S, Eas, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Query(params): Query<EmailReminderParams>,
+-) -> Result<Json<EmailReminderPage>, ReminderError> {
++) -> Result<Json<EmailReminderPage>, ReminderApiError> {
+     let tags = params
+         .tags
+         .unwrap_or_default()
+diff --git a/crates/email/reminders/outbound/Cargo.toml b/crates/email/reminders/outbound/Cargo.toml
+index 16aa007104d..f326876db11 100644
+--- a/crates/email/reminders/outbound/Cargo.toml
++++ b/crates/email/reminders/outbound/Cargo.toml
+@@ -47,6 +47,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++reminders_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ crm = { workspace = true, features = ["ports"] }
+ email = { workspace = true, features = ["outbound"] }
+ entity_access = { workspace = true, features = ["ports"] }
+diff --git a/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test.rs b/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test.rs
+index e59ed16c210..549e9a32b4f 100644
+--- a/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test.rs
++++ b/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test.rs
+@@ -140,24 +140,26 @@ async fn setup(pool: PgPool) -> EmailFollowupService<PgRemindersRepo, Mailbox, F
+     .execute(&pool)
+     .await
+     .unwrap();
+-    EmailFollowupService {
+-        repo: PgRemindersRepo::new(pool),
+-        clock: FixedClock(Utc::now()),
+-        mailbox: Mailbox(Arc::new(Mutex::new(Mail {
+-            facts: Some(FollowupThread {
+-                link_id: LINK,
+-                subject: "Waiting for a reply".into(),
+-                inbox_visible: true,
+-                returned_at: None,
+-                unavailable: false,
+-                messages: vec![],
+-            }),
+-            archive_fails: false,
+-            return_fails: false,
+-            writes: 0,
+-            reply_on_archive: None,
+-        }))),
+-    }
++    EmailFollowupService::from(
++        reminders_core::email_followup::service::EmailFollowupParts {
++            repo: PgRemindersRepo::new(pool),
++            clock: FixedClock(Utc::now()),
++            mailbox: Mailbox(Arc::new(Mutex::new(Mail {
++                facts: Some(FollowupThread {
++                    link_id: LINK,
++                    subject: "Waiting for a reply".into(),
++                    inbox_visible: true,
++                    returned_at: None,
++                    unavailable: false,
++                    messages: vec![],
++                }),
++                archive_fails: false,
++                return_fails: false,
++                writes: 0,
++                reply_on_archive: None,
++            }))),
++        },
++    )
+ }
+ fn set(at: DateTime<Utc>, condition: EmailReminderCondition) -> EmailFollowupCommand {
+     EmailFollowupCommand::Set {
+@@ -172,7 +174,7 @@ fn set(at: DateTime<Utc>, condition: EmailReminderCondition) -> EmailFollowupCom
+ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: PgPool) {
+     let service = setup(pool).await;
+     let command = set(
+-        service.clock.now() + Duration::hours(1),
++        service.clock().now() + Duration::hours(1),
+         EmailReminderCondition::IfNoReply,
+     );
+     let (first, retry) = tokio::join!(
+@@ -181,9 +183,9 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
+     );
+     let first = first.unwrap();
+     assert_eq!(first, retry.unwrap());
+-    assert_eq!(service.mailbox.0.lock().unwrap().writes, 1);
++    assert_eq!(service.mailbox().0.lock().unwrap().writes, 1);
+     let mut edit = set(
+-        service.clock.now() + Duration::hours(2),
++        service.clock().now() + Duration::hours(2),
+         EmailReminderCondition::Regardless,
+     );
+     if let EmailFollowupCommand::Set {
+@@ -222,7 +224,7 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
+     );
+     assert!(
+         service
+-            .mailbox
++            .mailbox()
+             .0
+             .lock()
+             .unwrap()
+@@ -235,7 +237,7 @@ async fn retry_concurrency_and_stale_undo_do_not_duplicate_or_resurrect(pool: Pg
+         "SELECT enabled, completed_at FROM reminder WHERE id = $1",
+         first.reminder_id
+     )
+-    .fetch_one(&service.repo.pool)
++    .fetch_one(&service.repo().pool)
+     .await
+     .unwrap();
+     assert!(!reminder.enabled);
+@@ -250,14 +252,14 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::IfNoReply,
+             ),
+         )
+         .await
+         .unwrap();
+     service
+-        .mailbox
++        .mailbox()
+         .0
+         .lock()
+         .unwrap()
+@@ -267,13 +269,13 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+         .messages
+         .push(FollowupMessage {
+             id: Uuid::now_v7(),
+-            received_at: Some(service.clock.now() + Duration::seconds(1)),
++            received_at: Some(service.clock().now() + Duration::seconds(1)),
+             outgoing: false,
+             from_self: false,
+         });
+     service.reconcile().await.unwrap();
+     let mut record = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), first.reminder_id)
+         .await
+         .unwrap()
+@@ -287,7 +289,7 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+     );
+     // A sent-only conversation has no inbound message requirement on this port.
+     service
+-        .mailbox
++        .mailbox()
+         .0
+         .lock()
+         .unwrap()
+@@ -301,14 +303,14 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(2),
++                service.clock().now() + Duration::hours(2),
+                 EmailReminderCondition::Regardless,
+             ),
+         )
+         .await
+         .unwrap();
+     service
+-        .mailbox
++        .mailbox()
+         .0
+         .lock()
+         .unwrap()
+@@ -318,17 +320,17 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+         .messages
+         .push(FollowupMessage {
+             id: Uuid::now_v7(),
+-            received_at: Some(service.clock.now() + Duration::seconds(2)),
++            received_at: Some(service.clock().now() + Duration::seconds(2)),
+             outgoing: false,
+             from_self: false,
+         });
+     let mut record = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), second.reminder_id)
+         .await
+         .unwrap()
+         .unwrap();
+-    service.mailbox.0.lock().unwrap().return_fails = true;
++    service.mailbox().0.lock().unwrap().return_fails = true;
+     assert!(
+         service
+             .return_due_locked(&mut record, second.remind_at)
+@@ -336,24 +338,24 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+             .is_err()
+     );
+     assert_eq!(record.followup.state, FollowupState::Pending);
+-    service.mailbox.0.lock().unwrap().return_fails = false;
++    service.mailbox().0.lock().unwrap().return_fails = false;
+     assert!(
+         service
+             .return_due_locked(&mut record, second.remind_at)
+             .await
+             .unwrap()
+     );
+-    let writes = service.mailbox.0.lock().unwrap().writes;
++    let writes = service.mailbox().0.lock().unwrap().writes;
+     assert!(
+         service
+             .return_due_locked(&mut record, second.remind_at)
+             .await
+             .unwrap()
+     );
+-    assert_eq!(service.mailbox.0.lock().unwrap().writes, writes);
++    assert_eq!(service.mailbox().0.lock().unwrap().writes, writes);
+     assert!(
+         service
+-            .mailbox
++            .mailbox()
+             .0
+             .lock()
+             .unwrap()
+@@ -367,25 +369,25 @@ async fn reply_cancels_but_regardless_returns_sent_only_and_retry_is_idempotent(
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPool) {
+     let service = setup(pool).await;
+-    service.mailbox.0.lock().unwrap().archive_fails = true;
++    service.mailbox().0.lock().unwrap().archive_fails = true;
+     assert!(
+         service
+             .execute(
+                 user(),
+                 THREAD,
+                 set(
+-                    service.clock.now() + Duration::hours(1),
++                    service.clock().now() + Duration::hours(1),
+                     EmailReminderCondition::IfNoReply
+                 )
+             )
+             .await
+             .is_err()
+     );
+-    service.mailbox.0.lock().unwrap().archive_fails = false;
++    service.mailbox().0.lock().unwrap().archive_fails = false;
+     service.reconcile().await.unwrap();
+     assert!(
+         service
+-            .mailbox
++            .mailbox()
+             .0
+             .lock()
+             .unwrap()
+@@ -399,14 +401,14 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::Regardless,
+             ),
+         )
+         .await
+         .unwrap();
+     let mut record = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), first.reminder_id)
+         .await
+         .unwrap()
+@@ -418,7 +420,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+             .unwrap()
+     );
+     service
+-        .mailbox
++        .mailbox()
+         .0
+         .lock()
+         .unwrap()
+@@ -433,19 +435,19 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+             .unwrap()
+     );
+     sqlx::query!("DELETE FROM email_threads WHERE id = $1", THREAD)
+-        .execute(&service.repo.pool)
++        .execute(&service.repo().pool)
+         .await
+         .unwrap();
+     assert!(
+         service
+-            .repo
++            .repo()
+             .reminder_followup(&user(), first.reminder_id)
+             .await
+             .unwrap()
+             .is_some(),
+         "deletion keeps the specialization tombstone"
+     );
+-    service.mailbox.0.lock().unwrap().facts = None;
++    service.mailbox().0.lock().unwrap().facts = None;
+     assert!(service.get(user(), THREAD).await.is_err());
+     assert!(
+         service
+@@ -453,7 +455,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+                 user(),
+                 Uuid::now_v7(),
+                 set(
+-                    service.clock.now() + Duration::hours(1),
++                    service.clock().now() + Duration::hours(1),
+                     EmailReminderCondition::Regardless
+                 )
+             )
+@@ -467,7 +469,7 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+                 other,
+                 THREAD,
+                 set(
+-                    service.clock.now() + Duration::hours(1),
++                    service.clock().now() + Duration::hours(1),
+                     EmailReminderCondition::Regardless
+                 )
+             )
+@@ -479,30 +481,30 @@ async fn archive_failure_rolls_back_and_ineligible_mail_never_returns(pool: PgPo
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
+     let service = setup(pool).await;
+-    service.mailbox.0.lock().unwrap().reply_on_archive =
+-        Some(service.clock.now() + Duration::seconds(1));
++    service.mailbox().0.lock().unwrap().reply_on_archive =
++        Some(service.clock().now() + Duration::seconds(1));
+     let created = service
+         .execute(
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::IfNoReply,
+             ),
+         )
+         .await
+         .unwrap();
+-    service.mailbox.0.lock().unwrap().return_fails = true;
++    service.mailbox().0.lock().unwrap().return_fails = true;
+     service.reconcile().await.unwrap();
+     let restoring = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), created.reminder_id)
+         .await
+         .unwrap()
+         .unwrap();
+     assert_eq!(restoring.followup.state, FollowupState::Returning);
+     assert!(restoring.cancel_on_restore);
+-    service.mailbox.0.lock().unwrap().return_fails = false;
++    service.mailbox().0.lock().unwrap().return_fails = false;
+     service.reconcile().await.unwrap();
+     assert_eq!(
+         service.get(user(), THREAD).await.unwrap().unwrap().state,
+@@ -510,7 +512,7 @@ async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
+     );
+     assert!(
+         service
+-            .mailbox
++            .mailbox()
+             .0
+             .lock()
+             .unwrap()
+@@ -525,7 +527,7 @@ async fn reply_racing_archive_is_durably_restored(pool: PgPool) {
+ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
+     let service = setup(pool).await;
+     let requested = DateTime::from_timestamp_micros(
+-        (service.clock.now() + Duration::seconds(10)).timestamp_micros(),
++        (service.clock().now() + Duration::seconds(10)).timestamp_micros(),
+     )
+     .unwrap();
+     let first = service
+@@ -551,7 +553,7 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
+         .await
+         .unwrap();
+     let mut record = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), first.reminder_id)
+         .await
+         .unwrap()
+@@ -562,8 +564,8 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
+             .await
+             .unwrap()
+     );
+-    service.mailbox.0.lock().unwrap().facts = None;
+-    let writes = service.mailbox.0.lock().unwrap().writes;
++    service.mailbox().0.lock().unwrap().facts = None;
++    let writes = service.mailbox().0.lock().unwrap().writes;
+     let command = EmailFollowupCommand::Remove {
+         operation_id: Uuid::now_v7(),
+         expected_revision: edited.revision,
+@@ -578,7 +580,7 @@ async fn exact_seconds_and_removal_without_source_access(pool: PgPool) {
+         service.execute(user(), THREAD, command).await.unwrap(),
+         removed
+     );
+-    assert_eq!(service.mailbox.0.lock().unwrap().writes, writes);
++    assert_eq!(service.mailbox().0.lock().unwrap().writes, writes);
+ }
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -589,7 +591,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::Regardless,
+             ),
+         )
+@@ -616,7 +618,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
+         .await
+         .unwrap();
+     let returned = service
+-        .repo
++        .repo()
+         .reminder_followup(&user(), created.reminder_id)
+         .await
+         .unwrap()
+@@ -647,7 +649,7 @@ async fn removal_waits_for_delivery_after_inbox_return(pool: PgPool) {
+     assert_eq!(completed.state, FollowupState::Removed);
+     assert_eq!(
+         service
+-            .repo
++            .repo()
+             .reminder_followup(&user(), created.reminder_id)
+             .await
+             .unwrap()
+@@ -666,7 +668,7 @@ async fn corrupt_email_reconciliation_does_not_suppress_delivery_sweep(pool: PgP
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::Regardless,
+             ),
+         )
+@@ -676,7 +678,7 @@ async fn corrupt_email_reconciliation_does_not_suppress_delivery_sweep(pool: PgP
+         "UPDATE reminder_email_followup SET payload = '{}'::jsonb WHERE reminder_id = $1",
+         created.reminder_id,
+     )
+-    .execute(&service.repo.pool)
++    .execute(&service.repo().pool)
+     .await
+     .unwrap();
+     assert!(
+@@ -806,9 +808,9 @@ async fn guard_survives_configured_idle_transaction_timeout(pool: PgPool) {
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+     let service = setup(pool).await;
+-    for original in [None, Some(service.clock.now() - Duration::days(1))] {
++    for original in [None, Some(service.clock().now() - Duration::days(1))] {
+         service
+-            .mailbox
++            .mailbox()
+             .0
+             .lock()
+             .unwrap()
+@@ -821,7 +823,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+                 user(),
+                 THREAD,
+                 set(
+-                    service.clock.now() + Duration::hours(1),
++                    service.clock().now() + Duration::hours(1),
+                     EmailReminderCondition::Regardless,
+                 ),
+             )
+@@ -829,7 +831,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+             .unwrap();
+         assert_eq!(
+             service
+-                .mailbox
++                .mailbox()
+                 .0
+                 .lock()
+                 .unwrap()
+@@ -853,7 +855,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+             .unwrap();
+         assert_eq!(
+             service
+-                .mailbox
++                .mailbox()
+                 .0
+                 .lock()
+                 .unwrap()
+@@ -863,14 +865,14 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+                 .returned_at,
+             original
+         );
+-        service.mailbox.0.lock().unwrap().archive_fails = true;
++        service.mailbox().0.lock().unwrap().archive_fails = true;
+         assert!(
+             service
+                 .execute(
+                     user(),
+                     THREAD,
+                     set(
+-                        service.clock.now() + Duration::hours(1),
++                        service.clock().now() + Duration::hours(1),
+                         EmailReminderCondition::Regardless
+                     )
+                 )
+@@ -879,7 +881,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+         );
+         assert_eq!(
+             service
+-                .mailbox
++                .mailbox()
+                 .0
+                 .lock()
+                 .unwrap()
+@@ -889,7 +891,7 @@ async fn undo_and_archive_rollback_restore_original_inbox_order(pool: PgPool) {
+                 .returned_at,
+             original
+         );
+-        service.mailbox.0.lock().unwrap().archive_fails = false;
++        service.mailbox().0.lock().unwrap().archive_fails = false;
+     }
+ }
+ 
+diff --git a/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test/outlook.rs b/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test/outlook.rs
+index 6146a992588..f9d633a8fe6 100644
+--- a/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test/outlook.rs
++++ b/crates/email/reminders/outbound/src/pg_reminders_repo/email_followup/test/outlook.rs
+@@ -51,23 +51,25 @@ async fn outlook(pool: PgPool) -> EmailFollowupService<PgRemindersRepo, Email, F
+     .execute(&pool)
+     .await
+     .unwrap();
+-    EmailFollowupService {
+-        repo: PgRemindersRepo::new(pool.clone()),
+-        mailbox: EmailServiceImpl::new(
+-            EmailPgRepo::new(
+-                pool.clone(),
+-                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
++    EmailFollowupService::from(
++        reminders_core::email_followup::service::EmailFollowupParts {
++            repo: PgRemindersRepo::new(pool.clone()),
++            mailbox: EmailServiceImpl::new(
++                EmailPgRepo::new(
+                     pool.clone(),
+-                )),
++                    std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
++                        pool.clone(),
++                    )),
++                ),
++                FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
++                NoOpEnqueuer,
++                NoOpCrmService,
++                EntityAccessManagementServiceImpl::new(PgRepository::new(pool)),
++                0,
+             ),
+-            FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
+-            NoOpEnqueuer,
+-            NoOpCrmService,
+-            EntityAccessManagementServiceImpl::new(PgRepository::new(pool)),
+-            0,
+-        ),
+-        clock: FixedClock(Utc::now()),
+-    }
++            clock: FixedClock(Utc::now()),
++        },
++    )
+ }
+ 
+ async fn inbox_visible(pool: &PgPool) -> bool {
+@@ -98,7 +100,7 @@ async fn outlook_reminder_archives_then_returns_the_thread_when_due(pool: PgPool
+             user(),
+             THREAD,
+             set(
+-                service.clock.now() + Duration::hours(1),
++                service.clock().now() + Duration::hours(1),
+                 EmailReminderCondition::Regardless,
+             ),
+         )
+@@ -145,7 +147,7 @@ async fn stuck_outlook_returning_reminder_reconciles_on_get(pool: PgPool) {
+                 user(),
+                 THREAD,
+                 set(
+-                    service.clock.now() + Duration::hours(1),
++                    service.clock().now() + Duration::hours(1),
+                     EmailReminderCondition::Regardless,
+                 ),
+             )
+@@ -153,7 +155,7 @@ async fn stuck_outlook_returning_reminder_reconciles_on_get(pool: PgPool) {
+             .is_err()
+     );
+     let stuck = service
+-        .repo
++        .repo()
+         .thread_followup(&user(), THREAD)
+         .await
+         .unwrap()
+diff --git a/tooling/xtask/crates/xtask_email_coverage/src/list/test.rs b/tooling/xtask/crates/xtask_email_coverage/src/list/test.rs
+index 10a0e688560..110991f772d 100644
+--- a/tooling/xtask/crates/xtask_email_coverage/src/list/test.rs
++++ b/tooling/xtask/crates/xtask_email_coverage/src/list/test.rs
+@@ -66,7 +66,7 @@ fn a_route_listed_by_hand_must_be_in_its_file() {
+     let repo_root = xtask_paths::repo_root();
+     let source = |routes: &[&str]| ElsewhereSource {
+         service: "document_storage_service".to_owned(),
+-        file: "crates/email/reminders/src/inbound/axum_router.rs".to_owned(),
++        file: "crates/email/reminders/inbound/src/axum_router.rs".to_owned(),
+         routes: routes.iter().map(|route| (*route).to_owned()).collect(),
+     };
+ 

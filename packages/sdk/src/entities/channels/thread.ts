@@ -1,6 +1,7 @@
 import { type RichMessage, toBody } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import type { StaticAudio } from '../audio/audio';
 import type { Document } from '../documents/document';
 import type { StaticImage } from '../images/image';
 import { Channel } from './channel';
@@ -84,7 +85,12 @@ export class Thread {
    */
   async reply(
     body: string | RichMessage,
-    opts?: { images?: StaticImage[]; documents?: Document[]; silent?: boolean },
+    opts?: {
+      images?: StaticImage[];
+      documents?: Document[];
+      audio?: StaticAudio[];
+      silent?: boolean;
+    },
   ): Promise<Message> {
     const id = await postToChannel(this.client, this, toBody(body), opts);
     return Message.byId(this.client, this.channelId, id);

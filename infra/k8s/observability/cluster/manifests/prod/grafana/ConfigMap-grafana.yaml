@@ -32,6 +32,8 @@ data:
     use_refresh_token = true
     validate_hd = true
     validate_id_token = true
+    [dashboards]
+    default_home_dashboard_path = /etc/grafana/dashboards/macro-home/home.json
     [database]
     ca_cert_path = /etc/grafana/rds/ca.pem
     host = observability-grafana.c7laebw90i5d.us-east-2.rds.amazonaws.com:5432
@@ -63,6 +65,7 @@ data:
     enforce_domain = true
     http_addr = 0.0.0.0
     root_url = https://grafana.macro-internal.com/
+    router_logging = true
     [unified_alerting]
     enabled = true
     ha_advertise_address = $__env{POD_IP}:9094

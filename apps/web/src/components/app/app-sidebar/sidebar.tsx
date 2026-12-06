@@ -7,6 +7,7 @@ import {
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
 import { calendarPath } from '@app/features/calendar-view/calendar-url';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
 import { driveFacetsSearchUpdate } from '@app/features/drive-view/primitives/drive-search';
 import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
@@ -56,7 +57,6 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import ActivityIcon from '@icon/system/regular/pulse.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { cn } from '@ui';
 import {
   type Component,
@@ -225,7 +225,8 @@ export function sidebarContent(
 
 /**
  * Navigate through the layout, resuming only views that opted into retention.
- * Holding shift opens a fresh view in a new split.
+ * Search, as on the mobile dock, starts empty unless a split already shows it,
+ * which it brings up as it is. Holding shift opens a fresh view in a new split.
  */
 export function navigateToSidebarView(args: {
   viewId: SidebarItem['id'];
@@ -234,28 +235,20 @@ export function navigateToSidebarView(args: {
   shiftKey: boolean;
   openWithSplit: OpenWithSplitFn;
   referredFrom?: ReferredFrom;
-  onApplied?: () => void;
 }): SplitHandle | undefined {
-  const {
-    viewId,
-    params,
-    search,
-    shiftKey,
-    openWithSplit,
-    referredFrom,
-    onApplied,
-  } = args;
+  const { viewId, params, search, shiftKey, openWithSplit, referredFrom } =
+    args;
+  const isSearch = viewId === 'search';
 
   return openWithSplit(sidebarContent(viewId, params), {
     preferNewSplit: shiftKey,
     // A link that names its place (Email's Signal or Sent) lands there, not
     // wherever the view was left.
-    resume: !shiftKey && !search,
+    resume: !shiftKey && !search && !isSearch,
     search,
     mergeHistory: false,
-    allowDuplicate: viewId !== 'calendar',
+    allowDuplicate: isSearch ? shiftKey : viewId !== 'calendar',
     referredFrom,
-    onApplied,
   }).split;
 }
 
@@ -285,6 +278,7 @@ export const GoToHotkeys = () => {
   const reviews = useFeatureFlag(enableTasksReviews);
   const notificationsEnabled = useUnifiedNotificationsFlag();
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   const links = createMemo((): SidebarItem[] =>
     buildSidebarLinks(
       activityFeedEnabled(),
@@ -292,7 +286,7 @@ export const GoToHotkeys = () => {
       reviews().enabled,
       notificationsEnabled(),
       external().enabled,
-      crmAccessAllowed()
+      customers()
     )
   );
 
@@ -331,14 +325,6 @@ export const GoToHotkeys = () => {
           search: link.search,
           shiftKey: !!e?.shiftKey,
           openWithSplit,
-          onApplied:
-            link.id === 'search'
-              ? () => {
-                  const split = globalSplitManager()?.activeSplit();
-                  if (split?.content().id === 'search')
-                    requestSearchFocus(split.id);
-                }
-              : undefined,
         });
         if (link.id === 'search' && handle) {
           requestSearchFocus(handle.id);
@@ -462,7 +448,7 @@ export const buildSidebarLinks = (
   showReviews: boolean,
   showNotifications: boolean,
   showExternal: boolean,
-  canAccessCrm: boolean
+  showCustomers: boolean
 ): SidebarItem[] => {
   let links: SidebarItem[] = SIDEBAR_LINKS;
 
@@ -489,7 +475,7 @@ export const buildSidebarLinks = (
     links = [...links.slice(0, idx + 1), CALLS_LINK, ...links.slice(idx + 1)];
   }
 
-  if (canAccessCrm) {
+  if (showCustomers) {
     // Customers sits just after Channels (and Calls when present).
     const customersAnchorId = ENABLE_CALLS ? 'calls' : 'channels';
     const customersIdx = links.findIndex((l) => l.id === customersAnchorId);
