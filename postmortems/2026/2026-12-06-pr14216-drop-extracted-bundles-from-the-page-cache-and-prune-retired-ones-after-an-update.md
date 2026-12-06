@@ -1,5 +1,5 @@
 ---
-pr: 00000
+pr: 14216
 title: "fix(teammate-guest): drop extracted bundles from the page cache and prune retired ones after an update"
 date: 2026-12-06
 area: "teammates"
@@ -16,7 +16,7 @@ source: written
 
 # fix(teammate-guest): drop extracted bundles from the page cache and prune retired ones after an update
 
-[#00000](https://github.com/macro-inc/macro/pull/00000).
+[#14216](https://github.com/macro-inc/macro/pull/14216).
 
 ## Symptom
 
