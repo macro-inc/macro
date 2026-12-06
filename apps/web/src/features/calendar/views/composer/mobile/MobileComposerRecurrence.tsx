@@ -1,4 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import RepeatIcon from '@icon/system/regular/repeat.svg';
 import { Button, Input, RadioGroup } from '@ui';
@@ -89,8 +90,8 @@ function CustomRepeatPage() {
             {(day) => (
               <Button
                 variant="value"
-                size="sheet-row"
-                class="px-0"
+                size="lg"
+                class={sheetRowButtonClasses('px-0')}
                 aria-label={day.label}
                 aria-pressed={value().byDay.includes(day.code)}
                 onClick={() => model.toggleDay(day.code)}
@@ -130,7 +131,8 @@ function CustomRepeatPage() {
       <Show when={value().ends.kind === 'on'}>
         <Button
           variant="value"
-          size="sheet-row"
+          size="lg"
+          class={sheetRowButtonClasses()}
           aria-label={t('calendar.recurrenceEndDate')}
           aria-expanded={dateOpen()}
           onClick={() => setDateOpen((open) => !open)}

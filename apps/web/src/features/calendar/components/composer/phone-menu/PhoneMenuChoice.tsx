@@ -1,3 +1,4 @@
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Button } from '@ui';
 import type { JSX } from 'solid-js';
@@ -15,9 +16,11 @@ export function PhoneMenuChoice(props: {
   return (
     <Button
       variant="row"
-      size="sheet-row"
+      size="lg"
       fullWidth
-      class="justify-start gap-3 px-3 text-left font-normal"
+      class={sheetRowButtonClasses(
+        'justify-start gap-3 px-3 text-left font-normal'
+      )}
       aria-pressed={props.selected}
       disabled={props.disabled}
       onPointerDown={(event) => event.preventDefault()}

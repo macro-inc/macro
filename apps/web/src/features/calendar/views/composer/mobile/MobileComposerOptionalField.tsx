@@ -1,5 +1,9 @@
 import { t } from '@app/lib/i18n';
-import { SheetRow } from '@components/app/mobile/SheetRow';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
+import {
+  SheetRow,
+  sheetRowButtonClasses,
+} from '@components/app/mobile/SheetRow';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Button } from '@ui';
@@ -27,9 +31,11 @@ export function MobileComposerOptionalField(
         fallback={
           <Button
             variant="ghost"
-            size="sheet-row"
+            size="lg"
             fullWidth
-            class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-3 px-3 text-left"
+            class={sheetRowButtonClasses(
+              'grid grid-cols-[18px_minmax(0,1fr)_16px] gap-3 px-3 text-left'
+            )}
             disabled={props.disabled}
             onClick={(event) => props.onReveal(event.currentTarget)}
           >
@@ -50,8 +56,8 @@ export function MobileComposerOptionalField(
             <Show when={props.empty && !props.disabled}>
               <Button
                 variant="ghost"
-                size="sheet"
-                class="absolute right-0 top-0 w-11 px-0"
+                size="lg"
+                class={sheetActionClasses('absolute right-0 top-0 w-11 px-0')}
                 aria-label={t(
                   props.field === 'description'
                     ? 'calendar.removeDescription'

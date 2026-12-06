@@ -1,5 +1,6 @@
 import { PhoneMenuChoice } from '@app/features/calendar/components/composer/phone-menu/PhoneMenuChoice';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button, ToggleSwitch } from '@ui';
@@ -95,9 +96,11 @@ export function CalendarSettingsSelect(props: {
     >
       <Button
         variant="row"
-        size="sheet-row"
+        size="lg"
         fullWidth
-        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3 whitespace-normal px-3 text-left font-normal"
+        class={sheetRowButtonClasses(
+          'grid grid-cols-[minmax(0,1fr)_16px] gap-x-3 whitespace-normal px-3 text-left font-normal'
+        )}
         aria-label={props.label}
         aria-expanded={props.open && !props.disabled}
         aria-controls={id}

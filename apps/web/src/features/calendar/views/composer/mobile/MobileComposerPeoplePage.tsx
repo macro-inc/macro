@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import { UserIcon } from '@core/component/UserIcon';
 import { emailToId } from '@core/user';
 import CloseIcon from '@icon/system/regular/x.svg';
@@ -188,7 +189,8 @@ export function MobileComposerPeoplePage(props: {
       <Show when={source.hasMore()}>
         <Button
           variant="ghost"
-          size="sheet-row"
+          size="lg"
+          class={sheetRowButtonClasses()}
           onClick={source.loadMore}
           disabled={source.isLoadingMore()}
         >
