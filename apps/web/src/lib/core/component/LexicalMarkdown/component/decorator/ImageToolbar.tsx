@@ -365,7 +365,7 @@ function ImageAltPopover(props: {
   return (
     <PopupPositioner
       anchor={props.anchor}
-      placement="right-start"
+      placement="bottom-start"
       offset={8}
       layerDepth={3}
     >

@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { ImageCrop } from '@macro-inc/lexical-core';
-import { For, onMount } from 'solid-js';
+import { For, onCleanup, onMount } from 'solid-js';
 import {
   CROP_HANDLES,
   type CropHandle,
@@ -31,6 +31,11 @@ export function ImageCropOverlay(props: ImageCropOverlayProps) {
 
   onMount(() => areaRef.focus({ preventScroll: true }));
 
+  // A drag cut off by unmounting (the image deselected or locked mid-drag)
+  // gets no pointerup, so end it here.
+  let endGesture: (() => void) | undefined;
+  onCleanup(() => endGesture?.());
+
   const startDrag = (e: PointerEvent, handle: CropHandle | 'move') => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -56,10 +61,12 @@ export function ImageCropOverlay(props: ImageCropOverlayProps) {
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
+      endGesture = undefined;
     };
     target.addEventListener('pointermove', onMove);
     target.addEventListener('pointerup', onUp);
     target.addEventListener('pointercancel', onUp);
+    endGesture = onUp;
   };
 
   const onKeyDown = (e: KeyboardEvent) => {

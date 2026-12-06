@@ -67,7 +67,9 @@ import {
   UPLOAD_MEDIA_SUCCESS_COMMAND,
 } from '../../plugins/media';
 import { removeNodeAndRestoreSelection } from '../../plugins/shared/removeNodeAndRestoreSelection';
+import { ImageCommentCount } from './ImageCommentCount';
 import { ImageCropOverlay } from './ImageCropOverlay';
+import { ImageReactions } from './ImageReactions';
 import { ImageResizeGrips } from './ImageResizeGrips';
 import { ImageToolbar, type ImageToolbarActions } from './ImageToolbar';
 import {
@@ -358,8 +360,11 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   const showToolbar = () => {
     if (state() === 'loading' || resizing()) return false;
-    if (cropDraft() || popupOpen()) return true;
-    if (canEdit()) return isSelectedAsNode() && !dismissed();
+    if (cropDraft()) return true;
+    // A click elsewhere closes the toolbar and any menu or field it opened.
+    if (canEdit() && dismissed()) return false;
+    if (popupOpen()) return true;
+    if (canEdit()) return isSelectedAsNode();
     return imageHover() && state() === 'ok';
   };
 
@@ -448,6 +453,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         ),
         e.registerUpdateListener(({ editorState }) => {
           setSelectedAs(editorState.read($selectedAs));
+          // Lexical can move the image's DOM into or out of a list.
+          setInListItem(!!containerRef.closest('li'));
         })
       );
       setSelectedAs(e.getEditorState().read($selectedAs));
@@ -490,11 +497,18 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     );
   });
 
-  // In crop mode Enter applies and Escape cancels, wherever focus is.
+  // In crop mode Enter applies and Escape cancels while focus is on the image
+  // or its toolbar, not in another pane or dialog.
   createEffect(() => {
     if (!cropDraft()) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      const target = e.target;
+      if (
+        !(target instanceof Node) ||
+        !(containerRef.contains(target) || toolbarRef?.contains(target))
+      )
+        return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === 'Enter') applyCrop();
@@ -689,6 +703,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             onResizingChange={setResizing}
           />
         </Show>
+        <div class="absolute top-2 right-2 z-1">
+          <ImageCommentCount nodeKey={props.key} canEdit={canEdit()} />
+        </div>
+        <ImageReactions nodeKey={props.key} canEdit={canEdit()} />
       </div>
 
       {/* Outside the editable text, like the selection toolbar; touch

@@ -1,5 +1,5 @@
 import { cn } from '@ui';
-import { For } from 'solid-js';
+import { For, onCleanup } from 'solid-js';
 import { gripScale, type ImagePlacement } from './imageLayout';
 
 type Corner = { vertical: 'top' | 'bottom'; horizontal: 'left' | 'right' };
@@ -28,6 +28,11 @@ export type ImageResizeGripsProps = {
  * They sit centered on the corners of the selection ring.
  */
 export function ImageResizeGrips(props: ImageResizeGripsProps) {
+  // A drag cut off by unmounting (the image deselected or locked mid-drag)
+  // gets no pointerup, so end it here.
+  let endGesture: (() => void) | undefined;
+  onCleanup(() => endGesture?.());
+
   const startResize = (e: PointerEvent, corner: Corner) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -38,7 +43,8 @@ export function ImageResizeGrips(props: ImageResizeGripsProps) {
     const startWidth = props.box.getBoundingClientRect().width;
     const startX = e.clientX;
     const columnWidth = props.columnWidth();
-    props.onResizingChange(true);
+    const onResizingChange = props.onResizingChange;
+    onResizingChange(true);
     const onMove = (move: PointerEvent) => {
       const scale = gripScale({
         startWidth,
@@ -54,11 +60,13 @@ export function ImageResizeGrips(props: ImageResizeGripsProps) {
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
-      props.onResizingChange(false);
+      onResizingChange(false);
+      endGesture = undefined;
     };
     target.addEventListener('pointermove', onMove);
     target.addEventListener('pointerup', onUp);
     target.addEventListener('pointercancel', onUp);
+    endGesture = onUp;
   };
 
   return (
