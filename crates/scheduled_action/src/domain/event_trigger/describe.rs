@@ -190,6 +190,7 @@ fn event_label(event: EventName, filter: &EventFilter) -> &'static str {
         {
             None => "Any property changed",
             Some(Some(SystemPropertyKey::Assignees)) => "Assignees changed",
+            Some(Some(SystemPropertyKey::Agent)) => "Agent changed",
             Some(Some(SystemPropertyKey::DueDate)) => "Due date changed",
             Some(Some(SystemPropertyKey::StartDate)) => "Start date changed",
             Some(Some(SystemPropertyKey::Project)) => "Project changed",

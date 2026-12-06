@@ -677,6 +677,7 @@ describe('routine composer execution selection', () => {
       'Status changed',
       'Priority changed',
       'Assignees changed',
+      'Agent changed',
       'Due date changed',
       'Project changed',
       'Effort changed',
