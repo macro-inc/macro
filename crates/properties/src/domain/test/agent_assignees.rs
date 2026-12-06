@@ -255,6 +255,26 @@ async fn a_second_agent_is_refused_naming_the_one_already_assigned() {
 }
 
 #[tokio::test]
+async fn an_agent_already_assigned_is_named_only_to_a_writer_who_may_use_it() {
+    for target in Target::ALL {
+        let result = write_as_caller(
+            target,
+            Some(vec![agent(OTHERS)]),
+            vec![agent(OTHERS), agent(ALPHA)],
+            false,
+        )
+        .await;
+        assert_eq!(
+            refusal(result),
+            format!(
+                "A {} can have one agent: remove the current agent first",
+                target.noun()
+            )
+        );
+    }
+}
+
+#[tokio::test]
 async fn two_new_agents_in_one_write_are_refused() {
     for target in Target::ALL {
         let result = write_as_caller(target, None, vec![agent(ALPHA), agent(BETA)], false).await;
@@ -364,7 +384,7 @@ async fn own_team_and_system_agents_can_be_assigned() {
 async fn an_agent_the_writer_cannot_use_is_refused() {
     for target in Target::ALL {
         let result = write_as_caller(target, None, vec![agent(OTHERS)], false).await;
-        assert_eq!(refusal(result), "You can't assign Others' agent");
+        assert_eq!(refusal(result), "You can't assign this agent");
         for gone in [DELETED, bot_id::MACRO_AI_BOT_ID] {
             let result = write_as_caller(target, None, vec![agent(gone)], false).await;
             assert_eq!(refusal(result), "You can't assign this agent");
@@ -413,7 +433,7 @@ async fn a_delegated_agent_assigns_with_the_access_of_the_person_it_acts_for() {
             vec![agent(ALPHA)],
         )
         .await;
-        assert_eq!(refusal(result), "You can't assign Alpha");
+        assert_eq!(refusal(result), "You can't assign this agent");
     }
 }
 
@@ -433,7 +453,7 @@ async fn a_team_scoped_bot_has_no_person_to_assign_an_agent_for() {
             canonical_entity_type(target.receipt_type()),
         );
         let result = write(&service_refusing(target), &receipt, vec![agent(ALPHA)]).await;
-        assert_eq!(refusal(result), "You can't assign Alpha");
+        assert_eq!(refusal(result), "You can't assign this agent");
     }
 }
 
@@ -522,12 +542,12 @@ async fn a_new_entitys_assignees_follow_the_same_rules() {
         );
         assert_eq!(
             refusal(check(me, vec![agent(OTHERS)]).await),
-            "You can't assign Others' agent"
+            "You can't assign this agent"
         );
         // A bot creating for a team has no person to assign an agent for.
         assert_eq!(
             refusal(check(None, vec![agent(ALPHA)]).await),
-            "You can't assign Alpha"
+            "You can't assign this agent"
         );
     }
 }

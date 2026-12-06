@@ -135,15 +135,25 @@ where
 
         if next.len() > 1 {
             let noun = entity_noun(entity_type);
-            let message = match next.iter().find(|agent| previous.contains(agent)) {
-                Some(kept) => {
-                    let name = agents
-                        .agent(None, *kept)
-                        .await?
-                        .map_or_else(|| "another agent".to_string(), |agent| agent.name);
+            // The agent already there is named only to a writer who may use
+            // it; anyone else's private agent stays unnamed.
+            let kept = next.iter().find(|agent| previous.contains(agent));
+            let visible_name = match (kept, writer) {
+                (Some(kept), AssigningWriter::Person(Some(user))) => agents
+                    .agent(Some(user), *kept)
+                    .await?
+                    .filter(|agent| agent.assignable)
+                    .map(|agent| agent.name),
+                _ => None,
+            };
+            let message = match (kept, visible_name) {
+                (Some(_), Some(name)) => {
                     format!("A {noun} can have one agent: {name} is already assigned")
                 }
-                None => format!("A {noun} can have only one agent"),
+                (Some(_), None) => {
+                    format!("A {noun} can have one agent: remove the current agent first")
+                }
+                (None, _) => format!("A {noun} can have only one agent"),
             };
             return Err(PropertiesErr::Validation(message));
         }
@@ -166,7 +176,8 @@ enum AssigningWriter<'a> {
     Person(Option<&'a MacroUserIdStr<'static>>),
 }
 
-/// An agent nobody acting here may use is refused by name when it has one.
+/// An agent the writer may not use is refused without its name, which
+/// would leak someone else's private agent.
 async fn refuse_unassignable(
     agents: &dyn AgentAssignees,
     user: Option<&MacroUserIdStr<'static>>,
@@ -174,11 +185,7 @@ async fn refuse_unassignable(
 ) -> Result<(), PropertiesErr> {
     match agents.agent(user, agent).await? {
         Some(found) if found.assignable => Ok(()),
-        Some(found) => Err(PropertiesErr::Validation(format!(
-            "You can't assign {}",
-            found.name
-        ))),
-        None => Err(PropertiesErr::Validation(
+        Some(_) | None => Err(PropertiesErr::Validation(
             "You can't assign this agent".to_string(),
         )),
     }
