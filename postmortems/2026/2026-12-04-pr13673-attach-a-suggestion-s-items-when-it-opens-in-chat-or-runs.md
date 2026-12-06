@@ -17,15 +17,15 @@ paths:
   - "apps/web/src/features/suggestions/suggestion-actions.ts"
   - "apps/web/src/features/suggestions/suggestion-items.tsx"
   - "Cargo.lock"
-  - "crates/mention_utils/src/serialize.rs"
-  - "crates/mention_utils/src/serialize/test.rs"
-  - "crates/suggestions/AGENTS.md"
-  - "crates/suggestions/Cargo.toml"
-  - "crates/suggestions/src/domain.rs"
-  - "crates/suggestions/src/domain/item_mentions.rs"
-  - "crates/suggestions/src/domain/item_mentions/test.rs"
-  - "crates/suggestions/src/domain/service.rs"
-  - "crates/suggestions/src/domain/service/test/runs.rs"
+  - "crates/ai/suggestions/suggestions/AGENTS.md"
+  - "crates/ai/suggestions/suggestions/core/Cargo.toml"
+  - "crates/ai/suggestions/suggestions/core/src/item_mentions.rs"
+  - "crates/ai/suggestions/suggestions/core/src/item_mentions/test.rs"
+  - "crates/ai/suggestions/suggestions/core/src/lib.rs"
+  - "crates/ai/suggestions/suggestions/core/src/service.rs"
+  - "crates/ai/suggestions/suggestions/inbound/tests/service/runs.rs"
+  - "crates/comms/mention_utils/src/serialize.rs"
+  - "crates/comms/mention_utils/src/serialize/test.rs"
   - "docs/agent-guide/home.md"
   - "postmortems/2026/2026-12-04-pr13673-attach-a-suggestion-s-items-when-it-opens-in-chat-or-runs.md"
 severity: user-facing
@@ -42,7 +42,7 @@ Edit in chat or Open chat on a For you suggestion typed a prompt such as "Read t
 
 ## Root cause
 
-The composer handoff passed only `suggestion.prompt` to `openChatWithInput`, and `run_prompt` in `crates/suggestions` sent only the prompt text. Neither path read `suggestion.about`, the items generation had attached the prompt to. Both composer modes send the same draft, so the mode made no difference.
+The composer handoff passed only `suggestion.prompt` to `openChatWithInput`, and `run_prompt` in `suggestions_core` sent only the prompt text. Neither path read `suggestion.about`, the items generation had attached the prompt to. Both composer modes send the same draft, so the mode made no difference.
 
 ## Fix
 
