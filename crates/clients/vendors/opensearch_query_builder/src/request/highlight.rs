@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::{QueryType, ToOpenSearchJson};
 use crate::util::is_empty_slice;
+use crate::{QueryType, ToOpenSearchJson};
 
 /// Highlight
 #[derive(Default, Debug, Clone, Serialize)]

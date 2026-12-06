@@ -329,10 +329,10 @@ fn term_query<'a>(query_key: QueryKey, term: &str) -> QueryType<'a> {
 /// lowercased. A partial term of at least [`MIN_PREFIX_LEN`] characters, or
 /// one holding the `@` (`a@`), matches the start of an address (`teo`,
 /// `teo@ex`); a shorter one only an address whose part before the `@` it is,
-/// as a short title term matches only whole words. An exact term is a whole address or the whole part
-/// before the `@`. Never the domain alone: the searcher's own domain is in
-/// nearly every event. A term with a space or in regexp mode names no
-/// address.
+/// as a short title term matches only whole words. An exact term is a whole
+/// address or the whole part before the `@`. Never the domain alone: the
+/// searcher's own domain is in nearly every event. A term with a space or in
+/// regexp mode names no address.
 pub(crate) fn address_query<'a>(query_key: QueryKey, term: &str) -> Option<QueryType<'a>> {
     let term = term.to_lowercase();
     if term.is_empty() || term.chars().any(char::is_whitespace) {
@@ -371,7 +371,10 @@ pub(crate) fn addresses_named_query<'a>(
     let mut named = BoolQueryBuilder::new();
     named.minimum_should_match(1);
     let mut any = false;
-    for query in terms.iter().filter_map(|term| address_query(query_key, term)) {
+    for query in terms
+        .iter()
+        .filter_map(|term| address_query(query_key, term))
+    {
         named.should(query);
         any = true;
     }

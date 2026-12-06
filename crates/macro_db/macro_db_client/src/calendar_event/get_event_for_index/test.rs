@@ -113,7 +113,13 @@ async fn names_come_from_the_invitation_the_inbox_and_macro_profiles(pool: Pool<
     insert_guest(&pool, event, "jo@example.com", Some("Jo@Example.com")).await;
     insert_contact(&pool, inbox, "wren@example.com", "Wren (work)").await;
     insert_contact(&pool, inbox, "juno@example.com", "Juno Petrakis").await;
-    insert_contact(&pool, other_inbox, "kai@example.com", "Kai From Another Inbox").await;
+    insert_contact(
+        &pool,
+        other_inbox,
+        "kai@example.com",
+        "Kai From Another Inbox",
+    )
+    .await;
     insert_profile(&pool, "kai@example.com", "Kai", "N/A").await;
 
     let indexed = get_calendar_event_for_index(&pool, event)

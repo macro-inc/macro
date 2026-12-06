@@ -200,7 +200,10 @@ const CASES: [Case; 14] = [
         terms: &["jo"],
         expected: &[SHORT_ADDRESS_GUEST],
         left_out: &[],
-        snippet: Some((SHORT_ADDRESS_GUEST, &["<macro_em>jo@example.com</macro_em>"])),
+        snippet: Some((
+            SHORT_ADDRESS_GUEST,
+            &["<macro_em>jo@example.com</macro_em>"],
+        )),
     },
     Case {
         match_type: "partial",
