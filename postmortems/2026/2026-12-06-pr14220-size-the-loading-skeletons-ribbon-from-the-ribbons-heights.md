@@ -20,7 +20,7 @@ source: written
 
 ## Symptom
 
-Opening a presentation, the slide jumped up and grew when the editor replaced the loading skeleton, on desktop and phone. `pptx-loading.browser.e2e.ts` failed on main: the slide was 30px lower and narrower in the skeleton than in the editor.
+Opening a presentation, the slide jumped down and shrank when the editor replaced the loading skeleton, on desktop and phone. `pptx-loading.browser.e2e.ts` failed on main: the slide was 30px higher and wider in the skeleton than in the editor.
 
 ## Root cause
 
