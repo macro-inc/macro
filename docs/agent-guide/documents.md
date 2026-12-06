@@ -420,6 +420,20 @@ through `LexicalMarkdown/plugins/code/prompt-blocks.ts` (`withCode({
 promptBlocks: true })` opts an editor in), `CodeBoxAccessory.tsx`, and the
 static renderer's `StaticPromptBlock`.
 
+## Slash menu and empty lines
+
+`/` opens the command menu in sections (Text, Lists, Media, Macro, Data), each
+row showing its Markdown trigger. Typing filters by word starts into one
+Results list with each row's section; Enter runs the first match, and a
+resting pointer never takes the selection. Text includes Heading 4 (`####`);
+Macro's **Date** inserts a Today mention with its picker open (typing, moving
+the caret, Escape or a click outside closes it). The empty top-level line
+holding the caret shows "Press / for commands, @ to mention", or "Heading N" on
+an empty heading; only the local user sees it, and a blank document keeps its
+own placeholder. Code: `LexicalMarkdown/plugins/actions`
+(`slash-menu-list.ts`), `component/menu/ActionsMenu.tsx`,
+`plugins/empty-line-hint`; browser test `slash-menu.browser.e2e.ts`.
+
 ## Databases in documents
 
 Opening the slash menu with `/` lists Normal Text, headings, and the other
