@@ -6,8 +6,6 @@ area: "pptx"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/block-pptx/browser-test/README.md"
-  - "apps/web/src/features/block-pptx/browser-test/fixture.tsx"
   - "apps/web/src/features/block-pptx/components/ribbon/controls.tsx"
   - "apps/web/src/features/block-pptx/components/ribbon/review-tab.tsx"
   - "postmortems/2026/2026-12-05-pr14103-ribbon-visual-pass-in-light-and-dark.md"
