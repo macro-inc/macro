@@ -85,8 +85,13 @@ declare global {
 /** The app's collaborative engine over a document no one else shares. */
 async function openLocalCollab(bytes: ArrayBuffer) {
   const doc = new LoroDoc();
-  doc.import(await buildPresentationSeed(bytes.slice(0), () => new LoroDoc()));
-  return openCollaborativePresentation(doc, { storedFile: bytes.slice(0) });
+  // One stored version, the one opened.
+  const stored = { bytes: bytes.slice(0), version: 1 };
+  doc.import(await buildPresentationSeed(stored, () => new LoroDoc()));
+  return openCollaborativePresentation(doc, {
+    stored,
+    fetchVersion: async () => bytes.slice(0),
+  });
 }
 
 /** A slide render: which slide, how wide, and when it finished (ms). */
