@@ -58,7 +58,8 @@ BUILD_SCRIPT_DATA = {
     # code_mode_assets' build script runs `bun packages/code-mode-sdk/scripts/generate.ts`
     # (GENERATOR_INPUTS in its build.rs). Bun resolves the sandbox's symlinked
     # sources to the checkout and reads the checkout's node_modules from there:
-    # node_modules is an undeclared input (bun.lock stands in for it).
+    # node_modules is an undeclared input (bun.lock stands in for it). The list
+    # is GENERATOR_INPUTS less packages/sdk/bun.lock, which doesn't exist.
     "code_mode_assets": [
         "bun.lock",
         "package.json",
@@ -68,7 +69,6 @@ BUILD_SCRIPT_DATA = {
         "packages/sdk-docs/package.json",
         "packages/sdk-docs/pages",
         "packages/sdk-docs/src",
-        "packages/sdk/bun.lock",
         "packages/sdk/generated",
         "packages/sdk/openapi-ts.config.ts",
         "packages/sdk/package.json",
@@ -658,6 +658,9 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     if pkg.build is not None:
         bdeps = per_profile(lambda p: deps_of(p, ["build"], False))
         bpm = per_profile(lambda p: deps_of(p, ["build"], True))
+        missing = [p for p in BUILD_SCRIPT_DATA.get(pkg.name, []) if not (REPO / p).exists()]
+        if missing:
+            raise SystemExit(f"gen_build: BUILD_SCRIPT_DATA for {pkg.name} names missing paths {missing}")
         extra = escape_labels(BUILD_SCRIPT_DATA.get(pkg.name, []))
         body.append(call(
             "cargo_build_script",

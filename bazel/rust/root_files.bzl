@@ -28,7 +28,6 @@ def rust_root_files():
         "package.json",
         "packages/code-mode-sdk/package.json",
         "packages/sdk-docs/package.json",
-        "packages/sdk/bun.lock",
         "packages/sdk/openapi-ts.config.ts",
         "packages/sdk/package.json",
         "packages/sdk/services.ts",

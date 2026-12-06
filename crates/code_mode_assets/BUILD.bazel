@@ -40,7 +40,6 @@ cargo_build_script(
         "//:packages/sdk-docs/package.json",
         "//:files_packages_sdk_docs_pages",
         "//:files_packages_sdk_docs_src",
-        "//:packages/sdk/bun.lock",
         "//:files_packages_sdk_generated",
         "//:packages/sdk/openapi-ts.config.ts",
         "//:packages/sdk/package.json",
