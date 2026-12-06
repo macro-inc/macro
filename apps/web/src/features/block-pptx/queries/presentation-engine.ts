@@ -13,6 +13,7 @@ import {
   enableCollab,
   findText,
   getEmbeddedBytes,
+  getEmbeddedFontData,
   getFontFamilies,
   getFontResolution,
   getFontSubstitutes,
@@ -119,6 +120,7 @@ function readers(key: string) {
       findText(key, query, options),
     fonts: {
       families: () => getFontFamilies(key),
+      embeddedData: (family: string) => getEmbeddedFontData(key, family),
       resolve: (families: string[]) => getFontResolution(key, families),
       substitutes: getFontSubstitutes,
       register: registerFont,

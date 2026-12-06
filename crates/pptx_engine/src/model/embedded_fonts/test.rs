@@ -361,3 +361,21 @@ fn families_still_missing_stay_listed_after_the_host_registers_another() {
     assert!(!missing.iter().any(|m| m == "Carlito"), "{missing:?}");
     assert!(missing.iter().any(|m| m == "Nowhere Sans"), "{missing:?}");
 }
+
+#[test]
+fn hands_out_the_regular_bytes_of_a_drawn_embedded_family() {
+    let restricted = with_fs_type(CALADEA, 0x0002);
+    let bytes = deck_with_embedded_fonts(
+        &[&slide("Brand Serif")],
+        &[
+            ("Brand Serif", "bold", "font1.fntdata", CALADEA_BOLD),
+            ("Brand Serif", "regular", "font2.fntdata", CALADEA),
+            ("Locked", "regular", "font3.fntdata", &restricted),
+        ],
+    );
+    let mut pres = Presentation::open(bytes).unwrap();
+    let data = pres.embedded_font_data("brand serif").unwrap();
+    assert_eq!(data.as_slice(), CALADEA);
+    assert!(pres.embedded_font_data("Locked").is_none());
+    assert!(pres.embedded_font_data("Nowhere").is_none());
+}

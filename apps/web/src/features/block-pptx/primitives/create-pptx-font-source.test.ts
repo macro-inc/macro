@@ -21,6 +21,10 @@ function fakeEngine(deck: string[]) {
   const embedded: string[] = [];
   const fonts: PresentationFonts = {
     families: async () => deck,
+    embeddedData: async (family) =>
+      embedded.includes(family)
+        ? new TextEncoder().encode(`${family} bytes`)
+        : undefined,
     resolve: async (families) =>
       families.map((family): FontResolution => {
         if (embedded.includes(family)) return { family, kind: 'embedded' };
@@ -79,6 +83,7 @@ function setup(deck: string[]) {
   const engine = fakeEngine(deck);
   const google = fakeGoogle();
   let redraws = 0;
+  const faces: [string, string][] = [];
   const source = createRoot(() => {
     const [recent] = createSignal<string[]>([]);
     return createPptxFontSource({
@@ -89,9 +94,13 @@ function setup(deck: string[]) {
         redraws++;
       },
       catalog,
+      loadFace: async (name, bytes) => {
+        faces.push([name, new TextDecoder().decode(bytes)]);
+        return true;
+      },
     });
   });
-  return { source, engine, google, redraws: () => redraws };
+  return { source, engine, google, faces, redraws: () => redraws };
 }
 
 describe('the presentation font source', () => {
@@ -145,12 +154,16 @@ describe('the presentation font source', () => {
     expect(google.stylesheets).toHaveLength(1);
   });
 
-  it('shows no preview for a font the deck embeds', async () => {
-    const { source, engine, google } = setup(['Lobster']);
+  it("previews a font the deck embeds in its own bytes, not Google's", async () => {
+    const { source, engine, google, faces } = setup(['Lobster']);
     engine.embedded.push('Lobster');
     await source.loadDeckFonts();
     google.stylesheets.length = 0;
-    expect(await source.preview?.('Lobster')).toBeUndefined();
+    expect(await source.preview?.('Lobster')).toBe('pptx-embedded Lobster');
+    expect(faces).toEqual([['pptx-embedded Lobster', 'Lobster bytes']]);
     expect(google.stylesheets).toEqual([]);
+    // Loaded once.
+    await source.preview?.('Lobster');
+    expect(faces).toHaveLength(1);
   });
 });

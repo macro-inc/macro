@@ -67,6 +67,8 @@ export interface WasmPptxDocument {
   missingFonts: () => string;
   /** JSON array of the Latin font families the text names, most used first. */
   fontFamilies: () => string;
+  /** The bytes of the embedded font drawn for a family, if the deck has one. */
+  embeddedFontData: (family: string) => Uint8Array | undefined;
   /** `FontResolution[]` JSON for a JSON array of family names. */
   fontResolution: (families: string) => string;
   /** Starts collaborative editing of a file opened from bytes. */

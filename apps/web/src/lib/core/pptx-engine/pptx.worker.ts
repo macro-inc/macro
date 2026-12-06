@@ -488,6 +488,13 @@ async function serve(
         Transferable[],
       ];
     })
+    .with({ kind: 'embeddedFontData' }, ({ docKey, family }) => {
+      const bytes = documentFor(docKey).embeddedFontData(family) ?? null;
+      return [
+        { id, ok: true, kind: 'fontData', bytes },
+        bytes ? [bytes.buffer] : [],
+      ] as [PptxResponse, Transferable[]];
+    })
     .with({ kind: 'fontResolution' }, ({ docKey, families }) => {
       const fonts = JSON.parse(
         documentFor(docKey).fontResolution(JSON.stringify(families))
