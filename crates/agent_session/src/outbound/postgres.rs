@@ -10,6 +10,7 @@ use sqlx::types::Json;
 mod test;
 
 mod agent_conversation;
+mod assignment_sessions;
 mod auto_archive;
 mod lineage;
 mod pull_request;

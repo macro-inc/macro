@@ -69,7 +69,8 @@ fn brief() -> TaskBrief {
         priority: None,
         start: None,
         due: None,
-        assignee_ids: vec![BotId::TEST_A.to_string()],
+        assignee_ids: vec!["macro|owner@example.com".to_owned()],
+        agent_id: Some(BotId::TEST_A.to_string()),
         project: Some(ProjectRef {
             id: InitiativeId::generate().as_uuid(),
             name: "Stale project".to_owned(),
@@ -172,7 +173,8 @@ async fn current_project_replaces_stale_context_after_authorizing_the_same_user(
             priority: None,
             start: None,
             due: None,
-            assignee_ids: vec![BotId::TEST_A.to_string()],
+            assignee_ids: vec!["macro|owner@example.com".to_owned()],
+            agent_id: Some(BotId::TEST_A.to_string()),
             project: Some(ProjectRef {
                 id: project.as_uuid(),
                 name: "Exports".to_owned(),

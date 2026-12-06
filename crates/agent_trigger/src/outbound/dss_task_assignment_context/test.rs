@@ -162,18 +162,25 @@ async fn a_task_brief_names_the_current_status_priority_due_date_and_assignees()
                         data_type: DataType::Entity,
                         is_multi_select: true,
                         is_system: true,
-                        value: Some(PropertyValue::EntityRef(vec![
-                            EntityReference {
-                                entity_id: "macro|assigner@example.com".to_owned(),
-                                entity_type: PropertyEntityType::User,
-                                specific_message_id: None,
-                            },
-                            EntityReference {
-                                entity_id: bot_id::CODEX_BOT_ID.to_string(),
-                                entity_type: PropertyEntityType::User,
-                                specific_message_id: None,
-                            },
-                        ])),
+                        value: Some(PropertyValue::EntityRef(vec![EntityReference {
+                            entity_id: "macro|assigner@example.com".to_owned(),
+                            entity_type: PropertyEntityType::User,
+                            specific_message_id: None,
+                        }])),
+                        options: Vec::new(),
+                    },
+                    EntityPropertyInfo {
+                        property_definition_id: SystemPropertyKey::Agent.uuid(),
+                        owner: PropertyOwner::System,
+                        display_name: "Agent".to_owned(),
+                        data_type: DataType::Entity,
+                        is_multi_select: false,
+                        is_system: true,
+                        value: Some(PropertyValue::EntityRef(vec![EntityReference {
+                            entity_id: bot_id::CODEX_BOT_ID.to_string(),
+                            entity_type: PropertyEntityType::User,
+                            specific_message_id: None,
+                        }])),
                         options: Vec::new(),
                     },
                     EntityPropertyInfo {
@@ -211,10 +218,8 @@ async fn a_task_brief_names_the_current_status_priority_due_date_and_assignees()
             priority: Some("High".to_owned()),
             start: Some(Utc.with_ymd_and_hms(2026, 10, 12, 17, 0, 0).unwrap()),
             due: Some(Utc.with_ymd_and_hms(2026, 10, 15, 17, 0, 0).unwrap()),
-            assignee_ids: vec![
-                "macro|assigner@example.com".to_owned(),
-                bot_id::CODEX_BOT_ID.to_string(),
-            ],
+            assignee_ids: vec!["macro|assigner@example.com".to_owned()],
+            agent_id: Some(bot_id::CODEX_BOT_ID.to_string()),
             project: None,
         })
     );

@@ -18,6 +18,8 @@ pub mod lifecycle;
 pub mod lifecycle_activity;
 /// The session an agent acted from.
 pub mod lineage;
+/// The sessions agents run for the tasks they were assigned.
+pub mod assignment_sessions;
 pub mod model;
 #[cfg(feature = "admission")]
 pub mod name_generation;

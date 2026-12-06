@@ -12,6 +12,7 @@ mod test;
 
 use super::processing::TriggerInput;
 use super::project_assignment::ProjectTaskAdded;
+use super::task_agent::TaskAgentChanged;
 use super::task_assignment::TaskAssignment;
 use macro_event_broker::{MacroEvent as _, MacroEventCollection};
 use macro_uuid::Uuid;
@@ -30,7 +31,9 @@ pub struct DecodedTrigger {
     /// The committed post, when the record was one; other facts on the topic
     /// carry no trigger.
     pub posted: Option<TriggerInput>,
-    /// Newly assigned agents, from a task assignment property update.
+    /// A task's Agent changing, which stops the agent it no longer has.
+    pub agent_change: Option<TaskAgentChanged>,
+    /// A newly set task agent, from a write of the task's Agent.
     pub assignment: Option<TaskAssignment>,
     /// A task joining a project, which inherits the project's agents.
     pub project_task: Option<ProjectTaskAdded>,
@@ -75,6 +78,7 @@ impl TriggerEvents for MessageTriggerEvents {
             event_id: envelope.event_id,
             event_type,
             posted,
+            agent_change: None,
             assignment: None,
             project_task: None,
         }
@@ -83,24 +87,33 @@ impl TriggerEvents for MessageTriggerEvents {
 
 fn property_trigger(event: PropertyMacroEvent) -> DecodedTrigger {
     let envelope = event.event();
-    let (event_type, assignment, project_task) = match &envelope.event {
+    let (event_type, agent_change, assignment, project_task) = match &envelope.event {
         PropertyTopicEvent::EntityPropertyUpdated(updated) => (
             "entity_property.updated",
+            TaskAgentChanged::from_update(updated),
             TaskAssignment::from_update(envelope.event_id, updated, envelope.agent_correlation_id),
             ProjectTaskAdded::from_update(updated, envelope.agent_correlation_id),
         ),
-        PropertyTopicEvent::Created(_) => ("property.created", None, None),
-        PropertyTopicEvent::Deleted(_) => ("property.deleted", None, None),
-        PropertyTopicEvent::OptionCreated(_) => ("property_option.created", None, None),
-        PropertyTopicEvent::OptionUpdated(_) => ("property_option.updated", None, None),
-        PropertyTopicEvent::OptionDeleted(_) => ("property_option.deleted", None, None),
-        PropertyTopicEvent::EntityPropertyDeleted(_) => ("entity_property.deleted", None, None),
-        PropertyTopicEvent::EntityPropertiesCleared(_) => ("entity_properties.cleared", None, None),
+        PropertyTopicEvent::Created(_) => ("property.created", None, None, None),
+        PropertyTopicEvent::Deleted(_) => ("property.deleted", None, None, None),
+        PropertyTopicEvent::OptionCreated(_) => ("property_option.created", None, None, None),
+        PropertyTopicEvent::OptionUpdated(_) => ("property_option.updated", None, None, None),
+        PropertyTopicEvent::OptionDeleted(_) => ("property_option.deleted", None, None, None),
+        PropertyTopicEvent::EntityPropertyDeleted(deleted) => (
+            "entity_property.deleted",
+            TaskAgentChanged::from_delete(deleted),
+            None,
+            None,
+        ),
+        PropertyTopicEvent::EntityPropertiesCleared(_) => {
+            ("entity_properties.cleared", None, None, None)
+        }
     };
     DecodedTrigger {
         event_id: envelope.event_id,
         event_type,
         posted: None,
+        agent_change,
         assignment,
         project_task,
     }

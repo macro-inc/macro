@@ -1,4 +1,5 @@
 use super::*;
+mod assignment_sessions;
 mod auto_archive;
 mod follower;
 mod list_activity;

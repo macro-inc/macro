@@ -4,6 +4,7 @@ use chrono::Utc;
 use macro_event_broker::{Event, MacroEvent, MacroEventCollection};
 use messages::domain::ports::MessageError;
 use models_properties::EntityReference;
+use models_properties::service::property_value::PropertyValue;
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
 
 fn brief() -> TaskBrief {
@@ -15,6 +16,7 @@ fn brief() -> TaskBrief {
         start: None,
         due: None,
         assignee_ids: Vec::new(),
+        agent_id: None,
         project: None,
     }
 }
@@ -60,7 +62,7 @@ fn update() -> EntityPropertyUpdatedMetadata {
         entity_property_id: Uuid::now_v7(),
         entity_id: "task-1".to_owned(),
         entity_type: EntityType::Task,
-        property_definition_id: SystemPropertyKey::Assignees.uuid(),
+        property_definition_id: SystemPropertyKey::Agent.uuid(),
         actor_user_id: Some(MacroUserIdStr::try_from_email("assigner@example.com").unwrap()),
         actor: None,
         on_behalf_of: None,
@@ -72,7 +74,7 @@ fn update() -> EntityPropertyUpdatedMetadata {
 }
 
 #[test]
-fn creation_and_new_assignments_include_only_added_agents() {
+fn setting_or_replacing_the_agent_starts_the_new_one() {
     let mut updated = update();
     let event_id = Uuid::now_v7();
     let assignment = TaskAssignment::from_update(event_id, &updated, None).unwrap();
@@ -84,12 +86,7 @@ fn creation_and_new_assignments_include_only_added_agents() {
     assert_eq!(assignment.bots, vec![BotId::TEST_A]);
 
     updated.previous_value = updated.value.clone();
-    updated.value = value(&[
-        "macro|human@example.com",
-        "bot|00000000-0000-0000-0000-00000000b07a",
-        "bot|00000000-0000-0000-0000-00000000b07b",
-        "bot|00000000-0000-0000-0000-00000000b07b",
-    ]);
+    updated.value = value(&["bot|00000000-0000-0000-0000-00000000b07b"]);
     assert_eq!(
         TaskAssignment::from_update(event_id, &updated, None)
             .unwrap()
@@ -99,22 +96,37 @@ fn creation_and_new_assignments_include_only_added_agents() {
 }
 
 #[test]
-fn unchanged_saves_removals_and_human_only_assignments_do_not_start_work() {
+fn unchanged_saves_clearing_and_people_do_not_start_work() {
     let mut updated = update();
     updated.previous_value = updated.value.clone();
     assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.value = None;
     assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
-    updated.value = value(&["macro|human@example.com", "bot|invalid"]);
+    updated.value = value(&["macro|human@example.com"]);
     assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
+    updated.value = value(&["bot|invalid"]);
     updated.previous_value = None;
     assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
 }
 
 #[test]
-fn only_task_assignees_with_an_invoking_user_trigger() {
+fn an_agent_in_assignees_starts_nothing() {
+    let mut updated = update();
+    updated.property_definition_id = SystemPropertyKey::Assignees.uuid();
+    updated.value = value(&[
+        "macro|human@example.com",
+        "bot|00000000-0000-0000-0000-00000000b07a",
+    ]);
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
+}
+
+#[test]
+fn only_task_agents_with_an_invoking_user_trigger() {
     let mut updated = update();
     updated.entity_type = EntityType::Document;
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
+    // A project's agent starts nothing itself: its tasks inherit it.
+    updated.entity_type = EntityType::Initiative;
     assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated = update();
     updated.property_definition_id = SystemPropertyKey::Status.uuid();
@@ -425,6 +437,8 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
                         id: project_id.as_uuid(),
                         name: "Exports".to_owned(),
                     }),
+                    assignee_ids: vec!["macro|owner@example.com".to_owned()],
+                    agent_id: Some(bot_id::CODEX_BOT_ID.into_storage_id().as_ref().to_owned()),
                     ..brief()
                 }))
             })
@@ -477,6 +491,18 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         serde_json::json!({ "id": project_id.to_string(), "name": "Exports" })
     );
     assert_eq!(context["assigned_by"]["id"], assignment.actor.as_ref());
+    // People are assignees; the agent is named apart from them.
+    assert_eq!(
+        context["task"]["assignees"],
+        serde_json::json!([{
+            "id": "macro|owner@example.com",
+            "name": "name of macro|owner@example.com",
+        }])
+    );
+    assert_eq!(
+        context["task"]["agent"]["id"],
+        bot_id::CODEX_BOT_ID.into_storage_id().as_ref()
+    );
     assert_eq!(context["discussion_id"], event_id.to_string());
     assert_eq!(metadata["source"], "assigned_to_task");
     assert_eq!(metadata["bot_id"], bot_id::CODEX_BOT_ID.to_string());

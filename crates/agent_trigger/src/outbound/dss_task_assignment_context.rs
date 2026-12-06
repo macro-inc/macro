@@ -116,6 +116,8 @@ impl<Properties: TaskProperties> TaskAssignmentContext for DssTaskAssignmentCont
             assignee_ids: property(SystemPropertyKey::Assignees)
                 .map(users)
                 .unwrap_or_default(),
+            agent_id: property(SystemPropertyKey::Agent)
+                .and_then(|agent| users(agent).into_iter().next()),
             project: None,
         }))
     }
@@ -141,7 +143,8 @@ fn date(property: &EntityPropertyInfo) -> Option<DateTime<Utc>> {
     }
 }
 
-/// User and bot ids; both are stored as user references.
+/// The ids of the users a user-reference property names: people in
+/// Assignees, the agent's bot id in Agent.
 fn users(property: &EntityPropertyInfo) -> Vec<String> {
     let Some(PropertyValue::EntityRef(references)) = &property.value else {
         return Vec::new();
