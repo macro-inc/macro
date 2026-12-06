@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  answerNext,
   collide,
   decodeTurn,
   encodeEnd,
@@ -208,4 +209,13 @@ test("an answer's audio is made while it waits, and none of it plays before the 
   expect((await reader.read()).value).toBe(2);
   expect((await reader.read()).value).toBe(3);
   expect((await reader.read()).done).toBe(true);
+});
+
+test("a text set aside in a collision is answered if the agent's own reply is cut off, so neither leaves it unanswered", () => {
+  expect(answerNext('Thursday?', undefined, false)).toBe('Thursday?');
+  expect(answerNext(undefined, 'One thing first.', false)).toBeUndefined();
+  expect(answerNext(undefined, 'One thing first.', true)).toBe(
+    'One thing first.'
+  );
+  expect(answerNext('Thursday?', 'One thing first.', true)).toBe('Thursday?');
 });
