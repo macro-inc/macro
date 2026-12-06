@@ -75,5 +75,5 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 - Architecture: [`docs/architecture/frontend-features.md`](../../docs/architecture/frontend-features.md)
   · [`docs/agent-guide/README.md`](../../docs/agent-guide/README.md) ·
   [`docs/ios-releases.md`](docs/ios-releases.md)
-- Skills: `writing-typescript-unit-tests`, `feature-flags`, `instrumentation`,
-  `add-tour`, `update-translations`, `local-preview`.
+- Skills: `writing-typescript-unit-tests`, `pattern-feature-flags`,
+  `pattern-observability`, `add-tour`, `update-translations`, `local-preview`.

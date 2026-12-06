@@ -1,5 +1,7 @@
 # forms
 
+Role model for `pattern-entity`; keep it exemplary, change the skill when you change the shape.
+
 Forms are questionnaires that are views of a database table: this crate owns
 presentation, collaborative authoring, sharing and the response ledger; answers
 land as table rows through the `databases` service. All authorization policy

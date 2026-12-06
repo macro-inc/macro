@@ -1,6 +1,6 @@
 ---
 name: rust-validation
-description: Validate Rust work after substantial Rust code changes by running `just check`, `just clippy`, then `just format`. Use before the final response after a significant Rust implementation or cleanup task; batch edits first instead of running after every small change.
+description: Validate Rust work after substantial Rust code changes by running `just rust-check`, `just clippy`, `just format`, then `just hakari`. Use before the final response after a significant Rust implementation or cleanup task; batch edits first instead of running after every small change.
 allowed-tools: Bash Read Edit Glob Grep
 disable-model-invocation: true
 ---

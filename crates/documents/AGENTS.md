@@ -1,5 +1,7 @@
 # documents
 
+Role model for `pattern-ai-tool`; keep it exemplary, change the skill when you change the shape.
+
 Document lifecycle and content storage, the AI document tools and their SDK
 routes, and file-type services (Canvas, spreadsheets, presentations, Word,
 Illustrator, Photoshop). `src/lib.rs` maps which Cargo feature gates each

@@ -98,7 +98,7 @@ compatible with the service code currently deployed, not just the code in its PR
    For MacroDB, from the root:
 
    ```bash
-   sqlx migrate add --source crates/macro_db_client/migrations <descriptive_name>
+   sqlx migrate add -t --source crates/macro_db_client/migrations <descriptive_name>
    ```
 
    Edit the generated file. For another migration directory, use its `--source`
@@ -115,7 +115,8 @@ compatible with the service code currently deployed, not just the code in its PR
    **Use compile-time checked queries** (`query!`, `query_as!`, `query_scalar!`,
    `query_file!`) by default. Dynamic SQL is only for genuinely dynamic queries;
    bind values and allowlist dynamic identifiers. Check macro use and
-   access-control predicates with the [SQLx query validator](../../.agents/skills/sqlx-query-validator/SKILL.md).
+   access-control predicates with the security pass in the
+   [Postgres pattern skill](../../.agents/skills/pattern-sqlx/SKILL.md).
 
 3. **Apply schema changes** to the local database:
 

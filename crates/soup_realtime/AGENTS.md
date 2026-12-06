@@ -1,5 +1,7 @@
 # soup_realtime
 
+Role model for `pattern-realtime`; keep it exemplary, change the skill when you change the shape.
+
 Keeps cached Soup results (Home, Recent, Signal) live: turns entity Kafka events
 into recipient-targeted Soup patches on `macro.soup`
 (`src/inbound/kafka_consumer.rs`, `src/domain/service.rs`) and fans them out to

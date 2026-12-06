@@ -4,8 +4,8 @@ Stable ids for collaborative markdown surfaces, each backed by its own Loro CRDT
 session in sync-service, independent of the `Document` table. Owns the
 `collab_surfaces` table, ensure/retire and sync-service connection tokens.
 Content lives in sync-service; access derives from the parent entity, which the
-owning feature authorizes. Start with the [collab-surface-core
-skill](../../.agents/skills/collab-surface-core/SKILL.md) and `src/lib.rs`'s
+owning feature authorizes. Start with the [pattern-collab-surface
+skill](../../.agents/skills/pattern-collab-surface/SKILL.md) and `src/lib.rs`'s
 module doc.
 
 ## Checks

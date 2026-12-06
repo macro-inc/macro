@@ -46,4 +46,4 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
   20 shared channels, 1,000 members per channel), account/team exclusions,
   read-only transaction and 5 s timeout; caps apply before exclusions.
 
-Rules: `.agents/rules/rust/security.md` · Skill: `cloud-storage-hexagonal-architecture`.
+Rules: `.agents/rules/rust/security.md` · Skill: `pattern-hex`.

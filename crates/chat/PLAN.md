@@ -84,7 +84,7 @@ trait AttachmentResolver: Send + Sync + 'static {
 This replaces `fetchium()`. The implementation:
 
 1. For each attachment reference, dispatch by type (document, image, channel, email, project)
-2. **Documents**: fetch content via the existing `AttachmentService` infra (the hex-pattern services built for `ReadTool`)
+2. **Documents**: fetch content via the existing `AttachmentService` infra (the pattern-hex services built for `ReadTool`)
 3. **Markdown documents**: call the lexical service's new `parseMdWithImages` endpoint → ordered `[text, image, text, ...]` parts
 4. **Images in markdown**: fetch from SFS, downscale via `ImageData::try_from_bytes()`, encode as base64
 5. **Standalone images**: same as above

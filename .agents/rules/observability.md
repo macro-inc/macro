@@ -9,7 +9,7 @@ Every new or changed flow is debuggable from its trace alone: one trace from the
 user's action through every service, with the timing and IDs that say what
 happened and where the time went. Instrument new flows and hot paths in the
 same change, frontend and backend; a gap is a defect, like a missing test. The
-`instrumentation` skill covers the reference flows and each runtime's APIs.
+`pattern-observability` skill covers the reference flows and each runtime's APIs.
 
 ## Correlate across hops
 

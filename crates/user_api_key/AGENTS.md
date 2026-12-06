@@ -1,5 +1,7 @@
 # user_api_key
 
+Role model for `pattern-hex`; keep it exemplary, change the skill when you change the shape.
+
 Creates, lists and deletes a user's API keys (`"UserApiKey"`). Authenticating
 a request with a key (`x-macro-user-api-key`) lives in `macro_authorization`.
 

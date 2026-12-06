@@ -40,4 +40,4 @@ module map. SQL grammar is `crates/database_sql`; the agent SQL adapter is
 - `rows_referencing` starts from the GIN reference index and checks grants only
   on databases holding a match.
 
-Skill: `database-core`.
+Skill: `pattern-database`.

@@ -1,6 +1,6 @@
 ---
 name: dump-schema
-description: Dump clean Postgres schema to a file and copy path to clipboard.
+description: Dump the local MacroDB schema (no comments, ownership, or privileges) to a file and copy its path to the clipboard. Use to look up exact table and column names instead of guessing them.
 allowed-tools: Bash
 ---
 
@@ -29,7 +29,10 @@ pg_dump --schema-only --no-owner --no-privileges --no-comments --no-publications
 2. Copy the output path to the clipboard:
 
 ```bash
-echo -n "$OUTPUT_FILE" | pbcopy
+echo -n "$OUTPUT_FILE" | pbcopy        # macOS
+echo -n "$OUTPUT_FILE" | wl-copy       # Linux (Wayland)
 ```
+
+Skip this step if neither is available and just report the path.
 
 3. Report: `Schema dumped to <path> (path copied to clipboard)`

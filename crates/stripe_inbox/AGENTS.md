@@ -1,5 +1,7 @@
 # stripe_inbox
 
+Role model for `pattern-webhooks`; keep it exemplary, change the skill when you change the shape.
+
 The Stripe event inbox: the webhook stores each verified event; per-consumer cursors
 apply them in order per Stripe customer, with retries and dead-lettering; a daily audit
 compares Stripe with what Macro holds. Hosted by `services/authentication_service`

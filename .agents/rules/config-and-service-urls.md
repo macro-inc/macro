@@ -46,7 +46,7 @@ Reference lists: [service URLs](../../docs/development/service-urls.md).
 ## Other runtimes
 
 - **Web app:** hosts from `SERVER_HOSTS` (`servers.ts`), app origin from
-  `getWebOrigin`; flags via `defineFlag` (`feature-flags` skill), not raw
+  `getWebOrigin`; flags via `defineFlag` (`pattern-feature-flags` skill), not raw
   `VITE_ENABLE_*`; declare new `VITE_*` vars in `src/vite-env.d.ts`.
 - **Cloudflare workers:** non-secret config in every `[env.*.vars]` block of
   `wrangler.toml`/`.jsonc` (named envs don't inherit) and
