@@ -112,7 +112,7 @@ impl ImapLab {
     pub async fn received(&self) -> Result<Value, Report> {
         Ok(self
             .http
-            .get("http://127.0.0.1:35825/api/v1/messages")
+            .get("http://127.0.0.1:19825/api/v1/messages")
             .send()
             .await?
             .error_for_status()?
@@ -160,11 +160,11 @@ impl ImapLab {
 }
 
 /// The lab's LocalStack, which holds the local IMAP credential key.
-pub(crate) const LAB_KMS_URL: &str = "http://127.0.0.1:35456";
+pub(crate) const LAB_KMS_URL: &str = "http://127.0.0.1:19456";
 /// The lab's submission listeners, as the engine reaches them.
 const LAB_SUBMISSION: [(&str, &str); 2] = [
-    ("maillab.example.net:465", "127.0.0.1:35465"),
-    ("maillab.example.net:587", "127.0.0.1:35587"),
+    ("maillab.example.net:465", "127.0.0.1:19465"),
+    ("maillab.example.net:587", "127.0.0.1:19587"),
 ];
 
 /// The settings that let `email_service` and `pubsub_workers`, which run the
@@ -201,11 +201,11 @@ pub(crate) fn endpoint_map(submission: Option<&str>) -> String {
     let mut map = serde_json::Map::from_iter([
         (
             "maillab.example.net:993".to_owned(),
-            json!("127.0.0.1:35993"),
+            json!("127.0.0.1:19993"),
         ),
         (
             "maillab.example.net:143".to_owned(),
-            json!("127.0.0.1:35143"),
+            json!("127.0.0.1:19143"),
         ),
     ]);
     for (host, lab) in LAB_SUBMISSION {

@@ -77,7 +77,7 @@ impl Proxy {
                         let connector = Connector::new(LocalEndpoints {
                             addresses: BTreeMap::from([(
                                 "maillab.example.net:465".into(),
-                                "127.0.0.1:35465".into(),
+                                "127.0.0.1:19465".into(),
                             )]),
                             trust_root_pem: Some(ca),
                         })
