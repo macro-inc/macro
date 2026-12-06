@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO document_block_reactions (document_id, block_id, emoji, user_id)\n                 VALUES ($1, $2, $3, $4)\n                 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7ad9d5d8291f8546c941f0cd9cb6b6541758a0314d44f9c32c5ba800d71b19b"
+}

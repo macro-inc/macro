@@ -152,8 +152,10 @@ impl<R: BlockReactionRepository, E: BlockReactionEvents> BlockReactionService<R,
 }
 
 fn validate_block_id(block_id: &str) -> Result<(), MessageError> {
-    // Matches the markdown editor's eight-character Nano ID alphabet.
-    if block_id.len() != 8
+    // Same rule as a markdown block discussion's anchor: a durable editor node
+    // id of 1 to 64 URL-safe characters.
+    if block_id.is_empty()
+        || block_id.len() > 64
         || !block_id
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
@@ -450,7 +452,13 @@ mod tests {
             EntityType::Document,
             AccessLevel::Comment,
         );
-        for (block, emoji) in [("too_short", "👍"), ("ab/c1234", "👍"), ("abcd_123", "\n")] {
+        let too_long = "a".repeat(65);
+        for (block, emoji) in [
+            ("", "👍"),
+            (too_long.as_str(), "👍"),
+            ("ab/c1234", "👍"),
+            ("abcd_123", "\n"),
+        ] {
             assert!(matches!(
                 service
                     .react(commenter.clone(), block.to_owned(), emoji.to_owned(), true)

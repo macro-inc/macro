@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM document_block_reactions WHERE document_id = $1 AND block_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "409823369992f99a99af18d8836bedb312a6ad45e91e4d9c1fce8dd0a52dc6aa"
+}
