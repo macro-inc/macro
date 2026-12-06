@@ -353,7 +353,7 @@ export const ACTIONS: Action[] = [
           editor.dispatchCommand(INSERT_TABLE_COMMAND, {
             columns: '3',
             rows: '3',
-            includeHeaders: false,
+            includeHeaders: true,
           });
         }
       });

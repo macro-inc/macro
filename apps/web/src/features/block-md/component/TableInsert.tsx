@@ -122,7 +122,7 @@ export function TableInsert(
     state.editor.md.editor?.dispatchCommand(INSERT_TABLE_COMMAND, {
       columns: `${clampedCols}`,
       rows: `${clampedRows}`,
-      includeHeaders: false,
+      includeHeaders: true,
     });
     setRows(undefined);
     setCols(undefined);
