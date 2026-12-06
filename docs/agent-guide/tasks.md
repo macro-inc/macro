@@ -388,14 +388,19 @@ assignees.
 - **Pills:** after the people pills, an `<agent> works automatically` pill
   (`project agent` on a project) ends the row under the title, on a project's
   page and in the task composer. It looks like the row's other property pills
-  (theme colors, no purple): the agent's avatar and name, then the wording in
-  muted text, with no dot between them. Empty, someone who can edit sees a
+  (theme colors, no purple): the agent's mark and name, then the wording in
+  muted text, with no dot between them. An agent with no picture is a bare
+  muted robot glyph, sized like the row's other pill icons (no circle); a
+  pictured agent shows its picture, and Macro and Cursor their brand marks.
+  The menu's agent rows, the Properties Agent row, Agent cells and group
+  headers, and the phone project row draw agents the same way. Empty, someone who can edit sees a
   dashed **Assign to agent** pill with a sparkle icon; others see nothing.
 - **Menu:** the Assignees pill and the Agent pill open the same menu: **People**
   (multi-select, saved to Assignees) then **Agents** (saved to Agent). Each
   agent row says **Works automatically**, or **Replaces <name>** while another
   agent is set; picking the current agent clears it. Opened from the Agent pill
-  or row, it starts at the Agents section. Without an agent of your own
+  or row, it starts at the Agents section, scrolling only as far as needed
+  to show it (a list that fits keeps the People heading). Without an agent of your own
   or your team's, Agents ends with **Create an agent** (after the built-in
   agents), which opens the agent setup in Agents. On touch
   devices the task page (standalone, or opened in Tasks, a project or My
