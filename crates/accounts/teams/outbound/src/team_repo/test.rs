@@ -1235,7 +1235,7 @@ async fn an_agent_account_accepting_an_invite_joins_on_an_included_seat(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
+    fixtures(path = "../../fixtures", scripts("teams"))
 )]
 async fn test_rollback_accept_team_invite(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let team_repo = TeamRepositoryImpl::new(pool.clone());
@@ -2039,7 +2039,7 @@ async fn an_agent_account_joining_directly_gets_an_included_seat(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
+    fixtures(path = "../../fixtures", scripts("teams"))
 )]
 async fn test_included_seat_survives_remove_and_rollback(
     pool: Pool<Postgres>,

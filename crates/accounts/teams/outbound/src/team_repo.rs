@@ -1,17 +1,5 @@
 //! Implementation for TeamRepository using MacroDB.
-use teams_core::{
-    model::{
-        AcceptedTeamInvite, AddedTeamMember, CreateTeamError, DueInviteReminder,
-        InviteUsersToTeamError, PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError,
-        RemovedTeamMember, SeatPlan, Team, TeamError, TeamInvite, TeamInviteDetails,
-        TeamInviteLinkTeam, TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamMembers,
-        TeamPlan, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain,
-        normalize_team_slug,
-    },
-    owned_entity_cleanup::ClearedTeam,
-    team_repo::{TeamMembersService, TeamRepository},
-    team_service::invite_resend_interval,
-};
+use self::sql_types::{LinkShare, SeatPlan, TeamPlan, TeamRole};
 use entity_access_db_utils::{EntityAccessSourceType, delete_source_grants, team_share};
 use macro_user_id::{
     cowlike::CowLike,
@@ -28,11 +16,11 @@ use sqlx::{PgPool, Row};
 use std::str::FromStr;
 use teams_core::{
     model::{
-        AcceptedTeamInvite, CreateTeamError, DueInviteReminder, InviteUsersToTeamError,
-        PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError, RemovedTeamMember, Team,
-        TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken,
-        TeamInviteSnapshot, TeamMember, TeamMembers, TeamWithMembers, ToggleAutoJoinDomainError,
-        is_generic_email_domain, normalize_team_slug,
+        AcceptedTeamInvite, AddedTeamMember, CreateTeamError, DueInviteReminder,
+        InviteUsersToTeamError, PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError,
+        RemovedTeamMember, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
+        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamMembers, TeamWithMembers,
+        ToggleAutoJoinDomainError, is_generic_email_domain, normalize_team_slug,
     },
     owned_entity_cleanup::ClearedTeam,
     team_repo::{TeamMembersService, TeamRepository},
@@ -285,7 +273,8 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
             team_id,
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(team_error)?;
 
         Ok(is_team_agent)
     }

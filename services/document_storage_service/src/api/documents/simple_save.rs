@@ -13,9 +13,11 @@ use axum::{
     response::IntoResponse,
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::document::response::DocumentResponseMetadata;
-use model::{
+use permissions_types::share_permission::access_level::EditAccessLevel;
+use s3_key::build_cloud_storage_bucket_document_key;
+use serde::Deserialize;
+use shared_types::document::response::DocumentResponseMetadata;
+use shared_types::{
     document::{DocumentBasic, FileType, check_simple_save},
     response::{GenericErrorResponse, GenericResponse},
 };
