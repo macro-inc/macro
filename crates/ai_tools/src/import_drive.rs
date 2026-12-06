@@ -122,6 +122,7 @@ async fn filed_privately<T>(
     let attribution = context::Attribution {
         correlation_id: context::current(),
         routine_id: context::current_routine(),
+        routine_run: context::current_routine_run(),
         program: context::by_program(),
         session_id: context::current_session(),
         scope: Some(scope),

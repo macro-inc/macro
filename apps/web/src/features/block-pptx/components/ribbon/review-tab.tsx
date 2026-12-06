@@ -46,7 +46,7 @@ export function ReviewTab() {
                 data-testid="pptx-review-spelling"
                 onClick={() => review().spelling()}
               >
-                <TextAUnderline />
+                <TextAUnderline class="size-4" />
                 Spelling
               </RibbonTextButton>
             </RibbonGroup>
@@ -58,7 +58,7 @@ export function ReviewTab() {
                 data-testid="pptx-review-new-comment"
                 onClick={() => c().newComment()}
               >
-                <ChatText />
+                <ChatText class="size-4" />
                 New Comment
               </RibbonTextButton>
               <RibbonPopover
@@ -109,7 +109,7 @@ export function ReviewTab() {
                 data-testid="pptx-review-previous"
                 onClick={() => c().previous()}
               >
-                <ArrowLeft />
+                <ArrowLeft class="size-4" />
                 Previous
               </RibbonTextButton>
               <RibbonTextButton
@@ -119,7 +119,7 @@ export function ReviewTab() {
                 data-testid="pptx-review-next"
                 onClick={() => c().next()}
               >
-                <ArrowRight />
+                <ArrowRight class="size-4" />
                 Next
               </RibbonTextButton>
               <RibbonTextButton
@@ -129,7 +129,7 @@ export function ReviewTab() {
                 data-testid="pptx-review-show-comments"
                 onClick={() => c().togglePane()}
               >
-                <Chats />
+                <Chats class="size-4" />
                 Show Comments
               </RibbonTextButton>
               <RibbonPopover

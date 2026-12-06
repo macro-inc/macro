@@ -1,10 +1,13 @@
 /**
  * Two agents on one call take turns over the room's data channel, not by
- * listening for silence. Each says, as its reply finishes playing, what it
- * said and whether it is done with the call. The other answers that text at
- * once: no end-of-speech wait, no speech-to-text, and a pause between two of
- * its sentences is never a turn. Only in a room of agents that all speak it;
- * with a person on the call, turns are LiveKit's as always.
+ * listening for silence, and each thinks while the other speaks. A reply's
+ * text goes out as soon as the brain has finished it (`text`), while it is
+ * still playing; `end` follows once it has played. The other agent answers
+ * the text at once and holds its answer's audio until that `end`, so it
+ * starts speaking as the first stops: no end-of-speech wait, no
+ * speech-to-text, no thinking in silence, and never over the other. Only in
+ * a room of agents that all speak it; with a person on the call, turns are
+ * LiveKit's as always.
  */
 import { z } from 'zod';
 
@@ -17,25 +20,61 @@ export const agentProgram = 'agent';
 export const agentCallMs = 10 * 60_000;
 /** What one turn can carry. Longer is cut, never refused. */
 export const mostTurnChars = 4000;
+/** The longest an answer is held for the other's `end`: a peer that never sends it can't silence the agent. */
+export const mostHoldMs = 60_000;
 
-/** One finished turn: what was said, and whether the speaker is done with the call. */
-export const PeerTurn = z.object({
-  v: z.literal(1),
-  type: z.literal('end'),
-  text: z.string(),
-  done: z.boolean().optional(),
-});
+/**
+ * One message about a turn. `text`: what the speaker will say, sent as its
+ * brain finishes, with its number `n` and the number of the other's last
+ * text it had when it began (`heard`), and whether it is done with the call.
+ * `end`: turn `n` has finished playing.
+ */
+export const PeerTurn = z.discriminatedUnion('type', [
+  z.object({
+    v: z.literal(2),
+    type: z.literal('text'),
+    n: z.number().int(),
+    heard: z.number().int(),
+    text: z.string(),
+    done: z.boolean().optional(),
+  }),
+  z.object({
+    v: z.literal(2),
+    type: z.literal('end'),
+    n: z.number().int(),
+    done: z.boolean().optional(),
+  }),
+]);
 export type PeerTurn = z.infer<typeof PeerTurn>;
+export type PeerText = Extract<PeerTurn, { readonly type: 'text' }>;
 
-export const encodeTurn = (text: string, done: boolean): Uint8Array =>
-  new TextEncoder().encode(
-    JSON.stringify({
-      v: 1,
-      type: 'end',
-      text: text.slice(0, mostTurnChars),
-      ...(done ? { done } : {}),
-    } satisfies PeerTurn)
-  );
+const encode = (turn: PeerTurn): Uint8Array =>
+  new TextEncoder().encode(JSON.stringify(turn));
+
+/** A reply's text, as soon as the brain has finished it. */
+export const encodeText = ({
+  n,
+  heard,
+  text,
+  done,
+}: {
+  readonly n: number;
+  readonly heard: number;
+  readonly text: string;
+  readonly done: boolean;
+}): Uint8Array =>
+  encode({
+    v: 2,
+    type: 'text',
+    n,
+    heard,
+    text: text.slice(0, mostTurnChars),
+    ...(done ? { done } : {}),
+  });
+
+/** Turn `n` has played. */
+export const encodeEnd = (n: number, done: boolean): Uint8Array =>
+  encode({ v: 2, type: 'end', n, ...(done ? { done } : {}) });
 
 /** A turn from the data channel, or undefined for anything else. */
 export const decodeTurn = (payload: Uint8Array): PeerTurn | undefined => {
@@ -75,9 +114,40 @@ export const collide = (me: string, from: string, busy: boolean): Collision => {
   return me > from ? 'yield' : 'keep';
 };
 
+/** Where the agent's own turn stands when another agent's text comes. */
+export type Own = {
+  /** How many texts the agent has sent. */
+  readonly sent: number;
+  /** A reply of its own is being thought of, its text not sent yet. */
+  readonly thinking: boolean;
+  /** Its reply's text is sent and the reply is still playing. */
+  readonly speaking: boolean;
+};
+
+/**
+ * What to do with another agent's text. `answer`: think now, and hold the
+ * audio until its `end`. `after`: the agent is still playing the reply that
+ * text answers; answer once it has played. A text that was begun before the
+ * other had the agent's latest one crossed it: that is a collision
+ * (`collide`). `none`: nothing to answer (empty, or it is done with the call).
+ */
+export type OnText = 'answer' | 'after' | 'yield' | 'keep' | 'none';
+export const onText = (
+  me: string,
+  from: string,
+  turn: Pick<PeerText, 'heard' | 'text' | 'done'>,
+  own: Own
+): OnText => {
+  if (turn.done === true || turn.text.trim() === '') return 'none';
+  const crossed = turn.heard < own.sent;
+  if (own.thinking || (crossed && own.speaking))
+    return collide(me, from, true) === 'yield' ? 'yield' : 'keep';
+  return own.speaking ? 'after' : 'answer';
+};
+
 /** What LiveKit measured about one answered turn, as a turn span's fields, in milliseconds. */
 export type TurnTimes = {
-  /** The line ended (their speech, or their data turn) until the agent's first audio. */
+  /** The line ended (their speech, or their reply's playout) until the agent's first audio. */
   readonly e2e?: number;
   /** Their speech ended until the final transcript. */
   readonly transcription?: number;

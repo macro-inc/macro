@@ -42,3 +42,6 @@ before treating a helper as a statement-only port.
   stay excluded. Keep ingestion, recomputation and cached projections aligned.
 - The mailbox purge is storage-latency bound; a covering
   `(link_id, thread_id, id)` index was benchmarked and rejected.
+- Queries that pick among or sweep across a user's links name every provider
+  they decode (`IN ('GMAIL','OUTLOOK','IMAP')`); an unknown one must not hide or
+  fail the user's other inboxes. IMAP reads mailbox facts like Outlook.

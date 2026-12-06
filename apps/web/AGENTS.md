@@ -66,6 +66,9 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 - **Imperative dialogs & verification:** Wrap imperative dialogs in their own
   `<Suspense>`. Exercise UI changes in a real browser — typecheck, Biome, and
   Vitest miss interaction bugs ([`docs/playwright-debugging.md`](docs/playwright-debugging.md)).
+- **IMAP connect:** keep credentials in the capture-excluded form and clear them
+  after each attempt; use the server's effective folder roles in settings
+  ([web enrollment](../../docs/architecture/imap-engine.md#web-enrollment)).
 
 ## Related
 

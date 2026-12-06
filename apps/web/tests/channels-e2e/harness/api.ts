@@ -6,7 +6,7 @@ export type SentMessage = { id: string; content: string };
 type NewChannel = {
   /** Left out, the channel gets a name no other test uses. */
   name?: string;
-  type?: 'private' | 'public' | 'team' | 'direct_message';
+  type?: 'private' | 'team' | 'direct_message';
   members?: Person[];
   teamId?: string;
 };
