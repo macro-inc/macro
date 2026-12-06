@@ -485,6 +485,9 @@ fn tests_execution_runtime() -> Expr<Bool> {
         .or(rust_packages().contains("code_execution"))
         .or(rust_packages().contains("agent_code_mode"))
         .or(rust_packages().contains("agent_harness_service"))
+        // Holds every_documented_example_type_checks, agent_code_mode's
+        // documented examples run under Deno.
+        .or(rust_packages().contains("backend_integration_tests"))
 }
 
 /// Install the same pinned runtime shipped in the agent harness container.

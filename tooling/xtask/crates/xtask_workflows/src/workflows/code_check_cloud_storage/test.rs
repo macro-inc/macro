@@ -301,6 +301,23 @@ fn deno_tests_reuse_the_test_run_build() {
     assert_eq!(deno_step["env"]["NEXTEST_RUN_DENO_TESTS"], "true");
 }
 
+/// The documented code-mode examples type-check under Deno from
+/// backend_integration_tests, so a change selecting only that package must
+/// still set up the runtime and run the Deno step.
+#[test]
+fn deno_runs_when_only_the_integration_tests_are_selected() {
+    let condition = serde_json::to_value(setup_execution_runtime()).unwrap()["if"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        condition.contains("backend_integration_tests"),
+        "{condition}"
+    );
+    let run = serde_json::to_value(test_execution_runtime()).unwrap();
+    assert_eq!(run["if"].as_str().unwrap(), condition);
+}
+
 /// Per-test database creation is the bulk of the test run's time, and the
 /// settings `configure_postgres` applies only survive its restart on a bind mount.
 #[test]
