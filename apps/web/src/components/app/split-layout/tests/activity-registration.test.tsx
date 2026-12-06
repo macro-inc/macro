@@ -65,8 +65,8 @@ vi.mock('../layoutUtils', () => ({
     },
   }),
 }));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Authenticating</div>,
+vi.mock('@app/components/view-shell/RouteSkeleton', () => ({
+  RouteSkeleton: () => <div>Authenticating</div>,
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   fileTypeToBlockName: (type: string) => type,
@@ -197,8 +197,10 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => state.touch(),
 }));
 vi.mock('@app/features/routines/queries/entities', () => ({}));
-vi.mock('@ui', () => ({
+vi.mock('@ui', async () => ({
   createVariants: () => () => '',
+  Skeleton: (await import('@ui/components/Skeleton')).Skeleton,
+  cn: (await import('@ui/utils/classname')).cn,
 }));
 
 beforeEach(() => {

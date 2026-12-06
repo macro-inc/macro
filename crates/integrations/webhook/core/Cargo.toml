@@ -1,0 +1,49 @@
+[package]
+edition = "2024"
+name = "webhook_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ingestion = ["dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core", "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures", "dep:user_events", "dep:uuid"]
+schema = ["dep:channels_core", "dep:documents_core", "dep:utoipa", "agent_session_core/schema", "channels_core/schema", "documents_core/schema", "messages_core/schema", "user_events/schema"]
+
+[dependencies]
+egress_guard = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_session_core = { workspace = true, default-features = false, optional = true }
+agent_trigger_core = { workspace = true, optional = true }
+anyhow = { workspace = true }
+call_core = { workspace = true, default-features = false, optional = true }
+channels_core = { workspace = true, default-features = false, optional = true }
+chrono = { workspace = true }
+documents_core = { workspace = true, default-features = false, optional = true }
+entity_access_core = { workspace = true, default-features = false,  optional = true }
+event_stream_core = { workspace = true }
+futures = { workspace = true, optional = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+messages_core = { workspace = true, default-features = false, features = ["broker"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = {workspace = true}
+thiserror = { workspace = true }
+tracing = { workspace = true }
+url = {workspace = true}
+user_events = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+
+[dev-dependencies]
+agent_mail_events = { workspace = true }
+password_events = { workspace = true }
+agent_fold_core = { workspace = true, default-features = false }
+agent_runtime_protocol_core = { workspace = true }
+agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+channel_sender = { workspace = true }
+messages_core = { workspace = true, default-features = false }
+model_owner = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+trigger_context = { workspace = true }
+uuid = { workspace = true }

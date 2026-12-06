@@ -15,21 +15,21 @@ crash-points = []
 [dependencies]
 chrono = { workspace = true }
 clap = { workspace = true }
-firecracker_host_api = { path = "../../crates/firecracker_host_api" }
-firecracker_host_rpc = { path = "../../crates/firecracker_host_rpc" }
+firecracker_host_api = { workspace = true }
+firecracker_host_rpc = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 memchr = { workspace = true }
-pinned_tls = { path = "../../crates/pinned_tls" }
+pinned_tls = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 opentelemetry = { workspace = true, features = ["metrics", "trace"] }
-macro_entrypoint = { path = "../../crates/macro_entrypoint" }
-macro_env = { path = "../../crates/macro_env" }
-macro_rpc = { path = "../../crates/macro_rpc" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_rpc = { workspace = true }
+macro_tower_layers = { workspace = true }
 rootcause = { workspace = true }
 rustix = { workspace = true, features = ["event", "fs", "mount", "process"] }
 rustls = { workspace = true, features = ["std"] }
@@ -46,7 +46,7 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 uuid = { workspace = true }
 zstd = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 
 [dev-dependencies]
 axum = { workspace = true }

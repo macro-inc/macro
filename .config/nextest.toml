@@ -15,6 +15,13 @@ max-threads = 1
 filter = "package(opensearch_client) & binary(content_search)"
 test-group = "opensearch-content-search"
 
+# macrod's tests drive real child processes and fake herdr CLIs; the whole
+# crate runs in about 20 seconds, so a test still going after two minutes is
+# stuck, not slow.
+[[profile.default.overrides]]
+filter = "package(macrod)"
+slow-timeout = { period = "60s", terminate-after = 2 }
+
 # The workspace suite in CI (`main_tests`): the default profile, plus the
 # JUnit report (target/nextest/ci/junit.xml) its alert names failed tests from.
 [profile.ci.junit]
@@ -71,7 +78,7 @@ test-group = "email-e2e-focus"
 filter = "package(email_e2e)"
 test-group = "email-e2e"
 
-# The connectors suite (crates/connectors_e2e/AGENTS.md): scenarios against dev
+# The connectors suite (crates/testing/connectors_e2e/AGENTS.md): scenarios against dev
 # that share two test accounts, so one runs at a time. An agent's turn starts a
 # sandbox first, so a scenario may take several minutes.
 [profile.connectors-e2e]

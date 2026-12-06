@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_approval_request_events SET delivered_at=COALESCE(delivered_at,now()) WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9eac348068977cae653e48c5216ba36dfaf787629443e9f71218fb6e4a5bdac8"
+}

@@ -1,0 +1,639 @@
+diff --git a/crates/integrations/granola_sync/AGENTS.md b/crates/integrations/granola_sync/AGENTS.md
+index f268fb8d2fd..770813e697c 100644
+--- a/crates/integrations/granola_sync/AGENTS.md
++++ b/crates/integrations/granola_sync/AGENTS.md
+@@ -14,7 +14,7 @@ gets one webhook at the widest scope the key accepts (`All`, falling back to
+ `Workspace`), and syncs whose connection went away are stopped. Granola posts
+ signed events to the public webhook route; they are stored durably, then
+ leased, fetched through `ApiConnectionsService::call`, and ingested through
+-`call::domain::imports`. A user connecting Granola starts their sync over at
++`call_core::imports`. A user connecting Granola starts their sync over at
+ once (`inbound::connected_hook`, on the `/connectors` connect hook), and
+ reconcile keeps a holder whose connection could not be resolved: `holders`
+ fails rather than leave them out, so nothing is stopped on an outage.
+@@ -31,12 +31,15 @@ fails rather than leave them out, so nothing is stopped on an outage.
+ 
+ ## Boundaries
+ 
+-- Depends on: `call` import port, `connectors` `ApiConnectionsService` (tests use its `FakeConnectors`).
++- Depends on: `call_core` import port (the outbound adapter retains `call`), `connectors` `ApiConnectionsService` (tests use its `FakeConnectors`).
+ - Used by: `services/agent_harness_service` (composition root, worker, webhook route).
+ 
+ ## Checks
+ 
+-- `cargo test -p granola_sync` (DB tests; leave `SQLX_OFFLINE` unset)
++- `cargo test -p granola_sync_core` for reconciliation policy.
++- `cargo test -p granola_sync_inbound` for webhook and connector-hook contracts.
++- `cargo test -p granola_sync_outbound` for adapters and connector-backed
++  reconciliation (DB tests; leave `SQLX_OFFLINE` unset).
+ 
+ ## Gotchas
+ 
+diff --git a/crates/integrations/granola_sync/core/AGENTS.md b/crates/integrations/granola_sync/core/AGENTS.md
+index 695e8d07853..6c24a535971 100644
+--- a/crates/integrations/granola_sync/core/AGENTS.md
++++ b/crates/integrations/granola_sync/core/AGENTS.md
+@@ -9,6 +9,9 @@ Part of `granola_sync` (see [the family's AGENTS.md](../AGENTS.md)): the domain:
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++- Connector-backed reconciliation tests belong to outbound; core plan tests
++  use only scheduling facts and keep the plan private.
++
+ ## Checks
+ 
+ - `cargo check -p granola_sync_core --all-features --tests`
+diff --git a/crates/integrations/granola_sync/core/Cargo.toml b/crates/integrations/granola_sync/core/Cargo.toml
+index d84beed7455..bb8a4023164 100644
+--- a/crates/integrations/granola_sync/core/Cargo.toml
++++ b/crates/integrations/granola_sync/core/Cargo.toml
+@@ -7,7 +7,7 @@ publish = false
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+-call = { workspace = true, features = ["ports"] }
++call_core = { workspace = true, default-features = false, features = ["ports"] }
+ chrono = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+@@ -18,7 +18,3 @@ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
+-
+-[dev-dependencies]
+-connectors = { workspace = true, features = ["test-fakes"] }
+-tokio = { workspace = true }
+diff --git a/crates/integrations/granola_sync/core/src/ports.rs b/crates/integrations/granola_sync/core/src/ports.rs
+index f98e39aecea..3349dfb96f4 100644
+--- a/crates/integrations/granola_sync/core/src/ports.rs
++++ b/crates/integrations/granola_sync/core/src/ports.rs
+@@ -1,6 +1,6 @@
+ use super::models::*;
+ use async_trait::async_trait;
+-use call::domain::imports::ImportedCall;
++use call_core::imports::ImportedCall;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+diff --git a/crates/integrations/granola_sync/core/src/service.rs b/crates/integrations/granola_sync/core/src/service.rs
+index 662070c9086..14118b9da4b 100644
+--- a/crates/integrations/granola_sync/core/src/service.rs
++++ b/crates/integrations/granola_sync/core/src/service.rs
+@@ -1,6 +1,6 @@
+ use super::{models::*, ports::*};
+ use async_trait::async_trait;
+-use call::domain::imports::CallImportService;
++use call_core::imports::CallImportService;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Arc;
+ use tracing::Instrument;
+diff --git a/crates/integrations/granola_sync/core/src/service/test.rs b/crates/integrations/granola_sync/core/src/service/test.rs
+index 5590ab41905..3ffb7bd00c3 100644
+--- a/crates/integrations/granola_sync/core/src/service/test.rs
++++ b/crates/integrations/granola_sync/core/src/service/test.rs
+@@ -87,244 +87,3 @@ fn an_in_flight_reservation_is_not_raced() {
+     let abandoned = reserving(chrono::Duration::minutes(5));
+     assert_eq!(plan(&accounts, &[abandoned], now).start.len(), 1);
+ }
+-
+-// Reconcile, over the connectors services' shared fake.
+-
+-use call::domain::imports::{ImportedCall, ImportedCallPreview, ImportedCallRecord};
+-use call::domain::records::{CallEntityRecord, CallProvider};
+-use connectors::fake::{FakeConnection, FakeConnectors};
+-use granola_sync_outbound::accounts::ConnectedAccounts;
+-use std::sync::Mutex;
+-
+-/// Sync rows in memory, recording which syncs were stopped.
+-#[derive(Default)]
+-struct FakeRepo {
+-    connections: Mutex<Vec<Connection>>,
+-    stopped: Mutex<Vec<Uuid>>,
+-}
+-
+-impl FakeRepo {
+-    fn syncing(user: MacroUserIdStr<'static>) -> Self {
+-        let repo = Self::default();
+-        repo.connections.lock().unwrap().push(Connection {
+-            id: macro_uuid::generate_uuid_v7(),
+-            namespace: macro_uuid::generate_uuid_v7(),
+-            user_id: user,
+-            scope: Scope::All,
+-            enabled: true,
+-            endpoint_id: Some("endpoint".to_owned()),
+-            secret: Some(SigningSecret("secret".to_owned())),
+-            started_at: chrono::Utc::now(),
+-            last_synced_at: None,
+-            last_error: None,
+-        });
+-        repo
+-    }
+-}
+-
+-#[async_trait]
+-impl SyncRepository for FakeRepo {
+-    async fn by_user(&self, user: &MacroUserIdStr<'static>) -> Result<Option<Connection>> {
+-        let connections = self.connections.lock().unwrap();
+-        Ok(connections.iter().find(|c| &c.user_id == user).cloned())
+-    }
+-    async fn by_id(&self, id: Uuid) -> Result<Option<Connection>> {
+-        let connections = self.connections.lock().unwrap();
+-        Ok(connections.iter().find(|c| c.id == id).cloned())
+-    }
+-    async fn states(&self) -> Result<Vec<SyncState>> {
+-        let connections = self.connections.lock().unwrap();
+-        Ok(connections
+-            .iter()
+-            .map(|c| SyncState {
+-                id: c.id,
+-                user_id: c.user_id.clone(),
+-                scope: c.scope,
+-                enabled: c.enabled,
+-                has_endpoint: c.endpoint_id.is_some(),
+-                started_at: c.started_at,
+-                last_error: c.last_error,
+-            })
+-            .collect())
+-    }
+-    async fn reserve(&self, connection: &Connection) -> Result<bool> {
+-        let mut connections = self.connections.lock().unwrap();
+-        connections.retain(|held| held.user_id != connection.user_id);
+-        connections.push(connection.clone());
+-        Ok(true)
+-    }
+-    async fn activate(&self, id: Uuid, webhook: Webhook, scope: Scope) -> Result<bool> {
+-        let mut connections = self.connections.lock().unwrap();
+-        let Some(connection) = connections.iter_mut().find(|held| held.id == id) else {
+-            return Ok(false);
+-        };
+-        connection.enabled = true;
+-        connection.scope = scope;
+-        connection.endpoint_id = Some(webhook.id);
+-        connection.secret = Some(webhook.secret);
+-        Ok(true)
+-    }
+-    async fn stop(&self, id: Uuid) -> Result<()> {
+-        self.stopped.lock().unwrap().push(id);
+-        Ok(())
+-    }
+-    async fn failed_setup(&self, _id: Uuid) -> Result<()> {
+-        Ok(())
+-    }
+-    async fn enqueue(&self, _id: Uuid, _event: Event) -> Result<()> {
+-        Ok(())
+-    }
+-    async fn claim(&self) -> Result<Option<Job>> {
+-        Ok(None)
+-    }
+-    async fn finish(&self, _job: &Job, _success: bool) -> Result<()> {
+-        Ok(())
+-    }
+-}
+-
+-/// Granola, recording which webhooks were registered and unregistered.
+-#[derive(Default)]
+-struct FakeGranola {
+-    registered: Mutex<Vec<Uuid>>,
+-    unregistered: Mutex<Vec<Uuid>>,
+-}
+-
+-#[async_trait]
+-impl Granola for FakeGranola {
+-    async fn register(
+-        &self,
+-        connection: &Connection,
+-        _url: &str,
+-        _scope: Scope,
+-    ) -> Result<Registration> {
+-        self.registered.lock().unwrap().push(connection.id);
+-        Ok(Registration::Registered(Webhook {
+-            id: format!("endpoint-{}", connection.id),
+-            secret: SigningSecret("secret".to_owned()),
+-        }))
+-    }
+-    async fn unregister(&self, connection: &Connection) -> Result<()> {
+-        self.unregistered.lock().unwrap().push(connection.id);
+-        Ok(())
+-    }
+-    async fn meeting(
+-        &self,
+-        _connection: &Connection,
+-        _note: &NoteId,
+-    ) -> Result<Option<ImportedCall>> {
+-        Ok(None)
+-    }
+-}
+-
+-struct AcceptAll;
+-
+-impl DeliveryVerifier for AcceptAll {
+-    fn verify(&self, _secret: &SigningSecret, _delivery: &Delivery<'_>) -> bool {
+-        true
+-    }
+-}
+-
+-struct NoCalls;
+-
+-#[async_trait]
+-impl CallImportService for NoCalls {
+-    async fn ingest(&self, _call: ImportedCall) -> Result<Uuid> {
+-        Err(rootcause::report!("no calls in this test"))
+-    }
+-    async fn list(&self, _user: &MacroUserIdStr<'static>) -> Result<Vec<ImportedCallPreview>> {
+-        Ok(Vec::new())
+-    }
+-    async fn list_source_records(
+-        &self,
+-        _user: &MacroUserIdStr<'static>,
+-        _provider: CallProvider,
+-    ) -> Result<Vec<ImportedCallRecord>> {
+-        Ok(Vec::new())
+-    }
+-    async fn read(
+-        &self,
+-        _user: &MacroUserIdStr<'static>,
+-        _id: Uuid,
+-    ) -> Result<Option<CallEntityRecord>> {
+-        Ok(None)
+-    }
+-}
+-
+-type FakeService =
+-    Service<FakeRepo, FakeGranola, ConnectedAccounts<connectors::Connectors>, AcceptAll>;
+-
+-fn service(repo: FakeRepo, fake: &FakeConnectors) -> FakeService {
+-    Service {
+-        repo,
+-        granola: FakeGranola::default(),
+-        accounts: ConnectedAccounts(Arc::new(fake.build())),
+-        verifier: AcceptAll,
+-        calls: Arc::new(NoCalls),
+-        public_url: "https://macro.example.com".to_owned(),
+-    }
+-}
+-
+-/// A holder whose connection could not be resolved is not a removed
+-/// connection: reconcile fails and retries, and stops nothing.
+-#[tokio::test]
+-async fn a_holder_that_cannot_be_resolved_keeps_its_sync() {
+-    let fake = FakeConnectors::new()
+-        .with_connections_unreachable(&user("a"))
+-        .with_connection(&user("a"), FakeConnection::app("granola"))
+-        .with_connection(&user("b"), FakeConnection::app("granola"));
+-    let service = service(FakeRepo::syncing(user("a")), &fake);
+-
+-    assert!(service.reconcile().await.is_err());
+-
+-    assert!(service.repo.stopped.lock().unwrap().is_empty());
+-    assert!(service.granola.unregistered.lock().unwrap().is_empty());
+-}
+-
+-#[tokio::test]
+-async fn a_removed_connection_stops_its_sync_and_unregisters_its_webhook() {
+-    let fake = FakeConnectors::new().with_connection(&user("b"), FakeConnection::app("granola"));
+-    let repo = FakeRepo::syncing(user("a"));
+-    let id = repo.connections.lock().unwrap()[0].id;
+-    let service = service(repo, &fake);
+-
+-    service.reconcile().await.unwrap();
+-
+-    assert_eq!(*service.repo.stopped.lock().unwrap(), vec![id]);
+-    assert_eq!(*service.granola.unregistered.lock().unwrap(), vec![id]);
+-}
+-
+-/// Connecting Granola again, perhaps to another account, moves the sync
+-/// onto the new connection at once: the old webhook goes, a new one comes.
+-#[tokio::test]
+-async fn connecting_granola_restarts_the_sync() {
+-    let fake = FakeConnectors::new().with_connection(&user("a"), FakeConnection::app("granola"));
+-    let repo = FakeRepo::syncing(user("a"));
+-    let old = repo.connections.lock().unwrap()[0].id;
+-    let service = service(repo, &fake);
+-
+-    service.connected(user("a")).await.unwrap();
+-
+-    assert_eq!(*service.granola.unregistered.lock().unwrap(), vec![old]);
+-    let registered = service.granola.registered.lock().unwrap().clone();
+-    assert_eq!(registered.len(), 1);
+-    assert_ne!(registered[0], old);
+-    let current = service.repo.by_user(&user("a")).await.unwrap().unwrap();
+-    assert_eq!(current.id, registered[0]);
+-    assert!(current.enabled);
+-}
+-
+-/// A user whose Granola connection gives no API access is not synced, even
+-/// right after connecting.
+-#[tokio::test]
+-async fn connecting_granola_without_api_access_starts_nothing() {
+-    let flagged = user("flagged");
+-    let fake = FakeConnectors::new()
+-        .with_connect_app("granola", false)
+-        .with_macro_connect_enabled(&flagged)
+-        .with_connection(&flagged, FakeConnection::app("granola"));
+-    let service = service(FakeRepo::default(), &fake);
+-
+-    service.connected(flagged).await.unwrap();
+-
+-    assert!(service.granola.registered.lock().unwrap().is_empty());
+-}
+diff --git a/crates/integrations/granola_sync/inbound/Cargo.toml b/crates/integrations/granola_sync/inbound/Cargo.toml
+index fb69bb2cb4f..de9a52bc890 100644
+--- a/crates/integrations/granola_sync/inbound/Cargo.toml
++++ b/crates/integrations/granola_sync/inbound/Cargo.toml
+@@ -9,7 +9,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ axum = { workspace = true }
+ connectors = { workspace = true }
+ granola_sync_core = { workspace = true, default-features = false }
+-http = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
+diff --git a/crates/integrations/granola_sync/outbound/AGENTS.md b/crates/integrations/granola_sync/outbound/AGENTS.md
+index e94e1036635..8072969e492 100644
+--- a/crates/integrations/granola_sync/outbound/AGENTS.md
++++ b/crates/integrations/granola_sync/outbound/AGENTS.md
+@@ -9,6 +9,9 @@ Part of `granola_sync` (see [the family's AGENTS.md](../AGENTS.md)): the outboun
+ - Depends on: `granola_sync_core`.
+ - Used by: the `granola_sync` facade and composition roots.
+ 
++- Connector adapters retain the unified connector facade contract, including
++  its shared fake for adapter and reconciliation tests.
++
+ ## Checks
+ 
+ - `cargo check -p granola_sync_outbound --all-features --tests`
+diff --git a/crates/integrations/granola_sync/outbound/src/accounts/test.rs b/crates/integrations/granola_sync/outbound/src/accounts/test.rs
+index 057552ff184..921e786cee1 100644
+--- a/crates/integrations/granola_sync/outbound/src/accounts/test.rs
++++ b/crates/integrations/granola_sync/outbound/src/accounts/test.rs
+@@ -40,3 +40,5 @@ async fn granola_sync_is_off_for_users_on_macro_connect() {
+     assert!(!accounts.connected(&flagged).await.unwrap());
+     assert_eq!(accounts.holders().await.unwrap(), vec![user("a")]);
+ }
++
++mod reconcile;
+diff --git a/crates/integrations/granola_sync/outbound/src/accounts/test/reconcile.rs b/crates/integrations/granola_sync/outbound/src/accounts/test/reconcile.rs
+new file mode 100644
+index 00000000000..803e1ca2d0d
+--- /dev/null
++++ b/crates/integrations/granola_sync/outbound/src/accounts/test/reconcile.rs
+@@ -0,0 +1,258 @@
++use async_trait::async_trait;
++use granola_sync_core::{
++    models::*,
++    ports::*,
++    service::{Service, SyncService},
++};
++use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
++use std::sync::Arc;
++use uuid::Uuid;
++
++fn user(name: &str) -> MacroUserIdStr<'static> {
++    MacroUserIdStr::parse_from_str(&format!("macro|{name}@test.com"))
++        .unwrap()
++        .into_owned()
++}
++
++// Reconcile, over the connectors services' shared fake.
++
++use super::ConnectedAccounts;
++use call::domain::imports::{
++    CallImportService, ImportedCall, ImportedCallPreview, ImportedCallRecord,
++};
++use call::domain::records::{CallEntityRecord, CallProvider};
++use connectors::fake::{FakeConnection, FakeConnectors};
++use std::sync::Mutex;
++
++/// Sync rows in memory, recording which syncs were stopped.
++#[derive(Default)]
++struct FakeRepo {
++    connections: Mutex<Vec<Connection>>,
++    stopped: Mutex<Vec<Uuid>>,
++}
++
++impl FakeRepo {
++    fn syncing(user: MacroUserIdStr<'static>) -> Self {
++        let repo = Self::default();
++        repo.connections.lock().unwrap().push(Connection {
++            id: macro_uuid::generate_uuid_v7(),
++            namespace: macro_uuid::generate_uuid_v7(),
++            user_id: user,
++            scope: Scope::All,
++            enabled: true,
++            endpoint_id: Some("endpoint".to_owned()),
++            secret: Some(SigningSecret("secret".to_owned())),
++            started_at: chrono::Utc::now(),
++            last_synced_at: None,
++            last_error: None,
++        });
++        repo
++    }
++}
++
++#[async_trait]
++impl SyncRepository for FakeRepo {
++    async fn by_user(&self, user: &MacroUserIdStr<'static>) -> Result<Option<Connection>> {
++        let connections = self.connections.lock().unwrap();
++        Ok(connections.iter().find(|c| &c.user_id == user).cloned())
++    }
++    async fn by_id(&self, id: Uuid) -> Result<Option<Connection>> {
++        let connections = self.connections.lock().unwrap();
++        Ok(connections.iter().find(|c| c.id == id).cloned())
++    }
++    async fn states(&self) -> Result<Vec<SyncState>> {
++        let connections = self.connections.lock().unwrap();
++        Ok(connections
++            .iter()
++            .map(|c| SyncState {
++                id: c.id,
++                user_id: c.user_id.clone(),
++                scope: c.scope,
++                enabled: c.enabled,
++                has_endpoint: c.endpoint_id.is_some(),
++                started_at: c.started_at,
++                last_error: c.last_error,
++            })
++            .collect())
++    }
++    async fn reserve(&self, connection: &Connection) -> Result<bool> {
++        let mut connections = self.connections.lock().unwrap();
++        connections.retain(|held| held.user_id != connection.user_id);
++        connections.push(connection.clone());
++        Ok(true)
++    }
++    async fn activate(&self, id: Uuid, webhook: Webhook, scope: Scope) -> Result<bool> {
++        let mut connections = self.connections.lock().unwrap();
++        let Some(connection) = connections.iter_mut().find(|held| held.id == id) else {
++            return Ok(false);
++        };
++        connection.enabled = true;
++        connection.scope = scope;
++        connection.endpoint_id = Some(webhook.id);
++        connection.secret = Some(webhook.secret);
++        Ok(true)
++    }
++    async fn stop(&self, id: Uuid) -> Result<()> {
++        self.stopped.lock().unwrap().push(id);
++        Ok(())
++    }
++    async fn failed_setup(&self, _id: Uuid) -> Result<()> {
++        Ok(())
++    }
++    async fn enqueue(&self, _id: Uuid, _event: Event) -> Result<()> {
++        Ok(())
++    }
++    async fn claim(&self) -> Result<Option<Job>> {
++        Ok(None)
++    }
++    async fn finish(&self, _job: &Job, _success: bool) -> Result<()> {
++        Ok(())
++    }
++}
++
++/// Granola, recording which webhooks were registered and unregistered.
++#[derive(Default)]
++struct FakeGranola {
++    registered: Mutex<Vec<Uuid>>,
++    unregistered: Mutex<Vec<Uuid>>,
++}
++
++#[async_trait]
++impl Granola for FakeGranola {
++    async fn register(
++        &self,
++        connection: &Connection,
++        _url: &str,
++        _scope: Scope,
++    ) -> Result<Registration> {
++        self.registered.lock().unwrap().push(connection.id);
++        Ok(Registration::Registered(Webhook {
++            id: format!("endpoint-{}", connection.id),
++            secret: SigningSecret("secret".to_owned()),
++        }))
++    }
++    async fn unregister(&self, connection: &Connection) -> Result<()> {
++        self.unregistered.lock().unwrap().push(connection.id);
++        Ok(())
++    }
++    async fn meeting(
++        &self,
++        _connection: &Connection,
++        _note: &NoteId,
++    ) -> Result<Option<ImportedCall>> {
++        Ok(None)
++    }
++}
++
++struct AcceptAll;
++
++impl DeliveryVerifier for AcceptAll {
++    fn verify(&self, _secret: &SigningSecret, _delivery: &Delivery<'_>) -> bool {
++        true
++    }
++}
++
++struct NoCalls;
++
++#[async_trait]
++impl CallImportService for NoCalls {
++    async fn ingest(&self, _call: ImportedCall) -> Result<Uuid> {
++        Err(rootcause::report!("no calls in this test"))
++    }
++    async fn list(&self, _user: &MacroUserIdStr<'static>) -> Result<Vec<ImportedCallPreview>> {
++        Ok(Vec::new())
++    }
++    async fn list_source_records(
++        &self,
++        _user: &MacroUserIdStr<'static>,
++        _provider: CallProvider,
++    ) -> Result<Vec<ImportedCallRecord>> {
++        Ok(Vec::new())
++    }
++    async fn read(
++        &self,
++        _user: &MacroUserIdStr<'static>,
++        _id: Uuid,
++    ) -> Result<Option<CallEntityRecord>> {
++        Ok(None)
++    }
++}
++
++type FakeService =
++    Service<FakeRepo, FakeGranola, ConnectedAccounts<connectors::Connectors>, AcceptAll>;
++
++fn service(repo: FakeRepo, fake: &FakeConnectors) -> FakeService {
++    Service {
++        repo,
++        granola: FakeGranola::default(),
++        accounts: ConnectedAccounts(Arc::new(fake.build())),
++        verifier: AcceptAll,
++        calls: Arc::new(NoCalls),
++        public_url: "https://macro.example.com".to_owned(),
++    }
++}
++
++/// A holder whose connection could not be resolved is not a removed
++/// connection: reconcile fails and retries, and stops nothing.
++#[tokio::test]
++async fn a_holder_that_cannot_be_resolved_keeps_its_sync() {
++    let fake = FakeConnectors::new()
++        .with_connections_unreachable(&user("a"))
++        .with_connection(&user("a"), FakeConnection::app("granola"))
++        .with_connection(&user("b"), FakeConnection::app("granola"));
++    let service = service(FakeRepo::syncing(user("a")), &fake);
++
++    assert!(service.reconcile().await.is_err());
++
++    assert!(service.repo.stopped.lock().unwrap().is_empty());
++    assert!(service.granola.unregistered.lock().unwrap().is_empty());
++}
++
++#[tokio::test]
++async fn a_removed_connection_stops_its_sync_and_unregisters_its_webhook() {
++    let fake = FakeConnectors::new().with_connection(&user("b"), FakeConnection::app("granola"));
++    let repo = FakeRepo::syncing(user("a"));
++    let id = repo.connections.lock().unwrap()[0].id;
++    let service = service(repo, &fake);
++
++    service.reconcile().await.unwrap();
++
++    assert_eq!(*service.repo.stopped.lock().unwrap(), vec![id]);
++    assert_eq!(*service.granola.unregistered.lock().unwrap(), vec![id]);
++}
++
++/// Connecting Granola again, perhaps to another account, moves the sync
++/// onto the new connection at once: the old webhook goes, a new one comes.
++#[tokio::test]
++async fn connecting_granola_restarts_the_sync() {
++    let fake = FakeConnectors::new().with_connection(&user("a"), FakeConnection::app("granola"));
++    let repo = FakeRepo::syncing(user("a"));
++    let old = repo.connections.lock().unwrap()[0].id;
++    let service = service(repo, &fake);
++
++    service.connected(user("a")).await.unwrap();
++
++    assert_eq!(*service.granola.unregistered.lock().unwrap(), vec![old]);
++    let registered = service.granola.registered.lock().unwrap().clone();
++    assert_eq!(registered.len(), 1);
++    assert_ne!(registered[0], old);
++    let current = service.repo.by_user(&user("a")).await.unwrap().unwrap();
++    assert_eq!(current.id, registered[0]);
++    assert!(current.enabled);
++}
++
++/// A user whose Granola connection gives no API access is not synced, even
++/// right after connecting.
++#[tokio::test]
++async fn connecting_granola_without_api_access_starts_nothing() {
++    let flagged = user("flagged");
++    let fake = FakeConnectors::new()
++        .with_connect_app("granola", false)
++        .with_macro_connect_enabled(&flagged)
++        .with_connection(&flagged, FakeConnection::app("granola"));
++    let service = service(FakeRepo::default(), &fake);
++
++    service.connected(flagged).await.unwrap();
++
++    assert!(service.granola.registered.lock().unwrap().is_empty());
++}

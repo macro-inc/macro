@@ -1,10 +1,10 @@
 # Typed RPC services
 
-A service built on `crates/macro_rpc` is two layers. Its proto and the tonic +
+A service built on `crates/platform/http/macro_rpc` is two layers. Its proto and the tonic +
 prost code generated from it stay private to the service's crate. Over them a
 hand-written SDK speaks only domain types: a service trait, an adapter from the
 generated server trait to it, and a client implementing the same trait. Callers
-and service code see only the trait. `crates/firecracker_host_rpc` is the
+and service code see only the trait. `crates/clients/services/firecracker_host_rpc` is the
 reference service.
 
 ## Add a service

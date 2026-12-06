@@ -5,6 +5,7 @@ import {
   ReviewNotesDock,
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -212,6 +213,7 @@ function AgentBlockContent(props: {
               title={() => metadata()?.title ?? undefined}
             />
             <AgentPreviewBanner />
+            <ConnectorsOutageBanner dismissible class="mx-4 mt-3 shrink-0" />
             {/* The Changes pane opens beside the transcript; closed, the
                 transcript keeps the whole width. */}
             <ChangesSplit>

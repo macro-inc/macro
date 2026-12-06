@@ -26,6 +26,7 @@ import { DesignPanel } from '../components/design-panel';
 import { DevInspect } from '../components/dev-inspect';
 import { ExportSection } from '../components/export-section';
 import { FigContextMenu } from '../components/fig-context-menu';
+import { FigLoadingStatus } from '../components/fig-opening';
 import { LayoutGridSection } from '../components/layout-grid-section';
 import { MainMenu } from '../components/main-menu';
 import { MissingFonts } from '../components/missing-fonts';
@@ -1232,9 +1233,7 @@ export function FigViewer() {
             />
           </Show>
           <Show when={viewer.loadingPage()}>
-            <div class="pointer-events-none absolute inset-0 flex items-center justify-center text-ink-muted text-sm">
-              Loading page…
-            </div>
+            <FigLoadingStatus />
           </Show>
           <Show when={!viewer.uiHidden() && !showLayers()}>
             <div class="absolute top-2 left-3 z-10 rounded-lg border border-edge-muted bg-panel p-1">

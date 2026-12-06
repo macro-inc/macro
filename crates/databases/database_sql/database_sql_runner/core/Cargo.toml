@@ -1,0 +1,47 @@
+[package]
+edition = "2024"
+name = "database_sql_runner_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:schemars"]
+# The port fakes and fixture in `test_support`, for the adapters' tests.
+test-utils = ["dep:chrono", "dep:entity_kind", "dep:model_owner"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+base64 = { workspace = true }
+bot_id = { workspace = true }
+chrono = { workspace = true, optional = true }
+contacts_core = { workspace = true }
+database_sql_engine = {workspace = true, features = ["openapi", "schema"]}
+databases_core = { workspace = true, features = ["view_rows"] }
+databases_types = { workspace = true }
+email_core = { workspace = true }
+entity_kind = { workspace = true, optional = true }
+entity_access_core = { workspace = true  }
+filter_ast = { workspace = true }
+grouping_types = { workspace = true }
+item_filters = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true, optional = true }
+pagination_types = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+soup_core = { workspace = true  }
+soup_types = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
+entity_kind = { workspace = true }
+model_owner = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

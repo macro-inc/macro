@@ -43,6 +43,7 @@ export function InboxSelector() {
   const Selector = (selectorProps: { hideLabel?: boolean }) => (
     <SearchableMultiSelect
       options={picker.options}
+      optionsLoading={picker.loading}
       activeIds={picker.activeIds}
       onChange={(ids) => (ids.length ? picker.onChange(ids) : picker.reset())}
       onOnly={picker.selectOnly}

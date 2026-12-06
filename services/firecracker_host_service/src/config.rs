@@ -17,7 +17,7 @@ mod test;
 pub struct Config {
     /// Host name, for registration.
     pub host_name: String,
-    /// Where the API (gRPC, `crates/firecracker_host_rpc`) listens: the
+    /// Where the API (gRPC, `crates/clients/services/firecracker_host_rpc`) listens: the
     /// tunnel or NIC address, never a wildcard.
     pub listen: SocketAddr,
     /// mTLS material.

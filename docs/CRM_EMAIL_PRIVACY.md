@@ -317,9 +317,9 @@ target-specific exclusion tables can keep their own foreign keys and add
 predicates alongside this one, without changing thread exceptions.
 `crm_email_domain_blocked` also honors
 legacy company `email_sync = false` exclusions. The ingestion interaction scan
-(`crates/crm/src/outbound/companies_repo/email_privacy/interactions.sql`) and the
+(`crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql`) and the
 Team view's read of one record's emails (`push_allowed` in
-`crates/email/src/outbound/email_pg_repo/dynamic/query/team_scope.rs`, with the
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/team_scope.rs`, with the
 contributing inboxes in `dynamic/resolve.rs`) apply the same rules set-based, once
 per call instead of once per thread and participant; change them together, and
 keep their parity tests against the functions passing.
@@ -327,7 +327,7 @@ The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
 It also applies the reader's part of direct thread access to every thread
 outside the reader's own inboxes (`hidden_veto` in
-`crates/email/src/outbound/email_pg_repo/dynamic/query/`), in the optimized and
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/`), in the optimized and
 the general Team reads: a participant outside the reader's own domain, in any
 message including drafts, who is a team contact of a company with email sync
 off leaves the thread out for every role, and a hidden contact, or a contact of

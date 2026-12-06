@@ -1,0 +1,17 @@
+id: tsx-skeleton-shimmer
+valid:
+  - |
+    <Skeleton.Line size="sm" width="1/2" />
+  - |
+    <div class="skeleton-card-title text-ink" />
+  - |
+    <span class="size-1.5 rounded-full bg-accent motion-safe:animate-pulse" />
+invalid:
+  - |
+    <div class="skeleton h-3 w-24 rounded-full" />
+  - |
+    <div class="skeleton-shimmer h-3 w-24 rounded-full bg-skeleton" />
+  - |
+    <div class="h-4 w-full rounded bg-skeleton" />
+  - |
+    <div class="motion-safe:animate-pulse rounded bg-hover" />

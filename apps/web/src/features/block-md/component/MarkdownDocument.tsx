@@ -43,6 +43,7 @@ import { HistoryWorkspace } from '../history/HistoryWorkspace';
 import { stampLoroSnapshotState } from '../observability';
 import type { MarkdownDocumentKind, MarkdownDocumentSource } from '../types';
 import { MarkdownNameProvider } from './MarkdownNameProvider';
+import { MarkdownSkeleton } from './MarkdownSkeleton';
 import { Notebook } from './Notebook';
 
 type MarkdownLoroManager = LoroManager<typeof MARKDOWN_LORO_SCHEMA>;
@@ -317,7 +318,7 @@ export function MarkdownDocumentContent(props: MarkdownDocumentContentProps) {
         }}
       >
         <div class="relative portal-scope touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-          <Suspense>
+          <Suspense fallback={<MarkdownSkeleton />}>
             <TraceFlow name="doc.editor">
               <Notebook
                 loroManager={loroManager}

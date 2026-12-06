@@ -21,7 +21,17 @@ export type SecretsPorts = {
   };
   /** Where a sign-in is logged for people. */
   readonly workLog: WorkLogPorts;
+  /**
+   * The agent's request cards the vault says a person answered or
+   * declined, as the hints arrive. Empty in a script's process.
+   */
+  readonly answers: () => AsyncIterable<AnswerHint>;
+  /** A conversation's link in the Macro web app. */
+  readonly link: (channelId: string) => Promise<string>;
 };
+
+/** The vault's hint that a request card was answered: an object, so the wake it starts can be found by it. */
+export type AnswerHint = { readonly requestId: string };
 
 /** Polling as a standing schedule: set while anything is pending, removed when nothing is. */
 export const polling = (

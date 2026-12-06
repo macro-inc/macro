@@ -14,7 +14,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   `cargo run -p agent_fold --bin export_types`.
 - `src/calls/` ships only as `/calls/node` and `/calls/browser`; keep it and
   LiveKit out of `src/macro.ts` (`CALLS.md`).
-- `../sdk-docs`, `../sdk-mcp` and `crates/code_mode_assets` are generated at
+- `../sdk-docs`, `../sdk-mcp` and `crates/ai/code_mode/code_mode_assets` are generated at
   build time, never committed.
 - `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
 - Human-session-only routes stay in the coverage exclusions.
@@ -33,7 +33,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   mode's type check fails programs naming it (`tests/root-exports.test.ts`).
 - Code mode shows only signatures and the first doc sentence (160 chars): lead
   with the rule an agent must follow, one `@routing` sentence per namespace,
-  area rules in `@agent` blocks, never in `crates/prompt`.
+  area rules in `@agent` blocks, never in `crates/ai/sessions/agent_prompts`.
 - Programs are untyped JS: create-style methods call `rejectUnknownOptions`;
   auto-paginating iterators use `iterate`.
 - Handles serialize identity or loaded detail, never clients or tokens;
@@ -41,6 +41,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 - Sandboxes reach only Macro hosts: file bytes go through storage and the
   export host, never only a presigned S3 URL.
 - Program sends are refused with 403; programs use `*Confirmed` methods.
+- Live events: `src/events/subscribe.ts` (resume replays at most 2 minutes).
 - Password vault classes are `@mcp-exclude`: secrets never reach model context.
 - Carry the draft generation through every draft mutation and send draft
   writes with `X-Email-Link-Id`. Mock SDK mutation tests.

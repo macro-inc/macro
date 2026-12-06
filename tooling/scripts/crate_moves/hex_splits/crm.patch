@@ -1,0 +1,2739 @@
+diff --git a/apps/web/src/features/block-pr/data/prDiscussionSource.ts b/apps/web/src/features/block-pr/data/prDiscussionSource.ts
+index 4ff4ed32436..678968241d0 100644
+--- a/apps/web/src/features/block-pr/data/prDiscussionSource.ts
++++ b/apps/web/src/features/block-pr/data/prDiscussionSource.ts
+@@ -9,5 +9,4 @@ import { createSignal } from 'solid-js';
+ // THROWAWAY (prototype): in-memory Macro discussion threads, lost on reload.
+-// The production implementation follows the CRM-comments pattern
+-// (crates/databases/crm/core/src/comment.rs) with a `github_pr` entity
+-// type keyed by github_key; only this file changes when it lands.
++// A production implementation can use entity-backed comments with a
++// `github_pr` entity type keyed by github_key.
+ export function createPrDiscussionSource(): DiscussionSource {
+diff --git a/crates/databases/crm/AGENTS.md b/crates/databases/crm/AGENTS.md
+index 2a375e06f7e..99543b38db7 100644
+--- a/crates/databases/crm/AGENTS.md
++++ b/crates/databases/crm/AGENTS.md
+@@ -51,3 +51,3 @@ tools/HTTP/GraphQL surfaces over them.
+   surfaces for a team.
+-- Not here: the contact *graph* (who a user knows) → `crates/comms/contacts_core`;
++- Not here: the contact *graph* (who a user knows) → `crates/comms/contacts/core`;
+   shared database storage/positions → `crates/databases/databases`.
+@@ -56,2 +56,8 @@ tools/HTTP/GraphQL surfaces over them.
+ 
++- Core owns authorization factories; raw capability constructors stay private.
++- Inbound owns HTTP status and tool error conversion. Outbound owns SQLx and
++  transactional merge effects across the participating storage adapters.
++- Soup owns its three wire conversions. Integrate the paired Soup source
++  before adopting the split.
++
+ - Cargo features gate what's pulled in: `lookup` and `search` are read-only,
+@@ -61,3 +67,3 @@ tools/HTTP/GraphQL surfaces over them.
+   `filter_ast`, `item_filters`, `macro_authorization`, `properties`.
+-- Used by: `email`, `memory`, `agent_tools`, `soup`/`soup_types`, `graphql_crm`,
++- Used by: `email`, `memory`, `agent_tools`, `soup`, `graphql_crm`,
+   `search_service`, `complete_graph`; composition roots include
+@@ -78,8 +84,11 @@ tools/HTTP/GraphQL surfaces over them.
+ 
+-- `cargo test -p crm` (`SQLX_OFFLINE` unset; needs a local MacroDB — see
+-  `.agents/rules/rust/guardrails.md`). After query/migration changes, run
+-  `just sqlx::prepare_db "$DATABASE_URL"` from the repository root inside Nix,
+-  using the same isolated database as the tests.
+-- For member-access changes, also run `cargo test -p crm --all-features member_access`;
+-  the HTTP, search and tool revocation test requires the `search` feature.
++- Core tests: `cargo test -p crm_core --no-default-features --features ports,call_link`.
++- HTTP and extractor tests: `cargo test -p crm_inbound --no-default-features --features axum`.
++- Storage tests: `cargo test -p crm_outbound --no-default-features --features outbound`.
++  Include `merge` when checking the transactional merge adapter.
++- For member-access changes, run
++  `cargo test -p crm_outbound --no-default-features --features outbound,axum,search,ai_tools member_access`.
++- Run SQLx tests with `SQLX_OFFLINE` unset against an isolated, migrated MacroDB.
++  Follow the [database guide](../../../docs/development/database.md) after production query
++  changes. Test-only queries compile against the database and do not belong in the SQLx cache.
+ - After tool input or description changes, regenerate frontend tool types using
+diff --git a/crates/databases/crm/Cargo.toml b/crates/databases/crm/Cargo.toml
+index a6602c28609..4cc4bf2ea75 100644
+--- a/crates/databases/crm/Cargo.toml
++++ b/crates/databases/crm/Cargo.toml
+@@ -88,3 +88,2 @@ crm_inbound = { workspace = true, default-features = false, optional = true }
+ crm_outbound = { workspace = true, default-features = false, optional = true }
+-soup_types = { workspace = true }
+ 
+diff --git a/crates/databases/crm/core/AGENTS.md b/crates/databases/crm/core/AGENTS.md
+index 3fcdd09c193..1517bf37315 100644
+--- a/crates/databases/crm/core/AGENTS.md
++++ b/crates/databases/crm/core/AGENTS.md
+@@ -8,3 +8,8 @@ Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models,
+ 
+-- Depends on: nothing in the family.
++- Owns models, ports, authorization factories and pure policy.
++- Authenticated receipt factories preserve lookup, permission validation and
++  mint order. Internal factories retain the supplied typed capability and
++  derive team facts from the checked port.
++- Storage repeats pure email-rule reference validation under its locks.
++- Domain service tests use a local no-op metadata fake.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+diff --git a/crates/databases/crm/core/Cargo.toml b/crates/databases/crm/core/Cargo.toml
+index 1329369de9e..a0965e98f50 100644
+--- a/crates/databases/crm/core/Cargo.toml
++++ b/crates/databases/crm/core/Cargo.toml
+@@ -11,3 +11,3 @@ ai_tools = [
+   "dep:properties_types",
+-  "entity_access/ports",
++  "entity_access_core/ports",
+   "ports",
+@@ -17,5 +17,5 @@ axum = [
+   "dep:utoipa",
+-  "entity_access/axum",
+-  "entity_access/inbound",
+-  "entity_access/ports",
++  "entity_access_core/schema",
++  "entity_access_core/inbound",
++  "entity_access_core/ports",
+   "ports",
+@@ -24,6 +24,5 @@ merge = ["outbound"]
+ call_link = [
+-  "dep:call",
++  "dep:call_core",
+   "dep:properties_types",
+   "dep:rootcause",
+-  "dep:sqlx",
+   "ports",
+@@ -39,4 +38,4 @@ default = [
+ inbound = ["axum", "ports"]
+-email_discovery = ["dep:sqlx", "ports"]
+-lookup = ["dep:rootcause", "dep:sqlx", "ports"]
++email_discovery = ["ports"]
++lookup = ["dep:rootcause", "ports"]
+ outbound = [
+@@ -44,4 +43,2 @@ outbound = [
+   "dep:properties_types",
+-  "dep:sqlx",
+-  "dep:unfurl",
+   "ports",
+@@ -52,3 +49,3 @@ ports = [
+   "dep:csv",
+-  "dep:databases",
++  "dep:databases_core",
+   "dep:futures",
+@@ -61,5 +58,5 @@ ports = [
+   "dep:utoipa",
+-  "entity_access/ports",
++  "entity_access_core/ports",
+ ]
+-search = ["dep:sqlx", "ports"]
++search = ["ports"]
+ 
+@@ -70,11 +67,11 @@ async-trait = { workspace = true, optional = true }
+ bot_id = { workspace = true, optional = true }
+-call = { workspace = true, features = ["ports"], optional = true }
++call_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ chrono = { workspace = true }
+ csv = { workspace = true, optional = true }
+-databases = { workspace = true, features = ["ports"], optional = true }
++databases_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ databases_types = { workspace = true, optional = true }
+-entity_access = { workspace = true }
++entity_access_core = { workspace = true, default-features = false }
+ filter_ast = { workspace = true }
+ futures = { workspace = true, optional = true }
+-item_filters = { workspace = true }
++item_filters = { workspace = true, default-features = false }
+ macro_user_id = { workspace = true, optional = true }
+@@ -88,7 +85,5 @@ serde_json = { workspace = true }
+ sha2 = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+-system_properties = { workspace = true }
++system_properties_core = { workspace = true, default-features = false }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+-unfurl = { workspace = true, features = ["ports"], optional = true }
+ utoipa = { workspace = true, optional = true }
+@@ -97,4 +92,2 @@ uuid = { workspace = true }
+ [dev-dependencies]
+-databases = { workspace = true, features = ["postgres", "gateway"] }
+-entity_access = { workspace = true }
+ macro_user_id = { workspace = true }
+diff --git a/crates/databases/crm/core/src/auth.rs b/crates/databases/crm/core/src/auth.rs
+index 88b80836789..f2abb02d76f 100644
+--- a/crates/databases/crm/core/src/auth.rs
++++ b/crates/databases/crm/core/src/auth.rs
+@@ -11,14 +11,15 @@
+ //!
+-//! The company / contact / comment receipts are minted by the CRM
+-//! access extractors in [`crm_inbound::axum_extractors`] via
+-//! crate-private constructors. [`CrmTeamReceipt::from_team_receipt`] is
+-//! public because the team receipt it wraps is itself the capability
+-//! (only `entity_access` can produce one) and the team id is derived
+-//! from it — there is nothing to forge. The `dangerously_internal`
+-//! constructors are test-only (`cfg(test)`, crate-private): no production
+-//! caller can mint a receipt without passing an access check.
+-
+-use entity_access::domain::models::{
+-    EntityAccessReceipt, EntityType, RequiredPermission, TeamRole,
++//! Company and contact receipts are minted by core-owned factories over the
++//! entity access port. Authenticated factories check current permission before
++//! minting; internal factories consume an existing typed capability and retain
++//! it unchanged while resolving its team binding. Raw constructors remain
++//! private. Team receipts derive their team id from an existing team capability.
++//! Unchecked convenience constructors remain crate-private and test-only.
++
++use entity_access_core::models::{
++    AccessError, Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission,
++    TeamRole,
+ };
++use entity_access_core::ports::EntityAccessService;
++use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+@@ -41,2 +42,27 @@ mod test;
+ 
++/// The stage at which an authenticated CRM capability could not be created.
++/// Adapters retain the distinction between a failed lookup and a failed mint.
++#[derive(Debug, thiserror::Error)]
++pub enum CrmReceiptError {
++    /// The current entity/team permission lookup failed.
++    #[error(transparent)]
++    Lookup(AccessError),
++    /// The current permission does not satisfy the requested capability.
++    #[error("User does not have access to the requested resource")]
++    Insufficient,
++    /// The entity access layer refused the authenticated capability.
++    #[error(transparent)]
++    Mint(AccessError),
++}
++
++impl CrmReceiptError {
++    /// Recover the original access error for transport response mapping.
++    pub fn into_access_error(self) -> AccessError {
++        match self {
++            Self::Lookup(error) | Self::Mint(error) => error,
++            Self::Insufficient => AccessError::Unauthorized,
++        }
++    }
++}
++
+ /// Capability token for a CRM service call addressing a single company.
+@@ -53,7 +79,51 @@ pub struct CrmCompanyReceipt<T: RequiredPermission> {
+ impl<T: RequiredPermission> CrmCompanyReceipt<T> {
+-    /// Mint a company receipt. Crate-private so only the CRM access
+-    /// extractors can produce one off a verified access check. Unused
+-    /// when the extractor seam (`axum`) isn't compiled (e.g. crm pulled
+-    /// in for `ports` only).
+-    #[cfg_attr(not(feature = "axum"), allow(dead_code))]
++    /// Resolve current access for an acting user and mint a bound company capability.
++    /// Lookup, permission validation, and authenticated minting run in that order.
++    pub async fn for_user(
++        service: &impl EntityAccessService,
++        actor: MacroUserIdStr<'static>,
++        entity_id: String,
++    ) -> Result<Self, CrmReceiptError> {
++        let (permission, team_id, team_role) = service
++            .get_crm_entity_permission_with_team(Some(&actor), &entity_id, EntityType::CrmCompany)
++            .await
++            .map_err(CrmReceiptError::Lookup)?;
++        if !permission.satisfies::<T>() {
++            return Err(CrmReceiptError::Insufficient);
++        }
++        let receipt = EntityAccessReceipt::try_new_authenticated_user(
++            actor,
++            Entity {
++                entity_id,
++                entity_type: EntityType::CrmCompany,
++            },
++            permission,
++        )
++        .map_err(CrmReceiptError::Mint)?;
++        Ok(Self::new(receipt, team_id, team_role))
++    }
++
++    /// Bind an existing internal company capability to its current owning team.
++    /// The supplied capability is retained unchanged, including its permission and auth context.
++    /// Team and role facts are obtained only from the entity access port.
++    pub async fn from_internal_receipt(
++        service: &impl EntityAccessService,
++        receipt: EntityAccessReceipt<T>,
++    ) -> Result<Self, AccessError> {
++        if receipt.entity().entity_type != EntityType::CrmCompany
++            || !matches!(receipt.auth(), EntityAccessAuth::Internal)
++        {
++            return Err(AccessError::Unauthorized);
++        }
++        let (_, team_id, team_role) = service
++            .get_crm_entity_permission_with_team(
++                None,
++                &receipt.entity().entity_id,
++                EntityType::CrmCompany,
++            )
++            .await?;
++        Ok(Self::new(receipt, team_id, team_role))
++    }
++
++    /// Wrap a capability and binding facts resolved by the core factories.
+     pub(crate) fn new(receipt: EntityAccessReceipt<T>, team_id: Uuid, team_role: TeamRole) -> Self {
+@@ -138,6 +208,51 @@ pub struct CrmContactReceipt<T: RequiredPermission> {
+ impl<T: RequiredPermission> CrmContactReceipt<T> {
+-    /// Mint a contact receipt. Crate-private so only the CRM access
+-    /// extractors can produce one off a verified access check. Unused
+-    /// when the extractor seam (`axum`) isn't compiled.
+-    #[cfg_attr(not(feature = "axum"), allow(dead_code))]
++    /// Resolve current access for an acting user and mint a bound contact capability.
++    /// Lookup, permission validation, and authenticated minting run in that order.
++    pub async fn for_user(
++        service: &impl EntityAccessService,
++        actor: MacroUserIdStr<'static>,
++        entity_id: String,
++    ) -> Result<Self, CrmReceiptError> {
++        let (permission, team_id, team_role) = service
++            .get_crm_entity_permission_with_team(Some(&actor), &entity_id, EntityType::CrmContact)
++            .await
++            .map_err(CrmReceiptError::Lookup)?;
++        if !permission.satisfies::<T>() {
++            return Err(CrmReceiptError::Insufficient);
++        }
++        let receipt = EntityAccessReceipt::try_new_authenticated_user(
++            actor,
++            Entity {
++                entity_id,
++                entity_type: EntityType::CrmContact,
++            },
++            permission,
++        )
++        .map_err(CrmReceiptError::Mint)?;
++        Ok(Self::new(receipt, team_id, team_role))
++    }
++
++    /// Bind an existing internal contact capability to its current owning team.
++    /// The supplied capability is retained unchanged, including its permission and auth context.
++    /// Team and role facts are obtained only from the entity access port.
++    pub async fn from_internal_receipt(
++        service: &impl EntityAccessService,
++        receipt: EntityAccessReceipt<T>,
++    ) -> Result<Self, AccessError> {
++        if receipt.entity().entity_type != EntityType::CrmContact
++            || !matches!(receipt.auth(), EntityAccessAuth::Internal)
++        {
++            return Err(AccessError::Unauthorized);
++        }
++        let (_, team_id, team_role) = service
++            .get_crm_entity_permission_with_team(
++                None,
++                &receipt.entity().entity_id,
++                EntityType::CrmContact,
++            )
++            .await?;
++        Ok(Self::new(receipt, team_id, team_role))
++    }
++
++    /// Wrap a capability and binding facts resolved by the core factories.
+     pub(crate) fn new(receipt: EntityAccessReceipt<T>, team_id: Uuid, team_role: TeamRole) -> Self {
+@@ -239,3 +354,3 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
+     pub async fn check_access(&self, repository: &impl CrmMemberAccess) -> Result<(), CrmError> {
+-        use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
++        use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
+         let user = match self.receipt.auth() {
+diff --git a/crates/databases/crm/core/src/auth/test.rs b/crates/databases/crm/core/src/auth/test.rs
+index 54a1def913a..320976f4e19 100644
+--- a/crates/databases/crm/core/src/auth/test.rs
++++ b/crates/databases/crm/core/src/auth/test.rs
+@@ -1,3 +1,3 @@
+ use super::*;
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, TeamRole, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, TeamRole, ViewAccessLevel};
+ 
+@@ -93,3 +93,3 @@ fn team_receipt_from_team_receipt_validates_type_and_id() {
+ fn team_receipt_hidden_gate_derives_from_team_role() {
+-    use entity_access::domain::models::{Entity, EntityPermission, MemberTeamRole, TeamRole};
++    use entity_access_core::models::{Entity, EntityPermission, MemberTeamRole, TeamRole};
+     use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+@@ -122,3 +122,3 @@ fn team_receipt_hidden_gate_derives_from_team_role() {
+ async fn acting_user_bots_follow_current_member_access_without_changing_team_bot_scope() {
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         BotId, BotReceiptScope, Entity, EntityPermission, MemberTeamRole,
+diff --git a/crates/databases/crm/core/src/call_links.rs b/crates/databases/crm/core/src/call_links.rs
+index 56c09c72341..55c0b6f3a90 100644
+--- a/crates/databases/crm/core/src/call_links.rs
++++ b/crates/databases/crm/core/src/call_links.rs
+@@ -4,3 +4,3 @@ use std::future::Future;
+ 
+-use call::domain::{models::CallPeople, ports::CallRecordQueryService};
++use call_core::{models::CallPeople, ports::CallRecordQueryService};
+ use rootcause::Report;
+diff --git a/crates/databases/crm/core/src/company_metadata_resolver.rs b/crates/databases/crm/core/src/company_metadata_resolver.rs
+index bcea7b9bd53..4d0cebb6d67 100644
+--- a/crates/databases/crm/core/src/company_metadata_resolver.rs
++++ b/crates/databases/crm/core/src/company_metadata_resolver.rs
+@@ -5,3 +5,3 @@
+ //! `https://{domain}` via the unfurl service and maps its
+-//! [`unfurl::domain::models::GetUnfurlResponse`] onto [`DomainMetadata`].
++//! `GetUnfurlResponse` onto [`DomainMetadata`].
+ //! Keeping the port abstract here lets the crm domain stay free of HTTP
+diff --git a/crates/databases/crm/core/src/crm_transfer.rs b/crates/databases/crm/core/src/crm_transfer.rs
+index 2ea144f4450..9304c922548 100644
+--- a/crates/databases/crm/core/src/crm_transfer.rs
++++ b/crates/databases/crm/core/src/crm_transfer.rs
+@@ -18,3 +18,3 @@ use std::sync::{Arc, Mutex, PoisonError};
+ 
+-use databases::domain::models::Viewer;
++use databases_core::models::Viewer;
+ use futures::{StreamExt, stream};
+diff --git a/crates/databases/crm/core/src/crm_transfer/models.rs b/crates/databases/crm/core/src/crm_transfer/models.rs
+index d2f77944a16..6c2e9129cbe 100644
+--- a/crates/databases/crm/core/src/crm_transfer/models.rs
++++ b/crates/databases/crm/core/src/crm_transfer/models.rs
+@@ -2,4 +2,4 @@
+ 
+-use databases::domain::models::Viewer;
+-use entity_access::domain::models::AccessError;
++use databases_core::models::Viewer;
++use entity_access_core::models::AccessError;
+ use uuid::Uuid;
+diff --git a/crates/databases/crm/core/src/crm_transfer/records.rs b/crates/databases/crm/core/src/crm_transfer/records.rs
+index d704c956116..5033b4e380c 100644
+--- a/crates/databases/crm/core/src/crm_transfer/records.rs
++++ b/crates/databases/crm/core/src/crm_transfer/records.rs
+@@ -6,4 +6,4 @@ use std::sync::Arc;
+ 
+-use databases::domain::models::Viewer;
+-use entity_access::domain::{
++use databases_core::models::Viewer;
++use entity_access_core::{
+     models::{AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType},
+@@ -20,3 +20,3 @@ use super::super::{
+ use super::models::{Created, TransferError, TransferRecords};
+-use entity_access::domain::models::{MemberTeamRole, ViewAccessLevel};
++use entity_access_core::models::{MemberTeamRole, ViewAccessLevel};
+ 
+diff --git a/crates/databases/crm/core/src/crm_transfer/test.rs b/crates/databases/crm/core/src/crm_transfer/test.rs
+index f91abf11b56..b1e8d2731b6 100644
+--- a/crates/databases/crm/core/src/crm_transfer/test.rs
++++ b/crates/databases/crm/core/src/crm_transfer/test.rs
+@@ -4,5 +4,5 @@ use std::sync::Mutex;
+ use chrono::{TimeZone, Utc};
+-use databases::domain::models::{ColumnId, DatabaseId, OptionId, RowId, TableId, TableVersion};
++use databases_core::models::{ColumnId, DatabaseId, OptionId, RowId, TableId, TableVersion};
+ use databases_types::DateRange;
+-use entity_access::domain::models::AccessLevel;
++use entity_access_core::models::AccessLevel;
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+diff --git a/crates/databases/crm/core/src/email_policy_api.rs b/crates/databases/crm/core/src/email_policy_api.rs
+index 11131b25e8e..8fd38598a1e 100644
+--- a/crates/databases/crm/core/src/email_policy_api.rs
++++ b/crates/databases/crm/core/src/email_policy_api.rs
+@@ -8,3 +8,3 @@ use super::{
+ };
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use serde::{Deserialize, Serialize};
+@@ -105,3 +105,3 @@ impl EmailRuleTargetFacts {
+     /// domain check after taking locks when a preview is queued.
+-    pub(crate) fn validate_references(&self, rules: &[EmailInclusionRule]) -> Result<(), CrmError> {
++    pub fn validate_references(&self, rules: &[EmailInclusionRule]) -> Result<(), CrmError> {
+         for (index, rule) in rules.iter().enumerate() {
+diff --git a/crates/databases/crm/core/src/email_policy_preview.rs b/crates/databases/crm/core/src/email_policy_preview.rs
+index fc2ad233a6c..5627000119f 100644
+--- a/crates/databases/crm/core/src/email_policy_preview.rs
++++ b/crates/databases/crm/core/src/email_policy_preview.rs
+@@ -9,3 +9,3 @@ use super::{
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/databases/crm/core/src/email_privacy.rs b/crates/databases/crm/core/src/email_privacy.rs
+index d272f20bfb1..39160bdd3f3 100644
+--- a/crates/databases/crm/core/src/email_privacy.rs
++++ b/crates/databases/crm/core/src/email_privacy.rs
+@@ -3,5 +3,6 @@
+ #[cfg(any(test, feature = "outbound"))]
+-pub(crate) mod mailbox_domains;
++/// Pure mailbox-domain exclusion policy over repository-supplied facts.
++pub mod mailbox_domains;
+ 
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/databases/crm/core/src/email_privacy/mailbox_domains.rs b/crates/databases/crm/core/src/email_privacy/mailbox_domains.rs
+index 19f42edabd6..b2232c3c76c 100644
+--- a/crates/databases/crm/core/src/email_privacy/mailbox_domains.rs
++++ b/crates/databases/crm/core/src/email_privacy/mailbox_domains.rs
+@@ -13,4 +13,6 @@ mod test;
+ /// Only the facts needed by the guard; never includes a mailbox address.
+-pub(crate) struct ConnectedMailboxDomain {
++pub struct ConnectedMailboxDomain {
++    /// The mailbox domain, without the mailbox address.
+     pub domain: String,
++    /// Whether the mailbox belongs to the caller.
+     pub is_caller: bool,
+@@ -44,3 +46,4 @@ pub(crate) fn conflict(
+ 
+-pub(crate) fn validate(
++/// Reject an exclusion that conflicts with connected mailbox domains.
++pub fn validate(
+     domain: &str,
+@@ -55,3 +58,4 @@ pub(crate) fn validate(
+ 
+-pub(crate) fn warnings(
++/// Report conflicting mailbox domains for existing exclusions.
++pub fn warnings(
+     domains: &[String],
+diff --git a/crates/databases/crm/core/src/email_rule_discovery.rs b/crates/databases/crm/core/src/email_rule_discovery.rs
+index a091cafc6cb..2f6686071ca 100644
+--- a/crates/databases/crm/core/src/email_rule_discovery.rs
++++ b/crates/databases/crm/core/src/email_rule_discovery.rs
+@@ -18,4 +18,4 @@ pub use ports::*;
+ 
+-// The measured small-scope boundary, shared with the scoped input query.
+-pub(crate) const SMALL_CONTRIBUTORS: usize = 8;
++/// The measured small-scope boundary, shared with the scoped input query.
++pub const SMALL_CONTRIBUTORS: usize = 8;
+ 
+diff --git a/crates/databases/crm/core/src/generic_email_domains.rs b/crates/databases/crm/core/src/generic_email_domains.rs
+index 39d417bf7f9..507493a5a30 100644
+--- a/crates/databases/crm/core/src/generic_email_domains.rs
++++ b/crates/databases/crm/core/src/generic_email_domains.rs
+@@ -43,3 +43,3 @@ mod test;
+ /// `www.` prefix.
+-pub(crate) fn is_generic_email_domain(domain: &str) -> bool {
++pub fn is_generic_email_domain(domain: &str) -> bool {
+     let normalized = normalize_domain(domain);
+@@ -65,3 +65,3 @@ pub(crate) fn is_generic_email_domain(domain: &str) -> bool {
+ /// senders stay out regardless.
+-pub(crate) fn is_personal_email_domain(domain: &str) -> bool {
++pub fn is_personal_email_domain(domain: &str) -> bool {
+     contains_ci(CONSUMER_EMAIL_DOMAINS, &normalize_domain(domain))
+diff --git a/crates/databases/crm/core/src/lib.rs b/crates/databases/crm/core/src/lib.rs
+index 6dcccb8e345..5b93c212e2e 100644
+--- a/crates/databases/crm/core/src/lib.rs
++++ b/crates/databases/crm/core/src/lib.rs
+@@ -44,3 +44,3 @@ pub mod email_policy_work;
+ #[cfg(feature = "ports")]
+-pub(crate) mod generic_email_domains;
++pub mod generic_email_domains;
+ 
+diff --git a/crates/databases/crm/core/src/model.rs b/crates/databases/crm/core/src/model.rs
+index 82b2da525ab..fcdcb5b7d54 100644
+--- a/crates/databases/crm/core/src/model.rs
++++ b/crates/databases/crm/core/src/model.rs
+@@ -388,7 +388,2 @@ pub struct CrmAddressStatus {
+ #[serde(rename_all = "lowercase")]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "team_role", rename_all = "lowercase")
+-)]
+ #[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+diff --git a/crates/databases/crm/core/src/pipeline_commercial.rs b/crates/databases/crm/core/src/pipeline_commercial.rs
+index d44bb5c87bf..ccfad5fb0a9 100644
+--- a/crates/databases/crm/core/src/pipeline_commercial.rs
++++ b/crates/databases/crm/core/src/pipeline_commercial.rs
+@@ -4,3 +4,3 @@ use std::collections::HashMap;
+ 
+-use databases::domain::{
++use databases_core::{
+     models::{ColumnId, ColumnProtection, OpBatch, TableDetail},
+diff --git a/crates/databases/crm/core/src/pipeline_commercial/test.rs b/crates/databases/crm/core/src/pipeline_commercial/test.rs
+index 1474e8b6206..476203596f0 100644
+--- a/crates/databases/crm/core/src/pipeline_commercial/test.rs
++++ b/crates/databases/crm/core/src/pipeline_commercial/test.rs
+@@ -1,2 +1,2 @@
+-use databases::domain::models::{DatabaseId, RowId, Table, TableId, TableVersion, ViewId};
++use databases_core::models::{DatabaseId, RowId, Table, TableId, TableVersion, ViewId};
+ 
+diff --git a/crates/databases/crm/core/src/pipeline_workflows.rs b/crates/databases/crm/core/src/pipeline_workflows.rs
+index fe80dc0ca99..24b67304fbb 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows.rs
+@@ -18,3 +18,3 @@ use std::sync::Arc;
+ 
+-use databases::domain::{
++use databases_core::{
+     models::{OpBatch, RowId, TableVersion, Viewer},
+@@ -26,3 +26,3 @@ use databases_types::{
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+@@ -476,3 +476,3 @@ where
+                 super::pipelines::PipelineError::Database(
+-                    databases::domain::models::DatabaseError::InvalidOp(refusal),
++                    databases_core::models::DatabaseError::InvalidOp(refusal),
+                 ) => WorkflowError::Invalid(refusal.reason),
+diff --git a/crates/databases/crm/core/src/pipeline_workflows/entries.rs b/crates/databases/crm/core/src/pipeline_workflows/entries.rs
+index c34b1514d8d..97f48853e5d 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows/entries.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows/entries.rs
+@@ -5,3 +5,3 @@ use std::collections::{BTreeMap, HashMap};
+ 
+-use databases::domain::storage::StorageRow;
++use databases_core::storage::StorageRow;
+ use databases_types::ColumnId;
+diff --git a/crates/databases/crm/core/src/pipeline_workflows/fields.rs b/crates/databases/crm/core/src/pipeline_workflows/fields.rs
+index cd5e1a97c8f..2a7625d3571 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows/fields.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows/fields.rs
+@@ -9,3 +9,3 @@ use std::cmp::Ordering;
+ use chrono::{DateTime, NaiveDate, Utc};
+-use databases::domain::{
++use databases_core::{
+     catalog,
+diff --git a/crates/databases/crm/core/src/pipeline_workflows/models.rs b/crates/databases/crm/core/src/pipeline_workflows/models.rs
+index 9ac5d63d03c..e68d3b4c164 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows/models.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows/models.rs
+@@ -4,4 +4,4 @@ use std::collections::BTreeMap;
+ 
+-use databases::domain::models::{RowId, TableDetail, TableVersion};
+-use entity_access::domain::models::AccessError;
++use databases_core::models::{RowId, TableDetail, TableVersion};
++use entity_access_core::models::AccessError;
+ use uuid::Uuid;
+diff --git a/crates/databases/crm/core/src/pipeline_workflows/ops.rs b/crates/databases/crm/core/src/pipeline_workflows/ops.rs
+index 316d32eb6cd..069fa0a146a 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows/ops.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows/ops.rs
+@@ -4,3 +4,3 @@ use std::collections::HashSet;
+ 
+-use databases::domain::models::Viewer;
++use databases_core::models::Viewer;
+ use databases_types::{
+diff --git a/crates/databases/crm/core/src/pipeline_workflows/records.rs b/crates/databases/crm/core/src/pipeline_workflows/records.rs
+index 78be25604d3..545946538cd 100644
+--- a/crates/databases/crm/core/src/pipeline_workflows/records.rs
++++ b/crates/databases/crm/core/src/pipeline_workflows/records.rs
+@@ -4,3 +4,3 @@ use std::collections::HashMap;
+ 
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use filter_ast::Expr;
+diff --git a/crates/databases/crm/core/src/pipelines.rs b/crates/databases/crm/core/src/pipelines.rs
+index c27f1a18655..b41b9de4d5b 100644
+--- a/crates/databases/crm/core/src/pipelines.rs
++++ b/crates/databases/crm/core/src/pipelines.rs
+@@ -18,3 +18,3 @@ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+-use databases::domain::{
++use databases_core::{
+     models::{
+@@ -26,3 +26,3 @@ use databases::domain::{
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+@@ -214,3 +214,3 @@ pub enum PipelineError {
+     #[error(transparent)]
+-    Access(#[from] entity_access::domain::models::AccessError),
++    Access(#[from] entity_access_core::models::AccessError),
+     /// CRM policy failure.
+@@ -220,3 +220,3 @@ pub enum PipelineError {
+     #[error(transparent)]
+-    Database(#[from] databases::domain::models::DatabaseError),
++    Database(#[from] databases_core::models::DatabaseError),
+     /// Persistence failure.
+@@ -560,3 +560,3 @@ where
+                 .unwrap_or_else(|| {
+-                    use system_properties::StageOption::*;
++                    use system_properties_core::model::StageOption::*;
+                     [Lead, Qualified, Demo, Trial, Negotiation, Customer, Churned]
+@@ -713,3 +713,3 @@ where
+         let grant = match receipt.entity_permission() {
+-            entity_access::domain::models::EntityPermission::AccessLevel { access_level } => {
++            entity_access_core::models::EntityPermission::AccessLevel { access_level } => {
+                 *access_level
+@@ -877,3 +877,3 @@ where
+             receipt.entity_permission(),
+-            entity_access::domain::models::EntityPermission::AccessLevel {
++            entity_access_core::models::EntityPermission::AccessLevel {
+                 access_level: AccessLevel::Edit | AccessLevel::Owner
+diff --git a/crates/databases/crm/core/src/pipelines/columns.rs b/crates/databases/crm/core/src/pipelines/columns.rs
+index bdeb0a36ca2..16dd1255ffe 100644
+--- a/crates/databases/crm/core/src/pipelines/columns.rs
++++ b/crates/databases/crm/core/src/pipelines/columns.rs
+@@ -2,3 +2,3 @@
+ 
+-use databases::domain::{
++use databases_core::{
+     models::{ColumnId, ColumnProtection},
+diff --git a/crates/databases/crm/core/src/pipelines/requirements.rs b/crates/databases/crm/core/src/pipelines/requirements.rs
+index b33f146f4d9..be12d4128d3 100644
+--- a/crates/databases/crm/core/src/pipelines/requirements.rs
++++ b/crates/databases/crm/core/src/pipelines/requirements.rs
+@@ -110,3 +110,3 @@ impl<R: PipelineRepo, D: DatabaseStorageService, A, S> PipelineServiceImpl<R, D,
+         if *version != table.table.version {
+-            return Err(databases::domain::models::DatabaseError::VersionConflict.into());
++            return Err(databases_core::models::DatabaseError::VersionConflict.into());
+         }
+@@ -246,3 +246,3 @@ impl Draft {
+ fn refuse(op: usize, row: Option<usize>, column: ColumnId, reason: String) -> PipelineError {
+-    databases::domain::models::DatabaseError::InvalidOp(databases::domain::models::OpRefusal {
++    databases_core::models::DatabaseError::InvalidOp(databases_core::models::OpRefusal {
+         op,
+diff --git a/crates/databases/crm/core/src/record_import.rs b/crates/databases/crm/core/src/record_import.rs
+index 803cb6ffdd2..67eaed84964 100644
+--- a/crates/databases/crm/core/src/record_import.rs
++++ b/crates/databases/crm/core/src/record_import.rs
+@@ -9,5 +9,5 @@ use std::sync::Arc;
+ 
+-use databases::domain::models::Viewer;
++use databases_core::models::Viewer;
+ use databases_types::MAX_OPTION_LABEL_LEN;
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+@@ -285,3 +285,3 @@ where
+             Uuid,
+-            entity_access::domain::models::TeamRole,
++            entity_access_core::models::TeamRole,
+         )>,
+diff --git a/crates/databases/crm/core/src/record_merge/service.rs b/crates/databases/crm/core/src/record_merge/service.rs
+index e2dffa5d502..cd14a37af2c 100644
+--- a/crates/databases/crm/core/src/record_merge/service.rs
++++ b/crates/databases/crm/core/src/record_merge/service.rs
+@@ -4,3 +4,3 @@ use std::{collections::HashSet, sync::Arc};
+ 
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/crm/core/src/record_merge/test.rs b/crates/databases/crm/core/src/record_merge/test.rs
+index e96abf529b1..54410714d0f 100644
+--- a/crates/databases/crm/core/src/record_merge/test.rs
++++ b/crates/databases/crm/core/src/record_merge/test.rs
+@@ -356,3 +356,3 @@ mod service {
+     use bot_id::BotId;
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
+diff --git a/crates/databases/crm/core/src/search_service.rs b/crates/databases/crm/core/src/search_service.rs
+index ba958fe1cf8..dd3352b3e1c 100644
+--- a/crates/databases/crm/core/src/search_service.rs
++++ b/crates/databases/crm/core/src/search_service.rs
+@@ -2,3 +2,3 @@
+ 
+-use entity_access::domain::models::{MemberTeamRole, TeamRole};
++use entity_access_core::models::{MemberTeamRole, TeamRole};
+ use uuid::Uuid;
+diff --git a/crates/databases/crm/core/src/service.rs b/crates/databases/crm/core/src/service.rs
+index 080cc625c8e..c5c3be10162 100644
+--- a/crates/databases/crm/core/src/service.rs
++++ b/crates/databases/crm/core/src/service.rs
+@@ -23,3 +23,3 @@ use crate::{
+ use chrono::{DateTime, TimeDelta, Utc};
+-use entity_access::domain::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
+ 
+@@ -553,3 +553,3 @@ fn viewer_scope<'a>(
+     use super::contact_listing::CrmContactListScope;
+-    use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
++    use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
+     match access.map(|access| (access, access.receipt().auth())) {
+@@ -748,3 +748,3 @@ where
+     /// Only meaningful with a real resolver: with
+-    /// [`crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver`]
++    /// `NoOpCompanyMetadataResolver`
+     /// every claim would burn an attempt.
+diff --git a/crates/databases/crm/core/src/service/email_policy_api.rs b/crates/databases/crm/core/src/service/email_policy_api.rs
+index 129f8c27e2a..a690d5d4fbe 100644
+--- a/crates/databases/crm/core/src/service/email_policy_api.rs
++++ b/crates/databases/crm/core/src/service/email_policy_api.rs
+@@ -11,3 +11,3 @@ use crate::{
+ };
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use sha2::{Digest, Sha256};
+diff --git a/crates/databases/crm/core/src/service/email_policy_preview.rs b/crates/databases/crm/core/src/service/email_policy_preview.rs
+index a8ebe5beda5..1c8781c5e60 100644
+--- a/crates/databases/crm/core/src/service/email_policy_preview.rs
++++ b/crates/databases/crm/core/src/service/email_policy_preview.rs
+@@ -10,3 +10,3 @@ use crate::{
+ use chrono::Utc;
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use uuid::Uuid;
+diff --git a/crates/databases/crm/core/src/service/email_privacy.rs b/crates/databases/crm/core/src/service/email_privacy.rs
+index 4323187f0f2..e754505c881 100644
+--- a/crates/databases/crm/core/src/service/email_privacy.rs
++++ b/crates/databases/crm/core/src/service/email_privacy.rs
+@@ -11,3 +11,3 @@ use crate::{
+ };
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ 
+diff --git a/crates/databases/crm/core/src/service/test.rs b/crates/databases/crm/core/src/service/test.rs
+index 193e90b8060..1c1cc5c35a9 100644
+--- a/crates/databases/crm/core/src/service/test.rs
++++ b/crates/databases/crm/core/src/service/test.rs
+@@ -11,4 +11,3 @@ use crate::email_privacy::{
+ use crate::model::CrmPermissionRole;
+-use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotId, BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType, TeamRole,
+@@ -1357,3 +1356,3 @@ async fn contact_detail_reads_with_the_receipts_team_and_hidden_scope() {
+             EntityPermission::AccessLevel {
+-                access_level: entity_access::domain::models::AccessLevel::View,
++                access_level: entity_access_core::models::AccessLevel::View,
+             },
+@@ -1379 +1378,10 @@ async fn contact_detail_reads_with_the_receipts_team_and_hidden_scope() {
+ }
++
++#[derive(Debug, Default, Clone, Copy)]
++struct NoOpCompanyMetadataResolver;
++
++impl crate::company_metadata_resolver::CompanyMetadataResolver for NoOpCompanyMetadataResolver {
++    async fn resolve(&self, _domain: &str) -> crate::company_metadata_resolver::DomainResolution {
++        crate::company_metadata_resolver::DomainResolution::Unavailable
++    }
++}
+diff --git a/crates/databases/crm/core/src/stages.rs b/crates/databases/crm/core/src/stages.rs
+index be4fbe82db6..37c61fb0be8 100644
+--- a/crates/databases/crm/core/src/stages.rs
++++ b/crates/databases/crm/core/src/stages.rs
+@@ -4,4 +4,4 @@ use std::collections::{BTreeMap, HashMap, HashSet};
+ 
+-use entity_access::domain::models::MemberTeamRole;
+-use system_properties::StageOption;
++use entity_access_core::models::MemberTeamRole;
++use system_properties_core::model::StageOption;
+ use uuid::Uuid;
+@@ -17,3 +17,3 @@ mod test;
+ /// Name of the team-scoped stage definition; `Stage` is reserved by a trigger.
+-pub use system_properties::CRM_TEAM_STAGE_DEFINITION_NAME;
++pub use system_properties_core::CRM_TEAM_STAGE_DEFINITION_NAME;
+ 
+diff --git a/crates/databases/crm/core/src/stages/test.rs b/crates/databases/crm/core/src/stages/test.rs
+index 13c216a8697..95d89268fcf 100644
+--- a/crates/databases/crm/core/src/stages/test.rs
++++ b/crates/databases/crm/core/src/stages/test.rs
+@@ -3,3 +3,3 @@ use std::sync::{Arc, Mutex};
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     Entity, EntityAccessReceipt, EntityPermission, EntityType, TeamRole,
+@@ -7,3 +7,3 @@ use entity_access::domain::models::{
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+-use system_properties::StageOption;
++use system_properties_core::model::StageOption;
+ 
+diff --git a/crates/databases/crm/inbound/AGENTS.md b/crates/databases/crm/inbound/AGENTS.md
+index 76c4b2ed2e3..7794e407bdb 100644
+--- a/crates/databases/crm/inbound/AGENTS.md
++++ b/crates/databases/crm/inbound/AGENTS.md
+@@ -8,3 +8,5 @@ Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters
+ 
+-- Depends on: `crm_core`.
++- Depends on: `crm_core`; local transparent HTTP errors own response mapping.
++- Existing extractor PostgreSQL tests retain their original axum gate and
++  activate the real outbound provider through a DEV-only `outbound` feature.
+ - Used by: the `crm` facade and composition roots.
+diff --git a/crates/databases/crm/inbound/Cargo.toml b/crates/databases/crm/inbound/Cargo.toml
+index 87b214fb771..0176208c097 100644
+--- a/crates/databases/crm/inbound/Cargo.toml
++++ b/crates/databases/crm/inbound/Cargo.toml
+@@ -88,2 +88,3 @@ system_properties = { workspace = true }
+ tokio = { workspace = true, optional = true }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+@@ -94,3 +95,3 @@ uuid = { workspace = true }
+ agent_correlation = { workspace = true }
+-crm_outbound = { workspace = true, default-features = false }
++crm_outbound = { workspace = true, default-features = false, features = ["outbound"] }
+ databases = { workspace = true, features = ["postgres", "gateway"] }
+diff --git a/crates/databases/crm/inbound/src/axum_extractors.rs b/crates/databases/crm/inbound/src/axum_extractors.rs
+index 36e3cccdccd..d6433bfcd87 100644
+--- a/crates/databases/crm/inbound/src/axum_extractors.rs
++++ b/crates/databases/crm/inbound/src/axum_extractors.rs
+@@ -23,3 +23,3 @@ use entity_access::{
+     domain::{
+-        models::{Entity, EntityAccessReceipt, EntityType, RequiredPermission},
++        models::{EntityType, RequiredPermission},
+         ports::EntityAccessService,
+@@ -93,26 +93,8 @@ where
+             .map_err(ExtractorError::from)?;
+-        let (permission, team_id, team_role) = service
+-            .get_crm_entity_permission_with_team(
+-                Some(&macro_user_id),
+-                &company_id,
+-                EntityType::CrmCompany,
+-            )
++        let receipt = CrmCompanyReceipt::for_user(&*service, macro_user_id, company_id)
+             .await
+-            .map_err(ExtractorError::from)?;
+-
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
+-            macro_user_id,
+-            Entity {
+-                entity_id: company_id,
+-                entity_type: EntityType::CrmCompany,
+-            },
+-            permission,
+-        )?;
++            .map_err(|error| ExtractorError::from(error.into_access_error()))?;
+ 
+         Ok(Self {
+-            receipt: CrmCompanyReceipt::new(receipt, team_id, team_role),
++            receipt,
+             _marker: PhantomData,
+@@ -177,26 +159,8 @@ where
+             .map_err(ExtractorError::from)?;
+-        let (permission, team_id, team_role) = service
+-            .get_crm_entity_permission_with_team(
+-                Some(&macro_user_id),
+-                &contact_id,
+-                EntityType::CrmContact,
+-            )
++        let receipt = CrmContactReceipt::for_user(&*service, macro_user_id, contact_id)
+             .await
+-            .map_err(ExtractorError::from)?;
+-
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
+-            macro_user_id,
+-            Entity {
+-                entity_id: contact_id,
+-                entity_type: EntityType::CrmContact,
+-            },
+-            permission,
+-        )?;
++            .map_err(|error| ExtractorError::from(error.into_access_error()))?;
+ 
+         Ok(Self {
+-            receipt: CrmContactReceipt::new(receipt, team_id, team_role),
++            receipt,
+             _marker: PhantomData,
+diff --git a/crates/databases/crm/inbound/src/axum_extractors/test.rs b/crates/databases/crm/inbound/src/axum_extractors/test.rs
+index c5a4b832a67..ecc11479ab8 100644
+--- a/crates/databases/crm/inbound/src/axum_extractors/test.rs
++++ b/crates/databases/crm/inbound/src/axum_extractors/test.rs
+@@ -23,2 +23,3 @@ use macro_authorization::{
+ };
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::{
+@@ -922,3 +923,3 @@ async fn credential_failures_happen_before_permission_lookup() {
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
+@@ -1182,3 +1183,3 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn contact_detail_http_contract_carries_the_company_summary(
+diff --git a/crates/databases/crm/inbound/src/axum_router.rs b/crates/databases/crm/inbound/src/axum_router.rs
+index bcfc6510d99..c136f81afa4 100644
+--- a/crates/databases/crm/inbound/src/axum_router.rs
++++ b/crates/databases/crm/inbound/src/axum_router.rs
+@@ -297,5 +297,10 @@ where
+ 
+-impl IntoResponse for CrmError {
++/// HTTP response mapping for the owning CRM domain error.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct CrmHttpError(#[from] CrmError);
++
++impl IntoResponse for CrmHttpError {
+     fn into_response(self) -> Response {
+-        match self {
++        match self.0 {
+             CrmError::CompanyNotFoundForTeam => (
+diff --git a/crates/databases/crm/inbound/src/axum_router/blocked_domains.rs b/crates/databases/crm/inbound/src/axum_router/blocked_domains.rs
+index 909247df357..8a7f39f2ea3 100644
+--- a/crates/databases/crm/inbound/src/axum_router/blocked_domains.rs
++++ b/crates/databases/crm/inbound/src/axum_router/blocked_domains.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -15,7 +16,3 @@ use utoipa::ToSchema;
+ 
+-use crm_core::{
+-    auth::CrmTeamReceipt,
+-    model::{CrmBlockedDomain, CrmError},
+-    service::CrmService,
+-};
++use crm_core::{auth::CrmTeamReceipt, model::CrmBlockedDomain, service::CrmService};
+ 
+@@ -62,3 +59,3 @@ pub async fn list_handler<
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<Json<Vec<CrmBlockedDomainResponse>>, CrmError> {
++) -> Result<Json<Vec<CrmBlockedDomainResponse>>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -94,3 +91,3 @@ pub async fn block_handler<
+     Path(domain): Path<String>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -128,3 +125,3 @@ pub async fn unblock_handler<
+     Path(domain): Path<String>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/company_domains.rs b/crates/databases/crm/inbound/src/axum_router/company_domains.rs
+index 82df69d0db8..4add1d84693 100644
+--- a/crates/databases/crm/inbound/src/axum_router/company_domains.rs
++++ b/crates/databases/crm/inbound/src/axum_router/company_domains.rs
+@@ -5,3 +5,3 @@ mod test;
+ 
+-use super::{CrmRouterState, get_company::CrmCompanyResponse};
++use super::{CrmHttpError, CrmRouterState, get_company::CrmCompanyResponse};
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+@@ -11,6 +11,3 @@ use axum::{
+ };
+-use crm_core::{
+-    model::{CompanyDomainHolder, CrmError},
+-    service::CrmService,
+-};
++use crm_core::{model::CompanyDomainHolder, service::CrmService};
+ use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
+@@ -102,3 +99,3 @@ pub async fn add_handler<
+     Json(req): Json<CompanyDomainRequest>,
+-) -> Result<Json<CrmCompanyResponse>, CrmError> {
++) -> Result<Json<CrmCompanyResponse>, CrmHttpError> {
+     let company = state
+@@ -142,3 +139,3 @@ pub async fn remove_handler<
+     Json(req): Json<CompanyDomainRequest>,
+-) -> Result<Json<CrmCompanyResponse>, CrmError> {
++) -> Result<Json<CrmCompanyResponse>, CrmHttpError> {
+     let company = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs b/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
+index 5486463e8c4..5bebdbc1e8e 100644
+--- a/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
++++ b/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
+@@ -12,2 +12,3 @@ use macro_authorization::{
+ };
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use serde_json::{Value, json};
+@@ -98,3 +99,3 @@ async fn send(router: &Router, request: Request<Body>) -> anyhow::Result<(Status
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn company_domain_routes_need_edit_access_and_name_the_company_holding_a_domain(
+diff --git a/crates/databases/crm/inbound/src/axum_router/contact_emails.rs b/crates/databases/crm/inbound/src/axum_router/contact_emails.rs
+index fc19f6ad1be..429cf20f195 100644
+--- a/crates/databases/crm/inbound/src/axum_router/contact_emails.rs
++++ b/crates/databases/crm/inbound/src/axum_router/contact_emails.rs
+@@ -2,2 +2,4 @@
+ 
++use super::CrmHttpError;
++
+ use super::{CrmRouterState, list_company_contacts::CrmContactResponse};
+@@ -8,3 +10,3 @@ use axum::{
+ };
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
+@@ -54,3 +56,3 @@ pub async fn add_handler<
+     Json(req): Json<ContactEmailRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let contact = state
+@@ -93,3 +95,3 @@ pub async fn remove_handler<
+     Json(req): Json<ContactEmailRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let contact = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/create_company.rs b/crates/databases/crm/inbound/src/axum_router/create_company.rs
+index 491566ab81c..e265d000978 100644
+--- a/crates/databases/crm/inbound/src/axum_router/create_company.rs
++++ b/crates/databases/crm/inbound/src/axum_router/create_company.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::State};
+@@ -10,3 +11,3 @@ use utoipa::ToSchema;
+ 
+-use crm_core::{auth::CrmTeamReceipt, model::CrmError, service::CrmService};
++use crm_core::{auth::CrmTeamReceipt, service::CrmService};
+ 
+@@ -56,3 +57,3 @@ pub async fn handler<
+     Json(req): Json<CreateCrmCompanyRequest>,
+-) -> Result<Json<CrmCompanyResponse>, CrmError> {
++) -> Result<Json<CrmCompanyResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/create_contact.rs b/crates/databases/crm/inbound/src/axum_router/create_contact.rs
+index d96962911f3..1d6f1f9ad34 100644
+--- a/crates/databases/crm/inbound/src/axum_router/create_contact.rs
++++ b/crates/databases/crm/inbound/src/axum_router/create_contact.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -12,3 +13,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -62,3 +63,3 @@ pub async fn handler<
+     Json(req): Json<CreateCrmContactRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let contact = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/create_team_contact.rs b/crates/databases/crm/inbound/src/axum_router/create_team_contact.rs
+index 55a5877e8e3..01bad6e538e 100644
+--- a/crates/databases/crm/inbound/src/axum_router/create_team_contact.rs
++++ b/crates/databases/crm/inbound/src/axum_router/create_team_contact.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::State};
+@@ -10,3 +11,3 @@ use utoipa::ToSchema;
+ 
+-use crm_core::{auth::CrmTeamReceipt, model::CrmError, service::CrmService};
++use crm_core::{auth::CrmTeamReceipt, service::CrmService};
+ 
+@@ -60,3 +61,3 @@ pub async fn handler<
+     Json(req): Json<CreateCrmTeamContactRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/email_policy.rs b/crates/databases/crm/inbound/src/axum_router/email_policy.rs
+index ed2e427e430..d7010a5855a 100644
+--- a/crates/databases/crm/inbound/src/axum_router/email_policy.rs
++++ b/crates/databases/crm/inbound/src/axum_router/email_policy.rs
+@@ -1,2 +1,4 @@
+ //! Thin own-member API over the contribution policy service.
++use super::CrmHttpError;
++
+ use super::CrmRouterState;
+@@ -56,3 +58,3 @@ where
+                 .map_err(IntoResponse::into_response)?
+-                .ok_or_else(|| CrmError::AccessDenied.into_response())?;
++                .ok_or_else(|| CrmHttpError::from(CrmError::AccessDenied).into_response())?;
+         let kind = if user.agent_id.is_some() {
+@@ -66,3 +68,3 @@ where
+             access: CrmTeamReceipt::from_team_receipt(receipt)
+-                .map_err(IntoResponse::into_response)?,
++                .map_err(|error| CrmHttpError::from(error).into_response())?,
+             actor: EmailPolicyActor {
+@@ -95,3 +97,3 @@ pub async fn get_handler<
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<Json<EmailPolicyView>, CrmError> {
++) -> Result<Json<EmailPolicyView>, CrmHttpError> {
+     Ok(Json(state.service.email_policy(&access.access).await?))
+@@ -110,3 +112,3 @@ pub async fn update_handler<
+     Json(command): Json<EmailPolicyCommand>,
+-) -> Result<Json<EmailPolicyOutcome>, CrmError> {
++) -> Result<Json<EmailPolicyOutcome>, CrmHttpError> {
+     let result = state
+@@ -132,3 +134,3 @@ pub async fn validate_handler<
+     Json(rules): Json<EmailRuleSet>,
+-) -> Result<Json<EmailRuleValidation>, CrmError> {
++) -> Result<Json<EmailRuleValidation>, CrmHttpError> {
+     Ok(Json(
+@@ -152,3 +154,3 @@ pub async fn history_handler<
+     Query(query): Query<EmailPolicyHistoryQuery>,
+-) -> Result<Json<EmailPolicyHistory>, CrmError> {
++) -> Result<Json<EmailPolicyHistory>, CrmHttpError> {
+     Ok(Json(
+@@ -210,3 +212,3 @@ pub async fn start_preview_handler<
+     Json(input): Json<EmailPreviewRequest>,
+-) -> Result<Json<EmailPreviewView>, CrmError> {
++) -> Result<Json<EmailPreviewView>, CrmHttpError> {
+     Ok(Json(
+@@ -228,3 +230,3 @@ pub async fn preview_handler<
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<Json<Option<EmailPreviewView>>, CrmError> {
++) -> Result<Json<Option<EmailPreviewView>>, CrmHttpError> {
+     Ok(Json(
+@@ -244,3 +246,3 @@ pub async fn cancel_preview_handler<
+     Path(preview_id): Path<Uuid>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+@@ -263,3 +265,3 @@ pub async fn revision_handler<
+     Path(revision): Path<i64>,
+-) -> Result<Json<Option<EmailPolicyRevision>>, CrmError> {
++) -> Result<Json<Option<EmailPolicyRevision>>, CrmHttpError> {
+     Ok(Json(
+diff --git a/crates/databases/crm/inbound/src/axum_router/email_privacy.rs b/crates/databases/crm/inbound/src/axum_router/email_privacy.rs
+index fd7926c687c..7e9a9ca80b3 100644
+--- a/crates/databases/crm/inbound/src/axum_router/email_privacy.rs
++++ b/crates/databases/crm/inbound/src/axum_router/email_privacy.rs
+@@ -2,2 +2,4 @@
+ 
++use super::CrmHttpError;
++
+ use super::CrmRouterState;
+@@ -12,3 +14,2 @@ use crm_core::{
+     },
+-    model::CrmError,
+     service::CrmService,
+@@ -59,3 +60,3 @@ pub async fn excluded_threads_handler<
+     Query(query): Query<ExcludedThreadsQuery>,
+-) -> Result<Json<ExcludedEmailThreads>, CrmError> {
++) -> Result<Json<ExcludedEmailThreads>, CrmHttpError> {
+     let access = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -80,3 +81,3 @@ pub async fn get_handler<
+     Query(query): Query<EmailPrivacyQuery>,
+-) -> Result<Json<EmailPrivacyResponse>, CrmError> {
++) -> Result<Json<EmailPrivacyResponse>, CrmHttpError> {
+     let access = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -100,3 +101,3 @@ pub async fn update_handler<
+     Json(change): Json<EmailPrivacyChange>,
+-) -> Result<Json<EmailPrivacySettings>, CrmError> {
++) -> Result<Json<EmailPrivacySettings>, CrmHttpError> {
+     let access = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/file_unfiled_contacts.rs b/crates/databases/crm/inbound/src/axum_router/file_unfiled_contacts.rs
+index 6b11db99786..0627bd911ab 100644
+--- a/crates/databases/crm/inbound/src/axum_router/file_unfiled_contacts.rs
++++ b/crates/databases/crm/inbound/src/axum_router/file_unfiled_contacts.rs
+@@ -4,2 +4,4 @@
+ 
++use super::CrmHttpError;
++
+ use axum::{
+@@ -122,3 +124,3 @@ pub async fn handler<C, St, Eas, Auth>(
+     Json(request): Json<FileUnfiledContactsRequest>,
+-) -> Result<Json<FileUnfiledContactsResponse>, CrmError>
++) -> Result<Json<FileUnfiledContactsResponse>, CrmHttpError>
+ where
+@@ -130,3 +132,4 @@ where
+             "limit must be between 1 and {MAX_FILING_BATCH}"
+-        )));
++        ))
++        .into());
+     }
+diff --git a/crates/databases/crm/inbound/src/axum_router/get_company.rs b/crates/databases/crm/inbound/src/axum_router/get_company.rs
+index 4bec59ac7cd..3341e688446 100644
+--- a/crates/databases/crm/inbound/src/axum_router/get_company.rs
++++ b/crates/databases/crm/inbound/src/axum_router/get_company.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -149,3 +150,3 @@ pub async fn handler<
+     Query(params): Query<GetCompanyParams>,
+-) -> Result<Json<CrmCompanyResponse>, CrmError> {
++) -> Result<Json<CrmCompanyResponse>, CrmHttpError> {
+     let record = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/get_company_by_domain.rs b/crates/databases/crm/inbound/src/axum_router/get_company_by_domain.rs
+index 1996b87b8db..5357aaa04b7 100644
+--- a/crates/databases/crm/inbound/src/axum_router/get_company_by_domain.rs
++++ b/crates/databases/crm/inbound/src/axum_router/get_company_by_domain.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::Query, extract::State};
+@@ -10,3 +11,3 @@ use utoipa::{IntoParams, ToSchema};
+ 
+-use crm_core::{auth::CrmTeamReceipt, model::CrmError, service::CrmService};
++use crm_core::{auth::CrmTeamReceipt, service::CrmService};
+ 
+@@ -62,3 +63,3 @@ pub async fn handler<
+     Query(params): Query<GetCompanyByDomainParams>,
+-) -> Result<Json<GetCompanyByDomainResponse>, CrmError> {
++) -> Result<Json<GetCompanyByDomainResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/get_contact.rs b/crates/databases/crm/inbound/src/axum_router/get_contact.rs
+index 36dff585659..694dc573e02 100644
+--- a/crates/databases/crm/inbound/src/axum_router/get_contact.rs
++++ b/crates/databases/crm/inbound/src/axum_router/get_contact.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -98,3 +99,3 @@ pub async fn handler<
+     Path(contact_id): Path<Uuid>,
+-) -> Result<Json<CrmContactDetailResponse>, CrmError> {
++) -> Result<Json<CrmContactDetailResponse>, CrmHttpError> {
+     let contact = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/get_contact_by_email.rs b/crates/databases/crm/inbound/src/axum_router/get_contact_by_email.rs
+index 353a8e8ae68..9613b25ce6b 100644
+--- a/crates/databases/crm/inbound/src/axum_router/get_contact_by_email.rs
++++ b/crates/databases/crm/inbound/src/axum_router/get_contact_by_email.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::Query, extract::State};
+@@ -11,3 +12,3 @@ use utoipa::{IntoParams, ToSchema};
+ 
+-use crm_core::{auth::CrmTeamReceipt, model::CrmError, service::CrmService};
++use crm_core::{auth::CrmTeamReceipt, service::CrmService};
+ 
+@@ -60,3 +61,3 @@ pub async fn handler<
+     Query(params): Query<GetContactByEmailParams>,
+-) -> Result<Json<GetContactByEmailResponse>, CrmError> {
++) -> Result<Json<GetContactByEmailResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)
+diff --git a/crates/databases/crm/inbound/src/axum_router/list_company_contacts.rs b/crates/databases/crm/inbound/src/axum_router/list_company_contacts.rs
+index 094b54a6edb..1bbe806f9f7 100644
+--- a/crates/databases/crm/inbound/src/axum_router/list_company_contacts.rs
++++ b/crates/databases/crm/inbound/src/axum_router/list_company_contacts.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,6 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+-use crm_core::{
+-    model::{CrmContact, CrmError},
+-    service::CrmService,
+-};
++use crm_core::{model::CrmContact, service::CrmService};
+ 
+@@ -116,3 +114,3 @@ pub async fn handler<
+     Path(company_id): Path<Uuid>,
+-) -> Result<Json<Vec<CrmContactResponse>>, CrmError> {
++) -> Result<Json<Vec<CrmContactResponse>>, CrmHttpError> {
+     let contacts = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/list_company_contacts_page.rs b/crates/databases/crm/inbound/src/axum_router/list_company_contacts_page.rs
+index 753223a2820..3245314e678 100644
+--- a/crates/databases/crm/inbound/src/axum_router/list_company_contacts_page.rs
++++ b/crates/databases/crm/inbound/src/axum_router/list_company_contacts_page.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -86,3 +87,3 @@ pub async fn handler<
+     Query(params): Query<CompanyContactsPageParams>,
+-) -> Result<Json<CompanyContactsPageResponse>, CrmError> {
++) -> Result<Json<CompanyContactsPageResponse>, CrmHttpError> {
+     let cursor = params
+diff --git a/crates/databases/crm/inbound/src/axum_router/member_access.rs b/crates/databases/crm/inbound/src/axum_router/member_access.rs
+index e0c423eff93..4e6fdd43c63 100644
+--- a/crates/databases/crm/inbound/src/axum_router/member_access.rs
++++ b/crates/databases/crm/inbound/src/axum_router/member_access.rs
+@@ -2,5 +2,7 @@
+ 
++use super::CrmHttpError;
++
+ use super::CrmRouterState;
+ use axum::{Json, extract::State};
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+@@ -26,3 +28,3 @@ pub async fn handler<C: CrmService, St, Eas, Auth: MacroAuthorizationService>(
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<Json<CrmMemberAccessResponse>, CrmError> {
++) -> Result<Json<CrmMemberAccessResponse>, CrmHttpError> {
+     let access = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/previews.rs b/crates/databases/crm/inbound/src/axum_router/previews.rs
+index ff32b50702a..aff421a3cdc 100644
+--- a/crates/databases/crm/inbound/src/axum_router/previews.rs
++++ b/crates/databases/crm/inbound/src/axum_router/previews.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::State};
+@@ -8,3 +9,3 @@ use uuid::Uuid;
+ 
+-use crm_core::{model::CrmError, previews::CrmPreviews, service::CrmService};
++use crm_core::{previews::CrmPreviews, service::CrmService};
+ 
+@@ -52,3 +53,3 @@ pub async fn handler<
+     Json(request): Json<CrmPreviewsRequest>,
+-) -> Result<Json<CrmPreviews>, CrmError> {
++) -> Result<Json<CrmPreviews>, CrmHttpError> {
+     let previews = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/search_contacts.rs b/crates/databases/crm/inbound/src/axum_router/search_contacts.rs
+index 54ac8a9c44f..8c7cc24cdf2 100644
+--- a/crates/databases/crm/inbound/src/axum_router/search_contacts.rs
++++ b/crates/databases/crm/inbound/src/axum_router/search_contacts.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::Query, extract::State};
+@@ -10,3 +11,3 @@ use utoipa::{IntoParams, ToSchema};
+ 
+-use crm_core::{auth::CrmTeamReceipt, model::CrmError, service::CrmService};
++use crm_core::{auth::CrmTeamReceipt, service::CrmService};
+ 
+@@ -59,3 +60,3 @@ pub async fn handler<
+     Query(params): Query<SearchContactsParams>,
+-) -> Result<Json<SearchContactsResponse>, CrmError> {
++) -> Result<Json<SearchContactsResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_company_hidden.rs b/crates/databases/crm/inbound/src/axum_router/set_company_hidden.rs
+index dd0fcb9d23f..44c45e3930a 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_company_hidden.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_company_hidden.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,3 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -62,3 +63,3 @@ pub async fn handler<
+     Json(req): Json<SetCompanyHiddenRequest>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_company_name.rs b/crates/databases/crm/inbound/src/axum_router/set_company_name.rs
+index 2ab55d54f32..f1c89faa2f1 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_company_name.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_company_name.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,3 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -59,3 +60,3 @@ pub async fn handler<
+     Json(req): Json<SetCompanyNameRequest>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_contact_company.rs b/crates/databases/crm/inbound/src/axum_router/set_contact_company.rs
+index 6307354dcd0..88c19a2a294 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_contact_company.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_contact_company.rs
+@@ -2,2 +2,4 @@
+ 
++use super::CrmHttpError;
++
+ use super::{CrmRouterState, list_company_contacts::CrmContactResponse};
+@@ -8,3 +10,4 @@ use axum::{
+ };
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::model::CrmError;
++use crm_core::service::CrmService;
+ use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
+@@ -54,3 +57,3 @@ pub async fn handler<
+     Json(req): Json<SetContactCompanyRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     // A merged company's old id names the company it was merged into.
+@@ -99,3 +102,3 @@ pub async fn unlink_handler<
+     Path(contact_id): Path<Uuid>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let contact = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_contact_email.rs b/crates/databases/crm/inbound/src/axum_router/set_contact_email.rs
+index 0f8e67319fe..5d035f2a3cd 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_contact_email.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_contact_email.rs
+@@ -2,2 +2,4 @@
+ 
++use super::CrmHttpError;
++
+ use super::{CrmRouterState, list_company_contacts::CrmContactResponse};
+@@ -8,3 +10,3 @@ use axum::{
+ };
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
+@@ -53,3 +55,3 @@ pub async fn handler<
+     Json(req): Json<SetContactEmailRequest>,
+-) -> Result<Json<CrmContactResponse>, CrmError> {
++) -> Result<Json<CrmContactResponse>, CrmHttpError> {
+     let contact = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_contact_hidden.rs b/crates/databases/crm/inbound/src/axum_router/set_contact_hidden.rs
+index 40c4e78d8a7..3f4c5f48f00 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_contact_hidden.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_contact_hidden.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,3 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmContactAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -54,3 +55,3 @@ pub async fn handler<
+     Json(req): Json<SetContactHiddenRequest>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_contact_name.rs b/crates/databases/crm/inbound/src/axum_router/set_contact_name.rs
+index 8fd57d166b3..05fa824e049 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_contact_name.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_contact_name.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,3 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmContactAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -58,3 +59,3 @@ pub async fn handler<
+     Json(req): Json<SetContactNameRequest>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+diff --git a/crates/databases/crm/inbound/src/axum_router/set_email_sync.rs b/crates/databases/crm/inbound/src/axum_router/set_email_sync.rs
+index 56a0e384479..0423748019b 100644
+--- a/crates/databases/crm/inbound/src/axum_router/set_email_sync.rs
++++ b/crates/databases/crm/inbound/src/axum_router/set_email_sync.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{
+@@ -13,3 +14,3 @@ use uuid::Uuid;
+ use crate::axum_extractors::CrmCompanyAccessLevelExtractor;
+-use crm_core::{model::CrmError, service::CrmService};
++use crm_core::service::CrmService;
+ 
+@@ -57,3 +58,3 @@ pub async fn handler<
+     Json(req): Json<SetEmailSyncRequest>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     state
+diff --git a/crates/databases/crm/inbound/src/axum_router/stages.rs b/crates/databases/crm/inbound/src/axum_router/stages.rs
+index 89ae955ab5b..4bae395c877 100644
+--- a/crates/databases/crm/inbound/src/axum_router/stages.rs
++++ b/crates/databases/crm/inbound/src/axum_router/stages.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use axum::{Json, extract::State, http::StatusCode};
+@@ -13,3 +14,2 @@ use crm_core::{
+     auth::CrmTeamReceipt,
+-    model::CrmError,
+     stages::{CrmStageService, StageInput, TeamStageSet},
+@@ -94,3 +94,3 @@ pub async fn replace_handler<
+     Json(req): Json<ReplaceCrmStagesRequest>,
+-) -> Result<Json<CrmStagesResponse>, CrmError> {
++) -> Result<Json<CrmStagesResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -129,3 +129,3 @@ pub async fn reset_handler<
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<StatusCode, CrmError> {
++) -> Result<StatusCode, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/axum_router/team_settings.rs b/crates/databases/crm/inbound/src/axum_router/team_settings.rs
+index 7266c8e09e3..63003d3024b 100644
+--- a/crates/databases/crm/inbound/src/axum_router/team_settings.rs
++++ b/crates/databases/crm/inbound/src/axum_router/team_settings.rs
+@@ -1 +1,2 @@
++use super::CrmHttpError;
+ use std::collections::BTreeMap;
+@@ -16,3 +17,3 @@ use crm_core::{
+     auth::CrmTeamReceipt,
+-    model::{CrmError, CrmPermissionRole, CrmTeamSettings, CrmTeamSettingsPatch},
++    model::{CrmPermissionRole, CrmTeamSettings, CrmTeamSettingsPatch},
+     service::CrmService,
+@@ -133,3 +134,3 @@ pub async fn get_handler<
+     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+-) -> Result<Json<CrmTeamSettingsResponse>, CrmError> {
++) -> Result<Json<CrmTeamSettingsResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+@@ -168,3 +169,3 @@ pub async fn update_handler<
+     Json(req): Json<UpdateCrmTeamSettingsRequest>,
+-) -> Result<Json<CrmTeamSettingsResponse>, CrmError> {
++) -> Result<Json<CrmTeamSettingsResponse>, CrmHttpError> {
+     let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/call_archived/test.rs b/crates/databases/crm/inbound/src/call_archived/test.rs
+index 3bbae0d8fc4..0dfc94a4db7 100644
+--- a/crates/databases/crm/inbound/src/call_archived/test.rs
++++ b/crates/databases/crm/inbound/src/call_archived/test.rs
+@@ -56,3 +56,5 @@ struct RecordingLinks {
+ 
+-impl CallRecordLinkStore for Arc<RecordingLinks> {
++struct SharedRecordingLinks(Arc<RecordingLinks>);
++
++impl CallRecordLinkStore for SharedRecordingLinks {
+     async fn link_call_record(
+@@ -62,3 +64,4 @@ impl CallRecordLinkStore for Arc<RecordingLinks> {
+     ) -> Result<(), Report> {
+-        self.links
++        self.0
++            .links
+             .lock()
+@@ -74,3 +77,3 @@ fn consumer_failing(
+ ) -> (
+-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
++    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
+     Arc<RecordingLinks>,
+@@ -86,3 +89,3 @@ fn consumer_failing(
+         },
+-        links.clone(),
++        SharedRecordingLinks(links.clone()),
+     ));
+@@ -95,3 +98,3 @@ fn consumer(
+ ) -> (
+-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
++    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
+     Arc<RecordingLinks>,
+diff --git a/crates/databases/crm/inbound/src/pipeline_workflows.rs b/crates/databases/crm/inbound/src/pipeline_workflows.rs
+index 559ffc76fa3..42fb072078c 100644
+--- a/crates/databases/crm/inbound/src/pipeline_workflows.rs
++++ b/crates/databases/crm/inbound/src/pipeline_workflows.rs
+@@ -186,3 +186,3 @@ pub async fn list_details<
+     State(state): State<PipelineWorkflowRouterState<Workflows, Transfer, Authorization>>,
+-) -> Result<Json<Vec<PipelineFields>>, WorkflowError> {
++) -> Result<Json<Vec<PipelineFields>>, WorkflowHttpError> {
+     let pipelines = state.workflows.pipelines(&viewer(&auth)).await?;
+@@ -206,3 +206,3 @@ pub async fn find_entries<
+     Json(request): Json<FindEntriesRequest>,
+-) -> Result<Json<FoundEntriesResponse>, WorkflowError> {
++) -> Result<Json<FoundEntriesResponse>, WorkflowHttpError> {
+     let query = EntryQuery {
+@@ -232,3 +232,3 @@ pub async fn record_entries<
+     Json(request): Json<RecordEntriesRequest>,
+-) -> Result<Json<Vec<PipelineEntries>>, WorkflowError> {
++) -> Result<Json<Vec<PipelineEntries>>, WorkflowHttpError> {
+     let found = state
+@@ -260,6 +260,6 @@ pub async fn search_entries<
+     Query(query): Query<EntrySearchQuery>,
+-) -> Result<Json<Vec<PipelineEntries>>, WorkflowError> {
++) -> Result<Json<Vec<PipelineEntries>>, WorkflowHttpError> {
+     let search = query.search.trim();
+     if search.is_empty() {
+-        return Err(WorkflowError::Invalid("search must not be empty.".into()));
++        return Err(WorkflowError::Invalid("search must not be empty.".into()).into());
+     }
+@@ -288,3 +288,3 @@ pub async fn add_entries<
+     Json(request): Json<AddEntriesRequest>,
+-) -> Result<Json<AddEntriesResponse>, WorkflowError> {
++) -> Result<Json<AddEntriesResponse>, WorkflowHttpError> {
+     let additions = request
+@@ -339,3 +339,3 @@ pub async fn update_entries<
+     Json(request): Json<UpdateEntriesRequest>,
+-) -> Result<Json<UpdateEntriesResponse>, WorkflowError> {
++) -> Result<Json<UpdateEntriesResponse>, WorkflowHttpError> {
+     let updates = request
+@@ -393,3 +393,3 @@ pub async fn remove_entries<
+     Json(request): Json<RemoveEntriesRequest>,
+-) -> Result<Json<RemoveEntriesResponse>, WorkflowError> {
++) -> Result<Json<RemoveEntriesResponse>, WorkflowHttpError> {
+     let targets: Vec<EntryTarget> = request
+@@ -401,5 +401,5 @@ pub async fn remove_entries<
+     if targets.is_empty() {
+-        return Err(WorkflowError::Invalid(
+-            "Give the entryIds or recordIds to remove.".into(),
+-        ));
++        return Err(
++            WorkflowError::Invalid("Give the entryIds or recordIds to remove.".into()).into(),
++        );
+     }
+@@ -426,3 +426,3 @@ pub async fn create<
+     Json(request): Json<CreatePipelineRequest>,
+-) -> Result<Json<PipelineFields>, WorkflowError> {
++) -> Result<Json<PipelineFields>, WorkflowHttpError> {
+     let created = state
+@@ -449,3 +449,3 @@ pub async fn edit<
+     Json(request): Json<EditPipelineRequest>,
+-) -> Result<Json<PipelineFields>, WorkflowError> {
++) -> Result<Json<PipelineFields>, WorkflowHttpError> {
+     // A scoped session shares nothing; this route's path can't say whether
+@@ -500,3 +500,3 @@ pub async fn import_pipeline<
+     Json(request): Json<ImportPipelineCsvRequest>,
+-) -> Result<Json<PipelineImportResponse>, TransferError> {
++) -> Result<Json<PipelineImportResponse>, TransferHttpError> {
+     let csv = csv_input(request.csv, request.document_id)?;
+@@ -523,3 +523,3 @@ pub async fn import_companies<
+     Json(request): Json<ImportCompaniesCsvRequest>,
+-) -> Result<Json<CompanyImportResponse>, TransferError> {
++) -> Result<Json<CompanyImportResponse>, TransferHttpError> {
+     let csv = csv_input(request.csv, request.document_id)?;
+@@ -535,3 +535,4 @@ pub async fn import_companies<
+                 "Give at most one of pipelineId or newPipeline.".into(),
+-            ));
++            )
++            .into());
+         }
+@@ -559,3 +560,3 @@ pub async fn pipeline_csv<
+     Path(id): Path<Uuid>,
+-) -> Result<Json<PipelineCsvResponse>, TransferError> {
++) -> Result<Json<PipelineCsvResponse>, TransferHttpError> {
+     let csv = state.transfer.pipeline_csv(&viewer(&auth), id).await?;
+@@ -578,3 +579,3 @@ pub async fn export_pipeline<
+     Path(id): Path<Uuid>,
+-) -> Result<Json<PipelineExportResponse>, TransferError> {
++) -> Result<Json<PipelineExportResponse>, TransferHttpError> {
+     let export = state.transfer.export_pipeline(&viewer(&auth), id).await?;
+@@ -593,8 +594,13 @@ fn message(status: StatusCode, message: String) -> Response {
+ 
+-impl IntoResponse for WorkflowError {
++/// HTTP response mapping for the owning CRM domain error.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct WorkflowHttpError(#[from] WorkflowError);
++
++impl IntoResponse for WorkflowHttpError {
+     fn into_response(self) -> Response {
+-        match self {
+-            Self::Invalid(text) => message(StatusCode::BAD_REQUEST, text),
+-            Self::Forbidden(text) => message(StatusCode::FORBIDDEN, text),
+-            Self::NoTeam => message(
++        match self.0 {
++            WorkflowError::Invalid(text) => message(StatusCode::BAD_REQUEST, text),
++            WorkflowError::Forbidden(text) => message(StatusCode::FORBIDDEN, text),
++            WorkflowError::NoTeam => message(
+                 StatusCode::FORBIDDEN,
+@@ -602,5 +608,9 @@ impl IntoResponse for WorkflowError {
+             ),
+-            Self::Pipeline(error) => error.into_response(),
+-            Self::Crm(error) => error.into_response(),
+-            Self::Access(error) => {
++            WorkflowError::Pipeline(error) => {
++                crate::pipelines::PipelineHttpError::from(error).into_response()
++            }
++            WorkflowError::Crm(error) => {
++                crate::axum_router::CrmHttpError::from(error).into_response()
++            }
++            WorkflowError::Access(error) => {
+                 entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+@@ -611,9 +621,18 @@ impl IntoResponse for WorkflowError {
+ 
+-impl IntoResponse for TransferError {
++/// HTTP response mapping for the owning CRM domain error.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct TransferHttpError(#[from] TransferError);
++
++impl IntoResponse for TransferHttpError {
+     fn into_response(self) -> Response {
+-        match self {
+-            Self::Invalid(text) | Self::File(text) => message(StatusCode::BAD_REQUEST, text),
+-            Self::Workflow(error) => error.into_response(),
+-            Self::Crm(error) => error.into_response(),
+-            Self::Access(error) => {
++        match self.0 {
++            TransferError::Invalid(text) | TransferError::File(text) => {
++                message(StatusCode::BAD_REQUEST, text)
++            }
++            TransferError::Workflow(error) => WorkflowHttpError::from(error).into_response(),
++            TransferError::Crm(error) => {
++                crate::axum_router::CrmHttpError::from(error).into_response()
++            }
++            TransferError::Access(error) => {
+                 entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+diff --git a/crates/databases/crm/inbound/src/pipelines.rs b/crates/databases/crm/inbound/src/pipelines.rs
+index b56e0a16f95..56f3b285512 100644
+--- a/crates/databases/crm/inbound/src/pipelines.rs
++++ b/crates/databases/crm/inbound/src/pipelines.rs
+@@ -106,3 +106,3 @@ pub async fn create<P: PipelineService, E: EntityAccessService, A: MacroAuthoriz
+     Json(input): Json<CreatePipeline>,
+-) -> Result<Json<AccessiblePipeline>, PipelineError> {
++) -> Result<Json<AccessiblePipeline>, PipelineHttpError> {
+     Ok(Json(
+@@ -124,3 +124,3 @@ pub async fn list<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
+     State(state): State<PipelineRouterState<P, E, A>>,
+-) -> Result<Json<Vec<AccessiblePipeline>>, PipelineError> {
++) -> Result<Json<Vec<AccessiblePipeline>>, PipelineHttpError> {
+     Ok(Json(
+@@ -157,3 +157,3 @@ pub async fn read<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
+     Path(id): Path<Uuid>,
+-) -> Result<Json<AccessiblePipeline>, PipelineError> {
++) -> Result<Json<AccessiblePipeline>, PipelineHttpError> {
+     Ok(Json(
+@@ -173,3 +173,3 @@ pub async fn table<P: PipelineService, E: EntityAccessService, A: MacroAuthoriza
+     Path(id): Path<Uuid>,
+-) -> Result<Json<databases::domain::models::TableDetail>, PipelineError> {
++) -> Result<Json<databases::domain::models::TableDetail>, PipelineHttpError> {
+     Ok(Json(
+@@ -193,3 +193,3 @@ pub async fn view_positions<
+     Path((id, view)): Path<(Uuid, Uuid)>,
+-) -> Result<Json<Vec<databases::domain::models::CardPosition>>, PipelineError> {
++) -> Result<Json<Vec<databases::domain::models::CardPosition>>, PipelineHttpError> {
+     Ok(Json(
+@@ -220,3 +220,3 @@ pub async fn rows<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
+     Query(query): Query<RowsQuery>,
+-) -> Result<Json<databases::domain::storage::StorageRows>, PipelineError> {
++) -> Result<Json<databases::domain::storage::StorageRows>, PipelineHttpError> {
+     Ok(Json(
+@@ -244,3 +244,3 @@ pub async fn query_rows<
+     Json(query): Json<databases::domain::storage::StorageRowsQuery>,
+-) -> Result<Json<databases::domain::storage::StorageRows>, PipelineError> {
++) -> Result<Json<databases::domain::storage::StorageRows>, PipelineHttpError> {
+     Ok(Json(
+@@ -264,3 +264,3 @@ pub async fn apply_ops<P: PipelineService, E: EntityAccessService, A: MacroAutho
+     Json(batch): Json<databases::domain::models::OpBatch>,
+-) -> Result<Json<databases::domain::models::AppliedOps>, PipelineError> {
++) -> Result<Json<databases::domain::models::AppliedOps>, PipelineHttpError> {
+     Ok(Json(
+@@ -288,3 +288,3 @@ pub async fn stage_requirements<
+     Path(id): Path<Uuid>,
+-) -> Result<Json<Vec<StageRequirement>>, PipelineError> {
++) -> Result<Json<Vec<StageRequirement>>, PipelineHttpError> {
+     Ok(Json(
+@@ -309,3 +309,3 @@ pub async fn set_stage_requirement<
+     Json(rule): Json<StageRequirement>,
+-) -> Result<StatusCode, PipelineError> {
++) -> Result<StatusCode, PipelineHttpError> {
+     state
+@@ -350,3 +350,3 @@ pub async fn rename<P: PipelineService, E: EntityAccessService, A: MacroAuthoriz
+     Json(input): Json<RenamePipeline>,
+-) -> Result<StatusCode, PipelineError> {
++) -> Result<StatusCode, PipelineHttpError> {
+     state
+@@ -368,3 +368,3 @@ pub async fn share<P: PipelineService, E: EntityAccessService, A: MacroAuthoriza
+     Json(input): Json<SharePipeline>,
+-) -> Result<StatusCode, PipelineError> {
++) -> Result<StatusCode, PipelineHttpError> {
+     state
+@@ -389,3 +389,3 @@ pub async fn permissions<
+     Path(id): Path<Uuid>,
+-) -> Result<Json<SharePermissionV2>, PipelineError> {
++) -> Result<Json<SharePermissionV2>, PipelineHttpError> {
+     Ok(Json(
+@@ -411,3 +411,3 @@ pub async fn update_permissions<
+     Json(request): Json<UpdateSharePermissionRequestV2>,
+-) -> Result<Json<SharePermissionV2>, PipelineError> {
++) -> Result<Json<SharePermissionV2>, PipelineHttpError> {
+     Ok(Json(
+@@ -430,3 +430,3 @@ pub async fn trash<P: PipelineService, E: EntityAccessService, A: MacroAuthoriza
+     Json(input): Json<TrashPipeline>,
+-) -> Result<StatusCode, PipelineError> {
++) -> Result<StatusCode, PipelineHttpError> {
+     state
+@@ -441,6 +441,17 @@ pub async fn trash<P: PipelineService, E: EntityAccessService, A: MacroAuthoriza
+ 
+-impl IntoResponse for PipelineError {
++/// HTTP response mapping for the owning CRM domain error.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct PipelineHttpError(#[from] PipelineError);
++
++impl From<crm_core::model::CrmError> for PipelineHttpError {
++    fn from(error: crm_core::model::CrmError) -> Self {
++        Self(PipelineError::from(error))
++    }
++}
++
++impl IntoResponse for PipelineHttpError {
+     fn into_response(self) -> Response {
+-        match self {
+-            Self::Invalid(message) => (
++        match self.0 {
++            PipelineError::Invalid(message) => (
+                 StatusCode::BAD_REQUEST,
+@@ -449,8 +460,10 @@ impl IntoResponse for PipelineError {
+                 .into_response(),
+-            Self::NotFound => StatusCode::NOT_FOUND.into_response(),
+-            Self::Access(error) => {
++            PipelineError::NotFound => StatusCode::NOT_FOUND.into_response(),
++            PipelineError::Access(error) => {
+                 entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+             }
+-            Self::Crm(error) => error.into_response(),
+-            Self::Database(error) => {
++            PipelineError::Crm(error) => {
++                crate::axum_router::CrmHttpError::from(error).into_response()
++            }
++            PipelineError::Database(error) => {
+                 use databases::domain::models::DatabaseError;
+diff --git a/crates/databases/crm/inbound/src/record_merge.rs b/crates/databases/crm/inbound/src/record_merge.rs
+index 624878c4e9a..d4ae640ad5e 100644
+--- a/crates/databases/crm/inbound/src/record_merge.rs
++++ b/crates/databases/crm/inbound/src/record_merge.rs
+@@ -137,8 +137,14 @@ pub struct MergeErrorResponse {
+ 
+-impl IntoResponse for MergeError {
++/// HTTP response mapping for a CRM merge failure.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct MergeHttpError(#[from] MergeError);
++
++impl IntoResponse for MergeHttpError {
+     fn into_response(self) -> Response {
+-        if let MergeError::Crm(error) = self {
++        let error = self.0;
++        if let MergeError::Crm(error) = error {
+             return match error {
+                 CrmError::AccessDenied | CrmError::CrmDisabledForTeam | CrmError::Contended => {
+-                    error.into_response()
++                    crate::axum_router::CrmHttpError::from(error).into_response()
+                 }
+@@ -160,3 +166,3 @@ impl IntoResponse for MergeError {
+         }
+-        let status = match &self {
++        let status = match &error {
+             MergeError::PermissionRequired | MergeError::Unavailable => StatusCode::FORBIDDEN,
+@@ -166,3 +172,3 @@ impl IntoResponse for MergeError {
+         };
+-        let (record_id, current_id) = match &self {
++        let (record_id, current_id) = match &error {
+             MergeError::RecordHidden(id) => (Some(*id), None),
+@@ -174,3 +180,3 @@ impl IntoResponse for MergeError {
+         };
+-        let blocked = match &self {
++        let blocked = match &error {
+             MergeError::Conflict(block) => Some(block.clone()),
+@@ -181,4 +187,4 @@ impl IntoResponse for MergeError {
+             Json(MergeErrorResponse {
+-                code: self.code().into(),
+-                message: self.to_string(),
++                code: error.code().into(),
++                message: error.to_string(),
+                 record_id,
+@@ -231,3 +237,3 @@ pub async fn preview<
+     Json(request): Json<MergePreviewRequest>,
+-) -> Result<Json<MergePreview>, MergeError> {
++) -> Result<Json<MergePreview>, MergeHttpError> {
+     let targets = MergeTargets::new(request.record_type, request.survivor_id, request.source_ids)?;
+@@ -265,3 +271,3 @@ pub async fn commit<
+     Json(request): Json<MergeCommitRequest>,
+-) -> Result<Json<MergeOutcome>, MergeError> {
++) -> Result<Json<MergeOutcome>, MergeHttpError> {
+     let command = MergeCommand {
+diff --git a/crates/databases/crm/inbound/src/toolset.rs b/crates/databases/crm/inbound/src/toolset.rs
+index 114632c892f..f4a6db92e55 100644
+--- a/crates/databases/crm/inbound/src/toolset.rs
++++ b/crates/databases/crm/inbound/src/toolset.rs
+@@ -44,3 +44,3 @@ use uuid::Uuid;
+ use crm_core::{
+-    auth::{CrmCompanyReceipt, CrmTeamReceipt},
++    auth::{CrmCompanyReceipt, CrmReceiptError, CrmTeamReceipt},
+     model::CrmError,
+@@ -404,12 +404,10 @@ where
+         })?;
+-    let (permission, team_id, team_role) = match entity_access_service
+-        .get_crm_entity_permission_with_team(
+-            Some(&request_context.user_id),
+-            &company_id,
+-            EntityType::CrmCompany,
+-        )
+-        .await
+-    {
+-        Ok(triple) => triple,
+-        Err(
++    let receipt = CrmCompanyReceipt::for_user(
++        entity_access_service,
++        request_context.user_id.clone(),
++        company_id,
++    )
++    .await
++    .map_err(|error| match error {
++        CrmReceiptError::Lookup(
+             AccessError::Unauthorized
+@@ -417,28 +415,11 @@ where
+             | AccessError::NotFound(_),
+-        ) => return Err(company_not_found()),
+-        Err(e) => {
+-            return Err(ToolCallError {
+-                description: "failed to verify access to the CRM company".to_string(),
+-                internal_error: e.into(),
+-            });
+-        }
+-    };
+-
+-    if !permission.satisfies::<T>() {
+-        return Err(company_not_found());
+-    }
+-
+-    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+-        request_context.user_id.clone(),
+-        Entity {
+-            entity_id: company_id,
+-            entity_type: EntityType::CrmCompany,
++        )
++        | CrmReceiptError::Insufficient => company_not_found(),
++        CrmReceiptError::Lookup(error) | CrmReceiptError::Mint(error) => ToolCallError {
++            description: "failed to verify access to the CRM company".to_string(),
++            internal_error: error.into(),
+         },
+-        permission,
+-    )
+-    .map_err(|e| ToolCallError {
+-        description: "failed to verify access to the CRM company".to_string(),
+-        internal_error: e.into(),
+     })?;
+-    Ok((CrmCompanyReceipt::new(receipt, team_id, team_role), team_id))
++    let team_id = receipt.team_id();
++    Ok((receipt, team_id))
+ }
+diff --git a/crates/databases/crm/outbound/AGENTS.md b/crates/databases/crm/outbound/AGENTS.md
+index 8b8b45985ff..99e9f9aa7bf 100644
+--- a/crates/databases/crm/outbound/AGENTS.md
++++ b/crates/databases/crm/outbound/AGENTS.md
+@@ -8,3 +8,8 @@ Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapter
+ 
+-- Depends on: `crm_core`.
++- Depends on: `crm_core`; SQLx `CrmPermissionRole` is an adapter-private
++  same-name mirror with exhaustive conversion to the canonical domain type.
++- SQL file paths are relative to this package; preserve SQL and fixture bytes.
++- `test_receipts` is test-only: it binds existing typed internal capabilities
++  through checked core factories using a fake entity-access port.
++- DEV-only inbound features follow the original axum/AI-tool test vectors.
+ - Used by: the `crm` facade and composition roots.
+diff --git a/crates/databases/crm/outbound/Cargo.toml b/crates/databases/crm/outbound/Cargo.toml
+index 6286798cd69..3987adccc84 100644
+--- a/crates/databases/crm/outbound/Cargo.toml
++++ b/crates/databases/crm/outbound/Cargo.toml
+@@ -7,3 +7,3 @@ version = "0.1.0"
+ [features]
+-ai_tools = ["entity_access/ports", "ports", "crm_core/ai_tools"]
++ai_tools = ["entity_access/ports", "ports", "crm_core/ai_tools", "crm_inbound/ai_tools"]
+ axum = [
+@@ -15,2 +15,3 @@ axum = [
+   "crm_core/axum",
++  "crm_inbound/axum",
+ ]
+diff --git a/crates/databases/crm/outbound/src/companies_repo.rs b/crates/databases/crm/outbound/src/companies_repo.rs
+index c4dde6ee3c2..cf170ac54a9 100644
+--- a/crates/databases/crm/outbound/src/companies_repo.rs
++++ b/crates/databases/crm/outbound/src/companies_repo.rs
+@@ -2,2 +2,6 @@
+ 
++mod sql_types;
++
++use self::sql_types::CrmPermissionRole;
++
+ #[cfg(test)]
+@@ -29,5 +33,4 @@ use crm_core::{
+         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
+-        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
+-        CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
+-        DomainMetadata,
++        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmScopePrecheck,
++        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
+     },
+@@ -788,3 +791,3 @@ impl CompaniesRepositoryImpl {
+         sqlx::query_file_scalar!(
+-            "src/outbound/companies_repo/other_address_mail.sql",
++            "src/companies_repo/other_address_mail.sql",
+             link_id,
+@@ -2678,3 +2681,3 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
+         let rows = sqlx::query_file!(
+-            "src/outbound/companies_repo/list_companies_for_soup.sql",
++            "src/companies_repo/list_companies_for_soup.sql",
+             team_id,
+@@ -3194,5 +3197,5 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
+             .map(|r| CrmTeamSettings {
+-                edit_stages_role: r.edit_stages_role,
+-                move_closed_deals_role: r.move_closed_deals_role,
+-                delete_records_role: r.delete_records_role,
++                edit_stages_role: r.edit_stages_role.into(),
++                move_closed_deals_role: r.move_closed_deals_role.into(),
++                delete_records_role: r.delete_records_role.into(),
+                 closed_stage_ids: r.closed_stage_ids,
+@@ -3293,5 +3296,5 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
+         Ok(CrmTeamSettings {
+-            edit_stages_role: row.edit_stages_role,
+-            move_closed_deals_role: row.move_closed_deals_role,
+-            delete_records_role: row.delete_records_role,
++            edit_stages_role: row.edit_stages_role.into(),
++            move_closed_deals_role: row.move_closed_deals_role.into(),
++            delete_records_role: row.delete_records_role.into(),
+             closed_stage_ids: row.closed_stage_ids,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/association.rs b/crates/databases/crm/outbound/src/companies_repo/association.rs
+index 7a13ba306a2..e44d381004c 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/association.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/association.rs
+@@ -198,3 +198,3 @@ impl CompaniesRepositoryImpl {
+         let rows = sqlx::query_file!(
+-            "src/outbound/companies_repo/activity_property_edges.sql",
++            "src/companies_repo/activity_property_edges.sql",
+             &team_ids,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/company_contacts.rs b/crates/databases/crm/outbound/src/companies_repo/company_contacts.rs
+index 92cc7806790..a325ff6dd6a 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/company_contacts.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/company_contacts.rs
+@@ -136,3 +136,3 @@ impl CompaniesRepositoryImpl {
+         let rows = sqlx::query_file!(
+-            "src/outbound/companies_repo/company_contacts/page.sql",
++            "src/companies_repo/company_contacts/page.sql",
+             company_id,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/email_policy/history.rs b/crates/databases/crm/outbound/src/companies_repo/email_policy/history.rs
+index a60c33d88a0..1c2dce4c69e 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/email_policy/history.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/email_policy/history.rs
+@@ -48,3 +48,3 @@ impl CompaniesRepositoryImpl {
+         sqlx::query_file!(
+-            "src/outbound/companies_repo/email_policy/schedule.sql",
++            "src/companies_repo/email_policy/schedule.sql",
+             team,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/email_policy/preview/snapshot.rs b/crates/databases/crm/outbound/src/companies_repo/email_policy/preview/snapshot.rs
+index 0368eecfb9e..a34eaaae207 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/email_policy/preview/snapshot.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/email_policy/preview/snapshot.rs
+@@ -68,3 +68,3 @@ impl EmailPreviewSnapshot for PgEmailPreviewSnapshot {
+         let rows = sqlx::query_file!(
+-            "src/outbound/companies_repo/email_policy/preview/page.sql",
++            "src/companies_repo/email_policy/preview/page.sql",
+             self.team,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/email_privacy.rs b/crates/databases/crm/outbound/src/companies_repo/email_privacy.rs
+index 8644aae3aa2..8778cb68db1 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/email_privacy.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/email_privacy.rs
+@@ -113,3 +113,3 @@ impl CompaniesRepositoryImpl {
+             ConnectedMailboxDomain,
+-            "src/outbound/companies_repo/email_privacy/lock_mailbox_domains.sql",
++            "src/companies_repo/email_privacy/lock_mailbox_domains.sql",
+             team,
+@@ -132,3 +132,3 @@ impl CompaniesRepositoryImpl {
+             ConnectedMailboxDomain,
+-            "src/outbound/companies_repo/email_privacy/mailbox_domains.sql",
++            "src/companies_repo/email_privacy/mailbox_domains.sql",
+             team,
+@@ -219,3 +219,3 @@ impl CompaniesRepositoryImpl {
+         sqlx::query_file_scalar!(
+-            "src/outbound/companies_repo/email_privacy/admission.sql",
++            "src/companies_repo/email_privacy/admission.sql",
+             team,
+@@ -259,3 +259,3 @@ impl CompaniesRepositoryImpl {
+         let row = sqlx::query_file!(
+-            "src/outbound/companies_repo/email_privacy/interactions.sql",
++            "src/companies_repo/email_privacy/interactions.sql",
+             team,
+@@ -311,3 +311,3 @@ impl CompaniesRepositoryImpl {
+         let witnesses_valid = sqlx::query_file_scalar!(
+-            "src/outbound/companies_repo/email_privacy/witnesses.sql",
++            "src/companies_repo/email_privacy/witnesses.sql",
+             link,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/sql_types.rs b/crates/databases/crm/outbound/src/companies_repo/sql_types.rs
+new file mode 100644
+index 00000000000..7619121e0d7
+--- /dev/null
++++ b/crates/databases/crm/outbound/src/companies_repo/sql_types.rs
+@@ -0,0 +1,28 @@
++//! Storage representation of the CRM governance threshold.
++
++use crm_core::model::CrmPermissionRole as DomainCrmPermissionRole;
++
++#[derive(Debug, sqlx::Type)]
++#[sqlx(type_name = "team_role", rename_all = "lowercase")]
++pub(super) enum CrmPermissionRole {
++    Admin,
++    Owner,
++}
++
++impl From<CrmPermissionRole> for DomainCrmPermissionRole {
++    fn from(value: CrmPermissionRole) -> Self {
++        match value {
++            CrmPermissionRole::Admin => Self::Admin,
++            CrmPermissionRole::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainCrmPermissionRole> for CrmPermissionRole {
++    fn from(value: DomainCrmPermissionRole) -> Self {
++        match value {
++            DomainCrmPermissionRole::Admin => Self::Admin,
++            DomainCrmPermissionRole::Owner => Self::Owner,
++        }
++    }
++}
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test.rs b/crates/databases/crm/outbound/src/companies_repo/test.rs
+index bda2c212780..677f09f3d02 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test.rs
+@@ -10,4 +10,6 @@ mod activity_property_edges;
+ mod blocked_domains;
++#[cfg(feature = "inbound")]
+ mod company_aliases;
+ mod company_domains;
++#[cfg(feature = "inbound")]
+ mod contact_aliases;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs b/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs
+index 1d8c5dee044..a1881c5baf1 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs
+@@ -37,4 +37,4 @@ async fn team_with_mailbox(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, Service
+ 
+-fn receipt(company: Uuid, team: Uuid, role: TeamRole) -> CrmCompanyReceipt<EditAccessLevel> {
+-    CrmCompanyReceipt::dangerously_internal_with_role(company, team, role)
++async fn receipt(company: Uuid, team: Uuid, role: TeamRole) -> CrmCompanyReceipt<EditAccessLevel> {
++    crate::test_receipts::company_with_role(company, team, role).await
+ }
+@@ -112,3 +112,6 @@ async fn mail_from_an_added_domain_is_filed_under_the_company(pool: PgPool) -> a
+     let updated = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), " Example.ORG. ")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            " Example.ORG. ",
++        )
+         .await?;
+@@ -153,3 +156,6 @@ async fn an_added_domain_stays_after_a_primary_dated_later(pool: PgPool) -> anyh
+     let updated = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), "example.org")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            "example.org",
++        )
+         .await?;
+@@ -168,3 +174,6 @@ async fn an_unknown_domain_gets_a_pending_directory_entry_as_creation_gives(
+     service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), "example.net")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            "example.net",
++        )
+         .await?;
+@@ -185,3 +194,3 @@ async fn a_domain_another_company_tracks_is_refused_naming_it(pool: PgPool) -> a
+             service
+-                .add_company_domain(&receipt(company, team, role), "example.org")
++                .add_company_domain(&receipt(company, team, role).await, "example.org")
+                 .await
+@@ -237,3 +246,6 @@ async fn the_same_domain_on_another_team_is_independent(pool: PgPool) -> anyhow:
+     let updated = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), "example.org")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            "example.org",
++        )
+         .await?;
+@@ -244,3 +256,3 @@ async fn the_same_domain_on_another_team_is_independent(pool: PgPool) -> anyhow:
+         .add_company_domain(
+-            &receipt(company, other_team, TeamRole::Owner),
++            &receipt(company, other_team, TeamRole::Owner).await,
+             "example.net",
+@@ -266,3 +278,3 @@ async fn personal_and_malformed_domains_are_refused(pool: PgPool) -> anyhow::Res
+         let err = service
+-            .add_company_domain(&receipt(company, team, TeamRole::Owner), domain)
++            .add_company_domain(&receipt(company, team, TeamRole::Owner).await, domain)
+             .await
+@@ -279,3 +291,3 @@ async fn removing_a_domain_keeps_its_contacts_and_mail(pool: PgPool) -> anyhow::
+     let company = insert_company(&pool, team, true, &["example.com"]).await?;
+-    let member = receipt(company, team, TeamRole::Member);
++    let member = receipt(company, team, TeamRole::Member).await;
+     service.add_company_domain(&member, "example.org").await?;
+@@ -323,3 +335,3 @@ async fn mailbox_teardown_still_reaches_a_contact_whose_domain_was_removed(
+     let company = insert_company(&pool, team, true, &["example.com"]).await?;
+-    let member = receipt(company, team, TeamRole::Member);
++    let member = receipt(company, team, TeamRole::Member).await;
+     service.add_company_domain(&member, "example.org").await?;
+@@ -346,3 +358,3 @@ async fn the_domain_that_names_the_company_stays_until_it_is_renamed(
+     name_directory(&pool, "example.com", "Example").await?;
+-    let owner = receipt(company, team, TeamRole::Owner);
++    let owner = receipt(company, team, TeamRole::Owner).await;
+     service.add_company_domain(&owner, "example.org").await?;
+@@ -395,3 +407,3 @@ async fn a_company_whose_sync_is_off_keeps_added_domains_out_and_needs_an_admin_
+     };
+-    let member = receipt(company, team, TeamRole::Member);
++    let member = receipt(company, team, TeamRole::Member).await;
+ 
+@@ -410,3 +422,6 @@ async fn a_company_whose_sync_is_off_keeps_added_domains_out_and_needs_an_admin_
+     service
+-        .remove_company_domain(&receipt(company, team, TeamRole::Admin), "example.org")
++        .remove_company_domain(
++            &receipt(company, team, TeamRole::Admin).await,
++            "example.org",
++        )
+         .await?;
+@@ -428,3 +443,3 @@ async fn a_members_mailbox_domain_cannot_join_a_company_whose_sync_is_off(
+     let err = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Owner), "macro.com")
++        .add_company_domain(&receipt(company, team, TeamRole::Owner).await, "macro.com")
+         .await
+@@ -444,3 +459,6 @@ async fn members_cannot_change_an_archived_companys_domains(pool: PgPool) -> any
+     let err = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), "example.org")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            "example.org",
++        )
+         .await
+@@ -450,3 +468,6 @@ async fn members_cannot_change_an_archived_companys_domains(pool: PgPool) -> any
+     let updated = service
+-        .add_company_domain(&receipt(company, team, TeamRole::Admin), "example.org")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Admin).await,
++            "example.org",
++        )
+         .await?;
+@@ -462,3 +483,6 @@ async fn an_edited_company_survives_sync_cleanup(pool: PgPool) -> anyhow::Result
+     service
+-        .add_company_domain(&receipt(company, team, TeamRole::Member), "example.org")
++        .add_company_domain(
++            &receipt(company, team, TeamRole::Member).await,
++            "example.org",
++        )
+         .await?;
+@@ -508,3 +532,3 @@ async fn selected_contribution_rules_see_a_domain_change(pool: PgPool) -> anyhow
+     };
+-    let member = receipt(company, team, TeamRole::Member);
++    let member = receipt(company, team, TeamRole::Member).await;
+ 
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/contact_emails.rs b/crates/databases/crm/outbound/src/companies_repo/test/contact_emails.rs
+index 57aa048f3f8..fc58efefb9e 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/contact_emails.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/contact_emails.rs
+@@ -7,3 +7,2 @@ use chrono::{Duration, Utc};
+ use crm_core::{
+-    auth::CrmContactReceipt,
+     companies_repo::CompaniesRepository,
+@@ -137,3 +136,3 @@ async fn addresses_are_added_chosen_and_removed_without_touching_the_record(
+     assert_eq!(before.emails, std::slice::from_ref(&first));
+-    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(id, team);
++    let access = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
+ 
+@@ -226,7 +225,5 @@ async fn an_added_address_must_be_free_across_the_team(pool: PgPool) -> anyhow::
+     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+-    let member = CrmContactReceipt::<EditAccessLevel>::dangerously_internal_with_role(
+-        id,
+-        team,
+-        TeamRole::Member,
+-    );
++    let member =
++        crate::test_receipts::contact_with_role::<EditAccessLevel>(id, team, TeamRole::Member)
++            .await;
+     assert!(matches!(
+@@ -296,3 +293,3 @@ async fn a_company_domain_contact_stays_linked_and_keeps_its_tie(
+     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+-    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(id, team);
++    let access = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
+     let alias = personal("jane");
+@@ -340,3 +337,3 @@ async fn a_linked_personal_contact_can_be_unlinked(pool: PgPool) -> anyhow::Resu
+     let id = insert_contact_with_source(&pool, company, &email, link).await?;
+-    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(id, team);
++    let access = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
+ 
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/contact_update.rs b/crates/databases/crm/outbound/src/companies_repo/test/contact_update.rs
+index b14e4c262a7..e7eaecd16c1 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/contact_update.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/contact_update.rs
+@@ -3,3 +3,2 @@ use crate::{companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompany
+ use crm_core::{
+-    auth::CrmContactReceipt,
+     companies_repo::CompaniesRepository,
+@@ -36,3 +35,3 @@ async fn edits_preserve_contact_identity_history_archive_and_sources(
+     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+-    let access = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(id, team);
++    let access = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
+     let edited = service
+@@ -169,7 +168,5 @@ async fn edits_enforce_team_visibility_without_requiring_consent(
+     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+-    let member = CrmContactReceipt::<EditAccessLevel>::dangerously_internal_with_role(
+-        id,
+-        team,
+-        TeamRole::Member,
+-    );
++    let member =
++        crate::test_receipts::contact_with_role::<EditAccessLevel>(id, team, TeamRole::Member)
++            .await;
+     assert!(matches!(
+@@ -178,3 +175,3 @@ async fn edits_enforce_team_visibility_without_requiring_consent(
+     ));
+-    let owner = CrmContactReceipt::<EditAccessLevel>::dangerously_internal(id, team);
++    let owner = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
+     assert!(matches!(
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs b/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
+index c738482d5ce..d5de23663cd 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
+@@ -251,3 +251,2 @@ async fn name_only_company_accepts_personal_email_without_inference(
+     use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-    use crm_core::auth::CrmTeamReceipt;
+     use crm_core::service::{CrmService, CrmServiceImpl};
+@@ -260,3 +259,3 @@ async fn name_only_company_accepts_personal_email_without_inference(
+     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+-    let access = CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team_id);
++    let access = crate::test_receipts::team::<MemberTeamRole>(team_id);
+     let company = service.create_company(&access, "  Acme  ", None).await?;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/create_team_contact.rs b/crates/databases/crm/outbound/src/companies_repo/test/create_team_contact.rs
+index 158e03b424a..83c8da53066 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/create_team_contact.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/create_team_contact.rs
+@@ -26,3 +26,3 @@ async fn team(pool: &PgPool) -> anyhow::Result<(Uuid, CrmTeamReceipt<MemberTeamR
+     enable_crm_for_team(pool, team_id).await?;
+-    Ok((team_id, CrmTeamReceipt::dangerously_internal(team_id)))
++    Ok((team_id, crate::test_receipts::team(team_id)))
+ }
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/domain_directory.rs b/crates/databases/crm/outbound/src/companies_repo/test/domain_directory.rs
+index 7e8eefb42b2..42a4608792a 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/domain_directory.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/domain_directory.rs
+@@ -4,3 +4,2 @@ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+ use chrono::{DateTime, TimeDelta, Utc};
+-use crm_core::auth::CrmTeamReceipt;
+ use crm_core::companies_repo::CompaniesRepository;
+@@ -144,3 +143,3 @@ async fn manual_company_is_enriched_later_and_keeps_team_names(pool: PgPool) ->
+         .create_company(
+-            &CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team_a),
++            &crate::test_receipts::team::<MemberTeamRole>(team_a),
+             "Acme (ours)",
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/email_privacy/interaction_parity.rs b/crates/databases/crm/outbound/src/companies_repo/test/email_privacy/interaction_parity.rs
+index 2ace14ff643..7d9652b4d14 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/email_privacy/interaction_parity.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/email_privacy/interaction_parity.rs
+@@ -14,3 +14,3 @@ pub(super) async fn scan(
+     let set_based = sqlx::query_file!(
+-        "src/outbound/companies_repo/email_privacy/interactions.sql",
++        "src/companies_repo/email_privacy/interactions.sql",
+         team,
+@@ -22,3 +22,3 @@ pub(super) async fn scan(
+     let reference = sqlx::query_file!(
+-        "src/outbound/companies_repo/test/email_privacy/reference_interactions.sql",
++        "src/companies_repo/test/email_privacy/reference_interactions.sql",
+         team,
+@@ -363,3 +363,3 @@ async fn set_based_domain_matching_agrees_with_domain_blocked_on_edge_cases(
+                 let set_based = sqlx::query_file!(
+-                    "src/outbound/companies_repo/email_privacy/interactions.sql",
++                    "src/companies_repo/email_privacy/interactions.sql",
+                     team,
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/get_company_by_domain.rs b/crates/databases/crm/outbound/src/companies_repo/test/get_company_by_domain.rs
+index 4cc6d627c74..91c9fa8c25a 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/get_company_by_domain.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/get_company_by_domain.rs
+@@ -5,3 +5,2 @@ use crate::companies_repo::CompaniesRepositoryImpl;
+ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-use crm_core::auth::CrmTeamReceipt;
+ use crm_core::companies_repo::CompaniesRepository;
+@@ -95,3 +94,3 @@ async fn the_service_normalizes_the_domain_and_rejects_anything_else(
+     );
+-    let receipt = CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team);
++    let receipt = crate::test_receipts::team::<MemberTeamRole>(team);
+ 
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs b/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
+index 3667d04a0d8..861b87a52c8 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
+@@ -1 +1,2 @@
++#[cfg(feature = "axum")]
+ mod http;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs b/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
+index 2dbd425053f..b0bd3845173 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
+@@ -11,6 +11,4 @@ use databases::outbound::{
+ use databases::wiring::{PgDatabasesService, build_service};
+-use entity_access::{
+-    domain::models::MemberTeamRole, domain::service::EntityAccessServiceImpl,
+-    outbound::PgAccessRepository,
+-};
++use entity_access::domain::{models::MemberTeamRole, service::EntityAccessServiceImpl};
++use entity_access_outbound::PgAccessRepository;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs b/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
+index f3f649b9623..930095c4803 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
+@@ -3,3 +3,2 @@ use crate::companies_repo::*;
+ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-use crm_core::auth::CrmCompanyReceipt;
+ use crm_core::companies_repo::*;
+@@ -85,3 +84,3 @@ async fn service_set_company_hidden_true_soft_hides_contacts_and_disables_email_
+     );
+-    let access = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company_id, team_id);
++    let access = crate::test_receipts::company::<EditAccessLevel>(company_id, team_id).await;
+     service.set_company_hidden(&access, true).await?;
+@@ -149,3 +148,3 @@ async fn service_set_company_hidden_false_does_not_re_enable_email_sync(
+     );
+-    let access = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company_id, team_id);
++    let access = crate::test_receipts::company::<EditAccessLevel>(company_id, team_id).await;
+     service.set_company_hidden(&access, false).await?;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/set_company_name.rs b/crates/databases/crm/outbound/src/companies_repo/test/set_company_name.rs
+index 199ae49d2df..41b0dae3ad6 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/set_company_name.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/set_company_name.rs
+@@ -3,3 +3,2 @@ use crate::companies_repo::CompaniesRepositoryImpl;
+ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-use crm_core::auth::CrmCompanyReceipt;
+ use crm_core::companies_repo::CompaniesRepository;
+@@ -127,3 +126,3 @@ async fn service_set_company_name_trims_and_persists(pool: PgPool) -> anyhow::Re
+     );
+-    let access = CrmCompanyReceipt::<ViewAccessLevel>::dangerously_internal(company_id, team_id);
++    let access = crate::test_receipts::company::<ViewAccessLevel>(company_id, team_id).await;
+     service
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/set_contact_name.rs b/crates/databases/crm/outbound/src/companies_repo/test/set_contact_name.rs
+index 2672c7c2c40..85a1afcb0c0 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/set_contact_name.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/set_contact_name.rs
+@@ -3,3 +3,2 @@ use crate::companies_repo::CompaniesRepositoryImpl;
+ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-use crm_core::auth::CrmContactReceipt;
+ use crm_core::companies_repo::CompaniesRepository;
+@@ -142,3 +141,3 @@ async fn service_set_contact_name_trims_and_persists(pool: PgPool) -> anyhow::Re
+     );
+-    let access = CrmContactReceipt::<ViewAccessLevel>::dangerously_internal(contact_id, team_id);
++    let access = crate::test_receipts::contact::<ViewAccessLevel>(contact_id, team_id).await;
+     service
+diff --git a/crates/databases/crm/outbound/src/lib.rs b/crates/databases/crm/outbound/src/lib.rs
+index 5c89043bee0..7031158d615 100644
+--- a/crates/databases/crm/outbound/src/lib.rs
++++ b/crates/databases/crm/outbound/src/lib.rs
+@@ -44 +44,4 @@ pub mod pipelines;
+ pub mod email_rule_discovery;
++
++#[cfg(test)]
++mod test_receipts;
+diff --git a/crates/databases/crm/outbound/src/stage_definitions/test.rs b/crates/databases/crm/outbound/src/stage_definitions/test.rs
+index 2485356e242..525fd4ba2c9 100644
+--- a/crates/databases/crm/outbound/src/stage_definitions/test.rs
++++ b/crates/databases/crm/outbound/src/stage_definitions/test.rs
+@@ -333,3 +333,3 @@ async fn internal_receipt_cannot_write(pool: PgPool) {
+         .unwrap();
+-    let access = CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team_id);
++    let access = crate::test_receipts::team::<MemberTeamRole>(team_id);
+     let err = store(&pool)
+diff --git a/crates/databases/crm/outbound/src/test_receipts.rs b/crates/databases/crm/outbound/src/test_receipts.rs
+new file mode 100644
+index 00000000000..ff96cf53370
+--- /dev/null
++++ b/crates/databases/crm/outbound/src/test_receipts.rs
+@@ -0,0 +1,186 @@
++//! Test-only bindings for existing internal capabilities across the core boundary.
++
++use crm_core::auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt};
++use entity_access::domain::{
++    models::{
++        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
++        EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
++    },
++    ports::EntityAccessService,
++};
++use macro_user_id::{
++    lowercased::Lowercase,
++    user_id::{MacroUserId, MacroUserIdStr},
++};
++use uuid::Uuid;
++
++#[derive(Clone)]
++struct ReceiptBindingFacts {
++    entity_id: Uuid,
++    entity_type: EntityType,
++    team_id: Uuid,
++    team_role: TeamRole,
++}
++
++impl EntityAccessService for ReceiptBindingFacts {
++    async fn generate_entity_access_receipt<T: RequiredPermission>(
++        &self,
++        _user_id: &MacroUserId<Lowercase<'_>>,
++        _user_org_id: Option<i64>,
++        _entity_id: &str,
++        _entity_type: EntityType,
++    ) -> Result<EntityAccessReceipt<T>, AccessError> {
++        panic!("unexpected generate_entity_access_receipt call")
++    }
++
++    async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
++        &self,
++        _bot_id: BotId,
++        _scope: BotAccessScope,
++        _entity_id: &str,
++        _entity_type: EntityType,
++    ) -> Result<EntityAccessReceipt<T>, AccessError> {
++        panic!("unexpected generate_bot_entity_access_receipt call")
++    }
++
++    async fn get_access_level(
++        &self,
++        _user_id: Option<&MacroUserId<Lowercase<'_>>>,
++        _entity_id: &str,
++        _entity_type: EntityType,
++    ) -> Result<Option<AccessLevel>, AccessError> {
++        panic!("unexpected get_access_level call")
++    }
++
++    async fn check_access(
++        &self,
++        _user_id: Option<&MacroUserId<Lowercase<'_>>>,
++        _entity_id: &str,
++        _entity_type: EntityType,
++        _required_level: AccessLevel,
++    ) -> Result<AccessLevel, AccessError> {
++        panic!("unexpected check_access call")
++    }
++
++    async fn check_public_access(
++        &self,
++        _entity_id: &str,
++        _entity_type: EntityType,
++        _required_level: AccessLevel,
++    ) -> Result<AccessLevel, AccessError> {
++        panic!("unexpected check_public_access call")
++    }
++
++    async fn get_entity_permission(
++        &self,
++        _user_id: Option<&MacroUserId<Lowercase<'_>>>,
++        _entity_id: &str,
++        _entity_type: EntityType,
++        _organization_id: Option<i64>,
++    ) -> Result<EntityPermission, AccessError> {
++        panic!("unexpected get_entity_permission call")
++    }
++
++    async fn get_crm_entity_permission_with_team(
++        &self,
++        user_id: Option<&MacroUserId<Lowercase<'_>>>,
++        entity_id: &str,
++        entity_type: EntityType,
++    ) -> Result<(EntityPermission, Uuid, TeamRole), AccessError> {
++        assert!(user_id.is_none());
++        assert_eq!(entity_id, self.entity_id.to_string());
++        assert_eq!(entity_type, self.entity_type);
++        Ok((
++            EntityPermission::AccessLevel {
++                access_level: AccessLevel::Owner,
++            },
++            self.team_id,
++            self.team_role,
++        ))
++    }
++
++    async fn get_users_by_entity(
++        &self,
++        _entity_id: &str,
++        _entity_type: EntityType,
++    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
++        panic!("unexpected get_users_by_entity call")
++    }
++
++    async fn get_call_channel(
++        &self,
++        _call_id: &Uuid,
++    ) -> Result<Option<CallChannelInfo>, AccessError> {
++        panic!("unexpected get_call_channel call")
++    }
++
++    async fn get_call_channel_by_channel_id(
++        &self,
++        _channel_id: &Uuid,
++    ) -> Result<Option<CallChannelInfo>, AccessError> {
++        panic!("unexpected get_call_channel_by_channel_id call")
++    }
++
++    async fn get_user_team(
++        &self,
++        _user_id: &MacroUserId<Lowercase<'_>>,
++    ) -> Result<Option<UserTeamInfo>, AccessError> {
++        panic!("unexpected get_user_team call")
++    }
++}
++
++pub(crate) async fn company<T: RequiredPermission>(id: Uuid, team: Uuid) -> CrmCompanyReceipt<T> {
++    company_with_role(id, team, TeamRole::Owner).await
++}
++
++pub(crate) async fn company_with_role<T: RequiredPermission>(
++    id: Uuid,
++    team: Uuid,
++    role: TeamRole,
++) -> CrmCompanyReceipt<T> {
++    let facts = ReceiptBindingFacts {
++        entity_id: id,
++        entity_type: EntityType::CrmCompany,
++        team_id: team,
++        team_role: role,
++    };
++    let receipt = EntityAccessReceipt::dangerously_assert_internal_user(
++        &id.to_string(),
++        EntityType::CrmCompany,
++    );
++    CrmCompanyReceipt::from_internal_receipt(&facts, receipt)
++        .await
++        .expect("internal CRM binding")
++}
++
++pub(crate) async fn contact<T: RequiredPermission>(id: Uuid, team: Uuid) -> CrmContactReceipt<T> {
++    contact_with_role(id, team, TeamRole::Owner).await
++}
++
++pub(crate) async fn contact_with_role<T: RequiredPermission>(
++    id: Uuid,
++    team: Uuid,
++    role: TeamRole,
++) -> CrmContactReceipt<T> {
++    let facts = ReceiptBindingFacts {
++        entity_id: id,
++        entity_type: EntityType::CrmContact,
++        team_id: team,
++        team_role: role,
++    };
++    let receipt = EntityAccessReceipt::dangerously_assert_internal_user(
++        &id.to_string(),
++        EntityType::CrmContact,
++    );
++    CrmContactReceipt::from_internal_receipt(&facts, receipt)
++        .await
++        .expect("internal CRM binding")
++}
++
++pub(crate) fn team<T: RequiredPermission>(id: Uuid) -> CrmTeamReceipt<T> {
++    CrmTeamReceipt::from_team_receipt(EntityAccessReceipt::dangerously_assert_internal_user(
++        &id.to_string(),
++        EntityType::Team,
++    ))
++    .expect("internal team capability")
++}
+diff --git a/crates/databases/crm/src/lib.rs b/crates/databases/crm/src/lib.rs
+index 275b72db8f9..bff25ca2e97 100644
+--- a/crates/databases/crm/src/lib.rs
++++ b/crates/databases/crm/src/lib.rs
+@@ -29,4 +29 @@ pub use crm_inbound as inbound;
+ pub use crm_outbound as outbound;
+-
+-/// Conversions into the Soup wire models.
+-pub mod soup;
+diff --git a/crates/databases/crm/src/soup.rs b/crates/databases/crm/src/soup.rs
+deleted file mode 100644
+index 7f9e5e004e8..00000000000
+--- a/crates/databases/crm/src/soup.rs
++++ /dev/null
+@@ -1,67 +0,0 @@
+-//! Conversions from CRM records into their Soup wire shapes.
+-
+-use crate::domain::model::{CrmCompanyForSoup, CrmContactForSoup, CrmDomain};
+-use soup_types::{
+-    crm_company::{SoupCrmCompany, SoupCrmDomain},
+-    crm_contact::SoupCrmContact,
+-};
+-
+-impl From<CrmDomain> for SoupCrmDomain {
+-    fn from(d: CrmDomain) -> Self {
+-        SoupCrmDomain {
+-            id: d.id,
+-            company_id: d.company_id,
+-            domain: d.domain,
+-            created_at: d.created_at,
+-        }
+-    }
+-}
+-
+-impl From<CrmCompanyForSoup> for SoupCrmCompany<()> {
+-    fn from(c: CrmCompanyForSoup) -> Self {
+-        let CrmCompanyForSoup {
+-            company,
+-            name,
+-            description,
+-            viewed_at,
+-        } = c;
+-        SoupCrmCompany {
+-            id: company.id,
+-            team_id: company.team_id,
+-            name,
+-            description,
+-            email_sync: company.email_sync,
+-            hidden: company.hidden,
+-            created_at: company.created_at,
+-            updated_at: company.updated_at,
+-            viewed_at,
+-            domains: company
+-                .domains
+-                .into_iter()
+-                .map(SoupCrmDomain::from)
+-                .collect(),
+-            extra: (),
+-        }
+-    }
+-}
+-
+-impl From<CrmContactForSoup> for SoupCrmContact<()> {
+-    fn from(value: CrmContactForSoup) -> Self {
+-        let contact = value.contact;
+-        Self {
+-            id: contact.id,
+-            team_id: value.team_id,
+-            company_id: contact.company_id,
+-            company_name: value.company_name,
+-            email: contact.email,
+-            name: contact.name,
+-            hidden: contact.hidden,
+-            first_interaction: contact.first_interaction,
+-            last_interaction: contact.last_interaction,
+-            created_at: contact.created_at,
+-            updated_at: contact.updated_at,
+-            viewed_at: value.viewed_at,
+-            extra: (),
+-        }
+-    }
+-}
+diff --git a/docs/CRM_EMAIL_PRIVACY.md b/docs/CRM_EMAIL_PRIVACY.md
+index 736343e7d29..3136b8be0cc 100644
+--- a/docs/CRM_EMAIL_PRIVACY.md
++++ b/docs/CRM_EMAIL_PRIVACY.md
+@@ -319,3 +319,3 @@ predicates alongside this one, without changing thread exceptions.
+ legacy company `email_sync = false` exclusions. The ingestion interaction scan
+-(`crates/databases/crm/src/outbound/companies_repo/email_privacy/interactions.sql`) and the
++(`crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql`) and the
+ Team view's read of one record's emails (`push_allowed` in
+diff --git a/docs/design/crm-selective-email-contribution.md b/docs/design/crm-selective-email-contribution.md
+index 3994e0f7b34..0cee6c06b19 100644
+--- a/docs/design/crm-selective-email-contribution.md
++++ b/docs/design/crm-selective-email-contribution.md
+@@ -40,3 +40,3 @@ and private rules. Selected consent does not grant CRM or database viewing.
+   `crm_email_thread_allowed(team, thread)` for direct grants and scoped reads;
+-  `crates/databases/crm/src/outbound/companies_repo/email_privacy/interactions.sql` for
++  `crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql` for
+   set-based ingestion; and the inlined Team reader in
+diff --git a/docs/guides/add-kafka-event.md b/docs/guides/add-kafka-event.md
+index 07bb9f4ce99..221d5c0570e 100644
+--- a/docs/guides/add-kafka-event.md
++++ b/docs/guides/add-kafka-event.md
+@@ -18,3 +18,3 @@ section below is one place, in order; past misses are called out inline.
+ | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/core/src/events.rs` (several envelopes), `crates/comms/messages/outbound/src/broker.rs` (publication) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
+-| A durable consumer | `crates/databases/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
++| A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
+ | An at-least-once consumer that must not skip | `crates/integrations/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |

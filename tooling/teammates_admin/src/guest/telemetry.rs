@@ -1,5 +1,5 @@
 //! The daemon's spans, to the deployment's telemetry intake over OTLP/HTTP,
-//! as macrod sends its own (`crates/coding_agent_worker/src/telemetry.rs`).
+//! as macrod sends its own (`crates/ai/teammates/macrod/src/telemetry.rs`).
 //! Only `teammates.guest.*` spans leave the computer; logs go to stderr.
 
 use opentelemetry::trace::TracerProvider as _;
@@ -15,6 +15,7 @@ const SERVICE_NAME: &str = "teammate-guest";
 const COMPUTER_HEADER: &str = "x-macro-computer-id";
 const SPAN_PREFIX: &str = "teammates.guest.";
 const TRACEPARENT: &str = "traceparent";
+const DEPLOYMENT_ENVIRONMENT: &str = "deployment.environment";
 
 /// The current span's W3C context on an outbound request, as
 /// `macro_tower_layers::inject_trace_headers` does; not that crate itself,
@@ -60,29 +61,38 @@ impl Drop for Telemetry {
     }
 }
 
-/// Install the process's tracing: stderr, and the intake when the
-/// deployment has one.
-pub(crate) fn install(deployment: &StoredDeployment) -> Telemetry {
-    let computer = deployment.computer_id.to_string();
-    let provider = deployment.telemetry_url.as_ref().and_then(|url| {
+/// What the daemon's spans say about where they come from: its computer, and
+/// its deployment as `deployment.environment`, which Datadog reads as `env`
+/// (`macro_entrypoint` tags the services' spans the same way).
+pub(crate) fn resource(deployment: &StoredDeployment) -> opentelemetry_sdk::Resource {
+    opentelemetry_sdk::Resource::builder()
+        .with_service_name(SERVICE_NAME)
+        .with_attributes([
+            opentelemetry::KeyValue::new("computer_id", deployment.computer_id.to_string()),
+            opentelemetry::KeyValue::new(
+                DEPLOYMENT_ENVIRONMENT,
+                deployment.environment.to_string(),
+            ),
+        ])
+        .build()
+}
+
+/// Install the process's tracing: stderr, and the intake when there is a
+/// deployment and it has one.
+pub(crate) fn install(deployment: Option<&StoredDeployment>) -> Telemetry {
+    let provider = deployment.and_then(|deployment| {
+        let computer = deployment.computer_id.to_string();
+        let url = deployment.telemetry_url.as_ref()?;
         let exporter = opentelemetry_otlp::SpanExporter::builder()
             .with_http()
             .with_endpoint(format!("{}/v1/traces", url.as_str().trim_end_matches('/')))
-            .with_headers([(COMPUTER_HEADER.to_owned(), computer.clone())].into())
+            .with_headers([(COMPUTER_HEADER.to_owned(), computer)].into())
             .build()
             .inspect_err(|error| eprintln!("teammate guest telemetry is off: {error}"))
             .ok()?;
         Some(
             SdkTracerProvider::builder()
-                .with_resource(
-                    opentelemetry_sdk::Resource::builder()
-                        .with_service_name(SERVICE_NAME)
-                        .with_attribute(opentelemetry::KeyValue::new(
-                            "computer_id",
-                            computer.clone(),
-                        ))
-                        .build(),
-                )
+                .with_resource(resource(deployment))
                 .with_batch_exporter(exporter)
                 .build(),
         )

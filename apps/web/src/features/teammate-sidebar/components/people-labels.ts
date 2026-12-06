@@ -1,10 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { match } from 'ts-pattern';
 import {
-  type ActName,
   type Feeling,
   type FeelingBand,
   feelingBand,
+  type PeopleAct,
   type PeopleChannel,
   type PeopleDimension,
   type PeopleStatus,
@@ -37,7 +37,7 @@ export function channelLabel(channel: PeopleChannel): string {
     .exhaustive();
 }
 
-export function actLabel(act: ActName, agentName: string): string {
+export function actLabel(act: PeopleAct, agentName: string): string {
   return match(act)
     .with('helped', () => t('teammatePeople.actHelped'))
     .with('kept_word', () => t('teammatePeople.actKeptWord'))
@@ -55,6 +55,7 @@ export function actLabel(act: ActName, agentName: string): string {
     )
     .with('gossip', () => t('teammatePeople.actGossip'))
     .with('bluster', () => t('teammatePeople.actBluster'))
+    .with('other', () => t('teammatePeople.actOther'))
     .exhaustive();
 }
 
