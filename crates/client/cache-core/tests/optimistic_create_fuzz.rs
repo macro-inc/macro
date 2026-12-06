@@ -1,14 +1,17 @@
 //! Generated histories of creating records under client-chosen ids.
 //!
 //! A create shows its record in the parent's list before the server answers.
-//! Whatever order the reply, a lost reply and its retry, a refusal, a server
-//! read that already lists the record, a dropped lease and a restart arrive
-//! in, the list shows each record once, keeps showing it until the server
-//! refuses it, and ends equal to the server's list.
+//! Whatever order the reply, a lost reply and its retry, a second create under
+//! the same id, a refusal, a server read that already lists the record, a
+//! dropped lease and a restart arrive in, the list shows each record once,
+//! keeps showing it until the client gives it up, and ends equal to the
+//! server's list.
 
 use std::collections::BTreeSet;
 
-use cache_core::engine::{BeginOptimisticWrite, Engine, EngineError, ReadResult};
+use cache_core::engine::{
+    BeginOptimisticWrite, DeferOptimisticWriteResult, Engine, EngineError, ReadResult,
+};
 use cache_core::link_patch::{LinkOperation, LinkPathSegment, OptimisticLinkPatch, RecordRoot};
 use cache_core::queue::{MutationClaimRequest, MutationClaimToken};
 use cache_core::store::{InMemoryStorage, Storage};
@@ -38,13 +41,17 @@ const LEASE_MS: i64 = 10_000;
 /// One step of a history. `slot` names one of a few client-chosen ids.
 #[derive(Clone, Debug)]
 enum Action {
-    /// The client creates a record: it is queued and shown at once.
+    /// The client creates a record: it is queued and shown at once. Under an
+    /// id whose create is still queued, it is that create sent again.
     Create { slot: u8, minutes: u8 },
+    /// The head create goes out: its attempt holds the claim until it settles.
+    Dispatch,
     /// The server applies the head create; `answered` says whether its reply
     /// arrives (committing it) or is lost (leaving it to be sent again).
     Send { answered: bool, canonical: u8 },
-    /// The server refuses the head create, unless it already applied it.
-    Refuse,
+    /// The client gives the head create up: the server refused it, or
+    /// (`applied`) it ran out of attempts after the server had applied it.
+    Refuse { applied: bool },
     /// The head create could not be sent and is put back for a later attempt.
     Retry,
     /// A server read of the list arrives, as a push or a refetch delivers it.
@@ -62,9 +69,10 @@ enum Action {
 fn action() -> impl Strategy<Value = Action> {
     prop_oneof![
         6 => (0u8..5, 1u8..90).prop_map(|(slot, minutes)| Action::Create { slot, minutes }),
+        4 => Just(Action::Dispatch),
         5 => (any::<bool>(), 1u8..90)
             .prop_map(|(answered, canonical)| Action::Send { answered, canonical }),
-        2 => Just(Action::Refuse),
+        2 => any::<bool>().prop_map(|applied| Action::Refuse { applied }),
         2 => Just(Action::Retry),
         3 => Just(Action::Patch),
         1 => (1u8..90).prop_map(|minutes| Action::RemoteCreate { minutes }),
@@ -84,6 +92,8 @@ struct Entry {
 struct Pending {
     transaction: u64,
     entry: Entry,
+    /// A newer create under the same id was queued while this one was out.
+    superseded: bool,
 }
 
 fn entry_json(entry: &Entry) -> Json {
@@ -133,7 +143,9 @@ struct Scenario {
     engine: Engine<InMemoryStorage>,
     /// The server's list, newest first.
     server: Vec<Entry>,
-    /// Ids the server refused; a refused id is never created again.
+    /// The server's list as the client last heard it.
+    known: Vec<Entry>,
+    /// Ids the client gave up; such an id is never created again.
     refused: BTreeSet<String>,
     /// Creates the client queued and the server has not answered, oldest first.
     pending: Vec<Pending>,
@@ -154,6 +166,7 @@ impl Scenario {
                 id: "entry-0".into(),
                 minutes: 5,
             }],
+            known: vec![],
             refused: BTreeSet::new(),
             pending: vec![],
             claim: None,
@@ -168,6 +181,7 @@ impl Scenario {
     }
 
     async fn write_server_list(&mut self) {
+        self.known = self.server.clone();
         let entries: Vec<_> = self.server.iter().map(entry_json).collect();
         self.engine
             .write_query(
@@ -217,7 +231,7 @@ impl Scenario {
         assert_eq!(unique.len(), ids.len(), "a record shows twice: {ids:?}");
 
         let expected: BTreeSet<&str> = self
-            .server
+            .known
             .iter()
             .map(|entry| entry.id.as_str())
             .chain(self.pending.iter().map(|pending| pending.entry.id.as_str()))
@@ -236,16 +250,16 @@ impl Scenario {
                 .find(|pending| pending.entry.id == entry.id)
                 .map(|pending| &pending.entry);
             let expected = typed
-                .or_else(|| self.server.iter().find(|server| server.id == entry.id))
+                .or_else(|| self.known.iter().find(|known| known.id == entry.id))
                 .unwrap();
             assert_eq!(entry, expected, "a record shows a value nobody gave it");
         }
 
-        // No flicker: a record that showed stays until the server refuses it.
+        // No flicker: a record that showed stays until the client gives it up.
         for before in &self.shown {
             assert!(
                 unique.contains(before.id.as_str()) || self.refused.contains(&before.id),
-                "{} went away without being refused",
+                "{} went away without being given up",
                 before.id
             );
         }
@@ -318,13 +332,14 @@ impl Scenario {
                     id: slot_id(slot),
                     minutes,
                 };
-                let taken = self.on_server(&entry.id)
-                    || self.refused.contains(&entry.id)
-                    || self
-                        .pending
-                        .iter()
-                        .any(|pending| pending.entry.id == entry.id);
-                if taken {
+                let queued = self
+                    .pending
+                    .iter()
+                    .position(|pending| pending.entry.id == entry.id && !pending.superseded);
+                // A new record never reuses an id the list knows or gave up.
+                if queued.is_none()
+                    && (self.on_server(&entry.id) || self.refused.contains(&entry.id))
+                {
                     return;
                 }
                 let (transaction, _) = self
@@ -349,7 +364,22 @@ impl Scenario {
                     )
                     .await
                     .unwrap();
-                self.pending.push(Pending { transaction, entry });
+                match queued {
+                    // The one out with the server stays ahead of the new one.
+                    Some(0) if self.claim.is_some() => self.pending[0].superseded = true,
+                    Some(replaced) => {
+                        self.pending.remove(replaced);
+                    }
+                    None => {}
+                }
+                self.pending.push(Pending {
+                    transaction,
+                    entry,
+                    superseded: false,
+                });
+            }
+            Action::Dispatch => {
+                self.claim().await;
             }
             Action::Send {
                 answered,
@@ -372,27 +402,29 @@ impl Scenario {
                         )
                         .await
                         .unwrap();
+                    self.known = self.server.clone();
                     self.pending.remove(0);
                     self.claim = None;
                 } else {
                     self.defer(pending.transaction, claim).await;
                 }
             }
-            Action::Refuse => {
+            Action::Refuse { applied } => {
                 let Some(head) = self.pending.first().cloned() else {
                     return;
                 };
-                // A create the server applied is answered as created when
-                // it is sent again; only one it never applied is refused.
-                if self.on_server(&head.entry.id) {
-                    return;
-                }
                 let claim = self.claim().await.unwrap();
+                if applied {
+                    self.apply_on_server(&head.entry, head.entry.minutes);
+                }
                 self.engine
                     .rollback_optimistic_write(head.transaction, claim)
                     .await
                     .unwrap();
-                self.refused.insert(head.entry.id);
+                // A newer create under the id keeps the record on the list.
+                if !head.superseded {
+                    self.refused.insert(head.entry.id);
+                }
                 self.pending.remove(0);
                 self.claim = None;
             }
@@ -460,10 +492,20 @@ impl Scenario {
     }
 
     async fn defer(&mut self, transaction: u64, claim: MutationClaimToken) {
-        self.engine
+        let deferred = self
+            .engine
             .defer_optimistic_write(transaction, claim, self.now + 2, "retry".into(), false)
             .await
             .unwrap();
+        // A create a newer one replaced is dropped, never sent again.
+        let superseded = self.pending[0].superseded;
+        assert_eq!(
+            matches!(deferred, DeferOptimisticWriteResult::DiscardedSuperseded(_)),
+            superseded
+        );
+        if superseded {
+            self.pending.remove(0);
+        }
         self.claim = None;
         self.now += 3;
     }
