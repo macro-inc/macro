@@ -27,17 +27,18 @@ an error alert.
 
 The status poll in `queries/agent-session/session.ts` polls while the session
 is starting and reads "no data" as starting. A refused session never has
-data, so it was polled until the 120-attempt cap. `fetchWithToken` also
-treats each 401 as an expired token, refreshing it and replaying the request,
-so every poll was two requests.
+data, so it was polled until the 120-attempt cap. With cookie auth,
+`fetchWithToken` also takes each 401 for an expired token, refreshes it and
+replays the request, so every poll was two requests.
 
 ## Fix
 
 `refetchInterval` returns false once the query fails with `UNAUTHORIZED` or
-`FORBIDDEN`. Granting access invalidates the session's query, which reads it
-again and resumes the poll. A 404 (a session read before its create commits)
-and transient failures keep polling, so a session that is starting is still
-followed until it is ready.
+`FORBIDDEN`. An approved access request invalidates the session's query, which
+reads it again and resumes the poll; a remount or gateway reconnect reads it
+again too. A 404 (a session read before its create commits) and transient
+failures keep polling, so a session that is starting is still followed until
+it is ready.
 
 ## How it was found
 

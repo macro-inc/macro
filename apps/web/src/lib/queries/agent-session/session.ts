@@ -66,10 +66,11 @@ const STATUS_POLL_INTERVAL_MS = 5_000;
 const MAX_STATUS_POLLS = 120;
 
 /**
- * The harness answers a session the viewer holds no grant on with a 401 (a
- * 403 where a grant falls short). Waiting does not change that, and a grant
- * re-reads the query (`access-requests`), so a refused session is not polled.
- * A 404 is a session whose create has not landed yet, so it still is.
+ * The harness refuses a session the viewer has no grant on, or too low a
+ * grant, with a 401. Waiting does not change that: an approved access request
+ * re-reads the query (`access-requests`), as do a remount and a gateway
+ * reconnect, so a refused session is not polled. A 404 is a session whose
+ * create has not landed yet, so it still is.
  */
 function sessionRefused(error: unknown) {
   return (
