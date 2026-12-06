@@ -51,10 +51,12 @@ harness list and is refused at once, without publishing, when the harness is
 offline. Preparing a routine's run on its owner's own runtime has 25 s from
 the moment it starts, under the route's 30 s (checked at compile time): the
 persona lookup, the presence check, the publish and the wait all come out of
-it, and past it the run fails as uncertain, so the scheduler stops whatever
-was made. A managed sandbox keeps the route's own limit. The composer, an
-agent's dispatch and a draft keep asking an offline-looking daemon, which
-replays missed requests when it reconnects, and keep their 180 s. Status and
+it. The runtime request carries that same deadline, so it refuses on the
+same tick that would cut it off and sends nothing once it has passed. Past
+it the run fails as uncertain, so the scheduler stops whatever was made. A
+managed sandbox keeps the route's own limit. The composer, an agent's
+dispatch and a draft keep asking an offline-looking daemon, which replays
+missed requests when it reconnects, and keep their 180 s. Status and
 stop answer 404 `session_not_found` for a session that was never made, and
 the runner treats stopping one as done. The wait has its own span with the
 session, bot, presence and outcome.
@@ -69,11 +71,13 @@ Production alerts on the routine prepare route's 504s and the status and stop
 Broker tests cover an offline harness (a routine is refused at once with
 nothing published; someone waiting is still asked), a connected one, a silent
 one, a slow publish and a read that outlasts the deadline (all refused at the
-caller's deadline) and an unbound bot. Service tests pin which callers refuse
-and hold a routine's run to its budget whether the time goes on a slow lookup
-or a late answer, leaving managed sandboxes and other callers alone. Route,
-client and runner tests pin the 404 and the runner's stop. A compile-time
-assertion keeps the routine budget under the route's timeout.
+caller's deadline, the last with nothing published), a caller cut off at the
+same deadline (it hears the refusal) and an unbound bot. Service tests pin
+which callers refuse and hold a routine's run to its budget whether the
+time goes on a slow lookup or a late answer, leaving managed sandboxes and
+other callers alone. Route, client and runner tests pin the 404 and the
+runner's stop. A compile-time assertion keeps the routine budget under the
+route's timeout.
 
 ## Prior art
 
