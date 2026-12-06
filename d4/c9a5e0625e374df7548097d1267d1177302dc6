@@ -1,0 +1,136 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5320-5325,5345
+Cargo.lock
+  h_659b58cf3b37bf 5522-5540,5612
+Cargo.toml
+  h_659b58cf3b37bf 76
+crates/connect_core/Cargo.toml
+  h_659b58cf3b37bf 1-30
+crates/connect_core/src/domain.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_core/src/domain/error.rs
+  h_659b58cf3b37bf 1-41
+crates/connect_core/src/domain/models.rs
+  h_659b58cf3b37bf 3,5-6,10-88
+crates/connect_core/src/domain/ports.rs
+  h_659b58cf3b37bf 12,43,45
+crates/connect_core/src/domain/vendor.rs
+  h_659b58cf3b37bf 36,44,47,93,95,174
+crates/connect_core/src/domain/vendor/test.rs
+  h_659b58cf3b37bf 1-124
+crates/connect_core/src/inbound.rs
+  h_659b58cf3b37bf 1-27
+crates/connect_core/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_core/src/outbound.rs
+  h_659b58cf3b37bf 1-12
+crates/connect_core/src/outbound/vendor.rs
+  h_659b58cf3b37bf 45
+crates/connect_core/src/outbound/vendor/test.rs
+  h_659b58cf3b37bf 1-18
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 24,55
+services/connect_service/src/accounts.rs
+  h_659b58cf3b37bf 28-35,40,544
+services/connect_service/src/accounts/test.rs
+  h_659b58cf3b37bf 29,41
+services/connect_service/src/admin.rs
+  h_659b58cf3b37bf 22,32
+services/connect_service/src/admin/ports.rs
+  h_659b58cf3b37bf 8
+services/connect_service/src/card.rs
+  h_659b58cf3b37bf 20,22
+services/connect_service/src/connections.rs
+  h_659b58cf3b37bf 14,17
+services/connect_service/src/connections/catalog.rs
+  h_659b58cf3b37bf 13-14
+services/connect_service/src/connections/connect.rs
+  h_659b58cf3b37bf 15-16,20
+services/connect_service/src/connections/listing.rs
+  h_659b58cf3b37bf 16-17
+services/connect_service/src/connections/oauth.rs
+  h_659b58cf3b37bf 15-16
+services/connect_service/src/customer_clients.rs
+  h_659b58cf3b37bf 13-14
+services/connect_service/src/domain.rs
+  h_659b58cf3b37bf 3,6
+services/connect_service/src/domain/accounts.rs
+  h_659b58cf3b37bf 6,408
+services/connect_service/src/domain/oauth.rs
+  h_659b58cf3b37bf 15,18-20,23-24,1148,2430,2482,2764
+services/connect_service/src/domain/oauth/ports.rs
+  h_659b58cf3b37bf 7
+services/connect_service/src/email_verification.rs
+  h_659b58cf3b37bf 26,29
+services/connect_service/src/funnel.rs
+  h_659b58cf3b37bf 14-15
+services/connect_service/src/fuzz_test.rs
+  h_659b58cf3b37bf 49,56,943,3564-3565
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 32-36,43
+services/connect_service/src/mcp.rs
+  h_659b58cf3b37bf 17-18,152
+services/connect_service/src/mcp/api_connector.rs
+  h_659b58cf3b37bf 20-24,28,354
+services/connect_service/src/mcp/api_connector/test.rs
+  h_659b58cf3b37bf 1561,1566,1570
+services/connect_service/src/mcp/conformance.rs
+  h_659b58cf3b37bf 638
+services/connect_service/src/mcp/test.rs
+  h_659b58cf3b37bf 111-114
+services/connect_service/src/oauth_test.rs
+  h_659b58cf3b37bf 35,950-953,2100-2101,3110,5015,5041,5047-5051,5731-5732,5883,6234-6236
+services/connect_service/src/outbound.rs
+  h_659b58cf3b37bf 21-22,24
+services/connect_service/src/outbound/account_store.rs
+  h_659b58cf3b37bf 10-12,14
+services/connect_service/src/outbound/admin_store.rs
+  h_659b58cf3b37bf 9-11,13,15
+services/connect_service/src/outbound/autodesk.rs
+  h_659b58cf3b37bf 14-15,71
+services/connect_service/src/outbound/funnel_store.rs
+  h_659b58cf3b37bf 8-9
+services/connect_service/src/outbound/google_drive.rs
+  h_659b58cf3b37bf 12-15,100
+services/connect_service/src/outbound/google_rest.rs
+  h_659b58cf3b37bf 33
+services/connect_service/src/outbound/highlevel.rs
+  h_659b58cf3b37bf 23-26,247
+services/connect_service/src/outbound/mcp.rs
+  h_659b58cf3b37bf 18
+services/connect_service/src/outbound/oauth.rs
+  h_659b58cf3b37bf 17-19,21-24
+services/connect_service/src/outbound/oauth_store.rs
+  h_659b58cf3b37bf 8,17
+services/connect_service/src/outbound/ses.rs
+  h_659b58cf3b37bf 11-12
+services/connect_service/src/outbound/slack.rs
+  h_659b58cf3b37bf 12-15,75
+services/connect_service/src/outbound/slack_home_store.rs
+  h_659b58cf3b37bf 10-12,14
+services/connect_service/src/outbound/stripe.rs
+  h_659b58cf3b37bf 22-26,64
+services/connect_service/src/signup.rs
+  h_659b58cf3b37bf 27,30,132
+services/connect_service/src/signup/test.rs
+  h_659b58cf3b37bf 27,35
+services/connect_service/src/slack_home.rs
+  h_659b58cf3b37bf 31-34
+services/connect_service/src/slack_home/test.rs
+  h_659b58cf3b37bf 27-31,36-40
+services/connect_service/src/test.rs
+  h_659b58cf3b37bf 1016,1020,1235,1239,1431-1434,1443-1447
+services/connect_service/src/vendor_mock_test.rs
+  h_659b58cf3b37bf 47,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4c9a5e0625e374df7548097d1267d1177302dc6",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
