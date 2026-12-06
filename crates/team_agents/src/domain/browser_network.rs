@@ -335,6 +335,10 @@ pub enum DirectReason {
 /// What an agent's computer starts its browser with: what the harness
 /// pushes to its guest.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "built once per lease push and matched at once; boxing would only move the lease"
+)]
 pub enum AgentBrowserNetwork {
     /// Through the forwarder to the proxy the agent leases.
     Residential {
