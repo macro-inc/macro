@@ -150,6 +150,11 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammates/agent_api_keys`](teammates/agent_api_keys/AGENTS.md) | Part of agents: an agent's own Anthropic or OpenAI API key. |
 | [`teammates/agent_api_keys/core`](teammates/agent_api_keys/core/AGENTS.md) (package `agent_api_keys_core`) | Part of `agent_api_keys`: the domain: models, ports and services. No I/O. |
 | [`teammates/agent_api_keys/outbound`](teammates/agent_api_keys/outbound/AGENTS.md) (package `agent_api_keys_outbound`) | Part of `agent_api_keys`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`teammates/agent_approval_events`](teammates/agent_approval_events/AGENTS.md) |  |
+| [`teammates/agent_approvals`](teammates/agent_approvals/AGENTS.md) |  |
+| [`teammates/agent_approvals/core`](teammates/agent_approvals/core/) |  |
+| [`teammates/agent_approvals/inbound`](teammates/agent_approvals/inbound/) |  |
+| [`teammates/agent_approvals/outbound`](teammates/agent_approvals/outbound/) |  |
 | [`teammates/agent_credentials`](teammates/agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
 | [`teammates/agent_egress`](teammates/agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |
 | [`teammates/agent_egress/core`](teammates/agent_egress/core/AGENTS.md) (package `agent_egress_core`) | Part of `agent_egress`: the domain: models, ports and services. No I/O. |

@@ -13,8 +13,8 @@ shares with them (`AgentApprovalDanger`, `AgentApprovalScreenshot`).
 - Owns: `AgentApprovalTopicEvent`, its metadata and keys.
 - Not here: requests, answers and the outbox → `crates/agent_approvals`
   (hosted by document_storage_service); the channel card row →
-  `crates/channels` (`ingest_agent_approval_event`); webhook and SSE delivery
-  to the agent → `crates/webhook`.
+  `crates/comms/channels` (`ingest_agent_approval_event`); webhook and SSE delivery
+  to the agent → `crates/integrations/webhook`.
 
 ## Boundaries
 

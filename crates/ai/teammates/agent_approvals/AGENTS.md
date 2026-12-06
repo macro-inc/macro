@@ -26,15 +26,15 @@ document_storage_service.
    unused approval for the same danger, once (`used_at`); anything else is a
    typed 409.
 
-Start at `src/domain/service.rs` (every policy decision); the atomic open,
-answer and use statements are in `src/outbound/postgres.rs`.
+Start at `core/src/service.rs` (every policy decision); the atomic open,
+answer and use statements are in `outbound/src/postgres.rs`.
 
 ## Scope
 
 - Owns: approval requests, answers, single use, and their outbox.
 - Not here: event models → `crates/agent_approval_events`; the channel card
-  row → `crates/channels` (`ingest_agent_approval_event`); agent wake-up →
-  `crates/event_stream` and `crates/webhook`; agent admission → `crates/team_agents`.
+  row → `crates/comms/channels` (`ingest_agent_approval_event`); agent wake-up →
+  `crates/platform/events/event_stream` and `crates/integrations/webhook`; agent admission → `crates/ai/teammates/team_agents`.
 
 ## Checks
 
