@@ -540,6 +540,7 @@ impl Cx<'_> {
                 .filter_map(|t| self.trendline(t))
                 .collect(),
             spans: None,
+            boxes: None,
         }
     }
 
