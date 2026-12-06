@@ -4,6 +4,7 @@ import {
   DO_SEARCH_COMMAND,
 } from '@core/component/LexicalMarkdown/plugins';
 import { REVEAL_NODE_COMMAND } from '@core/component/LexicalMarkdown/plugins/heading-folds';
+import { revealToggleForFind } from '@core/component/LexicalMarkdown/plugins/toggle/revealToggleForFind';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import ReplaceAll from '@icon/system/regular/arrow-bend-double-up-right.svg';
@@ -13,10 +14,8 @@ import CaretRight from '@icon/system/regular/caret-right.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
 import X from '@icon/system/regular/x.svg';
-import { $revealInDetails } from '@macro-inc/lexical-core';
 import { createCallback } from '@solid-primitives/rootless';
 import { Button, cn, Input, Panel, Tooltip } from '@ui';
-import { $addUpdateTag, $getNodeByKey, SKIP_DOM_SELECTION_TAG } from 'lexical';
 import type { Component, JSX } from 'solid-js';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
@@ -58,6 +57,18 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
   let inputRef: HTMLInputElement | undefined;
   let inputReplaceRef: HTMLInputElement | undefined;
   let performSearchTimeout: ReturnType<typeof setTimeout>;
+  let clearRevealedMatch: (() => void) | undefined;
+  const clearLocalReveal = () => {
+    clearRevealedMatch?.();
+    clearRevealedMatch = undefined;
+  };
+  createEffect(
+    on(
+      [editor, canEdit, () => findAndReplaceStore.searchIsOpen],
+      clearLocalReveal
+    )
+  );
+  onCleanup(clearLocalReveal);
 
   const closeSearch = () => {
     setFindAndReplaceStore('searchIsOpen', false);
@@ -101,15 +112,12 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
 
     // A match inside a folded section unfolds it before we scroll to it.
     editorInstance.dispatchCommand(REVEAL_NODE_COMMAND, offset.key);
-    if (revealToggle && canEdit() && editorInstance.isEditable()) {
-      editorInstance.update(
-        () => {
-          const node = $getNodeByKey(offset.key);
-          if (node && $revealInDetails(node)) {
-            $addUpdateTag(SKIP_DOM_SELECTION_TAG);
-          }
-        },
-        { discrete: true }
+    if (revealToggle) {
+      clearLocalReveal();
+      clearRevealedMatch = revealToggleForFind(
+        editorInstance,
+        offset.key,
+        canEdit()
       );
     }
     const element = editorInstance.getElementByKey(offset.key);
@@ -200,6 +208,7 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
   const _performSearch = createCallback((jump: boolean) => {
     const query: string = findAndReplaceStore.searchInputText;
     if (!query) {
+      clearLocalReveal();
       setFindAndReplaceStore('listOffset', []);
       setFindAndReplaceStore('styles', []);
       setFindAndReplaceStore('currentQuery', '');

@@ -280,9 +280,9 @@ export function $unwrapDetailsOnBackspace(selection: RangeSelection): boolean {
   return true;
 }
 
-/** Opens every toggle hiding the given node and leaves visible titles alone. */
-export function $revealInDetails(node: LexicalNode): boolean {
-  let opened = false;
+/** Closed toggles hiding the given node, from innermost to outermost. */
+export function $closedDetailsAncestors(node: LexicalNode): DetailsNode[] {
+  const closed: DetailsNode[] = [];
   let child = node;
   for (let parent = child.getParent(); parent; parent = child.getParent()) {
     if (
@@ -290,10 +290,16 @@ export function $revealInDetails(node: LexicalNode): boolean {
       !$isDetailsSummaryNode(child) &&
       !parent.isOpen()
     ) {
-      parent.setOpen(true);
-      opened = true;
+      closed.push(parent);
     }
     child = parent;
   }
-  return opened;
+  return closed;
+}
+
+/** Opens every toggle hiding the given node and leaves visible titles alone. */
+export function $revealInDetails(node: LexicalNode): boolean {
+  const closed = $closedDetailsAncestors(node);
+  for (const details of closed) details.setOpen(true);
+  return closed.length > 0;
 }

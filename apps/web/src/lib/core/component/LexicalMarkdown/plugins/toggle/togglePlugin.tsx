@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { IS_MAC } from '@core/constant/isMac';
 import CaretDown from '@icon/system/regular/caret-down.svg';
-import { $isHeadingNode } from '@lexical/rich-text';
 import { $findMatchingParent, mergeRegister } from '@lexical/utils';
 import {
   $createDetailsNode,
@@ -12,6 +11,7 @@ import {
   $normalizeDetailsChildren,
   $normalizeDetailsSummary,
   $unwrapDetailsOnBackspace,
+  COLLAB_SELECTION_TAG,
   DETAILS_CHEVRON_CLASS,
   DetailsNode,
   DetailsSummaryNode,
@@ -37,6 +37,8 @@ import {
   type NodeKey,
   type RangeSelection,
   SKIP_DOM_SELECTION_TAG,
+  SKIP_SCROLL_INTO_VIEW_TAG,
+  stopLexicalPropagation,
 } from 'lexical';
 import { type Accessor, Show } from 'solid-js';
 import { createStore, type SetStoreFunction } from 'solid-js/store';
@@ -46,13 +48,22 @@ import {
   type AccessoryStore,
   nodeAccessoryPlugin,
 } from '../node-accessory/nodeAccessoryPlugin';
+import {
+  $deletionCrossesClosedToggle,
+  $isPageBlock,
+  $moveHiddenSelectionToTitles,
+  $selectionIsAtPageLevel,
+} from './toggleSelection';
 
 export const INSERT_TOGGLE_COMMAND = createCommand<void>(
   'INSERT_TOGGLE_COMMAND'
 );
 
 function $turnSelectionIntoToggle(selection: RangeSelection): boolean {
-  const [first, ...rest] = $selectedTopBlocks(selection);
+  if (!$selectionIsAtPageLevel(selection)) return false;
+  const blocks = $selectedTopBlocks(selection);
+  if (!blocks.every($isPageBlock)) return false;
+  const [first, ...rest] = blocks;
   if (!first || ($isDetailsNode(first) && rest.length === 0)) return false;
 
   const details = $createDetailsNode(true);
@@ -143,6 +154,9 @@ export function togglePlugin(props: TogglePluginProps) {
                 size="icon-xs"
                 aria-label={label()}
                 aria-expanded={open()}
+                tooltip={{ content: label(), shortcut: 'cmd+enter' }}
+                on:keydown={stopLexicalPropagation}
+                on:keyup={stopLexicalPropagation}
                 onPointerDown={keepEditorFocus}
                 onMouseDown={keepEditorFocus}
                 onClick={() => {
@@ -163,6 +177,21 @@ export function togglePlugin(props: TogglePluginProps) {
 
     return mergeRegister(
       chevrons(editor),
+      editor.registerUpdateListener(({ tags }) => {
+        if (!tags.has(COLLAB_SELECTION_TAG)) return;
+        editor.update(() => {
+          const selection = $getSelection();
+          if (
+            !$isRangeSelection(selection) ||
+            !$moveHiddenSelectionToTitles(selection)
+          )
+            return;
+          $addUpdateTag(COLLAB_SELECTION_TAG);
+          $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
+          if (tags.has(SKIP_DOM_SELECTION_TAG))
+            $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+        });
+      }),
       editor.registerMutationListener(
         DetailsNode,
         (mutations) => {
@@ -198,10 +227,12 @@ export function togglePlugin(props: TogglePluginProps) {
       editor.registerCommand(
         DELETE_CHARACTER_COMMAND,
         (isBackward) => {
-          if (!isBackward || !props.isEditable()) return false;
+          if (!props.isEditable()) return false;
           const selection = $getSelection();
           return (
-            $isRangeSelection(selection) && $unwrapDetailsOnBackspace(selection)
+            $isRangeSelection(selection) &&
+            ((isBackward && $unwrapDetailsOnBackspace(selection)) ||
+              $deletionCrossesClosedToggle(selection, isBackward))
           );
         },
         COMMAND_PRIORITY_LOW
@@ -216,7 +247,7 @@ export function togglePlugin(props: TogglePluginProps) {
           if (!$isRangeSelection(selection) || !selection.isCollapsed())
             return false;
           const anchor = selection.anchor.getNode();
-          if ($findMatchingParent(anchor, $isHeadingNode)) return false;
+          // A heading inside this toggle is below the page-level fold plan.
           const details = $findMatchingParent(anchor, $isDetailsNode);
           if (!details) return false;
           event.preventDefault();

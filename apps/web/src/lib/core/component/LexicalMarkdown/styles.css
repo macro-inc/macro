@@ -641,13 +641,25 @@ in a cell — move the indent inside the box so markers stay visible.
   min-block-size: 24px;
 }
 
+:where(html[data-touch-device="true"]) details.md-toggle > .md-toggle-summary {
+  min-block-size: 44px;
+}
+
+:where(html[data-touch-device="true"]) details.md-toggle > .md-toggle-summary > .md-toggle-chevron {
+  inset-block-start: 10px;
+}
+
 details.md-toggle:not([open]) > .md-toggle-summary > .md-toggle-chevron > svg {
   rotate: -90deg;
 }
 
 @media screen {
-  .md-toggle[data-open="false"] > :not(.md-toggle-chevron, .md-toggle-summary) {
+  .md-toggle[data-open="false"]:not([data-find-revealed]) > :not(.md-toggle-chevron, .md-toggle-summary) {
     display: none;
+  }
+
+  .md-toggle[data-find-revealed] > .md-toggle-chevron svg {
+    rotate: 0deg;
   }
 }
 

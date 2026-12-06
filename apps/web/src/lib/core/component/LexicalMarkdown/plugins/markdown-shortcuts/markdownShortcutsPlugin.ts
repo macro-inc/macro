@@ -19,6 +19,7 @@ import {
   KEY_ENTER_COMMAND,
   type LexicalEditor,
 } from 'lexical';
+import { $isPageBlock } from '../toggle/toggleSelection';
 
 const TOGGLE_SHORTCUT: ElementTransformer = {
   type: 'element',
@@ -26,7 +27,7 @@ const TOGGLE_SHORTCUT: ElementTransformer = {
   regExp: /^>> /,
   export: () => null,
   replace: (parent, children) => {
-    if (!$isParagraphNode(parent)) return false;
+    if (!$isParagraphNode(parent) || !$isPageBlock(parent)) return false;
     const details = $createDetailsNode(true);
     const summary = $createDetailsSummaryNode().append(...children);
     parent.replace(details);
