@@ -89,7 +89,9 @@ async function answerDiscussion(page: Page, baseURL: string | undefined) {
     ) {
       // Fetch fixture modules in the runner so network-interface changes on
       // shared hosts cannot interrupt the browser's module graph.
-      await route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) });
+      await route.fulfill({
+        response: await route.fetch({ maxRedirects: 0, maxRetries: 2 }),
+      });
     } else {
       await route.fulfill({ status: 404, json: {} });
     }
@@ -334,7 +336,9 @@ test.describe('document insert bar', () => {
 
     await bar.getByRole('button', { name: 'Text style' }).focus();
     await page.keyboard.press('Enter');
-    await expect(bar).toBeHidden();
+    await expect(
+      bar.getByRole('button', { name: 'Text style' })
+    ).toHaveAttribute('aria-expanded', 'true');
     await expect(
       page.getByRole('menuitem', { name: 'Normal Text' })
     ).toBeFocused();
@@ -346,8 +350,23 @@ test.describe('document insert bar', () => {
     await expect(
       editor.getByRole('heading', { name: /These notes came over/ })
     ).toBeVisible();
+    await expect(editor).toBeFocused();
 
-    await bar.getByRole('button', { name: 'Table' }).click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await bar.getByRole('button', { name: 'Text style' }).click();
+    await page.getByRole('menuitem', { name: 'Heading 1' }).click();
+    await expect(editor).toBeFocused();
+    await expect
+      .poll(() => editor.evaluate(() => window.getSelection()?.anchorOffset))
+      .toBe(1);
+
+    const table = bar.getByRole('button', { name: 'Table' });
+    await editor.getByRole('cell', { name: 'Import', exact: true }).click();
+    await expect(table).toBeDisabled();
+    await firstParagraph.click();
+    await expect(table).toBeEnabled();
+    await table.click();
     await expect(page.getByText('3 × 3')).toBeVisible();
     await expect(bar).toBeHidden();
     await page.keyboard.press('ArrowDown');
@@ -371,17 +390,42 @@ test.describe('document insert bar', () => {
 
     const decorators = editor.locator('[data-lexical-decorator]');
     const initialDecoratorCount = await decorators.count();
-    await firstParagraph.click();
+    const title = page.getByText('Quarterly planning notes', { exact: true });
+    await title.click();
     await bar.getByRole('button', { name: 'More' }).click();
+    await expect(editor).toBeFocused();
     await expect(page.getByText('Normal Text', { exact: true })).toBeVisible();
     await expect(page.getByText('Divider', { exact: true })).toBeVisible();
     await expect(bar).toBeHidden();
     await page.keyboard.type('divider');
+    await expect(title).toHaveText('Quarterly planning notes');
     await expect(page.getByText('Normal Text', { exact: true })).toBeHidden();
     await expect(page.getByText('Divider', { exact: true })).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(decorators).toHaveCount(initialDecoratorCount + 1);
     await expect(bar).toBeVisible();
+  });
+
+  test('hides for node selections and closes a Table picker when the body locks', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'Desktop insert bar');
+    await openDocument(page, '?insertBarState');
+    const editor = page.getByRole('textbox', { name: 'Document content' });
+    const bar = page.getByRole('toolbar', { name: 'Insert into document' });
+    await page.getByRole('button', { name: 'Select a node' }).click();
+    await expect(bar).toBeHidden();
+    await editor.getByText('These notes came over').click();
+    await bar.getByRole('button', { name: 'Table' }).click();
+    await expect(page.getByText('3 × 3')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Lock body editor' })
+      .dispatchEvent('click');
+    await expect(page.getByText('3 × 3')).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('table')).toHaveCount(1);
+    await expect(bar).toBeHidden();
   });
 
   test('hides for the discussion composer, a narrow viewport, and read-only documents', async ({
@@ -410,6 +454,17 @@ test.describe('document insert bar', () => {
     await page.setViewportSize({ width: 639, height: 450 });
     await expect(bar).toBeHidden();
     await page.setViewportSize({ width: 640, height: 450 });
+    await expect(bar).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 450 });
+    const pane = page.getByTestId('document-pane');
+    await pane.evaluate((element) => {
+      element.style.maxWidth = '340px';
+    });
+    await expect(bar).toBeHidden();
+    await pane.evaluate((element) => {
+      element.style.maxWidth = '640px';
+    });
     await expect(bar).toBeVisible();
 
     await openDocument(page, '?readOnly');

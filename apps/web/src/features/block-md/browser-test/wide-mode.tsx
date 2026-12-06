@@ -25,8 +25,21 @@ import { queryClient } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider } from '@thisbeyond/solid-dnd';
+import {
+  $createNodeSelection,
+  $getRoot,
+  $setSelection,
+  getNearestEditorFromDOMNode,
+  type LexicalEditor,
+} from 'lexical';
 import { okAsync, ResultAsync } from 'neverthrow';
-import { type Component, For, type JSX, type ParentProps } from 'solid-js';
+import {
+  type Component,
+  For,
+  type JSX,
+  type ParentProps,
+  Show,
+} from 'solid-js';
 import { Dynamic, render } from 'solid-js/web';
 import {
   MarkdownDocument,
@@ -130,6 +143,12 @@ function Fixture() {
   const doInitialSync = () =>
     snapshot.map((value) => ({ snapshot: value, awareness: new Uint8Array() }));
 
+  const runOnBody = (action: (editor: LexicalEditor) => void) => {
+    const body = document.querySelector('[aria-label="Document content"]');
+    const editor = getNearestEditorFromDOMNode(body);
+    if (editor) action(editor);
+  };
+
   return (
     <MarkdownDocument
       documentId={documentId}
@@ -151,6 +170,31 @@ function Fixture() {
     >
       <SeedComment />
       <Menu />
+      <Show when={PARAMS.has('insertBarState')}>
+        <button
+          type="button"
+          class="absolute left-2 top-2 z-10"
+          onClick={() =>
+            runOnBody((editor) => {
+              editor.update(() => {
+                const block = $getRoot().getFirstChildOrThrow();
+                const selection = $createNodeSelection();
+                selection.add(block.getKey());
+                $setSelection(selection);
+              });
+            })
+          }
+        >
+          Select a node
+        </button>
+        <button
+          type="button"
+          class="absolute left-2 top-8 z-10"
+          onClick={() => runOnBody((editor) => editor.setEditable(false))}
+        >
+          Lock body editor
+        </button>
+      </Show>
       <MarkdownDocumentContent doInitialSync={doInitialSync} />
     </MarkdownDocument>
   );
@@ -236,11 +280,14 @@ function Providers(props: ParentProps) {
 applyTheme(PARAMS.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
+const pane = document.getElementById('root')!;
+pane.dataset.testid = 'document-pane';
+
 render(
   () => (
     <MemoryRouter root={Providers}>
       <Route path="*" component={Fixture} />
     </MemoryRouter>
   ),
-  document.getElementById('root')!
+  pane
 );
