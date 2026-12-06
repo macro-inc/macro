@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14396
 title: "fix(crm): match phone floating create button to active CRM view"
 date: 2026-12-06
 area: "crm"
@@ -33,7 +33,7 @@ source: written
 
 # fix(crm): match phone floating create button to active CRM view
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-06.
+[#14396](https://github.com/macro-inc/macro/pull/14396), merged 2026-12-06.
 
 ## Symptom
 
