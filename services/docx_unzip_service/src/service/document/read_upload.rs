@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::io::{Cursor, Read, Seek};
 
-use documents::domain::content::DocumentContentFailure;
+use documents_core::content::DocumentContentFailure;
 
 use super::unzip;
 use crate::models::{DocumentBomPart, StagedObject};

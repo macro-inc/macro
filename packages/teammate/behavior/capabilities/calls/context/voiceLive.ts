@@ -31,9 +31,11 @@ import { context as otelContext } from '@opentelemetry/api';
 import type { Brain } from '../brain.ts';
 import type { CallKit, CallSession, SessionNeeds } from '../join.ts';
 import {
+  answerNext,
   decodeTurn,
   encodeEnd,
   encodeText,
+  heldUntil,
   isAgent,
   type Measured,
   mostHoldMs,
@@ -100,11 +102,17 @@ type AgentTurns = Turns<AudioFrame, FlushSentinel>;
  */
 export class VoiceAgent extends voice.Agent {
   readonly #turns: AgentTurns;
-  constructor(turns: AgentTurns) {
+  readonly #held: () => Promise<void> | undefined;
+  /** `held`: while an answer waits for another agent's reply to finish, when it may play. */
+  constructor(
+    turns: AgentTurns,
+    held: () => Promise<void> | undefined = () => undefined
+  ) {
     super({
       instructions: 'The real instructions live in the Pi session of brain.ts.',
     });
     this.#turns = turns;
+    this.#held = held;
   }
 
   /** Addressing: a line that isn't for the agent gets no reply. */
@@ -125,11 +133,13 @@ export class VoiceAgent extends voice.Agent {
     text: ReadableStream<string> | AsyncIterable<string>,
     settings: voice.ModelSettings
   ) {
-    return this.#turns.speak(
+    const open = this.#held();
+    const frames = this.#turns.speak(
       text instanceof ReadableStream ? text : streamOf(text),
       (rest) => voice.Agent.default.ttsNode(this, rest, settings),
       () => this.session.userState === 'speaking'
     );
+    return open === undefined ? frames : heldUntil(frames, open);
   }
 }
 
@@ -370,7 +380,7 @@ export const live = ({
       clip: () => clip,
       agent: (who) => isAgent(joined?.remoteParticipants.get(who)?.attributes),
       flush: FlushSentinel,
-      composed: (text) => composed(text),
+      composed: (text, done) => composed(text, done),
     });
 
     // Turns with other agents (peer.ts): a reply's text goes out as the brain
@@ -388,10 +398,21 @@ export const live = ({
     let textSent = false;
     /** The other agent's text has come and its `end` hasn't: it is speaking. */
     let peerSpeaking = false;
-    /** An answer whose audio waits for the other's `end`, with when its thinking began. */
-    let holding: { readonly since: number; readonly timer: Timer } | undefined;
+    /** An answer whose audio waits for the other's `end`: when its thinking began, and what lets it play. */
+    let holding:
+      | {
+          readonly since: number;
+          readonly timer: Timer;
+          readonly open: Promise<void>;
+          readonly release: () => void;
+        }
+      | undefined;
     /** A text that answers what the agent is still playing: answered once it has played. */
     let after:
+      | { readonly who: string; readonly name: string; readonly text: string }
+      | undefined;
+    /** A text a collision set aside for this agent's own reply: answered if that reply is cut off. */
+    let kept:
       | { readonly who: string; readonly name: string; readonly text: string }
       | undefined;
     /** Wall ms the agent began waiting in silence for its answer, for the turn span. */
@@ -456,7 +477,9 @@ export const live = ({
       });
     };
     /** The brain finished a reply: the other can start on its answer while this one plays. */
-    const composed = (text: string) => {
+    const composed = (text: string, done: boolean) => {
+      // A goodbye before hang_up says so with its text: the other leaves after it without answering.
+      if (done) leaving = true;
       if (manual) sendText(text);
     };
     /** Lets a held answer play: the other's `end` came, it left, or it never came in time. */
@@ -464,27 +487,27 @@ export const live = ({
       if (holding === undefined) return;
       clearTimeout(holding.timer);
       aheadMs = Date.now() - holding.since;
+      holding.release();
       holding = undefined;
       peerAt = Date.now();
-      made.output.audio?.resume();
       emit('peer.release', { why, aheadMs });
     };
     /** Answers another agent's text, holding the audio while it still speaks. */
     const answer = async (who: string, name: string, text: string) => {
       if (!(await turns.peer(who, name, text))) return;
-      const audio = made.output.audio;
       // An answer held before (one a collision cut off) waits no more.
       if (holding !== undefined) {
         clearTimeout(holding.timer);
+        holding.release();
         holding = undefined;
-        audio?.resume();
       }
-      const hold = peerSpeaking && audio?.canPause === true;
-      if (hold) {
-        audio.pause();
+      if (peerSpeaking) {
+        const { promise, resolve } = Promise.withResolvers<void>();
         holding = {
           since: Date.now(),
           timer: setTimeout(() => release('timeout'), mostHoldMs),
+          open: promise,
+          release: resolve,
         };
       } else {
         peerAt = Date.now();
@@ -538,7 +561,12 @@ export const live = ({
         done: turn.done === true,
         step,
       });
-      if (step === 'none' || step === 'keep') return;
+      if (step === 'keep') {
+        // The other gives way to this reply; should it be cut off after all, nobody answers but this agent.
+        kept = { who, name, text: turn.text };
+        return;
+      }
+      if (step === 'none') return;
       if (step === 'after') {
         after = { who, name, text: turn.text };
         return;
@@ -596,7 +624,7 @@ export const live = ({
       }
       if (item.role !== 'assistant') return;
       turnSpan(item.metrics, item.interrupted);
-      // A line the brain didn't write (a fixed one) goes out as it ends.
+      // A line whose text hasn't gone out yet goes out as it ends.
       if (!item.interrupted) sendText(item.textContent ?? '');
       if (textSent) {
         textSent = false;
@@ -606,8 +634,9 @@ export const live = ({
           done: leaving,
         });
       }
-      const next = after;
+      const next = answerNext(after, kept, item.interrupted);
       after = undefined;
+      kept = undefined;
       if (next !== undefined)
         void answer(next.who, next.name, next.text).catch((error: unknown) =>
           emit('peer.error', { error: String(error) })
@@ -662,7 +691,7 @@ export const live = ({
       if (typeof ear === 'object') void ear.close().catch(() => undefined);
     };
 
-    const agent = new VoiceAgent(turns);
+    const agent = new VoiceAgent(turns, () => holding?.open);
     return {
       start: (room) => {
         joined = room;
@@ -710,7 +739,12 @@ export const live = ({
         );
         if (next !== undefined) link(next.identity);
       },
-      say: (line, options) => made.say(line, { ...options }).waitForPlayout(),
+      say: (line, options) => {
+        // A fixed line's text is known before it plays: another agent hears it
+        // by data from its first word, never by listening, and thinks ahead.
+        if (agentsOnly()) sendText(line);
+        return made.say(line, { ...options }).waitForPlayout();
+      },
       interrupt: () => {
         void made.interrupt({ force: true }).await.catch(() => undefined);
       },
@@ -719,7 +753,7 @@ export const live = ({
       bye: () => {
         leaving = true;
         // Nothing left to say: tell them now, or the goodbye's own turn carries it.
-        if (!busy()) void sayDone();
+        if (!busy() && !doneSent) void sayDone();
       },
       close: async () => {
         if (leaving && !doneSent) await sayDone();

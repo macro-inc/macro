@@ -73,32 +73,29 @@ export function releaseCompletion() {
   gate?.resolve();
   gate = undefined;
 }
-export async function dcsCompletion(request: {
-  messages: { content: unknown }[];
-}) {
-  setCompletionRequests((old) => [...old, request]);
-  setCompletionPending(true);
-  const text = String(request.messages.at(-1)?.content ?? '');
-  if (gate) await gate.promise;
-  setCompletionPending(false);
-  return ok({
-    choices: [
-      {
-        message: {
-          content: JSON.stringify({
-            status: ['completed'],
-            priority: [],
-            assignees: [text],
-            createdBy: [],
-            tags: [],
-            search: '',
-            unresolved: '',
-          }),
+export const cognitionApiServiceClient = {
+  async structuredCompletion(request: { prompt: string }) {
+    setCompletionRequests((old) => [...old, request]);
+    setCompletionPending(true);
+    if (gate) await gate.promise;
+    setCompletionPending(false);
+    return ok({
+      outcome: {
+        status: 'completed' as const,
+        result: {
+          status: ['completed'],
+          priority: [],
+          assignees: [request.prompt],
+          createdBy: [],
+          tags: [],
+          search: '',
+          unresolved: '',
         },
       },
-    ],
-  });
-}
+      toolActivity: [],
+    });
+  },
+};
 
 export const PROJECT_A = '10000000-0000-4000-8000-000000000001';
 export const PROJECT_B = '10000000-0000-4000-8000-000000000002';

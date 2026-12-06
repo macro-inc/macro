@@ -1,5 +1,5 @@
 use super::*;
-use imap_engine::domain::models::{Endpoint, Login, Secret, TlsMode};
+use imap_engine_core::models::{Endpoint, Login, Secret, TlsMode};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn owner(db: &PgPool) -> MacroUserIdStr<'static> {
@@ -44,6 +44,7 @@ fn input(id: u128) -> ImapConnectRequest {
         imap: login.clone(),
         smtp: login,
         confirmed_hosts: vec!["mail.example.com".into()],
+        display_name: None,
     }
 }
 fn owner_email() -> EmailStr<'static> {
@@ -183,7 +184,7 @@ async fn reservation_serializes_provider_collisions_and_abandons_only_inactive_p
             actor.email_str()
         )
         .await,
-        Err(email::domain::mailbox::initialization::InitializationError::IdentityConflict)
+        Err(email_core::mailbox::initialization::InitializationError::IdentityConflict)
     ));
     let lease = repo.lease(&attempt).await.unwrap();
     repo.abandon(&lease).await.unwrap();
@@ -328,9 +329,9 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
         macro_uuid::generate_uuid_v7(),
         first.binding.link_id,
         first.binding.sync_generation.get(),
-        email::domain::mailbox::live_pass::StreamKind::MailFolder.as_str(),
+        email_core::mailbox::live_pass::StreamKind::MailFolder.as_str(),
         macro_uuid::generate_uuid_v7(),
-        email::domain::mailbox::live_pass::StreamKind::LivePass.as_str(),
+        email_core::mailbox::live_pass::StreamKind::LivePass.as_str(),
     )
     .execute(&db)
     .await
@@ -396,6 +397,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
 
 mod multi_address;
 mod recovery;
+mod sender_name;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnect_during_unknown_submission_settles_without_a_second_transmission(db: PgPool) {
@@ -403,26 +405,24 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         ImapMailboxGateway,
         fake::{Call, FakeImapEngine},
     };
-    use email::{
-        domain::{
-            mailbox::{
-                MailboxError,
-                drafts::{
-                    MailboxDraftService,
-                    models::{
-                        DraftCheckpoint, DraftClaimMode, DraftFile, DraftLease, DraftStage,
-                        PreparedDraft,
-                    },
-                    ports::{DraftMaterializer, DraftRepository},
+    use email_api_client_core::models::ProviderId;
+    use email_core::{
+        mailbox::{
+            MailboxError,
+            drafts::{
+                MailboxDraftService,
+                models::{
+                    DraftCheckpoint, DraftClaimMode, DraftFile, DraftLease, DraftStage,
+                    PreparedDraft,
                 },
+                ports::{DraftMaterializer, DraftRepository},
             },
-            models::{ResolvedDraftInput, UpsertedContacts, UserProvider},
-            ports::EmailRepo,
         },
-        outbound::{EmailPgRepo, mailbox_pg::PgMailboxSync},
+        models::{ResolvedDraftInput, UpsertedContacts, UserProvider},
+        ports::EmailRepo,
     };
-    use email_api_client::domain::models::ProviderId;
-    use imap_engine::domain::models::{Binding, Draft, OperationClass, SubmissionOutcome};
+    use email_outbound::{EmailPgRepo, mailbox_pg::PgMailboxSync};
+    use imap_engine_core::models::{Binding, Draft, OperationClass, SubmissionOutcome};
     use std::{
         sync::{
             Arc,
@@ -458,10 +458,9 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         let old = call.binding == Some(transport.old_binding);
         match call.method {
             "draft" => serde_json::json!(Draft {
-                id: imap_engine::domain::models::MessageId::new(call.args["id"].as_str().unwrap())
+                id: imap_engine_core::models::MessageId::new(call.args["id"].as_str().unwrap())
                     .unwrap(),
-                conversation_id: imap_engine::domain::models::ThreadId::new("conversation")
-                    .unwrap(),
+                conversation_id: imap_engine_core::models::ThreadId::new("conversation").unwrap(),
                 version: "v1".into(),
                 is_draft: old,
                 app_revision: 1,
@@ -512,20 +511,23 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         "body_text": "Synthetic body", "to": [], "cc": [], "bcc": [], "actor_id": actor.as_ref()
     }))
     .unwrap();
-    EmailPgRepo::new(db.clone())
-        .insert_message(
-            &draft,
-            &UpsertedContacts {
-                from_contact_id: None,
-                recipients: vec![],
-            },
-            link,
-            None,
-            true,
-        )
-        .await
-        .unwrap()
-        .unwrap();
+    EmailPgRepo::new(
+        db.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+    )
+    .insert_message(
+        &draft,
+        &UpsertedContacts {
+            from_contact_id: None,
+            recipients: vec![],
+        },
+        link,
+        None,
+        true,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     let sync = PgMailboxSync::new(db.clone(), UserProvider::Imap);
     let lease = sync
@@ -552,7 +554,7 @@ async fn reconnect_during_unknown_submission_settles_without_a_second_transmissi
         local_contention_retries: 0,
         send_rejection_reason: None,
         send_refusal: None,
-        draft: Some(email_api_client::domain::models::ProviderDraft {
+        draft: Some(email_api_client_core::models::ProviderDraft {
             id: ProviderId::new("a").unwrap(),
             conversation_id: ProviderId::new("conversation").unwrap(),
             version: Some("v1".into()),

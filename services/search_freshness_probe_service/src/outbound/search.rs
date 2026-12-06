@@ -2,12 +2,12 @@
 //! the entity type a round changed.
 
 use item_filters::{EntityFilters, PropertyFilter};
-use models_search::unified::{
+use reqwest::Method;
+use search_types::unified::{
     UnifiedSearchIndex, UnifiedSearchRequest, UnifiedSearchResponse, UnifiedSearchResponseItem,
     entity_filters_from_include,
 };
-use models_search::{MatchType, SearchOn};
-use reqwest::Method;
+use search_types::{MatchType, SearchOn};
 
 use super::macro_api::{ApiError, Call, MacroApi};
 use crate::domain::model::{EntityId, EntityType, MARKER, SearchQuery, is_probe_title};

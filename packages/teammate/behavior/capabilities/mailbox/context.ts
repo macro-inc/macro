@@ -1,7 +1,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
-import { mailArrivals, mailLedger, withLinks } from './arrivals.ts';
-import { sdkMailArrivals, sdkMailbox, sdkMailEvents } from './macro.ts';
+import { incomingMail, mailLedger, withLinks } from './arrivals.ts';
+import { sdkMailArrivals, sdkMailbox } from './macro.ts';
 
 /** The owner of the mailbox's state directories. */
 const owner = 'mailbox';
@@ -11,7 +11,8 @@ export const mailboxLog = 'mailbox';
 
 /**
  * The mailbox area's context: `mailbox`, the agent's own email; `mailLedger`,
- * the messages it was woken for; `incomingMail`, mail as it arrives.
+ * the messages it was woken for; `incomingMail`, mail as it arrives;
+ * `mailReceived`, told each `mail.received` server event.
  */
 export const mailboxContext = ({
   macro,
@@ -26,30 +27,27 @@ export const mailboxContext = ({
     file: join(state.run(owner), handledFile),
     disk,
   });
+  const incoming = incomingMail({
+    arrivals: sdkMailArrivals({ macro }),
+    ledger,
+    failed: (error) =>
+      void log.event(mailboxLog, {
+        catch_up: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      }),
+  });
   return behavior().decorate({
     mailbox,
     mailLedger: ledger,
-    incomingMail: withLinks(
-      mailArrivals({
-        events: sdkMailEvents({ macro }),
-        arrivals: sdkMailArrivals({ macro }),
-        ledger,
-        failed: (error) =>
-          void log.event(mailboxLog, {
-            catch_up: 'failed',
-            error: error instanceof Error ? error.name : 'unknown',
-          }),
-      }),
-      mailbox.read,
-      {
-        failed: (messageId, error) =>
-          void log.event(mailboxLog, {
-            message_id: messageId,
-            links: 'unread',
-            error: error instanceof Error ? error.message : 'unknown',
-          }),
-      }
-    ),
+    mailReceived: incoming.received,
+    incomingMail: withLinks(incoming.arrivals, mailbox.read, {
+      failed: (messageId, error) =>
+        void log.event(mailboxLog, {
+          message_id: messageId,
+          links: 'unread',
+          error: error instanceof Error ? error.message : 'unknown',
+        }),
+    }),
   });
 };
 

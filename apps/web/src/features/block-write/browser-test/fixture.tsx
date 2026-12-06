@@ -33,6 +33,7 @@ import { docxOriginalQueryOptions } from '../queries/docx-original';
 import { createDocxSession } from '../queries/docx-session';
 import { DocxEditorView } from '../views/DocxEditorView';
 import { DocxMarginLayout } from '../views/DocxMarginLayout';
+import type { WordSearchHit } from '../word-route';
 
 declare global {
   interface Window {
@@ -61,6 +62,9 @@ declare global {
       sharedPart: (suffix: string) => string | null;
       /** How many shared blocks there are of a kind (`p`, `tbl`, `tr`, `tc`...). */
       sharedCount: (kind: string) => number;
+      /** Opens the editor at a search hit in the paragraph starting with
+       * `prefix`, as a search result click does. False when none does. */
+      openAt?: (prefix: string, query: string) => Promise<boolean>;
     };
   }
 }
@@ -320,6 +324,7 @@ function FixtureThreadCard(props: {
 function Fixture() {
   const [editor, setEditor] = createSignal<DocxEditor>();
   const [roots, setRoots] = createSignal<MessageListItem[]>([]);
+  const [searchHit, setSearchHit] = createSignal<WordSearchHit>();
 
   const session = createDocxSession({
     documentId,
@@ -397,6 +402,14 @@ function Fixture() {
         : {};
     },
     editor,
+    openAt: async (prefix, query) => {
+      const found = (await editor()?.paragraphs())?.find((p) =>
+        p.text.replace(/\uFFFC/g, '').startsWith(prefix)
+      );
+      if (!found) return false;
+      setSearchHit({ blockId: found.id, query, seek: crypto.randomUUID() });
+      return true;
+    },
     ...helpers(editor, () => {
       const state = session.state();
       return state.t === 'ready' ? state.doc : undefined;
@@ -433,6 +446,7 @@ function Fixture() {
               displayName={shortName}
               author={shortName(user)}
               documentId={documentId}
+              searchHit={searchHit}
               onSelection={session.setSelection}
               commentRoots={roots}
               onReady={setEditor}

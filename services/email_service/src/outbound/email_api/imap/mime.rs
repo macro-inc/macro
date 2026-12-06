@@ -1,9 +1,9 @@
 //! Normalize RFC 5322 mail without provider-specific HTTP payload assumptions.
 
 use chrono::{TimeZone, Utc};
-use email_api_client::domain::models::{CalendarPart, EmailApiError, MessageWithCalendarParts};
+use email_api_client_core::models::{CalendarPart, EmailApiError, MessageWithCalendarParts};
+use email_types::service::{address::ContactInfo, attachment::Attachment, message::Message};
 use mailparse::{MailAddr, MailHeaderMap, ParsedMail};
-use models_email::service::{address::ContactInfo, attachment::Attachment, message::Message};
 use uuid::Uuid;
 
 use super::models;
