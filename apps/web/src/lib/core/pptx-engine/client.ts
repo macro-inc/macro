@@ -24,11 +24,12 @@ import {
 import type {
   CellRef,
   ClipboardPayload,
+  CollabChange,
   CollabEntries,
+  CollabFormat,
   DeckOutline,
   EditOp,
   EditResult,
-  EntryChange,
   FindOptions,
   FontResolution,
   LinkRegion,
@@ -185,26 +186,33 @@ export async function openPresentationEntries(
 }
 
 /**
- * Starts collaborative editing of an opened file; resolves with every entry
- * of the shared maps (the seed of a new shared presentation).
+ * Starts collaborative editing of an opened file in the layout `format`
+ * names; resolves with every entry of the shared maps (the seed of a new
+ * shared presentation).
  */
 export async function enableCollab(
   docKey: string,
-  seed: number
-): Promise<EntryChange[]> {
+  seed: number,
+  format: CollabFormat
+): Promise<CollabChange[]> {
   return (
-    await request({ kind: 'enableCollab', docKey, seed }, 'collab', [], {
-      name: 'pptx.collab.enable',
-      sampling: 'perf',
-      attributes: { 'pptx.doc_key': docKey },
-    })
+    await request(
+      { kind: 'enableCollab', docKey, seed, format },
+      'collab',
+      [],
+      {
+        name: 'pptx.collab.enable',
+        sampling: 'perf',
+        attributes: { 'pptx.doc_key': docKey, 'pptx.collab.format': format },
+      }
+    )
   ).changes;
 }
 
 /** Applies shared-map changes made elsewhere (other peers, undo, redo). */
 export async function applyCollabChanges(
   docKey: string,
-  changes: EntryChange[]
+  changes: CollabChange[]
 ): Promise<EditResult | null> {
   const r = await request(
     { kind: 'applyCollab', docKey, changes: JSON.stringify(changes) },
@@ -405,7 +413,7 @@ export interface EditOutcome {
   result: EditResult | null;
   history: HistoryState;
   /** For a collaborative presentation, the shared-map changes owed. */
-  changes?: EntryChange[];
+  changes?: CollabChange[];
 }
 
 /**

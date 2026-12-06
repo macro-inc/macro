@@ -4,7 +4,7 @@
 //! JavaScript side) and pixels as straight-alpha RGBA bytes ready for
 //! `ImageData`.
 
-use crate::collab::{CollabChange, Entries};
+use crate::collab::{CollabChange, Entries, Layout};
 use crate::edit::{CellRef, EditOp, Editor, FindOptions};
 use crate::font::FontDb;
 use crate::model::field::FieldTime;
@@ -148,10 +148,17 @@ impl PptxDocument {
     }
 
     /// Starts collaborative editing of a file opened with the constructor;
-    /// the next `collabChanges` describes the whole presentation.
+    /// the next `collabChanges` describes the whole presentation, in the
+    /// layout `format` names (format 1 when omitted).
     #[wasm_bindgen(js_name = enableCollab)]
-    pub fn enable_collab(&mut self, seed: f64) {
-        self.pres().enable_collab(seed as u64);
+    pub fn enable_collab(&mut self, seed: f64, format: Option<u32>) -> Result<(), JsError> {
+        let layout = match format {
+            None => Layout::default(),
+            Some(format) => Layout::from_format(format)
+                .ok_or_else(|| JsError::new(&format!("unknown collaborative format {format}")))?,
+        };
+        self.pres().enable_collab_with(seed as u64, layout);
+        Ok(())
     }
 
     /// Entry changes the shared maps need after local edits since the last
