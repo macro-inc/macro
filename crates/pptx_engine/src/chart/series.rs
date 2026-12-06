@@ -188,13 +188,27 @@ fn bars(
     let cluster = bar * (nb - (nb - 1.0) * overlap);
     let step = bar * (1.0 - overlap);
     let base = p.base_value(va);
+    // Waterfall connectors: the previous bar's end (value, far edge).
+    let mut previous_end: Option<(f64, f64)> = None;
     for (k, s) in g.series.iter().enumerate() {
         let look = m.look(g, s, None);
         for i in 0..s.len().min(n) {
             let Some(v) = s.value(i) else { continue };
-            let (from, to) = st.push(i, v, base);
+            let (from, to) = match &s.spans {
+                Some(spans) => match spans.get(i).copied().flatten() {
+                    Some(span) => span,
+                    None => continue,
+                },
+                None => st.push(i, v, base),
+            };
             let c = p.cat_t(ca, i as f64);
             let lo = c - cluster / 2.0 + if st.stacked() { 0.0 } else { k as f64 * step };
+            if let (Some(line), Some(_)) = (&g.connectors, &s.spans) {
+                if let Some((level, edge)) = previous_end {
+                    connector(cv, p, g, (ca, va), (edge, lo), level, line);
+                }
+                previous_end = Some((to, lo + bar));
+            }
             let (a0, a1) = (p.coord(ca, lo), p.coord(ca, lo + bar));
             let (v0, v1) = (p.coord(va, p.val_t(va, from)), p.coord(va, p.val_t(va, to)));
             let r = if g.horizontal {
@@ -252,6 +266,33 @@ fn bars(
             }
         }
     }
+}
+
+/// A connector line at value `level` from category position `along.0` to
+/// `along.1` (waterfall bars).
+fn connector(
+    cv: &mut Canvas<'_>,
+    p: &Plot<'_>,
+    g: &GroupModel,
+    (ca, va): (usize, usize),
+    along: (f64, f64),
+    level: f64,
+    shape: &super::model::ShapeProps,
+) {
+    let Some(line) = super::style::resolve_line(shape.line.as_ref(), None) else {
+        return;
+    };
+    let v = p.coord(va, p.val_t(va, level));
+    let (a0, a1) = (p.coord(ca, along.0), p.coord(ca, along.1));
+    let (from, to) = if g.horizontal {
+        (Point::new(v, a0), Point::new(v, a1))
+    } else {
+        (Point::new(a0, v), Point::new(a1, v))
+    };
+    let mut path = Path::new();
+    path.move_to(from);
+    path.line_to(to);
+    cv.stroke(&path, &line);
 }
 
 /// Builds a polyline or smooth curve through `pts`.
