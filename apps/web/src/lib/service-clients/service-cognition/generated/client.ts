@@ -4286,7 +4286,7 @@ export const startManagedConnectorConnect = async (
 };
 
 /**
- * @summary Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
+ * @summary Translate segments to an app locale; response entries are validated HTML or null for failed blocks.
  */
 export type translateMessageSegmentsResponse200 = {
   data: TranslateMessageSegments200Item[];

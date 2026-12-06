@@ -179,7 +179,7 @@ impl IntoResponse for TranslationFailure {
     }
 }
 
-/// Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
+/// Translate segments to an app locale; response entries are validated HTML or null for failed blocks.
 #[utoipa::path(post, path = "/translate/segments", operation_id = "translate_message_segments", tag = "translation", request_body = TranslateRequest,
     responses(
         (status = 200, description = "Translations or null in input order", body = Vec<Option<String>>),

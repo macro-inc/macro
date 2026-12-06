@@ -743,7 +743,7 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
+     * Translate segments to an app locale; response entries are validated HTML or null for failed blocks.
      */
     public translateMessageSegments<ThrowOnError extends boolean = false>(options: Options<TranslateMessageSegmentsData, ThrowOnError>): RequestResult<TranslateMessageSegmentsResponses, TranslateMessageSegmentsErrors, ThrowOnError> {
         return (options.client ?? this.client).post<TranslateMessageSegmentsResponses, TranslateMessageSegmentsErrors, ThrowOnError>({

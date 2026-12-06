@@ -2748,11 +2748,11 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
 export type TrackImportStatus = 'staged' | 'imported';
 
 /**
- * Message-scoped batch request. Each block has one keyed paragraph root.
+ * Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
  */
 export type TranslateRequest = {
     /**
-     * Keyed HTML paragraphs in display order.
+     * Keyed inline HTML blocks in display order.
      */
     blocks: Array<string>;
     /**

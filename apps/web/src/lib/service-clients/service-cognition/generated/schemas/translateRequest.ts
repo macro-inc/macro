@@ -7,10 +7,10 @@
 import type { TranslationMessage } from './translationMessage';
 
 /**
- * Message-scoped batch request. Each block has one keyed paragraph root.
+ * Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
  */
 export interface TranslateRequest {
-  /** Keyed HTML paragraphs in display order. */
+  /** Keyed inline HTML blocks in display order. */
   blocks: string[];
   /** Source message, authorized afresh even when every block is cached. */
   message: TranslationMessage;

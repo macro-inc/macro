@@ -3756,7 +3756,7 @@
     "/translate/segments": {
       "post": {
         "tags": ["translation"],
-        "summary": "Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.",
+        "summary": "Translate segments to an app locale; response entries are validated HTML or null for failed blocks.",
         "operationId": "translate_message_segments",
         "requestBody": {
           "content": {
@@ -8815,7 +8815,7 @@
       },
       "TranslateRequest": {
         "type": "object",
-        "description": "Message-scoped batch request. Each block has one keyed paragraph root.",
+        "description": "Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.",
         "required": ["message", "blocks", "targetLanguage"],
         "properties": {
           "blocks": {
@@ -8823,7 +8823,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Keyed HTML paragraphs in display order."
+            "description": "Keyed inline HTML blocks in display order."
           },
           "message": {
             "$ref": "#/components/schemas/TranslationMessage",
