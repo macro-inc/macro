@@ -485,6 +485,7 @@ fn tests_execution_runtime() -> Expr<Bool> {
         .or(rust_packages().contains("code_execution"))
         .or(rust_packages().contains("agent_code_mode"))
         .or(rust_packages().contains("agent_harness_service"))
+        .or(rust_packages().contains("presentation_eval"))
 }
 
 /// Install the same pinned runtime shipped in the agent harness container.

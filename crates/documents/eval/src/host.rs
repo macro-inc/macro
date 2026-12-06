@@ -49,14 +49,6 @@ impl MemoryFiles {
             .get(document_id)
             .and_then(|v| v.last().cloned())
     }
-
-    /// Documents other than `except`, which an edit created as copies.
-    pub fn others(&self, except: &str) -> Vec<String> {
-        self.versions
-            .lock()
-            .map(|v| v.keys().filter(|k| *k != except).cloned().collect())
-            .unwrap_or_default()
-    }
 }
 
 /// A document's version id: how many versions it has.

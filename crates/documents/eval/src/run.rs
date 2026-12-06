@@ -294,9 +294,10 @@ async fn run_case(
     let mut stream = session.send_message(to_rig_messages(&messages)).await?;
     let (mut input, mut output) = (0u64, 0u64);
     let mut calls = Vec::new();
-    // Calls whose tool failed: the golden leaves them out, since the edit
-    // they asked for never happened.
-    let mut failed = Vec::new();
+    // The executions each ExecuteCode call ran, by call id, when they
+    // succeeded: the golden keeps only those, with the whole module each ran
+    // (a `revise` names an execution a replay doesn't have).
+    let mut succeeded = std::collections::HashMap::new();
     let mut results = Vec::new();
     let mut reply = String::new();
     let mut error = None;
@@ -315,15 +316,17 @@ async fn run_case(
                 output += u.output_tokens;
             }
             Ok(StreamPart::ToolResponse(response)) => results.push(match response {
-                agent::ToolResponse::Json { name, json, .. } => (name, json.to_string().len()),
-                agent::ToolResponse::Err {
-                    id,
-                    name,
-                    description,
-                } => {
-                    failed.push(id);
-                    (name, description.len())
+                agent::ToolResponse::Json { id, name, json } => {
+                    if json.get("status").and_then(|s| s.as_str()) == Some("succeeded")
+                        && let Some(execution) = json.get("executionId").and_then(|e| e.as_str())
+                    {
+                        succeeded.insert(id, execution.to_owned());
+                    }
+                    (name, json.to_string().len())
                 }
+                agent::ToolResponse::Err {
+                    name, description, ..
+                } => (name, description.len()),
             }),
             Ok(_) => {}
             Err(e) => {
@@ -382,8 +385,18 @@ async fn run_case(
         model: model.to_owned(),
         calls: calls
             .into_iter()
-            .filter(|(id, _)| !failed.contains(id))
-            .map(|(_, call)| call)
+            .filter(|(_, call)| call.tool == "ExecuteCode")
+            .filter_map(|(id, call)| {
+                let source = code.source(succeeded.get(&id)?)?;
+                Some(RecordedCall {
+                    tool: call.tool,
+                    input: serde_json::json!({
+                        "acting_as": call.input.get("acting_as").cloned().unwrap_or("requester".into()),
+                        "turn_id": crate::code::TURN.to_string(),
+                        "source": source,
+                    }),
+                })
+            })
             .collect(),
         reply: case
             .checks

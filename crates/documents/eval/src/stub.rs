@@ -1,9 +1,10 @@
 //! The storage service as Code Mode programs see it, for presentations only:
 //! the document service's presentation routes, with their request and
-//! response types, over the eval's in-memory decks. Every caller is the deck's
-//! owner; anything else answers 404.
+//! response types and error statuses, over the eval's in-memory decks. Every
+//! caller is the deck's owner; an unknown deck or route answers 404.
 
 use crate::host::EvalHost;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -14,7 +15,7 @@ use documents::domain::presentation::{PresentationError, blank_deck};
 use documents::inbound::axum_router::presentation::{
     CreatePresentationRequest, CreatePresentationResponse, PresentationCopyRequest,
     PresentationDescription, PresentationEditRequest, PresentationEdited, PresentationReadQuery,
-    PresentationRendered, PresentationSlideImage,
+    PresentationRenderRequest, PresentationRendered, PresentationSlideImage,
 };
 use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
 use std::net::SocketAddr;
@@ -28,21 +29,39 @@ impl IntoResponse for Failure {
     }
 }
 
-/// The status the document router gives a presentation error.
+/// The status and message the document router gives a presentation error
+/// (`DocumentError`'s `conflict: …` and `bad request: …`).
 impl From<anyhow::Error> for Failure {
     fn from(error: anyhow::Error) -> Self {
-        let status = match error.downcast_ref::<PresentationError>() {
-            Some(PresentationError::Busy | PresentationError::Changed { .. }) => {
-                StatusCode::CONFLICT
+        match error.downcast_ref::<PresentationError>() {
+            Some(conflict @ (PresentationError::Busy | PresentationError::Changed { .. })) => {
+                Self(StatusCode::CONFLICT, format!("conflict: {conflict}"))
             }
-            Some(_) => StatusCode::BAD_REQUEST,
-            None => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-        Self(status, format!("{error:#}"))
+            Some(rejected) => Self(StatusCode::BAD_REQUEST, format!("bad request: {rejected}")),
+            None => Self(StatusCode::INTERNAL_SERVER_ERROR, format!("{error:#}")),
+        }
+    }
+}
+
+/// A body that doesn't parse, as the router answers it.
+impl From<JsonRejection> for Failure {
+    fn from(rejection: JsonRejection) -> Self {
+        Self(
+            StatusCode::BAD_REQUEST,
+            format!("bad request: {}", rejection.body_text()),
+        )
     }
 }
 
 type Answer<T> = Result<Json<T>, Failure>;
+
+/// 404 for a deck the eval doesn't hold, as the router's existence check.
+fn known(host: &EvalHost, id: &str) -> Result<(), Failure> {
+    host.files
+        .latest(id)
+        .map(|_| ())
+        .ok_or_else(|| Failure(StatusCode::NOT_FOUND, format!("document not found: {id}")))
+}
 
 /// Serves the routes on a free loopback port until the runtime stops;
 /// returns the address.
@@ -75,6 +94,7 @@ async fn describe(
     Path(id): Path<String>,
     Query(query): Query<PresentationReadQuery>,
 ) -> Answer<PresentationDescription> {
+    known(&host, &id)?;
     let content = host
         .presentations
         .read(
@@ -90,6 +110,7 @@ async fn structure(
     Path(id): Path<String>,
     Query(query): Query<PresentationReadQuery>,
 ) -> Answer<documents::domain::presentation::PresentationStructure> {
+    known(&host, &id)?;
     Ok(Json(
         host.presentations
             .structure(
@@ -103,8 +124,10 @@ async fn structure(
 async fn edit(
     State(host): State<EvalHost>,
     Path(id): Path<String>,
-    Json(request): Json<PresentationEditRequest>,
+    body: Result<Json<PresentationEditRequest>, JsonRejection>,
 ) -> Answer<PresentationEdited> {
+    known(&host, &id)?;
+    let Json(request) = body?;
     let (outcome, version) = host
         .presentations
         .edit_versioned(
@@ -116,25 +139,22 @@ async fn edit(
     Ok(Json(PresentationEdited { outcome, version }))
 }
 
-/// `PresentationRenderRequest` with plain numbers; the presentation service
-/// checks them.
-#[derive(serde::Deserialize)]
-struct RenderRequest {
-    #[serde(default)]
-    slides: Option<Vec<usize>>,
-}
-
 async fn render(
     State(host): State<EvalHost>,
     Path(id): Path<String>,
-    Json(request): Json<RenderRequest>,
+    body: Result<Json<PresentationRenderRequest>, JsonRejection>,
 ) -> Answer<PresentationRendered> {
+    known(&host, &id)?;
+    let Json(request) = body?;
+    let slides: Option<Vec<usize>> = request
+        .slides
+        .map(|slides| slides.into_iter().map(|n| n.get() as usize).collect());
     let rendered = host
         .presentations
         .render(
             EvalHost::receipt::<ViewAccessLevel>(&id)?,
             &EvalHost::user(),
-            request.slides.as_deref(),
+            slides.as_deref(),
         )
         .await?;
     Ok(Json(PresentationRendered {
@@ -156,8 +176,10 @@ async fn render(
 async fn copy(
     State(host): State<EvalHost>,
     Path(id): Path<String>,
-    Json(request): Json<PresentationCopyRequest>,
+    body: Result<Json<PresentationCopyRequest>, JsonRejection>,
 ) -> Answer<documents::domain::presentation::PresentationEditOutcome> {
+    known(&host, &id)?;
+    let Json(request) = body?;
     let (bytes, mut outcome) = host
         .presentations
         .edited_copy(
@@ -171,8 +193,9 @@ async fn copy(
 
 async fn create(
     State(host): State<EvalHost>,
-    Json(_request): Json<CreatePresentationRequest>,
+    body: Result<Json<CreatePresentationRequest>, JsonRejection>,
 ) -> Answer<CreatePresentationResponse> {
+    let Json(_request) = body?;
     let document_id = host.store_new(blank_deck()?)?;
     Ok(Json(CreatePresentationResponse { document_id }))
 }

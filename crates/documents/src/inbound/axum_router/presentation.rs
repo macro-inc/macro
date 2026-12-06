@@ -177,6 +177,13 @@ impl utoipa::ToSchema for SlideNumber {
     }
 }
 
+impl SlideNumber {
+    /// The 1-based number.
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
 impl TryFrom<u32> for SlideNumber {
     type Error = &'static str;
 

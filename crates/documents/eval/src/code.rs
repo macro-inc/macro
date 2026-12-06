@@ -112,6 +112,7 @@ fn deno_binary() -> anyhow::Result<PathBuf> {
 pub struct CodeMode {
     /// What the code-mode tools run with.
     pub context: CodeModeToolContext,
+    executions: Arc<MemoryExecutions>,
     _scratch: tempfile::TempDir,
 }
 
@@ -129,6 +130,7 @@ impl CodeMode {
         let runner = ExecutionService::new(Arc::new(deno), Arc::new(checker), Limits::default())
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let url = format!("http://{stub}");
+        let executions = Arc::new(MemoryExecutions::default());
         let service = CodeModeService::new(
             Some(Arc::new(runner)),
             Arc::new(Credentials {
@@ -137,7 +139,7 @@ impl CodeMode {
                     .map(|(name, url)| (name.to_owned(), url.clone()))
                     .collect(),
             }),
-            Arc::new(MemoryExecutions::default()),
+            executions.clone(),
             Arc::new(Turn),
             host.images.clone(),
         );
@@ -150,8 +152,19 @@ impl CodeMode {
                 session,
                 cognition: Some(Arc::new(FixedRouting)),
             },
+            executions,
             _scratch: scratch,
         })
+    }
+
+    /// The whole module an execution ran, by its id.
+    pub fn source(&self, execution_id: &str) -> Option<String> {
+        self.executions
+            .0
+            .lock()
+            .ok()?
+            .get(execution_id)
+            .map(|record| record.source.clone())
     }
 
     /// The code-mode tools.
@@ -211,7 +224,7 @@ impl ExecutionStore for MemoryExecutions {
         _: AgentSessionId,
         record: &ExecutionRecord,
     ) -> Result<(), CodeModeError> {
-        let mut records = self.0.lock().map_err(|_| CodeModeError::Duplicate)?;
+        let mut records = self.0.lock().map_err(|_| CodeModeError::Unavailable)?;
         let key = record.execution_id.to_string();
         if records.contains_key(&key) {
             return Err(CodeModeError::Duplicate);
@@ -239,3 +252,6 @@ impl ExecutionStore for MemoryExecutions {
             .ok_or(CodeModeError::NotFound)
     }
 }
+
+#[cfg(test)]
+mod test;

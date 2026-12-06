@@ -10,10 +10,12 @@ host is an in-process stub of the document service's presentation routes
 production `PresentationService` and an in-memory copy of a corpus deck. Then
 the eval checks the edited deck. No stack, database or credentials.
 
-Two things differ from a live session: the docs routing selects the
+Two things differ from a live session: the docs routing (each turn's
+`<macro_sdk>` block and `DescribeCodeTools` with a task) selects the
 `presentations` and `documents` entities instead of asking Jev (a model call),
 and the prompt carries only the eval's short instruction before the code-mode
-session prompt.
+session prompt. Case turn budgets were set for the direct tools; a Code Mode
+run can spend turns on `DescribeCodeTools` and `ReadCodeDocs`.
 
 ## Running it
 
@@ -154,7 +156,7 @@ just -f crates/documents/eval/justfile judge-agreement
 programs again through the production ExecuteCode tool, the SDK and the stub,
 with no model, and checks the result. This catches engine, route and SDK
 changes that break edits that used to work, and it needs no key, only Deno
-2.9.6 (Main Tests has it). Re-record a golden with
+2.9.6; CI runs it in the Deno step whenever `presentation_eval` is selected. Re-record a golden with
 `run --case <id> --record-goldens` when a deliberate change makes its programs
 invalid. The goldens carried over from the direct-tool driver are its
 recorded `EditPresentation` batches, each as one `applyEdits` program.
