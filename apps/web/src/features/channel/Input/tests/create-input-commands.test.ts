@@ -153,6 +153,29 @@ describe('createInputCommands', () => {
     }
   );
 
+  // A hold nothing releases keeps the tab on this build for good.
+  it('leaves no reload hold when clearing the composer throws', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const onSend = vi.fn();
+    const commands = createInputCommands({
+      view: () => ({ mode: 'channel', hasPendingAttachments: false }),
+      snapshot: () => ({ value: 'Hello', mentions: [], attachments: [] }),
+      setIsSending: vi.fn(),
+      setShowFormatRibbon: vi.fn(),
+      reset: vi.fn(),
+      clearComposer: () => {
+        throw new Error('editor');
+      },
+      removeTrackedAttachment: vi.fn(),
+      callbacks: { onSend },
+    });
+
+    await expect(commands.send()).rejects.toThrow('editor');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(hasAutomaticReloadHolds()).toBe(false);
+  });
+
   it('resets before invoking onClose', () => {
     const events: string[] = [];
     const snapshot: InputSnapshot = {

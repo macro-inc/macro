@@ -28,7 +28,10 @@ import {
   entityMessagesClient,
   type PostMessage,
 } from '@service-storage/messages';
-import { useMutation } from '@tanstack/solid-query';
+import {
+  type MutationFunctionContext,
+  useMutation,
+} from '@tanstack/solid-query';
 import { v7 as uuidv7 } from 'uuid';
 import { queryClient } from '../client';
 import { createMutationNonce, registerNonce } from '../nonce';
@@ -418,15 +421,19 @@ type SendMessageContext = {
  * the page holds the only copy of it. A reload then cuts the request off: the
  * message is lost, or the server stored it and the failed send puts it back
  * in the composer as a draft that repeats it. Each send holds automatic
- * reloads until it settles, keyed by its variables, which reach the error and
- * settled callbacks even when `onMutate` throws. A failure releases first: a
- * failure callback that throws skips `onSettled`.
+ * reloads from its optimistic insert until a task after it settles, so the
+ * surface that sent it has put a failed draft back first (in its `mutate`
+ * callbacks, or where `mutateAsync` rejects). Holds are kept per run, by the
+ * context TanStack builds for each run and passes to every callback, also
+ * when `onMutate` throws. A failure releases first: a failure callback that
+ * throws skips `onSettled`.
  */
-const sendReloadHolds = new WeakMap<SendMessageParams, () => void>();
+const sendReloadHolds = new WeakMap<MutationFunctionContext, () => void>();
 
-function releaseSendReloadHold(vars: SendMessageParams) {
-  sendReloadHolds.get(vars)?.();
-  sendReloadHolds.delete(vars);
+function releaseSendReloadHold(run: MutationFunctionContext) {
+  const release = sendReloadHolds.get(run);
+  sendReloadHolds.delete(run);
+  if (release) setTimeout(release, 0);
 }
 
 /**
@@ -471,8 +478,8 @@ export function useSendMessageMutation(
       SendMessageContext
     >(
       {
-        onMutate: async (vars) => {
-          sendReloadHolds.set(vars, holdAutomaticReload());
+        onMutate: async (vars, run) => {
+          sendReloadHolds.set(run, holdAutomaticReload());
           registerMessageNonces(vars.optimisticId);
           await queryClient.cancelQueries({
             queryKey: getMessageTimelineQueryKeyPrefix(vars.parent),
@@ -532,16 +539,16 @@ export function useSendMessageMutation(
           if (variables.parent.type === 'channel')
             noteAppReviewMoment('channel_message_sent');
         },
-        onError(error, vars, context) {
-          releaseSendReloadHold(vars);
+        onError(error, vars, context, run) {
+          releaseSendReloadHold(run);
           console.error('failed to send message', error);
           toast.failure('Failed to send message');
           if (context?.insert) {
             rollbackInsertChannelMessage(vars.parent, context.insert);
           }
         },
-        onSettled: (data, _error, variables) => {
-          releaseSendReloadHold(variables);
+        onSettled: (data, _error, variables, _context, run) => {
+          releaseSendReloadHold(run);
           softInvalidateTargetCaches(
             variables.parent,
             resolveMessageTarget({

@@ -953,7 +953,7 @@ describe('sending', () => {
       handlerThrows: true,
     },
   ])(
-    'holds automatic reloads until the server $answer',
+    'holds automatic reloads until the sender has heard that the server $answer',
     async ({ stored, handlerThrows }) => {
       resetReloadForNewerBuildForTests();
       onTestFinished(resetReloadForNewerBuildForTests);
@@ -984,21 +984,56 @@ describe('sending', () => {
             }
           : undefined
       );
-      send.mutate({
-        parent,
-        message: { content: 'Hello' },
-        senderId: 'macro|a@example.com',
-        optimisticId: newMessageId(),
-      });
+      // Thread replies put a failed draft back in their `mutate` callbacks.
+      let heldWhenTheSenderHears: boolean | undefined;
+      send.mutate(
+        {
+          parent,
+          message: { content: 'Hello' },
+          senderId: 'macro|a@example.com',
+          optimisticId: newMessageId(),
+        },
+        {
+          onSettled: () => {
+            heldWhenTheSenderHears = hasAutomaticReloadHolds();
+          },
+        }
+      );
       await waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
       expect(hasAutomaticReloadHolds()).toBe(true);
 
       answer();
-      // The mutation reports its outcome only after its callbacks ran.
-      await waitFor(() =>
-        expect(send.status).toBe(stored ? 'success' : 'error')
-      );
-      expect(hasAutomaticReloadHolds()).toBe(false);
+      await waitFor(() => expect(heldWhenTheSenderHears).toBe(true));
+      expect(send.status).toBe(stored ? 'success' : 'error');
+      await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
     }
   );
+
+  // A resend may reuse the variables of a send still on its way.
+  it('releases both holds when one variables object is sent twice at once', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const parent: MessageParent = { type: 'document', id: 'doc' };
+    const answers: Array<() => void> = [];
+    mocks.post.mockImplementation(
+      () =>
+        new Promise<Message>((resolve) => {
+          answers.push(() => resolve(message(parent, 'stored')));
+        })
+    );
+
+    const send = mountSend();
+    const vars = {
+      parent,
+      message: { content: 'Hello' },
+      senderId: 'macro|a@example.com',
+      optimisticId: newMessageId(),
+    };
+    send.mutate(vars);
+    send.mutate(vars);
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2));
+    for (const answer of answers) answer();
+
+    await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+  });
 });
