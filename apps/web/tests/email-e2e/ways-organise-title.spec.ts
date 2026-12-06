@@ -42,10 +42,10 @@ async function pickTag(page: Page, name: string): Promise<void> {
   // A submenu closes when the pointer leaves another item of its menu, or
   // jumps onto the submenu in one step (Playwright's default). So the pointer
   // goes as a hand does: onto Add tag, along its row into the picker, then
-  // down to the tag. The menu can have moved since the click that opened the
-  // picker (the subject's menu does while the picker loads), leaving the
-  // pointer on another item: moving off it closes the picker, and resting on
-  // Add tag opens it again.
+  // down to the tag. It rests on Add tag first: a pointer left on another
+  // item since the click that opened the picker closes the picker when it
+  // moves off, and resting on Add tag opens it again. (The menu stays put
+  // while the picker loads its tags: they load inside the submenu.)
   const from = await trigger.boundingBox();
   if (!from) throw new Error('Add tag is not on screen');
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

@@ -9,7 +9,8 @@ import {
   type ManagedDialogProps,
   openDialog,
 } from '@ui/components/ImperativeDialog';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { createSignal, onCleanup, onMount, Show, Suspense } from 'solid-js';
 import { tagEntityType } from './entityTagging';
 import { TagEditorDialog, type TagEditorDialogMode } from './TagEditorDialog';
 import { TagPickerList } from './TagPicker';
@@ -46,17 +47,32 @@ export function EntityTagSubmenu(props: {
         ref={(element) => (trigger = element)}
       />
       <Show when={open() || saving()}>
-        <EntityTagSubmenuOwner
-          entity={props.entity}
-          open={open}
-          setSaving={setSaving}
-          registerSave={(handler) => (saveAndClose = handler)}
-          onClose={() => setOpen(false)}
-          focusTrigger={() => trigger?.focus()}
-          onActionComplete={props.onActionComplete}
-        />
+        {/* The picker's first read of the item's tags suspends. Caught
+            here, it loads in the submenu; uncaught, the view the menu
+            opened from shows its skeleton and the menu loses its anchor. */}
+        <Suspense fallback={<TagSubmenuLoading />}>
+          <EntityTagSubmenuOwner
+            entity={props.entity}
+            open={open}
+            setSaving={setSaving}
+            registerSave={(handler) => (saveAndClose = handler)}
+            onClose={() => setOpen(false)}
+            focusTrigger={() => trigger?.focus()}
+            onActionComplete={props.onActionComplete}
+          />
+        </Suspense>
       </Show>
     </ContextMenu.Sub>
+  );
+}
+
+const SUBMENU_CLASS = 'w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0';
+
+function TagSubmenuLoading() {
+  return (
+    <ContextMenuContent submenu class={SUBMENU_CLASS}>
+      <Skeleton.List label="Loading tags" count={3} class="p-1" />
+    </ContextMenuContent>
   );
 }
 
@@ -114,10 +130,7 @@ function EntityTagSubmenuOwner(props: {
   });
 
   return (
-    <ContextMenuContent
-      submenu
-      class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0"
-    >
+    <ContextMenuContent submenu class={SUBMENU_CLASS}>
       <Show when={props.open()}>
         <div
           ref={content}

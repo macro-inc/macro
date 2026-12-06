@@ -1,0 +1,70 @@
+---
+pr: 0
+title: "fix(tags): load the tag picker inside its submenu"
+date: 2026-12-06
+area: "tags"
+crates:
+  - "web"
+paths:
+  - "apps/web/src/features/property/tags/EntityTagSubmenu.tsx"
+  - "apps/web/src/features/property/tags/EntityTagSubmenu.test.tsx"
+  - "apps/web/tests/email-e2e/ways-organise-title.spec.ts"
+  - "apps/web/tests/email-e2e/states-list-long.spec.ts"
+  - "apps/web/tests/email-e2e/states-settings-accounts.spec.ts"
+  - "apps/web/tests/email-e2e/ways-thread-phone.spec.ts"
+  - "apps/web/tests/email-e2e/ledger/manifest/list.ts"
+  - "apps/web/tests/email-e2e/ledger/manifest/settings.ts"
+  - "apps/web/tests/email-e2e/ledger/proofs.tsv"
+  - "postmortems/2026/2026-12-06-pr0-load-the-tag-picker-inside-its-submenu.md"
+severity: user-facing
+source: written
+---
+
+# fix(tags): load the tag picker inside its submenu
+
+[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+
+## Symptom
+
+Opening Add tag in the menu after an open email thread's subject replaced
+the thread with its loading skeleton while the picker loaded, and the menu
+jumped to the window's top-left corner. Email end-to-end (browser) failed
+on every main run since #14127, in "every way to tag a thread" and in three
+tests that read loading text #14127 changed on purpose.
+
+## Root cause
+
+`EntityTagSubmenuOwner` reads the item's tags through `useDocTags`, whose
+queries are pending the first time a picker opens for an item. The
+submenu had no `Suspense` of its own, so the read suspended the nearest
+boundary above the menu: the thread view's. Its fallback took the subject
+the menu is anchored to off the page. The test already rested the pointer
+on Add tag again for a menu that had moved; in the failing runs' traces,
+since #14127, that closed the picker, the view showed its skeleton again
+and the menu left the pointer, so the picker never stayed open.
+
+## Fix
+
+`EntityTagSubmenu` wraps the picker in its own `Suspense`, with a
+"Loading tags" skeleton in the submenu as its fallback. The view and the
+menu stay where they are while the tags load. The three tests that read
+the old loading text follow the Skeleton library's states instead.
+
+## How it was found
+
+Failing main runs of Email end-to-end (browser), their traces, and a local
+run of the test against bundles built before and after #14127.
+
+## Prevention
+
+A unit test opens the submenu under a `Suspense` standing for the view,
+with tags that are still loading, and checks that the view stays and the
+submenu shows "Loading tags" until they arrive. "every way to tag a
+thread" covers the real menu after the subject.
+
+## Prior art
+
+- [#423](https://github.com/macro-inc/macro/pull/423) postmortems/2025/2025-12-02-pr423-channel-going-blank-when-viewing-settings-modal.md: a panel with no boundary of its own blanked the view around it while it loaded; give the loading piece its own `Suspense`.
+- [#6493](https://github.com/macro-inc/macro/pull/6493) postmortems/2026/2026-09-16-pr6493-gate-query-reads-until-ready.md: a read of a pending query's `.data` suspends the nearest boundary, however far up it is.
+- [#8194](https://github.com/macro-inc/macro/pull/8194) postmortems/2026/2026-10-19-pr8194-keep-pr-mentions-from-suspending-the-composer.md: a small piece's pending read suspended the composer around it.
+- Pattern: a small piece's first read suspends a large boundary above it; the piece needs its own boundary or gated reads.

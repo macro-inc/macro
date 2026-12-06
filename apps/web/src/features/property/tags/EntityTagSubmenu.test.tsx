@@ -9,7 +9,7 @@ import {
 } from '@solidjs/testing-library';
 import { Dropdown } from '@ui';
 import { ImperativeDialogHost } from '@ui/components/ImperativeDialog';
-import { createSignal, Show } from 'solid-js';
+import { createResource, createSignal, Show, Suspense } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EntityTagSubmenu } from './EntityTagSubmenu';
 import type { DocTags } from './tag-picker-session';
@@ -78,6 +78,19 @@ const tagSets: TagSetResponse[] = [
     ],
   },
 ];
+function docTags(sets: () => TagSetResponse[]): DocTags {
+  return {
+    tagSets: sets,
+    appliedTags: () => [],
+    optionById: () => new Map(),
+    isApplied: () => false,
+    applyTag: mocks.apply,
+    removeTag: vi.fn(),
+    replaceTag: vi.fn(),
+    setTagSelection: mocks.save,
+    toggleTag: vi.fn(),
+  };
+}
 const scrollIntoView = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
   'scrollIntoView'
@@ -93,17 +106,7 @@ beforeEach(() => {
   });
   mocks.apply.mockReset().mockResolvedValue(undefined);
   mocks.openWithSplit.mockReset();
-  mocks.source.mockReset().mockReturnValue({
-    tagSets: () => tagSets,
-    appliedTags: () => [],
-    optionById: () => new Map(),
-    isApplied: () => false,
-    applyTag: mocks.apply,
-    removeTag: vi.fn(),
-    replaceTag: vi.fn(),
-    setTagSelection: mocks.save,
-    toggleTag: vi.fn(),
-  } satisfies DocTags);
+  mocks.source.mockReset().mockReturnValue(docTags(() => tagSets));
   style = document.createElement('style');
   style.textContent = '* { animation-name: none !important; }';
   document.head.append(style);
@@ -148,7 +151,9 @@ function setup() {
   const complete = vi.fn(() => setVisible(false));
   const otherAction = vi.fn();
   render(() => (
-    <>
+    // The view the menu opens from, which shows its own loading state when
+    // anything under it suspends.
+    <Suspense fallback="The view is loading">
       <Show when={visible()}>
         <Dropdown>
           <Dropdown.Trigger>Actions</Dropdown.Trigger>
@@ -168,7 +173,7 @@ function setup() {
         </Dropdown>
       </Show>
       <ImperativeDialogHost />
-    </>
+    </Suspense>
   ));
   return { closeParent: () => setVisible(false), complete, otherAction };
 }
@@ -184,6 +189,33 @@ async function openTags() {
   search.focus();
   return search;
 }
+
+it('loads the tags in the submenu, leaving the view and the menu in place', async () => {
+  let finishLoading: (sets: TagSetResponse[]) => void = () => {};
+  const loading = new Promise<TagSetResponse[]>(
+    (resolve) => (finishLoading = resolve)
+  );
+  mocks.source.mockImplementation(() => {
+    const [sets] = createResource(() => loading);
+    return docTags(() => sets() ?? []);
+  });
+  setup();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions' }), {
+    key: 'Enter',
+  });
+  const trigger = await screen.findByRole('menuitem', { name: 'Add tag' });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+
+  await screen.findByRole('status', { name: 'Loading tags' });
+  expect(screen.queryByText('The view is loading')).toBeNull();
+  expect(screen.getByRole('menuitem', { name: 'Add tag' })).toBe(trigger);
+
+  finishLoading(tagSets);
+  await screen.findByRole('checkbox', { name: 'Urgent' });
+  expect(screen.queryByRole('status', { name: 'Loading tags' })).toBeNull();
+  expect(screen.queryByText('The view is loading')).toBeNull();
+});
 
 it('handles selection keys in the submenu and saves staged tags when its parent unmounts', async () => {
   const { closeParent } = setup();
