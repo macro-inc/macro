@@ -46,7 +46,6 @@ mod model_providers;
 mod operational_telemetry;
 mod permission_policy;
 mod preview;
-mod proxy_gateway;
 mod public_mcp;
 mod pull_request_archive;
 mod routine_code;
@@ -1753,7 +1752,6 @@ pub async fn run() -> anyhow::Result<()> {
             brain_tasks.clone(),
         ),
     );
-    let proxy = proxy_gateway::ProxyGateway::new(brain_access.clone());
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
         recorder.clone(),
@@ -1824,6 +1822,12 @@ pub async fn run() -> anyhow::Result<()> {
         harness_of: computer_operator
             .is_some()
             .then(|| computers::harness_of(&pool)),
+        browser_network: Some(
+            Arc::new(computers::guest::PoolBrowserNetwork::new(Arc::clone(
+                &browser_proxies,
+            ))) as Arc<dyn computers::guest::GuestBrowserNetwork>,
+        ),
+        browser_rhythm: computers::guest::browser::BrowserRhythm::default(),
     });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
@@ -1860,7 +1864,6 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(teammate_routes)
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
-    .merge(proxy_gateway::router(proxy))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
     .merge(google_brain)
