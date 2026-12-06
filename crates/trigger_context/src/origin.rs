@@ -36,7 +36,7 @@ pub enum TriggerOrigin {
     },
     /// The agent was set as a task's Agent.
     TaskAssigned {
-        /// Who set it.
+        /// Who assigned it.
         by: Caller,
         /// The task.
         task: String,

@@ -8,7 +8,7 @@ import type { Caller } from './caller';
 import type { TriggerOriginOneOfSevenOrigin } from './triggerOriginOneOfSevenOrigin';
 
 /**
- * The task joined a project, and inherited the project's agents.
+ * The task joined a project, and took the project's Agent as its own.
  */
 export type TriggerOriginOneOfSeven = {
   /** Who added the task to the project. */

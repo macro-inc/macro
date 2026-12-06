@@ -8,7 +8,7 @@ import type { Caller } from './caller';
 import type { TriggerOriginOneOfFiveOrigin } from './triggerOriginOneOfFiveOrigin';
 
 /**
- * The agent was added to a task's assignees.
+ * The agent was set as a task's Agent.
  */
 export type TriggerOriginOneOfFive = {
   /** Who assigned it. */

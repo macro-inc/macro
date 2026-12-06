@@ -143,6 +143,11 @@ same transaction. Version 1 emits `entity_property.updated` only for the entity
 targeted by the API call; it omits a separate event for each reciprocally
 updated task.
 
+A task joining a project takes the project's Agent when the task has none:
+that write emits one `entity_property.updated` for the task's Agent with
+`inherited_from_project` set. A task that already has an agent emits nothing.
+The Agent holds one in-app agent (`bot|<uuid>`); Assignees never holds one.
+
 There is no `property.updated` event because no endpoint currently edits a
 property definition. A future definition-edit operation can add that event as a
 forward-compatible enum variant. TAG definition creation uses

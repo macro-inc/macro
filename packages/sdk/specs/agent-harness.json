@@ -10368,7 +10368,7 @@
           },
           {
             "type": "object",
-            "description": "The agent was added to a task's assignees.",
+            "description": "The agent was set as a task's Agent.",
             "required": ["by", "task", "origin"],
             "properties": {
               "by": {
@@ -10387,7 +10387,7 @@
           },
           {
             "type": "object",
-            "description": "The task joined a project, and inherited the project's agents.",
+            "description": "The task joined a project, and took the project's Agent as its own.",
             "required": ["by", "task", "project", "origin"],
             "properties": {
               "by": {
