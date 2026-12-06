@@ -3,11 +3,14 @@
 
 use super::*;
 use crate::domain::models::HostName;
+use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{
     self, AwakeAllocation, HostCapacity, HostHardware, HostOvercommit, LiveMemoryLimits,
     MemoryReport, OvercommitPolicy, Percent, Refusal, WakeAdmission, Watermarks,
 };
+use crate::domain::ports::{RequestedWake, WakeRequest};
 use crate::domain::spec::DiskGib;
+use sqlx::PgConnection;
 
 /// The overcommit columns of a host row.
 pub(super) struct PolicyColumns {
@@ -243,23 +246,36 @@ impl PgComputerRepo {
 }
 
 impl PgComputerRepo {
-    /// Ask for a wake of the computer if it is hibernated, inside `tx`;
-    /// returns whether it is. A team powering on a hibernated computer asks
-    /// for one this way.
+    /// Ask for a wake of the computer if it is hibernated, inside the
+    /// caller's transaction; returns whether it is. A team powering on a
+    /// hibernated computer, and an event for its agent teammate, ask for one
+    /// this way. A request already pending keeps its time, cause and trace
+    /// context: the right-hand sides read the row as it was.
     pub(super) async fn request_wake_in(
-        tx: &mut Tx<'_>,
+        connection: &mut PgConnection,
         computer_id: ComputerId,
+        request: &WakeRequest,
         now: DateTime<Utc>,
     ) -> Result<bool, PgComputerError> {
+        let cause: &'static str = request.cause.into();
         let requested = sqlx::query!(
             r#"
-            UPDATE hosted_runtime SET wake_requested_at = COALESCE(wake_requested_at, $2)
+            UPDATE hosted_runtime
+            SET wake_requested_at = COALESCE(wake_requested_at, $2),
+                wake_requested_cause = CASE
+                    WHEN wake_requested_at IS NULL THEN $3 ELSE wake_requested_cause
+                END,
+                wake_requested_traceparent = CASE
+                    WHEN wake_requested_at IS NULL THEN $4 ELSE wake_requested_traceparent
+                END
             WHERE id = $1 AND hibernated_at IS NOT NULL
             "#,
             computer_id.as_uuid(),
             now,
+            cause,
+            request.traceparent.as_deref(),
         )
-        .execute(&mut **tx)
+        .execute(connection)
         .await?;
         Ok(requested.rows_affected() == 1)
     }
@@ -352,7 +368,10 @@ impl OvercommitRepo for PgComputerRepo {
             r#"
             UPDATE hosted_runtime
             SET hibernated_at = CASE WHEN id = ANY($2) THEN COALESCE(hibernated_at, $3) END,
-                wake_requested_at = CASE WHEN id = ANY($2) THEN wake_requested_at END
+                wake_requested_at = CASE WHEN id = ANY($2) THEN wake_requested_at END,
+                wake_requested_cause = CASE WHEN id = ANY($2) THEN wake_requested_cause END,
+                wake_requested_traceparent =
+                    CASE WHEN id = ANY($2) THEN wake_requested_traceparent END
             WHERE host_id = $1
               AND (hibernated_at IS NOT NULL OR id = ANY($2))
               AND (hibernated_at IS NULL) = (id = ANY($2))
@@ -386,19 +405,18 @@ impl OvercommitRepo for PgComputerRepo {
     async fn request_wake(
         &self,
         computer_id: ComputerId,
+        request: &WakeRequest,
         now: DateTime<Utc>,
     ) -> Result<bool, PgComputerError> {
-        let mut tx = self.pool.begin().await?;
-        let hibernated = Self::request_wake_in(&mut tx, computer_id, now).await?;
-        tx.commit().await?;
-        Ok(hibernated)
+        let mut connection = self.pool.acquire().await?;
+        Self::request_wake_in(&mut connection, computer_id, request, now).await
     }
 
     #[tracing::instrument(name = "computer.overcommit.wakes_requested", skip_all, fields(host_id = %host), err)]
-    async fn wakes_requested(&self, host: HostId) -> Result<Vec<ComputerId>, PgComputerError> {
-        let ids = sqlx::query_scalar!(
+    async fn wakes_requested(&self, host: HostId) -> Result<Vec<RequestedWake>, PgComputerError> {
+        let rows = sqlx::query!(
             r#"
-            SELECT id FROM hosted_runtime
+            SELECT id, wake_requested_cause, wake_requested_traceparent FROM hosted_runtime
             WHERE host_id = $1 AND hibernated_at IS NOT NULL AND wake_requested_at IS NOT NULL
             ORDER BY wake_requested_at
             "#,
@@ -406,7 +424,24 @@ impl OvercommitRepo for PgComputerRepo {
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+        rows.into_iter()
+            .map(|row| {
+                let cause = row
+                    .wake_requested_cause
+                    .map(|cause| cause.parse::<WakeReason>())
+                    .transpose()
+                    .map_err(|_| {
+                        PgComputerError::Corrupt(
+                            "wake_requested_cause is not a wake reason".to_owned(),
+                        )
+                    })?;
+                Ok(RequestedWake {
+                    computer_id: ComputerId::new_from_uuid(row.id),
+                    cause,
+                    traceparent: row.wake_requested_traceparent,
+                })
+            })
+            .collect()
     }
 
     #[tracing::instrument(name = "computer.overcommit.set_next_wake", skip_all, fields(computer_id = %computer_id), err)]
@@ -456,7 +491,11 @@ impl OvercommitRepo for PgComputerRepo {
     ) -> Result<std::collections::HashSet<ComputerId>, PgComputerError> {
         let ids = sqlx::query_scalar!(
             r#"
-            UPDATE hosted_runtime SET wake_requested_at = COALESCE(wake_requested_at, $4)
+            UPDATE hosted_runtime
+            SET wake_requested_at = COALESCE(wake_requested_at, $4),
+                wake_requested_cause = CASE
+                    WHEN wake_requested_at IS NULL THEN 'schedule' ELSE wake_requested_cause
+                END
             WHERE host_id = $1 AND hibernated_at IS NOT NULL
               AND next_wake_at BETWEEN $2 AND $3
             RETURNING id
@@ -507,7 +546,12 @@ impl OvercommitRepo for PgComputerRepo {
         // Under the host lock, so the next admission counts this computer.
         Self::count_admitted_start(&mut tx, host, now).await?;
         let cleared = sqlx::query!(
-            "UPDATE hosted_runtime SET hibernated_at = NULL, wake_requested_at = NULL WHERE id = $1 AND hibernated_at IS NOT NULL",
+            r#"
+            UPDATE hosted_runtime
+            SET hibernated_at = NULL, wake_requested_at = NULL, wake_requested_cause = NULL,
+                wake_requested_traceparent = NULL
+            WHERE id = $1 AND hibernated_at IS NOT NULL
+            "#,
             computer_id.as_uuid(),
         )
         .execute(&mut *tx)

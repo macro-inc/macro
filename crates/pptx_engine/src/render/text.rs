@@ -628,12 +628,17 @@ fn shape_paragraph(
                     let choice = fonts.select(family, p.bold, p.italic);
                     (' ', choice, choice.and_then(|c| fonts.glyph(c.face, ' ')))
                 }
+                // Bidi formatting characters and marks direct the text
+                // around them and draw nothing.
+                ItemKind::Glyph if bidi::is_control(display) => {
+                    (display, fonts.select(family, p.bold, p.italic), None)
+                }
                 ItemKind::Glyph => shaper.choose(family, p.bold, p.italic, display),
             };
             let mut adv = match (choice, glyph) {
                 (Some(ch), Some(g)) => fonts.advance(ch.face, g) * size,
                 _ if kind == ItemKind::Space => size * 0.25,
-                _ if kind == ItemKind::Glyph => size * 0.5,
+                _ if kind == ItemKind::Glyph && !bidi::is_control(display) => size * 0.5,
                 _ => 0.0,
             };
             let up = upright.applies(kind, shown);
@@ -797,6 +802,14 @@ fn break_lines(
             }
             if it.kind == ItemKind::Tab {
                 let (stop, align) = next_tab(x_start + x, pp);
+                // A right-to-left line is laid out left to right and then
+                // mirrored, so its stops' sides swap: text after a left stop
+                // keeps its left edge on the stop, as LibreOffice draws it.
+                let align = match (pp.rtl, align) {
+                    (true, TabAlign::Left) => TabAlign::Right,
+                    (true, TabAlign::Right) => TabAlign::Left,
+                    (_, align) => align,
+                };
                 let target = (stop - x_start).max(x);
                 // A tab whose stop is past the edge starts the next line,
                 // where it still advances to a stop.
@@ -997,7 +1010,16 @@ fn emit_line(
         .rev()
         .find(|&i| !matches!(items[i].kind, ItemKind::Space | ItemKind::Break))
         .map_or(line.start, |i| i + 1);
-    let (offset, per_space, per_char) = match g.align {
+    // A right-to-left paragraph is laid out left to right and mirrored in
+    // the text area, so its indents, bullet and tabs land on the right; its
+    // alignment is mirrored first so the paragraph ends up where it says.
+    let rtl = para.props.rtl;
+    let align = match (rtl, g.align) {
+        (true, Align::Left) => Align::Right,
+        (true, Align::Right) => Align::Left,
+        (_, align) => align,
+    };
+    let (offset, per_space, per_char) = match align {
         Align::Center => (free / 2.0, 0.0, 0.0),
         Align::Right => (free, 0.0, 0.0),
         Align::Justify if !line.last && free > 0.0 => {
@@ -1021,28 +1043,53 @@ fn emit_line(
         _ => (0.0, 0.0, 0.0),
     };
     let x0 = g.x_base + line.x_start + offset;
+    // Where a right-to-left line is mirrored: the text area, or the line
+    // itself when the area is unbounded.
+    let area = if !rtl {
+        None
+    } else if g.avail.is_finite() {
+        Some((g.x_base, g.x_base + g.avail))
+    } else {
+        Some((x0, x0 + line.width))
+    };
 
     // The bullet hangs at the indent and moves with centered/right-aligned text.
     if let Some(b) = &line.bullet {
-        let shift = if matches!(g.align, Align::Center | Align::Right) {
+        let shift = if matches!(align, Align::Center | Align::Right) {
             offset
         } else {
             0.0
         };
         let mut bx = g.x_base + line.bullet_x + shift;
-        for it in &b.items {
+        let mut xs: Vec<f32> = b
+            .items
+            .iter()
+            .map(|it| {
+                let x = bx;
+                bx += it.adv;
+                x
+            })
+            .collect();
+        if rtl && let Some((left, right)) = area {
+            // The bullet moves to the right, and its text reads right to
+            // left: "1." shows as ".1", as in PowerPoint.
+            let adv: Vec<f32> = b.items.iter().map(|it| it.adv).collect();
+            let classes: Vec<bidi::Class> = b.items.iter().map(|it| bidi::class(it.ch)).collect();
+            let levels = bidi::levels(&classes, &vec![false; classes.len()], 1);
+            bidi::reorder(&mut xs, &adv, &levels, 1, (left, right));
+        }
+        for (it, x) in b.items.iter().zip(xs) {
             if let (Some(ch), Some(gl)) = (it.choice, it.glyph) {
                 push_glyph(
                     out,
                     ch,
                     it.size,
-                    (gl, bx, g.baseline, false),
+                    (gl, x, g.baseline, false),
                     &b.fill,
                     &None,
                     &Effects::default(),
                 );
             }
-            bx += it.adv;
         }
     }
 
@@ -1063,11 +1110,23 @@ fn emit_line(
 
     // Right-to-left text in visual order: each run at or above each
     // embedding level is mirrored within its extent.
-    let content = &items[line.start..content_end];
-    if content.iter().any(|it| it.level > 0) {
-        let adv: Vec<f32> = content.iter().map(|it| it.adv).collect();
-        let levels: Vec<u8> = content.iter().map(|it| it.level).collect();
-        bidi::reorder(&mut xs[..content.len()], &adv, &levels, 0, (0.0, 0.0));
+    // The line's trailing spaces are at the paragraph's level (rule L1).
+    let base = u8::from(rtl);
+    let line_items = &items[line.start..line.end];
+    if rtl || line_items.iter().any(|it| it.level > 0) {
+        let adv: Vec<f32> = line_items.iter().map(|it| it.adv).collect();
+        let levels: Vec<u8> = line_items
+            .iter()
+            .enumerate()
+            .map(|(k, it)| {
+                if line.start + k < content_end {
+                    it.level
+                } else {
+                    base
+                }
+            })
+            .collect();
+        bidi::reorder(&mut xs, &adv, &levels, base, area.unwrap_or((0.0, 0.0)));
     }
 
     // Run segments (for highlights and decorations), excluding trailing spaces.

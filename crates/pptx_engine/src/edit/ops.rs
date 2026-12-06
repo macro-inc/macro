@@ -513,18 +513,52 @@ pub enum EditOp {
         #[serde(default)]
         ranges: Option<ChartDataRanges>,
     },
-    /// Changes a chart's type (the chart must be `editable` in the outline).
+    /// Changes a chart's type: every series of a combination chart joins
+    /// the one new plot. Scatter and bubble series take the categories as
+    /// their x values (and give them back); a bubble chart gives series
+    /// without sizes a size of 1; a stock chart needs 3 series (high, low,
+    /// close) or 4 (open, high, low, close).
     #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]
     SetChartType {
         /// Slide id.
         slide: u32,
         /// Graphic frame id.
         shape: u32,
-        /// `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+        /// `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+        /// `scatter`, `bubble`, `radar`, `stock`, or `surface`.
         kind: String,
-        /// `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+        /// `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+        /// column, line, and area charts (kept or the type's default when omitted).
         #[serde(default)]
         grouping: Option<String>,
+        /// Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+        /// or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+        /// Surface: `3d` (default), `wireframe3d`, `contour`, or
+        /// `wireframeContour`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<String>,
+    },
+    /// Changes one series' chart type, as PowerPoint's Combo chart does: the
+    /// series moves into a bar, column, line, or area plot on the primary or
+    /// secondary axis (created when the chart has none, removed when left
+    /// empty). Only bar, column, line, and area charts combine.
+    #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]
+    SetSeriesChartType {
+        /// Slide id.
+        slide: u32,
+        /// Graphic frame id.
+        shape: u32,
+        /// The series' index in the outline's `series`.
+        series: u32,
+        /// `bar`, `column`, `line`, or `area`.
+        kind: String,
+        /// `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+        /// plot of that kind whatever its grouping when omitted).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grouping: Option<String>,
+        /// On the secondary axis (kept when omitted).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_axis: Option<bool>,
     },
     /// Changes a chart's title, legend, data labels, or series colors (omitted fields stay).
     #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]

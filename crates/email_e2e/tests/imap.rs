@@ -40,7 +40,13 @@ async fn imap_connect_receive_isolate_and_send() -> Result<(), Report> {
     let lab = stack.imap_lab()?;
     let suggestion = alice.get("/email/links/suggestion").await?.ok()?;
     assert_eq!(suggestion["email"], alice.email());
-    alice.post("/email/links/imap/discover", None).await?.ok()?;
+    alice
+        .post(
+            "/email/links/imap/discover",
+            Some(&json!({ "emailAddress": alice.email() })),
+        )
+        .await?
+        .ok()?;
     let received_subject = format!("Real IMAP {}", Uuid::now_v7());
     let delivered = lab
         .deliver(
