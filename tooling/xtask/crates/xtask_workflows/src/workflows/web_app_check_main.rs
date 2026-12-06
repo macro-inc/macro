@@ -3,7 +3,8 @@
 //!
 //! The web test suites (Vitest, functional and browser tests) are built here
 //! but are not PR checks: `web_app_tests` runs them for `main_tests` after a
-//! push to `main`, over the changes since `main` last passed.
+//! push to `main`, over the changes since `main` last passed. A pull request
+//! runs only the Vitest files its change can break (`test_changed`).
 
 use gh_workflow::expr::typed::{
     Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, failure, github,
@@ -96,6 +97,7 @@ const TYPESCRIPT: JobHandle<()> = JobHandle::new("typescript", ());
 const GENERATED_CODE: JobHandle<()> = JobHandle::new("generated-code", ());
 const BIOME_CHECK: JobHandle<()> = JobHandle::new("biome-check", ());
 pub(crate) const TEST: JobHandle<()> = JobHandle::new("test", ());
+const TEST_CHANGED: JobHandle<()> = JobHandle::new("test-changed", ());
 pub(crate) const FUNCTIONAL: JobHandle<()> = JobHandle::new("functional", ());
 pub(crate) const BROWSER: JobHandle<()> = JobHandle::new("browser", ());
 pub(crate) const PPTX_BROWSER: JobHandle<()> = JobHandle::new("pptx-browser", ());
@@ -159,6 +161,7 @@ pub fn web_app_check_main() -> Workflow {
         .add_job(TYPESCRIPT, typescript())
         .add_job(GENERATED_CODE, generated_code())
         .add_job(BIOME_CHECK, biome_check())
+        .add_job(TEST_CHANGED, test_changed())
         .add_job(ios_native_check::JOB, ios_native_check::job())
 }
 
@@ -459,6 +462,43 @@ pub(crate) fn test() -> Job {
             .if_condition(always()),
         )
         .add_step(steps::teardown_nix())
+}
+
+/// The Vitest files a pull request can break: those it changes and those that
+/// import what it changes (`vitest --changed` against `main`). The whole suite
+/// runs only in `Main Tests`, after the merge, so without this a change merged
+/// green while breaking a test it never ran. A change to `package.json` or the
+/// Vitest config runs every file (Vitest's `forceRerunTriggers`).
+fn test_changed() -> Job {
+    gated_web_job("Test (changed files)")
+        .timeout_minutes(30u32)
+        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_TEST_CHANGED_CACHE_TAG))
+        .add_step(checkout("Checkout Repo", true))
+        .add_step(steps::prepare_blobless_checkout())
+        .add_step(steps::mount_web_test_cache_volume())
+        .add_step(steps::setup_nix())
+        .add_step(steps::setup_reqs_web("Setup", false))
+        .add_step(build_agent_fold_for_tests())
+        .add_step(build_natural_time_for_tests())
+        .add_step(run_changed_tests())
+        .add_step(steps::teardown_nix())
+}
+
+/// [`run_tests`] over the files [`test_changed`] picks, with the pull
+/// requests' module cache.
+/// A merge-train batch, or a change to a file most tests import, can select
+/// nearly the whole suite in one unsharded run. Vitest's main process keeps every
+/// file's results, and with passing tests' console output that outgrew Node's
+/// default 4 GB heap; the Mid runner has 32 GB. Passing tests' output is dropped.
+fn run_changed_tests() -> Step<Run> {
+    Step::new("Test changed files")
+        .run("bun run test --changed origin/main --passWithNoTests --silent=passed-only")
+        .add_env(("NODE_OPTIONS", "--max-old-space-size=8192"))
+        .add_env((
+            "VITEST_MODULE_CACHE_DIR",
+            vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        ))
+        .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
 /// The functional suite bundles fixtures that import every wasm package, so this
