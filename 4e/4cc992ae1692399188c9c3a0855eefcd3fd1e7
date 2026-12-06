@@ -1,0 +1,32 @@
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_14ddc3b258997e::t_43fada4004263c 220
+tooling/xtask/crates/xtask_local/src/local/connect_local.rs
+  s_14ddc3b258997e::t_e20e7598b64cab 138,178-179
+  s_14ddc3b258997e::t_43fada4004263c 7-16,22,25,30,38-40,48,50,53-59,67-70,74,80-109,121-122,129-132,135,139-152,163-164,166,172-173,176-177,181-183
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_14ddc3b258997e::t_43fada4004263c 201-202,973
+docker/connect-local/Caddyfile
+  s_14ddc3b258997e::t_43fada4004263c 1-25
+tooling/xtask/crates/xtask_local/src/local/connect_local/test.rs
+  s_14ddc3b258997e::t_e20e7598b64cab 39-40,44,66-67,70,79-81,83-84,86-91,96-106,108,111-117,120-121,127,130,134-137,142,149-153,165-167
+tooling/xtask/crates/xtask_local/src/local/validate.rs
+  s_14ddc3b258997e::t_43fada4004263c 233
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_14ddc3b258997e::t_43fada4004263c 549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e4cc992ae1692399188c9c3a0855eefcd3fd1e7",
+  "prompts": {},
+  "sessions": {
+    "s_14ddc3b258997e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a894038-75bc-4e4e-8ab5-6e67e50ece85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
