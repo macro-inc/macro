@@ -2022,7 +2022,7 @@ export const SoupViewStateProvider: FlowComponent<{
 }> = (props) => (
   <SoupViewContext.Provider value={props.state.context}>
     {props.children}
-    <Suspense>
+    <Suspense fallback={null}>
       <SyncWithSoup soup={props.state.context.soup} rows={props.state.rows()} />
     </Suspense>
   </SoupViewContext.Provider>

@@ -35,6 +35,7 @@ clap = { workspace = true, optional = true }
 font_db = { path = "../font_db" }
 gif = { workspace = true }
 miniz_oxide = { workspace = true }
+nom = { workspace = true }
 png = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }

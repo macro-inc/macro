@@ -421,8 +421,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             Spacing::Points(p) => p,
             Spacing::Percent(f) => f * first_size,
         };
-        // Space before is not applied to the first paragraph of a body.
-        if pi > 0 {
+        // The body's first space before and last space after apply only
+        // with `spcFirstLastPara` (ECMA-376 Part 1, 21.1.2.1.1).
+        if pi > 0 || bp.spc_first_last {
             y += spacing(pp.space_before);
         }
 
@@ -454,7 +455,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             });
             y += height;
         }
-        y += spacing(pp.space_after);
+        if pi + 1 < body.paragraphs.len() || bp.spc_first_last {
+            y += spacing(pp.space_after);
+        }
         if let (Some(b), Some(first)) = (bullet, placed.first_mut()) {
             first.line.bullet = Some(b);
         }

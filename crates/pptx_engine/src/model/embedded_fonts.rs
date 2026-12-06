@@ -5,12 +5,14 @@
 //! the host's shared database, so one deck's embedded "Foo" never changes
 //! another deck, and a font licensed only for this document stays in it.
 
-use super::presentation::Presentation;
+use super::presentation::{PartRef, Presentation};
+use super::theme::Theme;
 use crate::font::embedding::{self, Embedding, UnwrapError};
 use crate::font::{DocumentFace, FontDb, Resolution};
 use crate::opc::Relationships;
 use crate::xml::{Ns, XmlDoc};
 use serde::Serialize;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The style slot an embedded font fills.
@@ -27,13 +29,8 @@ pub enum FontSlot {
     BoldItalic,
 }
 
-/// Parts whose text names fonts.
-const FONT_PARTS: [&str; 4] = [
-    "/ppt/slides/",
-    "/ppt/slideLayouts/",
-    "/ppt/slideMasters/",
-    "/ppt/notesSlides/",
-];
+/// Where notes pages live (slides, layouts and masters come from the slide list).
+const NOTES_PARTS: &str = "/ppt/notesSlides/";
 
 const SLOTS: [(&str, FontSlot); 4] = [
     ("regular", FontSlot::Regular),
@@ -137,13 +134,18 @@ impl Presentation {
         let main = self.part(&self.main_part.clone())?;
         let list = font_list(&main.doc, &main.rels);
         self.document_fonts.list.clone_from(&list);
+        // Each part is decoded once, however many slots name it.
+        let mut decoded: HashMap<String, Decoded> = HashMap::new();
         Ok(list
             .into_iter()
             .map(|(typeface, slot, part)| {
-                let (status, data) = match self.pkg.read(&part) {
-                    Ok(bytes) => decode(&bytes, &part),
-                    Err(_) => (EmbeddedFontStatus::Unreadable, None),
-                };
+                let (status, data) = decoded
+                    .entry(part.clone())
+                    .or_insert_with(|| match self.pkg.read(&part) {
+                        Ok(bytes) => decode(&bytes, &part),
+                        Err(_) => (EmbeddedFontStatus::Unreadable, None),
+                    })
+                    .clone();
                 EmbeddedFont {
                     typeface,
                     slot,
@@ -206,15 +208,37 @@ impl Presentation {
     /// used first, then by name. Theme references (`+mj-lt`) count as the
     /// theme's fonts.
     pub fn font_families(&mut self) -> Vec<String> {
-        let parts: Vec<String> = self
+        // The slides of the slide list with their layouts and masters, each
+        // with the theme its master uses, then the notes pages with the
+        // presentation's theme.
+        let mut parts: Vec<(PartRef, Arc<Theme>)> = Vec::new();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for entry in self.slides.clone() {
+            let Ok(slide) = self.part(&entry.part) else {
+                continue;
+            };
+            let (layout, master) = self.layout_and_master(&slide);
+            let theme = self.theme_for(master.as_ref());
+            for part in [Some(slide), layout, master].into_iter().flatten() {
+                if seen.insert(part.name.clone()) {
+                    parts.push((part, Arc::clone(&theme)));
+                }
+            }
+        }
+        let deck_theme = self.theme_for(None);
+        let notes: Vec<String> = self
             .pkg
             .part_names()
-            .filter(|name| {
-                name.ends_with(".xml") && FONT_PARTS.iter().any(|prefix| name.starts_with(prefix))
-            })
+            .filter(|name| name.starts_with(NOTES_PARTS) && name.ends_with(".xml"))
             .map(str::to_owned)
             .collect();
-        let theme = self.theme_for(None);
+        for name in notes {
+            if let Ok(part) = self.part(&name)
+                && seen.insert(part.name.clone())
+            {
+                parts.push((part, Arc::clone(&deck_theme)));
+            }
+        }
         let mut counts: Vec<(String, usize)> = Vec::new();
         let mut count = |family: &str| {
             let family = family.trim();
@@ -229,12 +253,18 @@ impl Presentation {
                 None => counts.push((family.to_owned(), 1)),
             }
         };
-        count(&theme.major.latin);
-        count(&theme.minor.latin);
-        for part in parts {
-            let Ok(doc) = self.xml(&part) else {
-                continue;
-            };
+        let mut themes: Vec<Arc<Theme>> = vec![Arc::clone(&deck_theme)];
+        for (_, theme) in &parts {
+            if !themes.iter().any(|t| Arc::ptr_eq(t, theme)) {
+                themes.push(Arc::clone(theme));
+            }
+        }
+        for theme in &themes {
+            count(&theme.major.latin);
+            count(&theme.minor.latin);
+        }
+        for (part, theme) in &parts {
+            let doc = &part.doc;
             for node in doc.descendants(doc.root()) {
                 if !doc.is(node, Ns::A, "latin") {
                     continue;
@@ -269,11 +299,15 @@ impl Presentation {
     /// fallback, when drawn with `base` (its embedded families excluded).
     pub fn missing_fonts(&self, base: &FontDb) -> Vec<String> {
         let mut missing = base.missing_families();
-        if let Some((built_on, overlay)) = &self.document_fonts.overlay
-            && *built_on == base.revision()
+        // An overlay built on this host, at any revision: its families are
+        // still missing unless the host has registered them since.
+        if let Some(((host, _), overlay)) = &self.document_fonts.overlay
+            && *host == base.revision().0
         {
             for family in overlay.missing_families() {
-                if !missing.iter().any(|m| m.eq_ignore_ascii_case(&family)) {
+                if !base.has_family(&family)
+                    && !missing.iter().any(|m| m.eq_ignore_ascii_case(&family))
+                {
                     missing.push(family);
                 }
             }
@@ -338,8 +372,11 @@ fn font_list(doc: &XmlDoc, rels: &Relationships) -> Vec<(String, FontSlot, Strin
     slots
 }
 
+/// An embedded font part's status, and its OpenType bytes when it is drawn.
+type Decoded = (EmbeddedFontStatus, Option<Arc<Vec<u8>>>);
+
 /// The status and OpenType bytes of an embedded font part.
-fn decode(bytes: &[u8], part: &str) -> (EmbeddedFontStatus, Option<Arc<Vec<u8>>>) {
+fn decode(bytes: &[u8], part: &str) -> Decoded {
     match embedding::unwrap(bytes, Some(embedding::part_name_key(part))) {
         Ok(sfnt) if !crate::font::has_usable_face(&sfnt) => (EmbeddedFontStatus::Unreadable, None),
         Ok(sfnt) => {

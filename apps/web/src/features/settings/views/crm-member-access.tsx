@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableCrmMemberAccessChanges } from '@core/constant/featureFlags';
@@ -12,6 +11,7 @@ import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMe
 import { Key } from '@solid-primitives/keyed';
 import { Button, ToggleSwitch } from '@ui';
 import { createMemo, Match, Show, Switch } from 'solid-js';
+import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { TeamMemberRow } from '../components/team-member-row';
 import { SettingsCard, SettingsRow, SettingsSection } from '../primitives';
 import {
@@ -79,7 +79,11 @@ function MemberAccessList(props: { team: TeamWithMembers }) {
       <Switch
         fallback={
           <SettingsCard>
-            <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+            <SettingsRowsSkeleton
+              label={t('crm.memberAccessTitle')}
+              count={4}
+              leading="avatar"
+            />
           </SettingsCard>
         }
       >

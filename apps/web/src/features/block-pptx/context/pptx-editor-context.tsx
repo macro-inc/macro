@@ -5,6 +5,7 @@
  * its own.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   ClipboardPayload,
@@ -24,6 +25,20 @@ import type {
 } from '@core/pptx-engine/types';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 
+/** A stored version of the deck. */
+export interface StoredPresentation {
+  bytes: ArrayBuffer;
+  /** Its document version id. */
+  version: number;
+}
+
+/** What became of a save. */
+export type PresentationSaveOutcome =
+  /** Stored as this new version. */
+  | { saved: number }
+  /** Refused: this version was stored after the expected one. */
+  | { conflict: number };
+
 /** Undo/redo availability after a change. */
 export interface HistoryState {
   canUndo: boolean;
@@ -40,14 +55,22 @@ export interface EditOutcome {
 export interface PresentationEngine {
   outline: () => Promise<DeckOutline>;
   slideOutline: (index: number) => Promise<SlideOutline>;
-  /** Renders slide `index` `width` pixels wide. */
-  render: (index: number, width: number) => Promise<ImageBitmap>;
+  /**
+   * Renders slide `index` `width` pixels wide. `trace` says who asked, for
+   * the render's span.
+   */
+  render: (
+    index: number,
+    width: number,
+    trace?: RenderTrace
+  ) => Promise<ImageBitmap>;
   /** Everything except `shape` (`without`), or the shape alone (`only`). */
   renderLayer: (
     index: number,
     width: number,
     mode: 'without' | 'only',
-    shape: number
+    shape: number,
+    trace?: RenderTrace
   ) => Promise<ImageBitmap>;
   /**
    * The top-level shapes at z-order positions `start..end`, over the
@@ -58,7 +81,8 @@ export interface PresentationEngine {
     width: number,
     start: number,
     end: number,
-    backdrop: boolean
+    backdrop: boolean,
+    trace?: RenderTrace
   ) => Promise<ImageBitmap>;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes?: (part: string) => Promise<Uint8Array>;
@@ -95,12 +119,13 @@ export interface PresentationEngine {
   /** Every occurrence of `query` in slide text, in slide order. */
   findText: (query: string, options?: FindOptions) => Promise<TextMatch[]>;
   /**
-   * Replaces the open presentation with `bytes` (transferred), dropping its
-   * undo history. Rejects, keeping the current one, when they can't be read.
-   * A collaborative engine instead merges the file's changes into the
-   * shared presentation, keeping everyone's other edits.
+   * Replaces the open presentation with a newer stored version (its bytes
+   * are transferred), dropping its undo history. Rejects, keeping the
+   * current one, when they can't be read. A collaborative engine instead
+   * brings that version's changes into the shared presentation, keeping
+   * everyone's other edits.
    */
-  reopen: (bytes: ArrayBuffer) => Promise<void>;
+  reopen: (latest: StoredPresentation) => Promise<void>;
   /** Releases the engine's memory. */
   close: () => void;
   /** Outlines of preset shapes at `width`×`height` points, for galleries. */
@@ -133,8 +158,13 @@ export interface PresentationEngine {
   onRemoteChange?: (
     listener: (result: EditResult, history: HistoryState) => void
   ) => () => void;
+  /**
+   * Collaborative engines: the highest stored version the shared
+   * presentation holds, when known.
+   */
+  storedVersion?: () => number | undefined;
   /** Told about each version this editor stored. */
-  onSaved?: (bytes: Uint8Array) => void;
+  onSaved?: (version: number) => void;
 }
 
 /** Where a collaborator is: a slide and the shapes they selected. */
@@ -163,8 +193,17 @@ export interface PresentationCollaboration {
 
 export interface PptxEditorContext {
   engine: PresentationEngine;
-  /** Stores bytes as the document's new version. Rejects when that fails. */
-  persist: (bytes: Uint8Array) => Promise<void>;
+  /**
+   * Stores bytes as the document's new version if `expectedVersion` is still
+   * the latest; otherwise stores nothing and names the latest. Rejects when
+   * the save fails.
+   */
+  persist: (
+    bytes: Uint8Array,
+    expectedVersion: number
+  ) => Promise<PresentationSaveOutcome>;
+  /** The stored version the editor opened. */
+  storedVersion: number;
   /** Whether the viewer may edit. */
   canEdit: Accessor<boolean>;
   /** File name for downloads (with extension). */
@@ -182,8 +221,8 @@ export interface PptxEditorContext {
    * AI edit, say); returns an unsubscribe. Hosts without such signals omit it.
    */
   watchStoredFile?: (onChange: () => void) => () => void;
-  /** Downloads the latest stored version, for reloading after outside changes. */
-  fetchLatest?: () => Promise<ArrayBuffer>;
+  /** Downloads the latest stored version, to bring in outside changes. */
+  fetchLatest?: () => Promise<StoredPresentation>;
   /** Quiet period before an automatic save (ms); `0` saves only on demand. */
   autosaveDelay?: number;
   /** Presence of other people, for collaborative presentations. */
