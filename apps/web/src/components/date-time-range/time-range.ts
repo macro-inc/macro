@@ -128,8 +128,17 @@ export function addClockMinutes(
   const moment = clockMoment(value, timeZone);
   if (!isValid(moment)) return undefined;
   const next = addMinutes(moment, minutes);
-  return format(
+  const written = format(
     timeZone ? TZDateMini.tz(timeZone, next) : next,
+    DATETIME_VALUE
+  );
+  if (clockMoment(written, timeZone).getTime() === next.getTime())
+    return written;
+  // In the hour a zone repeats when its clocks go back, a clock time reads as
+  // its first pass, so a moment in the second pass would read back an hour
+  // early. Count on the clock face instead, which keeps the result's order.
+  return format(
+    TZDateMini.tz('UTC', addMinutes(clockMoment(value, 'UTC'), minutes)),
     DATETIME_VALUE
   );
 }

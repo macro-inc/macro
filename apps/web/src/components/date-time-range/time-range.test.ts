@@ -174,6 +174,25 @@ describe('moving the start', () => {
     );
     expect(addClockMinutes('', 5, 'America/New_York')).toBeUndefined();
   });
+
+  // Class web-cal-range-zone: when this fails, a moved range or the end
+  // wheel's minimum lands before its start in the hour a zone repeats.
+  it('never goes back on the clock in the hour a zone repeats', () => {
+    process.env.TZ = 'Europe/London';
+    expect(addClockMinutes('2026-11-01T01:55', 5, 'America/New_York')).toBe(
+      '2026-11-01T02:00'
+    );
+    expect(addClockMinutes('2026-11-01T00:30', 60, 'America/New_York')).toBe(
+      '2026-11-01T01:30'
+    );
+    expect(
+      moveTimedRange(
+        { start: '2026-11-01T00:30', end: '2026-11-01T01:30' },
+        '2026-11-01T01:00',
+        'America/New_York'
+      )
+    ).toEqual({ start: '2026-11-01T01:00', end: '2026-11-01T02:00' });
+  });
 });
 
 describe('All day', () => {
