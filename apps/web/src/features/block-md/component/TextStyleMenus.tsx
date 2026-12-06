@@ -105,7 +105,6 @@ export function ColorMenu(props: TextStyleMenuProps) {
         aria-label="Text color and highlight"
         tooltip={{ content: 'Color', shortcut: 'shift+cmd+h' }}
         disabled={props.disabled}
-        tabIndex={-1}
       >
         <span
           class="md-colors flex size-4 items-center justify-center rounded-[4px] font-medium leading-none"
@@ -211,7 +210,6 @@ export function AlignMenu(props: TextStyleMenuProps) {
           shortcut: current().shortcut,
         }}
         disabled={props.disabled || alignment() === null}
-        tabIndex={-1}
       >
         <Dynamic component={current().icon} class="size-4 shrink-0" />
         <CaretDown class="size-3 shrink-0" />

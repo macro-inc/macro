@@ -188,7 +188,8 @@ class HighlightRunRegExp extends RegExp {
     const match = HIGHLIGHT_RUN.exec(masked);
     if (!match) return null;
     const raw = source.slice(match.index, match.index + match[0].length);
-    return Object.assign([raw, raw.slice(2, -2)], {
+    const groups: [string, string] = [raw, raw.slice(2, -2)];
+    return Object.assign(groups, {
       index: match.index,
       input: source,
     });

@@ -6,12 +6,14 @@ import type {
   TextColorToken,
 } from '@macro-inc/lexical-core/textStyle';
 import {
+  $addUpdateTag,
   $getSelection,
   $isRangeSelection,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_HIGH,
   createCommand,
   FORMAT_TEXT_COMMAND,
+  HISTORY_PUSH_TAG,
   KEY_DOWN_COMMAND,
   type LexicalCommand,
   type LexicalEditor,
@@ -57,6 +59,17 @@ type TextStylePluginProps = {
   setLastHighlight: (token: HighlightColorToken) => void;
 };
 
+/**
+ * The range selection a style command applies to. Each change gets its own
+ * undo step rather than merging with the pick before it.
+ */
+function $styleSelection() {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return null;
+  $addUpdateTag(HISTORY_PUSH_TAG);
+  return selection;
+}
+
 const isModKey = (e: KeyboardEvent) => (IS_MAC ? e.metaKey : e.ctrlKey);
 
 /** Shift Mod L, E and R align left, center and right. */
@@ -77,8 +90,8 @@ function registerTextStylePlugin(
     editor.registerCommand(
       SET_TEXT_COLOR_COMMAND,
       (token) => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         $setTextColor(selection, token);
         return true;
       },
@@ -87,8 +100,8 @@ function registerTextStylePlugin(
     editor.registerCommand(
       SET_HIGHLIGHT_COMMAND,
       (token) => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         if (token) props.setLastHighlight(token);
         $setHighlight(selection, token);
         return true;
@@ -98,8 +111,8 @@ function registerTextStylePlugin(
     editor.registerCommand(
       TOGGLE_LAST_HIGHLIGHT_COMMAND,
       () => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         $toggleHighlight(selection, props.lastHighlight());
         return true;
       },
@@ -108,8 +121,8 @@ function registerTextStylePlugin(
     editor.registerCommand(
       SET_ALIGNMENT_COMMAND,
       (alignment) => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         $setAlignment(selection, alignment);
         return true;
       },
@@ -121,8 +134,8 @@ function registerTextStylePlugin(
       FORMAT_TEXT_COMMAND,
       (format) => {
         if (format !== 'highlight') return false;
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         const current = $getSelectionTextStyle(selection).highlight;
         const highlighted = current !== null && current !== 'mixed';
         $setHighlight(selection, highlighted ? null : props.lastHighlight());
@@ -155,8 +168,8 @@ function registerTextStylePlugin(
     editor.registerCommand(
       CLEAR_FORMATTING_COMMAND,
       () => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return false;
+        const selection = $styleSelection();
+        if (!selection) return false;
         $clearFormatting(selection);
         return true;
       },

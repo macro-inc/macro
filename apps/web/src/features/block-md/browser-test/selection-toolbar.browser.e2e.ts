@@ -337,9 +337,13 @@ test('5. alignment shortcuts update paragraphs and headings, and skip list items
   await expect(heading).toHaveCSS('text-align', 'center');
 });
 
+/** The editor merges edits made within this window into one undo step. */
+const HISTORY_MERGE_MS = 400;
+
 test('6. Mod+Z undoes alignment, highlight, and color separately', async ({
   page,
 }) => {
+  const outlastHistoryMerge = () => page.waitForTimeout(HISTORY_MERGE_MS + 100);
   await openFixture(page);
   const before = await exportedMarkdown(page).textContent();
   await selectText(page, colorParagraph);
@@ -347,9 +351,11 @@ test('6. Mod+Z undoes alignment, highlight, and color separately', async ({
   await colorChoice(page, 'Text', 'Red').click();
   const red = `<span data-color="red">${colorParagraph}</span>`;
   await expect(exportedMarkdown(page)).toContainText(red);
+  await outlastHistoryMerge();
   await colorChoice(page, 'Highlight', 'Blue').click();
   const blue = `==<span data-color="red" data-highlight="blue">${colorParagraph}</span>==`;
   await expect(exportedMarkdown(page)).toContainText(blue);
+  await outlastHistoryMerge();
   await page.keyboard.press('Escape');
 
   await selectText(page, colorParagraph);

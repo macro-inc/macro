@@ -110,9 +110,17 @@ const COMPACT_TOOLBAR_COLUMN_WIDTH = 560;
 export function createCompactToolbar(
   editor: Accessor<LexicalEditor | undefined>
 ): Accessor<boolean> {
-  const columnSize = createElementSize(
-    () => editor()?.getRootElement() ?? undefined
-  );
+  const [root, setRoot] = createSignal<HTMLElement>();
+  createEffect(() => {
+    const editor_ = editor();
+    if (!editor_) return;
+    onCleanup(
+      editor_.registerRootListener((element) => {
+        setRoot(element ?? undefined);
+      })
+    );
+  });
+  const columnSize = createElementSize(root);
   return () =>
     (columnSize.width ?? Number.POSITIVE_INFINITY) <
     COMPACT_TOOLBAR_COLUMN_WIDTH;
@@ -806,7 +814,6 @@ export function FormatTools(props: {
         size={buttonSize()}
         aria-label="More"
         tooltip="More"
-        tabIndex={-1}
       >
         <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
       </Dropdown.Trigger>
