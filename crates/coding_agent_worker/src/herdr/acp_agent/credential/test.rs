@@ -10,6 +10,7 @@ use super::super::test::{save_transcript, test_adapter};
 use agent_client_protocol::schema::v1::StopReason;
 
 use super::*;
+use agent_client_protocol::schema::v1::RequestId;
 
 fn macro_servers(token: &str) -> Value {
     json!([
@@ -20,16 +21,22 @@ fn macro_servers(token: &str) -> Value {
     ])
 }
 
+fn typed(servers: Value) -> Vec<McpServer> {
+    serde_json::from_value(servers).unwrap()
+}
+
 #[test]
 fn the_bearer_is_the_one_token_every_server_carries() {
-    let servers = macro_servers("t1");
-    assert_eq!(bearer(servers.as_array().unwrap()).as_deref(), Some("t1"));
-    let mut mixed = servers.as_array().unwrap().clone();
-    mixed.extend(macro_servers("t2").as_array().unwrap().clone());
+    let servers = typed(macro_servers("t1"));
+    assert_eq!(bearer(&servers).as_deref(), Some("t1"));
+    let mut mixed = servers.clone();
+    mixed.extend(typed(macro_servers("t2")));
     assert_eq!(bearer(&mixed), None, "servers that disagree name no token");
     assert_eq!(bearer(&[]), None);
     assert_eq!(
-        bearer(&[json!({"name": "local", "command": "srv"})]),
+        bearer(&typed(
+            json!([{"name": "local", "command": "srv", "args": [], "env": []}])
+        )),
         None,
         "a stdio server carries no Macro token"
     );
@@ -52,12 +59,7 @@ fn the_launched_token_comes_from_the_launch_record_then_claude_config() {
         Some("from-claude"),
         "an agent an older macrod launched has only Claude's config"
     );
-    write_launch(
-        root.path(),
-        "s",
-        macro_servers("launched").as_array().unwrap(),
-    )
-    .unwrap();
+    write_launch(root.path(), "s", &typed(macro_servers("launched"))).unwrap();
     assert_eq!(
         launched_token(root.path(), "s").as_deref(),
         Some("launched")
@@ -136,12 +138,7 @@ fn running_session(launched: &str) -> Fixture {
     let root = tempfile::tempdir().unwrap();
     let id = uuid::Uuid::new_v4().to_string();
     let transcript = save_transcript(root.path(), &id);
-    write_launch(
-        root.path(),
-        &id,
-        macro_servers(launched).as_array().unwrap(),
-    )
-    .unwrap();
+    write_launch(root.path(), &id, &typed(macro_servers(launched))).unwrap();
     let (mut adapter, output) = test_adapter(root.path());
     Arc::get_mut(&mut adapter).unwrap().herdr = Some(relaunching_herdr(root.path(), &transcript));
     Fixture {
@@ -156,7 +153,7 @@ impl Fixture {
     async fn load(&mut self, token: &str) {
         self.adapter
             .respond_to_request(
-                json!("load-1"),
+                RequestId::Str("load-1".to_owned()),
                 "session/load",
                 json!({"sessionId": self.id, "cwd": self.root.path(), "mcpServers": macro_servers(token)}),
             )
@@ -238,7 +235,7 @@ async fn a_replaced_token_relaunches_the_idle_agent_before_the_prompt() {
     );
     let session = fixture
         .adapter
-        .session(&json!({"sessionId": fixture.id}))
+        .session(&serde_json::from_value(json!(fixture.id)).unwrap())
         .unwrap();
 
     let stop = tokio::time::timeout(
@@ -282,7 +279,7 @@ async fn a_busy_agent_keeps_its_replaced_token_for_the_prompt() {
     stale_reports(&mut fixture.output);
     let session = fixture
         .adapter
-        .session(&json!({"sessionId": fixture.id}))
+        .session(&serde_json::from_value(json!(fixture.id)).unwrap())
         .unwrap();
     // Herdr says `unknown`: not a turn the prompt waits for, not idle either.
     std::fs::write(fixture.root.path().join("status"), "unknown").unwrap();
@@ -310,7 +307,7 @@ async fn an_agent_that_exited_on_its_own_relaunches_once_with_the_new_token() {
     stale_reports(&mut fixture.output);
     let session = fixture
         .adapter
-        .session(&json!({"sessionId": fixture.id}))
+        .session(&serde_json::from_value(json!(fixture.id)).unwrap())
         .unwrap();
     std::fs::remove_file(fixture.root.path().join("alive")).unwrap();
 
@@ -340,7 +337,7 @@ async fn a_session_without_a_native_id_is_not_exited_on_stale_relaunch() {
     stale_reports(&mut fixture.output);
     let session = fixture
         .adapter
-        .session(&json!({"sessionId": fixture.id}))
+        .session(&serde_json::from_value(json!(fixture.id)).unwrap())
         .unwrap();
     *lock(&session.native_id) = None;
 
@@ -373,7 +370,7 @@ async fn cancelling_a_prompt_ends_the_exit_wait_promptly() {
     stale_reports(&mut fixture.output);
     let session = fixture
         .adapter
-        .session(&json!({"sessionId": fixture.id}))
+        .session(&serde_json::from_value(json!(fixture.id)).unwrap())
         .unwrap();
 
     let adapter = Arc::clone(&fixture.adapter);
@@ -389,7 +386,7 @@ async fn cancelling_a_prompt_ends_the_exit_wait_promptly() {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    fixture.adapter.cancel(&json!({"sessionId": fixture.id}));
+    fixture.adapter.cancel(&SessionId::new(fixture.id.clone()));
 
     let result = tokio::time::timeout(Duration::from_secs(2), prompt_task)
         .await
