@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO admin_login_codes (email, salt, code_hash, expires_at) VALUES ($1, $2, $3, now() + make_interval(secs => $4)) ON CONFLICT (email) DO UPDATE SET salt = EXCLUDED.salt, code_hash = EXCLUDED.code_hash, attempts = 0, expires_at = EXCLUDED.expires_at, consumed_at = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd24f9fd7f5b71170fcb27d8440008b3c34093ffa77568b5b4353cedc1d1f1ff"
+}

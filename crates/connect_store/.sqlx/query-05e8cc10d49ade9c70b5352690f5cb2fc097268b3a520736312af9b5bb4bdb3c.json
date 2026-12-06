@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO slack_homes (connection_id, disconnect_link_hash) VALUES ($1, $2) ON CONFLICT (connection_id) DO UPDATE SET disconnect_link_hash = excluded.disconnect_link_hash, published_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05e8cc10d49ade9c70b5352690f5cb2fc097268b3a520736312af9b5bb4bdb3c"
+}

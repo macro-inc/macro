@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH matching AS ( SELECT external_user_id, MIN(created_at) AS first_connected_at FROM connections WHERE customer_id = $1 AND app_id NOT LIKE '%:api' GROUP BY external_user_id HAVING BOOL_OR(($4::text IS NULL OR app_id = $4) AND ($5::text IS NULL OR status = $5)) ), page AS ( SELECT external_user_id, first_connected_at FROM matching WHERE $2::timestamptz IS NULL OR (first_connected_at, external_user_id) < ($2, $3) ORDER BY first_connected_at DESC, external_user_id DESC LIMIT $6 ) SELECT page.first_connected_at AS \"first_connected_at!\", c.id, c.external_user_id, c.app_id, c.status, c.scopes, c.created_at, c.updated_at, g.access_token_expires_at AS \"access_token_expires_at?\", c.reauth_reason AS \"reauth_reason?\", c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" FROM page JOIN connections c ON c.customer_id = $1 AND c.external_user_id = page.external_user_id AND c.app_id NOT LIKE '%:api' LEFT JOIN grants g ON g.connection_id = c.id LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' ORDER BY page.first_connected_at DESC, page.external_user_id DESC, c.app_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first_connected_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "access_token_expires_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "reauth_reason?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "oauth_issuer?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "api_status?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "01978e6c290f935f10b39c257de7aabd9ab968103e4a2978fad9fb2e7d9a9f46"
+}

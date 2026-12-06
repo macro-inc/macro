@@ -40,7 +40,10 @@ skill measures it instead.
 - **CS-09** The `.sqlx` cache lives at the workspace root — run `nix develop
   --command just prepare_db` from the repository root; never commit a `.sqlx`
   directory inside an individual crate. See the [database
-  guide](../../../docs/development/database.md).
+  guide](../../../docs/development/database.md). Exception:
+  `crates/connect_store` (Connect's own database) commits its own `.sqlx`; its
+  `build.rs` keeps it offline and its
+  [`AGENTS.md`](../../../crates/connect_store/AGENTS.md) says how to prepare it.
 - **CS-50** Update affected tests for db-crate changes. Refresh SQLx metadata
   when queries or schema change or required cache data is missing, not for
   unrelated Rust-only edits; run tests with `SQLX_OFFLINE` unset.
