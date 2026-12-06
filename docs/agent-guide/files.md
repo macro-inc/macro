@@ -619,9 +619,14 @@ existing workspace intact when the flag is off.
   choices, creating in the open folder. A desktop pane too narrow for the
   header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
   **All files** tabs, before **New** or **Search Drive** would leave the pane;
-  each comes back once there is room. The sidebar's **My folders** search icon
-  is **Search folders**: it filters the folder tree, while **Search Drive** is
-  the header's.
+  each comes back once there is room. **Search folders** sits in the sidebar
+  header, where Chat's search sits: it swaps the sidebar for one flat,
+  ranked list of every folder you own or that is shared with you, and Esc or
+  the button brings the sidebar back. A folder that shares its name with
+  another shows its parent path, or its owner (**My folders** for yours) when
+  it is top-level. Hovering or focusing a nested folder shows its full path
+  when the row doesn't show all of it.
+  **Search Drive** is the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then **Filter files** (the app's shared filter menu, with **Tags**
