@@ -13,7 +13,7 @@ import { DEFAULT_CALENDAR_SOURCE } from '../../types';
 import { focusFirstControl } from '../../utils/composer-focus';
 import { CalendarSwatch } from '../CalendarSwatch';
 import { ComposerBusy } from './desktop/ComposerBusy';
-import { ComposerHeaderKind } from './desktop/ComposerHeaderKind';
+import { CalendarComposerIdentity } from './desktop/CalendarComposerIdentity';
 import { ComposerReminderSelect } from './desktop/ComposerReminderSelect';
 import { DesktopComposerFooter } from './desktop/DesktopComposerFooter';
 import { ComposerCalendar } from './parts/ComposerCalendar';
@@ -59,27 +59,36 @@ function createGroupOpen(defaultOpen: boolean | undefined) {
 }
 
 function Title(props: { autofocus?: boolean }) {
-  return (
-    <div class="pl-8 pt-0.5">
-      <ComposerTitle autofocus={props.autofocus} />
-    </div>
-  );
-}
-
-/** Choices under the title on a new event; the disabled select on a saved one. */
-function Kind() {
   const model = useCalendarComposer();
   return (
     <Show
       when={model.isEdit()}
       fallback={
-        <div class="pl-8 pt-1">
-          <ComposerKind f3 />
+        <div class="pl-8 pt-0.5">
+          <ComposerTitle autofocus={props.autofocus} />
         </div>
       }
     >
-      <div class="pl-8">
-        <ComposerHeaderKind />
+      {/* A saved event names its calendar beside the title. */}
+      <div class="flex items-start gap-3 pt-0.5">
+        <span class="grid h-8 w-5 shrink-0 place-items-center">
+          <CalendarComposerIdentity />
+        </span>
+        <div class="min-w-0 flex-1">
+          <ComposerTitle autofocus={props.autofocus} />
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+/** A new event's kind choices; a saved event's kind can't change, so none. */
+function Kind() {
+  const model = useCalendarComposer();
+  return (
+    <Show when={!model.isEdit()}>
+      <div class="pl-8 pt-1">
+        <ComposerKind f3 />
       </div>
     </Show>
   );

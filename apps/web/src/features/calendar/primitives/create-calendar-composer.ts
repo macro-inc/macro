@@ -35,8 +35,10 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const isEdit = () => options.isEdit ?? false;
   const calendarFirstSync = () => options.calendarFirstSync === true;
+  // A saved event can't move to another calendar: its calendar shows beside
+  // the title instead of as a choice.
   const showsCalendarChoice = () =>
-    !calendarFirstSync() && options.calendarChoiceHidden !== true;
+    !isEdit() && !calendarFirstSync() && options.calendarChoiceHidden !== true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
