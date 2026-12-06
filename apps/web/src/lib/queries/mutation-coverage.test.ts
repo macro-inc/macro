@@ -136,6 +136,10 @@ const policies = {
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
     'authoritative: the server clock decides the length, and a long timer needs a choice',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer again for a server that refuses its replaced session field',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer again for a server that refuses its replaced session field',
   SetPasswordItemFavorite: "custom: the viewer's own star on the item",
   MovePasswordItem: "custom: the item's folder, version-checked",
   SharePasswordItem: 'custom: sharing counts predicted from the grants sent',
