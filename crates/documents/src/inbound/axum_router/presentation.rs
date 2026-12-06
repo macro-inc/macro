@@ -1,4 +1,4 @@
-//! PowerPoint routes: read a deck as text, apply an atomic batch of edit
+//! PowerPoint routes: read a deck as text or structured data, apply an atomic batch of edit
 //! operations, or save an edited copy, through the same presentation service
 //! and access checks as the ReadPresentation and EditPresentation tools; and
 //! store the whole deck as the browser editor saves it, on top of the version
@@ -9,7 +9,10 @@ use crate::domain::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     models::DocumentError,
     ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
+    presentation::{
+        PresentationEditOutcome, PresentationError, PresentationStructure, PresentationWrite,
+        blank_deck,
+    },
 };
 use axum::{
     Extension, Json,
@@ -54,9 +57,27 @@ pub struct PresentationDescription {
 
 /// An atomic batch of edit operations.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PresentationEditRequest {
     /// Operations validated and committed together, in order: 1 to 100.
     pub operations: Vec<EditOp>,
+    /// The version the operations were planned on (a structured read's
+    /// `version`). Given, the edit applies only while it is the latest
+    /// version (409 otherwise, nothing saved); omitted, an edit raced by
+    /// another save is applied again to the newer version.
+    #[serde(default)]
+    pub expected_version: Option<i64>,
+}
+
+/// What an edit did, and the version it was saved as.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationEdited {
+    /// What the edit did.
+    #[serde(flatten)]
+    pub outcome: PresentationEditOutcome,
+    /// The new version; pass it as the next edit's `expectedVersion`.
+    pub version: i64,
 }
 
 /// Where an edited copy of a presentation is created.
@@ -230,7 +251,9 @@ fn ensure_presentation(document: &DocumentBasic) -> Result<(), DocumentError> {
 /// changing is a conflict to retry, and the rest are ours.
 fn presentation_error(error: anyhow::Error) -> DocumentError {
     match error.downcast_ref::<PresentationError>() {
-        Some(busy @ PresentationError::Busy) => DocumentError::Conflict(busy.to_string()),
+        Some(conflict @ (PresentationError::Busy | PresentationError::Changed { .. })) => {
+            DocumentError::Conflict(conflict.to_string())
+        }
         Some(rejected) => DocumentError::BadRequest(rejected.to_string()),
         None => DocumentError::Internal(error),
     }
@@ -281,6 +304,53 @@ pub async fn read_presentation_handler<
     Ok(Json(PresentationDescription { content }))
 }
 
+/// Read a PowerPoint deck as structured data with the caller's view access:
+/// the version, layouts and their placeholders, theme, and each slide's
+/// shapes with the ids edit operations take, their positions, text, tables
+/// and charts. A read too large to return names the slide ranges to read
+/// separately (400).
+#[utoipa::path(
+    get,
+    tag = "document",
+    path = "/documents/{document_id}/presentation/structure",
+    operation_id = "read_presentation_structure",
+    params(
+        ("document_id" = String, Path, description = "Document identity"),
+        PresentationReadQuery
+    ),
+    responses(
+        (status = 200, body = PresentationStructure),
+        (status = 400, description = "Not a readable PowerPoint presentation, a slide outside the deck, or too many slides at once (the message names the ranges to read)", body = model_error_response::ErrorResponse),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Document access denied"),
+        (status = 404, description = "Document not found"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(skip_all, fields(document_id = %document.document_id, slides = query.slides.len()), err)]
+pub async fn read_presentation_structure_handler<
+    T: DocumentService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    // Request-local metadata from validate_document_exists_middleware, not a shared service.
+    // ast-grep-ignore: rust-no-axum-extension-param
+    Extension(document): Extension<DocumentBasic>,
+    Query(query): Query<PresentationReadQuery>,
+) -> Result<Json<PresentationStructure>, DocumentError> {
+    ensure_presentation(&document)?;
+    let slides: Option<Vec<usize>> = (!query.slides.is_empty())
+        .then(|| query.slides.iter().map(|&slide| slide as usize).collect());
+    state
+        .presentations
+        .structure(access.entity_access_receipt, slides.as_deref())
+        .await
+        .map(Json)
+        .map_err(presentation_error)
+}
+
 /// Apply a batch of edit operations to a PowerPoint deck atomically with the
 /// caller's edit access, saved as a new version. If any operation fails,
 /// nothing is saved.
@@ -292,12 +362,12 @@ pub async fn read_presentation_handler<
     params(("document_id" = String, Path, description = "Document identity")),
     request_body = PresentationEditRequest,
     responses(
-        (status = 200, body = PresentationEditOutcome),
+        (status = 200, body = PresentationEdited),
         (status = 400, description = "Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved", body = model_error_response::ErrorResponse),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Document edit access denied"),
         (status = 404, description = "Document not found"),
-        (status = 409, description = "Others kept saving the deck while the edit was being saved; nothing was saved, retry", body = model_error_response::ErrorResponse),
+        (status = 409, description = "The deck changed since `expectedVersion`, or others kept saving it while the edit was being saved; nothing was saved", body = model_error_response::ErrorResponse),
         (status = 500, body = model_error_response::ErrorResponse)
     )
 )]
@@ -317,17 +387,21 @@ pub async fn edit_presentation_handler<
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
     body: Result<Json<PresentationEditRequest>, JsonRejection>,
-) -> Result<Json<PresentationEditOutcome>, DocumentError> {
+) -> Result<Json<PresentationEdited>, DocumentError> {
     let Json(request) =
         body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
     ensure_presentation(&document)?;
     tracing::Span::current().record("operations", request.operations.len());
-    state
+    let (outcome, version) = state
         .presentations
-        .edit(access.entity_access_receipt, &request.operations)
+        .edit_versioned(
+            access.entity_access_receipt,
+            &request.operations,
+            request.expected_version,
+        )
         .await
-        .map(Json)
-        .map_err(presentation_error)
+        .map_err(presentation_error)?;
+    Ok(Json(PresentationEdited { outcome, version }))
 }
 
 /// Create an edited copy of a PowerPoint deck as a new presentation, leaving

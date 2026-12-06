@@ -911,3 +911,162 @@ async fn a_render_id_that_is_not_a_file_id_is_not_looked_up() {
         assert_eq!(png, None, "{id}");
     }
 }
+
+/// The first shape of the first slide that has text, by its structure.
+fn first_text_shape_in(read: &PresentationStructure) -> (u32, u32) {
+    let slide = &read.slides[0];
+    let shape = slide
+        .shapes
+        .iter()
+        .find(|s| s.kind != ShapeKind::Table && !s.paragraphs.is_empty())
+        .expect("a text shape on the first slide");
+    (slide.id, shape.id)
+}
+
+#[tokio::test]
+async fn a_structured_read_addresses_the_shape_an_edit_changes() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+
+    let before = service
+        .structure(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+    let (slide, shape) = first_text_shape_in(&before);
+    let (outcome, version) = service
+        .edit_versioned(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Read, edited, read again".into(),
+            }],
+            Some(before.version),
+        )
+        .await
+        .unwrap();
+    let after = service
+        .structure(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.document_id, DOCUMENT);
+    assert_eq!(version, before.version + 1);
+    assert_eq!(after.version, version);
+    let edited = after.slides[0]
+        .shapes
+        .iter()
+        .find(|s| s.id == shape)
+        .expect("the same shape id after the edit");
+    let text: Vec<&str> = edited.paragraphs.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(text, vec!["Read, edited, read again"]);
+}
+
+#[tokio::test]
+async fn an_edit_planned_on_an_old_version_saves_nothing() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let read = service
+        .structure(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+    let (slide, shape) = first_text_shape_in(&read);
+    files.save_between(with_text(DECK, slide, shape, "Saved by someone else"));
+    // The read above consumed nothing; this read stores the other save.
+    let latest = service
+        .structure(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+    assert_eq!(latest.version, read.version);
+
+    let error = service
+        .edit_versioned(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Planned on the old version".into(),
+            }],
+            Some(read.version),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Changed { expected, latest })
+                if *expected == read.version && *latest == read.version + 1
+        ),
+        "{error:#}"
+    );
+    assert_eq!(files.count(), 2);
+    assert!(texts(&files.latest()).contains(&"Saved by someone else".to_owned()));
+}
+
+#[tokio::test]
+async fn an_edit_raced_by_a_save_after_its_read_saves_nothing() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let read = service
+        .structure(receipt(AccessLevel::View), None)
+        .await
+        .unwrap();
+    let (slide, shape) = first_text_shape_in(&read);
+    files.save_between(with_text(DECK, slide, shape, "Saved while the edit ran"));
+
+    let error = service
+        .edit_versioned(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Lost the race".into(),
+            }],
+            Some(read.version),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Changed { .. })
+        ),
+        "{error:#}"
+    );
+    assert!(!texts(&files.latest()).contains(&"Lost the race".to_owned()));
+}
+
+#[tokio::test]
+async fn an_edit_at_a_version_that_does_not_exist_is_rejected() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+
+    let error = service
+        .edit_versioned(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "From the future".into(),
+            }],
+            Some(999),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Rejected(message)) if message.contains("no version 999")
+        ),
+        "{error:#}"
+    );
+    assert_eq!(files.count(), 1);
+}

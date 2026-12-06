@@ -10,11 +10,12 @@
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
 //! - `POST /create_spreadsheet` — create a native spreadsheet
 //! - `POST /create_presentation` — create an empty PowerPoint deck
-//! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
+//! - `GET /{document_id}/presentation`, `GET .../presentation/structure`,
+//!   `POST .../presentation/edits`,
 //!   `POST .../presentation/copy`, `POST .../presentation/render`,
 //!   `GET .../presentation/renders/{file_id}`, `PUT .../presentation/file` —
-//!   read, edit, copy, render, or save (on top of an expected version) a
-//!   PowerPoint deck
+//!   read (as text or structured data), edit, copy, render, or save (on top
+//!   of an expected version) a PowerPoint deck
 //! - `GET /{document_id}/word`, `POST .../word/edits` — read or edit an uploaded
 //!   Word document's live copy
 //! - `GET /{document_id}/design`, `/photoshop`, `/illustrator` — read a design
@@ -494,6 +495,10 @@ where
         .route(
             "/{document_id}/presentation",
             axum::routing::get(presentation::read_presentation_handler::<T, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/presentation/structure",
+            axum::routing::get(presentation::read_presentation_structure_handler::<T, Svc, Auth>),
         )
         .route(
             "/{document_id}/presentation/edits",

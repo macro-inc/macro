@@ -184,6 +184,93 @@ async fn edit_saves_one_new_version_and_returns_the_changed_slides() {
 }
 
 #[tokio::test]
+async fn structure_reads_the_slides_asked_for_as_data_with_view_access() {
+    let (router, _, _, access) = deck_router(FileType::Pptx);
+    let (slide, shape) = first_text_shape(DECK);
+
+    let (status, body) = send(
+        &router,
+        with_jwt(Request::get(format!(
+            "/{DECK_ID}/presentation/structure?slide=1"
+        )))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 1);
+    assert_eq!(body["slides"].as_array().unwrap().len(), 1);
+    assert_eq!(body["slides"][0]["number"], 1);
+    assert_eq!(body["slides"][0]["id"], slide);
+    assert!(
+        body["slides"][0]["shapes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == shape),
+        "{body}"
+    );
+    assert!(!body["layouts"].as_array().unwrap().is_empty());
+    assert_eq!(access.document_access_calls().len(), 1);
+}
+
+#[tokio::test]
+async fn structure_refuses_a_slide_outside_the_deck() {
+    let (router, _, _, _) = deck_router(FileType::Pptx);
+
+    let (status, body) = send(
+        &router,
+        with_jwt(Request::get(format!(
+            "/{DECK_ID}/presentation/structure?slide=999"
+        )))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap()
+            .contains("there is no slide 999"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn edit_returns_the_new_version_and_honours_an_expected_one() {
+    let (router, deck, _, _) = deck_router(FileType::Pptx);
+    let (slide, shape) = first_text_shape(DECK);
+    let edit = |text: &str, expected: i64| {
+        post_json(
+            &format!("/{DECK_ID}/presentation/edits"),
+            json!({
+                "operations": [{ "op": "setText", "slide": slide, "shape": shape, "text": text }],
+                "expectedVersion": expected,
+            }),
+        )
+    };
+
+    let (status, body) = send(&router, edit("First", 1)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["documentId"], DECK_ID);
+
+    let (status, body) = send(&router, edit("Planned on version 1", 1)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap()
+            .contains("changed since version 1 (now 2)"),
+        "{body}"
+    );
+    assert_eq!(deck.versions.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn an_operation_the_deck_rejects_saves_nothing() {
     let (router, deck, _, _) = deck_router(FileType::Pptx);
 

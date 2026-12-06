@@ -4941,6 +4941,47 @@ export type ChartSeriesRange = {
     x?: string | null;
 };
 
+/**
+ * One chart series.
+ */
+export type ChartSeriesStructure = {
+    /**
+     * Series name.
+     */
+    name: string;
+    /**
+     * One value per category; `null` for a blank.
+     */
+    values: Array<number | null>;
+};
+
+/**
+ * A chart's type and cached data.
+ */
+export type ChartStructure = {
+    /**
+     * Category labels.
+     */
+    categories: Array<string>;
+    /**
+     * Whether `setChartData` can rewrite it.
+     */
+    editable: boolean;
+    /**
+     * `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
+     * `radar`, `bubble`, `stock`, `surface` or `other`.
+     */
+    kind: string;
+    /**
+     * Series in plot order.
+     */
+    series: Array<ChartSeriesStructure>;
+    /**
+     * Title, when one is shown.
+     */
+    title?: string | null;
+};
+
 export type Chat = {
     /**
      * The time the chat was created
@@ -15540,6 +15581,28 @@ export type HashMap = {
     });
 };
 
+/**
+ * What a slide shows of Header & Footer.
+ */
+export type HeaderFooterStructure = {
+    /**
+     * Shows a date.
+     */
+    date: boolean;
+    /**
+     * Shows a footer.
+     */
+    footer: boolean;
+    /**
+     * The footer's text.
+     */
+    footerText?: string | null;
+    /**
+     * Shows the slide number.
+     */
+    slideNumber: boolean;
+};
+
 export type HighlightType = 1 | 2 | 3;
 
 /**
@@ -16314,6 +16377,33 @@ export type LayoutProblem = {
      * The longest allowed.
      */
     max: number;
+};
+
+/**
+ * A slide layout.
+ */
+export type LayoutStructure = {
+    /**
+     * Layout id; edit operations take it as a slide id to edit the layout.
+     */
+    id: number;
+    /**
+     * Layout type (`title`, `obj`, `twoObj`, `titleOnly`, `blank`, `cust`...).
+     */
+    kind: string;
+    /**
+     * Name, as `addSlide` and `setSlideLayout` take it.
+     */
+    name: string;
+    /**
+     * Placeholder types it provides, in z-order (`title`, `body`, `obj`,
+     * `pic`, `chart`, `tbl`, `dt`, `ftr`, `sldNum`...).
+     */
+    placeholders: Array<string>;
+    /**
+     * Ids of the slides that use it.
+     */
+    slideIds: Array<number>;
 };
 
 /**
@@ -18735,6 +18825,20 @@ export type ParaPatch = {
 };
 
 /**
+ * One paragraph of text.
+ */
+export type ParagraphStructure = {
+    /**
+     * Outline level, 0 to 8.
+     */
+    level: number;
+    /**
+     * The text; `` marks a line break.
+     */
+    text: string;
+};
+
+/**
  * Query parameters shared by soup endpoints.
  */
 export type Params = {
@@ -20821,6 +20925,20 @@ export type PipelineSharing = 'private' | 'team';
 export type PlaceholderKind = 'content' | 'text' | 'picture' | 'chart' | 'table' | 'smartArt' | 'media';
 
 /**
+ * The layout placeholder a shape fills.
+ */
+export type PlaceholderStructure = {
+    /**
+     * Placeholder index, which matches it to its layout's placeholder.
+     */
+    index: number;
+    /**
+     * Placeholder type (`title`, `ctrTitle`, `subTitle`, `body`, `obj`...).
+     */
+    kind: string;
+};
+
+/**
  * Work to plan on a task.
  */
 export type PlanTimeRequest = {
@@ -21104,9 +21222,26 @@ export type PresentationEditOutcome = {
  */
 export type PresentationEditRequest = {
     /**
+     * The version the operations were planned on (a structured read's
+     * `version`). Given, the edit applies only while it is the latest
+     * version (409 otherwise, nothing saved); omitted, an edit raced by
+     * another save is applied again to the newer version.
+     */
+    expectedVersion?: number | null;
+    /**
      * Operations validated and committed together, in order: 1 to 100.
      */
     operations: Array<EditOp>;
+};
+
+/**
+ * What an edit did, and the version it was saved as.
+ */
+export type PresentationEdited = PresentationEditOutcome & {
+    /**
+     * The new version; pass it as the next edit's `expectedVersion`.
+     */
+    version: number;
 };
 
 /**
@@ -21183,6 +21318,40 @@ export type PresentationSlideImage = {
     slides: Array<number>;
     /**
      * Width in pixels.
+     */
+    width: number;
+};
+
+/**
+ * A presentation's layouts, theme and slides.
+ */
+export type PresentationStructure = {
+    /**
+     * Slide height, in points.
+     */
+    height: number;
+    /**
+     * Layouts new slides can use, with the placeholders each provides.
+     */
+    layouts: Array<LayoutStructure>;
+    /**
+     * Slides in the deck (`slides` holds only those asked for).
+     */
+    slideCount: number;
+    /**
+     * The slides asked for (every slide by default), in deck order.
+     */
+    slides: Array<SlideStructure>;
+    /**
+     * The theme's colors and fonts.
+     */
+    theme: ThemeStructure;
+    /**
+     * The document version read; edits planned on this read can require it.
+     */
+    version: number;
+    /**
+     * Slide width, in points.
      */
     width: number;
 };
@@ -23971,6 +24140,68 @@ export type SetSkillDescriptionRequest = {
 export type Sha256Digest = string;
 
 /**
+ * What kind of object a shape is.
+ */
+export type ShapeKind = 'text' | 'shape' | 'connector' | 'picture' | 'table' | 'chart' | 'diagram' | 'object' | 'group' | 'other';
+
+/**
+ * A shape on a slide.
+ */
+export type ShapeStructure = {
+    /**
+     * Alternative text, when set.
+     */
+    altText?: string;
+    chart?: null | ChartStructure;
+    /**
+     * The shapes of a group.
+     */
+    children?: Array<ShapeStructure>;
+    /**
+     * Height, in points.
+     */
+    h: number;
+    /**
+     * Hidden on the slide.
+     */
+    hidden: boolean;
+    /**
+     * Shape id, unique within the slide: what edit operations take as `shape`.
+     */
+    id: number;
+    /**
+     * What it is.
+     */
+    kind: ShapeKind;
+    /**
+     * Shape name.
+     */
+    name: string;
+    /**
+     * Its text, by paragraph (empty when it has none).
+     */
+    paragraphs?: Array<ParagraphStructure>;
+    placeholder?: null | PlaceholderStructure;
+    /**
+     * Clockwise rotation, in degrees.
+     */
+    rotation: number;
+    table?: null | TableStructure;
+    /**
+     * Width, in points.
+     */
+    w: number;
+    /**
+     * Left edge, in points.
+     */
+    x: number;
+    /**
+     * Top edge, in points.
+     */
+    y: number;
+};
+
+/**
  * A validated shared-entity address.
  */
 export type ShareEntity = {
@@ -24221,6 +24452,45 @@ export type SlideNumber = number;
  * ([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).
  */
 export type SlideScale = 'none' | 'fit' | 'maximize';
+
+/**
+ * One slide.
+ */
+export type SlideStructure = {
+    headerFooter?: null | HeaderFooterStructure;
+    /**
+     * Hidden from slideshows.
+     */
+    hidden: boolean;
+    /**
+     * Stable slide id: what edit operations take as `slide`.
+     */
+    id: number;
+    /**
+     * Layout name.
+     */
+    layout: string;
+    /**
+     * Layout id.
+     */
+    layoutId?: number | null;
+    /**
+     * Speaker notes.
+     */
+    notes?: string | null;
+    /**
+     * 1-based position in the deck.
+     */
+    number: number;
+    /**
+     * Shapes in z-order (back to front).
+     */
+    shapes: Array<ShapeStructure>;
+    /**
+     * Title placeholder text.
+     */
+    title?: string | null;
+};
 
 /**
  * One change to a SmartArt graphic.
@@ -27485,6 +27755,16 @@ export type TableResult = {
 };
 
 /**
+ * A table's cell text.
+ */
+export type TableStructure = {
+    /**
+     * Cell text by row; cells covered by a merged cell are empty.
+     */
+    rows: Array<Array<string>>;
+};
+
+/**
  * Monotonic per-table version, bumped once by every committed change to a
  * table's schema or rows. Schema edits name the version they were made
  * against, and change events carry the new one.
@@ -28269,6 +28549,24 @@ export type ThemeColor = {
      * `dk1`, `lt1`, `dk2`, `lt2`, `accent1`-`accent6`, `hlink`, or `folHlink`.
      */
     slot: string;
+};
+
+/**
+ * A theme's colors and fonts.
+ */
+export type ThemeStructure = {
+    /**
+     * Body typeface.
+     */
+    bodyFont?: string | null;
+    /**
+     * Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values.
+     */
+    colors: Array<ThemeColor>;
+    /**
+     * Heading typeface.
+     */
+    headingFont?: string | null;
 };
 
 /**
@@ -38656,7 +38954,7 @@ export type EditPresentationErrors = {
      */
     404: unknown;
     /**
-     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     * The deck changed since `expectedVersion`, or others kept saving it while the edit was being saved; nothing was saved
      */
     409: ErrorResponse;
     500: ErrorResponse;
@@ -38665,7 +38963,7 @@ export type EditPresentationErrors = {
 export type EditPresentationError = EditPresentationErrors[keyof EditPresentationErrors];
 
 export type EditPresentationResponses = {
-    200: PresentationEditOutcome;
+    200: PresentationEdited;
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
@@ -38809,6 +39107,51 @@ export type GetPresentationRenderResponses = {
 };
 
 export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
+
+export type ReadPresentationStructureData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * 1-based slide numbers to read; omit for the whole deck.
+         */
+        slide?: Array<number>;
+    };
+    url: '/documents/{document_id}/presentation/structure';
+};
+
+export type ReadPresentationStructureErrors = {
+    /**
+     * Not a readable PowerPoint presentation, a slide outside the deck, or too many slides at once (the message names the ranges to read)
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadPresentationStructureError = ReadPresentationStructureErrors[keyof ReadPresentationStructureErrors];
+
+export type ReadPresentationStructureResponses = {
+    200: PresentationStructure;
+};
+
+export type ReadPresentationStructureResponse = ReadPresentationStructureResponses[keyof ReadPresentationStructureResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;
