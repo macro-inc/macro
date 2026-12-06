@@ -1334,3 +1334,315 @@ async fn discussions_reach_the_owners_of_the_copied_deals(pool: PgPool) {
     .unwrap();
     assert!(deal_owners(&pool, in_sales).await.is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
+    use crm::domain::companies_repo::CompaniesRepository;
+    use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+
+    let team = fixture(&pool, DEAL_COPY).await;
+    let archived = company(&pool, team, true).await;
+    stage(&pool, archived, StageOption::Demo).await;
+    owner(&pool, archived, MEMBER).await;
+    revenue(&pool, archived, 1250.75).await;
+    migrate(&pool).await.unwrap();
+    assert!(copy(&pool, archived).await.is_none());
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap();
+    let copied = copy(&pool, archived)
+        .await
+        .expect("restore preserves the deal in a pipeline");
+    let copied_cells = cells(&pool, copied.row).await;
+    assert_eq!(copied_cells["Stage"], json!("Demo"));
+    assert_eq!(
+        copied_cells["Revenue"],
+        json!({"type": "Number", "value": 1250.75})
+    );
+    assert_eq!(
+        copied_cells["Owner"],
+        serde_json::to_value(user(MEMBER)).unwrap()
+    );
+    repo.set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap();
+    assert_eq!(copy(&pool, archived).await.unwrap().row, copied.row);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_second_pass_copies_changed_values_without_overwriting_the_first_entry(pool: PgPool) {
+    use properties::PropertiesRepo;
+    const SECOND_PASS: i64 = 20261205012340;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let visible = company(&pool, team, false).await;
+    owner(&pool, visible, OWNER).await;
+    migrate_below(&pool, SECOND_PASS).await;
+    let original = copy(&pool, visible).await.unwrap();
+    owner(&pool, visible, MEMBER).await;
+    let archived = company(&pool, team, true).await;
+    owner(&pool, archived, OWNER).await;
+
+    migrate(&pool).await.unwrap();
+    let latest = copy(&pool, visible).await.unwrap();
+    assert_ne!(original.row, latest.row);
+    assert_eq!(
+        cells(&pool, original.row).await["Owner"],
+        serde_json::to_value(user(OWNER)).unwrap()
+    );
+    assert_eq!(
+        cells(&pool, latest.row).await["Owner"],
+        serde_json::to_value(user(MEMBER)).unwrap()
+    );
+    assert!(copy(&pool, archived).await.is_none());
+    let repo = PropertiesPgRepo::new(pool.clone());
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible, archived])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::COMPANY_OWNER_UUID)]
+    );
+
+    sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[visible])
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(copy(&pool, visible).await.unwrap().row, latest.row);
+    // A value written after even the second pass is readable until it is copied.
+    owner(&pool, visible, OUTSIDER).await;
+    assert!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
+    use crm::domain::companies_repo::CompaniesRepository;
+    use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let archived = company(&pool, team, true).await;
+    revenue(&pool, archived, 1.0).await;
+    corrupt(
+        &pool,
+        archived,
+        SystemPropertyKey::REVENUE_UUID,
+        json!({"type":"Number","value":"invalid"}),
+    )
+    .await;
+    migrate(&pool).await.unwrap();
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let error = repo
+        .set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{error:?}").contains("Company deal copy found invalid revenue"),
+        "restore must fail at Revenue validation: {error:?}"
+    );
+    assert!(
+        sqlx::query_scalar!("SELECT hidden FROM crm_companies WHERE id = $1", archived)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    assert!(copy(&pool, archived).await.is_none());
+    assert!(deal_pipelines(&pool, team).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn renamed_mapped_stage_stays_readable_until_its_new_label_is_copied(pool: PgPool) {
+    use properties::PropertiesRepo;
+    let team = fixture(&pool, DEAL_COPY).await;
+    let definition = macro_uuid::generate_uuid_v7();
+    sqlx::query!("INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)", definition, team).execute(&pool).await.unwrap();
+    let mapped = macro_uuid::generate_uuid_v7();
+    sqlx::query!("INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Lead', 0)", mapped, definition).execute(&pool).await.unwrap();
+    sqlx::query!(
+        "UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1",
+        team,
+        json!({StageOption::Lead.uuid().to_string(): mapped})
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let visible = company(&pool, team, false).await;
+    stage(&pool, visible, StageOption::Lead).await;
+    migrate(&pool).await.unwrap();
+    let repo = PropertiesPgRepo::new(pool.clone());
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]
+    );
+    let original = copy(&pool, visible).await.unwrap();
+
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Qualified' WHERE id = $1",
+        mapped
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[visible])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let latest = copy(&pool, visible).await.unwrap();
+    assert_ne!(original.row, latest.row);
+    assert_eq!(cells(&pool, original.row).await["Stage"], json!("Lead"));
+    assert_eq!(cells(&pool, latest.row).await["Stage"], json!("Qualified"));
+    assert_eq!(
+        repo.copied_company_deal_properties(&[visible])
+            .await
+            .unwrap(),
+        vec![(visible, SystemPropertyKey::STAGE_UUID)]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn concurrent_entry_changes_do_not_count_as_company_coverage(pool: PgPool) {
+    for change in ["reference", "trash", "unshare"] {
+        let team = fixture(&pool, DEAL_COPY).await;
+        let original = company(&pool, team, false).await;
+        owner(&pool, original, OWNER).await;
+        migrate(&pool).await.unwrap();
+        let existing = copy(&pool, original).await.unwrap();
+        let replacement = company(&pool, team, false).await;
+        sqlx::query!(
+            "DELETE FROM crm_company_deal_copies WHERE company_id = $1",
+            original
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Pause after discovery has materialized the existing entry, before its locks.
+        // Session advisory locks form a handshake with the controller connection;
+        // unlike NOTIFY, releasing one is visible before the copy transaction commits.
+        sqlx::raw_sql(
+            r#"
+        CREATE FUNCTION pause_deal_discovery() RETURNS event_trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF TG_TAG = 'CREATE TABLE AS' AND EXISTS (
+                SELECT 1 FROM pg_event_trigger_ddl_commands()
+                WHERE classid = 'pg_class'::regclass
+                  AND objid = to_regclass('pg_temp.deal_entries')
+            ) THEN
+                PERFORM pg_advisory_unlock(1413824845, 809201);
+                PERFORM pg_advisory_xact_lock(1413824845, 809202);
+            END IF;
+        END $$;
+        CREATE EVENT TRIGGER pause_deal_discovery ON ddl_command_end
+            EXECUTE FUNCTION pause_deal_discovery();
+    "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut copier = pool.acquire().await.unwrap();
+        let mut controller = pool.acquire().await.unwrap();
+        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)")
+            .execute(&mut *copier)
+            .await
+            .unwrap();
+        sqlx::query!("SELECT pg_advisory_lock(1413824845, 809202)")
+            .execute(&mut *controller)
+            .await
+            .unwrap();
+        let copying = tokio::spawn(async move {
+            sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[original])
+                .execute(&mut *copier)
+                .await
+                .unwrap();
+        });
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            sqlx::query!("SELECT pg_advisory_lock(1413824845, 809201)").execute(&mut *controller),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        match change {
+            "reference" => {
+                sqlx::query!(
+                    r#"UPDATE entity_properties cell SET values = jsonb_build_object(
+                'type', 'EntityReference', 'value', jsonb_build_array(jsonb_build_object(
+                    'entity_type', 'COMPANY', 'entity_id', $2::text, 'specific_message_id', NULL)))
+           FROM crm_pipeline_entities p JOIN database_columns c ON c.id = p.primary_column_id
+           WHERE p.id = $3 AND cell.entity_type = 'DATABASE_ROW'
+             AND cell.entity_id = $1 AND cell.property_definition_id = c.property_definition_id"#,
+                    existing.row.to_string(),
+                    replacement.to_string(),
+                    existing.pipeline
+                )
+                .execute(&mut *controller)
+                .await
+                .unwrap();
+            }
+            "trash" => {
+                sqlx::query!(
+                    "UPDATE crm_pipeline_entities SET trashed_at = now() WHERE id = $1",
+                    existing.pipeline
+                )
+                .execute(&mut *controller)
+                .await
+                .unwrap();
+            }
+            "unshare" => {
+                sqlx::query!("DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'crm_pipeline' AND source_type = 'team' AND source_id = $2", existing.pipeline, team.to_string())
+            .execute(&mut *controller).await.unwrap();
+            }
+            _ => unreachable!(),
+        }
+        sqlx::query!(
+        "SELECT pg_advisory_unlock(1413824845, 809202) AS gate, pg_advisory_unlock(1413824845, 809201) AS ready"
+    )
+    .fetch_one(&mut *controller)
+    .await
+    .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(15), copying)
+            .await
+            .unwrap()
+            .unwrap();
+        sqlx::raw_sql(
+            "DROP EVENT TRIGGER pause_deal_discovery; DROP FUNCTION pause_deal_discovery();",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let preserved = copy(&pool, original).await.unwrap();
+        assert_ne!(preserved.row, existing.row);
+        assert_eq!(
+            cells(&pool, preserved.row).await["Owner"],
+            serde_json::to_value(user(OWNER)).unwrap()
+        );
+        assert_eq!(
+            cells(&pool, preserved.row).await["Company"]["value"][0]["entity_id"],
+            original.to_string()
+        );
+        assert_eq!(
+            cells(&pool, existing.row).await["Company"]["value"][0]["entity_id"],
+            if change == "reference" {
+                replacement
+            } else {
+                original
+            }
+            .to_string()
+        );
+        if change != "reference" {
+            assert_ne!(preserved.pipeline, existing.pipeline);
+        }
+    }
+}
