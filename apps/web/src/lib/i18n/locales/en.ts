@@ -67,6 +67,7 @@ import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
+import slashMenu from './en/slash-menu';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
@@ -132,6 +133,7 @@ export default {
   suggestions,
   localRuntime,
   markdownEditor,
+  slashMenu,
   messageActions,
   mobile,
   nav,

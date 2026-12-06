@@ -2,7 +2,7 @@ import { DatabaseQueryNode } from '@macro-inc/lexical-core/nodes/DatabaseQueryNo
 import { DocumentCardNode } from '@macro-inc/lexical-core/nodes/DocumentCardNode';
 import { describe, expect, it } from 'vitest';
 import { availableActions } from './available-actions';
-import type { Action } from './types';
+import { type Action, ActionCategory } from './types';
 
 const icon = () => null;
 const run = () => {};
@@ -12,7 +12,7 @@ const actions: Action[] = [
     id: 'database-query',
     name: 'Query',
     keywords: ['query'],
-    category: 'Media',
+    category: ActionCategory.DATA,
     icon,
     dependencies: [DatabaseQueryNode],
     action: run,
@@ -21,7 +21,7 @@ const actions: Action[] = [
     id: 'database',
     name: 'Database',
     keywords: ['database'],
-    category: 'Media',
+    category: ActionCategory.DATA,
     icon,
     dependencies: [DocumentCardNode],
     action: run,
@@ -30,7 +30,7 @@ const actions: Action[] = [
     id: 'paragraph',
     name: 'Normal Text',
     keywords: ['paragraph'],
-    category: 'Elements',
+    category: ActionCategory.TEXT,
     icon,
     action: run,
   },
@@ -82,7 +82,7 @@ describe('slash menu actions', () => {
         id: 'prompt',
         name: 'Prompt',
         keywords: ['prompt'],
-        category: 'Elements',
+        category: ActionCategory.TEXT,
         icon,
         action: run,
       },
