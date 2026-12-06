@@ -32,8 +32,14 @@ pub struct CommentAudience {
     pub authorized: HashSet<String>,
 }
 
-/// Select at most one reason per authorized user in mention/reply/assignee/owner order.
-/// Channel messages use channel notification policy instead.
+/// Whether an audience id is an in-app agent (`bot|`). Agents learn of work
+/// through their sessions and their Agent field, never a notification.
+pub fn is_agent(id: &str) -> bool {
+    bot_id::BotIdStr::parse_from_str(id).is_ok()
+}
+
+/// Select at most one reason per authorized person in mention/reply/assignee/owner order.
+/// Agents are never recipients. Channel messages use channel notification policy instead.
 pub fn comment_recipients(
     parent: &MessageParent,
     actor: &str,
@@ -67,7 +73,7 @@ pub fn comment_recipients(
             continue;
         }
         for user in users {
-            if user != actor && audience.authorized.contains(user) {
+            if user != actor && !is_agent(user) && audience.authorized.contains(user) {
                 recipients.entry(user.clone()).or_insert(reason);
             }
         }

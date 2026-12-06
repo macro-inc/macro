@@ -238,12 +238,14 @@ impl<
                 audience.assignees.clear();
                 audience.owners.clear();
             }
+            // Agents are never notified, so their access is not checked.
             let candidates = audience
                 .mentioned
                 .iter()
                 .chain(&audience.participants)
                 .chain(&audience.assignees)
                 .chain(&audience.owners)
+                .filter(|id| !crate::domain::notification::is_agent(id))
                 .cloned()
                 .collect();
             audience.authorized = self.access.viewers(&event.parent, candidates).await?;
