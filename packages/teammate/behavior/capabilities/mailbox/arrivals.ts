@@ -1,6 +1,6 @@
 /**
  * Mail arriving in the agent's own mailbox, as a stream of arrivals. Macro
- * logs a `mail.received` server event (`crates/teammate_events`) for each
+ * logs a `mail.received` server event (`crates/ai/teammates/teammate_events`) for each
  * message it lets wake the agent; each one, and the agent's start, runs a
  * catch-up over the arrivals Macro recorded since the cursor. Only Macro
  * decides what wakes the agent: nothing outside its arrivals ever does. The

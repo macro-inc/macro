@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control::domain::areas::mail::{
+use teammates_control_core::areas::mail::{
     MailCommand, MailOutcome, MailboxOwnership, MailboxView, NewestMail,
 };
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Failure, Outcome};
 use crate::confirm;

@@ -1,5 +1,5 @@
 //! Seen times: when a person had a signed-in Macro client open, which the
-//! activity check (`activity::UserActivity`) counts as them being around.
+//! activity check (`activity_core::UserActivity`) counts as them being around.
 //!
 //! A connection marks its user when it opens and every hour it stays open.
 //! Marks are gathered here and written in one batch per round, so a socket
@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use activity::SeenLog;
+use activity_core::SeenLog;
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::{Instant, MissedTickBehavior};

@@ -1,12 +1,12 @@
 //! Best-effort realtime delivery is isolated from durable activity ingestion.
-use activity::domain::timeline::TimelineActivity;
-use channels::domain::ports::ChannelRepo;
+use activity_core::timeline::TimelineActivity;
+use channels_core::ports::ChannelRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use futures::StreamExt;
-use messages::domain::delivery::{MessageAudienceAccess, MessageRealtime};
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 use std::collections::{HashMap, HashSet};
 use tokio::sync::mpsc;
+use {messages_core::delivery::MessageAudienceAccess, messages_core::delivery::MessageRealtime};
 
 const QUEUE_CAPACITY: usize = 256;
 const DELIVERY_CONCURRENCY: usize = 16;
@@ -69,11 +69,11 @@ impl<R: ChannelRepo> TimelineMembers for ChannelParticipants<R> {
     }
 }
 
-impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
-    async fn publish_recorded(&self, activities: &[activity::Activity]) {
+impl activity_core::ports::ActivityRealtimePublisher for TimelinePublisher {
+    async fn publish_recorded(&self, activities: &[activity_core::Activity]) {
         // The messages domain decides which timeline, if any, shows a fact.
         let timeline = activities.iter().filter_map(|event| {
-            let parent = messages::domain::ports::timeline_parent(event)?;
+            let parent = messages_core::ports::timeline_parent(event)?;
             Some((parent, vec![TimelineActivity::from(event)]))
         });
         for (parent, activities) in by_parent(timeline) {
@@ -89,7 +89,7 @@ impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
     }
 
     /// Purges accompany entity deletion; no timeline remains to update.
-    async fn publish_purged(&self, _purged: &activity::PurgedActivity) {}
+    async fn publish_purged(&self, _purged: &activity_core::PurgedActivity) {}
 }
 
 fn by_parent(
@@ -175,7 +175,7 @@ async fn deliver_to_viewers<R: MessageRealtime, A: MessageAudienceAccess, M: Tim
             serde_json::json!({ "parent": parent, "activities": activities }),
             viewers
                 .into_iter()
-                .map(|user| model_entity::EntityType::User.with_entity_string(user))
+                .map(|user| entity_kind::EntityType::User.with_entity_string(user))
                 .collect(),
         )
         .await

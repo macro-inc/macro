@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "skills_core"
+publish = false
+version = "0.1.0"
+
+[features]
+# The service test fakes, for the adapters' tests.
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+cognition_core = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+entity_access_core = { workspace = true  }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+system_skills = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
