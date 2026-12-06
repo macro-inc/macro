@@ -1,3 +1,7 @@
+import {
+  deviceTimeZone,
+  isSameTimeZone,
+} from '@app/features/calendar-time-zone/core/time-zone';
 import { t } from '@app/lib/i18n';
 import {
   type CombinedRecipientItem,
@@ -24,6 +28,7 @@ import {
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
+import { clockInstantIn } from '../../primitives/composer-time-zone';
 import type { CalendarEvent } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
@@ -48,6 +53,18 @@ import type { EventEditorOutOfOffice } from './out-of-office';
 const DATE_VALUE = 'yyyy-MM-dd';
 /** `<input type="datetime-local">` value. */
 const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
+
+/**
+ * A clock time as the moment it names in `timeZone`, the device's when that
+ * is omitted or is the device's own; `undefined` when it names none.
+ */
+function clockInstant(value: string, timeZone: string | undefined) {
+  if (timeZone && !isSameTimeZone(timeZone, deviceTimeZone() ?? '')) {
+    return clockInstantIn(value, timeZone);
+  }
+  const instant = new Date(value);
+  return Number.isNaN(instant.getTime()) ? undefined : instant;
+}
 
 /** Shared feedback for incomplete or unparseable composer dates. */
 export function eventDateValidationError(
@@ -332,7 +349,8 @@ export function calendarEventToEditorInitialValues(
 }
 
 export function buildEventTime(
-  state: EventEditorInitialValues
+  state: EventEditorInitialValues,
+  timeZone?: string
 ): EventTime | undefined {
   if (state.allDay) {
     if (eventDateValidationError(state) || state.end < state.start) {
@@ -357,20 +375,14 @@ export function buildEventTime(
     };
   }
 
-  const start = new Date(state.start);
-  const end = new Date(state.end);
-  if (
-    Number.isNaN(start.getTime()) ||
-    Number.isNaN(end.getTime()) ||
-    end <= start
-  ) {
-    return undefined;
-  }
+  const start = clockInstant(state.start, timeZone);
+  const end = clockInstant(state.end, timeZone);
+  if (!start || !end || end <= start) return undefined;
   return {
     kind: 'timed',
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
 
@@ -379,22 +391,28 @@ export function pastEventGuestsWarning() {
   return t('calendar.pastEventGuestsWarning');
 }
 
-/** When the edited range ends, or `undefined` while the range does not parse. */
-export function eventEndsAt(state: EventEditorInitialValues): Date | undefined {
+/**
+ * When the edited range ends, its clock read in `timeZone` (the device's when
+ * omitted), or `undefined` while the range does not parse.
+ */
+export function eventEndsAt(
+  state: EventEditorInitialValues,
+  timeZone?: string
+): Date | undefined {
   if (state.allDay) {
     const end = parseLocalDate(state.end);
     return end ? endOfDay(end) : undefined;
   }
-  const end = new Date(state.end);
-  return Number.isNaN(end.getTime()) ? undefined : end;
+  return clockInstant(state.end, timeZone);
 }
 
 /** Whether the edited range finished before `now`. In-progress events do not. */
 export function eventHasEnded(
   state: EventEditorInitialValues,
-  now = new Date()
+  now = new Date(),
+  timeZone?: string
 ) {
-  const endsAt = eventEndsAt(state);
+  const endsAt = eventEndsAt(state, timeZone);
   return endsAt !== undefined && endsAt.getTime() < now.getTime();
 }
 
@@ -482,6 +500,12 @@ export interface CreateEventEditorStateOptions {
    * `recurrenceTimeZone` either way.
    */
   clockInRecurrenceTimeZone?: boolean;
+  /**
+   * The zone the form's clock times are in, the device's when it gives none.
+   * A rule the form builds ends on a day in it, unless `recurrenceTimeZone`
+   * names another.
+   */
+  clockTimeZone?: Accessor<string | undefined>;
   isEdit?: boolean;
 }
 
@@ -646,7 +670,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     return buildRecurrenceLines(
       config,
       options.state().allDay,
-      options.recurrenceTimeZone
+      options.recurrenceTimeZone ?? options.clockTimeZone?.()
     );
   };
   const unchangedImportedPoint = () => {
@@ -668,17 +692,21 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
         ? t('calendar.endDateBeforeStart')
         : undefined;
     }
-    const start = new Date(current.start);
-    const end = new Date(current.end);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      return undefined;
-    }
+    if (eventDateValidationError(current)) return undefined;
+    const timeZone = options.clockTimeZone?.();
+    const start = clockInstant(current.start, timeZone);
+    const end = clockInstant(current.end, timeZone);
+    // Only another zone than the device's leaves a well-formed time naming no
+    // moment: one its daylight-saving change skips.
+    if (!start || !end) return t('calendar.invalidTimeZoneRange');
     return end <= start && !unchangedImportedPoint()
       ? t('calendar.endTimeBeforeStart')
       : undefined;
   });
   const eventTime = createMemo(
-    () => buildEventTime(options.state()) ?? unchangedImportedPoint()
+    () =>
+      buildEventTime(options.state(), options.clockTimeZone?.()) ??
+      unchangedImportedPoint()
   );
   const canSave = () =>
     options.state().title.trim() !== '' &&

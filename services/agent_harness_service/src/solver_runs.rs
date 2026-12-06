@@ -19,14 +19,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::UsageTracking;
-use ai_usage::financial::{FinalizeInvocation, InvocationId};
+use ai_usage_core::UsageTracking;
 use async_trait::async_trait;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId};
 
 use crate::captcha_gateway::{RecognitionKind, RecognizeOutcome, SolveOutcome};
 
@@ -427,7 +427,7 @@ pub(crate) trait RecognitionLedger: Send + Sync {
 /// describe, so a failure is logged, not returned.
 pub(crate) async fn track(
     tracking: Arc<dyn UsageTracking>,
-    invocation: ai_usage::TrackedInvocation,
+    invocation: ai_usage_core::TrackedInvocation,
     evidence: FinalizeInvocation,
 ) {
     let id: InvocationId = invocation.invocation_id;

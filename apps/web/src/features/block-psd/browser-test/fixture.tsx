@@ -149,7 +149,7 @@ function Fixture() {
                 download: (blob, n) =>
                   setDownloads((d) => [...d, { name: n, size: blob.size }]),
                 notifyError: (m) => setErrors((x) => [...x, m]),
-                notifyInfo: (m) => setNotices((x) => [...x, m]),
+                notifyHint: (m) => setNotices((x) => [...x, m]),
                 canEdit: () => editable,
                 save: async (bytes) => {
                   if (params.has('reload')) {

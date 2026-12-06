@@ -7,7 +7,7 @@
  */
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import { creditsRefused, dayAt } from '../../agent/budget.ts';
+import { dayAt } from '../../agent/budget.ts';
 import { type PausedReplies, pausedLine } from '../../agent/paused.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 import type { Conversation } from '../../capabilities/chat/entry.ts';
@@ -60,8 +60,7 @@ const decide = async (
   delivery: Delivery,
   paused: Paused
 ): Promise<PausedOutcome> => {
-  if (woke.kind !== 'failed' || !creditsRefused(woke.error))
-    return 'not_paused';
+  if (woke.kind !== 'failed' || woke.reason !== 'credits') return 'not_paused';
   // The wake replied before its credits ran out: the person heard from it.
   if (delivery !== 'none') return 'answered';
   const asked = messages.findLast(({ dm, mentioned }) => dm || mentioned);

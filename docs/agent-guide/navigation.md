@@ -8,11 +8,12 @@ Windows, Linux, and mobile layouts do not add this space.
 On macOS, Back and Forward arrows beside the traffic lights navigate the active
 split's history. Each arrow is
 disabled when its direction has no entry. Sidebar controls remain inside each
-workspace. The top-right split icon opens another Home split to the right of
-the active split, even when Home is already open, and is disabled when that
+workspace. The top-right split icon opens the default page (see
+[Sidebar](#sidebar-a11y-names-are-load-bearing)) in another split to the right
+of the active split, even when it is already open, and is disabled when that
 split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
-(`|`), opens Home stacked below the active split.
+(`|`), opens the default page stacked below the active split.
 
 ## Desktop tabs (macOS, `enable-desktop-tabs` flag)
 
@@ -24,7 +25,7 @@ they had. Background tabs are hidden, inert, and skip
 rendering; past five, the least recently used unmount and reload when next
 opened. Closing the active tab runs its unsaved-changes guards. A tab holding more than one split shows a
 split icon with the count. The strip's `+` button (and `Cmd+T`) opens a tab on
-Home; the `X` or a middle click closes one (the last tab cannot close).
+the default page; the `X` or a middle click closes one (the last tab cannot close).
 `Cmd+W` (File > Close Tab) closes the active tab, or the window when it is
 the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
@@ -203,9 +204,10 @@ a conventional iPhone; old native binaries retain the existing bottom dock.
 In the Android app, Back first hides the keyboard, then dismisses the active
 menu/drawer, then offers the press to the active view, then returns through
 mobile pane history. Root Back backgrounds the app. A view that claims Back gets
-it before history: in the mobile email composer, Back on an edited draft opens
-**Draft options** with **Delete Draft** and **Save Draft** rather than leaving,
-exactly as the pane's back button does. Check that a canceled predictive Back
+it before history: in the mobile new-email composer, Back on an edited draft
+opens **Draft options** with **Delete Draft** and **Save Draft** rather than
+leaving, exactly as the pane's back button does; the full-screen reply saves
+its draft and closes, as its back button does. Check that a canceled predictive Back
 gesture leaves the current screen and draft untouched. After changing orientation or window size, focused inputs and
 sheet actions should stay above the keyboard without an extra blank keyboard-sized
 gap. Font-size and display-size changes should retain the active draft and update
@@ -253,7 +255,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 
 | Route | Surface |
 | --- | --- |
-| `/app` | Redirects to Home |
+| `/app` | Redirects to the default page (Home unless the person moved another app above it in the sidebar) |
 | `/app/welcome` | Login page (when unauthenticated) |
 | `/app/invite?token=<token>` | GTM invite welcome page ("Welcome, <first name>", Continue → signup). Links come from the staff portal, last 48h, and grant the first month of Premium free once the account is created |
 | `/app/internal/invite-links` | Macro staff only (`@macro.com`): create GTM invite links and track opens, signups, and subscriptions |
@@ -319,15 +321,16 @@ pages outside the app (`/app/login`, `/app/welcome`, `/app/signup`,
 `/app/onboarding`, `/app/setup`, the invite pages, `/app/meet/...` and
 `/app/task-slug/...`) render without the split layout and take one part only.
 `/app/login/~/home` and URLs nothing matches, such as `/app/garbage`, are
-replaced with `/app`, which goes to Home or to login. An unknown split among app
+replaced with `/app`, which goes to the default page or to login. An unknown split among app
 splits (`/app/mail/~/garbage`) shows the in-split 404 instead. A split that
 navigates to a page outside the app replaces every split; Back restores them.
 
 Search-result locations use pane-local namespaces: `channels` (message/thread),
 `email-detail` (message), `markdown-detail` (node), `pdf-detail` (page and highlight
-context), `agent-detail` (turn/author), and `call-detail` (transcript segment).
+context), `word-detail` (a Word document's paragraph and the term the find bar
+shows), `agent-detail` (turn/author), and `call-detail` (transcript segment).
 A `seek` value identifies each click so selecting the same hit again scrolls again.
-Markdown and PDF targets also name their document so navigation to another file in
+Markdown, PDF and Word targets also name their document so navigation to another file in
 the same workspace cannot apply the previous file's target.
 Channel-message @mentions and AI-generated channel mentions also preserve their
 message/thread target when opening a channel or reusing its existing pane.
@@ -378,9 +381,9 @@ while retaining the theme hue. Any split can be divided beside or stacked:
 the split menu (right-click a split's header) offers **New split left**,
 **right**, **above**, and **below**, each splitting that split and disabled
 when it lacks room (400px wide, 240px tall per split). `\` (or Cmd+\ while
-typing) opens Home to the right of the active split, so in a stack only the
-active split divides; `|` (Shift+\, or Shift+Cmd+\ while typing) stacks Home
-below it. A new split beside others along the same axis takes an equal share.
+typing) opens the default page to the right of the active split, so in a
+stack only the active split divides; `|` (Shift+\, or Shift+Cmd+\ while
+typing) stacks it below. The split menu's new splits open the default page too. A new split beside others along the same axis takes an equal share.
 Option+Shift-click (Alt+Shift elsewhere) on anything that
 Shift-clicks into a new split opens it below the split it came from. Closing a
 stacked split gives its space to its neighbours; **Swap split left/right**
@@ -661,8 +664,15 @@ The outer sidebar is an icon rail; labels appear in tooltips.
 
 Open **More → Customize sidebar** to show, hide, or reorder available apps.
 On desktop, drag an app by its **Reorder <name>** handle; Up/Down on the focused
-handle also moves it. Touch devices offer move buttons. Home stays first and
-cannot be hidden. Verify that hovering within a destination row keeps the drag
+handle also moves it. Touch devices offer move buttons. Home moves and hides like
+any other app; a hidden Home stays in More, and `g h` and `/app/home` still open
+it. The top app shown on the rail is the default page: `/app` (launch, sign-in,
+invites), a new desktop tab, the new-split controls, finishing onboarding, and
+closing Settings when nothing came before it all open it. Home is the default
+page until the person changes the order, and again when every app is hidden. A
+flag that has not loaded yet counts as on. The preferences live in this
+browser's storage (`macro:sidebar:prefs`) and do not sync. Touch devices use the
+mobile dock and always open Home. Verify that hovering within a destination row keeps the drag
 preview stable, dropping saves the order, and reopening retains it. In short
 desktop windows, the rail shows only whole app buttons: apps that don't fit move
 to the top of More in rail order, and More and the footer remain reachable.
@@ -1197,7 +1207,7 @@ entry open the detailed launcher at standard dialog width. Selecting **Create**
 closes the command menu and hands focus to the launcher; individual creation
 commands remain searchable in the command menu. The left side is one continuous
 list without section labels or gaps. Up to three recently used choices appear
-first, followed by the remaining choices in this order: **Docs** (Document, Snippet), **Organization**
+first, followed by the remaining choices in this order: **Docs** (Document, Snippet, PowerPoint), **Organization**
 (Folder), **Design** (Canvas, Design, Photoshop file, Illustrator file), **Data**
 (Database, Spreadsheet, Form), **Comms** (Email, Message, Channel, Call), **Tasks**
 (Task, Project, Reminder), **AI** (Agent, Routine, Skill), and **Other** (Code and
@@ -1683,7 +1693,7 @@ on GitHub triggers, which have no Macro item.
 
 Presets and **Any GitHub event** only receive events selected on the installed
 GitHub App. Account linking alone does not enable delivery. The
-[registration guide](../../crates/github/README.md) lists the reviewed
+[registration guide](../../crates/integrations/github/README.md) lists the reviewed
 subscriptions and manual permission approval steps; changing its checked-in
 specification does not change the live app. After adding subscriptions, verify
 a controlled repository's delivery and matching routine history. Wildcard
@@ -1828,7 +1838,7 @@ off unless explicitly enabled, including in development. Configure it for both
 client and server evaluation. While off, sharing actions, message cards, and
 **Created from template** links are hidden; someone else's routine link shows
 **Routine sharing is unavailable.** after flags finish loading. Template queries
-and activation dialogs do not mount. The API also rejects publishing, reading,
+and template drafts do not mount. The API also rejects publishing, reading,
 and activation with 404 when the flag is off, missing, or cannot be evaluated.
 Owners can still stop sharing through the API; their existing routines and
 already activated copies keep working. `VITE_ENABLE_ROUTINE_SHARING` overrides
@@ -1847,30 +1857,44 @@ re-sharing keeps the fills an earlier template set.
 
 In a channel composer (including thread replies), the owner's routines appear
 under **Routines** in the `@` menu. Picking one publishes its template the same
-way, then inserts the mention, so everyone in the channel gets a card they can
-activate from. If publishing fails, the mention is not inserted.
+way, then inserts the mention, so everyone in the channel gets the template's
+card, whose **View template** opens it as their own new routine. If publishing
+fails, the mention is not inserted.
 
-Opening a shared routine someone else owns shows the template laid out like a
-routine's Overview: **Activate for me** at the right of the top bar, then the
-name, description, **Template by author**, activation count, triggers (marked
-"Doesn't run until you activate it"), its steps read-only (each step in a line,
-branches indented) or, for a single-agent routine, its read-only instructions,
-and **References**: dashed chips fill in as the viewer, amber ones they can't
-open. **Activate for me** opens **Activate for me: name**: the routine as it
-will run on the left, and on the right **Your call · N left** for each reference
-they can't open or must choose (**Keep it** / **Leave out**), **Filled in as
-you**, and **Works for you as is**. **Activate** stays disabled until every
-reference is decided, then creates the viewer's own enabled routine and opens
-it. A left-out reference becomes plain text. References come from the
-instructions (a routine with steps: its **Ask AI** step's); its actions and
-required apps carry over as they are. That routine behaves like any other, with
-**From a template ↗** under its title linking back.
+Opening a shared routine someone else owns opens the new routine page
+(`/app/routines/<id>`, the same page as **New routine**) filled in from its
+template for them. The author's mentions and person knobs name the viewer,
+schedules run in the viewer's time zone, and every other value the author set
+is filled in as it is; the viewer edits any field they want. A value that
+can't be filled in for the viewer is required, and its field shows red: an
+item knob naming something they can't open (emptied, with its dashed **+**
+pick), the items an event trigger watches (**Choose …**), a task property
+filter's projects they can't open, a once time already past, an Ask AI
+step's agent that their own agent picker doesn't offer (emptied; its **Who**
+picker shows red, listed as **Agent for step N**), and a mention in
+the instructions of an item they can't open, which becomes a red **Missing
+document** (or channel …) placeholder, named by kind only, that they replace
+by mentioning one of theirs or delete. One of the author's items in
+several places of the same kind (a knob, the instructions, the items a trigger
+watches) is one value: listed once, and picking it in a knob or the trigger
+fills the other places too. Above the trigger, **From author’s
+template** says how many template values were inferred from their workspace
+and how many require their attention, and lists those in red; once none do,
+it offers **Create routine**. The same list, under **Fill in N values to
+create it**, sits above the bottom **Create routine**, which stays disabled
+until it is empty. Choosing a listed value scrolls to its field and flashes
+it. Either Create creates the viewer's own routine with everything as filled
+in, by activating the template, and opens it, with **From a template ↗**
+under its title linking back; a placeholder is never posted. The browser
+builds the viewer's draft from the template (`core/template-draft.ts`). The
+draft is kept like a new routine's, so leaving
+and coming back to the same template keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under
-its text: name, author, description, triggers, activation count, **View
-template**, and **Activate for me** (hidden for the author). Mentions of
-routines that aren't shared show no card. On phones both dialogs open as
-bottom sheets.
+its text: name, author, description, triggers, activation count, and **View
+template**, which opens the template as above; for the author it reads **Open
+routine** and opens their routine. Mentions of routines that aren't shared show
+no card.
 
 **Runs** shows outcome, duration, and firing time. History loads fifty
 rows at a time; **Load more runs** reveals older records. Accessible run rows
@@ -1982,6 +2006,11 @@ earlier ones. Partial local contacts never trigger a remote suggestion search. T
 and many recent tasks containing “task”: the project should appear in the first
 preview rows and stay near the top in **View all**. Select it with Enter or a
 phone tap and confirm a project mention is inserted.
+
+Where list-aware contact reading is enabled, personal mention windows rank
+teammates first, then interacted or invited contacts, then connected Gmail,
+Outlook and IMAP inbox contacts. IMAP shares the inbox group in server search
+and local picker priority.
 
 Document, project and call discussion composers (including replies and edits)
 use the same paged personal directory. Channel people remain participant-scoped,

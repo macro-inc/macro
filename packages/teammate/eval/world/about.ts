@@ -3,7 +3,8 @@
  * (`about` capability) put together from the world's stand-ins: its own
  * mailbox's address, the tasks handed over before the run, no browser
  * probe (the eval's Chromium is the browser), and nothing connected. Its
- * usage is the real `usage` over a world that has spent nothing yet.
+ * usage is the real `usage` over a world that has spent nothing yet, and
+ * its library the real `library` of a brain with no capabilities of its own.
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import packageRoles from '../../behavior/agent/roles.json' with {
@@ -11,6 +12,10 @@ import packageRoles from '../../behavior/agent/roles.json' with {
 };
 import { Roles } from '../../behavior/agent/roles.ts';
 import type * as real from '../../behavior/capabilities/about/index.ts';
+import {
+  library,
+  type MyCapabilities,
+} from '../../behavior/capabilities/about/library.ts';
 import {
   type AboutMe,
   picture,
@@ -47,6 +52,7 @@ export const aboutMe = (context: WorldContext): Promise<AboutMe> =>
       spentToday: async () => 0,
       pausedForCredits: async () => false,
       skills: async () => [],
+      ownCapabilities: async () => [],
       voice: async () => 'aura-2-thalia-en',
     },
     {
@@ -85,10 +91,16 @@ export const myUsage = (context: WorldContext): Promise<MyUsage> =>
     }
   );
 
+/** The agent's own library, in a world where it has written nothing yet. */
+export const myCapabilities = (
+  _context: WorldContext
+): Promise<MyCapabilities> =>
+  library({ own: async () => [], lastCheck: async () => undefined });
+
 export const aboutModule = module({
   name: 'about',
   summary:
     'What you are and can do right now, and what you cost and have done.',
   file: import.meta.path,
-  functions: mirror<typeof real>()({ aboutMe, myUsage }),
+  functions: mirror<typeof real>()({ aboutMe, myUsage, myCapabilities }),
 });

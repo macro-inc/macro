@@ -126,7 +126,7 @@ Deployment builds use the filtered source in `nix/cloud-storage.nix`, rather tha
 an entire checkout. Include any new `include_str!` or `include_bytes!` assets in
 its source filter. Assets generated from JavaScript are built in their own
 derivation instead: the `code-mode-assets` package bundles the SDK from the Nix
-`node_modules`, and every crane build of `crates/code_mode_assets` reads it
+`node_modules`, and every crane build of `crates/ai/code_mode/code_mode_assets` reads it
 through `CODE_MODE_ASSETS_DIR`; Rust CI exports the same variable before cargo,
 restoring the output from Namespace's remote cache when another job already built it. On a miss, node_modules comes from the same cache, keyed by its own store path.
 Run it locally with `nix build --no-link .#code-mode-assets`.
@@ -136,7 +136,7 @@ Run it locally with `nix build --no-link .#code-mode-assets`.
 | Need | Use | Example |
 | --- | --- | --- |
 | SQS queue + DLQ + alarms | `Queue` (`packages/resources`) named to match the `macro_queues` constant | `calendar-service/index.ts` |
-| Kafka topic | Add to `crates/macro_event_topics`, run `cargo x kafka-topics`; never hand-edit `.github/kafka-cluster-topics.json` | `kafka-cluster/topics.ts` |
+| Kafka topic | Add to `crates/platform/events/macro_event_topics`, run `cargo x kafka-topics`; never hand-edit `.github/kafka-cluster-topics.json` | `kafka-cluster/topics.ts` |
 | Kafka access | `getKafkaClusterPolicy()` on the task role, brokers from `bootstrapBrokersSaslIam` | `calendar-service/service.ts` |
 | Lambda | `Lambda` (`packages/lambda`), binary listed under `deploy_lambdas` | `deleted-item-poller/lambda.ts` |
 | Redis | `Redis` (`packages/resources`) | `calendar-service/index.ts` |
@@ -196,11 +196,11 @@ older attempt; any other download error fails the job.
 - Only stacks listed in `services-config.json` deploy automatically. `gateway`,
   `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao`,
   `openbao-ci` and a few others are manual.
-- `openbao` (dev only) is a deliberate exception to the gateway pattern: the
-  vault API must never be gateway-reachable, so it has its own internal ALB.
-  Its replacement runs in the separate `macro-openbao` account behind an NLB
-  that DSS reaches through PrivateLink. Don't copy either for ordinary
-  services.
+- `openbao` (dev and prod) is a deliberate exception to the gateway pattern:
+  the vault API must never be gateway-reachable. Its account vault runs in the
+  separate `macro-openbao` account behind an NLB that DSS reaches through
+  PrivateLink; dev's legacy vault still has its own internal ALB. Don't copy
+  either for ordinary services.
 - Dev MacroDB's primary and replica are both configured as `db.t4g.large`
   (8 GiB). Replica resizing requires a separate `macrodb` deployment; dev's
   `applyImmediately` setting makes that resize interrupt replica connections.
@@ -225,8 +225,10 @@ older attempt; any other download error fails the job.
 ### When a Dev deploy alert fires
 
 `dev-deploy-alert.yml` (`xtask_workflows`' `dev_deploy_alert.rs`) posts to the
-Macro Alerts channel when Dev stops deploying, and `✅ Resolved` when it
-deploys again. It runs when a `Deploy on Push` run ends and every quarter of an
+Macro Alerts channel when Dev stops deploying. When it deploys again nothing is
+posted (the channel webhook cannot edit or thread the failure post): the job
+summary holds the recovery, and the failure post links the `Deploy on Push`
+runs for the current status. It runs when a `Deploy on Push` run ends and every quarter of an
 hour, and posts only when Dev's state differs from what the channel was last
 told, so a failure posts once however many runs fail after it. Dev is failing
 when:
@@ -241,7 +243,7 @@ when:
   which also catches runs that never start or end and a disabled workflow.
 
 A push replaced by a newer one while it waited ends cancelled before any job
-started; it is read past and posts nothing. `✅ Resolved` waits for a run that
+started; it is read past and posts nothing. The recovery waits for a run that
 deploys after the alert, so a failed run re-run clears nothing while it goes.
 The job runs on GitHub's own runner, apart from the deploys' Namespace and
 `db-migrator` runners, and its summary says why it posted or did not.

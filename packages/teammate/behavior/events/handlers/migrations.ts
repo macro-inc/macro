@@ -39,8 +39,9 @@ export const ensureCheck = async (
   });
 };
 
-/** Checks, in a span, logging (never throwing) when it can't. */
+/** Checks, in a span, logging (never throwing) when it can't; first tells the owner what is still to be told. */
 const checked = async (context: Needs): Promise<void> => {
+  await context.migrations.tell.flush();
   try {
     await context.trace(checkSpan, async (span) => {
       const raised = await check(context);

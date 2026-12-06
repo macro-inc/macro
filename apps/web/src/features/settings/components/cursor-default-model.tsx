@@ -9,6 +9,7 @@ import {
   useSetCursorDefaultModel,
 } from '@queries/auth/cursor-api-key';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { EffortSelector } from '../../block-agent/component/EffortSelector';
 import {
@@ -87,7 +88,6 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
   const changeModel = async (modelId: string) => {
     try {
       await setDefaultModel.mutateAsync({ modelId });
-      toast.success('Default model updated');
     } catch (error) {
       toast.failure(
         (error instanceof ThrownResultError && error.message) ||
@@ -101,7 +101,6 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
     if (!modelId) return;
     try {
       await setDefaultModel.mutateAsync({ modelId, effort: choice.value });
-      toast.success('Default effort updated');
     } catch (error) {
       toast.failure(
         (error instanceof ThrownResultError && error.message) ||
@@ -114,18 +113,9 @@ export function CursorDefaultModel(props: { triggerClass?: string }) {
     <Show
       when={!cursorModels.isPending}
       fallback={
-        <ModelCatalogPicker
-          value={null}
-          options={[]}
-          placeholder="Loading models…"
-          onSelect={(id) => fireAndForget(changeModel(id), 'cursor-connect')}
-          ariaLabel="Default model"
-          triggerClass={
-            props.triggerClass ??
-            'h-9 w-full justify-between text-base [&>span]:flex-1'
-          }
-          pending
-        />
+        <Skeleton.Root label="Loading models">
+          <Skeleton.Box radius="full" class="h-9 w-full" />
+        </Skeleton.Root>
       }
     >
       <Show

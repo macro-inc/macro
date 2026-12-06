@@ -119,3 +119,44 @@ test('a collaborator’s range is drawn with the presence ring', async ({
   await expect(page.locator('[data-remote-outline]')).toHaveCount(6);
   await page.screenshot({ path: testInfo.outputPath('remote-range.png') });
 });
+
+test('Shift-clicking an opted-in title mention opens it instead of extending a cell range', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(
+    '/src/features/database/browser-test/grid.html?rows=5&mode=shift-open-title'
+  );
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
+
+  // Anchor selection on a different cell first, then Shift-click a title mention.
+  await cell(page, 'row-1', 2).click();
+  await page
+    .getByRole('button', { name: 'Company: entity-0' })
+    .click({ modifiers: ['Shift'] });
+
+  expect(await selected(page)).toEqual([]);
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'openedMentions')))
+    .toEqual([{ id: 'entity-0', shiftKey: true }]);
+});
+
+test('Shift-clicking an ordinary database mention still extends cell selection', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(
+    '/src/features/database/browser-test/grid.html?rows=5&mode=ordinary-mention'
+  );
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Document: entity-0' }).click();
+  await page
+    .getByRole('button', { name: 'Document: entity-1' })
+    .click({ modifiers: ['Shift'] });
+
+  expect(await selected(page)).toEqual(['row-0:1', 'row-1:1']);
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'openedMentions'))
+  ).toEqual([{ id: 'entity-0', shiftKey: false }]);
+});

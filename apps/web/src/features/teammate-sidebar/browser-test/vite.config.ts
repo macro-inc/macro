@@ -30,6 +30,9 @@ const STUBBED_FILES: Record<string, string> = {
   [`${src}features/agent-screen/screen-user-action.ts`]: stub(
     'screen-user-action.ts'
   ),
+  [`${src}features/teammate-sidebar/queries/harness-people-source.ts`]: stub(
+    'harness-people-source.ts'
+  ),
 };
 
 function stubFiles(): Plugin {
@@ -69,6 +72,7 @@ export default defineConfig(async (environment) => {
     ...base,
     plugins: [stubFiles(), noBackend(), ...(base.plugins ?? [])],
     cacheDir: 'node_modules/.vite-teammate-sidebar-tests',
-    server: { ...base.server, watch: null },
+    // Backend-free, so it can be previewed under any host (a tailnet name).
+    server: { ...base.server, watch: null, allowedHosts: true as const },
   };
 });

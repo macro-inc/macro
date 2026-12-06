@@ -10,7 +10,7 @@ import type {
   useSetAvailabilityCalendarMutation,
 } from '@queries/calendar/availability';
 import { Key } from '@solid-primitives/keyed';
-import { Button, Checkbox } from '@ui';
+import { Button, Checkbox, Skeleton } from '@ui';
 import { createUniqueId, Show } from 'solid-js';
 import {
   CalendarSettingsGroup,
@@ -65,14 +65,16 @@ export function MobileBusyCalendars(props: {
               fireAndForget(props.busy.refetch(), 'calendar-settings')
             }
           >
-            {t('common.retry')}
+            {t('calendar.retry')}
           </Button>
         </p>
       </Show>
       <Show when={props.busy.isLoading}>
-        <p role="status" class="p-4">
-          {t('calendar.loadingCalendars')}
-        </p>
+        <Skeleton.List
+          label={t('calendar.loadingCalendars')}
+          variant="entity"
+          count={4}
+        />
       </Show>
       <Key each={groups()} by={(group) => group.key}>
         {(group) => {
@@ -109,7 +111,7 @@ export function MobileBusyCalendars(props: {
                           </span>
                           <Show when={source().isSubscription}>
                             <SubscriptionMark
-                              label={t('calendar.settingsSubscriptionCalendar')}
+                              label={t('calendar.subscriptionCalendar')}
                             />
                           </Show>
                         </Checkbox.Label>

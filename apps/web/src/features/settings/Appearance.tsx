@@ -1,4 +1,3 @@
-import { toast } from '@core/component/Toast/Toast';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
@@ -211,7 +210,6 @@ function createThemeEditorController(onSelect: (id: string) => void) {
       setEditingThemeId(newId);
       onSelect(newId);
     }
-    toast.success('Theme saved');
   };
 
   const deleteThemeById = (theme: ThemeV3) => {

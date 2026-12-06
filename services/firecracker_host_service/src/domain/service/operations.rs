@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use firecracker_host_api::{
-    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, GuestImage, HostInfo,
-    HostLimits, SetEnrollment, StageImage, StagedImage,
+    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, GoldenUsage, GuestImage,
+    HostInfo, HostLimits, SetEnrollment, StageImage, StagedImage,
 };
 
 use super::{HostError, HostProbe, HostService};
@@ -30,6 +30,14 @@ where
 
     fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, HostError> {
         HostService::build_golden(self, key)
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, HostError> {
+        HostService::golden_usage(self).await
+    }
+
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), HostError> {
+        HostService::delete_golden(self, key).await
     }
 
     fn stage_image(&self, request: StageImage) -> Result<StagedImage, HostError> {

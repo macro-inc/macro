@@ -121,7 +121,7 @@ describe('makeDiscardDraftAction', () => {
     expect(mocks.publish).toHaveBeenCalledWith('draft-1', 'primary', {
       queued: false,
     });
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 
@@ -190,7 +190,7 @@ describe('makeDiscardDraftAction', () => {
       queued: true,
     });
     expect(mocks.failure).not.toHaveBeenCalled();
-    expect(mocks.success).toHaveBeenCalledOnce();
+    expect(mocks.success).not.toHaveBeenCalled();
     dispose();
   });
 

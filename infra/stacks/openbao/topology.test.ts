@@ -8,6 +8,8 @@ const {
   nodeAddress,
   parseInstanceType,
   parseNodeCount,
+  parseReplicaRegion,
+  parseSnapshotRetentionDays,
   parseVpcCidr,
   zoneIndexForNode,
 } = await import('./topology');
@@ -33,6 +35,24 @@ describe('account vault topology', () => {
     for (const instanceType of ['t4g.small', 't2.micro', 'm7g.large', 'm7i']) {
       expect(() => parseInstanceType(instanceType)).toThrow(
         'openbao:instanceType'
+      );
+    }
+  });
+
+  test('takes a replica region other than the stack region', () => {
+    expect(parseReplicaRegion('us-west-2', 'us-east-1')).toBe('us-west-2');
+    for (const region of ['us-east-1', 'uswest2', 'us-west-2a', '']) {
+      expect(() => parseReplicaRegion(region, 'us-east-1')).toThrow(
+        'openbao:replicaRegion'
+      );
+    }
+  });
+
+  test('locks snapshots for whole days, at least one and at most a year', () => {
+    expect([1, 30, 365].map(parseSnapshotRetentionDays)).toEqual([1, 30, 365]);
+    for (const days of [0, -1, 1.5, 366, Number.NaN]) {
+      expect(() => parseSnapshotRetentionDays(days)).toThrow(
+        'openbao:snapshotRetentionDays'
       );
     }
   });
@@ -97,6 +117,8 @@ describe('node user data', () => {
     caCertificatePem: 'CA PEM\n',
     nodeCertificatePem: 'NODE PEM\n',
     tlsKeyParameterName: '/openbao/dev/node-tls-key',
+    snapshotBucket: 'openbao-dev-raft-snapshots-169344408001-us-east-1',
+    snapshotPrefix: 'raft/',
   });
 
   test('attaches its own volume and formats it only when empty', () => {
@@ -140,5 +162,33 @@ describe('node user data', () => {
       '--lifecycle-hook-name openbao-started --auto-scaling-group-name openbao-dev-0'
     );
     expect(userData).not.toContain('/etc/fstab');
+  });
+
+  test('saves an hourly Raft snapshot on the active node only, with a certificate login', () => {
+    expect(userData).toContain('OnCalendar=hourly');
+    expect(userData).toContain('Requisite=openbao.service');
+    expect(userData).toContain('systemctl enable --now openbao-snapshot.timer');
+    expect(userData).toContain(
+      `case "$leader" in *'"is_self":true'*) ;; *) exit 0 ;; esac`
+    );
+    expect(userData).toContain(
+      'bao login -method=cert -path=cert -token-only \\\n    -client-cert=/openbao/tls/node.pem -client-key=/openbao/tls/node-key.pem name=raft-snapshot'
+    );
+    expect(userData).toContain('bao token revoke -self');
+    expect(userData).not.toContain('BAO_TOKEN=s.');
+  });
+
+  test('uploads under the prefix with a checksum, then logs the saved event', () => {
+    expect(userData).toContain(
+      'key="raft/$(date -u +%Y/%m/%d/%H%M%SZ)-openbao-dev-0.snap"'
+    );
+    expect(userData).toContain(
+      'aws s3 cp "$file" "s3://openbao-dev-raft-snapshots-169344408001-us-east-1/$key" --only-show-errors \\\n  --checksum-algorithm SHA256'
+    );
+    expect(userData).toContain(
+      '\\"message\\":\\"openbao raft snapshot saved key=$key bytes=$bytes\\"'
+    );
+    expect(userData).toContain('--log-stream-name "$stream"');
+    expect(userData).toContain('stream=openbao-dev-0-snapshots');
   });
 });

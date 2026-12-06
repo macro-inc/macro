@@ -526,16 +526,7 @@ export default {
     toastRestoreFromTrashFailed:
       'Det gick inte att återställa från papperskorgen',
     toastMoveToTrashFailed: 'Det gick inte att flytta till papperskorgen',
-    toastDeleted: 'Borttaget',
-    toastDeletedCount: {
-      one: '{{count}} objekt borttaget',
-      other: '{{count}} objekt borttagna',
-    },
     toastDeleteFailed: 'Det gick inte att ta bort',
-    toastPropertySet: {
-      one: '{{property}} har angetts',
-      other: '{{property}} har angetts för {{count}} objekt',
-    },
     toastAddedToFavorites: 'Tillagt i favoriter',
     toastAddedCountToFavorites: {
       one: '{{count}} objekt tillagt i favoriter',
@@ -557,22 +548,12 @@ export default {
         '{{succeeded}} av {{count}} objekt borttagna från favoriter; {{failed}} misslyckades',
     },
     toastFavoritesUpdateFailed: 'Det gick inte att uppdatera favoriter',
-    toastMuted: 'Aviseringar avstängda',
-    toastMutedCount: {
-      one: 'Aviseringar avstängda för {{count}} objekt',
-      other: 'Aviseringar avstängda för {{count}} objekt',
-    },
     toastMutedSome: {
       one: 'Aviseringar avstängda för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
       other:
         'Aviseringar avstängda för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
     },
     toastMuteFailed: 'Det gick inte att stänga av aviseringar',
-    toastUnmuted: 'Aviseringar påslagna',
-    toastUnmutedCount: {
-      one: 'Aviseringar påslagna för {{count}} objekt',
-      other: 'Aviseringar påslagna för {{count}} objekt',
-    },
     toastUnmutedSome: {
       one: 'Aviseringar påslagna för {{succeeded}} av {{count}} objekt; {{failed}} misslyckades',
       other:
@@ -613,17 +594,7 @@ export default {
     },
     toastNotificationsNotRestored: 'Vissa aviseringar kunde inte återställas.',
     toastWithWarnings: '{{message}}. {{warnings}}',
-    toastMarkedRead: 'Markerat som läst',
-    toastMarkedReadCount: {
-      one: '{{count}} objekt markerat som läst',
-      other: '{{count}} objekt markerade som lästa',
-    },
     toastMarkReadFailed: 'Det gick inte att markera som läst',
-    toastMarkedUnread: 'Markerat som oläst',
-    toastMarkedUnreadCount: {
-      one: '{{count}} objekt markerat som oläst',
-      other: '{{count}} objekt markerade som olästa',
-    },
     toastMarkUnreadFailed: 'Det gick inte att markera som oläst',
     toastMovedToFolder: 'Flyttat till mapp',
     toastMovedCount: {
@@ -631,16 +602,7 @@ export default {
       other: '{{count}} objekt flyttade',
     },
     toastMoveToFolderFailed: 'Det gick inte att flytta till mapp',
-    toastRemovedFromFolder: 'Borttaget från mapp',
-    toastRemovedCountFromFolder: {
-      one: '{{count}} objekt borttaget från mapp',
-      other: '{{count}} objekt borttagna från mapp',
-    },
     toastRenamed: 'Namn ändrat',
-    toastRenamedCount: {
-      one: 'Namn ändrat för {{count}} objekt',
-      other: 'Namn ändrat för {{count}} objekt',
-    },
     toastRenameFailed: 'Det gick inte att byta namn',
     toastFolderUpdateFailed: 'Det gick inte att uppdatera mappen',
   },
@@ -1164,7 +1126,6 @@ export default {
       'Stänger av kalendern och tar bort synkroniserade händelser…',
     turnOffConfirm: 'Stäng av',
     turnOffConfirming: 'Stänger av…',
-    turnOffDone: 'Kalendern är avstängd',
     turnOffFailed: 'Det gick inte att stänga av kalendern. Försök igen.',
     promotionHeadline: 'Anslut fler kalendrar',
     promotionPitch:
@@ -1252,6 +1213,83 @@ export default {
     menuNoBookingLinks: 'Inga bokningslänkar',
     menuBack: 'Tillbaka',
     searchPageTitle: 'Kalendersökning',
+    settingsTitle: 'Kalenderinställningar',
+    busyCalendars: 'Kalendrar för upptagen tid',
+    busyCalendarsTitle: 'Vilka kalendrar som visar dig som upptagen',
+    busyCalendarsError: 'Det gick inte att läsa in kalendrar för upptagen tid.',
+    busyCalendarsSaveError:
+      'Det gick inte att spara vilka kalendrar som visar dig som upptagen',
+    loadingCalendars: 'Läser in kalendrar…',
+    display: 'Visning',
+    showWeekends: 'Visa helger',
+    weekStartsOn: 'Veckan börjar på',
+    sunday: 'Söndag',
+    monday: 'Måndag',
+    timeFormat: 'Tidsformat',
+    twelveHour: '12-timmars',
+    twentyFourHour: '24-timmars',
+    accounts: 'Konton',
+    googleCalendar: 'Google Calendar',
+    outlookCalendar: 'Outlook Calendar',
+    turnOff: 'Stäng av',
+    reconnect: 'Anslut igen',
+    enable: 'Aktivera',
+    settingsStartTime: 'Starttid',
+    settingsEndTime: 'Sluttid',
+    excludeWeekends: 'Uteslut helger',
+    preferences: 'Preferenser',
+    meetingCountdown: 'Nedräkning till nästa möte',
+    loadingTeamSharing: 'Läser in delning med teamet…',
+    teamSharingUnavailable: 'Delning med teamet är inte tillgänglig',
+    joinTeamToShare: 'Gå med i ett team för att dela din kalender',
+    shareWithTeammates: 'Dela med teammedlemmar',
+    sharingBusy: 'Upptagen tid',
+    sharingDetails: 'Händelsedetaljer',
+    sharingNothing: 'Ingenting',
+    sharingBusyDescription:
+      'Teammedlemmar ser när du är upptagen, och din frånvaro utan titel.',
+    sharingDetailsDescription:
+      'Teammedlemmar ser titlarna på din frånvaro, och deras agenter kan läsa dina händelser, utom privata.',
+    sharingNothingDescription:
+      'Teammedlemmar ser inte din tillgänglighet eller frånvaro.',
+    sharingLoadFailed: 'Det gick inte att läsa in din delningsinställning.',
+    sharingSaveFailed: 'Det gick inte att uppdatera kalenderdelningen',
+    teamSharing: 'Delning med teamet',
+    teamSharingDescription:
+      'Vad teammedlemmar kan se i Macro. Delning i Google Calendar eller Outlook påverkas inte.',
+    settingsPageDescription:
+      'Hantera dina anslutna konton, kalendrarnas synlighet och färger, och vilka kalendrar som visar dig som upptagen.',
+    settingsLoadingConnections: 'Läser in kalenderanslutningar…',
+    settingsConnectFailed:
+      'Det gick inte att ansluta din kalender. Försök igen.',
+    connectedCalendars: 'Anslutna kalendrar',
+    connectedCalendarsDescription:
+      'Anslut dina konton, välj vilka kalendrar som visas i Macro och vilka som visar dig som upptagen.',
+    calendarAccounts: 'Kalenderkonton',
+    calendarAccountsDescription: 'Håll jobb- och privatkalendrar samlade.',
+    calendarAccountsGrantAccess: 'Ge Macro åtkomst till {{email}}.',
+    connectingAccount: 'Ansluter…',
+    connectAccountButton: 'Anslut konto',
+    connectAccountAction: 'Anslut',
+    calendarsLoadFailed: 'Det gick inte att läsa in kalendrar.',
+    accountDefaultColor: 'Standardfärg för {{email}}',
+    connectAccountCalendar: 'Anslut kalender',
+    disconnectAccount: 'Koppla från',
+    accountNeedsAccess:
+      'Anslut för att ge Macro åtkomst till den här kalendern.',
+    accountCalendarsAfterSync:
+      'Dina kalendrar visas här efter synkroniseringen.',
+    primaryCalendar: 'Primär',
+    calendarColorFor: 'Färg för {{calendar}} ({{email}})',
+    countsAsBusy: 'Upptagen',
+    calendarCountsAsBusy: '{{calendar}} räknas som upptagen',
+    connectedCalendarsNote:
+      'Kalenderfärgerna följer ditt konto. Synlighet och kontots standardfärg sparas i den här webbläsaren. ”Upptagen” sparas i ditt konto: händelser i en kalender med ”Upptagen” blockerar dina bokningslänkar och din tillgänglighet, oavsett om kalendern visas eller är dold. Stäng av ”Upptagen” för en kalender som inte är ditt eget schema, till exempel en kollegas som du följer. Möten som du är inbjuden till eller organiserar med gäster räknas fortfarande, om du inte tackar nej till dem.',
+    busyCalendarsLoadFailed:
+      'Det gick inte att läsa in vilka kalendrar som visar dig som upptagen.',
+    settingsSidebar: 'Sidofält',
+    meetingCountdownDescription:
+      'Räknar ned till ditt nästa möte på ikonen Kalender i sidofältet och visar ”Now” medan ett möte pågår.',
     backToSearch: 'Tillbaka till sökning',
     searchOutsideRange: 'Utanför kalenderns tillgängliga intervall',
     searchLoading: 'Söker bland händelser…',
@@ -1302,6 +1340,7 @@ export default {
     guestSummaryEmpty: 'Lägg till gäster',
     busy: 'Upptagen',
     free: 'Ledig',
+    availability: 'Tillgänglighet',
     customReminder: 'Anpassad',
     customReminderMinutes: 'Minuter före händelsen',
     reminderAtStart: 'Vid start',
@@ -1378,6 +1417,15 @@ export default {
     wheelYear: 'År',
     startTime: 'händelsens starttid',
     endTime: 'händelsens sluttid',
+    durationMinutes: {
+      one: '{{count}} min',
+      other: '{{count}} min',
+    },
+    durationHours: {
+      one: '{{count}} tim',
+      other: '{{count}} tim',
+    },
+    durationHoursMinutes: '{{hours}} {{minutes}}',
     timeRangeTo: 'till',
     wheelHour: 'Timme',
     wheelMinute: 'Minut',
@@ -1468,6 +1516,11 @@ export default {
     readingEventSuggestion: 'Söker efter tid och plats i e-postmeddelandet',
     description: 'Beskrivning',
     timeZone: 'Tidszon',
+    yourTimeZone: 'Din tidszon',
+    timeZoneUsedFor: 'Agenter, rutiner och nya händelser använder den.',
+    timeZoneLoadFailed: 'Det gick inte att läsa in din tidszon.',
+    askWhenDeviceTimeZoneDiffers:
+      'Fråga när den här enheten är i en annan tidszon',
     timeZoneAway: '{{place}} ({{zone}})',
     visibility: 'Synlighet',
     visibilityDefault: 'Kalenderns standard',

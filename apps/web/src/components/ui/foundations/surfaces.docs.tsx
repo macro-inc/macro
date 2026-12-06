@@ -145,6 +145,7 @@ export default defineDoc({
       'Use `bg-inset` for wells (inputs and code blocks) and `Layer offset={1}` with `bg-surface` for raised items.',
       'Verify new components at several depths using the toolbar control.',
       'Float menus, popovers, editor panels, and floating toolbars on `menu-surface`; open dialogs with `Dialog`, which owns `elevated-surface`.',
+      'Use MenuLayer inside a raw menu portal (or Dropdown.ContentFrame): menus advance one step from the opener’s Solid Layer context, even across portals; submenus advance again, clamped at 4. Explicit depth overrides win, and menus outside any Layer keep the depth-2 fallback.',
     ],
     dont: [
       'Do not reference `bg-surface-2` and friends directly in a component; that pins it to one depth.',

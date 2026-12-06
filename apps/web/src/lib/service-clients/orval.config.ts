@@ -193,9 +193,13 @@ export default defineConfig({
           /^MessageTopicEvent$/,
           /^Message(Posted|Patched|Deleted|Mentioned)Metadata$/,
           /^MessageAttachment(Created|Removed)Metadata$/,
+          /^MessageReaction(Added|Removed)Metadata$/,
           /^MessageEventAttachment$/,
           /^ChannelEventAttachment$/,
           /^ChannelSender$/,
+          // Each family's public event union (DocumentPublicEvent includes
+          // the excluded DocumentTopicEvent).
+          /PublicEvent$/,
         ],
       },
     },

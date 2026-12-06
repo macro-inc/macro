@@ -40,6 +40,18 @@ fn production_tasks_keep_ten_to_fifty_connections_per_pool() {
 }
 
 #[test]
+fn local_pools_keep_one_idle_connection_each() {
+    let primary = primary_limits(Environment::Local);
+    let readonly = readonly_limits(Environment::Local);
+
+    assert_eq!((primary.min_connections, primary.max_connections), (1, 50));
+    assert_eq!(
+        (readonly.min_connections, readonly.max_connections),
+        (1, 50)
+    );
+}
+
+#[test]
 fn sessions_carry_the_service_name() {
     let options = connect_options("postgres://user@localhost/macrodb").unwrap();
 

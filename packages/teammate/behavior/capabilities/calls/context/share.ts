@@ -1,10 +1,11 @@
 /**
  * Sharing's real ports: the desktop's capture and sound, and the agent's
- * browser to put a page in front. Built once; every call's sharing is made
- * from them.
+ * browser to put a page in front and to watch its tabs. Built once; every
+ * call's sharing is made from them.
  */
 
 import {
+  waitForBrowser,
   waitForDisplay,
   waitForSound,
 } from '../../../context/desktop-ready.ts';
@@ -15,6 +16,7 @@ import { makeShare, type SharePorts } from '../share.ts';
 import type { MakeShare } from '../types.ts';
 import { desktop } from './desktop.ts';
 import { workerFrames } from './share-feed.ts';
+import { socketTransport, watchPages } from './share-pages.ts';
 
 /** The display a share captures: the agent's own. */
 const displayVariable = 'DISPLAY';
@@ -33,6 +35,17 @@ export const sharePorts = (base: Base): SharePorts => {
         await tab.fullscreen();
       });
     },
+    // Only reads the browser, so it runs while a person drives too.
+    pages: (events) =>
+      base.trace('screen.share_pages', async (span) => {
+        await waitForBrowser(browser.config.endpoint);
+        const watch = await watchPages(
+          await socketTransport(browser.config.endpoint),
+          events
+        );
+        span.set('share.open_pages', watch.open.length);
+        return watch;
+      }),
     // The image may still be starting the desktop (see desktop-ready.ts).
     ready: () => waitForDisplay(display),
     frames: () => {

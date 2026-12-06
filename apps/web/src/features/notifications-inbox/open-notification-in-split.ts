@@ -1,6 +1,7 @@
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
+import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openNotification } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
@@ -15,6 +16,8 @@ type PasswordsVisibility = {
 
 type OpenOptions = {
   newSplit: boolean;
+  /** Open in a new desktop tab, as this split's open would. */
+  newTab?: boolean;
   splitHandle: SplitHandle;
   passwords?: PasswordsVisibility;
 };
@@ -149,7 +152,7 @@ export function openNotificationInSplit(
     (row.content.entity.type === 'harness' || row.content.entity.type === 'team'
       ? row.content.notifications[0]
       : undefined);
-  fireAndForget(
+  const open = () =>
     notification
       ? openStackNotification(row, notification, options)
       : openEntityInSplitFromUnifiedList(rowEntity(row), {
@@ -157,7 +160,7 @@ export function openNotificationInSplit(
           splitHandle: options.splitHandle,
           channelFallbackName: rowChannelName(row),
           commentOnTouch: true,
-        }),
-    'notifications-inbox'
-  );
+        });
+  const opening = options.newTab ? openInNewTab(open) : open();
+  if (opening) fireAndForget(opening, 'notifications-inbox');
 }

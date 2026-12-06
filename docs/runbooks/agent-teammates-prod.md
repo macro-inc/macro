@@ -5,7 +5,9 @@ harness's fleet keys, a staged image with its goldens, staff-only access, and
 a smoke test. Each step ends with a **Verify** line; do not start the next
 step until it holds.
 
-Related: [Firecracker rollout](firecracker-computers-rollout.md),
+Related: [launch checklist](teammates-prod-launch.md) (the order across
+teammates, Passwords and mail),
+[Firecracker rollout](firecracker-computers-rollout.md),
 [host provisioning](../guides/firecracker-host-provisioning.md),
 [Firecracker runbook](firecracker-computers.md),
 [computer setup traces](computer-setup-traces.md),
@@ -35,7 +37,7 @@ Related: [Firecracker rollout](firecracker-computers-rollout.md),
    The release must contain #13270 (an unknown `agent.json` key no longer
    stops a start), #13273 (staging builds goldens; the harness's goldens
    pass) and the change that lets the image rollout target production
-   (section 4), and the host fix in 1.3 (`environment`).
+   (section 4).
    **Verify:** each required commit prints `contained`.
 2. Confirm the harness has no fleet. In Datadog logs:
    `service:agent-harness-service env:prod "no computer fleet attached"`.
@@ -54,9 +56,11 @@ Related: [Firecracker rollout](firecracker-computers-rollout.md),
    SELECT id, name, admitting, endpoint IS NOT NULL AS connected,
           total_vcpus, total_memory_mib, memory_reported_at
    FROM hosted_runtime_host;
-   SELECT count(*) FROM hosted_runtime;
    SELECT count(*) FROM team_agents;
    ```
+
+   and the computers (`teammates_admin --env prod computers list`, none yet
+   on a new fleet).
 
    **Verify:** no host row named like the new host exists yet.
 5. Check the flags in PostHog: `enable-agent-teammates` (should already cover
@@ -64,7 +68,7 @@ Related: [Firecracker rollout](firecracker-computers-rollout.md),
    **Verify:** you know each flag's current targeting.
 6. Check the dependencies the smoke test needs: production OpenBao is set up
    for Passwords (password save fails without it), and the agent mailbox
-   provider has room for one more mailbox (`teammates_admin mail list`,
+   provider has room for one more mailbox (`teammates_admin --env prod mail list`,
    `tooling/teammates_admin/AGENTS.md`).
    **Verify:** either ready, or you have decided to skip that smoke check.
 
@@ -133,36 +137,33 @@ pins from the host row (section 2). Its key never leaves the host.
 **Verify:** `openssl x509 -in control-plane-prod.crt -noout -ext extendedKeyUsage`
 prints `TLS Web Client Authentication`.
 
-### 1.3 Change the stack and add the host's NixOS configuration
+### 1.3 The stack and the host's NixOS configuration
 
-In one pull request:
+Already in the repository; check them against 1.1 and 1.2 before 1.4:
 
-- Add `firecracker-host:controlPlaneSources` to `Pulumi.prod.yaml` with the
-  addresses from 1.1, each as `/32`.
-- Add the host file `nix/hosts/_nixos/firecracker-prod-1.nix` and its entry
-  in `nix/hosts.nix`, as the
+- `Pulumi.prod.yaml` sets `firecracker-host:controlPlaneSources` to the
+  addresses from 1.1, each as `/32`, and `firecracker-host:internalAddress`
+  (`10.203.0.2`), the NIC's reserved internal address.
+- `nix/hosts/_nixos/firecracker-prod-1.nix`, wired in `nix/hosts.nix` as
+  `nixosConfigurations.firecracker-prod-1` (with the disko module and the
+  `package` option), as the
   [provisioning guide](../guides/firecracker-host-provisioning.md) describes:
-  `networking.hostName = "firecracker-prod-1"`, a fresh `networking.hostId`
-  (8 hex digits), the disko layout with `tank` on
-  `/dev/disk/by-id/google-durable`, and in `macro.firecrackerHost`:
-  `listenAddress` = the instance's internal address (known after 1.4;
-  `pulumi stack output internalAddress`), `apiSources` = the addresses from
-  1.1, no `tunnel`, `clientCertificates = [ ./certs/control-plane-prod.crt ]`,
-  `storage.goldenRootDiskGib` equal to `ROOT_DISK_GIB`, the Datadog key file,
-  and `environment = "production"`.
-- **Blocker, code fix first:** the module passes `environment` unchanged as
-  the agent's `ENVIRONMENT` and `DD_ENV`, but the agent parses only `prod`,
-  `dev` and `local` (`macro_env::Environment`), so `production` stops it at
-  start, and the Firecracker monitors filter on `env:prod`, so they would
-  not see the host either. Map the option to `prod` (and `develop` to `dev`)
-  in `firecracker-host.nix` before installing a production host.
-- `nix/hosts.nix` has no `nixosConfigurations` yet and no host file or
-  `certs/` directory is committed (dev's host configuration is not in the
-  repository): the pull request also wires the flake output, the disko
-  module and the `package` option.
-- Update `infra/stacks/firecracker-host/AGENTS.md` and the comment on
-  `controlPlaneSources` in its `index.ts`, which both say production has no
-  API source.
+  `networking.hostName = "firecracker-prod-1"`, its own `networking.hostId`,
+  the disko layout (boot disk `google-persistent-disk-0`; `tank` on the whole of
+  `/dev/disk/by-id/google-durable` with `autoexpand=on`, so the pool grows
+  online with the disk:
+  [Grow a host's storage pool](firecracker-computers.md#grow-a-hosts-storage-pool)),
+  and in `macro.firecrackerHost`:
+  `listenAddress` = `internalAddress` from the stack, `apiSources` = the
+  addresses from 1.1, no `tunnel`,
+  `clientCertificates = [ ./certs/control-plane-prod.crt ]` (the public half
+  from 1.2), `storage.goldenRootDiskGib` equal to `ROOT_DISK_GIB`, the
+  Datadog key file, and `environment = "prod"` (the option is an enum of
+  `local`, `dev` and `prod`, the values `macro_env::Environment` parses and
+  the monitors' `env` tag).
+
+If 1.1 prints a different set of addresses, or 1.2 is redone, change both
+files (and the committed certificate) in one pull request first.
 
 From `infra/`: `bun run check` and `bunx biome check stacks/firecracker-host`.
 **Verify:** CI passes; `nix eval .#nixosConfigurations.firecracker-prod-1.config.networking.hostName`
@@ -183,11 +184,19 @@ pulumi stack output internalAddress
 
 The durable disk is `protect`ed and the instance has deletion protection.
 **Verify:** the preview creates the service account, network, subnet, the
-`iap-ssh` and `agent-api` firewall rules, the static address, the disk and the
-instance, and the two IAM members (`logWriter`, `metricWriter`), and
-changes nothing else.
+`iap-ssh` and `agent-api` firewall rules, the static external and internal
+addresses, the disk and the instance (internal address `10.203.0.2`), and
+the two IAM members (`logWriter`, `metricWriter`), and changes nothing else.
 
 ### 1.5 Install NixOS — **Needs approval**
+
+The disko layout names the disks `/dev/disk/by-id/google-persistent-disk-0`
+and `/dev/disk/by-id/google-durable`, which GCE's udev rules make. Run the
+kexec phase alone first (`--phases kexec`, same arguments) and check both
+exist in the installer with `ls -l /dev/disk/by-id`; if not, stop and change
+the layout before formatting anything. If the first boot's
+`zfs-import-tank` refuses the pool as in use by another system (the
+installer's host id), run `zpool import -f tank` once.
 
 nixos-anywhere runs disko, which formats the durable disk: run it once, on a
 host that holds no computers. With no tunnel there is no WireGuard key:
@@ -215,40 +224,30 @@ Nothing registers a Firecracker host by itself. The harness drives every
 `hosted_runtime_host` row that has an `endpoint` and a
 `server_certificate_pem` (`HostFleets`); its reconcile pass (every 60 s)
 then asks the host for its hardware, refreshes the row's capacity and
-heartbeat, and refuses a host that answers with another name. Insert the row
-by hand, closed to purchases.
+heartbeat, and refuses a host that answers with another name. Register the
+row through the control plane, closed to purchases
+([`teammates_admin hosts`](teammates-admin.md#hosts), under the
+`agent-harness-service` `prd` config).
 
-1. Read the host's certificate over IAP:
+1. Read the host's certificate over IAP into `server.crt`:
    `cat /var/lib/firecracker-host-tls/server.crt`.
-2. **Needs approval** (production database write). On the production
-   primary:
+2. **Needs approval** (production write):
 
-   ```sql
-   INSERT INTO hosted_runtime_host
-       (id, name, awake_capacity_units, sold_capacity_units,
-        endpoint, server_certificate_pem, admitting)
-   VALUES
-       (gen_random_uuid(), 'firecracker-prod-1', 0, 0,
-        'https://<externalAddress>:8444', '<server.crt PEM>', false)
-   RETURNING id, name, admitting;
+   ```bash
+   teammates_admin --env prod hosts register firecracker-prod-1 \
+     --endpoint https://<externalAddress>:8444 --certificate server.crt
    ```
 
-   The name must equal the host's `networking.hostName`. Every overcommit
-   column takes its measured default ([overcommit](computer-overcommit.md));
-   `max_concurrent_starts` defaults to 1 (8 measured best).
+   The name must equal the host's `networking.hostName`. The host is
+   registered not admitting, and every overcommit setting takes its measured
+   default ([overcommit](computer-overcommit.md)); `max_concurrent_starts`
+   is 1 (8 measured best: `hosts edit firecracker-prod-1
+   --max-concurrent-starts 8`).
 3. This takes effect once the harness has its fleet keys (section 3).
 
 **Verify** (after section 3, within two minutes of the harness starting):
-
-```sql
-SELECT name, admitting, total_vcpus, total_memory_mib,
-       awake_capacity_units, sold_capacity_units,
-       now() - memory_reported_at AS report_age
-FROM hosted_runtime_host WHERE name = 'firecracker-prod-1';
-```
-
-`total_vcpus` and `total_memory_mib` are the machine's, both unit columns are
-above zero, and `report_age` is under 30 s. Datadog logs
+`teammates_admin --env prod hosts list` shows the host's vCPUs and memory as the
+machine's, both unit counts above zero, and a memory report under 30 s old. Datadog logs
 `service:agent-harness-service env:prod host:firecracker-prod-1` show no
 `computer host unavailable`.
 
@@ -268,8 +267,7 @@ From `services/agent_harness_service/src/config.rs`
 | --- | --- | --- | --- | --- |
 | `COMPUTERS_FLEET` | Yes, to attach a fleet | No | `firecracker` | `firecracker`. Absent attaches no fleet; `docker` is refused outside local; `incus` attaches none. |
 | `COMPUTERS_CONTROL_PLANE_ID` | Yes | No | three lowercase letters | ASCII letters, digits, `-`, `_`; distinct from dev's. Never change it once computers exist: a control plane reconciles only instances carrying its id. |
-| `COMPUTERS_IMAGE` | Yes | No | `macro-box-agent/2026-12-03e` | The image staged in section 4. Dev sets it to the agent image too. |
-| `COMPUTERS_AGENT_IMAGE` | Yes | No | `macro-box-agent/2026-12-03e` | The image staged in section 4. |
+| `COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE` | Only for a rollback to a harness older than the desired-image change | No | `macro-box-agent/2026-12-03e` | Read by no current harness: new computers boot each family's desired image (section 4). Set them to the desired images while a deployed rollback image still reads them; delete them from `dev` and `prd` once none does. |
 | `COMPUTERS_FIRECRACKER_CLIENT_CERT` | Yes | No (public) | PEM | `control-plane-prod.crt` from 1.2 |
 | `COMPUTERS_FIRECRACKER_CLIENT_KEY` | Yes | Yes | PEM | `control-plane-prod.key` from 1.2 |
 | `COMPUTERS_ROLLOUT_ALLOWLIST` | No | No | set in dev | **Never set in production**: the harness and the authentication service refuse to start with any non-blank value there (`RolloutAllowlist::parse`). |
@@ -289,13 +287,11 @@ set_prd() {
 }
 set_prd COMPUTERS_FLEET firecracker
 set_prd COMPUTERS_CONTROL_PLANE_ID <id>
-set_prd COMPUTERS_IMAGE <image version>
-set_prd COMPUTERS_AGENT_IMAGE <image version>
 set_prd COMPUTERS_FIRECRACKER_CLIENT_CERT < control-plane-prod.crt
 set_prd COMPUTERS_FIRECRACKER_CLIENT_KEY < control-plane-prod.key
 ```
 
-**Verify:** the `--only-names` listing shows all six; no allowlist key.
+**Verify:** the `--only-names` listing shows all four; no allowlist key.
 
 ### 3.2 `authentication-service`, config `prd` — **Needs approval**
 
@@ -330,26 +326,17 @@ section 2's check passes; the authentication service no longer logs
 A new computer restores from its host's golden of its image and shape. The
 host builds a golden only from an image it holds, and only an image rollout
 stages image files on a host. The harness's goldens pass (every 60 s,
-`computer.goldens.ensure`) then keeps the goldens of `COMPUTERS_IMAGE` and
-`COMPUTERS_AGENT_IMAGE` ready on every **admitting** host, but cannot stage
-files: a host lacking the image logs `a host lacks an image new computers are
+`computer.goldens.ensure`) then keeps the goldens of each family's desired
+image ready on every **admitting** host, but cannot stage files: a host lacking the image logs `a host lacks an image new computers are
 created from; an image upgrade stages it`.
 
-Today the **Firecracker image rollout** workflow, the `image-upgrade` CLI and
-the harness's image upgrade pass are dev only (`image_upgrades_allowed` in
-`services/agent_harness_service/src/computers.rs`). This section needs the
-change that adds `prod` to all three, deployed to production. That change
-must cover:
-
-- the workflow's `environment` choice, its input check, and its roll-out
-  job, which reads the `macro-db-dev` secret and passes `--environment dev`;
-- the `image-upgrade` CLI's `Environment`, which accepts only `dev`;
-- **a rollout with no computers.** Today the workflow, the CLI and the
-  domain all require 1 to 50 existing computers. A new production fleet has
-  none, so it can't stage an image, so it gets no golden, so it can't create
-  its first computer. **Blocker** until the change allows an empty list;
-- `image_upgrades_allowed`, which also turns on the runtime update pass, so
-  enabling it in production starts teammate runtime updates there too.
+The harness's image upgrade pass runs in every environment, and an upgrade
+may name no computers: it stages the image and builds its goldens on every
+admitting host, so a new production fleet can get its first golden. The
+**Firecracker image rollout** workflow takes `prod` (dispatched from `main`
+by a repository admin or maintainer): it reads the `prd` operator key from
+Doppler and rolls out through the images commands. The `image-upgrade` CLI's `Environment` still
+accepts only `dev`.
 
 1. Choose an image already proven on dev. Read its version and source commit
    from a successful dev run:
@@ -366,21 +353,22 @@ must cover:
    pass include it. `enable-macro-computers` is still off, so no purchase can
    land:
 
-   ```sql
-   UPDATE hosted_runtime_host SET admitting = true WHERE name = 'firecracker-prod-1';
+   ```bash
+   teammates_admin --env prod hosts edit firecracker-prod-1 --admitting true
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
-   with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty on a new fleet, once allowed), `batch_size`,
-   `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
+   with `environment=prod`, `image_version` and `source_sha` from step 1
+   (only a repository admin or maintainer may). The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
-   if it fails; it then publishes (or reuses) the files and records the
-   upgrade. The harness stages the image on every admitting host and builds
-   its goldens for every shape new computers are created in before the
-   upgrade rolls.
-4. If `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` in `prd` do not already
-   name this version, set them and redeploy (3.1, 3.3).
+   if it fails; it then publishes (or reuses) the files, runs `teammates_admin
+   --env prod images publish`, waits until every admitting host has staged the image and
+   built its goldens (`images wait-staged`), and makes it both families'
+   desired image (`images set-desired agent`, then `regular`).
+4. New computers boot it; existing ones converge onto it. No redeploy. To set
+   a family's image by hand instead, `teammates_admin --env prod images
+   set-desired <family> <version>`, once `teammates_admin --env prod images
+   releases` shows it staged.
 
 **Verify:** harness logs show `image and its goldens ready on every host` for
 the upgrade; no `a golden of an image new computers are created from failed
@@ -410,23 +398,19 @@ a non-staff account on another team does not see Settings → Computers.
 ## 6. Smoke test
 
 Create one teammate as a staff member who is an admin or owner of the team.
-Find its computer:
+Find its computer, the team's newest, and read its setup:
 
-```sql
-SELECT r.id, r.host_id, r.image, r.state->'phase'->>'phase' AS phase,
-       r.state->'setup' AS setup, r.setup_completed_at
-FROM hosted_runtime r
-JOIN team_agents a ON a.user_id = r.agent_user_id
-WHERE a.team_id = '<team id>'
-ORDER BY r.created_at DESC LIMIT 1;
+```sh
+teammates_admin --env prod computers list --team <team id> --limit 1
+teammates_admin --env prod computers show <computer id>
 ```
 
 | Check | Expected |
 | --- | --- |
-| `setup` milestones | `reserved_at`, `provisioned_at`, `booting_at`, `connected_at`, `agent_delivered_at`, `agent_online_at`, in that order; `waited_for_capacity` false |
-| Online | `agent_online_at` within about 10 s of `reserved_at` (dev's measure); the web app's `team-agent.add` span ends without a refusal |
-| Image and host | `image` is the staged version; `host_id` is the new host's |
-| Hello | a DM from the teammate to its creator within about 10-20 s of `agent_online_at` |
+| Setup milestones | reserved, provisioned, booting, connected, agent delivered, agent online, in that order; no `waited for host capacity` line |
+| Online | agent online within about 10 s of reserved (dev's measure); the web app's `team-agent.add` span ends without a refusal |
+| Image and host | the image is the staged version; the host is the new host |
+| Hello | a DM from the teammate to its creator within about 10-20 s of agent online |
 
 Traces, in Datadog APM (`env:prod`; production keeps default sampling, so
 search within the 15-minute live window):
@@ -463,12 +447,18 @@ teammate back. Retry once, after fixing the cause, as the operator — **Needs
 approval**:
 
 ```sh
-curl -sS -X POST -H "x-internal-auth-key: $INTERNAL_API_KEY" \
-  https://gateway.macro.com/agent-harness/internal/computers/<computer id>/retry
+teammates_admin --env prod computers retry <computer id>
 ```
 
-with `INTERNAL_API_KEY` from `agent-harness-service` `prd`, loaded without
-printing it. 200 returns its status; 409 means it has not given up.
+under `agent-harness-service`'s `prd` config, never printing its
+`TEAMMATES_OPERATOR_KEY` ([operator guide](teammates-admin.md#running-it)). It prints its status; a conflict means it has
+not given up.
+
+### 6.1 Remove or recreate a teammate on its owner's behalf — **Needs approval**
+
+Use `agents remove` and `agents create` with `--env prod` and the `prd`
+config, a dry run first:
+[operator guide](teammates-admin.md#remove-or-recreate-a-teammate-on-someones-behalf).
 
 ## 7. Monitoring
 
@@ -496,14 +486,16 @@ Never delete a host's durable disk or its pool: it holds every computer.
 2. Remove the test teammates through Members: this releases their computers
    and mailboxes.
 3. To stop new purchases landing on the host while keeping its computers:
-   **Needs approval** `UPDATE hosted_runtime_host SET admitting = false WHERE
-   name = 'firecracker-prod-1';`
-4. For a bad image: **Needs approval** set `COMPUTERS_IMAGE` and
-   `COMPUTERS_AGENT_IMAGE` back to the last good version and redeploy (3.3);
-   existing computers move back only through an image rollout to that version
-   ([rollout runbook](firecracker-computers-rollout.md), section 4).
+   **Needs approval** `teammates_admin --env prod hosts edit firecracker-prod-1
+   --admitting false`.
+4. For a bad image: **Needs approval** set each family's desired image back
+   to the last good version (`teammates_admin --env prod images set-desired`); the
+   harness's convergence pass moves existing computers back to it.
 5. To detach the fleet entirely: **Needs approval** delete `COMPUTERS_FLEET`
    from `prd` and redeploy; the harness logs `no computer fleet attached`.
+6. Never roll the harness back below the release with the daemon rename
+   (#14153) once a computer row exists: older builds can't read any computer
+   (Known traps).
 
 ## Known traps
 
@@ -521,6 +513,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
   (section 4).
 - **Goldens only on admitting hosts.** Staging and the goldens pass cover
   admitting hosts only; a host kept at `admitting = false` gets neither.
+- **Daemon rename mid-roll.** The release with #14153 renames the timer
+  `macrod_missing` to `daemon_missing`, the computer state keys
+  `macrod_connected` and `macrod_misses` to `daemon_connected` and
+  `daemon_misses`, and the `restart_macrod` effect to `restart_daemon`.
+  Migrations run before the roll, so old harness tasks fail on computer rows
+  until they stop (wait for one deployment, 3.3). A temporary trigger
+  rewrites anything an old task writes under the old names, so no step is
+  needed; the release after drops it. There is no down migration.
 - **Old ECS tasks linger.** After a deploy reports success, old tasks run for
   minutes and still serve with the old configuration. Wait for one deployment
   (3.3) before testing.
@@ -529,3 +529,28 @@ Never delete a host's durable disk or its pool: it holds every computer.
   teammate back, so retry only after fixing the cause.
 - **Shared egress addresses.** Dev and production harnesses leave through the
   same NAT; only the client certificate tells them apart (1.1).
+- **Guest protocol bumps.** A harness closes a guest daemon whose hello names
+  another `PROTOCOL_VERSION` (`teammate_guest_protocol`), and an image's
+  daemon speaks only its own. A release that bumps it (e.g. #14165, 1 to 2;
+  the screen, clipboard and home commands, 2 to 3) goes harness first, then an image rollout built from the same or a later
+  commit, back to back: between the two every agent computer's socket is
+  refused, so agents get no delivery, runtime update or restart (they keep
+  running what they have) until their image upgrade lands. After three missed
+  daemons (about 9 minutes) each computer pages `computer needs an operator`
+  and has its daemon restarted, which cannot help: keep the gap short. Roll
+  the image as an upgrade, not a recreate, so `/home` and the daemon's
+  credential stay. An image upgrade needs no connected daemon (it replaces
+  the refused one); it still waits for an idle computer, with no turn or open
+  screen, before the idle deadline. From protocol 3 a new capability is no
+  bump: a harness sets aside names it doesn't know (the connect span's
+  `unknown_capabilities`) and sends them nothing, so only a removed or
+  changed shape needs this order.
+- **Stored daemon state changes need a recreate.** The guest daemon keeps its
+  credential, generation and deployment under `/home/.system/teammate-guest/`,
+  which an image upgrade keeps, and there is no compatibility shim. An image
+  whose daemon reads that state differently (a new required field, as #14162's
+  `environment` in `deployment.json`) cannot start on a computer that stored it
+  under an older image: its daemon never connects, the upgrade rolls the
+  computer back, and with a protocol bump the rollback fails too. Recreate the
+  computers enrolled before such a change instead of upgrading them; the image
+  changes that need this are listed in the rollout runbook (section 4).

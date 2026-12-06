@@ -284,48 +284,58 @@ export const diff = async (
   };
 };
 
+/** What `commit` commits: its message, and every change or only `paths`. */
+type CommitInput = CommitMessage & { readonly paths?: readonly string[] };
+
 /** Commits every change, or only `paths`, under the git lock. Never an empty commit; never a push. */
 export const commit = async (
   repository: Repository,
-  input: CommitMessage & { readonly paths?: readonly string[] },
+  input: CommitInput,
   waitMs: number
 ): Promise<CommitOutcome> => {
-  const message = commitMessage(input);
-  const specs = input.paths === undefined ? [':/'] : pathspecs(input.paths);
   const held = await repository.hold(waitMs);
   if (held === undefined) return { result: 'locked' };
   try {
-    const { git } = repository;
-    const added = await git(['add', '-A', '--', ...specs]);
-    if (added.code !== 0)
-      return { result: 'failed', reason: firstLine(added.stderr) };
-    if ((await git(['diff', '--cached', '--quiet', '--', ...specs])).code === 0)
-      return { result: 'nothing-to-commit' };
-    const committed = await git([
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '-q',
-      '-m',
-      message,
-      // Only what was asked for: anything else staged stays staged.
-      ...(input.paths === undefined ? [] : ['--', ...specs]),
-    ]);
-    if (committed.code !== 0)
-      return {
-        result: 'failed',
-        reason: firstLine(committed.stderr || committed.stdout),
-      };
-    const sha = (await git(['rev-parse', 'HEAD'])).stdout.trim();
-    const files = (
-      await git(['show', '--name-only', '--format=', '-z', 'HEAD'])
-    ).stdout
-      .split('\0')
-      .filter((file) => file !== '');
-    return { result: 'committed', sha, files };
+    return await commitHeld(repository, input);
   } finally {
     held.release();
   }
+};
+
+/** `commit` for a caller already holding the git lock, which it keeps. */
+export const commitHeld = async (
+  { git }: Pick<Repository, 'git'>,
+  input: CommitInput
+): Promise<Exclude<CommitOutcome, { readonly result: 'locked' }>> => {
+  const message = commitMessage(input);
+  const specs = input.paths === undefined ? [':/'] : pathspecs(input.paths);
+  const added = await git(['add', '-A', '--', ...specs]);
+  if (added.code !== 0)
+    return { result: 'failed', reason: firstLine(added.stderr) };
+  if ((await git(['diff', '--cached', '--quiet', '--', ...specs])).code === 0)
+    return { result: 'nothing-to-commit' };
+  const committed = await git([
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-q',
+    '-m',
+    message,
+    // Only what was asked for: anything else staged stays staged.
+    ...(input.paths === undefined ? [] : ['--', ...specs]),
+  ]);
+  if (committed.code !== 0)
+    return {
+      result: 'failed',
+      reason: firstLine(committed.stderr || committed.stdout),
+    };
+  const sha = (await git(['rev-parse', 'HEAD'])).stdout.trim();
+  const files = (
+    await git(['show', '--name-only', '--format=', '-z', 'HEAD'])
+  ).stdout
+    .split('\0')
+    .filter((file) => file !== '');
+  return { result: 'committed', sha, files };
 };
 
 /**

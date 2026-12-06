@@ -37,6 +37,16 @@ export function routineSections(props: {
   unsupported?: JSX.Element;
   /** Picked items its owner can't use now, on a saved routine's page. */
   unusableItems?: Accessor<readonly UnusableItem[]>;
+  /**
+   * Fields a new routine from a template still needs: trigger ids, and
+   * knobs as `<step output>:<knob name>`.
+   */
+  missing?: Accessor<{
+    triggers: readonly string[];
+    knobs: readonly string[];
+    /** Ask AI steps, by id, whose agent must be picked. */
+    agents: readonly string[];
+  }>;
 }) {
   const triggers = () => props.draft()?.triggers ?? [];
   const hasCodeStep = () => {
@@ -56,6 +66,7 @@ export function routineSections(props: {
         <props.slots.Triggers
           layout="rows"
           triggers={triggers()}
+          missing={props.missing?.().triggers}
           onChange={setTriggers}
         />
       </Show>
@@ -112,6 +123,8 @@ export function routineSections(props: {
                 }
                 slots={props.slots}
                 unusableItems={props.unusableItems?.()}
+                missingKnobs={props.missing?.().knobs}
+                missingAgents={props.missing?.().agents}
                 subRoutines={draft().subRoutines}
                 subRoutineProblems={draft().subRoutineProblems}
                 onSubRoutineProblemsChange={(problems) =>

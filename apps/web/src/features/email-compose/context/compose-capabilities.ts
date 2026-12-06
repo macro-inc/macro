@@ -10,7 +10,6 @@ import type { LocalDraft } from '../core/local-draft';
 import type { DraftFormAttachment } from '../primitives/email-form-state';
 
 export interface EmailInbox extends SenderInbox {
-  provider?: 'GMAIL' | 'OUTLOOK';
   settings: {
     signature?: string | null;
     signature_on_replies_forwards?: boolean | null;
@@ -180,7 +179,9 @@ export interface EmailDraftStorage {
     threadId: string;
     attachments: EmailMessage['attachments_draft'];
   }>;
-  saveDraft(input: SaveEmailDraft): Promise<DraftSaveResult>;
+  saveDraft(
+    input: SaveEmailDraft & { waitForCommit?: boolean }
+  ): Promise<DraftSaveResult>;
   /**
    * Records a discard before the composer waits for its saves, so it is not
    * lost if the page closes meanwhile; `deleteDraft` then carries it out.
@@ -273,7 +274,7 @@ export interface EmailDelivery {
    * until a status check answers, and once more if it was delivered.
    */
   outgoing?: () => OutgoingEmail[];
-  /** Reports each change until the send is sent, fails, is cancelled, or leaves this device. */
+  /** Emits only changed progress and stops after a final outcome or when the send leaves this device. */
   watchSend?(
     sendAttemptId: string,
     changed: (progress: EmailSendProgress) => void
@@ -381,6 +382,11 @@ export interface EmailComposeFeedback {
       options?: ComposeNoticeOptions
     ): number | undefined;
     alert(message: string, options?: ComposeNoticeOptions): number | undefined;
+    /** Work in progress, such as a send under way. */
+    loading(
+      message: string,
+      options?: ComposeNoticeOptions
+    ): number | undefined;
     dismiss(id: number): void;
   };
   /** A modal notice with a single acknowledgement; resolves when dismissed. */

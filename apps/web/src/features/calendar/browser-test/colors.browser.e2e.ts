@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import de from '../../../lib/i18n/locales/de';
 import { answerCalendar, organizedEvent } from './calendar-routes';
+import { expectNoEnglish, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 
 const CAPABILITIES = {
@@ -89,10 +91,15 @@ async function openColors(
 /** Opens the picker behind the square named `label` and types `hex` in. */
 async function typeColor(page: Page, label: string, hex: string) {
   await page.getByRole('button', { name: label, exact: true }).click();
+  const close = page.getByRole('button', { name: 'Close color picker' });
+  // The popover focuses its first control after mounting. Wait for that
+  // before directing keyboard input to the hex field.
+  await expect(close).toBeFocused();
   const field = page.getByRole('textbox', { name: 'Hex color' });
   await field.fill(hex);
   await field.press('Enter');
-  await page.getByRole('button', { name: 'Close color picker' }).click();
+  await close.click();
+  await expect(close).toBeHidden();
 }
 
 /**
@@ -248,7 +255,7 @@ test.describe('calendar colors in Settings → Calendar', () => {
   test("fill the calendar's events as picked, the calendar's own over the account's", async ({
     page,
   }) => {
-    await openColors(page, '/colors.html?surface=settings');
+    const server = await openColors(page, '/colors.html?surface=settings');
     const event = page.locator('.fc-event', { hasText: 'Planning' });
     await expect(event).toHaveCSS('color', DARK_INK);
 
@@ -257,6 +264,9 @@ test.describe('calendar colors in Settings → Calendar', () => {
     await expect(event).toHaveCSS('color', LIGHT_INK);
 
     await typeColor(page, 'Color for Work (viewer@example.com)', NAVY.hex);
+    await expect
+      .poll(() => server.colorWrites)
+      .toEqual([{ calendarId: 'calendar-1', color: NAVY.hex }]);
     await expect(event).toHaveCSS('background-color', NAVY.rgb);
 
     await page
@@ -273,35 +283,35 @@ test.describe('calendar colors in Settings → Calendar', () => {
 
 test.describe('calendar colors in Settings → Calendar in German', () => {
   test.use({ locale: 'de-DE' });
+  const words = wordsIn(de).calendar;
 
-  // Settings → Calendar isn't translated yet: the picker it opens stays in
-  // English beside its rows, while the calendar menu's picker speaks German.
-  test('the picker stays in English, as the rest of the page is', async ({
+  // Class web-cal-interface-language: when this fails, the picker Settings →
+  // Calendar opens shows English beside the page's German.
+  test('the picker speaks German, as the rest of the page does', async ({
     page,
   }) => {
     await openColors(page, '/colors.html?surface=settings');
-    await page
-      .getByRole('button', {
-        name: 'Color for Work (viewer@example.com)',
-        exact: true,
-      })
-      .click();
+    const name = words.calendarColorFor
+      .replace('{{calendar}}', 'Work')
+      .replace('{{email}}', 'viewer@example.com');
+    await page.getByRole('button', { name, exact: true }).click();
     const picker = page.getByRole('dialog', {
-      name: 'Calendar color',
+      name: words.color,
       exact: true,
     });
     await expect(
-      picker.getByRole('textbox', { name: 'Hex color', exact: true })
+      picker.getByRole('textbox', { name: words.colorPickerHex, exact: true })
     ).toBeVisible();
     await expect(
-      picker.getByRole('button', { name: 'Rose', exact: true })
+      picker.getByRole('button', { name: words.swatchRose, exact: true })
     ).toBeVisible();
     await expect(
       picker.getByRole('button', {
-        name: 'Reset Color for Work (viewer@example.com)',
+        name: words.colorPickerResetLabel.replace('{{label}}', name),
         exact: true,
       })
-    ).toHaveText('Reset to default');
+    ).toHaveText(words.colorPickerReset);
+    await expectNoEnglish(picker, de, ['Work', 'viewer@example.com']);
   });
 });
 

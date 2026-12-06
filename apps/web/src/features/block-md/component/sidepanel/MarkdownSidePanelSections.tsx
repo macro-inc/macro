@@ -4,6 +4,7 @@ import {
   EntityPropertiesSection,
   EntityTagsSection,
 } from '@app/features/property/side-panel/properties';
+import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
 import {
@@ -30,6 +31,7 @@ import { useAttachmentReferencesQuery } from '@queries/storage/attachment-refere
 import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
 import type { EntityType as PropertiesEntityType } from '@service-properties/generated/schemas/entityType';
 import { createCallback } from '@solid-primitives/rootless';
+import { Skeleton } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
@@ -104,16 +106,23 @@ function DetailsSectionContent(props: { documentId: string }) {
   const metadata = createMemo(() => query.data);
 
   return (
-    <DetailsGrid
-      owner={() => metadata()?.owner}
-      folder={() => {
-        const id = metadata()?.projectId;
-        const name = metadata()?.projectName;
-        return id && name ? { id, name } : undefined;
-      }}
-      createdAt={() => metadata()?.createdAt}
-      updatedAt={() => metadata()?.updatedAt}
-    />
+    <Show
+      when={!query.isPending}
+      fallback={
+        <Skeleton.Section label={t('documentLoading.document')} count={3} />
+      }
+    >
+      <DetailsGrid
+        owner={() => metadata()?.owner}
+        folder={() => {
+          const id = metadata()?.projectId;
+          const name = metadata()?.projectName;
+          return id && name ? { id, name } : undefined;
+        }}
+        createdAt={() => metadata()?.createdAt}
+        updatedAt={() => metadata()?.updatedAt}
+      />
+    </Show>
   );
 }
 
