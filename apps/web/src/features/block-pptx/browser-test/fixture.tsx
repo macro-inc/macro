@@ -130,8 +130,9 @@ function Fixture() {
     );
   }
 
+  // `?bench` opens nothing: an editor's renders would share the bench's worker.
   const initial = params.get('deck') ?? DECKS['Kitchen sink (financial)'];
-  openCorpus(initial).catch(showError);
+  if (!params.has('bench')) openCorpus(initial).catch(showError);
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,

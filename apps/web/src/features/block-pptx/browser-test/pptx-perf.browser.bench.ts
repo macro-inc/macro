@@ -30,14 +30,19 @@ function decks(): string[] {
     .sort();
 }
 
+function runs(): number {
+  const raw = process.env.PPTX_BENCH_RUNS ?? '3';
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1)
+    throw new Error(`PPTX_BENCH_RUNS must be a positive integer, not "${raw}"`);
+  return n;
+}
+
 test('pptx engine timings', async ({ page }) => {
-  await page.goto('/');
+  const options = { stage: 1920, thumbnail: 300, runs: runs() };
+  // No deck open, so no editor renders on the bench's worker.
+  await page.goto('/?bench');
   await page.waitForFunction(() => typeof window.pptxBench === 'function');
-  const options = {
-    stage: 1920,
-    thumbnail: 300,
-    runs: Number(process.env.PPTX_BENCH_RUNS ?? 3),
-  };
   // Warm the worker, the wasm module and the fonts once, untimed.
   await page.evaluate(([deck, o]) => window.pptxBench(deck, o), [
     'generated/kitchen-sink-financial.pptx',
@@ -58,7 +63,7 @@ test('pptx engine timings', async ({ page }) => {
         timing.outline.toFixed(1),
         timing.firstSlide.toFixed(1),
         timing.thumbnails.toFixed(1),
-        timing.edit.toFixed(1),
+        timing.edit?.toFixed(1) ?? '-',
         timing.save.toFixed(1),
         timing.firstPaint.toFixed(1),
       ].join('\t')
