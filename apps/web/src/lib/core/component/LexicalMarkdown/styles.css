@@ -761,3 +761,24 @@ mark {
     display: none !important;
   }
 }
+
+/* The empty line holding the caret shows a hint (emptyLineHintPlugin). It
+ * overlays the line, so nothing moves, and print leaves it out. */
+@media screen {
+  [data-empty-line-hint] {
+    position: relative;
+  }
+
+  [data-empty-line-hint]::before {
+    content: attr(data-empty-line-hint);
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    overflow: hidden;
+    color: var(--color-ink-placeholder);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    user-select: none;
+  }
+}

@@ -237,3 +237,47 @@ test('the menu shows eleven rows and opens upward near the bottom', async ({
   expect(above.y + above.height).toBeLessThanOrEqual(caret.y + 1);
   expect(above.y).toBeGreaterThanOrEqual(0);
 });
+
+test('the empty line holding the caret shows a hint', async ({ page }) => {
+  const editor = documentEditor(page);
+  await editor.locator('p').last().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  const hinted = editor.locator('[data-empty-line-hint]');
+  await expect(hinted).toHaveCount(1);
+  await expect(hinted).toHaveAttribute(
+    'data-empty-line-hint',
+    'Press / for commands, @ to mention'
+  );
+  // Only the caret's line, the last one, is hinted, and in place.
+  const empty = editor.locator('p').last();
+  await expect(empty).toHaveAttribute('data-empty-line-hint');
+  const height = (await empty.boundingBox())?.height;
+  const before = await empty.evaluate((el) => {
+    const style = getComputedStyle(el, '::before');
+    return { content: style.content, position: style.position };
+  });
+  expect(before).toEqual({
+    content: '"Press / for commands, @ to mention"',
+    position: 'absolute',
+  });
+
+  // The first key takes the hint away; erasing it brings it back.
+  await page.keyboard.type('a');
+  await expect(hinted).toHaveCount(0);
+  await page.keyboard.press('Backspace');
+  await expect(empty).toHaveAttribute('data-empty-line-hint');
+  expect((await empty.boundingBox())?.height).toBe(height);
+
+  // An empty heading names its level.
+  await page.keyboard.type('## ');
+  await expect(editor.locator('h2')).toHaveAttribute(
+    'data-empty-line-hint',
+    'Heading 2'
+  );
+
+  // Leaving the editor hides it.
+  await editor.evaluate((el) => el.blur());
+  await expect(hinted).toHaveCount(0);
+});

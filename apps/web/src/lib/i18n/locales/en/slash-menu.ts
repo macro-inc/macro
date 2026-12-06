@@ -40,4 +40,8 @@ export default {
   database: 'Database',
   // A live answer computed from a database.
   query: 'Query',
+  // Faint hint on the empty line holding the cursor.
+  emptyLineHint: 'Press / for commands, @ to mention',
+  // Faint hint on an empty heading, naming its level.
+  emptyHeadingHint: 'Heading {{level}}',
 };

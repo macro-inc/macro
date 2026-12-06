@@ -11,6 +11,7 @@ import { render } from 'solid-js/web';
 import { buildConfig } from '../../../builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '../../../builder/MarkdownShell';
 import { initializeLexical } from '../../../init';
+import { emptyLineHintPlugin } from '../../../plugins/empty-line-hint/emptyLineHintPlugin';
 
 initializeLexical();
 
@@ -26,7 +27,8 @@ function Fixture() {
   const editor = buildConfig('markdown')
     .namespace('slash-menu-document')
     .withActions()
-    .withCode({ promptBlocks: true });
+    .withCode({ promptBlocks: true })
+    .use(emptyLineHintPlugin());
   return (
     <main class="h-dvh overflow-y-auto p-6 bg-page text-ink max-w-2xl">
       <section data-testid="document">

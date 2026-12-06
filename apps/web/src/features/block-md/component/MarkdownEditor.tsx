@@ -45,6 +45,7 @@ import {
   blameTooltipPlugin,
   createBlameTooltipStore,
 } from '@core/component/LexicalMarkdown/plugins/blame-tooltip';
+import { emptyLineHintPlugin } from '@core/component/LexicalMarkdown/plugins/empty-line-hint/emptyLineHintPlugin';
 import {
   DO_SEARCH_COMMAND,
   FloatingSearchHighlight,
@@ -388,6 +389,7 @@ export function MarkdownEditor(props: {
       isIOS || isNativeMobilePlatform() ? () => md.scrollContainer : undefined,
     slots: {
       afterMentions: [
+        emptyLineHintPlugin(),
         tagsPlugin({
           menu: tagsMenuOperations,
           peerIdValidator: peerIdValidator(),

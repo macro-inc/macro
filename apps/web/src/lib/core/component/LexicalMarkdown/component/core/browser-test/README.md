@@ -135,7 +135,9 @@ section labels and arrow-key order, the word-start filter, that Enter runs
 only a row of the query on screen and a fresh slash starts unfiltered, the
 menu's height and upward flip near the bottom of the viewport, Heading 4 from
 the menu and from `####`, and that Date inserts today's mention with its
-picker open. Run just this suite by
+picker open. The fixture also runs the empty-line hint: only the focused
+empty line shows it, without moving, and the first key, a blur or text hides
+it. Run just this suite by
 adding `slash-menu.browser.e2e.ts` to the command above. On a busy machine the
 first test after Vite starts can time out while the dev server warms up; rerun
 it before reading anything into that.
