@@ -1,0 +1,22 @@
+crates/connect_server/src/api_connector_test.rs
+  s_a5bb497530fc09::t_1cbe7328b5dc68 609-669
+crates/connect_server/src/gateway_test.rs
+  s_a5bb497530fc09::t_1cbe7328b5dc68 461-464,497-498
+  s_a5bb497530fc09::t_4814d1967a65b8 395-460,465-496,499-522
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66badfa33f76151991ded01970bcc40cea67a0c2",
+  "prompts": {},
+  "sessions": {
+    "s_a5bb497530fc09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d395e038-8a25-446c-a820-2b23f0cc416d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
