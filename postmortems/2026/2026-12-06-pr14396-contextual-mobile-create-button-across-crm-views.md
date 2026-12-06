@@ -6,6 +6,7 @@ area: "crm"
 crates:
   - "web"
 paths:
+  - "apps/docs/product/crm.mdx"
   - "apps/web/src/features/crm/README.md"
   - "apps/web/src/features/crm/activity-tasks-adapter.tsx"
   - "apps/web/src/features/crm/browser-test/member-access/fixture.tsx"
