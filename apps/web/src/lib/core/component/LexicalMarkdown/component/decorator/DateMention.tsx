@@ -15,6 +15,7 @@ import {
   COMMAND_PRIORITY_NORMAL,
   type EditorState,
   KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
 } from 'lexical';
 import { createMemo, createSignal, Show, useContext } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -89,6 +90,16 @@ export function DateMention(props: DateMentionDecoratorProps) {
             return true;
           }
           return false;
+        },
+        COMMAND_PRIORITY_NORMAL
+      ),
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        () => {
+          if (!datePickerOpen()) return false;
+          insertedAt = undefined;
+          setDatePickerOpen(false);
+          return true;
         },
         COMMAND_PRIORITY_NORMAL
       ),

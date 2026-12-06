@@ -199,6 +199,16 @@ test('Date inserts today with its picker open', async ({ page }) => {
   await page.keyboard.type(' is due');
   await expect(picker).toBeHidden();
   await expect(editor).toContainText('Today is due');
+
+  // Escape closes a picker the caret still rests beside.
+  await page.keyboard.type(', or ');
+  await page.keyboard.type('/date');
+  await page.keyboard.press('Enter');
+  await expect(chip).toHaveCount(2);
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(editor).toBeFocused();
 });
 
 test('the menu shows eleven rows and opens upward near the bottom', async ({

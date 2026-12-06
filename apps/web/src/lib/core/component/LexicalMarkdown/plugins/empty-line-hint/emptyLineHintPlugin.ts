@@ -7,10 +7,7 @@ import {
   $isParagraphNode,
   $isRangeSelection,
   $isRootNode,
-  BLUR_COMMAND,
-  COMMAND_PRIORITY_LOW,
   type EditorState,
-  FOCUS_COMMAND,
   type LexicalEditor,
   type NodeKey,
 } from 'lexical';
@@ -52,7 +49,6 @@ function $hintTarget(): HintTarget | undefined {
  */
 export function emptyLineHintPlugin(): PluginFunction {
   return (editor: LexicalEditor) => {
-    let focused = false;
     let hinted: HTMLElement | null = null;
 
     const clear = () => {
@@ -60,42 +56,49 @@ export function emptyLineHintPlugin(): PluginFunction {
       hinted = null;
     };
 
-    const refresh = (state: EditorState = editor.getEditorState()) => {
+    // Focus is read from the DOM: Lexical skips its blur command while the
+    // editor is read-only, so a remembered flag would go stale.
+    const hasFocus = () =>
+      editor.getRootElement()?.contains(document.activeElement) ?? false;
+
+    const refresh = (
+      state: EditorState = editor.getEditorState(),
+      focused = hasFocus()
+    ) => {
       const target =
-        focused && editor.isEditable() && !editorIsEmpty(state)
-          ? state.read($hintTarget)
-          : undefined;
-      const element = target ? editor.getElementByKey(target.key) : null;
+        focused && editor.isEditable() ? state.read($hintTarget) : undefined;
+      const show = target && !editorIsEmpty(state);
+      const element = show ? editor.getElementByKey(target.key) : null;
       if (element !== hinted) clear();
       if (!target || !element) return;
       element.setAttribute(EMPTY_LINE_HINT_ATTRIBUTE, target.hint);
       hinted = element;
     };
 
-    const setFocused = (next: boolean) => {
-      focused = next;
-      refresh();
-      return false;
+    const onFocusIn = () => refresh();
+    // While focus moves, the next element is only known from the event.
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      const root = editor.getRootElement();
+      refresh(undefined, next instanceof Node && !!root?.contains(next));
     };
 
-    focused =
-      editor.getRootElement()?.contains(document.activeElement) ?? false;
-    refresh();
-
     return mergeRegister(
+      editor.registerRootListener((root, previous) => {
+        previous?.removeEventListener('focusin', onFocusIn);
+        previous?.removeEventListener('focusout', onFocusOut);
+        root?.addEventListener('focusin', onFocusIn);
+        root?.addEventListener('focusout', onFocusOut);
+        refresh();
+      }),
       editor.registerUpdateListener(({ editorState }) => refresh(editorState)),
       editor.registerEditableListener(() => refresh()),
-      editor.registerCommand(
-        FOCUS_COMMAND,
-        () => setFocused(true),
-        COMMAND_PRIORITY_LOW
-      ),
-      editor.registerCommand(
-        BLUR_COMMAND,
-        () => setFocused(false),
-        COMMAND_PRIORITY_LOW
-      ),
-      clear
+      () => {
+        const root = editor.getRootElement();
+        root?.removeEventListener('focusin', onFocusIn);
+        root?.removeEventListener('focusout', onFocusOut);
+        clear();
+      }
     );
   };
 }

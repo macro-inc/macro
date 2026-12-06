@@ -3,11 +3,10 @@ import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
-  BLUR_COMMAND,
   createEditor,
   type ElementNode,
-  FOCUS_COMMAND,
   type LexicalEditor,
+  SKIP_SCROLL_INTO_VIEW_TAG,
 } from 'lexical';
 import { afterEach, expect, it } from 'vitest';
 import {
@@ -30,6 +29,7 @@ function editorWithEmptyLine(line: 'paragraph' | 'h2') {
   });
   const root = document.createElement('div');
   root.contentEditable = 'true';
+  root.tabIndex = 0;
   document.body.append(root);
   editor.setRootElement(root);
   const dispose = emptyLineHintPlugin()(editor);
@@ -52,7 +52,7 @@ function editorWithEmptyLine(line: 'paragraph' | 'h2') {
     },
     { discrete: true }
   );
-  editor.dispatchCommand(FOCUS_COMMAND, new FocusEvent('focus'));
+  root.focus();
   return { editor, root };
 }
 
@@ -69,7 +69,8 @@ function type(editor: LexicalEditor, text: string) {
       last.append($createTextNode(text));
       last.selectEnd();
     },
-    { discrete: true }
+    // jsdom can't measure the caret to scroll it into view.
+    { discrete: true, tag: SKIP_SCROLL_INTO_VIEW_TAG }
   );
 }
 
@@ -88,11 +89,21 @@ it('names an empty heading by its level', () => {
 
 it('hides the hint while the editor is blurred or read-only', () => {
   const { editor, root } = editorWithEmptyLine('paragraph');
-  editor.dispatchCommand(BLUR_COMMAND, new FocusEvent('blur'));
+  const elsewhere = document.createElement('input');
+  document.body.append(elsewhere);
+  cleanups.push(() => elsewhere.remove());
+
+  elsewhere.focus();
   expect(hints(root)).toEqual([]);
 
-  editor.dispatchCommand(FOCUS_COMMAND, new FocusEvent('focus'));
+  root.focus();
+  expect(hints(root)).toHaveLength(1);
   editor.setEditable(false);
+  expect(hints(root)).toEqual([]);
+
+  // Focus leaving a read-only editor still counts once it is editable again.
+  elsewhere.focus();
+  editor.setEditable(true);
   expect(hints(root)).toEqual([]);
 });
 
