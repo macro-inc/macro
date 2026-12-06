@@ -161,6 +161,13 @@ impl PptxDocument {
         Ok(())
     }
 
+    /// Moves a collaborative presentation to the newest layout: the next
+    /// `collabChanges` rewrites the shared maps in it, in one batch.
+    #[wasm_bindgen(js_name = upgradeCollabLayout)]
+    pub fn upgrade_collab_layout(&mut self) -> Result<(), JsError> {
+        self.pres().upgrade_collab_layout().map_err(js_err)
+    }
+
     /// Entry changes the shared maps need after local edits since the last
     /// call (JSON `CollabChange[]`: string-map entries, and in format 2
     /// shared-text changes).

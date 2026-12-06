@@ -43,7 +43,8 @@ type LogEntry =
   | { kind: 'breakGroup' }
   | { kind: 'enableCollab'; seed: number; format: CollabFormat }
   | { kind: 'collabChanges' }
-  | { kind: 'applyCollab'; changes: string };
+  | { kind: 'applyCollab'; changes: string }
+  | { kind: 'upgradeCollab' };
 
 /** What a document was opened from. */
 type Source =
@@ -134,6 +135,7 @@ async function recover() {
           .with({ kind: 'applyCollab' }, ({ changes }) =>
             doc.applyCollab(changes)
           )
+          .with({ kind: 'upgradeCollab' }, () => doc.upgradeCollabLayout())
           .exhaustive(() => {
             throw new Error('Unknown change log entry');
           });
@@ -234,6 +236,17 @@ async function serve(
         return undefined;
       });
       entryFor(docKey).collab = true;
+      const changes = takeChanges(docKey);
+      return [{ id, ok: true, kind: 'collab', changes }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'upgradeCollab' }, ({ docKey }) => {
+      record(docKey, { kind: 'upgradeCollab' }, (doc) => {
+        doc.upgradeCollabLayout();
+        return undefined;
+      });
       const changes = takeChanges(docKey);
       return [{ id, ok: true, kind: 'collab', changes }, []] as [
         PptxResponse,

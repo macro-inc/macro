@@ -209,6 +209,20 @@ export async function enableCollab(
   ).changes;
 }
 
+/**
+ * Moves a collaborative presentation to the newest layout; resolves with the
+ * changes that rewrite the shared maps in it (one batch).
+ */
+export async function upgradeCollab(docKey: string): Promise<CollabChange[]> {
+  return (
+    await request({ kind: 'upgradeCollab', docKey }, 'collab', [], {
+      name: 'pptx.collab.upgrade',
+      sampling: 'perf',
+      attributes: { 'pptx.doc_key': docKey },
+    })
+  ).changes;
+}
+
 /** Applies shared-map changes made elsewhere (other peers, undo, redo). */
 export async function applyCollabChanges(
   docKey: string,
