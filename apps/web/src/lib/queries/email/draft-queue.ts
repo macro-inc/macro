@@ -1,3 +1,7 @@
+import {
+  draftFormAttachments,
+  forwardedAttachmentIntentKey,
+} from '@app/features/email-compose/core/draft-form-attachments';
 import type {
   DraftAttempt,
   LocalDraft,
@@ -5,6 +9,7 @@ import type {
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { ThrownResultError } from '@core/util/result';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import {
   readRecordsByKeys,
@@ -40,6 +45,7 @@ import { emailKeys } from './keys';
 import {
   abandonDraftDelete,
   beginDraftAttempt,
+  clearRemovedForwardedReceipts,
   draftSyncPaused,
   emailSendOwnsDraft,
   localDraftMessage,
@@ -52,7 +58,7 @@ import {
   watchLocalEmailSends,
 } from './local-drafts';
 import { emailSendDelivering, isEmailSendIntent } from './send-intent';
-import { fetchAndCacheThread } from './thread';
+import { fetchAndCacheThread, fetchFreshEmailThread } from './thread';
 
 export {
   assertEmailDraftQueueAvailable,
@@ -88,6 +94,22 @@ export async function readEmailDraft(
   // Without one, preserve the read error rather than inventing an empty draft.
   if (cached?.isErr() && !local) throw cached.error;
   const selected = cached?.isOk() ? cached.value.records[0] : undefined;
+  const serverDraft = selected?.record.isDraft
+    ? mapGraphqlEmailMessage(selected.record)
+    : undefined;
+  const sameGeneration =
+    !!local?.serverDraftId &&
+    local.serverDraftId === serverDraft?.db_id &&
+    (local.content.draft_generation ?? 0) ===
+      (serverDraft.draft_generation ?? 0);
+  const registeredForwarded =
+    sameGeneration &&
+    options.attachments !== false &&
+    !selected?.identity?.pending &&
+    (local.removedForwardedAttachments?.length ||
+      local.attachments.some((file) => file.type === 'forwarded'))
+      ? new Set(serverDraft.attachments_forwarded.map((a) => a.attachment_id))
+      : undefined;
   // Cancellation advances the server generation before restoring the local copy.
   // An older accepted/sent cache record must not hide that restored draft.
   // At the same or newer generation, server delivery state remains authoritative.
@@ -98,15 +120,114 @@ export async function readEmailDraft(
         (local.content.draft_generation ?? 0) &&
         (!selected.record.isDraft || local.status === 'synced')))
   ) {
+    // The save can settle before the forwarded attachment POSTs. Restore the
+    // working copy's intended files when the cached draft lacks them.
+    let draft = serverDraft;
+    let workingCopy = local;
+    let attachments;
+    if (local && serverDraft && registeredForwarded) {
+      const forwarded = local.attachments.filter(
+        (file) => file.type === 'forwarded'
+      );
+      const missing = forwarded.filter(
+        (file) => !registeredForwarded.has(file.attachmentId)
+      );
+      const hasReceipt = missing.some(
+        (file) => file.registrationPending === false
+      );
+      const removedFiles = new Set(
+        local.removedForwardedAttachments?.map((file) => file.attachmentId)
+      );
+      const hasCachedRemoval = [...removedFiles].some((id) =>
+        registeredForwarded.has(id)
+      );
+      // The cache may predate a receipt or show a removal by another device.
+      let fresh: typeof serverDraft | undefined;
+      if (hasReceipt || hasCachedRemoval) {
+        const thread = await fetchFreshEmailThread(
+          serverDraft.thread_db_id,
+          serverDraft.db_id
+        ).catch((error) => {
+          if (
+            error instanceof ThrownResultError &&
+            error.errors.some(({ code }) =>
+              ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(code)
+            )
+          )
+            throw error;
+          return undefined;
+        });
+        fresh = thread?.messages.find(
+          (message) => message.db_id === serverDraft.db_id
+        );
+        if (thread && !fresh)
+          throw new ThrownResultError([
+            {
+              code: 'NOT_FOUND',
+              message: 'Email draft is no longer available',
+            },
+          ]);
+        if (fresh && !fresh.is_draft)
+          throw new ThrownResultError([
+            {
+              code: 'NOT_FOUND',
+              message: 'Email message is no longer a draft',
+            },
+          ]);
+        if (fresh) {
+          draft = fresh;
+          if (fresh.draft_generation !== serverDraft.draft_generation)
+            workingCopy = undefined;
+        }
+      }
+      if (missing.length || hasCachedRemoval) {
+        const cancelled = new Set(
+          workingCopy?.removedForwardedAttachments?.map(
+            forwardedAttachmentIntentKey
+          )
+        );
+        const saved = draftFormAttachments(draft).map((file) =>
+          !fresh &&
+          file.type === 'forwarded' &&
+          removedFiles.has(file.attachmentId)
+            ? { ...file, registrationUnverified: true }
+            : file
+        );
+        const savedIds = new Set(saved.map((file) => file.attachmentId));
+        const recoverable = [];
+        const removed = new Set<string>();
+        if (workingCopy) {
+          for (const file of forwarded) {
+            if (savedIds.has(file.attachmentId)) continue;
+            const removing = cancelled.has(forwardedAttachmentIntentKey(file));
+            if (file.registrationPending === true && !removing)
+              recoverable.push(file);
+            if (file.registrationPending === false || removing) {
+              if (fresh) removed.add(file.attachmentId);
+              else
+                recoverable.push({
+                  ...file,
+                  registrationPending: false,
+                  registrationUnverified: true,
+                });
+            }
+          }
+          if (removed.size)
+            await clearRemovedForwardedReceipts(local, removed).catch(
+              reportError
+            );
+        }
+        attachments = [...saved, ...recoverable];
+      }
+    }
     return {
-      draft: selected.record.isDraft
-        ? mapGraphqlEmailMessage(selected.record)
-        : undefined,
+      draft,
       persistence: selected.identity?.pending
         ? ('queued' as const)
         : ('committed' as const),
       mutationUuid: local?.key ?? selected.identity?.mutationUuid ?? undefined,
-      local: selected.record.isDraft ? local : undefined,
+      local: draft ? workingCopy : undefined,
+      ...(attachments ? { attachments } : {}),
     };
   }
   const discarding = local?.status === 'deleting';
@@ -124,14 +245,14 @@ export async function readEmailDraft(
       attachments:
         options.attachments === false
           ? undefined
-          : await restoreLocalAttachments(local),
+          : registeredForwarded
+            ? await restoreLocalAttachments(local, registeredForwarded)
+            : await restoreLocalAttachments(local),
     };
   }
   if (!selected) return;
   return {
-    draft: selected.record.isDraft
-      ? mapGraphqlEmailMessage(selected.record)
-      : undefined,
+    draft: serverDraft,
     persistence: selected.identity?.pending
       ? ('queued' as const)
       : ('committed' as const),

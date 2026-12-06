@@ -77,17 +77,20 @@ export async function fetchFreshEmailThread(
   threadId: string,
   requiredMessageId?: string
 ): Promise<Thread> {
+  const trace = Telemetry.captureContext();
   let offset = 0;
   let merged: Thread | undefined;
 
   while (true) {
     const page = (
       await throwOnErr(() =>
-        emailClient.getThread({
-          thread_id: threadId,
-          offset,
-          limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-        })
+        trace.run(() =>
+          emailClient.getThread({
+            thread_id: threadId,
+            offset,
+            limit: DEFAULT_THREAD_MESSAGES_LIMIT,
+          })
+        )
       )
     ).thread;
 

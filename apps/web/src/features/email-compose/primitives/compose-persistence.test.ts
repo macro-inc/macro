@@ -1537,7 +1537,12 @@ it('recovers local and forwarded attachments without retaining remote-only attac
   ).toHaveBeenLastCalledWith(
     expect.objectContaining({
       draftId: 'recovered',
-      attachments: [{ attachmentId: 'original-file' }],
+      attachments: [
+        {
+          attachmentId: 'original-file',
+          registrationIntent: expect.any(String),
+        },
+      ],
     })
   );
   expect(

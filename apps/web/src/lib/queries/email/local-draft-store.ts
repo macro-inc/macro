@@ -386,6 +386,14 @@ export function createLocalDraftStore(
                     }
                     const { expectedRevision: _expectedRevision, ...snapshot } =
                       input;
+                    const sameServerDraft =
+                      !!previous?.serverDraftId &&
+                      previous.serverDraftId === input.serverDraftId &&
+                      (previous.content.draft_generation ?? 0) ===
+                        (input.content.draft_generation ?? 0);
+                    const removedForwardedAttachments = sameServerDraft
+                      ? previous.removedForwardedAttachments
+                      : undefined;
                     const draft: StoredDraft = {
                       ...snapshot,
                       epoch: session.epoch,
@@ -394,7 +402,21 @@ export function createLocalDraftStore(
                       queuedAttemptId: previous?.queuedAttemptId,
                       // An edit drops a discard the queue has not admitted.
                       deleteAttemptId: undefined,
+                      removedForwardedAttachments,
                       attachments: input.attachments.map((attachment) => {
+                        if (
+                          attachment.type === 'forwarded' &&
+                          sameServerDraft &&
+                          previous.attachments.some(
+                            (saved) =>
+                              saved.type === 'forwarded' &&
+                              saved.attachmentId === attachment.attachmentId &&
+                              saved.registrationIntent ===
+                                attachment.registrationIntent &&
+                              saved.registrationPending === false
+                          )
+                        )
+                          return { ...attachment, registrationPending: false };
                         if (attachment.type !== 'local') return attachment;
                         const receipt = previous?.attachments.find(
                           (saved) =>

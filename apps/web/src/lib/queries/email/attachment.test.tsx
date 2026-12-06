@@ -1,7 +1,10 @@
 import { createNativeStagedUploadFile } from '@core/mobile/nativeStagedUpload';
 import { err, ok, type Result } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useUploadDraftAttachmentsMutation } from './attachment';
+import {
+  useAddForwardedAttachmentsMutation,
+  useUploadDraftAttachmentsMutation,
+} from './attachment';
 import { mountEmailMutation } from './tests/mutation';
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -12,6 +15,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 const addDraftAttachmentMock = vi.hoisted(() => vi.fn());
+const addForwardedAttachmentMock = vi.hoisted(() => vi.fn());
 const completeDraftAttachmentMock = vi.hoisted(() => vi.fn());
 const removeDraftAttachmentMock = vi.hoisted(() => vi.fn());
 const uploadToPresignedUrlMock = vi.hoisted(() => vi.fn());
@@ -22,6 +26,7 @@ const contentHashMock = vi.hoisted(() => vi.fn(async () => 'a'.repeat(64)));
 vi.mock('@service-email/client', () => ({
   emailClient: {
     addDraftAttachment: addDraftAttachmentMock,
+    addForwardedAttachment: addForwardedAttachmentMock,
     completeDraftAttachment: completeDraftAttachmentMock,
     removeDraftAttachment: removeDraftAttachmentMock,
   },
@@ -65,6 +70,21 @@ beforeEach(() => {
   completeDraftAttachmentMock.mockResolvedValue(ok(undefined));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('continues registering files after a local receipt write fails', async () => {
+  addForwardedAttachmentMock.mockResolvedValue(ok(undefined));
+  const onRegistered = vi.fn(async () => {});
+  onRegistered.mockRejectedValueOnce(new Error('Disk full'));
+  const mutation = mountEmailMutation(useAddForwardedAttachmentsMutation);
+  await mutation.mutateAsync({
+    draftID: 'draft-1',
+    attachments: [{ attachmentID: 'first' }, { attachmentID: 'second' }],
+    onRegistered,
+  });
+  expect(onRegistered.mock.calls).toEqual([['first'], ['second']]);
+  expect(addForwardedAttachmentMock).toHaveBeenCalledTimes(2);
+  expect(toastFailureMock).not.toHaveBeenCalled();
+});
 
 describe('useUploadDraftAttachmentsMutation', () => {
   it('assigns the attachment id before the content upload completes', async () => {

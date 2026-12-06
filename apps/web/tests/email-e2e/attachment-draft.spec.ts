@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import {
   attach,
   composeNew,
+  graphqlOperation,
   loadAppSteadily,
   relayUploads,
   routeDraftId,
@@ -14,6 +15,7 @@ import { expect, type Mailbox, test } from './harness/fixtures';
 import { addMailbox, readMailbox } from './harness/journeys';
 import { PROVIDERS } from './harness/providers';
 import { onlySentRaw, replyEditor } from './harness/send';
+import { hold } from './harness/states-send1';
 import { storedAttachment } from './harness/thread';
 import { confirmed, did, saw } from './ledger/record';
 
@@ -171,6 +173,16 @@ for (const provider of PROVIDERS) {
       });
       const thread = await mailbox.synced('Harbour');
       await mailbox.open(`/app/mail/${thread.id}`);
+      const draftSave = await hold(
+        page,
+        (request) => graphqlOperation(request) === 'SaveEmailDraft'
+      );
+      const registration = await hold(
+        page,
+        (request) =>
+          request.method() === 'POST' &&
+          new URL(request.url()).pathname.endsWith('/forwarded-attachments')
+      );
       await page.getByText('The picture and the menu.').first().hover();
       await page.getByRole('button', { name: 'Forward', exact: true }).click();
       const removePhoto = page.getByRole('button', {
@@ -183,6 +195,14 @@ for (const provider of PROVIDERS) {
       await page.keyboard.press('Enter');
       await replyEditor(page).click();
       await replyEditor(page).pressSequentially('For the weekend.');
+
+      const send = page.getByRole('button', { name: 'Send email' });
+      await draftSave.arrived;
+      try {
+        await expect(send).toBeDisabled();
+      } finally {
+        await draftSave.release();
+      }
 
       // The pill of the picture is the button beside its Remove button.
       await removePhoto
@@ -218,13 +238,21 @@ for (const provider of PROVIDERS) {
       await page.keyboard.press('Escape');
       await expect(viewer).toBeHidden();
 
-      await removeMenu.click();
-      did('AC-087');
+      await registration.arrived;
+      // Send must wait. Removing a file during registration should succeed
+      // once the pending registration has finished.
+      try {
+        await expect(send).toBeDisabled();
+        await removeMenu.click();
+        did('AC-087');
+      } finally {
+        await registration.release();
+      }
       await expect(removeMenu).toHaveCount(0);
       await expect(removePhoto).toBeVisible();
       saw('STC-978');
 
-      await page.getByRole('button', { name: 'Send email' }).click();
+      await send.click();
       await expect
         .poll(
           async () =>

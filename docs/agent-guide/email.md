@@ -2217,6 +2217,9 @@ is preserved as a new unsent draft, never submitted with the sent message ID.
 Recovery re-uploads local attachment files and restores forwarded attachments.
 Remote-only draft attachments cannot be copied after the original draft is gone;
 their pills are removed and a notice asks you to attach those files again.
+If verification of a reopened draft changes its attachment list, Send shows the
+updated files and asks you to review them. Use Send again after reviewing the
+list.
 
 The fallback **Draft could not be saved** toast keeps **Save as new draft** as its
 only action, with an accent-colored draft icon, a desktop close icon, and mobile

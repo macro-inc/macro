@@ -1,3 +1,4 @@
+import type { ForwardedAttachmentIntent } from './draft-form-attachments';
 import type { EmailDraft } from './email-draft';
 
 /** A recoverable working copy, independent of any network mutation. */
@@ -32,6 +33,8 @@ export type LocalDraftAttachment =
   | {
       type: 'forwarded';
       attachmentId: string;
+      registrationPending?: boolean;
+      registrationIntent?: string;
       fileName: string;
       mimeType: string;
       fileSize: number;
@@ -67,6 +70,8 @@ export type LocalDraft = {
   senderEmail?: string;
   content: EmailDraft;
   attachments: LocalDraftAttachment[];
+  /** Registration intents cancelled in this server draft generation. */
+  removedForwardedAttachments?: ForwardedAttachmentIntent[];
   status: LocalDraftStatus;
   errorCode?: string;
   updatedAt: number;

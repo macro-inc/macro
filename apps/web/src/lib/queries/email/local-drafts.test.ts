@@ -83,6 +83,69 @@ const failure = {
   error: { graphQLErrors: [{ extensions: { code: 'INVALID' } }] },
 } as unknown as OperationResult;
 
+it('retains forwarded registration only for the draft generation that registered it', async () => {
+  const pending = {
+    type: 'forwarded' as const,
+    attachmentId: 'forwarded',
+    registrationPending: true,
+    fileName: 'forward.txt',
+    mimeType: 'text/plain',
+    fileSize: 1,
+  };
+  const save = (generation: number) =>
+    runtime.saveLocalDraft({
+      draft: {
+        db_id: 'server',
+        draft_generation: generation,
+        subject: 'Draft',
+      },
+      attachments: [pending],
+    });
+  await save(1);
+
+  await runtime.recordForwardedAttachmentRegistration(
+    'server',
+    1,
+    pending.attachmentId
+  );
+  expect((await save(1)).attachments).toEqual([
+    { ...pending, registrationPending: false },
+  ]);
+
+  await save(2);
+  await runtime.recordForwardedAttachmentRegistration(
+    'server',
+    1,
+    pending.attachmentId
+  );
+  expect((await runtime.readLocalDraft('server'))?.attachments).toEqual([
+    pending,
+  ]);
+
+  await runtime.recordForwardedAttachmentRemoval('server', 2, {
+    attachmentId: pending.attachmentId,
+  });
+  expect(await runtime.readRemovedForwardedAttachments('server', 2)).toEqual(
+    new Set([pending.attachmentId])
+  );
+  expect(await runtime.restoreLocalAttachments(await save(2))).toEqual([
+    { ...pending, registrationPending: false, registrationUnverified: true },
+  ]);
+  expect(await runtime.readRemovedForwardedAttachments('server', 1)).toEqual(
+    new Set()
+  );
+  const readded = { ...pending, registrationIntent: 'new-forward' };
+  expect(
+    (
+      await runtime.saveLocalDraft({
+        draft: { db_id: 'server', draft_generation: 2, subject: 'Draft' },
+        attachments: [readded],
+      })
+    ).attachments
+  ).toEqual([readded]);
+  expect((await save(3)).attachments).toEqual([pending]);
+});
+
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal('indexedDB', new IDBFactory());

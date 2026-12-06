@@ -60,6 +60,9 @@ import {
   clearLocalAttachmentReceipt,
   forgetLocalDraft,
   readLocalDraft,
+  readRemovedForwardedAttachments,
+  recordForwardedAttachmentRegistration,
+  recordForwardedAttachmentRemoval,
   recordLocalAttachment,
   reviveLocalDraft,
   saveLocalDraft,
@@ -673,6 +676,7 @@ export function createEmailComposeContext(): EmailComposeContext {
         attachments,
         inboxId,
         draftGeneration,
+        onRegistered,
       }) =>
         forward.mutateAsync({
           draftID: draftId,
@@ -680,6 +684,17 @@ export function createEmailComposeContext(): EmailComposeContext {
           attachments: attachments.map(({ attachmentId }) => ({
             attachmentID: attachmentId,
           })),
+          async onRegistered(attachmentId) {
+            onRegistered?.(attachmentId);
+            if (draftQueueActive())
+              await recordForwardedAttachmentRegistration(
+                draftId,
+                draftGeneration ?? 0,
+                attachmentId,
+                attachments.find((file) => file.attachmentId === attachmentId)
+                  ?.registrationIntent
+              );
+          },
           linkId: headerId(inboxId),
         }),
       removeAttachment: async ({
@@ -700,18 +715,37 @@ export function createEmailComposeContext(): EmailComposeContext {
           reportError(error);
         }
       },
-      removeForwardedAttachment: ({
+      readRemovedForwardedAttachments: async (draftId, generation) =>
+        draftQueueActive()
+          ? await readRemovedForwardedAttachments(draftId, generation)
+          : new Set(),
+      removeForwardedAttachment: async ({
         draftId,
         attachmentId,
         inboxId,
         draftGeneration,
-      }) =>
-        removeForwarded.mutateAsync({
+        allowMissing,
+        registrationIntent,
+      }) => {
+        // Store the cancelled intent before DELETE so receipt storage cannot
+        // turn a successful removal into a failed removal in the composer.
+        if (draftQueueActive())
+          await recordForwardedAttachmentRemoval(
+            draftId,
+            draftGeneration ?? 0,
+            {
+              attachmentId,
+              registrationIntent,
+            }
+          );
+        await removeForwarded.mutateAsync({
           draftID: draftId,
           draftGeneration,
           attachmentID: attachmentId,
           linkId: headerId(inboxId),
-        }),
+          allowMissing,
+        });
+      },
     },
   };
 }

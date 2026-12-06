@@ -318,9 +318,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
       schedule.state().type !== 'scheduled' &&
       !props.connectivity.looksOffline(),
     services: props.attachmentStorage,
+    reloadDraft: props.drafts.reloadDraft,
     attachments: form.attachments,
     draftId: () =>
       session.identity().kind === 'server' ? currentDraftId() : undefined,
+    threadId: currentThreadId,
     inboxId: persistedInboxId,
   });
 
@@ -974,6 +976,23 @@ export function createEmailComposer(props: EmailComposerOptions) {
       session.alreadySent()
     )
       return;
+    if (attachmentPersistence.forwardingUnverified()) {
+      const operation = ++sendOperationVersion;
+      setSendPhase('preparing');
+      const result = await attachmentPersistence
+        .verifyForwarded()
+        .catch(() => 'unavailable');
+      if (operation !== sendOperationVersion) return;
+      setSendPhase('idle');
+      if (result === 'changed') {
+        props.notices.feedback.alert(
+          'Attachments changed. Review them before sending.'
+        );
+        return;
+      }
+      if (result === 'unavailable')
+        return refuseSend(props.notices, 'attachment-not-verified');
+    }
     const refused = sendRequirements.find((requirement) => !requirement.met());
     setRefusedRequirement(refused);
     const currentEditor = editor();
@@ -995,6 +1014,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       return refuseSend(props.notices, 'media-not-uploaded');
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
+    if (attachmentPersistence.forwardingPending())
+      return refuseSend(props.notices, 'attachment-not-uploaded');
     // Send Later schedules the saved draft; only immediate sends use the outbox.
     const scheduleAction = schedule.action();
     if (scheduleAction === 'unavailable') {
