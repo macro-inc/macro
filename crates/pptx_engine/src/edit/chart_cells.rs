@@ -75,8 +75,16 @@ impl Axis {
 /// Where one existing series' data lives, and what the chart showed for it.
 struct Bound {
     node: NodeId,
+    /// The plot element the series belongs to (`c:barChart`, `c:scatterChart`…).
+    plot: NodeId,
+    /// The values' element: `val`, or `yVal` for scatter and bubble series.
+    values_tag: &'static str,
     name_cell: Option<CellRef>,
     values: Vec<CellRef>,
+    /// Scatter and bubble x values (`c:xVal`).
+    x: Option<Vec<CellRef>>,
+    /// Bubble sizes (`c:bubbleSize`).
+    sizes: Option<Vec<CellRef>>,
     shown_name: Option<String>,
     shown_values: Vec<Option<f64>>,
 }
@@ -139,8 +147,21 @@ fn shown_numbers(doc: &XmlDoc, data: NodeId) -> Vec<Option<f64>> {
 }
 
 /// The sheet the chart's data lives on, when any series names one.
-pub(crate) fn data_sheet(doc: &XmlDoc, plot: NodeId) -> Option<String> {
-    chart::plot_series(doc, plot)
+pub(crate) fn data_sheet(doc: &XmlDoc, area: NodeId) -> Option<String> {
+    let series = chart::all_series(doc, area);
+    // Values the chart holds itself (`c:numLit`) have no cells: such a chart
+    // keeps its data in the chart, and edits rewrite that.
+    let values_in_cells = series.iter().all(|&s| {
+        ["val", "yVal"].iter().any(|tag| {
+            doc.child(s, Ns::C, tag)
+                .and_then(|d| formula_of(doc, d))
+                .is_some()
+        })
+    });
+    if !values_in_cells {
+        return None;
+    }
+    series
         .into_iter()
         .filter_map(|s| super::chart_data::first_formula(doc, s))
         .find_map(|f| parse_range(&f).map(|r| r.sheet))
@@ -159,20 +180,55 @@ fn on_sheet(f: &str, sheet: &str, what: &str) -> Result<SheetRange> {
             range.sheet
         )));
     }
+    check_span(range.start, range.end, what, f)?;
     Ok(range)
 }
 
-fn bind_series(doc: &XmlDoc, ser: NodeId, index: usize, sheet: &str) -> Result<Bound> {
-    let val = doc
-        .child(ser, Ns::C, "val")
-        .ok_or_else(|| Error::InvalidEdit(format!("series {index} has no values")))?;
-    let f = formula_of(doc, val)
-        .ok_or_else(|| Error::InvalidEdit(format!("series {index}'s values have no formula")))?;
-    let values = on_sheet(&f, sheet, "values")?.line().ok_or_else(|| {
+/// Refuses a range longer than a chart can be, before its cells are listed.
+fn check_span(start: CellRef, end: CellRef, what: &str, text: &str) -> Result<()> {
+    let along = start.row.abs_diff(end.row).max(start.col.abs_diff(end.col)) as usize + 1;
+    if along > MAX_CATEGORIES {
+        return Err(Error::InvalidEdit(format!(
+            "the chart's {what} (`{text}`) run longer than {MAX_CATEGORIES} cells"
+        )));
+    }
+    Ok(())
+}
+
+/// The cells of one line-shaped role of a series (`c:xVal`, `c:bubbleSize`…),
+/// `None` when the series has no such element or it names no cells.
+fn role_line(
+    doc: &XmlDoc,
+    ser: NodeId,
+    tag: &str,
+    sheet: &str,
+    what: &str,
+) -> Result<Option<Vec<CellRef>>> {
+    let Some(f) = doc.child(ser, Ns::C, tag).and_then(|d| formula_of(doc, d)) else {
+        return Ok(None);
+    };
+    let line = on_sheet(&f, sheet, what)?.line().ok_or_else(|| {
         Error::InvalidEdit(format!(
-            "series {index}'s values (`{f}`) are not one row or one column"
+            "the chart's {what} (`{f}`) are not one row or one column"
         ))
     })?;
+    Ok(Some(line))
+}
+
+fn bind_series(doc: &XmlDoc, ser: NodeId, index: usize, sheet: &str) -> Result<Bound> {
+    let plot = doc
+        .parent(ser)
+        .ok_or_else(|| Error::InvalidEdit("a series is detached".into()))?;
+    let values_tag = if doc.child(ser, Ns::C, "yVal").is_some() {
+        "yVal"
+    } else {
+        "val"
+    };
+    let val = doc
+        .child(ser, Ns::C, values_tag)
+        .ok_or_else(|| Error::InvalidEdit(format!("series {index} has no values")))?;
+    let values = role_line(doc, ser, values_tag, sheet, "values")?
+        .ok_or_else(|| Error::InvalidEdit(format!("series {index}'s values have no formula")))?;
     let tx = doc.child(ser, Ns::C, "tx");
     let name_cell = match tx.and_then(|t| formula_of(doc, t)) {
         Some(f) => {
@@ -187,8 +243,12 @@ fn bind_series(doc: &XmlDoc, ser: NodeId, index: usize, sheet: &str) -> Result<B
     });
     Ok(Bound {
         node: ser,
+        plot,
+        values_tag,
         name_cell,
         values,
+        x: role_line(doc, ser, "xVal", sheet, "x values")?,
+        sizes: role_line(doc, ser, "bubbleSize", sheet, "bubble sizes")?,
         shown_name,
         shown_values: shown_numbers(doc, val),
     })
@@ -207,6 +267,22 @@ fn bind_categories(
         return Ok(None);
     };
     let range = on_sheet(&f, sheet, "categories")?;
+    // One category range is written to every series: plots that read
+    // different ones would all end up reading the first.
+    for &s in series {
+        let Some(other) = doc.child(s, Ns::C, "cat").and_then(|c| formula_of(doc, c)) else {
+            continue;
+        };
+        let same = parse_range(&other).is_some_and(|r| {
+            (r.start, r.end) == (range.start, range.end)
+                && r.sheet.eq_ignore_ascii_case(&range.sheet)
+        });
+        if !same {
+            return Err(Error::InvalidEdit(format!(
+                "the chart's series read different categories (`{f}` and `{other}`), so its data can't be edited here"
+            )));
+        }
+    }
     let multi_level = doc.children(cat).any(|r| doc.local(r) == "multiLvlStrRef");
     let cells = match range.line() {
         Some(cells) if !multi_level => cells,
@@ -431,7 +507,14 @@ impl Binding {
         let mut out: Vec<CellRef> = self
             .bound
             .iter()
-            .flat_map(|b| b.values.iter().copied().chain(b.name_cell))
+            .flat_map(|b| {
+                b.values
+                    .iter()
+                    .chain(b.x.iter().flatten())
+                    .chain(b.sizes.iter().flatten())
+                    .copied()
+                    .chain(b.name_cell)
+            })
             .collect();
         if let Some(c) = &self.cats {
             out.extend(c.cells.iter().copied());
@@ -444,13 +527,26 @@ impl Binding {
     }
 }
 
-fn bind(doc: &XmlDoc, plot: NodeId, sheet_name: &str) -> Result<Binding> {
-    let existing = chart::plot_series(doc, plot);
-    let bound = existing
-        .iter()
-        .enumerate()
-        .map(|(i, &s)| bind_series(doc, s, i, sheet_name))
-        .collect::<Result<Vec<_>>>()?;
+/// Binds every series of the plot area (all its plots, so a combination
+/// chart binds as one table).
+fn bind(doc: &XmlDoc, area: NodeId, sheet_name: &str) -> Result<Binding> {
+    let existing = chart::all_series(doc, area);
+    let mut bound = Vec::with_capacity(existing.len());
+    let mut total = 0usize;
+    for (i, &s) in existing.iter().enumerate() {
+        let b = bind_series(doc, s, i, sheet_name)?;
+        // Many series can read the same long range: the cells they list
+        // together stay bounded too.
+        total += b.values.len()
+            + b.x.as_ref().map_or(0, Vec::len)
+            + b.sizes.as_ref().map_or(0, Vec::len);
+        if total > MAX_CELL_EDITS {
+            return Err(Error::InvalidEdit(format!(
+                "the chart reads more than {MAX_CELL_EDITS} cells"
+            )));
+        }
+        bound.push(b);
+    }
     let sheet_written = existing
         .iter()
         .filter_map(|&s| super::chart_data::first_formula(doc, s))
@@ -499,9 +595,9 @@ fn a1_range(cells: &[CellRef]) -> Option<String> {
 
 /// The sheet a chart's data lives on and where, for the outline; `None`
 /// when its formulas don't name one sheet's rows or columns.
-pub(crate) fn data_ranges(doc: &XmlDoc, plot: NodeId) -> Option<(String, ChartDataRanges)> {
-    let sheet = data_sheet(doc, plot)?;
-    let b = bind(doc, plot, &sheet).ok()?;
+pub(crate) fn data_ranges(doc: &XmlDoc, area: NodeId) -> Option<(String, ChartDataRanges)> {
+    let sheet = data_sheet(doc, area)?;
+    let b = bind(doc, area, &sheet).ok()?;
     let categories = match (&b.cats, &b.cat_range) {
         (Some(c), Some(r)) if c.multi_level => Some(format!("{}:{}", r.start.a1(), r.end.a1())),
         (Some(c), _) => a1_range(&c.cells),
@@ -514,6 +610,9 @@ pub(crate) fn data_ranges(doc: &XmlDoc, plot: NodeId) -> Option<(String, ChartDa
             Some(ChartSeriesRange {
                 name: s.name_cell.map(CellRef::a1),
                 values: a1_range(&s.values)?,
+                x: s.x.as_deref().and_then(a1_range),
+                sizes: s.sizes.as_deref().and_then(a1_range),
+                series: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -523,8 +622,12 @@ pub(crate) fn data_ranges(doc: &XmlDoc, plot: NodeId) -> Option<(String, ChartDa
 /// One series as the caches will read it.
 struct Target {
     node: NodeId,
+    plot: NodeId,
+    values_tag: &'static str,
     name_cell: Option<CellRef>,
     values: Vec<CellRef>,
+    x: Option<Vec<CellRef>>,
+    sizes: Option<Vec<CellRef>>,
     /// A name the chart holds itself, when it changed.
     literal_name: Option<String>,
 }
@@ -532,7 +635,6 @@ struct Target {
 /// Reads every cache of `targets` back from the cells.
 fn write_caches(
     doc: &mut XmlDoc,
-    plot: NodeId,
     sheet: &Sheet,
     b: &Binding,
     targets: &[Target],
@@ -583,6 +685,8 @@ fn write_caches(
             } else {
                 set_reference(doc, t.node, "cat", "strRef", &f, &str_cache(sheet, cells))?;
             }
+        } else if let (true, Some(range)) = (b.multi_level(), &b.cat_range) {
+            refresh_levels(doc, sheet, t.node, range, b.axis)?;
         } else if let Some(labels) = literal_labels.filter(|_| b.literal_categories) {
             let points: String = labels
                 .iter()
@@ -604,16 +708,98 @@ fn write_caches(
                 None => doc.insert_in_order(t.node, cat, SER_ORDER),
             }
         }
-        let code = doc
-            .child(t.node, Ns::C, "val")
-            .and_then(|v| format_code(doc, v))
-            .unwrap_or_else(|| "General".into());
-        let f = formula(&b.sheet_written, &t.values).unwrap_or_default();
-        let cache = num_cache(sheet, &t.values, &code);
-        set_reference(doc, t.node, "val", "numRef", &f, &cache)?;
+        write_numbers(doc, sheet, b, t.node, t.values_tag, &t.values)?;
+        if let Some(x) = &t.x {
+            // Text x values (Excel draws them as 1, 2, 3…) keep a string cache.
+            let text = doc
+                .child(t.node, Ns::C, "xVal")
+                .is_some_and(|d| doc.children(d).any(|r| doc.local(r) == "strRef"));
+            if text {
+                let f = formula(&b.sheet_written, x).unwrap_or_default();
+                set_reference(doc, t.node, "xVal", "strRef", &f, &str_cache(sheet, x))?;
+            } else {
+                write_numbers(doc, sheet, b, t.node, "xVal", x)?;
+            }
+        }
+        if let Some(sizes) = &t.sizes {
+            write_numbers(doc, sheet, b, t.node, "bubbleSize", sizes)?;
+        }
     }
-    trim_points(doc, plot, count);
+    let mut plots: Vec<NodeId> = targets.iter().map(|t| t.plot).collect();
+    plots.dedup();
+    for plot in plots {
+        trim_points(doc, plot, count);
+    }
     Ok(())
+}
+
+/// Reads a multi-level category cache's labels back from its cells, level
+/// by level (the innermost, the range's last row or column, first),
+/// keeping its range and hierarchy.
+fn refresh_levels(
+    doc: &mut XmlDoc,
+    sheet: &Sheet,
+    ser: NodeId,
+    range: &SheetRange,
+    axis: Axis,
+) -> Result<()> {
+    let Some(cache) = doc
+        .child(ser, Ns::C, "cat")
+        .and_then(|c| doc.child(c, Ns::C, "multiLvlStrRef"))
+        .and_then(|r| doc.child(r, Ns::C, "multiLvlStrCache"))
+    else {
+        return Ok(());
+    };
+    let levels: Vec<NodeId> = doc.children_named(cache, Ns::C, "lvl").collect();
+    let (a, b) = (range.start, range.end);
+    for (k, &lvl) in levels.iter().enumerate() {
+        let k = u32::try_from(k).unwrap_or(u32::MAX);
+        let cells: Vec<CellRef> = match axis {
+            Axis::Rows => match b.row.checked_sub(k).filter(|&r| r >= a.row) {
+                Some(row) => (a.col..=b.col).map(|col| CellRef { col, row }).collect(),
+                None => break,
+            },
+            Axis::Columns => match b.col.checked_sub(k).filter(|&c| c >= a.col) {
+                Some(col) => (a.row..=b.row).map(|row| CellRef { col, row }).collect(),
+                None => break,
+            },
+        };
+        let old: Vec<NodeId> = doc.children_named(lvl, Ns::C, "pt").collect();
+        for pt in old {
+            doc.detach(pt);
+        }
+        let ext = doc.child(lvl, Ns::C, "extLst");
+        for (i, &cell) in cells.iter().enumerate() {
+            let Some(text) = sheet.display(cell).filter(|t| !t.is_empty()) else {
+                continue;
+            };
+            let pt = import_chart_fragment(doc, &point(i, &text, None))?;
+            match ext {
+                Some(e) => doc.insert_before(e, pt),
+                None => doc.append_child(lvl, pt),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Points a numeric role (`val`, `yVal`, `xVal`, `bubbleSize`) at `cells`
+/// and caches their numbers in its existing format.
+fn write_numbers(
+    doc: &mut XmlDoc,
+    sheet: &Sheet,
+    b: &Binding,
+    ser: NodeId,
+    tag: &str,
+    cells: &[CellRef],
+) -> Result<()> {
+    let code = doc
+        .child(ser, Ns::C, tag)
+        .and_then(|v| format_code(doc, v))
+        .unwrap_or_else(|| "General".into());
+    let f = formula(&b.sheet_written, cells).unwrap_or_default();
+    let cache = num_cache(sheet, cells, &code);
+    set_reference(doc, ser, tag, "numRef", &f, &cache)
 }
 
 /// Empties the cells the chart read before and no longer reads (a removed
@@ -634,7 +820,14 @@ fn release_cells(sheet: &mut Sheet, before: &[CellRef], after: &[CellRef]) -> Re
 fn target_cells(targets: &[Target], cat_cells: Option<&[CellRef]>) -> Vec<CellRef> {
     targets
         .iter()
-        .flat_map(|t| t.values.iter().copied().chain(t.name_cell))
+        .flat_map(|t| {
+            t.values
+                .iter()
+                .chain(t.x.iter().flatten())
+                .chain(t.sizes.iter().flatten())
+                .copied()
+                .chain(t.name_cell)
+        })
         .chain(cat_cells.into_iter().flatten().copied())
         .collect()
 }
@@ -649,7 +842,10 @@ pub(crate) fn rewrite(
     categories: &[String],
     series: &[ChartSeriesData],
 ) -> Result<()> {
-    let b = bind(doc, plot, sheet_name)?;
+    let area = doc
+        .parent(plot)
+        .ok_or_else(|| Error::InvalidEdit("the plot is detached".into()))?;
+    let b = bind(doc, area, sheet_name)?;
     let axis = b.axis;
     let count = categories.len();
     // Every cell the chart reads today: growing into one of them is fine.
@@ -706,8 +902,12 @@ pub(crate) fn rewrite(
         .then(|| data.name.clone());
         targets.push(Target {
             node: bs.node,
+            plot: bs.plot,
+            values_tag: bs.values_tag,
             name_cell: bs.name_cell,
             values: cells,
+            x: None,
+            sizes: None,
             literal_name,
         });
     }
@@ -765,8 +965,12 @@ pub(crate) fn rewrite(
             next_index = next_index.saturating_add(1);
             targets.push(Target {
                 node,
+                plot: template.plot,
+                values_tag: template.values_tag,
                 name_cell,
                 values: cells,
+                x: None,
+                sizes: None,
                 literal_name: name_cell.is_none().then(|| data.name.clone()),
             });
         }
@@ -778,7 +982,6 @@ pub(crate) fn rewrite(
     release_cells(sheet, &ours, &kept)?;
     write_caches(
         doc,
-        plot,
         sheet,
         &b,
         &targets,
@@ -791,6 +994,7 @@ pub(crate) fn rewrite(
 fn line_of(a1: &str, what: &str) -> Result<Vec<CellRef>> {
     let bad = || Error::InvalidEdit(format!("{what} `{a1}` is not one row or column of cells"));
     let (start, end) = parse_cells(a1).ok_or_else(bad)?;
+    check_span(start, end, what, a1)?;
     SheetRange {
         sheet_written: String::new(),
         sheet: String::new(),
@@ -808,11 +1012,33 @@ fn cell_of(a1: &str) -> Result<CellRef> {
     }
 }
 
+/// A range edit that leaves out a series' x values or bubble sizes: cells
+/// the series read for them are no longer read (x values become 1, 2, 3…),
+/// and a bubble series, which needs sizes, is refused. Values the chart
+/// holds itself stay.
+fn drop_omitted_roles(doc: &mut XmlDoc, t: &Target) -> Result<()> {
+    let bound = |doc: &XmlDoc, tag: &str| {
+        doc.child(t.node, Ns::C, tag)
+            .filter(|&d| formula_of(doc, d).is_some())
+    };
+    if t.sizes.is_none() && bound(doc, "bubbleSize").is_some() {
+        return Err(Error::InvalidEdit(
+            "a bubble series needs the cells of its bubble sizes".into(),
+        ));
+    }
+    if t.x.is_none()
+        && let Some(x) = bound(doc, "xVal")
+    {
+        doc.detach(x);
+    }
+    Ok(())
+}
+
 /// `setChartCells`: writes cells of the chart's data sheet, moves the
 /// chart's data to `ranges` when given, and reads the caches back.
 pub(crate) fn set_cells(
     doc: &mut XmlDoc,
-    plot: NodeId,
+    area: NodeId,
     sheet: &mut Sheet,
     sheet_name: &str,
     cells: &[ChartCellEdit],
@@ -823,7 +1049,7 @@ pub(crate) fn set_cells(
             "a chart edit writes at most {MAX_CELL_EDITS} cells"
         )));
     }
-    let b = bind(doc, plot, sheet_name)?;
+    let b = bind(doc, area, sheet_name)?;
     for edit in cells {
         let at = cell_of(&edit.cell)?;
         match &edit.value {
@@ -862,8 +1088,12 @@ pub(crate) fn set_cells(
                 .iter()
                 .map(|bs| Target {
                     node: bs.node,
+                    plot: bs.plot,
+                    values_tag: bs.values_tag,
                     name_cell: bs.name_cell,
                     values: bs.values.clone(),
+                    x: bs.x.clone(),
+                    sizes: bs.sizes.clone(),
                     literal_name: None,
                 })
                 .collect();
@@ -895,33 +1125,70 @@ pub(crate) fn set_cells(
             let template = b
                 .bound
                 .last()
-                .ok_or_else(|| Error::InvalidEdit("the chart has no series".into()))?
-                .node;
-            let mut next_index = next_series_index(doc, plot)?;
-            let mut anchor = b.existing.last().copied().unwrap_or(template);
+                .ok_or_else(|| Error::InvalidEdit("the chart has no series".into()))?;
+            let mut next_index = next_series_index(doc, template.plot)?;
+            // New series follow the last one, in its plot.
+            let mut anchor = template.node;
             let mut targets = Vec::new();
+            // Ranges that name their series keep it, wherever they stand.
+            let by_series = r.series.iter().any(|sr| sr.series.is_some());
+            let mut kept = vec![false; b.bound.len()];
             for (i, sr) in r.series.iter().enumerate() {
                 let values = line_of(&sr.values, "a series' values")?;
                 let name_cell = sr.name.as_deref().map(cell_of).transpose()?;
-                let node = match b.bound.get(i) {
-                    Some(bs) => bs.node,
+                let x =
+                    sr.x.as_deref()
+                        .map(|a1| line_of(a1, "a series' x values"))
+                        .transpose()?;
+                let sizes = sr
+                    .sizes
+                    .as_deref()
+                    .map(|a1| line_of(a1, "a series' bubble sizes"))
+                    .transpose()?;
+                let index = if by_series {
+                    sr.series.map(|n| n as usize)
+                } else {
+                    (i < b.bound.len()).then_some(i)
+                };
+                if let Some(n) = index {
+                    match kept.get_mut(n) {
+                        Some(seen) if !*seen => *seen = true,
+                        Some(_) => {
+                            return Err(Error::InvalidEdit(format!(
+                                "two ranges are for series {n}"
+                            )));
+                        }
+                        None => {
+                            return Err(Error::InvalidEdit(format!("the chart has no series {n}")));
+                        }
+                    }
+                }
+                let (node, plot, values_tag) = match index.and_then(|n| b.bound.get(n)) {
+                    Some(bs) => (bs.node, bs.plot, bs.values_tag),
                     None => {
-                        let node = clone_series(doc, plot, template, next_index)?;
+                        let node = clone_series(doc, template.plot, template.node, next_index)?;
                         doc.insert_after(anchor, node);
                         anchor = node;
                         next_index = next_index.saturating_add(1);
-                        node
+                        (node, template.plot, template.values_tag)
                     }
                 };
                 targets.push(Target {
                     node,
+                    plot,
+                    values_tag,
                     name_cell,
                     values,
+                    x,
+                    sizes,
                     literal_name: None,
                 });
             }
-            for bs in b.bound.iter().skip(r.series.len()) {
+            for (bs, _) in b.bound.iter().zip(&kept).filter(|(_, kept)| !**kept) {
                 doc.detach(bs.node);
+            }
+            for t in &targets {
+                drop_omitted_roles(doc, t)?;
             }
             (cat_cells, targets)
         }
@@ -942,11 +1209,23 @@ pub(crate) fn set_cells(
             t.values.len()
         )));
     }
+    let lengths = |t: &Target| {
+        [t.x.as_ref(), t.sizes.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(Vec::len)
+            .collect::<Vec<_>>()
+    };
+    if let Some(len) = targets.iter().flat_map(lengths).find(|&len| len != count) {
+        return Err(Error::InvalidEdit(format!(
+            "a series' x values and bubble sizes need {count} cells, as many as its values; one has {len}"
+        )));
+    }
     if ranges.is_some() {
         let after = target_cells(&targets, cat_cells.as_deref());
         if let (Some(old), Some(new)) = (block(&before), block(&after)) {
             sheet.fit_tables(old, new)?;
         }
     }
-    write_caches(doc, plot, sheet, &b, &targets, cat_cells.as_deref(), None)
+    write_caches(doc, sheet, &b, &targets, cat_cells.as_deref(), None)
 }

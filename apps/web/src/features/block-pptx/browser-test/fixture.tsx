@@ -11,6 +11,7 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   CollabEntries,
@@ -256,6 +257,10 @@ function Fixture() {
     }),
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
+    // Downloads from Google Fonts only when asked, so regressions stay offline.
+    googleFonts: params.has('googleFonts')
+      ? createGoogleFontSource()
+      : undefined,
   });
 
   return (

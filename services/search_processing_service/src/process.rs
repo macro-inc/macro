@@ -90,6 +90,7 @@ pub async fn process_message(
                 &ctx.db,
                 &ctx.s3_client,
                 &ctx.document_storage_bucket,
+                &ctx.live_word,
                 &message,
             )
             .await?;
@@ -101,6 +102,7 @@ pub async fn process_message(
                 &ctx.s3_client,
                 &ctx.document_storage_bucket,
                 &ctx.lexical_client,
+                &ctx.live_word,
                 &message,
             )
             .await?;
