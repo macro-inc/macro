@@ -932,10 +932,19 @@ export function FormatTools(props: {
   if (props.withinPopup) {
     const compact = createCompactToolbar(editor);
     // A closing menu returns focus to the editor, not to its trigger, even
-    // when the toolbar mounted after the editor took focus.
+    // when the toolbar mounted after the editor took focus. A click that
+    // closed it on another control keeps focus there.
     const focusEditor = (event: Event) => {
       event.preventDefault();
-      (lastFocusedEditor() ?? editor())?.focus();
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        const stray =
+          active &&
+          active !== document.body &&
+          !active.closest('[role="toolbar"]');
+        if (stray) return;
+        (lastFocusedEditor() ?? editor())?.focus();
+      });
     };
     const InlineButton = (buttonProps: { format: InlineFormat }) => (
       <InlineFormatButton

@@ -422,8 +422,19 @@ test('7. keyboard selection opens the toolbar and supports shortcuts', async ({
     'The'
   );
 
-  // A new selection brings it back; tabbing past its last button closes it.
+  // Esc from the editor puts a new selection's toolbar away and keeps focus
+  // and the selection.
   await page.keyboard.press('Shift+ArrowRight');
+  await expect(toolbar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toolbar).toBeHidden();
+  await expect(editor).toBeFocused();
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    'The '
+  );
+
+  // A new selection brings it back; tabbing past its last button closes it.
+  await page.keyboard.press('Shift+ArrowLeft');
   await expect(toolbar).toBeVisible();
   for (const _ of tabStops) await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');

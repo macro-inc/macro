@@ -79,7 +79,9 @@ import {
   $getSelection,
   $isRangeSelection,
   $setSelection,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  KEY_ESCAPE_COMMAND,
   type RangeSelection,
 } from 'lexical';
 import {
@@ -179,10 +181,21 @@ export function MarkdownPopup(props: {
       if (e.key === 'Escape') cancelAiEdit(blockId);
     };
     const onPointerUp = () => setMouseSelecting(false);
+    // A press outside the editor, the toolbar and its menus closes the
+    // toolbar even when focus sat on a toolbar button.
+    const onPointerDown = ({ target }: PointerEvent) => {
+      if (!popupVisible() || !(target instanceof Element)) return;
+      if (menuRef()?.contains(target)) return;
+      if (editor.getRootElement()?.contains(target)) return;
+      if (target.closest('[role="menu"]')) return;
+      setPopupVisible(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     onCleanup(() => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
@@ -354,10 +367,18 @@ export function MarkdownPopup(props: {
     registerRootEventListener(editor, 'pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
     }),
-    registerRootEventListener(editor, 'keydown', (e) => {
-      if (e.key !== 'Escape' || !popupVisible()) return;
-      dismissToolbar();
-    }),
+    // Esc in the editor only puts the toolbar away; focus and the selection
+    // stay. Without the toolbar, Esc keeps its usual meaning.
+    editor.registerCommand(
+      KEY_ESCAPE_COMMAND,
+      (e) => {
+        if (!showPopup()) return false;
+        e.preventDefault();
+        dismissToolbar();
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
       if (relatedTarget && relatedTarget instanceof Node) {
         if (menuRef()?.contains(relatedTarget)) return;
