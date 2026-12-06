@@ -32,7 +32,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
   on,
   Show,
@@ -74,7 +73,7 @@ import {
 } from './entityUtils';
 import {
   type AddressRow,
-  CreateAgentRow,
+  AgentSectionRows,
   getEntityName,
   PropertyAddressRow,
   PropertyEntityRow,
@@ -575,8 +574,17 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   );
   // Setting up an agent is offered while browsing, not as a search result.
   const createAgent = () => (search() ? undefined : agentSection()?.create?.());
-  const showsAgentSection = () =>
-    agentRows().length > 0 || createAgent() !== undefined;
+  const showsPeopleHeading = () => !!agentSection() && listRows().length > 0;
+  // With Agents after it, the people list is shorter in a popover, and in a
+  // sheet a short one keeps its own height so Agents sits right below it.
+  const peopleMaxHeight = () => {
+    if (fills()) return undefined;
+    return `${agentSection() ? MAX_PEOPLE_HEIGHT : MAX_LIST_HEIGHT}px`;
+  };
+  const peopleListFill = () => {
+    if (!fills()) return undefined;
+    return agentSection() ? 'min-h-0' : 'min-h-0 flex-1';
+  };
   // Rows run: people, agents, Create an agent, the typed address, the create
   // offer.
   const agentStart = () => listRows().length;
@@ -929,22 +937,16 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onPointerDown={keepSearchFocus}
           onMouseDown={keepSearchFocus}
         >
-          <Show when={agentSection() && listRows().length > 0}>
+          <Show when={showsPeopleHeading()}>
             <SectionHeading>{t('agentAssignee.people')}</SectionHeading>
           </Show>
           <Show when={listRows().length > 0}>
             <div
               ref={scrollContainerRef}
-              style={{
-                'max-height': fills()
-                  ? undefined
-                  : `${agentSection() ? MAX_PEOPLE_HEIGHT : MAX_LIST_HEIGHT}px`,
-              }}
+              style={{ 'max-height': peopleMaxHeight() }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
-                // With Agents after it, a short people list keeps its own
-                // height so the Agents section sits right below it.
-                fills() && (agentSection() ? 'min-h-0' : 'min-h-0 flex-1')
+                peopleListFill()
               )}
             >
               <Virtualizer
@@ -989,69 +991,33 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               </Show>
             </div>
           </Show>
-          <Show when={agentSection() && showsAgentSection()}>
-            <div
-              data-agent-section
-              class={cn(
-                'flex shrink-0 flex-col',
-                listRows().length > 0 && 'mt-1 border-t border-edge-muted'
-              )}
-            >
-              <SectionHeading>{t('agentAssignee.agents')}</SectionHeading>
-              <p class="shrink-0 px-2 pb-1.5 text-xs text-ink-muted">
-                {t('agentAssignee.agentsNote')}
-              </p>
-              <div
-                class={cn(
-                  'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
-                  fills() ? 'max-h-60' : 'max-h-42'
-                )}
-              >
-                <For each={agentRows()}>
-                  {(entity, offset) => {
-                    const index = () => agentStart() + offset();
-                    return (
-                      <PropertyEntityRow
-                        entity={entity}
-                        index={index()}
-                        selected={props.selectedOptions().has(entity.id)}
-                        highlighted={index() === selectedIndex()}
-                        keyboardMode={keyboardMode()}
-                        divider={false}
-                        agentRow={{ hint: agentSection()?.hint(entity.id) }}
-                        multiselect={props.config.isMultiSelect}
-                        visibleCheckboxes={props.config.visibleCheckboxes}
-                        inSheet={inSheet()}
-                        onToggle={() => toggleEntity(entity)}
-                        onMouseEnter={() => {
-                          if (!keyboardMode()) {
-                            setSelectedIndex(index());
-                            highlight.hold();
-                            creation.hold(false);
-                          }
-                        }}
-                      />
-                    );
-                  }}
-                </For>
-                <Show when={createAgent()}>
-                  {(create) => (
-                    <CreateAgentRow
-                      label={create().label}
-                      highlighted={createAgentIndex() === selectedIndex()}
-                      keyboardMode={keyboardMode()}
-                      onChoose={chooseCreateAgent}
-                      onMouseEnter={() => {
-                        if (keyboardMode()) return;
-                        setSelectedIndex(createAgentIndex());
-                        highlight.release();
-                        creation.hold(false);
-                      }}
-                    />
-                  )}
-                </Show>
-              </div>
-            </div>
+          <Show when={agentSection()}>
+            {(section) => (
+              <AgentSectionRows
+                rows={agentRows()}
+                start={agentStart()}
+                separated={listRows().length > 0}
+                fills={fills()}
+                hint={section().hint}
+                selected={(id) => props.selectedOptions().has(id)}
+                highlighted={selectedIndex()}
+                keyboardMode={keyboardMode()}
+                multiselect={props.config.isMultiSelect}
+                visibleCheckboxes={props.config.visibleCheckboxes}
+                inSheet={inSheet()}
+                create={createAgent()}
+                createIndex={createAgentIndex()}
+                onToggle={toggleEntity}
+                onHover={(index) => {
+                  if (keyboardMode()) return;
+                  setSelectedIndex(index);
+                  if (index < entityRows().length) highlight.hold();
+                  else highlight.release();
+                  creation.hold(false);
+                }}
+                onCreate={chooseCreateAgent}
+              />
+            )}
           </Show>
           <Show when={addressRow()}>
             {(row) => (

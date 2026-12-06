@@ -325,46 +325,16 @@ function EntityEditorSelector(
     { equals: sameOptions }
   );
   const ctx = useProperty();
-  const layout = useSplitLayout();
-  const agentName = (id: string) =>
-    [...users(), ...agents()].find((user) => user.id === id)?.name || 'Agent';
-  const agentSection = (): AgentSectionConfig => ({
-    hint: (id) => {
-      const hint = agentRowHint(
-        id,
-        entityReferencesToIdSet(props.draft.selectedRefs()),
-        agentName
-      );
-      if (!hint) return undefined;
-      return hint.kind === 'works'
-        ? t('agentAssignee.worksAutomatically')
-        : t('agentAssignee.replaces', { name: hint.names.join(', ') });
-    },
-    // Built-in agents are everyone's; setting one up is for a person with
-    // none of their own or their team's.
-    create: () =>
-      ownAgents()?.length === 0
-        ? {
-            label: t('agentAssignee.createAgent'),
-            open: () =>
-              openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
-          }
-        : undefined,
-    startAtAgents: ctx.editorSection() === 'agents' || agentsOnly,
-    only: agentsOnly,
+  const agentMenu = createAgentMenu({
+    enabled: withAgents,
+    agentsOnly,
+    host,
+    selfFilter: props.selfFilter,
+    dialogOwner: props.dialogOwner,
+    draft: props.draft,
+    named: () => [...users(), ...agents()],
+    ownAgents,
   });
-
-  // A project asks before a new agent joins it while tasks are already in
-  // it; a task never asks.
-  if (withAgents && host === 'INITIATIVE' && props.selfFilter?.blockId) {
-    props.draft.guardSave(
-      useProjectAgentGuard({
-        projectId: props.selfFilter.blockId,
-        agentName,
-        owner: props.dialogOwner,
-      })
-    );
-  }
 
   const showRosterStatus = () => {
     if (!isAssignees || agentsOnly) return false;
@@ -406,13 +376,7 @@ function EntityEditorSelector(
         <PropertyEntitySelector
           config={{
             isMultiSelect: property.isMultiSelect,
-            placeholder: agentsOnly
-              ? t('agentAssignee.searchAgents')
-              : (props.entityPicker?.placeholder ??
-                `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`),
-            emptyMessage: agentsOnly
-              ? t('agentAssignee.noAgents')
-              : props.entityPicker?.emptyMessage,
+            ...pickerWording(property, props.entityPicker, agentsOnly),
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
@@ -423,7 +387,7 @@ function EntityEditorSelector(
               isAssignees && !agentsOnly ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
-            agents: withAgents ? agentSection() : undefined,
+            agents: agentMenu.section(),
           }}
           emptyState={showRosterStatus() ? null : undefined}
           selectedOptions={() =>
@@ -469,6 +433,90 @@ function EntityEditorSelector(
       </Show>
     </>
   );
+}
+
+/** What an entity picker's search and empty list say. */
+function pickerWording(
+  property: EntityProperty,
+  entityPicker: EntityPickerOptions | undefined,
+  agentsOnly: boolean
+) {
+  if (agentsOnly) {
+    return {
+      placeholder: t('agentAssignee.searchAgents'),
+      emptyMessage: t('agentAssignee.noAgents'),
+    };
+  }
+  return {
+    placeholder:
+      entityPicker?.placeholder ??
+      `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
+    emptyMessage: entityPicker?.emptyMessage,
+  };
+}
+
+/**
+ * The Agents part of an Assignees menu: what each agent's row says, the
+ * Create an agent row, where the menu starts, and, on a project, the
+ * question asked before a new agent joins it.
+ */
+function createAgentMenu(options: {
+  enabled: boolean;
+  agentsOnly: boolean;
+  host: ReturnType<typeof agentAssigneeHost>;
+  selfFilter: EntityEditorProps['selfFilter'];
+  dialogOwner: Owner | null;
+  draft: EntityEditorDraft;
+  /** People and agents the menu can name. */
+  named: () => readonly { id: string; name: string }[];
+  /** The viewer's own and team agents, undefined until read. */
+  ownAgents: () => readonly unknown[] | undefined;
+}) {
+  const ctx = useProperty();
+  const layout = useSplitLayout();
+  const agentName = (id: string) =>
+    options.named().find((user) => user.id === id)?.name || 'Agent';
+  const projectId = options.selfFilter?.blockId;
+  // A project asks before a new agent joins it while tasks are already in
+  // it; a task never asks.
+  if (options.enabled && options.host === 'INITIATIVE' && projectId) {
+    options.draft.guardSave(
+      useProjectAgentGuard({
+        projectId,
+        agentName,
+        owner: options.dialogOwner,
+      })
+    );
+  }
+  const section = (): AgentSectionConfig | undefined => {
+    if (!options.enabled) return undefined;
+    return {
+      hint: (id) => {
+        const hint = agentRowHint(
+          id,
+          entityReferencesToIdSet(options.draft.selectedRefs()),
+          agentName
+        );
+        if (!hint) return undefined;
+        return hint.kind === 'works'
+          ? t('agentAssignee.worksAutomatically')
+          : t('agentAssignee.replaces', { name: hint.names.join(', ') });
+      },
+      // Built-in agents are everyone's; setting one up is for a person with
+      // none of their own or their team's.
+      create: () =>
+        options.ownAgents()?.length === 0
+          ? {
+              label: t('agentAssignee.createAgent'),
+              open: () =>
+                openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
+            }
+          : undefined,
+      startAtAgents: ctx.editorSection() === 'agents' || options.agentsOnly,
+      only: options.agentsOnly,
+    };
+  };
+  return { section };
 }
 
 function EntityEditorBody(props: EntityEditorBodyProps) {

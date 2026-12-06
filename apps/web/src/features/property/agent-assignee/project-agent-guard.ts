@@ -1,9 +1,9 @@
-import { countLiveProjectTasks } from '@app/features/projects/queries/project-live-task-count';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { Owner } from 'solid-js';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { addedAgentId, projectAgentWriteAllowed } from './agent-assignee';
 import { confirmProjectAgent } from './confirm-project-agent';
+import { countLiveProjectTasks } from './project-live-task-count';
 
 /**
  * The question a project's Assignees menu asks before it saves a new agent:

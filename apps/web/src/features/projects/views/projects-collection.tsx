@@ -26,6 +26,7 @@ import { buildStartDateDefaultProperty } from '@entity/extractors-property/prope
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import { projectAgentWriteAllowed } from '@property/agent-assignee/agent-assignee';
 import { confirmProjectAgent } from '@property/agent-assignee/confirm-project-agent';
+import { countLiveProjectTasks } from '@property/agent-assignee/project-live-task-count';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import {
   PROPERTY_OPTION_IDS,
@@ -61,7 +62,6 @@ import {
   projectGroupMoveValue,
   projectGroupPropertyId,
 } from '../queries/project-group-move';
-import { countLiveProjectTasks } from '../queries/project-live-task-count';
 import {
   projectTimelineDates,
   projectTimelineRescheduledEnds,

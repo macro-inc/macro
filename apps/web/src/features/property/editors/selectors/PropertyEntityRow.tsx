@@ -1,11 +1,12 @@
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { InlineCheckbox } from '@ui';
-import { createEffect, Show } from 'solid-js';
+import { cn, InlineCheckbox } from '@ui';
+import { createEffect, For, Show } from 'solid-js';
 import { AgentGlyph } from '../../agent-assignee/AgentGlyph';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
@@ -283,5 +284,90 @@ export function CreateAgentRow(props: {
       <PlusIcon class="size-4 shrink-0 text-ink-muted" />
       <span class="truncate min-w-0">{props.label}</span>
     </div>
+  );
+}
+
+/**
+ * An Assignees list's Agents section: its heading and note, the agents, and
+ * Create an agent. Nothing when it has neither agents nor that row.
+ */
+export function AgentSectionRows(props: {
+  rows: readonly CombinedEntity[];
+  /** The list index of the first agent. */
+  start: number;
+  /** A line above it, after the people. */
+  separated: boolean;
+  /** In a sheet, the agents may take more room. */
+  fills: boolean;
+  hint: (id: string) => string | undefined;
+  selected: (id: string) => boolean;
+  /** The list index of the highlighted row. */
+  highlighted: number;
+  keyboardMode: boolean;
+  multiselect: boolean;
+  visibleCheckboxes?: boolean;
+  inSheet: boolean;
+  create?: { label: string };
+  createIndex: number;
+  onToggle: (entity: CombinedEntity) => void;
+  onHover: (index: number) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <Show when={props.rows.length > 0 || props.create}>
+      <div
+        data-agent-section
+        class={cn(
+          'flex shrink-0 flex-col',
+          props.separated && 'mt-1 border-t border-edge-muted'
+        )}
+      >
+        <div class="shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+          {t('agentAssignee.agents')}
+        </div>
+        <p class="shrink-0 px-2 pb-1.5 text-xs text-ink-muted">
+          {t('agentAssignee.agentsNote')}
+        </p>
+        <div
+          class={cn(
+            'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
+            props.fills ? 'max-h-60' : 'max-h-42'
+          )}
+        >
+          <For each={props.rows}>
+            {(entity, offset) => {
+              const index = () => props.start + offset();
+              return (
+                <PropertyEntityRow
+                  entity={entity}
+                  index={index()}
+                  selected={props.selected(entity.id)}
+                  highlighted={index() === props.highlighted}
+                  keyboardMode={props.keyboardMode}
+                  divider={false}
+                  agentRow={{ hint: props.hint(entity.id) }}
+                  multiselect={props.multiselect}
+                  visibleCheckboxes={props.visibleCheckboxes}
+                  inSheet={props.inSheet}
+                  onToggle={() => props.onToggle(entity)}
+                  onMouseEnter={() => props.onHover(index())}
+                />
+              );
+            }}
+          </For>
+          <Show when={props.create}>
+            {(create) => (
+              <CreateAgentRow
+                label={create().label}
+                highlighted={props.createIndex === props.highlighted}
+                keyboardMode={props.keyboardMode}
+                onChoose={props.onCreate}
+                onMouseEnter={() => props.onHover(props.createIndex)}
+              />
+            )}
+          </Show>
+        </div>
+      </div>
+    </Show>
   );
 }
