@@ -5,14 +5,20 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EditOpOneOfTwozerozeroOp } from './editOpOneOfTwozerozeroOp';
+import type { EditOpOneOfTwozerozeroScale } from './editOpOneOfTwozerozeroScale';
 
 /**
- * Renames a section.
+ * Changes the slide size of the deck (PowerPoint's Design ▸ Slide
+Size). Every slide, layout, and master changes; speaker notes keep
+their size.
  */
 export type EditOpOneOfTwozerozero = {
-  /** Section id (a GUID from the deck outline's `sections`). */
-  id: string;
-  /** New name. */
-  name: string;
+  /** Height in points, 72-4032 (540 for widescreen, 4:3, and A4; 405
+for 16:9 on-screen show). */
+  height: number;
   op: EditOpOneOfTwozerozeroOp;
+  scale?: EditOpOneOfTwozerozeroScale;
+  /** Width in points, 72-4032 (960 for 16:9 widescreen, 720 for 4:3
+and 16:9 on-screen show, 780 for A4). */
+  width: number;
 };

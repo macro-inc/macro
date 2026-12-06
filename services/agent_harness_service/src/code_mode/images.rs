@@ -1,16 +1,18 @@
 //! Pixels of the images a code-mode program returned, read from static file storage.
-use agent_code_mode::domain::{
-    ModelImage, ModelImageMediaType, ModelImages, ModelMediaType, StaticFileId,
-};
 use async_trait::async_trait;
 use base64::Engine as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use static_file_service_client::StaticFileServiceClient;
+use {
+    agent_code_mode_core::ModelImage, agent_code_mode_core::ModelImageMediaType,
+    agent_code_mode_core::ModelImages, agent_code_mode_core::ModelMediaType,
+    agent_code_mode_core::StaticFileId,
+};
 
 #[cfg(test)]
 mod test;
 
-/// The bound `agent::tool_media` applies to the base64 of a model image.
+/// The bound `agent_loop::tool_media` applies to the base64 of a model image.
 const MAX_BASE64_BYTES: usize = 4_000_000;
 /// The most PNG bytes whose base64 fits [`MAX_BASE64_BYTES`].
 const MAX_PNG_BYTES: usize = MAX_BASE64_BYTES / 4 * 3;

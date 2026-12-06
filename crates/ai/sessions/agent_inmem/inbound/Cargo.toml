@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "agent_inmem_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_inmem_core = { workspace = true, default-features = false }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+agent_tools = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+bot_id = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+model_owner = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+agent_egress_core = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+cognition_core = {workspace = true, default-features = false}
+memory_core = {workspace = true, default-features = false}
+skills_core = {workspace = true,  default-features = true}
+agent_code_mode_core = {workspace = true, default-features = false}
+agent_code_mode_inbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+
+[dev-dependencies]
+agent_inmem_core = { workspace = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }

@@ -1,0 +1,3601 @@
+diff --git a/crates/entities/AGENTS.md b/crates/entities/AGENTS.md
+index eb65db393d2..d8c0923310e 100644
+--- a/crates/entities/AGENTS.md
++++ b/crates/entities/AGENTS.md
+@@ -20,7 +20,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`entity_access_management`](entity_access_management/AGENTS.md) | Shared infrastructure backing entity access, mainly for the Projects feature: manages `entity_access` row updates triggered by entity lifecycle events — adding/removing … |
+ | [`entity_access_management/core`](entity_access_management/core/AGENTS.md) (package `entity_access_management_core`) | Part of `entity_access_management`: the domain: models, ports and services. No I/O. |
+ | [`entity_access_management/outbound`](entity_access_management/outbound/AGENTS.md) (package `entity_access_management_outbound`) | Part of `entity_access_management`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+-| [`entity_access_outbound`](entity_access_outbound/AGENTS.md) | Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepository` port, plus the `explain_access` CLI. |
+ | [`entity_mutation`](entity_mutation/AGENTS.md) | Shared infrastructure used across every entity-owning feature: the canonical mutation vocabulary (`rename`, `move`, `trash`, `restore`, `duplicate`, `permanently … |
+ | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
+ | [`entity_registry_db_utils`](entity_registry_db_utils/AGENTS.md) | Shared infrastructure used across every owned-entity feature: transactional writes to the `entity` table, for callers to run inside their own resource-row transaction. |
+diff --git a/crates/entities/entity_access/AGENTS.md b/crates/entities/entity_access/AGENTS.md
+index 9c04f18f18d..865036068c0 100644
+--- a/crates/entities/entity_access/AGENTS.md
++++ b/crates/entities/entity_access/AGENTS.md
+@@ -14,10 +14,12 @@ depended-on crates in the backend.
+   method per entity kind.
+ - `core/src/models.rs`: `AccessLevel`, `RequiredPermission`,
+   `EntityAccessReceipt` — the typed receipt proving a checked access level.
++- `core/src/receipts.rs`: fixed internal-service and recorded-owner receipt policy;
++  credential verification remains in inbound.
+ - `inbound/src/axum_extractors.rs`: Axum extractors that resolve a receipt
+   from the request (feature `inbound`).
+ - The Postgres adapter and the `explain_access` CLI live in
+-  `crates/entities/entity_access_outbound`.
++  `crates/entities/entity_access/outbound`.
+ 
+ ## Scope
+ 
+@@ -50,7 +52,8 @@ depended-on crates in the backend.
+ 
+ ## Checks
+ 
+-- `cargo test -p entity_access`; the database tests are in
++- `cargo test -p entity_access_core --all-features` and
++  `cargo test -p entity_access_inbound --all-features`; the database tests are in
+   `entity_access_outbound`.
+ 
+ The message sender extractor maps signed user `agent_id` attribution to a bot
+@@ -66,20 +69,20 @@ the entity-access domain service.
+   `entity_mutation`) takes a receipt, not a raw boolean/level.
+ - Spans here never record a user id (a `MacroUserId` is an email): skip it.
+   Checks record how many source ids they bound as `source_id_count`, through
+-  `user_source_ids` in `entity_access_outbound` and `domain::telemetry`; a caller
++  `user_source_ids` in `entity_access_outbound` and `core/src/telemetry.rs`; a caller
+   wraps its checks in `observe_source_ids` to record the count on its own span,
+   as `initiative.read` does. A new check that fetches source ids goes through
+   `user_source_ids` so its span gets the count.
+ - `EntityAudienceLookup::get_entity_audiences` resolves many entities' users at
+   once: kinds whose users are exactly their `entity_access` grants go through
+-  one grouped lookup (`../entity_access_outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
++  one grouped lookup (`outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
+   channel members once per distinct source). CRM audiences always read current
+   membership; other kinds and single ids use the cached per-entity
+   `get_users_by_entity`. Keep it in step with
+   `get_entity_users`. Channel rosters there are cached for 10 s per process
+   (`get_channel_users`); `get_current_channel_users` reads one now, for a
+   caller reacting to a membership change (`soup_realtime`).
+-  `../entity_access_outbound/tests/current_channel_users.rs` runs with that cache on.
++  `outbound/tests/current_channel_users.rs` runs with that cache on.
+ - `get_user_source_ids` is cached for 10 s per process and concurrent misses
+   for one user share one query through `single_flight`. A failure then arrives
+   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route
+diff --git a/crates/entities/entity_access/Cargo.toml b/crates/entities/entity_access/Cargo.toml
+index cae3a13a883..0cce8e2b377 100644
+--- a/crates/entities/entity_access/Cargo.toml
++++ b/crates/entities/entity_access/Cargo.toml
+@@ -29,7 +29,8 @@ inbound = [
+ ]
+ ports = ["entity_access_core/ports"]
+ schema = ["entity_access_core/schema"]
+-sqlx = ["entity_access_core/sqlx"]
++# Compatibility feature: database mappings belong to the outbound adapter.
++sqlx = []
+ outbound = ["dep:entity_access_outbound"]
+ 
+ [dependencies]
+diff --git a/crates/entities/entity_access/core/AGENTS.md b/crates/entities/entity_access/core/AGENTS.md
+index bd475f768ce..3e9f02ebbbd 100644
+--- a/crates/entities/entity_access/core/AGENTS.md
++++ b/crates/entities/entity_access/core/AGENTS.md
+@@ -6,7 +6,14 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: nothing in the family; SQLx mappings belong to outbound.
++- Disable `entity_access_management_types` defaults in core; within the family,
++  only outbound enables its `db` feature.
++- `src/receipts.rs` owns fixed internal-service permission representations and
++  recorded-owner comparison/minting. Preserve the historical generic-marker
++  bypass only for these paths; ordinary resolved permissions use `try_new`.
++- Use checked construction as the sole requirement evaluation for each resolved
++  grant; keep the public-form View precheck before its lookup.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/entities/entity_access/core/Cargo.toml b/crates/entities/entity_access/core/Cargo.toml
+index 1336a713da2..c5f9b8f8d0d 100644
+--- a/crates/entities/entity_access/core/Cargo.toml
++++ b/crates/entities/entity_access/core/Cargo.toml
+@@ -10,19 +10,18 @@ explain_binary = ["ports"]
+ inbound = ["ports"]
+ ports = ["dep:tokio"]
+ schema = ["dep:utoipa"]
+-sqlx = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ bot_id = { workspace = true }
+-entity_access_management_types = { workspace = true, default-features = true }
++entity_access_management_types = { workspace = true, default-features = false }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
++model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+-sqlx = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, optional = true }
+ tracing = { workspace = true }
+@@ -32,6 +31,5 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+-sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+ tracing-subscriber = { workspace = true }
+diff --git a/crates/entities/entity_access/core/src/lib.rs b/crates/entities/entity_access/core/src/lib.rs
+index 0d3711883a3..27538f27450 100644
+--- a/crates/entities/entity_access/core/src/lib.rs
++++ b/crates/entities/entity_access/core/src/lib.rs
+@@ -44,3 +44,6 @@ pub mod telemetry;
+ 
+ #[cfg(feature = "explain_binary")]
+ pub mod explain;
++
++/// Receipt construction from authenticated facts and resolved permissions.
++pub mod receipts;
+diff --git a/crates/entities/entity_access/core/src/models.rs b/crates/entities/entity_access/core/src/models.rs
+index b0ffb8d285b..362b251d37d 100644
+--- a/crates/entities/entity_access/core/src/models.rs
++++ b/crates/entities/entity_access/core/src/models.rs
+@@ -172,11 +172,6 @@ pub enum ParticipantRole {
+ /// Ordered least to most privileged so comparisons reflect access strength.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+ #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+-#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "sqlx",
+-    sqlx(type_name = "\"team_role\"", rename_all = "lowercase")
+-)]
+ #[serde(rename_all = "snake_case")]
+ pub enum TeamRole {
+     /// Regular team member.
+diff --git a/crates/entities/entity_access/core/src/receipts.rs b/crates/entities/entity_access/core/src/receipts.rs
+new file mode 100644
+index 00000000000..0f7fb442058
+--- /dev/null
++++ b/crates/entities/entity_access/core/src/receipts.rs
+@@ -0,0 +1,109 @@
++//! Pure receipt policy for facts established by transport authentication.
++
++use crate::models::{
++    AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
++    ParticipantRole, RequiredPermission,
++};
++use macro_user_id::user_id::MacroUserIdStr;
++use model_owner::Owner;
++use std::marker::PhantomData;
++
++#[cfg(test)]
++mod test;
++
++/// The resource shape used by an authenticated internal-service extractor.
++///
++/// The generic entity-permission endpoint reports access levels; the channel
++/// and call extractors report channel roles, including for internal services.
++pub enum InternalAccessTarget {
++    /// A channel-role receipt for a channel.
++    Channel {
++        /// The channel identifier from the request.
++        channel_id: String,
++    },
++    /// A channel-role receipt for a call.
++    Call {
++        /// The call identifier resolved by the extractor.
++        call_id: String,
++    },
++    /// An owner access-level receipt from an item extractor, including history.
++    Item(Entity),
++    /// A generic entity-permission receipt; foreign entities receive view.
++    Entity(Entity),
++}
++
++impl<T: RequiredPermission> EntityAccessReceipt<T> {
++    /// Mint the fixed permission for an already authenticated internal service.
++    ///
++    /// The caller must first verify internal credentials with no acting user.
++    /// This preserves the extractor policy: internal services bypass `T`,
++    /// channel/call extractors report owner roles, item extractors report owner
++    /// access, and generic entity access
++    /// reports owner access except for foreign entities, which report view.
++    /// This does not accept a caller-selected permission.
++    pub fn dangerously_from_authenticated_internal(target: InternalAccessTarget) -> Self {
++        let (entity, entity_permission) = match target {
++            InternalAccessTarget::Channel { channel_id } => (
++                Entity {
++                    entity_id: channel_id,
++                    entity_type: EntityType::Channel,
++                },
++                EntityPermission::ChannelRole {
++                    role: ParticipantRole::Owner,
++                },
++            ),
++            InternalAccessTarget::Call { call_id } => (
++                Entity {
++                    entity_id: call_id,
++                    entity_type: EntityType::Call,
++                },
++                EntityPermission::ChannelRole {
++                    role: ParticipantRole::Owner,
++                },
++            ),
++            InternalAccessTarget::Item(entity) => (
++                entity,
++                EntityPermission::AccessLevel {
++                    access_level: AccessLevel::Owner,
++                },
++            ),
++            InternalAccessTarget::Entity(entity) => {
++                let access_level = match entity.entity_type {
++                    EntityType::ForeignEntity => AccessLevel::View,
++                    _ => AccessLevel::Owner,
++                };
++                (entity, EntityPermission::AccessLevel { access_level })
++            }
++        };
++
++        Self {
++            auth: EntityAccessAuth::Internal,
++            entity,
++            entity_permission,
++            _marker: PhantomData,
++        }
++    }
++
++    /// Mint an owner receipt only when the recorded owner matches the user.
++    ///
++    /// The user must already be authenticated. As in the entity extractors,
++    /// recorded ownership grants owner access without applying `T`; the
++    /// caller keeps this check before refusing access to deleted resources.
++    pub fn for_recorded_owner(
++        user_id: MacroUserIdStr<'static>,
++        owner: &Owner,
++        entity: Entity,
++    ) -> Option<Self> {
++        if !owner.is_user(&user_id) {
++            return None;
++        }
++        Some(Self {
++            auth: EntityAccessAuth::Authenticated(user_id),
++            entity,
++            entity_permission: EntityPermission::AccessLevel {
++                access_level: AccessLevel::Owner,
++            },
++            _marker: PhantomData,
++        })
++    }
++}
+diff --git a/crates/entities/entity_access/core/src/receipts/test.rs b/crates/entities/entity_access/core/src/receipts/test.rs
+new file mode 100644
+index 00000000000..49480543909
+--- /dev/null
++++ b/crates/entities/entity_access/core/src/receipts/test.rs
+@@ -0,0 +1,187 @@
++use super::*;
++use crate::models::{AccessError, BotReceiptScope};
++use bot_id::BotId;
++
++#[derive(Debug)]
++struct RejectPermission;
++
++impl RequiredPermission for RejectPermission {
++    fn is_satisfied_by(_: &EntityPermission) -> bool {
++        false
++    }
++}
++
++#[test]
++fn internal_targets_preserve_permission_representation_and_generic_bypass() {
++    let cases = [
++        (
++            InternalAccessTarget::Channel {
++                channel_id: "channel-1".into(),
++            },
++            EntityType::Channel,
++            EntityPermission::ChannelRole {
++                role: ParticipantRole::Owner,
++            },
++        ),
++        (
++            InternalAccessTarget::Call {
++                call_id: "call-1".into(),
++            },
++            EntityType::Call,
++            EntityPermission::ChannelRole {
++                role: ParticipantRole::Owner,
++            },
++        ),
++        (
++            InternalAccessTarget::Entity(Entity {
++                entity_id: "channel-1".into(),
++                entity_type: EntityType::Channel,
++            }),
++            EntityType::Channel,
++            EntityPermission::AccessLevel {
++                access_level: AccessLevel::Owner,
++            },
++        ),
++        (
++            InternalAccessTarget::Entity(Entity {
++                entity_id: "foreign-1".into(),
++                entity_type: EntityType::ForeignEntity,
++            }),
++            EntityType::ForeignEntity,
++            EntityPermission::AccessLevel {
++                access_level: AccessLevel::View,
++            },
++        ),
++        (
++            InternalAccessTarget::Item(Entity {
++                entity_id: "foreign-1".into(),
++                entity_type: EntityType::ForeignEntity,
++            }),
++            EntityType::ForeignEntity,
++            EntityPermission::AccessLevel {
++                access_level: AccessLevel::Owner,
++            },
++        ),
++    ];
++    for (target, entity_type, permission) in cases {
++        let receipt =
++            EntityAccessReceipt::<RejectPermission>::dangerously_from_authenticated_internal(
++                target,
++            );
++        assert!(matches!(receipt.auth(), EntityAccessAuth::Internal));
++        assert_eq!(receipt.entity().entity_type, entity_type);
++        assert_eq!(
++            receipt.entity().entity_id,
++            match entity_type {
++                EntityType::Channel => "channel-1",
++                EntityType::Call => "call-1",
++                EntityType::ForeignEntity => "foreign-1",
++                _ => unreachable!(),
++            }
++        );
++        assert_eq!(*receipt.entity_permission(), permission);
++    }
++}
++
++#[test]
++fn resolved_user_and_bot_permissions_still_enforce_the_requirement() {
++    let user = MacroUserIdStr::try_from_email("user@example.com").unwrap();
++    let permission = EntityPermission::AccessLevel {
++        access_level: AccessLevel::Owner,
++    };
++    assert!(matches!(
++        EntityAccessReceipt::<RejectPermission>::try_new_authenticated_user(
++            user.clone(),
++            Entity {
++                entity_id: "document-1".into(),
++                entity_type: EntityType::Document
++            },
++            permission,
++        ),
++        Err(AccessError::Unauthorized)
++    ));
++    let bot = BotId::new_from_uuid(uuid::Uuid::from_u128(1)).into_storage_id();
++    assert!(matches!(
++        EntityAccessReceipt::<RejectPermission>::try_new_bot(
++            bot,
++            BotReceiptScope::User { acting_user: user },
++            Entity {
++                entity_id: "document-1".into(),
++                entity_type: EntityType::Document
++            },
++            permission,
++        ),
++        Err(AccessError::Unauthorized)
++    ));
++}
++
++#[test]
++fn recorded_ownership_preserves_the_owner_fast_path_without_granting_nonowners() {
++    let user = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
++    let other = MacroUserIdStr::try_from_email("other@example.com").unwrap();
++    let entity = Entity {
++        entity_id: "document-1".into(),
++        entity_type: EntityType::Document,
++    };
++    let receipt = EntityAccessReceipt::<RejectPermission>::for_recorded_owner(
++        user.clone(),
++        &Owner::User(user.clone()),
++        entity.clone(),
++    )
++    .unwrap();
++    assert_eq!(receipt.acting_user_id(), Some(&user));
++    assert_eq!(
++        *receipt.entity_permission(),
++        EntityPermission::AccessLevel {
++            access_level: AccessLevel::Owner
++        }
++    );
++    assert!(
++        EntityAccessReceipt::<RejectPermission>::for_recorded_owner(
++            other,
++            &Owner::User(user.clone()),
++            entity.clone(),
++        )
++        .is_none()
++    );
++    assert!(
++        EntityAccessReceipt::<RejectPermission>::for_recorded_owner(
++            user,
++            &Owner::Team(uuid::Uuid::from_u128(1)),
++            entity,
++        )
++        .is_none()
++    );
++}
++
++#[test]
++fn owner_and_internal_fast_paths_do_not_evaluate_the_requirement() {
++    use std::sync::atomic::{AtomicUsize, Ordering};
++
++    static EVALUATIONS: AtomicUsize = AtomicUsize::new(0);
++    #[derive(Debug)]
++    struct CountAndReject;
++    impl RequiredPermission for CountAndReject {
++        fn is_satisfied_by(_: &EntityPermission) -> bool {
++            EVALUATIONS.fetch_add(1, Ordering::SeqCst);
++            false
++        }
++    }
++    let user = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
++    let receipt = EntityAccessReceipt::<CountAndReject>::for_recorded_owner(
++        user.clone(),
++        &Owner::User(user),
++        Entity {
++            entity_id: "document-1".into(),
++            entity_type: EntityType::Document,
++        },
++    );
++    assert!(receipt.is_some());
++    let receipt = EntityAccessReceipt::<CountAndReject>::dangerously_from_authenticated_internal(
++        InternalAccessTarget::Channel {
++            channel_id: "channel-1".into(),
++        },
++    );
++    assert!(matches!(receipt.auth(), EntityAccessAuth::Internal));
++    assert_eq!(EVALUATIONS.load(Ordering::SeqCst), 0);
++}
+diff --git a/crates/entities/entity_access/inbound/AGENTS.md b/crates/entities/entity_access/inbound/AGENTS.md
+index b4ab895a8a7..5761e007c13 100644
+--- a/crates/entities/entity_access/inbound/AGENTS.md
++++ b/crates/entities/entity_access/inbound/AGENTS.md
+@@ -7,6 +7,9 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
+ ## Boundaries
+ 
+ - Depends on: `entity_access_core`.
++- Verify credentials and classify identity-less internal services here; pass
++  the corresponding typed target to core receipt policy. Keep acting-user and
++  bot paths on their existing scoped access checks.
+ - Used by: the `entity_access` facade and composition roots.
+ 
+ ## Checks
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/agent_session.rs b/crates/entities/entity_access/inbound/src/axum_extractors/agent_session.rs
+index 137a23c9321..d0dd270bc81 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/agent_session.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/agent_session.rs
+@@ -4,6 +4,7 @@
+ //! access. Public links allow anonymous viewing; control requests still require
+ //! authentication. Session channel participation does not itself grant access.
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -103,17 +104,12 @@ where
+         // look up.
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: session_id,
+                         entity_type: EntityType::AgentSession,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -140,28 +136,28 @@ where
+         // asks for. Logged separately from the no-grant case in the service,
+         // because the fix is different - this one is a sharing level, not a
+         // missing or not-yet-committed row.
+-        if !permission.satisfies::<T>() {
++        let signed_in = macro_user_id.is_some();
++        let entity_access_receipt = EntityAccessReceipt::try_new(
++            macro_user_id
++                .map(EntityAccessAuth::Authenticated)
++                .unwrap_or(EntityAccessAuth::Unauthenticated),
++            Entity {
++                entity_id: session_id.clone(),
++                entity_type: EntityType::AgentSession,
++            },
++            permission,
++        )
++        .inspect_err(|_| {
+             tracing::warn!(
+                 entity_id = %session_id,
+                 entity_type = "agent_session",
+-                signed_in = macro_user_id.is_some(),
++                signed_in,
+                 "agent session access denied: grant does not reach the required permission"
+             );
+-            return Err(ExtractorError::Unauthorized);
+-        }
++        })?;
+ 
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
+-                    entity_id: session_id,
+-                    entity_type: EntityType::AgentSession,
+-                },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++            entity_access_receipt,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/call.rs b/crates/entities/entity_access/inbound/src/axum_extractors/call.rs
+index 57c8cfa8c4b..52b89e2ab87 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/call.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/call.rs
+@@ -6,6 +6,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -23,10 +24,7 @@ use uuid::Uuid;
+ 
+ use super::{ExtractorError, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-        ParticipantRole, RequiredPermission,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission},
+     ports::EntityAccessService,
+ };
+ 
+@@ -126,17 +124,9 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
+-                        entity_id: call_id,
+-                        entity_type: EntityType::Call,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::ChannelRole {
+-                        role: ParticipantRole::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Call { call_id },
++                ),
+                 share_permission_id: call_info.share_permission_id,
+                 channel_id: call_info.channel_id,
+                 _marker: PhantomData,
+@@ -152,20 +142,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: call_id,
+                     entity_type: EntityType::Call,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             share_permission_id: call_info.share_permission_id,
+             channel_id: call_info.channel_id,
+             _marker: PhantomData,
+@@ -260,17 +245,9 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
+-                        entity_id: channel_id,
+-                        entity_type: EntityType::Channel,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::ChannelRole {
+-                        role: ParticipantRole::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Channel { channel_id },
++                ),
+                 share_permission_id: call_info.share_permission_id,
+                 channel_id: channel_id_uuid,
+                 _marker: PhantomData,
+@@ -293,20 +270,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: channel_id,
+                     entity_type: EntityType::Channel,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             share_permission_id: call_info.share_permission_id,
+             channel_id: channel_id_uuid,
+             _marker: PhantomData,
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/call/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/call/test.rs
+index 1eded628e87..03ba338fb0a 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/call/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/call/test.rs
+@@ -1,4 +1,5 @@
+ use entity_access_core::models::TeamRole;
++use entity_access_core::models::{EntityPermission, ParticipantRole};
+ use std::sync::{Arc, Mutex};
+ 
+ use axum::{
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/channel.rs b/crates/entities/entity_access/inbound/src/axum_extractors/channel.rs
+index ccb509de646..539e6daae64 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/channel.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/channel.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -14,10 +15,7 @@ use axum::{
+ 
+ use super::{ExtractorError, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-        ParticipantRole, RequiredPermission,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission},
+     ports::EntityAccessService,
+ };
+ use macro_authorization::{
+@@ -97,17 +95,9 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
+-                        entity_id: channel_id,
+-                        entity_type: EntityType::Channel,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::ChannelRole {
+-                        role: ParticipantRole::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Channel { channel_id },
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -126,20 +116,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: channel_id,
+                     entity_type: EntityType::Channel,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
+index 98b198d50ea..4ae4eded1a3 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
+@@ -1,4 +1,5 @@
+ use entity_access_core::models::TeamRole;
++use entity_access_core::models::{EntityPermission, ParticipantRole};
+ use std::sync::{Arc, Mutex};
+ 
+ use axum::{
+@@ -740,3 +741,84 @@ async fn default_internal_identity_uses_ordinary_acl_evaluation() {
+     );
+     assert_internal_identity_uses_acl(state, internal_request(None), DEFAULT_INTERNAL_ID).await;
+ }
++
++static REQUIREMENT_EVALUATIONS: std::sync::atomic::AtomicUsize =
++    std::sync::atomic::AtomicUsize::new(0);
++
++#[derive(Debug)]
++struct FirstEvaluationOnly;
++
++impl RequiredPermission for FirstEvaluationOnly {
++    fn is_satisfied_by(_: &EntityPermission) -> bool {
++        REQUIREMENT_EVALUATIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0
++    }
++}
++
++#[derive(Debug)]
++struct CountAndReject;
++
++impl RequiredPermission for CountAndReject {
++    fn is_satisfied_by(_: &EntityPermission) -> bool {
++        REQUIREMENT_EVALUATIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++        false
++    }
++}
++
++async fn first_evaluation_handler(
++    _: ChannelAccessLevelExtractor<
++        FirstEvaluationOnly,
++        FakeEntityAccessService,
++        FakeAuthorizationService,
++    >,
++) -> StatusCode {
++    StatusCode::OK
++}
++
++async fn rejecting_handler(
++    _: ChannelAccessLevelExtractor<
++        CountAndReject,
++        FakeEntityAccessService,
++        FakeAuthorizationService,
++    >,
++) -> StatusCode {
++    StatusCode::OK
++}
++
++#[tokio::test]
++async fn authenticated_and_bot_requirements_run_once_while_internal_access_bypasses_them() {
++    use std::sync::atomic::Ordering;
++
++    let state = TestState::with_bot_permission(EntityPermission::ChannelRole {
++        role: ParticipantRole::Member,
++    });
++    for request in [
++        request(Some("valid")),
++        internal_request(Some(ACT_AS_ID)),
++        bot_request(BotScope::User),
++        bot_request(BotScope::Team),
++    ] {
++        REQUIREMENT_EVALUATIONS.store(0, Ordering::SeqCst);
++        let response = app(state.clone(), first_evaluation_handler)
++            .oneshot(request)
++            .await
++            .unwrap();
++        assert_eq!(response.status(), StatusCode::OK);
++        assert_eq!(REQUIREMENT_EVALUATIONS.load(Ordering::SeqCst), 1);
++    }
++    for request in [request(Some("valid")), bot_request(BotScope::User)] {
++        REQUIREMENT_EVALUATIONS.store(0, Ordering::SeqCst);
++        let response = app(state.clone(), rejecting_handler)
++            .oneshot(request)
++            .await
++            .unwrap();
++        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
++        assert_eq!(REQUIREMENT_EVALUATIONS.load(Ordering::SeqCst), 1);
++    }
++    REQUIREMENT_EVALUATIONS.store(0, Ordering::SeqCst);
++    let response = app(state, rejecting_handler)
++        .oneshot(internal_request(None))
++        .await
++        .unwrap();
++    assert_eq!(response.status(), StatusCode::OK);
++    assert_eq!(REQUIREMENT_EVALUATIONS.load(Ordering::SeqCst), 0);
++}
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/chat.rs b/crates/entities/entity_access/inbound/src/axum_extractors/chat.rs
+index 535f0a54151..6ca3598b17d 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/chat.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/chat.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -109,37 +110,29 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: chat_context.id.clone(),
+                         entity_type: EntityType::Chat,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+ 
+         // Bots always resolve ownership through the scoped domain policy.
+         if let Some(ref user_id) = macro_user_id
+-            && chat_context.user_id.is_user(user_id)
++            && let Some(entity_access_receipt) = EntityAccessReceipt::for_recorded_owner(
++                user_id.clone(),
++                &chat_context.user_id,
++                Entity {
++                    entity_id: chat_context.id.clone(),
++                    entity_type: EntityType::Chat,
++                },
++            )
+         {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
+-                        entity_id: chat_context.id.clone(),
+-                        entity_type: EntityType::Chat,
+-                    },
+-                    auth: EntityAccessAuth::Authenticated(user_id.clone()),
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                entity_access_receipt,
+                 _marker: PhantomData,
+             });
+         }
+@@ -161,22 +154,17 @@ where
+         };
+ 
+         let permission = EntityPermission::AccessLevel { access_level };
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        };
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                macro_user_id
++                    .map(EntityAccessAuth::Authenticated)
++                    .unwrap_or(EntityAccessAuth::Unauthenticated),
++                Entity {
+                     entity_id: chat_context.id.clone(),
+                     entity_type: EntityType::Chat,
+                 },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/database.rs b/crates/entities/entity_access/inbound/src/axum_extractors/database.rs
+index efa82a14577..4df2da614f8 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/database.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/database.rs
+@@ -4,6 +4,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -20,10 +21,7 @@ use tracing::Level;
+ 
+ use super::{ExtractorError, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-        RequiredPermission,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission},
+     ports::EntityAccessService,
+ };
+ 
+@@ -102,17 +100,12 @@ where
+         // own machinery, not a person whose grants we could look up.
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: database_id,
+                         entity_type: EntityType::Database,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -131,20 +124,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: database_id,
+                     entity_type: EntityType::Database,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/database/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/database/test.rs
+index 0c7976802aa..de7172523f2 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/database/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/database/test.rs
+@@ -4,6 +4,7 @@ use axum::{
+     http::{Request, StatusCode, header},
+     routing::get,
+ };
++use entity_access_core::models::AccessLevel;
+ use tower::ServiceExt;
+ 
+ use super::*;
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/document.rs b/crates/entities/entity_access/inbound/src/axum_extractors/document.rs
+index dadbf47db9f..6cb12488dd1 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/document.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/document.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -110,37 +111,29 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: document_context.document_id.clone(),
+                         entity_type: EntityType::Document,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+ 
+         // Check ownership only if authenticated
+         if let Some(ref user_id) = macro_user_id
+-            && document_context.owner.is_user(user_id)
++            && let Some(entity_access_receipt) = EntityAccessReceipt::for_recorded_owner(
++                user_id.clone(),
++                &document_context.owner,
++                Entity {
++                    entity_id: document_context.document_id.clone(),
++                    entity_type: EntityType::Document,
++                },
++            )
+         {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
+-                        entity_id: document_context.document_id.clone(),
+-                        entity_type: EntityType::Document,
+-                    },
+-                    auth: EntityAccessAuth::Authenticated(user_id.clone()),
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                entity_access_receipt,
+                 _marker: PhantomData,
+             });
+         }
+@@ -166,22 +159,17 @@ where
+         };
+ 
+         let permission = EntityPermission::AccessLevel { access_level };
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        };
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                macro_user_id
++                    .map(EntityAccessAuth::Authenticated)
++                    .unwrap_or(EntityAccessAuth::Unauthenticated),
++                Entity {
+                     entity_id: document_context.document_id.clone(),
+                     entity_type: EntityType::Document,
+                 },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/entity_body.rs b/crates/entities/entity_access/inbound/src/axum_extractors/entity_body.rs
+index 39f5837583a..029d307a099 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/entity_body.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/entity_body.rs
+@@ -124,20 +124,15 @@ where
+                 .ok_or(ExtractorError::Unauthorized)?;
+             EntityPermission::AccessLevel { access_level }
+         };
+-        if !entity_permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                auth: EntityAccessAuth::Authenticated(user),
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(user),
++                Entity {
+                     entity_id,
+                     entity_type,
+                 },
+                 entity_permission,
+-                _marker: PhantomData,
+-            },
++            )?,
+             inner: deserialize_body(json)?,
+             _marker: PhantomData,
+         })
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission.rs b/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission.rs
+index 4464c8f9929..1a05c607a8c 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -102,17 +103,12 @@ where
+ 
+         if is_internal_access && macro_user_id.is_none() {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Entity(Entity {
+                         entity_id,
+                         entity_type: parsed_type,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: internal_access_level(parsed_type),
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -135,29 +131,21 @@ where
+         };
+ 
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                macro_user_id
++                    .map(EntityAccessAuth::Authenticated)
++                    .unwrap_or(EntityAccessAuth::Unauthenticated),
++                Entity {
+                     entity_id,
+                     entity_type: parsed_type,
+                 },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+ }
+ 
+-fn internal_access_level(entity_type: EntityType) -> AccessLevel {
+-    match entity_type {
+-        EntityType::ForeignEntity => AccessLevel::View,
+-        _ => AccessLevel::Owner,
+-    }
+-}
+-
+ /// Parse entity type string to [`EntityType`], handling the "email_thread" → "thread" alias.
+ fn parse_entity_type(s: &str) -> Result<EntityType, ExtractorError> {
+     // "thread" in the API maps to EmailThread
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission/test.rs
+index 3fe670b4c68..9a250cbac73 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/entity_permission/test.rs
+@@ -337,7 +337,7 @@ async fn handler(
+     extractor: EntityPermissionExtractor<FakeEntityAccessService, FakeAuthorizationService>,
+ ) -> Json<Value> {
+     let receipt = extractor.entity_access_receipt;
+-    let auth = match receipt.auth {
++    let auth = match receipt.auth() {
+         EntityAccessAuth::Authenticated(user_id) => json!({ "authenticated": user_id.to_string() }),
+         EntityAccessAuth::Bot(bot_auth) => json!({ "bot": bot_auth }),
+         EntityAccessAuth::Unauthenticated => json!("unauthenticated"),
+@@ -346,9 +346,9 @@ async fn handler(
+ 
+     Json(json!({
+         "auth": auth,
+-        "entity_id": receipt.entity.entity_id,
+-        "entity_type": receipt.entity.entity_type.to_string(),
+-        "permission": receipt.entity_permission,
++        "entity_id": receipt.entity().entity_id,
++        "entity_type": receipt.entity().entity_type.to_string(),
++        "permission": receipt.entity_permission(),
+     }))
+ }
+ 
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/external_chat.rs b/crates/entities/entity_access/inbound/src/axum_extractors/external_chat.rs
+index 5d6c8dbb5e7..e0e289b2846 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/external_chat.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/external_chat.rs
+@@ -1,6 +1,7 @@
+ //! External chat access extractor: an external chat's grants are its own `entity_access`
+ //! rows, with nothing inherited from a project.
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -20,10 +21,7 @@ mod test;
+ 
+ use super::{ExtractorError, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-        RequiredPermission,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission},
+     ports::EntityAccessService,
+ };
+ 
+@@ -102,17 +100,12 @@ where
+         // own machinery, not a person whose grants we could look up.
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: chat_id,
+                         entity_type: EntityType::ExternalChat,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -131,20 +124,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: chat_id,
+                     entity_type: EntityType::ExternalChat,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/external_chat/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/external_chat/test.rs
+index 378f5c65af6..493492767aa 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/external_chat/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/external_chat/test.rs
+@@ -4,6 +4,7 @@ use axum::{
+     http::{Request, StatusCode, header},
+     routing::get,
+ };
++use entity_access_core::models::{AccessLevel, EntityPermission};
+ use macro_authorization::{BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotScope, INTERNAL_API_KEY_HEADER};
+ use tower::ServiceExt;
+ 
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/foreign_entity.rs b/crates/entities/entity_access/inbound/src/axum_extractors/foreign_entity.rs
+index 7d1071c1dca..3295d43f0fe 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/foreign_entity.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/foreign_entity.rs
+@@ -131,20 +131,15 @@ impl<T: RequiredPermission, Svc, Auth> ForeignEntityAccessLevelExtractor<T, Svc,
+         auth: EntityAccessAuth,
+         entity_permission: EntityPermission,
+     ) -> Result<Self, ExtractorError> {
+-        if !entity_permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                auth,
++                Entity {
+                     entity_id: foreign_entity_id,
+                     entity_type: EntityType::ForeignEntity,
+                 },
+-                auth,
+                 entity_permission,
+-                _marker: PhantomData,
+-            },
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/form.rs b/crates/entities/entity_access/inbound/src/axum_extractors/form.rs
+index e4808f60b67..0aefcd8becf 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/form.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/form.rs
+@@ -5,6 +5,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -109,17 +110,12 @@ where
+         // own machinery, not a person whose grants we could look up.
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: form_id,
+                         entity_type: EntityType::Form,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -133,20 +129,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<Permission>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(macro_user_id),
++                Entity {
+                     entity_id: form_id,
+                     entity_type: EntityType::Form,
+                 },
+-                auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+@@ -177,20 +168,15 @@ where
+         return Err(ExtractorError::Unauthorized);
+     };
+     let permission = EntityPermission::AccessLevel { access_level };
+-    if !permission.satisfies::<Permission>() {
+-        return Err(ExtractorError::Unauthorized);
+-    }
+-
+     Ok(FormAccessLevelExtractor {
+-        entity_access_receipt: EntityAccessReceipt {
+-            entity: Entity {
++        entity_access_receipt: EntityAccessReceipt::try_new(
++            EntityAccessAuth::Unauthenticated,
++            Entity {
+                 entity_id: form_id,
+                 entity_type: EntityType::Form,
+             },
+-            auth: EntityAccessAuth::Unauthenticated,
+-            entity_permission: permission,
+-            _marker: PhantomData,
+-        },
++            permission,
++        )?,
+         _marker: PhantomData,
+     })
+ }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/history.rs b/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
+index 12de17ca803..f9281e86a50 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -18,9 +19,7 @@ use tracing::Level;
+ 
+ use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType},
+     ports::EntityAccessService,
+ };
+ /// Path parameters for history routes.
+@@ -103,17 +102,12 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: item_id,
+                         entity_type,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -128,22 +122,17 @@ where
+         };
+ 
+         let permission = EntityPermission::AccessLevel { access_level };
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        };
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                macro_user_id
++                    .map(EntityAccessAuth::Authenticated)
++                    .unwrap_or(EntityAccessAuth::Unauthenticated),
++                Entity {
+                     entity_id: item_id,
+                     entity_type,
+                 },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/pin.rs b/crates/entities/entity_access/inbound/src/axum_extractors/pin.rs
+index c8a30a82e20..71fe9839556 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/pin.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/pin.rs
+@@ -124,19 +124,14 @@ where
+                     .map_err(ExtractorError::from)?
+                     .ok_or(ExtractorError::Unauthorized)?;
+                 let permission = EntityPermission::AccessLevel { access_level };
+-                if !permission.satisfies::<T>() {
+-                    return Err(ExtractorError::Unauthorized);
+-                }
+-
+-                EntityAccessReceipt {
+-                    entity: Entity {
++                EntityAccessReceipt::try_new(
++                    EntityAccessAuth::Authenticated(macro_user_id),
++                    Entity {
+                         entity_id: pinned_item_id,
+                         entity_type,
+                     },
+-                    auth: EntityAccessAuth::Authenticated(macro_user_id),
+-                    entity_permission: permission,
+-                    _marker: PhantomData,
+-                }
++                    permission,
++                )?
+             }
+             MacroAuthorization::Harness(_) | MacroAuthorization::Internal(None) => {
+                 return Err(ExtractorError::Unauthorized);
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/project.rs b/crates/entities/entity_access/inbound/src/axum_extractors/project.rs
+index 86f1e04c6d0..44708e40eb9 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/project.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/project.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+@@ -77,12 +78,11 @@ where
+             Some(MacroAuthorization::Internal(None))
+         ) {
+             return Ok(Self {
+-                entity_access_receipt: project_access_receipt(
+-                    &project_context.id,
+-                    EntityAccessAuth::Internal,
+-                    EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
++                        entity_id: project_context.id.clone(),
++                        entity_type: EntityType::Project,
++                    }),
+                 ),
+                 _marker: PhantomData,
+             });
+@@ -98,16 +98,17 @@ where
+         };
+ 
+         if let Some(ref user_id) = macro_user_id
+-            && project_context.user_id.is_user(user_id)
++            && let Some(entity_access_receipt) = EntityAccessReceipt::for_recorded_owner(
++                user_id.clone(),
++                &project_context.user_id,
++                Entity {
++                    entity_id: project_context.id.clone(),
++                    entity_type: EntityType::Project,
++                },
++            )
+         {
+             return Ok(Self {
+-                entity_access_receipt: project_access_receipt(
+-                    &project_context.id,
+-                    EntityAccessAuth::Authenticated(user_id.clone()),
+-                    EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                ),
++                entity_access_receipt,
+                 _marker: PhantomData,
+             });
+         }
+@@ -328,13 +329,14 @@ where
+     }
+ 
+     let entity_access_receipt = match authorization {
+-        Some(MacroAuthorization::Internal(None)) => project_access_receipt(
+-            project.id(),
+-            EntityAccessAuth::Internal,
+-            EntityPermission::AccessLevel {
+-                access_level: AccessLevel::Owner,
+-            },
+-        ),
++        Some(MacroAuthorization::Internal(None)) => {
++            EntityAccessReceipt::dangerously_from_authenticated_internal(
++                InternalAccessTarget::Item(Entity {
++                    entity_id: project.id().to_owned(),
++                    entity_type: EntityType::Project,
++                }),
++            )
++        }
+         Some(MacroAuthorization::Bot(bot)) => {
+             generate_bot_entity_access_receipt::<T>(
+                 service.as_ref(),
+@@ -370,32 +372,21 @@ async fn get_project_access_receipt<T: RequiredPermission>(
+         .map_err(ExtractorError::from)?
+         .ok_or(ExtractorError::Unauthorized)?;
+     let permission = EntityPermission::AccessLevel { access_level };
+-    if !permission.satisfies::<T>() {
+-        return Err(ExtractorError::Unauthorized);
+-    }
+     let auth = macro_user_id
+         .map(EntityAccessAuth::Authenticated)
+         .unwrap_or(EntityAccessAuth::Unauthenticated);
+ 
+-    Ok(project_access_receipt(project_id, auth, permission))
++    EntityAccessReceipt::try_new(
++        auth,
++        Entity {
++            entity_id: project_id.to_owned(),
++            entity_type: EntityType::Project,
++        },
++        permission,
++    )
++    .map_err(ExtractorError::from)
+ }
+ 
+ fn deserialize_body<V: DeserializeOwned>(json: serde_json::Value) -> Result<V, ExtractorError> {
+     serde_json::from_value(json).map_err(|_| ExtractorError::BadRequest("Invalid request body"))
+ }
+-
+-fn project_access_receipt<T: RequiredPermission>(
+-    project_id: &str,
+-    auth: EntityAccessAuth,
+-    entity_permission: EntityPermission,
+-) -> EntityAccessReceipt<T> {
+-    EntityAccessReceipt {
+-        entity: Entity {
+-            entity_id: project_id.to_owned(),
+-            entity_type: EntityType::Project,
+-        },
+-        auth,
+-        entity_permission,
+-        _marker: PhantomData,
+-    }
+-}
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/reminder.rs b/crates/entities/entity_access/inbound/src/axum_extractors/reminder.rs
+index 78dab7fff7a..29fca62d670 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/reminder.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/reminder.rs
+@@ -104,17 +104,12 @@ where
+             .ok_or(ExtractorError::Unauthorized)?;
+ 
+         let entity_permission = EntityPermission::AccessLevel { access_level };
+-        if !entity_permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(user_id),
+                 entity,
+-                auth: EntityAccessAuth::Authenticated(user_id),
+                 entity_permission,
+-                _marker: PhantomData,
+-            },
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/scheduled_action.rs b/crates/entities/entity_access/inbound/src/axum_extractors/scheduled_action.rs
+index d2b3a7c9b37..58bcae20d57 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/scheduled_action.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/scheduled_action.rs
+@@ -103,20 +103,15 @@ where
+             .await
+             .map_err(ExtractorError::from)?;
+ 
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        }
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                EntityAccessAuth::Authenticated(user),
++                Entity {
+                     entity_id: id.to_string(),
+                     entity_type: EntityType::ScheduledAction,
+                 },
+-                auth: EntityAccessAuth::Authenticated(user),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/team.rs b/crates/entities/entity_access/inbound/src/axum_extractors/team.rs
+index ab635086da9..95103bffea9 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/team.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/team.rs
+@@ -75,19 +75,17 @@ where
+     let permission = EntityPermission::TeamRole {
+         role: team_info.role,
+     };
+-    if !permission.satisfies::<T>() {
+-        return Ok(TeamAccessOutcome::InsufficientRole);
+-    }
+-
+-    Ok(TeamAccessOutcome::Qualifying(EntityAccessReceipt {
+-        entity: Entity {
++    match EntityAccessReceipt::try_new(
++        EntityAccessAuth::Authenticated(macro_user_id),
++        Entity {
+             entity_id: team_info.team_id.to_string(),
+             entity_type: EntityType::Team,
+         },
+-        auth: EntityAccessAuth::Authenticated(macro_user_id),
+-        entity_permission: permission,
+-        _marker: PhantomData,
+-    }))
++        permission,
++    ) {
++        Ok(receipt) => Ok(TeamAccessOutcome::Qualifying(receipt)),
++        Err(_) => Ok(TeamAccessOutcome::InsufficientRole),
++    }
+ }
+ 
+ /// The team receipt an authenticated user qualifies for, minted the way
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs b/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
+index 0d83afcd66b..db44e406c3d 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
+@@ -3,6 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
++use entity_access_core::receipts::InternalAccessTarget;
+ use std::collections::HashMap;
+ use std::marker::PhantomData;
+ use std::sync::Arc;
+@@ -20,9 +21,7 @@ use tracing::Level;
+ 
+ use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType},
+     ports::EntityAccessService,
+ };
+ /// Validates that the user has at least the required access level to an email thread.
+@@ -99,17 +98,12 @@ where
+ 
+         if macro_user_id.is_none() && is_internal_access {
+             return Ok(Self {
+-                entity_access_receipt: EntityAccessReceipt {
+-                    entity: Entity {
++                entity_access_receipt: EntityAccessReceipt::dangerously_from_authenticated_internal(
++                    InternalAccessTarget::Item(Entity {
+                         entity_id: thread_id,
+                         entity_type: EntityType::EmailThread,
+-                    },
+-                    auth: EntityAccessAuth::Internal,
+-                    entity_permission: EntityPermission::AccessLevel {
+-                        access_level: AccessLevel::Owner,
+-                    },
+-                    _marker: PhantomData,
+-                },
++                    }),
++                ),
+                 _marker: PhantomData,
+             });
+         }
+@@ -128,22 +122,17 @@ where
+         };
+ 
+         let permission = EntityPermission::AccessLevel { access_level };
+-        if !permission.satisfies::<T>() {
+-            return Err(ExtractorError::Unauthorized);
+-        };
+-
+         Ok(Self {
+-            entity_access_receipt: EntityAccessReceipt {
+-                entity: Entity {
++            entity_access_receipt: EntityAccessReceipt::try_new(
++                macro_user_id
++                    .map(EntityAccessAuth::Authenticated)
++                    .unwrap_or(EntityAccessAuth::Unauthenticated),
++                Entity {
+                     entity_id: thread_id,
+                     entity_type: EntityType::EmailThread,
+                 },
+-                auth: macro_user_id
+-                    .map(EntityAccessAuth::Authenticated)
+-                    .unwrap_or(EntityAccessAuth::Unauthenticated),
+-                entity_permission: permission,
+-                _marker: PhantomData,
+-            },
++                permission,
++            )?,
+             _marker: PhantomData,
+         })
+     }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
+index 35b98c8e7d8..27c76296a00 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
+@@ -24,7 +24,8 @@ use crate::axum_extractors::test_support::{
+     VALID_BOT_TOKEN, malformed_system_bot_authentication, valid_bot_authentication,
+ };
+ use entity_access_core::models::{
+-    BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission, ViewAccessLevel,
++    AccessLevel, BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission,
++    ViewAccessLevel,
+ };
+ 
+ const THREAD_ID: &str = "thread-1";
+diff --git a/crates/entities/entity_access/outbound/AGENTS.md b/crates/entities/entity_access/outbound/AGENTS.md
+index 8d0b0cb7b44..52ed6e00e59 100644
+--- a/crates/entities/entity_access/outbound/AGENTS.md
++++ b/crates/entities/entity_access/outbound/AGENTS.md
+@@ -18,7 +18,10 @@ while ~120 crates depend on its domain.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_access` (domain, with its `sqlx` feature).
++- Depends on: `entity_access_core` (models and ports). `src/sql_types.rs` owns
++  SQLx `TeamRole` and `AccessLevel` representations and their exhaustive domain
++  conversions. Decode access levels to the public enum before ordering grants
++  or returning repository results; only storage representations use SQLx.
+ - Used by: composition roots, `agent_tools`, `search_service`, `email` and
+   `agent_harness` (which query source ids directly), `properties_service`,
+   and many crates' tests as a dev-dependency.
+diff --git a/crates/entities/entity_access/outbound/Cargo.toml b/crates/entities/entity_access/outbound/Cargo.toml
+index 7f6ed2dd447..1ec4d39bac6 100644
+--- a/crates/entities/entity_access/outbound/Cargo.toml
++++ b/crates/entities/entity_access/outbound/Cargo.toml
+@@ -25,11 +25,11 @@ cached = { workspace = true }
+ clap = { workspace = true, optional = true }
+ datastore_env_vars = { workspace = true, optional = true }
+ futures = { workspace = true }
+-entity_access_core = { workspace = true, features = ["ports", "sqlx"], default-features = false }
++entity_access_core = { workspace = true, features = ["ports"], default-features = false }
+ macro_entrypoint = { workspace = true, optional = true }
+ macro_user_id = { workspace = true }
+ entity_kind = { workspace = true }
+-entity_access_management_types = { workspace = true, default-features = true }
++entity_access_management_types = { workspace = true, default-features = false, features = ["db"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+ single_flight = { workspace = true }
+diff --git a/crates/entities/entity_access/outbound/src/lib.rs b/crates/entities/entity_access/outbound/src/lib.rs
+index 9fd0d3f3eb1..a05fa0fd441 100644
+--- a/crates/entities/entity_access/outbound/src/lib.rs
++++ b/crates/entities/entity_access/outbound/src/lib.rs
+@@ -8,6 +8,7 @@
+ mod pg_access_repo;
+ #[cfg(feature = "explain_binary")]
+ mod pg_explain_access_repo;
++mod sql_types;
+ 
+ pub use pg_access_repo::{
+     PgAccessRepository, SharedEmailThread, SourceIds, accessible_session_ids,
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo.rs b/crates/entities/entity_access/outbound/src/pg_access_repo.rs
+index 024ca041d07..609d69eea1c 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo.rs
+@@ -1,5 +1,6 @@
+ //! PostgreSQL implementation of the AccessRepository trait.
+ 
++use crate::sql_types::AccessLevel;
+ pub(crate) mod queries;
+ 
+ pub use queries::agent_session_access::accessible_session_ids;
+@@ -15,8 +16,8 @@ use bot_id::BotIdStr;
+ use entity_access_core::telemetry::{record_source_ids, span_count};
+ use entity_access_core::{
+     models::{
+-        AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
+-        CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
++        AccessError, AccessLevel as DomainAccessLevel, AgentSessionParent, BotId, CallChannelInfo,
++        ChannelRoleResult, CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
+     },
+     ports::AccessRepository,
+ };
+@@ -118,7 +119,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         document_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let source_ids = user_source_ids(&self.pool, user_id).await?;
+         let Ok(document_uuid) = document_id.parse::<Uuid>() else {
+             return queries::document_access::get_legacy_document_access(
+@@ -149,7 +150,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         document_ids: &[String],
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<HashMap<String, AccessLevel>, AccessError> {
++    ) -> Result<HashMap<String, DomainAccessLevel>, AccessError> {
+         let mut levels = HashMap::with_capacity(document_ids.len());
+         if document_ids.is_empty() {
+             return Ok(levels);
+@@ -203,7 +204,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         chat_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let chat_uuid = chat_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid chat ID format"))?;
+@@ -218,7 +219,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         project_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let project_uuid = project_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid project ID format"))?;
+@@ -233,7 +234,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         thread_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let thread_uuid = thread_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid thread ID format"))?;
+@@ -248,7 +249,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         event_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let event_id = event_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid calendar event ID format"))?;
+@@ -297,11 +298,11 @@ impl AccessRepository for PgAccessRepository {
+ 
+         Ok(access.and_then(|access| {
+             if access.is_owner {
+-                Some(AccessLevel::Owner)
++                Some(DomainAccessLevel::Owner)
+             } else if access.is_linked {
+-                Some(AccessLevel::Edit)
++                Some(DomainAccessLevel::Edit)
+             } else if access.is_channel_shared {
+-                Some(AccessLevel::View)
++                Some(DomainAccessLevel::View)
+             } else {
+                 None
+             }
+@@ -324,7 +325,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         call_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let call_uuid = call_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid call ID format"))?;
+@@ -386,7 +387,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         agent_session_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let agent_session_uuid = agent_session_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid agent session ID format"))?;
+@@ -405,7 +406,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         initiative_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let initiative_uuid = initiative_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid initiative ID format"))?;
+@@ -420,7 +421,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let id = id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid pipeline ID"))?;
+@@ -438,7 +439,7 @@ impl AccessRepository for PgAccessRepository {
+     async fn list_pipeline_access(
+         &self,
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
++    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
+         let sources = queries::pipeline_access::user_sources(&self.pool, Some(user_id.as_ref()))
+             .await
+             .map_err(access_error)?;
+@@ -453,7 +454,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         ids: &[Uuid],
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
++    ) -> Result<HashMap<Uuid, DomainAccessLevel>, AccessError> {
+         if ids.is_empty() {
+             return Ok(HashMap::new());
+         }
+@@ -471,7 +472,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         database_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let database_uuid = database_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid database ID format"))?;
+@@ -485,7 +486,7 @@ impl AccessRepository for PgAccessRepository {
+     async fn list_database_access(
+         &self,
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
++    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
+         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+         queries::database_access::list_database_access(&self.pool, &source_ids)
+             .await
+@@ -496,7 +497,7 @@ impl AccessRepository for PgAccessRepository {
+     async fn list_form_access(
+         &self,
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
++    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
+         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+         queries::form_access::list_form_access(&self.pool, &source_ids)
+             .await
+@@ -508,7 +509,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         form_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let form_uuid = form_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid form ID format"))?;
+@@ -523,7 +524,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         harness_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let harness_uuid = harness_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid harness ID format"))?;
+@@ -537,6 +538,7 @@ impl AccessRepository for PgAccessRepository {
+         )
+         .fetch_one(&self.pool)
+         .await
++        .map(|value| value.map(DomainAccessLevel::from))
+         .map_err(access_error)
+     }
+ 
+@@ -545,7 +547,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         group_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let group_uuid = group_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid external chat ID format"))?;
+@@ -564,7 +566,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         row_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let row_uuid = row_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid database row ID format"))?;
+@@ -579,7 +581,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         row_ids: &[Uuid],
+         user_id: &MacroUserId<Lowercase<'_>>,
+-    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
++    ) -> Result<std::collections::HashMap<Uuid, DomainAccessLevel>, AccessError> {
+         if row_ids.is_empty() {
+             return Ok(std::collections::HashMap::new());
+         }
+@@ -594,7 +596,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         scheduled_action_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let Ok(scheduled_action_uuid) = scheduled_action_id.parse::<Uuid>() else {
+             return Ok(None);
+         };
+@@ -626,7 +628,7 @@ impl AccessRepository for PgAccessRepository {
+         &self,
+         reminder_id: &str,
+         user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let reminder_uuid = reminder_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid reminder ID format"))?;
+@@ -647,7 +649,7 @@ impl AccessRepository for PgAccessRepository {
+         .map_err(access_error)?;
+ 
+         // Owner or nothing: a reminder has no sharing model to grade.
+-        Ok(owns.then_some(AccessLevel::Owner))
++        Ok(owns.then_some(DomainAccessLevel::Owner))
+     }
+ 
+     #[tracing::instrument(err, skip(self), fields(source_id_count = tracing::field::Empty))]
+@@ -657,7 +659,7 @@ impl AccessRepository for PgAccessRepository {
+         team_id: Uuid,
+         entity_id: &str,
+         entity_type: EntityType,
+-    ) -> Result<Option<AccessLevel>, AccessError> {
++    ) -> Result<Option<DomainAccessLevel>, AccessError> {
+         let entity_uuid = entity_id
+             .parse::<Uuid>()
+             .map_err(|_| AccessError::BadRequest("Invalid entity ID format"))?;
+@@ -1032,7 +1034,7 @@ impl AccessRepository for PgAccessRepository {
+     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+         queries::channel_users::read_channel_users(&self.pool, channel_id)
+             .await
+-            .map_err(AccessError::from)
++            .map_err(access_error)
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries.rs
+index 42551611724..cfe8fce7ca0 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries.rs
+@@ -2,6 +2,8 @@
+ //!
+ //! Each module contains a single query function for checking access to a specific entity type.
+ 
++#[cfg(feature = "explain_binary")]
++use crate::sql_types::AccessLevel;
+ #[cfg(not(test))]
+ use cached::proc_macro::cached;
+ 
+@@ -18,7 +20,7 @@ use sqlx::{Pool, Postgres};
+ use std::sync::{Arc, LazyLock};
+ 
+ #[cfg(feature = "explain_binary")]
+-use entity_access_core::models::{AccessGrant, AccessLevel};
++use entity_access_core::models::AccessGrant;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_management_types::EntityAccessSourceType;
+ 
+@@ -360,7 +362,7 @@ pub async fn list_entity_access_grants(
+         .map(|row| AccessGrant::EntityAccess {
+             source_type: row.source_type,
+             source_id: row.source_id,
+-            access_level: row.access_level,
++            access_level: row.access_level.into(),
+             granted_from_project_id: row.granted_from_project_id,
+         })
+         .collect())
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access.rs
+index 851d17e6d3a..9ba99997b06 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access.rs
+@@ -4,8 +4,10 @@ use crate::pg_access_repo::queries::SourceIds;
+ #[cfg(feature = "explain_binary")]
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
++use crate::sql_types::AccessLevel;
++#[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -64,7 +66,7 @@ pub async fn get_agent_session_access(
+     pool: &PgPool,
+     agent_session_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let all_level_strings: Vec<Option<String>> = sqlx::query_scalar!(
+         r#"
+         SELECT access_level::text
+@@ -100,7 +102,10 @@ pub async fn get_agent_session_access(
+ 
+     let highest_level = all_level_strings
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+     Ok(highest_level)
+@@ -139,11 +144,11 @@ pub async fn explain_agent_session_access(
+     grants.extend(links.into_iter().filter_map(|row| {
+         if row.is_public {
+             Some(AccessGrant::PublicLink {
+-                access_level: row.access_level,
++                access_level: row.access_level.into(),
+             })
+         } else {
+             row.team_id.map(|owner_team_id| AccessGrant::TeamLink {
+-                access_level: row.access_level,
++                access_level: row.access_level.into(),
+                 owner_team_id,
+             })
+         }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access/test.rs
+index 1c268bc4f37..afd0d6900c2 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/agent_session_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ 
+ const OWNER_TEAM: &str = "00000000-0000-0000-0000-0000000ea001";
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access.rs
+index 035b1b6ff2d..a792515b8de 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access.rs
+@@ -1,5 +1,6 @@
+ //! Query for call access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -20,7 +21,7 @@ pub async fn get_call_access(
+     pool: &PgPool,
+     call_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     // Check share permission access only
+     if source_ids.0.is_empty() {
+         let access_level = sqlx::query_scalar!(
+@@ -37,7 +38,8 @@ pub async fn get_call_access(
+             call_id,
+         )
+         .fetch_optional(pool)
+-        .await?;
++        .await
++        .map(|value| value.map(DomainAccessLevel::from))?;
+ 
+         return Ok(access_level);
+     }
+@@ -83,7 +85,10 @@ pub async fn get_call_access(
+ 
+     let highest_level = all_level_strings
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+     Ok(highest_level)
+@@ -112,7 +117,13 @@ pub async fn explain_call_access(
+         call_id,
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+     grants.extend(
+         public_levels
+             .into_iter()
+@@ -144,7 +155,7 @@ pub async fn explain_call_access(
+     .fetch_all(pool)
+     .await?;
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access/test.rs
+index dad544677d4..ac7c0395881 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/call_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ use uuid::Uuid;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access.rs
+index f398d599733..bb8aeb4d508 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access.rs
+@@ -1,5 +1,6 @@
+ //! Query for chat access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -20,7 +21,7 @@ pub async fn get_chat_access(
+     pool: &PgPool,
+     chat_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     // Check share permission access only
+     if source_ids.0.is_empty() {
+         let access_level = sqlx::query_scalar!(
+@@ -37,7 +38,8 @@ pub async fn get_chat_access(
+             &chat_id.to_string()
+         )
+         .fetch_optional(pool)
+-        .await?;
++        .await
++        .map(|value| value.map(DomainAccessLevel::from))?;
+ 
+         return Ok(access_level);
+     }
+@@ -84,7 +86,10 @@ pub async fn get_chat_access(
+ 
+     let highest_level = all_level_strings
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+     Ok(highest_level)
+@@ -113,7 +118,13 @@ pub async fn explain_chat_access(
+         &chat_id_str
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+     grants.extend(
+         public_levels
+             .into_iter()
+@@ -144,7 +155,7 @@ pub async fn explain_chat_access(
+     .fetch_all(pool)
+     .await?;
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access/test.rs
+index 7b5be0bd4b2..f60c02a96ec 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/chat_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ use uuid::Uuid;
+@@ -153,7 +154,7 @@ async fn insert_explicit_access(
+         "#,
+         chat_id,
+         source_id,
+-        access_level as AccessLevel,
++        crate::sql_types::AccessLevel::from(access_level) as _,
+     )
+     .execute(pool)
+     .await?;
+@@ -181,7 +182,7 @@ async fn insert_team_access(
+         "#,
+         chat_id,
+         team_id.to_string(),
+-        access_level as AccessLevel,
++        crate::sql_types::AccessLevel::from(access_level) as _,
+     )
+     .execute(pool)
+     .await?;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs
+index be1c0887caa..58da7f18262 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs
+@@ -1,9 +1,11 @@
+ //! Query for CRM company access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+-use entity_access_core::models::{AccessLevel, CrmEntityAccess, TeamRole};
++use crate::sql_types::TeamRole;
++use entity_access_core::models::{AccessLevel as DomainAccessLevel, CrmEntityAccess};
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+ use sqlx::PgPool;
+ use uuid::Uuid;
+@@ -43,10 +45,10 @@ pub async fn get_crm_company_access(
+     .await?;
+ 
+     Ok(row.and_then(|r| {
+-        team_role_to_access_level(r.role, r.hidden).map(|access_level| CrmEntityAccess {
++        team_role_to_access_level(r.role.into(), r.hidden).map(|access_level| CrmEntityAccess {
+             access_level,
+             team_id: r.team_id,
+-            team_role: r.role,
++            team_role: r.role.into(),
+         })
+     }))
+ }
+@@ -79,18 +81,21 @@ pub async fn get_team_crm_company_access(
+     .await
+ }
+ 
+-/// Map a team role + hidden flag to an [`AccessLevel`].
++/// Map a team role + hidden flag to an [`DomainAccessLevel`].
+ ///
+ /// Every team role can edit visible CRM rows (members included, so they can
+ /// change company properties like Stage / Owner / Revenue). Hidden CRM rows
+ /// are invisible to plain members; admins and owners keep their normal
+ /// access. Governance actions (hiding rows, email sync) are gated on the
+ /// team role by the CRM domain service, not on the access level.
+-pub(super) fn team_role_to_access_level(role: TeamRole, hidden: bool) -> Option<AccessLevel> {
++pub(super) fn team_role_to_access_level(
++    role: entity_access_core::models::TeamRole,
++    hidden: bool,
++) -> Option<DomainAccessLevel> {
+     match (role, hidden) {
+-        (TeamRole::Member, true) => None,
+-        (TeamRole::Member, false) => Some(AccessLevel::Edit),
+-        (TeamRole::Admin, _) => Some(AccessLevel::Edit),
+-        (TeamRole::Owner, _) => Some(AccessLevel::Owner),
++        (entity_access_core::models::TeamRole::Member, true) => None,
++        (entity_access_core::models::TeamRole::Member, false) => Some(DomainAccessLevel::Edit),
++        (entity_access_core::models::TeamRole::Admin, _) => Some(DomainAccessLevel::Edit),
++        (entity_access_core::models::TeamRole::Owner, _) => Some(DomainAccessLevel::Owner),
+     }
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access/test.rs
+index 79c738e3f4c..a32446cbde8 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access/test.rs
+@@ -1,4 +1,6 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
++use entity_access_core::models::TeamRole;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access.rs
+index 2748f4d3ae6..ad4ee0faa32 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access.rs
+@@ -1,10 +1,12 @@
+ //! Query for CRM contact access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+ use crate::pg_access_repo::queries::crm_company_access::team_role_to_access_level;
+-use entity_access_core::models::{AccessLevel, CrmEntityAccess, TeamRole};
++use crate::sql_types::TeamRole;
++use entity_access_core::models::CrmEntityAccess;
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+ use sqlx::PgPool;
+ use uuid::Uuid;
+@@ -46,10 +48,10 @@ pub async fn get_crm_contact_access(
+     .await?;
+ 
+     Ok(row.and_then(|r| {
+-        team_role_to_access_level(r.role, r.hidden).map(|access_level| CrmEntityAccess {
++        team_role_to_access_level(r.role.into(), r.hidden).map(|access_level| CrmEntityAccess {
+             access_level,
+             team_id: r.team_id,
+-            team_role: r.role,
++            team_role: r.role.into(),
+         })
+     }))
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access/test.rs
+index 3662ffecba4..629836f1c9c 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_contact_access/test.rs
+@@ -1,4 +1,6 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
++use entity_access_core::models::TeamRole;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access.rs
+index badb62c70d4..a18f090435e 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access.rs
+@@ -3,9 +3,10 @@
+ use crate::pg_access_repo::queries::SourceIds;
+ #[cfg(feature = "explain_binary")]
+ use crate::pg_access_repo::queries::list_entity_access_grants;
++use crate::sql_types::AccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -28,7 +29,7 @@ pub async fn get_database_access(
+     pool: &PgPool,
+     database_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     if source_ids.0.is_empty() {
+         return Ok(None);
+     }
+@@ -77,14 +78,14 @@ pub async fn get_database_access(
+ /// The highest of a set of `access_level::text` values; an unknown level is a decode error.
+ pub(super) fn highest_access_level(
+     levels: &[Option<String>],
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     levels
+         .iter()
+         .flatten()
+         .map(|level| {
+-            AccessLevel::from_str(level).map_err(|error| sqlx::Error::Decode(error.into()))
++            DomainAccessLevel::from_str(level).map_err(|error| sqlx::Error::Decode(error.into()))
+         })
+-        .try_fold(None, |highest: Option<AccessLevel>, level| {
++        .try_fold(None, |highest: Option<DomainAccessLevel>, level| {
+             Ok(highest.max(Some(level?)))
+         })
+ }
+@@ -97,7 +98,7 @@ pub(super) fn highest_access_level(
+ pub async fn list_database_access(
+     pool: &PgPool,
+     source_ids: &SourceIds,
+-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
++) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
+     if source_ids.0.is_empty() {
+         return Ok(Vec::new());
+     }
+@@ -138,12 +139,13 @@ pub async fn list_database_access(
+     .fetch_all(pool)
+     .await?;
+ 
+-    let mut highest: BTreeMap<Uuid, AccessLevel> = BTreeMap::new();
++    let mut highest: BTreeMap<Uuid, DomainAccessLevel> = BTreeMap::new();
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         highest
+             .entry(row.entity_id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(highest.into_iter().collect())
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access/test.rs
+index 168b90615ba..ff4015fd21c 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_access/test.rs
+@@ -1,5 +1,6 @@
+ use super::*;
+ use crate::pg_access_repo::queries::get_user_source_ids;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access.rs
+index 5448543ee71..89ecde48d24 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access.rs
+@@ -1,9 +1,10 @@
+ //! Query for database row access level.
+ 
+ use crate::pg_access_repo::queries::SourceIds;
++use crate::sql_types::AccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ use sqlx::PgPool;
+ use std::collections::HashMap;
+ use uuid::Uuid;
+@@ -20,7 +21,7 @@ pub async fn get_database_row_access(
+     pool: &PgPool,
+     row_id: &Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     if source_ids.0.is_empty() {
+         return Ok(None);
+     }
+@@ -80,8 +81,8 @@ pub async fn get_database_rows_access(
+     pool: &PgPool,
+     row_ids: &[Uuid],
+     source_ids: &SourceIds,
+-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+-    let mut highest: HashMap<Uuid, AccessLevel> = HashMap::new();
++) -> Result<HashMap<Uuid, DomainAccessLevel>, sqlx::Error> {
++    let mut highest: HashMap<Uuid, DomainAccessLevel> = HashMap::new();
+     if row_ids.is_empty() || source_ids.0.is_empty() {
+         return Ok(highest);
+     }
+@@ -129,10 +130,11 @@ pub async fn get_database_rows_access(
+     .fetch_all(pool)
+     .await?;
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         highest
+             .entry(row.id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(highest)
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access/test.rs
+index 134c817eecd..f73002ffbd6 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/database_row_access/test.rs
+@@ -1,5 +1,6 @@
+ use super::*;
+ use crate::pg_access_repo::queries::get_user_source_ids;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access.rs
+index 32cbcd26d46..ccf9a711502 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access.rs
+@@ -1,5 +1,6 @@
+ //! Query for document access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+@@ -22,7 +23,7 @@ pub async fn get_document_access(
+     document_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+     user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     // Check share permission access only
+     if source_ids.0.is_empty() {
+         let access_level = sqlx::query_scalar!(
+@@ -39,7 +40,8 @@ pub async fn get_document_access(
+             &document_id.to_string()
+         )
+         .fetch_optional(pool)
+-        .await?;
++        .await
++        .map(|value| value.map(DomainAccessLevel::from))?;
+ 
+         return Ok(access_level);
+     }
+@@ -64,7 +66,7 @@ pub async fn get_document_access(
+     .await?;
+ 
+     if is_direct_owner {
+-        return Ok(Some(AccessLevel::Owner));
++        return Ok(Some(DomainAccessLevel::Owner));
+     }
+ 
+     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
+@@ -198,7 +200,10 @@ pub async fn get_document_access(
+ 
+     let highest_level = all_level_strings
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+     Ok(highest_level)
+@@ -220,8 +225,8 @@ pub async fn get_documents_access(
+     document_ids: &[uuid::Uuid],
+     source_ids: &SourceIds,
+     user_id: &MacroUserId<Lowercase<'_>>,
+-) -> Result<HashMap<uuid::Uuid, AccessLevel>, sqlx::Error> {
+-    let mut highest: HashMap<uuid::Uuid, AccessLevel> = HashMap::new();
++) -> Result<HashMap<uuid::Uuid, DomainAccessLevel>, sqlx::Error> {
++    let mut highest: HashMap<uuid::Uuid, DomainAccessLevel> = HashMap::new();
+     if document_ids.is_empty() {
+         return Ok(highest);
+     }
+@@ -242,10 +247,11 @@ pub async fn get_documents_access(
+     transaction.commit().await?;
+ 
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         highest
+             .entry(row.document_id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(highest)
+ }
+@@ -294,7 +300,13 @@ async fn explain_document_link_shares(
+         &document_id_str
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+ 
+     grants.extend(
+         public_levels
+@@ -329,7 +341,7 @@ async fn explain_document_link_shares(
+     .await?;
+ 
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+@@ -410,7 +422,7 @@ pub async fn get_legacy_document_access(
+     document_id: &str,
+     source_ids: &SourceIds,
+     user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let levels = sqlx::query_scalar!(
+         r#"
+         WITH RECURSIVE parent_projects AS (
+@@ -463,6 +475,6 @@ pub async fn get_legacy_document_access(
+     .await?;
+     Ok(levels
+         .iter()
+-        .filter_map(|level| AccessLevel::from_str(level).ok())
++        .filter_map(|level| DomainAccessLevel::from_str(level).ok())
+         .max())
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access/test.rs
+index 8c6c8ced09d..4b26cfb7656 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/document_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use sqlx::PgPool;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/external_chat_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/external_chat_access.rs
+index f2578dd1fe1..42e09cedeb9 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/external_chat_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/external_chat_access.rs
+@@ -1,7 +1,8 @@
+ //! Query for an external chat's access level.
+ 
+ use crate::pg_access_repo::queries::SourceIds;
+-use entity_access_core::models::AccessLevel;
++use crate::sql_types::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ use sqlx::PgPool;
+ 
+ /// Highest access level the caller's `source_ids` reach on an external chat,
+@@ -13,7 +14,7 @@ pub async fn get_external_chat_access(
+     pool: &PgPool,
+     chat_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     sqlx::query_scalar!(
+         r#"SELECT external_chat_access_level($1, $2) AS "access_level?: AccessLevel""#,
+         chat_id,
+@@ -21,4 +22,5 @@ pub async fn get_external_chat_access(
+     )
+     .fetch_one(pool)
+     .await
++    .map(|value| value.map(DomainAccessLevel::from))
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access.rs
+index 286158041d5..8a876bea374 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access.rs
+@@ -3,9 +3,10 @@
+ use crate::pg_access_repo::queries::SourceIds;
+ #[cfg(feature = "explain_binary")]
+ use crate::pg_access_repo::queries::list_entity_access_grants;
++use crate::sql_types::AccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -24,7 +25,7 @@ pub async fn get_form_access(
+     pool: &PgPool,
+     form_id: &Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let all_level_strings: Vec<Option<String>> = sqlx::query_scalar!(
+         r#"
+         SELECT access_level::text
+@@ -57,7 +58,7 @@ pub async fn get_form_access(
+ pub async fn list_form_access(
+     pool: &PgPool,
+     source_ids: &SourceIds,
+-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
++) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
+     if source_ids.0.is_empty() {
+         return Ok(Vec::new());
+     }
+@@ -76,12 +77,13 @@ pub async fn list_form_access(
+     .fetch_all(pool)
+     .await?;
+ 
+-    let mut highest: BTreeMap<Uuid, AccessLevel> = BTreeMap::new();
++    let mut highest: BTreeMap<Uuid, DomainAccessLevel> = BTreeMap::new();
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         highest
+             .entry(row.entity_id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(highest.into_iter().collect())
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access/test.rs
+index be614c10e81..9edae4672e0 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/form_access/test.rs
+@@ -1,5 +1,6 @@
+ use super::*;
+ use crate::pg_access_repo::queries::get_user_source_ids;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access.rs
+index 7925478cc28..4bc7d0daf04 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access.rs
+@@ -1,5 +1,6 @@
+ //! Query for initiative access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -19,12 +20,12 @@ pub async fn get_initiative_access(
+     pool: &PgPool,
+     initiative_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let mut tx = Box::pin(pool.begin()).await?;
+     sqlx::query!("SET LOCAL statement_timeout = '15s'")
+         .execute(&mut *tx)
+         .await?;
+-    let levels: Vec<AccessLevel> = sqlx::query_scalar!(
++    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar!(
+         r#"
+         WITH entity_access_grants AS (
+             SELECT ea.access_level
+@@ -63,7 +64,13 @@ pub async fn get_initiative_access(
+         &source_ids.0,
+     )
+     .fetch_all(&mut *tx)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+     tx.commit().await?;
+ 
+     Ok(levels.into_iter().max())
+@@ -80,7 +87,7 @@ pub async fn explain_initiative_access(
+     let mut grants =
+         list_entity_access_grants(pool, initiative_id, EntityType::Initiative, source_ids).await?;
+ 
+-    let public_level: Option<AccessLevel> = sqlx::query_scalar!(
++    let public_level: Option<DomainAccessLevel> = sqlx::query_scalar!(
+         r#"
+         SELECT sp."linkShareAccessLevel" AS "access_level!: AccessLevel"
+         FROM initiative i
+@@ -92,7 +99,8 @@ pub async fn explain_initiative_access(
+         initiative_id,
+     )
+     .fetch_optional(pool)
+-    .await?;
++    .await
++    .map(|value| value.map(DomainAccessLevel::from))?;
+     grants.extend(public_level.map(|access_level| AccessGrant::PublicLink { access_level }));
+ 
+     let team_rows = sqlx::query!(
+@@ -115,7 +123,7 @@ pub async fn explain_initiative_access(
+     .fetch_all(pool)
+     .await?;
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access/test.rs
+index 4e1cbe57c14..50421f76f4f 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/initiative_access/test.rs
+@@ -1,5 +1,6 @@
+ use super::*;
+ use crate::pg_access_repo::queries::get_user_source_ids;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use sqlx::PgPool;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/pipeline_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/pipeline_access.rs
+index d0e377b2113..e49f0ec1c23 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/pipeline_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/pipeline_access.rs
+@@ -1,7 +1,8 @@
+ //! Pipeline grants, resolved through the caller's current sharing sources.
+ 
+ use super::SourceIds;
+-use entity_access_core::models::AccessLevel;
++use crate::sql_types::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ use sqlx::PgPool;
+ use std::collections::{BTreeMap, HashMap};
+ use uuid::Uuid;
+@@ -10,19 +11,20 @@ use uuid::Uuid;
+ pub async fn list_pipeline_access(
+     pool: &PgPool,
+     sources: &SourceIds,
+-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
++) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
+     let rows = sqlx::query!(
+         r#"SELECT p.id, ea.access_level AS "access_level!: AccessLevel"
+            FROM crm_pipeline_entities p JOIN entity_access ea ON ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
+            WHERE ea.source_id = ANY($1)"#,
+         &sources.0,
+     ).fetch_all(pool).await?;
+-    let mut grants = BTreeMap::<Uuid, AccessLevel>::new();
++    let mut grants = BTreeMap::<Uuid, DomainAccessLevel>::new();
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         grants
+             .entry(row.id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(grants.into_iter().collect())
+ }
+@@ -32,7 +34,7 @@ pub async fn get_pipeline_access(
+     pool: &PgPool,
+     id: Uuid,
+     sources: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let mut tx = Box::pin(pool.begin()).await?;
+     sqlx::query!("SET LOCAL statement_timeout = '15s'")
+         .execute(&mut *tx)
+@@ -90,7 +92,7 @@ pub async fn get_pipelines_access(
+     pool: &PgPool,
+     ids: &[Uuid],
+     sources: &SourceIds,
+-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
++) -> Result<HashMap<Uuid, DomainAccessLevel>, sqlx::Error> {
+     // Probes each pipeline's few grants, fenced so a generic plan doesn't
+     // start from the caller's sources instead: a member of many channels has
+     // hundreds of them.
+@@ -110,12 +112,13 @@ pub async fn get_pipelines_access(
+     )
+     .fetch_all(pool)
+     .await?;
+-    let mut grants = HashMap::<Uuid, AccessLevel>::new();
++    let mut grants = HashMap::<Uuid, DomainAccessLevel>::new();
+     for row in rows {
++        let access_level: DomainAccessLevel = row.access_level.into();
+         grants
+             .entry(row.entity_id)
+-            .and_modify(|level| *level = (*level).max(row.access_level))
+-            .or_insert(row.access_level);
++            .and_modify(|level| *level = (*level).max(access_level))
++            .or_insert(access_level);
+     }
+     Ok(grants)
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access.rs
+index d74e467b734..206520bbb8e 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access.rs
+@@ -1,5 +1,6 @@
+ //! Query for project access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+ #[cfg(feature = "explain_binary")]
+ use entity_access_core::models::AccessGrant;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ use sqlx::PgPool;
+@@ -20,7 +21,7 @@ pub async fn get_project_access(
+     pool: &PgPool,
+     project_id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     // Check share permission access only
+     if source_ids.0.is_empty() {
+         let access_level = sqlx::query_scalar!(
+@@ -38,7 +39,8 @@ pub async fn get_project_access(
+             &project_id.to_string()
+         )
+         .fetch_optional(pool)
+-        .await?;
++        .await
++        .map(|value| value.map(DomainAccessLevel::from))?;
+ 
+         return Ok(access_level);
+     }
+@@ -86,7 +88,10 @@ pub async fn get_project_access(
+ 
+     let highest_level = all_level_strings
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+     Ok(highest_level)
+@@ -117,7 +122,13 @@ pub async fn explain_project_access(
+         &project_id_str
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+     grants.extend(
+         public_levels
+             .into_iter()
+@@ -148,7 +159,7 @@ pub async fn explain_project_access(
+     .fetch_all(pool)
+     .await?;
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access/test.rs
+index 9bd6282e045..e1a06e95f22 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/project_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ use uuid::Uuid;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access.rs
+index dc4f4b23b7c..c064a025bb8 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access.rs
+@@ -1,10 +1,11 @@
+ //! Scheduled-action grants in `entity_access`.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+ use crate::pg_access_repo::queries::SourceIds;
+-use entity_access_core::models::AccessLevel;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ use sqlx::PgPool;
+ 
+ /// Highest grant the caller's sources hold on one scheduled action.
+@@ -13,8 +14,8 @@ pub async fn get_scheduled_action_access(
+     pool: &PgPool,
+     id: &uuid::Uuid,
+     source_ids: &SourceIds,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
+-    let levels: Vec<AccessLevel> = sqlx::query_scalar!(
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
++    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar!(
+         r#"
+         SELECT access_level AS "access_level!: AccessLevel"
+         FROM entity_access
+@@ -24,7 +25,13 @@ pub async fn get_scheduled_action_access(
+         &source_ids.0,
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+ 
+     Ok(levels.into_iter().max())
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access/test.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access/test.rs
+index b6066e9170f..ce17b2f032d 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access/test.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/scheduled_action_access/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use entity_access_core::models::AccessLevel;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ use uuid::Uuid;
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/team_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/team_access.rs
+index c85fec97c3d..1b2298a545d 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/team_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/team_access.rs
+@@ -3,7 +3,8 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use entity_access_core::models::{TeamRole, UserTeamInfo};
++use crate::sql_types::TeamRole;
++use entity_access_core::models::UserTeamInfo;
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+ use sqlx::PgPool;
+ 
+@@ -34,6 +35,6 @@ pub async fn get_user_team(
+ 
+     Ok(row.map(|r| UserTeamInfo {
+         team_id: r.team_id,
+-        role: r.role,
++        role: r.role.into(),
+     }))
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/thread_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/thread_access.rs
+index 3faff1f9902..77c266fd82b 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/thread_access.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/thread_access.rs
+@@ -1,14 +1,17 @@
+ //! Query for email thread access level.
+ 
++use crate::sql_types::AccessLevel;
+ #[cfg(test)]
+ mod test;
+ 
+ use crate::pg_access_repo::queries::SourceIds;
+ #[cfg(feature = "explain_binary")]
+ use crate::pg_access_repo::queries::list_entity_access_grants;
+-use entity_access_core::models::AccessLevel;
+ #[cfg(feature = "explain_binary")]
+-use entity_access_core::models::{AccessGrant, TeamRole};
++use crate::sql_types::TeamRole;
++#[cfg(feature = "explain_binary")]
++use entity_access_core::models::AccessGrant;
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
+ #[cfg(feature = "explain_binary")]
+ use entity_kind::EntityType;
+ #[cfg(feature = "explain_binary")]
+@@ -65,7 +68,7 @@ pub async fn get_thread_access(
+     thread_id: &Uuid,
+     source_ids: &SourceIds,
+     user_id: Option<&MacroUserId<Lowercase<'_>>>,
+-) -> Result<Option<AccessLevel>, sqlx::Error> {
++) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
+ 
+     // Thread-specific: the caller owns the thread's inbox, or a macro_user_links
+@@ -95,7 +98,7 @@ pub async fn get_thread_access(
+     .await?;
+ 
+     if is_owner {
+-        return Ok(Some(AccessLevel::Owner));
++        return Ok(Some(DomainAccessLevel::Owner));
+     }
+ 
+     // Check share permission access only
+@@ -115,7 +118,8 @@ pub async fn get_thread_access(
+             &thread_id.to_string()
+         )
+         .fetch_optional(pool)
+-        .await?;
++        .await
++        .map(|value| value.map(DomainAccessLevel::from))?;
+ 
+         return Ok(access_level);
+     }
+@@ -282,10 +286,13 @@ pub async fn get_thread_access(
+ 
+     let highest_level = share_rows?
+         .iter()
+-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
++        .filter_map(|opt| {
++            opt.as_ref()
++                .and_then(|s| DomainAccessLevel::from_str(s).ok())
++        })
+         .max();
+ 
+-    let crm_level = crm_granted?.then_some(AccessLevel::Comment);
++    let crm_level = crm_granted?.then_some(DomainAccessLevel::Comment);
+ 
+     Ok([highest_level, crm_level].into_iter().flatten().max())
+ }
+@@ -382,7 +389,13 @@ async fn explain_thread_link_shares(
+         &thread_id_str
+     )
+     .fetch_all(pool)
+-    .await?;
++    .await
++    .map(|value| {
++        value
++            .into_iter()
++            .map(DomainAccessLevel::from)
++            .collect::<Vec<_>>()
++    })?;
+     grants.extend(
+         public_levels
+             .into_iter()
+@@ -421,7 +434,7 @@ async fn explain_thread_link_shares(
+     .fetch_all(pool)
+     .await?;
+     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
+-        access_level: row.access_level,
++        access_level: row.access_level.into(),
+         owner_team_id: row.owner_team_id,
+     }));
+ 
+@@ -544,8 +557,8 @@ async fn explain_thread_crm(
+         .into_iter()
+         .map(|row| AccessGrant::CrmTeam {
+             team_id: row.team_id,
+-            team_role: row.team_role,
+-            access_level: AccessLevel::Comment,
++            team_role: row.team_role.into(),
++            access_level: DomainAccessLevel::Comment,
+         })
+         .collect())
+ }
+diff --git a/crates/entities/entity_access/outbound/src/pg_explain_access_repo.rs b/crates/entities/entity_access/outbound/src/pg_explain_access_repo.rs
+index 1bda0bd4707..7151b54182d 100644
+--- a/crates/entities/entity_access/outbound/src/pg_explain_access_repo.rs
++++ b/crates/entities/entity_access/outbound/src/pg_explain_access_repo.rs
+@@ -1,8 +1,7 @@
+ use crate::pg_access_repo::{access_error, anyhow_access_error, queries};
++use crate::sql_types::AccessLevel;
+ use entity_access_core::{
+-    models::{
+-        AccessError, AccessGrant, AccessLevel, EntityType, ForeignEntityAuthEntity, UserTeamInfo,
+-    },
++    models::{AccessError, AccessGrant, EntityType, ForeignEntityAuthEntity, UserTeamInfo},
+     ports::ExplainAccessRepository,
+ };
+ use entity_access_management_types::EntityAccessSourceType;
+@@ -402,7 +401,7 @@ async fn explain_calendar_event_access(
+                 .map(|row| AccessGrant::EntityAccess {
+                     source_type: row.source_type,
+                     source_id: row.source_id,
+-                    access_level: row.access_level,
++                    access_level: row.access_level.into(),
+                     granted_from_project_id: row.granted_from_project_id,
+                 }),
+         )
+diff --git a/crates/entities/entity_access/outbound/src/sql_types.rs b/crates/entities/entity_access/outbound/src/sql_types.rs
+new file mode 100644
+index 00000000000..a0f5087072e
+--- /dev/null
++++ b/crates/entities/entity_access/outbound/src/sql_types.rs
+@@ -0,0 +1,66 @@
++//! Database representations owned by the Postgres adapter.
++
++use entity_access_core::models::AccessLevel as DomainAccessLevel;
++#[cfg(test)]
++mod test;
++
++/// Keep the identifier and SQL attributes unchanged so query override aliases
++/// retain their SQL text and offline cache identity.
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"team_role\"", rename_all = "lowercase")]
++pub(crate) enum TeamRole {
++    Member,
++    Admin,
++    Owner,
++}
++
++impl From<TeamRole> for entity_access_core::models::TeamRole {
++    fn from(role: TeamRole) -> Self {
++        match role {
++            TeamRole::Member => Self::Member,
++            TeamRole::Admin => Self::Admin,
++            TeamRole::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<entity_access_core::models::TeamRole> for TeamRole {
++    fn from(role: entity_access_core::models::TeamRole) -> Self {
++        match role {
++            entity_access_core::models::TeamRole::Member => Self::Member,
++            entity_access_core::models::TeamRole::Admin => Self::Admin,
++            entity_access_core::models::TeamRole::Owner => Self::Owner,
++        }
++    }
++}
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
+diff --git a/crates/entities/entity_access/outbound/src/sql_types/test.rs b/crates/entities/entity_access/outbound/src/sql_types/test.rs
+new file mode 100644
+index 00000000000..b01afb19e38
+--- /dev/null
++++ b/crates/entities/entity_access/outbound/src/sql_types/test.rs
+@@ -0,0 +1,53 @@
++use super::{AccessLevel, TeamRole};
++use sqlx::postgres::{PgArgumentBuffer, PgHasArrayType};
++use sqlx::{Decode, Encode, Postgres, Type, TypeInfo};
++
++#[test]
++fn postgres_team_role_contract() {
++    fn assert_postgres_traits<T>()
++    where
++        T: Type<Postgres> + PgHasArrayType,
++        for<'q> T: Encode<'q, Postgres> + Decode<'q, Postgres>,
++        Vec<T>: Type<Postgres>,
++        for<'q> Vec<T>: Encode<'q, Postgres> + Decode<'q, Postgres>,
++    {
++    }
++    assert_postgres_traits::<TeamRole>();
++    assert_eq!(
++        <TeamRole as Type<Postgres>>::type_info().name(),
++        "\"team_role\""
++    );
++    for (value, expected) in [
++        (TeamRole::Member, "member"),
++        (TeamRole::Admin, "admin"),
++        (TeamRole::Owner, "owner"),
++    ] {
++        let mut buffer = PgArgumentBuffer::default();
++        assert!(matches!(
++            <TeamRole as Encode<Postgres>>::encode_by_ref(&value, &mut buffer).unwrap(),
++            sqlx::encode::IsNull::No
++        ));
++        assert_eq!(&buffer[..], expected.as_bytes());
++    }
++}
++
++#[test]
++fn postgres_access_level_contract() {
++    assert_eq!(
++        <AccessLevel as Type<Postgres>>::type_info().name(),
++        r#""AccessLevel""#
++    );
++    for (value, expected) in [
++        (AccessLevel::View, "view"),
++        (AccessLevel::Comment, "comment"),
++        (AccessLevel::Edit, "edit"),
++        (AccessLevel::Owner, "owner"),
++    ] {
++        let mut buffer = PgArgumentBuffer::default();
++        assert!(matches!(
++            <AccessLevel as Encode<Postgres>>::encode_by_ref(&value, &mut buffer).unwrap(),
++            sqlx::encode::IsNull::No
++        ));
++        assert_eq!(&buffer[..], expected.as_bytes());
++    }
++}
+diff --git a/crates/entities/entity_access/outbound/tests/current_channel_users.rs b/crates/entities/entity_access/outbound/tests/current_channel_users.rs
+index cebcef5c64c..81140c1c260 100644
+--- a/crates/entities/entity_access/outbound/tests/current_channel_users.rs
++++ b/crates/entities/entity_access/outbound/tests/current_channel_users.rs
+@@ -4,12 +4,10 @@
+ //! fixture's channel.
+ 
+ use entity_access_core::{
+-    domain::{
+-        ports::{AccessRepository, EntityAudienceLookup},
+-        service::EntityAccessServiceImpl,
+-    },
+-    outbound::PgAccessRepository,
++    ports::{AccessRepository, EntityAudienceLookup},
++    service::EntityAccessServiceImpl,
+ };
++use entity_access_outbound::PgAccessRepository;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use sqlx::PgPool;
+ use uuid::Uuid;
+diff --git a/docs/development/database.md b/docs/development/database.md
+index 33b65662904..fb0b7116313 100644
+--- a/docs/development/database.md
++++ b/docs/development/database.md
+@@ -17,6 +17,26 @@ explicit Nix invocation. See also [Rust development](rust.md).
+   (CS-01–09) in [`rust/db.md`](../../.agents/rules/rust/db.md) and ownership rule
+   (CS-27) in [`rust/architecture.md`](../../.agents/rules/rust/architecture.md).
+ 
++## SQLx enum ownership
++
++Keep SQLx derives out of core crates, including optional features: the core
++boundary check enables every core feature. By default, own a same-named SQLx
++mirror in the storing outbound adapter, with the exact SQL `type_name`
++(including quotes), `rename_all`, variant order, and exhaustive `From`
++conversions both ways. Import that mirror under the query override's existing
++bare identifier so SQL text and offline cache hashes stay unchanged. Convert
++binds, query records, optional values and vectors explicitly; `query_as!`
++converts individual non-optional fields through `Into`, not whole `Option`s.
++See `crates/entities/entity_access/outbound/src/sql_types.rs` for a worked example.
++
++When unrelated SQL consumers need the same plain enum, own its actual
++definition in a types crate with optional SQLx derives, and re-export it from
++core under its existing paths. Forward SQLx only from adapters and the facade;
++core features must not enable it. `channel_types` owns `ChannelType` and
++`ParticipantRole` this way. Preserve serde/schema behavior and keep distinct
++role types separate even when they share a SQL enum name. Ownership-only
++changes that keep every SQL byte identical need no cache regeneration.
++
+ ## Set up local test databases
+ 
+ `nix develop` can override `DATABASE_URL` with the shared stack's
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index c4a55adf63a..cadb0c667fc 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -128,23 +128,23 @@ migrations, the SQLx cache, and tests.
+ The `crates/entities/entity_access/AGENTS.md` recipe is ports, then service, then
+ Postgres repo.
+ 
+-- **`src/domain/ports.rs`:** `get_<kind>_access`. Add `list_<kind>_access` only if
++- **`core/src/ports.rs`:** `get_<kind>_access`. Add `list_<kind>_access` only if
+   a catalog needs every grant at once.
+-- **`src/outbound/pg_access_repo/queries/<kind>_access.rs`** (registered in
++- **`outbound/src/pg_access_repo/queries/<kind>_access.rs`** (registered in
+   `queries.rs`): union the caller's `entity_access` rows with link, team, and
+   public grants; exclude trashed rows; require the `<kind>_entities` row to exist.
+   Copy `form_access.rs` for a public audience, `pipeline_access.rs` for the
+   minimum. Add `explain_<kind>_access` behind `explain_binary`, and new
+-  `AccessGrant` variants in `crates/entities/entity_access/src/domain/models/access_explanation.rs` if the kind
++  `AccessGrant` variants in `crates/entities/entity_access/core/src/models/access_explanation.rs` if the kind
+   introduces a new grant.
+-- **`src/outbound/pg_access_repo.rs`:** the trait impl and the
++- **`outbound/src/pg_access_repo.rs`:** the trait impl and the
+   `get_team_entity_access` arm.
+-- **`src/domain/service.rs`, three runtime traps:**
++- **`core/src/service.rs`, three runtime traps:**
+   - `get_optimized_access` ends in `unreachable!`. Missing the arm panics.
+   - `get_users_by_entity` ends in a `BadRequest` arm. Missing it silently breaks
+     notification and realtime audiences.
+   - `get_team_scope_permission` decides bot and team receipts.
+-- **`src/inbound/axum_extractors/<kind>.rs`** plus `axum_extractors.rs`: handle
++- **`inbound/src/axum_extractors/<kind>.rs`** plus `axum_extractors.rs`: handle
+   users, bots, internal callers, and anonymous public callers if supported.
+ - **`crates/entities/entity_access_db_utils/src/lib.rs`:** the channel-share matches.
+ - **Legacy `SharePermission` storage** is only for initiative-style kinds; new
+diff --git a/docs/guides/add-http-endpoint.md b/docs/guides/add-http-endpoint.md
+index cc08ee669dd..2bb990aea65 100644
+--- a/docs/guides/add-http-endpoint.md
++++ b/docs/guides/add-http-endpoint.md
+@@ -50,7 +50,7 @@ those in place, but new routers live in the crate.
+   request, changes who can sign in, or deletes the account: it refuses an account
+   manager's credential and a scoped code-mode run's.
+ - **Authorization: every route keyed by an entity id needs that entity's access
+-  extractor** from `crates/entities/entity_access/src/inbound/axum_extractors/`
++  extractor** from `crates/entities/entity_access/inbound/src/axum_extractors/`
+   (`DocumentAccessExtractor`, `ForeignEntityAccessLevelExtractor`,
+   `ChannelAccessLevelExtractor`, ...) at the right level (`ViewAccessLevel`,
+   `EditAccessLevel`, `OwnerAccessLevel`, team roles). A DSS job-results route

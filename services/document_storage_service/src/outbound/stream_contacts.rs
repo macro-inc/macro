@@ -1,8 +1,8 @@
 //! Live-stream contact audience backed by the contacts crate's exact lookup.
 
-use contacts::domain::models::query::ContactLookup;
-use contacts::domain::ports::ContactsPageService;
-use event_stream::domain::ports::ContactDirectory;
+use contacts_core::models::query::ContactLookup;
+use contacts_core::ports::ContactsPageService;
+use event_stream_core::ports::ContactDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

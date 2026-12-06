@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "contacts_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+# The connection gateway notifier for user picture changes.
+picture-fanout = ["dep:connection_gateway_client", "dep:entity_kind"]
+# Viewer-aware user-name resolution behind the directory's name port.
+directory-names = ["dep:macro_db_client", "dep:non_empty"]
+
+[dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+chrono = { workspace = true }
+macro_tower_layers = { workspace = true }
+aws-sdk-sqs = { workspace = true }
+connection_gateway_client = { workspace = true, optional = true }
+contacts_core = { workspace = true }
+macro_db_client = { workspace = true, default-features = true, optional = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true, optional = true }
+non_empty = { workspace = true, optional = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }
+axum = { workspace = true }
+futures = { workspace = true }
+macro_db_migrator = { workspace = true }

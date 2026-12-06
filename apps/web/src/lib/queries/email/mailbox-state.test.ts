@@ -29,6 +29,7 @@ import {
   type Operation,
   type OperationContext,
 } from '@urql/core';
+import { createSignal } from 'solid-js';
 import {
   afterEach,
   beforeAll,
@@ -72,7 +73,7 @@ const mocks = vi.hoisted(() => ({
   settled: new Set<(settlement: MutationSettlement) => void>(),
   generations: new Set<(change: { queue: string }) => void>(),
   acknowledged: new Set<(answer: EmailTrashAcknowledgement) => void>(),
-  host: { disabled: false } as { disabled: boolean },
+  host: { disabled: false } as { disabled: boolean; paused?: boolean },
   /** The records mounted Mail lists render, by key. */
   shown: new Map<string, object>(),
   /** The cache generation this page holds. */
@@ -553,9 +554,11 @@ describe('setEmailMailboxFolderStates', () => {
   it('reports a restore the queue admitted when the server refuses it later', async () => {
     mocks.answers.false = 'queued';
     const onRestoreRefused = vi.fn();
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
     const restore = () =>
       setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false, {
         onRestoreRefused,
+        onQueuedRestore,
       });
     const uuid = (call: number) =>
       (mocks.contexts[call].optimisticMutation as { uuid: string }).uuid;
@@ -565,13 +568,19 @@ describe('setEmailMailboxFolderStates', () => {
       { status: 'fulfilled', value: undefined },
       { status: 'fulfilled', value: undefined },
     ]);
+    const observed = vi.fn();
+    const firstReplay = onQueuedRestore.mock.calls[0][0].then(observed);
+    await Promise.resolve();
+    expect(observed).not.toHaveBeenCalled();
     settle({
       mutationUuid: uuid(0),
       transactionId: 'queued',
       status: 'permanently-failed',
       error: 'refused',
     });
-    await vi.waitFor(() => expect(onRestoreRefused).toHaveBeenCalledTimes(1));
+    await firstReplay;
+    expect(observed).toHaveBeenCalledWith(false);
+    expect(onRestoreRefused).toHaveBeenCalledTimes(1);
 
     // The answer accepts one thread of two.
     await restore();
@@ -582,7 +591,8 @@ describe('setEmailMailboxFolderStates', () => {
       transactionId: 'queued',
       status: 'committed',
     });
-    await vi.waitFor(() => expect(onRestoreRefused).toHaveBeenCalledTimes(2));
+    await expect(onQueuedRestore.mock.calls[1][0]).resolves.toBe(false);
+    expect(onRestoreRefused).toHaveBeenCalledTimes(2);
 
     await restore();
     settle({
@@ -590,9 +600,52 @@ describe('setEmailMailboxFolderStates', () => {
       transactionId: 'queued',
       status: 'committed',
     });
-    await Promise.resolve();
+    await expect(onQueuedRestore.mock.calls[2][0]).resolves.toBe(true);
     expect(onRestoreRefused).toHaveBeenCalledTimes(2);
     expect(mocks.settled.size).toBe(0);
+  });
+
+  it('keeps waiting through a cache pause and ends the wait on retirement', async () => {
+    const [cache, setCache] = createSignal<'active' | 'paused' | 'retired'>(
+      'active'
+    );
+    mocks.host = {
+      get disabled() {
+        return cache() !== 'active';
+      },
+      get paused() {
+        return cache() === 'paused';
+      },
+    };
+    mocks.answers.false = 'queued';
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
+    const restore = () =>
+      setEmailMailboxFolderStates(['one'], 'TRASHED', false, {
+        onQueuedRestore,
+      });
+
+    await restore();
+    const first = onQueuedRestore.mock.calls[0][0];
+    const observed = vi.fn();
+    const observation = first.then(observed);
+    setCache('paused');
+    await Promise.resolve();
+    expect(observed).not.toHaveBeenCalled();
+    setCache('active');
+    settle({
+      mutationUuid: (mocks.contexts[0].optimisticMutation as { uuid: string })
+        .uuid,
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    await observation;
+    expect(observed).toHaveBeenCalledWith(true);
+
+    await restore();
+    const listenersBeforeRetirement = mocks.acknowledged.size;
+    setCache('retired');
+    await expect(onQueuedRestore.mock.calls[1][0]).resolves.toBe(false);
+    expect(mocks.acknowledged.size).toBeLessThan(listenersBeforeRetirement);
   });
 });
 

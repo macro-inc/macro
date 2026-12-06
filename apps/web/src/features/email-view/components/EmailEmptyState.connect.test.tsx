@@ -98,6 +98,10 @@ vi.mock('@app/features/home/home-view-context', () => ({
   }),
 }));
 
+// The IMAP form loads lazily the first time it opens; loading it cold takes
+// longer than findBy*'s one second, so load it once during collection.
+await import('@core/email-link/ImapConnectDialog');
+
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (value: string) => value });
   mail.discover.mockResolvedValue(

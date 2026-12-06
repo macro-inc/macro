@@ -1,0 +1,40 @@
+[package]
+edition = "2024"
+name = "agent_egress_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_fold_core = { workspace = true }
+agent_runtime_protocol_core = { workspace = true, default-features = true }
+agent_session_core = { workspace = true, default-features = true }
+ai_toolset = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bot_id = { workspace = true }
+bytes = { workspace = true }
+connectors_core = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+http-body = { workspace = true }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+nom = { workspace = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+tracing-subscriber = { workspace = true }
