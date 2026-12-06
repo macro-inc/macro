@@ -168,7 +168,7 @@ agent's service.
 | `AGENT_WORKSPACE` | yes | This repository. |
 | `MUPPET_CREDENTIALS_FILE` | yes | The enrollment's `agent.env`, a systemd credential: `KEY="value"` lines. |
 | `MUPPET_LAST_GOOD_FILE` | yes (`run`) | Written with HEAD after a healthy boot. |
-| `MUPPET_RESTART_FILE` | yes (`run`) | Touched after a land; the image restarts the service. |
+| `MUPPET_RESTART_FILE` | yes (`run`) | Touched once landed code is waiting and nothing is running; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |
 | `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from the model's tools and scripts with bubblewrap (`bwrap` on PATH). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Where spans go; none means none are exported. |

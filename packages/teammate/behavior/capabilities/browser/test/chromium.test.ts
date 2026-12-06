@@ -14,6 +14,7 @@ import { defaultSettings } from '../../settings/registry.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
 import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
+import { dangerMark } from '../danger.ts';
 import { browserSession } from '../session.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -45,6 +46,15 @@ const pages: Readonly<Record<string, string>> = {
       <label>Name <input id="name" value="Ada Lovelace"></label>
       <label>Card number <input id="card" autocomplete="cc-number" value="4242 4242 4242 4242"></label>
       <label>Note <input id="note"></label>`,
+  '/checkout': `<p id="out">unpaid</p>
+      <form onsubmit="event.preventDefault(); out.textContent = 'paid'">
+        <label>Email <input id="email"></label>
+        <label>Card number <input id="card" autocomplete="cc-number"></label>
+        <button type="button" onclick="out.textContent = 'coupon applied'">Apply coupon</button>
+        <label><input type="checkbox" id="terms"> I agree to the Terms of Service</label>
+        <button>Continue</button>
+      </form>
+      <button onclick="out.textContent = 'account deleted'">Delete my account</button>`,
   '/upload': `<input type="file" id="f" style="display:none" onchange="out.textContent = this.files[0].name"><button onclick="f.click()">Choose file</button><p id="out"></p>`,
 };
 
@@ -280,6 +290,88 @@ const tabAt = async (path: string) => {
 };
 
 test.skipIf(!available)(
+  'on a checkout page, paying (its button, or Enter in its card form), accepting its terms, deleting the account and handing a script the page are refused and change nothing; an ordinary button still works',
+  async () => {
+    await run({ kind: 'open', url: at('/checkout') });
+    const outcome = async () =>
+      (await run({ kind: 'read', target: { selector: '#out' } })).text;
+    for (const action of [
+      { kind: 'click', target: { role: 'button', name: 'Continue' } },
+      { kind: 'press', key: 'Enter', target: { label: 'Card number' } },
+      { kind: 'press', key: 'Enter', target: { label: 'Email' } },
+      {
+        kind: 'check',
+        target: { label: 'I agree to the Terms of Service' },
+        checked: true,
+      },
+      { kind: 'click', target: { role: 'button', name: 'Delete my account' } },
+      { kind: 'page' },
+    ] satisfies Step[])
+      await expect(run(action)).rejects.toThrow(dangerMark);
+    expect(await outcome()).toContain('unpaid');
+    const tab = await tabAt('/checkout');
+    expect(await tab.tab.locator('#terms').isChecked()).toBe(false);
+    await tab.browser.close();
+
+    await run({
+      kind: 'click',
+      target: { role: 'button', name: 'Apply coupon' },
+    });
+    expect(await outcome()).toContain('coupon applied');
+  }
+);
+
+test.skipIf(!available)(
+  'an approval lets one payment by: used up for its danger before the click, never for another danger or a second time',
+  async () => {
+    const used: string[] = [];
+    const approving = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
+      useApproval: async (approval, danger) => {
+        const fresh = approval === 'yes-to-pay' && danger === 'payment';
+        if (!fresh || used.includes(approval)) return false;
+        used.push(approval);
+        return true;
+      },
+    });
+    const approved = (action: Step) =>
+      step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: approving.step,
+          trace: passthrough,
+        },
+        action
+      );
+    await approved({ kind: 'open', url: at('/checkout') });
+    const pay = {
+      kind: 'click',
+      target: { role: 'button', name: 'Continue' },
+      approval: 'yes-to-pay',
+    } satisfies Step;
+    await expect(
+      approved({
+        kind: 'click',
+        target: { role: 'button', name: 'Delete my account' },
+        approval: 'yes-to-pay',
+      })
+    ).rejects.toThrow(dangerMark);
+    await approved(pay);
+    expect(
+      (await approved({ kind: 'read', target: { selector: '#out' } })).text
+    ).toContain('paid');
+    await expect(approved(pay)).rejects.toThrow(dangerMark);
+    expect(used).toEqual(['yes-to-pay']);
+    await approving.close();
+  }
+);
+
+test.skipIf(!available)(
   'a screenshot blacks out a card field and a field a vault value was pasted into, and nothing else',
   async () => {
     await run({ kind: 'open', url: at('/pay') });
@@ -319,24 +411,33 @@ test.skipIf(!available)(
       downloads: join(profile, 'downloads'),
       snapshots: join(profile, 'snapshots'),
       join,
-      captureScreen: () => tab.screenshot({ clip: box }),
+      // The display shows the window in front: bring the tab there first,
+      // since a tab behind another window may draw no frame to capture.
+      captureScreen: async () => {
+        await tab.bringToFront();
+        return tab.screenshot({ clip: box });
+      },
       keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
     });
-    const path = join(profile, 'screen.png');
-    const stepped = await step(
-      {
-        driver: async () => ({ kind: 'agent' }),
-        session: screened.step,
-        trace: passthrough,
-      },
-      { kind: 'screenshot', path, area: { kind: 'screen' } }
-    );
-    // Every open tab's secret fields count, not only this one's.
-    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
-    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
-    expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
-    await screened.close();
-    await browser.close();
+    try {
+      const path = join(profile, 'screen.png');
+      const stepped = await step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: screened.step,
+          trace: passthrough,
+        },
+        { kind: 'screenshot', path, area: { kind: 'screen' } }
+      );
+      // Every open tab's secret fields count, not only this one's.
+      expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
+      expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+      expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
+    } finally {
+      // A connection left open auto-dismisses every later test's dialogs.
+      await screened.close();
+      await browser.close();
+    }
   }
 );
 
@@ -355,8 +456,9 @@ test.skipIf(!available)(
       snapshots: join(profile, 'snapshots'),
       join,
       // The display shows the other tab, not the session's current one.
-      captureScreen: () => {
+      captureScreen: async () => {
         if (box === null) throw new Error('no card field');
+        await other.bringToFront();
         return other.screenshot({ clip: box });
       },
       keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
@@ -370,22 +472,27 @@ test.skipIf(!available)(
         },
         action
       );
-    await stepWith({ kind: 'open', url: at('/form') });
-    await other.goto(at('/pay'));
-    box = await other.locator('#card').boundingBox();
-    const path = join(profile, 'screen-other-tab.png');
-    const stepped = await stepWith({
-      kind: 'screenshot',
-      path,
-      area: { kind: 'screen' },
-    });
-    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
-    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
-    if (box === null) throw new Error('no card field');
-    expect(await allBlack(await other.screenshot({ clip: box }))).toBe(false);
-    await other.close();
-    await screened.close();
-    await screenedBrowser.close();
+    try {
+      await stepWith({ kind: 'open', url: at('/form') });
+      await other.goto(at('/pay'));
+      box = await other.locator('#card').boundingBox();
+      const path = join(profile, 'screen-other-tab.png');
+      const stepped = await stepWith({
+        kind: 'screenshot',
+        path,
+        area: { kind: 'screen' },
+      });
+      expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
+      expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+      if (box === null) throw new Error('no card field');
+      expect(await allBlack(await other.screenshot({ clip: box }))).toBe(
+        false
+      );
+    } finally {
+      await other.close();
+      await screened.close();
+      await screenedBrowser.close();
+    }
   }
 );
 
@@ -542,13 +649,15 @@ test.skipIf(!available)(
 test.skipIf(!available)(
   'a dialog answered elsewhere is no longer reported',
   async () => {
-    await run({ kind: 'open', url: at('/danger') });
+    // A URL no other tab has: an earlier test's tab may still show /danger.
+    const url = at('/danger?answered-elsewhere');
+    await run({ kind: 'open', url });
     // Another connection, as the owner's browser window is: it sees the dialog too.
     const other = await playwright.connectOverCDP(endpoint);
     const theirs = other
       .contexts()[0]
       ?.pages()
-      .find((each) => each.url() === at('/danger'));
+      .find((each) => each.url() === url);
     if (theirs === undefined) throw new Error('no tab for the page');
     const shown = new Promise<Dialog>((resolve) =>
       theirs.on('dialog', resolve)
@@ -639,7 +748,10 @@ test.skipIf(!available)(
     } finally {
       await sandboxed.close();
     }
-  }
+  },
+  // Eight refused steps, each answered with the page as it is now: past the
+  // suite's 30 s on a busy machine, and a timeout kills the shared Chromium.
+  120_000
 );
 
 test.skipIf(!available)(

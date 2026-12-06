@@ -33,6 +33,7 @@ import {
   untrack,
 } from 'solid-js';
 import { createAgentRosterSource } from '../agents-view/queries/agent-roster-source';
+import { RoutineDetailSkeleton } from './components/routine-skeletons';
 import { TemplateCard } from './components/template-card';
 import type { ScheduleDraft } from './core/draft';
 import { describeTrigger } from './core/routine-triggers';
@@ -96,9 +97,14 @@ export function RoutineFromTemplate(props: {
     <Show
       when={sharing().enabled}
       fallback={
-        <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
-          {sharing().loading ? 'Loading…' : 'Routine sharing is unavailable.'}
-        </div>
+        <Show
+          when={!sharing().loading}
+          fallback={<RoutineDetailSkeleton label="Loading routine template" />}
+        >
+          <div class="flex size-full items-center justify-center p-3 text-center text-sm text-ink-muted">
+            Routine sharing is unavailable.
+          </div>
+        </Show>
       }
     >
       <TraceFlow
@@ -168,11 +174,7 @@ function EnabledRoutineFromTemplate(props: {
   );
   return (
     <Switch
-      fallback={
-        <div class="flex size-full items-center justify-center p-3 text-sm text-ink-muted">
-          Loading…
-        </div>
-      }
+      fallback={<RoutineDetailSkeleton label="Loading routine template" />}
     >
       <Match when={query.isError}>
         <div class="flex size-full items-center justify-center p-3 text-sm text-ink-muted">

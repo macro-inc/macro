@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH recorded AS (\n                UPDATE hosted_runtime_guest_command\n                SET outcome = $3, outcome_at = now()\n                WHERE id = $1 AND computer_id = $2 AND outcome_at IS NULL\n                RETURNING id\n            )\n            SELECT\n                command.traceparent,\n                EXISTS (SELECT 1 FROM recorded) AS \"first!\"\n            FROM hosted_runtime_guest_command AS command\n            WHERE command.id = $1 AND command.computer_id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "traceparent",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "first!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "7d410764c2dd1bcdf82ad5d4eb3875cf975c892a1de9d403bbed2c1789eb00e4"
+}
