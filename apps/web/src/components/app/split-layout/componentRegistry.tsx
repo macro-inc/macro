@@ -614,6 +614,14 @@ if (LOCAL_ONLY) {
   );
 
   registerComponent(
+    'calendar-composer-debug',
+    lazy(
+      () =>
+        import('@app/features/calendar/views/composer/CalendarComposerDebug')
+    )
+  );
+
+  registerComponent(
     'agent-cards',
     lazy(() => import('@app/features/agent-cards/debug/Gallery'))
   );
