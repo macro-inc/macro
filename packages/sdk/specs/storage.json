@@ -16693,6 +16693,16 @@
               }
             }
           },
+          "409": {
+            "description": "New parts for a Word document edited in Macro: change it through the Word document tools.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -17183,6 +17193,16 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "New parts for a Word document edited in Macro: change it through the Word document tools.",
             "content": {
               "application/json": {
                 "schema": {

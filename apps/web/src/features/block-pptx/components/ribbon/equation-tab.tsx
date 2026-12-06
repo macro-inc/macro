@@ -71,7 +71,7 @@ export function BuiltInEquations(props: {
 }) {
   return (
     <div
-      class="flex max-h-[60vh] w-80 flex-col gap-0.5 overflow-y-auto"
+      class="flex max-h-[60vh] min-w-80 flex-col gap-0.5 overflow-y-auto"
       data-testid="pptx-equation-builtins"
     >
       <div class="px-1 pt-1 pb-1 font-medium text-ink-muted text-xs">

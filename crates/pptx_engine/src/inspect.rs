@@ -59,7 +59,7 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
-pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+pub use format::{BackgroundOutline, BodyOutline, GradientOutline, LineOutline};
 
 mod format;
 
@@ -287,6 +287,12 @@ pub struct ShapeOutline {
     /// `pattern`, `picture`, `group`), inherited or not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_kind: Option<&'static str>,
+    /// Opacity of a translucent solid fill (`setFill`'s `alpha`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<f32>,
+    /// Stops and direction of a gradient fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient: Option<GradientOutline>,
     /// The effective outline, inherited or not (shapes, pictures, connectors).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<LineOutline>,
@@ -777,6 +783,8 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
         )
         .then(|| format::fill_kind(&s.fill)),
+        fill_alpha: format::fill_alpha(&s.fill),
+        fill_gradient: format::gradient_outline(&s.fill),
         line: matches!(
             kind,
             ShapeKindName::Shape
