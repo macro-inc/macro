@@ -14,7 +14,6 @@ async-trait.workspace = true
 email_utils = { path = "../email_utils" }
 macro_authorization = { path = "../macro_authorization", features = ["axum"] }
 macro_user_id = { path = "../macro_user_id" }
-mention_utils = { path = "../mention_utils" }
 model_user = { path = "../model_user" }
 pulldown-cmark.workspace = true
 scraper.workspace = true

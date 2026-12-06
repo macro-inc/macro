@@ -1,9 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    future::Future,
-    str::FromStr,
-    sync::Arc,
-};
+use std::{collections::HashMap, future::Future, str::FromStr, sync::Arc};
 
 use ai_billing::AiAdmissionService;
 use ai_usage::AiFeature;
@@ -15,13 +10,14 @@ use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::validation::{source_contains, valid_result};
+use super::validation::{normalized_text, source_contains, valid_translation};
 
 /// Provider model pinned for consistent cache and pricing.
 pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
-pub const PROMPT_VERSION: &str = "4";
-// Keep aligned with the budget in apps/web/src/features/message-translation/AGENTS.md.
+pub const PROMPT_VERSION: &str = "5";
+// The shared budget in apps/web/src/features/message-translation/AGENTS.md. A
+// single block may exceed it: the client sends an oversized block alone.
 const MAX_BATCH_CHARACTERS: usize = 12_000;
 const MAX_CONCURRENT_MODEL_CALLS: usize = 4;
 
@@ -58,13 +54,13 @@ impl TranslationMessage {
     }
 }
 
-/// Message-scoped batch request. Each block has one keyed paragraph root.
+/// Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TranslateRequest {
     /// Source message, authorized afresh even when every block is cached.
     pub message: TranslationMessage,
-    /// Keyed HTML paragraphs in display order.
+    /// Keyed inline HTML blocks in display order.
     pub blocks: Vec<String>,
     /// App locale code, such as `fr` or `zh-Hant`.
     pub target_language: String,
@@ -193,21 +189,20 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             .sum::<usize>();
         let batch =
             serde_json::to_string(&request.blocks).map_err(|_| TranslationError::InvalidRequest)?;
-        if batch.encode_utf16().count() > MAX_BATCH_CHARACTERS {
+        if request.blocks.len() > 1 && batch.encode_utf16().count() > MAX_BATCH_CHARACTERS {
             return Err(TranslationError::InvalidRequest);
         }
         let source = self.source.load(user.clone(), &request.message).await?;
         let sources = source
             .iter()
-            .map(|text| super::validation::normalized_text(text))
+            .map(|text| normalized_text(text))
             .collect::<Vec<_>>();
-        let mut keys = HashSet::new();
-        for block in &request.blocks {
-            let block_keys =
-                source_contains(block, &sources).ok_or(TranslationError::InvalidRequest)?;
-            if block_keys.into_iter().any(|key| !keys.insert(key)) {
-                return Err(TranslationError::InvalidRequest);
-            }
+        if !request
+            .blocks
+            .iter()
+            .all(|block| source_contains(block, &sources))
+        {
+            return Err(TranslationError::InvalidRequest);
         }
         let span = tracing::Span::current();
         span.record("target_language", language.as_str());
@@ -232,7 +227,6 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                 .get(&key)
                 .await
                 .map_err(|_| TranslationError::Cache)?
-                .and_then(|value| valid_result(block, &value))
             {
                 results[index] = Some(value);
                 hits += 1;
@@ -294,11 +288,11 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             // A malformed envelope leaves every block original. An invalid individual
             // block does not discard its valid siblings or enter the cache.
             for (index, key) in misses {
-                let clean = translated
+                let valid = translated
                     .as_mut()
                     .and_then(|batch| batch.remove(&index))
-                    .and_then(|value| valid_result(&request.blocks[index], &value));
-                if let Some(value) = clean {
+                    .filter(|value| valid_translation(&request.blocks[index], value));
+                if let Some(value) = valid {
                     self.cache
                         .put(&key, &value)
                         .await
