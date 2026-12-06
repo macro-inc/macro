@@ -83,21 +83,28 @@ impl TaskCreation for DssTaskCreation {
             };
             // The create marks the task ready before it writes its properties.
             // On its own task it finishes them when the request is dropped (a
-            // page reload), so the retry that follows never finds a ready task
-            // that will stay without them.
+            // page reload), so a ready task does not stay without them while
+            // the process lives. A retry that arrives between the two steps is
+            // still answered with the task as it is then.
             let documents = self.documents.clone();
             let principal = self.principal.clone();
             let id = task.id;
             let create =
                 async move { create_task_once(&documents, &principal, team, id, request).await };
-            let outcome = tokio::spawn(agent_correlation::context::capture(
+            let outcome = match tokio::spawn(agent_correlation::context::capture(
                 create.in_current_span(),
             ))
             .await
-            .map_err(|error| {
-                TaskCreationError::Internal(rootcause::Report::new(error).into_dynamic())
-            })?
-            .map_err(creation_error)?;
+            {
+                Ok(outcome) => outcome.map_err(creation_error)?,
+                // A panic unwinds the request as it would have inline, never recovered (CS-57).
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                Err(error) => {
+                    return Err(TaskCreationError::Internal(
+                        rootcause::Report::new(error).into_dynamic(),
+                    ));
+                }
+            };
             match outcome {
                 TaskCreateOnce::Created | TaskCreateOnce::Replayed => Ok(()),
                 TaskCreateOnce::StillRunning => Err(TaskCreationError::StillRunning),
