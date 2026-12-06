@@ -5980,6 +5980,40 @@ describe('normalizedCacheExchange', () => {
       expect(forwarded.map((op) => op.key)).toEqual([1, 3, 2]);
     });
 
+    it('drops an edit torn down while it waited behind an earlier one', async () => {
+      host.enqueueOptimisticMutation = vi
+        .fn()
+        .mockRejectedValue(new Error('cache was disposed'));
+      const { ops, forwarded, network } = controlledQueryHarness(host);
+      const uuid = crypto.randomUUID();
+      const slot = (key: number) => {
+        const base = makeMutationOp(key, optimistic);
+        return makeOperation(base.kind, base, {
+          ...base.context,
+          normalizedCacheOptimistic: { uuid, optimisticResponse: optimistic },
+        });
+      };
+      const waiting = slot(2);
+
+      ops.next(slot(1));
+      ops.next(waiting);
+      await tick();
+      ops.next(makeOperation('teardown', waiting, waiting.context));
+      network.next({
+        operation: forwarded[0],
+        data: { from: 'network' },
+        error: undefined,
+        extensions: undefined,
+        stale: false,
+        hasNext: false,
+      });
+      await tick();
+
+      expect(
+        forwarded.filter((op) => op.kind === 'mutation').map((op) => op.key)
+      ).toEqual([1]);
+    });
+
     it('does not forward an admitted enqueue rejected by pagehide uncertainty', async () => {
       host.enqueueOptimisticMutation = vi.fn().mockRejectedValue(
         Object.assign(new Error('pagehide abruptly disposed the host'), {

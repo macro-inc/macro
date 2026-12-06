@@ -968,6 +968,8 @@ export function normalizedCacheExchange(
         bypassTails.set(uuid, send);
         bypassSends.set(op.key, send);
         if (previous) await previous.answeredOrTimedOut();
+        // Torn down while it waited (its teardown answered it): never send.
+        if (bypassSends.get(op.key) !== send) return;
         enqueueForward(op);
         // Drop the tail once answered, unless a later edit queued behind it.
         fireAndForget(
