@@ -48,23 +48,28 @@ export const bareAddress = (value: string): string =>
 
 /**
  * The recipients of a new email who are not the agent, never mailed it, and
- * are outside the team. The agent's own mailbox is read first: mail to
- * itself or to people who wrote never reads the team.
+ * are outside the team. Each is read only when still needed, cheapest
+ * first: mail to people who wrote reads nothing more, and mail to the agent
+ * itself never reads the team.
  */
 export const emailOutsiders = async (
   ports: ContactPorts,
   recipients: readonly string[]
 ): Promise<readonly string[]> => {
-  const [mine, mailed] = await Promise.all([ports.mine(), ports.mailedMe()]);
-  const unmailed = recipients.filter((recipient) => {
-    const address = bareAddress(recipient);
-    return !mine.has(address) && !mailed.has(address);
-  });
+  const mailed = await ports.mailedMe();
+  const unmailed = recipients.filter(
+    (recipient) => !mailed.has(bareAddress(recipient))
+  );
   if (unmailed.length === 0) return [];
+  const mine = await ports.mine();
+  const others = unmailed.filter(
+    (recipient) => !mine.has(bareAddress(recipient))
+  );
+  if (others.length === 0) return [];
   const team = new Set(
     [...(await ports.team()).ids].flatMap((id) => addressOf(id) ?? [])
   );
-  return unmailed.filter((recipient) => !team.has(bareAddress(recipient)));
+  return others.filter((recipient) => !team.has(bareAddress(recipient)));
 };
 
 /** The channel's members who are outside the team and never posted in it. */

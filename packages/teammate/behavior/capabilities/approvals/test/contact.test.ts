@@ -68,6 +68,22 @@ test('mail to the agent itself is never contact with an outsider', async () => {
   ).toEqual(['bob@example.net']);
 });
 
+test('mail to someone who wrote reads nothing more, and mail to the agent itself never reads the team', async () => {
+  const unread = async (): Promise<never> => {
+    throw new Error('not read');
+  };
+  expect(
+    await emailOutsiders({ ...ports(), mine: unread, team: unread }, [
+      'grace@example.org',
+    ])
+  ).toEqual([]);
+  expect(
+    await emailOutsiders({ ...ports(), team: unread }, [
+      'agent@agents.example.com',
+    ])
+  ).toEqual([]);
+});
+
 test('a first message to an outsider goes only with an approval it uses up', async () => {
   const contact = ports(new Set(['approved-1']));
 
