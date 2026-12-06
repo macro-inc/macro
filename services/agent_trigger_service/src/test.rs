@@ -24,6 +24,11 @@
 //! the migration, no agent session, no discussion post, no notification, no
 //! stop. A control write of a task's Agent shows the same path does see an
 //! agent being set.
+//!
+//! A second test runs the migration the way it can meet production: with
+//! writes landing between its lock-free scan and its locks, run again after
+//! the previous release's pods added more agents, and rolled back after
+//! people edited what it wrote.
 
 use std::sync::{Arc, Mutex};
 
@@ -53,6 +58,11 @@ use super::*;
 const MIGRATION: &str = include_str!(
     "../../../crates/macro_db_client/migrations/20261206064645_move_agents_from_assignees_to_agent.up.sql"
 );
+const ROLLBACK: &str = include_str!(
+    "../../../crates/macro_db_client/migrations/20261206064645_move_agents_from_assignees_to_agent.down.sql"
+);
+/// Where the migration stops scanning and starts locking what it found.
+const LOCK_STEP: &str = "-- Those rows, locked";
 
 const PERSON: &str = "macro|person@agent-field.test";
 /// A hosted agent teammate: a person-like `macro|` user, never moved.
@@ -1031,5 +1041,323 @@ async fn an_agent_cleared_before_its_assignment_is_read_never_starts(
         posted, 0,
         "the cleared agent posted in the task's discussion"
     );
+    Ok(())
+}
+
+/// Overwrite one stored property value, as a writer other than the
+/// migration would.
+async fn set_stored(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    property: Uuid,
+    value: Value,
+) -> anyhow::Result<()> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE entity_properties SET values = $3, updated_at = now()
+        WHERE entity_id = $1 AND property_definition_id = $2
+        "#,
+        entity_id,
+        property,
+        value,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    anyhow::ensure!(updated == 1, "no {property} on {entity_id}");
+    Ok(())
+}
+
+/// Every property row and log row, as text: equal snapshots mean nothing
+/// was written.
+async fn snapshot(pool: &Pool<Postgres>) -> anyhow::Result<(String, String)> {
+    let properties = sqlx::query_scalar!(
+        r#"
+        SELECT coalesce(string_agg(
+            concat_ws(' ', id, entity_type, values, updated_at), E'\n' ORDER BY id
+        ), '') AS "properties!"
+        FROM entity_properties
+        "#
+    )
+    .fetch_one(pool)
+    .await?;
+    let log = sqlx::query_scalar!(
+        r#"
+        SELECT coalesce(string_agg(to_jsonb(log)::text, E'\n' ORDER BY entity_id), '') AS "log!"
+        FROM agent_field_migration_log AS log
+        "#
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok((properties, log))
+}
+
+/// The post-deploy check in the migration's header: Assignees still holding
+/// an agent.
+async fn agents_left_in_assignees(pool: &Pool<Postgres>) -> anyhow::Result<i64> {
+    Ok(sqlx::query_scalar!(
+        r#"
+        SELECT count(*) AS "count!" FROM entity_properties
+        WHERE property_definition_id = '00000001-0000-0000-0000-000000000001'
+          AND entity_type IN ('TASK', 'INITIATIVE', 'DOCUMENT')
+          AND (values -> 'value')::text LIKE '%"bot|%'
+        "#
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// One entity's log row: kept agent, dropped agents, whether it wrote the
+/// Agent, and the Assignees it would restore.
+async fn logged(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+) -> anyhow::Result<Option<(String, Vec<String>, bool, Value)>> {
+    Ok(sqlx::query!(
+        r#"
+        SELECT kept_agent_id, dropped_agent_ids, wrote_agent,
+               previous_assignees AS "previous_assignees: Value"
+        FROM agent_field_migration_log WHERE entity_id = $1
+        "#,
+        entity_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    .map(|row| {
+        (
+            row.kept_agent_id,
+            row.dropped_agent_ids,
+            row.wrote_agent,
+            row.previous_assignees,
+        )
+    }))
+}
+
+fn ids(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| (*id).to_owned()).collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn moving_agents_respects_writes_reruns_and_rolls_back(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::raw_sql(SEED).execute(&pool).await?;
+
+    // Writes landing between the lock-free scan and the locks: one task's
+    // agent is taken out, another task's list changes. The migration reads
+    // both as they are once locked.
+    let (scan, lock_and_move) = MIGRATION.split_at(
+        MIGRATION
+            .find(LOCK_STEP)
+            .expect("the migration scans, then locks"),
+    );
+    let mut migration = pool.begin().await?;
+    sqlx::raw_sql(scan).execute(&mut *migration).await?;
+    set_stored(
+        &pool,
+        TASK_ONE_AGENT,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        users(&[PERSON]),
+    )
+    .await?;
+    set_stored(
+        &pool,
+        TASK_LAST_ADDED,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        users(&[AGENT_A, PERSON, TEAMMATE, AGENT_B]),
+    )
+    .await?;
+    sqlx::raw_sql(lock_and_move)
+        .execute(&mut *migration)
+        .await?;
+    migration.commit().await?;
+
+    assert_eq!(
+        assignees(&pool, TASK_ONE_AGENT, "TASK").await?,
+        users(&[PERSON])
+    );
+    assert_eq!(agent(&pool, TASK_ONE_AGENT, "TASK").await?, Value::Null);
+    assert_eq!(logged(&pool, TASK_ONE_AGENT).await?, None);
+    assert_eq!(
+        assignees(&pool, TASK_LAST_ADDED, "TASK").await?,
+        users(&[PERSON, TEAMMATE])
+    );
+    assert_eq!(
+        agent(&pool, TASK_LAST_ADDED, "TASK").await?,
+        users(&[AGENT_B])
+    );
+    assert_eq!(
+        logged(&pool, TASK_LAST_ADDED).await?,
+        Some((
+            AGENT_B.to_owned(),
+            ids(&[AGENT_A]),
+            true,
+            users(&[AGENT_A, PERSON, TEAMMATE, AGENT_B]),
+        ))
+    );
+    // Everything else moved as in a run with no writes in between.
+    assert_eq!(
+        assignees(&pool, TASK_RECENT_SESSION, "TASK").await?,
+        users(&[PERSON, TEAMMATE])
+    );
+    assert_eq!(
+        agent(&pool, TASK_RECENT_SESSION, "TASK").await?,
+        users(&[AGENT_A])
+    );
+    assert_eq!(
+        assignees(&pool, TASK_ONLY_AGENT, "TASK").await?,
+        Value::Null
+    );
+    assert_eq!(
+        agent(&pool, TASK_HAS_AGENT, "TASK").await?,
+        users(&[AGENT_C])
+    );
+    assert_eq!(
+        agent(&pool, PROJECT_TWO_AGENTS, "INITIATIVE").await?,
+        users(&[AGENT_B])
+    );
+    assert_eq!(agents_left_in_assignees(&pool).await?, 0);
+
+    // Run again with nothing new: it writes nothing.
+    let after_first = snapshot(&pool).await?;
+    sqlx::raw_sql(MIGRATION).execute(&pool).await?;
+    assert_eq!(snapshot(&pool).await?, after_first, "a second run wrote");
+
+    // The previous release's pods add agents to Assignees after the move.
+    // The post-deploy check counts them, and running the file again moves
+    // them; their log rows keep every agent moved.
+    set_stored(
+        &pool,
+        TASK_ONLY_AGENT,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        users(&[AGENT_C]),
+    )
+    .await?;
+    set_stored(
+        &pool,
+        TASK_RECENT_SESSION,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        users(&[PERSON, TEAMMATE, AGENT_C]),
+    )
+    .await?;
+    assert_eq!(agents_left_in_assignees(&pool).await?, 2);
+    sqlx::raw_sql(MIGRATION).execute(&pool).await?;
+    assert_eq!(agents_left_in_assignees(&pool).await?, 0);
+
+    assert_eq!(
+        assignees(&pool, TASK_ONLY_AGENT, "TASK").await?,
+        Value::Null
+    );
+    assert_eq!(
+        agent(&pool, TASK_ONLY_AGENT, "TASK").await?,
+        users(&[AGENT_A])
+    );
+    assert_eq!(
+        logged(&pool, TASK_ONLY_AGENT).await?,
+        Some((
+            AGENT_A.to_owned(),
+            ids(&[AGENT_C]),
+            true,
+            users(&[AGENT_A, AGENT_C]),
+        ))
+    );
+    assert_eq!(
+        assignees(&pool, TASK_RECENT_SESSION, "TASK").await?,
+        users(&[PERSON, TEAMMATE])
+    );
+    assert_eq!(
+        agent(&pool, TASK_RECENT_SESSION, "TASK").await?,
+        users(&[AGENT_A])
+    );
+    assert_eq!(
+        logged(&pool, TASK_RECENT_SESSION).await?,
+        Some((
+            AGENT_A.to_owned(),
+            ids(&[AGENT_B, AGENT_C]),
+            true,
+            users(&[AGENT_A, AGENT_B, PERSON, TEAMMATE, AGENT_C]),
+        ))
+    );
+
+    // People edit what the move wrote: a task's Assignees, a project's Agent.
+    set_stored(
+        &pool,
+        TASK_LAST_ADDED,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        users(&[PERSON]),
+    )
+    .await?;
+    set_stored(
+        &pool,
+        PROJECT_TWO_AGENTS,
+        SystemPropertyKey::AGENT_UUID,
+        users(&[AGENT_A]),
+    )
+    .await?;
+
+    // Rolling back restores what nobody touched, puts the moved agents back
+    // into an edited list without undoing the edit, and keeps an edited
+    // Agent.
+    sqlx::raw_sql(ROLLBACK).execute(&pool).await?;
+    let expected = [
+        (
+            TASK_RECENT_SESSION,
+            "TASK",
+            users(&[AGENT_A, AGENT_B, PERSON, TEAMMATE, AGENT_C]),
+            Value::Null,
+        ),
+        (
+            TASK_LAST_ADDED,
+            "TASK",
+            users(&[PERSON, AGENT_A, AGENT_B]),
+            Value::Null,
+        ),
+        (TASK_ONE_AGENT, "TASK", users(&[PERSON]), Value::Null),
+        (
+            TASK_ONLY_AGENT,
+            "TASK",
+            users(&[AGENT_A, AGENT_C]),
+            Value::Null,
+        ),
+        (
+            TASK_HAS_AGENT,
+            "TASK",
+            users(&[AGENT_A, PERSON]),
+            users(&[AGENT_C]),
+        ),
+        (TASK_PEOPLE, "TASK", users(&[PERSON, TEAMMATE]), Value::Null),
+        (
+            PROJECT_TWO_AGENTS,
+            "INITIATIVE",
+            users(&[AGENT_A, TEAMMATE, AGENT_B]),
+            users(&[AGENT_A]),
+        ),
+        (
+            PROJECT_ONLY_AGENT,
+            "INITIATIVE",
+            users(&[AGENT_A]),
+            Value::Null,
+        ),
+        (DOCUMENT, "DOCUMENT", users(&[PERSON, AGENT_A]), Value::Null),
+    ];
+    for (entity_id, kind, expected_assignees, expected_agent) in expected {
+        assert_eq!(
+            assignees(&pool, entity_id, kind).await?,
+            expected_assignees,
+            "Assignees of {entity_id} after the rollback"
+        );
+        assert_eq!(
+            agent(&pool, entity_id, kind).await?,
+            expected_agent,
+            "Agent of {entity_id} after the rollback"
+        );
+    }
+    let log_left = sqlx::query_scalar!(
+        r#"SELECT to_regclass('agent_field_migration_log') IS NOT NULL AS "exists!""#
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!log_left, "the rollback drops its log");
+
     Ok(())
 }
