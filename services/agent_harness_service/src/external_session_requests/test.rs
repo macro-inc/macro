@@ -280,9 +280,9 @@ async fn a_read_that_outlasts_the_callers_deadline_asks_nothing(pool: PgPool) {
     fx.connect().await;
     let topic = Topic::default();
     let request = RequestedExternalSession {
-        // Already past, so the timer fires as soon as the presence lookup
-        // waits on Postgres; a deadline of now could still race a fast read.
-        answer_by: Instant::now() - Duration::from_secs(1),
+        // Spent before the presence lookup can answer: cut off, or finished
+        // on the last tick, it publishes nothing either way.
+        answer_by: Instant::now(),
         ..fx.request()
     };
 

@@ -184,7 +184,7 @@ pub fn external_repository(
 pub trait ExternalSessionRequester: Send + Sync + 'static {
     /// Ask the runtime and return the session once it exists. Fails with
     /// [`AgentSessionError::RuntimeUnavailable`] when no runtime creates the
-    /// session within [`RequestedExternalSession::answer_within`], and at once
+    /// session by [`RequestedExternalSession::answer_by`], and at once
     /// when the bot's harness is offline and the request says
     /// [`OfflineRuntime::Refuse`].
     fn request(

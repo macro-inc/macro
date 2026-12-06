@@ -163,6 +163,12 @@ where
             context: None,
             runtime_user,
         });
+        // A read that finished on the deadline's own tick is still late: a
+        // request sent now could create a session after the caller has given
+        // up and cleaned up.
+        if Instant::now() >= deadline {
+            return Err(unfinished_read(&request, "the reads before the request"));
+        }
         let published = async {
             self.broker
                 .send_event(&event)
