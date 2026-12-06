@@ -792,6 +792,7 @@ fn initiative_name_literals_are_escaped_and_not_like_patterns() {
     assert!(sql.contains("strpos("));
 }
 
+mod agent_field;
 mod bounded_access;
 mod counted_grants;
 mod name_sort;

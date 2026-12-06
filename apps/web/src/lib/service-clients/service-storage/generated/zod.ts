@@ -53889,6 +53889,10 @@ export const pageInitiativesQueryParams = zod.object({
   status: zod.uuid().nullish().describe('Required status option id.'),
   priority: zod.uuid().nullish().describe('Required priority option id.'),
   assignee: zod.string().nullish().describe('Required assignee user id.'),
+  agent: zod
+    .string()
+    .nullish()
+    .describe('Required project agent (`bot|<uuid>`).'),
   dueAfter: zod.iso
     .datetime({})
     .nullish()
@@ -54005,6 +54009,12 @@ export const pageInitiativesResponse = zod
                 .describe('Number of visible tasks whose status is completed.'),
               properties: zod
                 .object({
+                  agent: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      "The project's agent (`bot|<uuid>`): tasks created in or moved into\nthe project get it when their own Agent is empty."
+                    ),
                   assignees: zod
                     .array(zod.string())
                     .describe(
@@ -91838,6 +91848,12 @@ export const listProjectTemplatesResponseItem = zod
           .array(
             zod
               .object({
+                agent: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+                  ),
                 assignee: zod
                   .union([
                     zod
@@ -92510,6 +92526,12 @@ export const createProjectTemplateBody = zod
           .array(
             zod
               .object({
+                agent: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+                  ),
                 assignee: zod
                   .union([
                     zod
@@ -93415,6 +93437,12 @@ export const captureProjectTemplateResponse = zod
       .array(
         zod
           .object({
+            agent: zod
+              .string()
+              .nullish()
+              .describe(
+                "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+              ),
             assignee: zod
               .union([
                 zod
@@ -94066,6 +94094,12 @@ export const getProjectTemplateResponse = zod
           .array(
             zod
               .object({
+                agent: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+                  ),
                 assignee: zod
                   .union([
                     zod
@@ -94739,6 +94773,12 @@ export const updateProjectTemplateBody = zod
           .array(
             zod
               .object({
+                agent: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+                  ),
                 assignee: zod
                   .union([
                     zod
@@ -95395,6 +95435,12 @@ export const updateProjectTemplateResponse = zod
           .array(
             zod
               .object({
+                agent: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+                  ),
                 assignee: zod
                   .union([
                     zod

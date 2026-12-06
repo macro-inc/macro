@@ -114,7 +114,12 @@ The date popover uses one flat searchable list of fixed dates and relative rules
 Start and due stay adjacent on one row without duplicates and show only their values once set. Start rules read Immediately, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. When used, Relative to start, and Fixed date group headers make rule types explicit, with muted resolved dates. Date menus name their target property on desktop and phone; unset pills use standard dimmed property placeholders. Custom date and Clear date stay pinned below scrolling options. Current values retain their checkmark. Deletion removes cached choices immediately and restores them on error.
 
 The project title menu's **Save project as template** captures its fields and
-current open tasks, converting dates to offsets. More than 100 open tasks fails
+current open tasks, converting dates to offsets. The project's Agent is
+captured as an ordinary project default; a task's own Agent is captured on its
+starter (`StarterTask.agent`) unless it is the project's agent, which the
+starter gets back by joining the project. Applying writes a starter's agent
+before its Project, so it keeps its own; agents are never captured as a
+starter's assignee. More than 100 open tasks fails
 without truncation. A partial creation reopens the failed draft with progress and
 read-only fields; **Retry creation** finishes the same project without duplicate
 starters, including after its template is deleted. **Clear Draft** explicitly
@@ -1701,18 +1706,24 @@ Assigning a person to a project also adds them as a collaborator with edit acces
 Clearing the assignee leaves that access in place; the owner can remove it through
 Manage collaborators in Share. Removing a collaborator does not clear assignees.
 
-Project Assignees also offers the same agents as task Assignees. Choose an agent
-in the project composer, Overview property pills, project list, or Properties
-side panel; dismiss the picker to save. The picker explains that assigned agents
-automatically take on tasks created in or moved into the project. People and
-agents can remain assigned together. Existing agent permissions still apply:
-private agents run for their owner, and shared team agents run for team members.
-Assigning an agent to the project does not start work on tasks already in it.
-Removing the project agent stops assignment to future tasks; it does not cancel
-sessions already started for its tasks.
-For verification, create a task from the project's Tasks tab, then move another
-task into the project through `Add to project…`; both should start the assigned
-agent's normal task session and show its message in the task's Discussion.
+Agents are not assignees. Tasks and projects have a single **Agent** field
+(system property `00000001-0000-0000-0000-000000000017`, one `bot|<uuid>`),
+and Assignees refuse agents. Setting a task's Agent starts that agent's task
+session on the setter's AI allowance; replacing it stops the old agent's
+session and starts the new one's, and clearing it stops the running session.
+A project's Agent is the default for its tasks: a task created in or moved
+into the project gets it only when the task's own Agent is empty. Tasks
+already in the project are never touched, neither when a project agent is
+set nor when it is cleared, and sessions already started keep running.
+Existing agent permissions still apply: private agents run for their owner,
+and shared team agents run for team members. The SDK (`tasks.create({ agent
+})`, `task.setAgent`, `initiative.setAgent`), SetEntityProperty and project
+templates write the same field; an agent that creates a task with no
+assignees assigns the person it acts for, never itself.
+For verification, set a project's Agent, create a task from the project's
+Tasks tab, then move another task into the project through `Add to project…`;
+both should start the agent's normal task session and show its message in
+the task's Discussion. A task that already has its own Agent keeps it.
 
 Overview's Description uses the shared collaborative Markdown editor on the
 project's collab surface and saves automatically; its access follows project

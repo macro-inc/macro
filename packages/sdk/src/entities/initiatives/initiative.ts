@@ -13,6 +13,8 @@ import type {
 import type { RichMessage } from '../../mentions';
 import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import type { Agent } from '../agents/agent';
+import { AGENT_PROPERTY_ID, agentIn, agentValue } from '../agents/agent-field';
 import {
   deleteEntityProperty,
   MacroEntity,
@@ -34,7 +36,7 @@ import {
   type TimelineOptions,
   timeline,
 } from '../messages/thread';
-import type { PropertyDefinition } from '../properties/property-definition';
+import { PropertyDefinition } from '../properties/property-definition';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -61,6 +63,12 @@ export interface InitiativeOptions {
   members?: User[];
   /** Initial properties. */
   propertyValues?: CreateInitiativeRequest['propertyValues'];
+  /**
+   * The initiative's agent: every task later created in or moved into it
+   * whose own Agent is empty gets this agent, which starts working on it by
+   * itself using your AI allowance.
+   */
+  agent?: Agent;
   /** Whether the current team can access it. */
   shareWithTeam?: boolean;
 }
@@ -272,6 +280,34 @@ export class Initiative
   }
 
   /**
+   * The initiative's agent (its Agent field), or `undefined` when it has none.
+   *
+   * @readonly
+   */
+  async agent(): Promise<Agent | undefined> {
+    return agentIn(this.client, await this.properties());
+  }
+
+  /**
+   * Sets the initiative's agent, replacing any other; `null` clears it. From
+   * then on every task created in or moved into the initiative whose own
+   * Agent is empty gets this agent, which starts working on it by itself
+   * using your AI allowance. Tasks already in the initiative are not
+   * touched, neither when an agent is set nor when it is cleared.
+   *
+   * @write
+   * @idempotent
+   */
+  async setAgent(agent: Agent | null): Promise<void> {
+    await setEntityProperty(
+      this.client,
+      this.propertyReference(),
+      PropertyDefinition.byId(this.client, AGENT_PROPERTY_ID),
+      agent ? agentValue(agent) : undefined,
+    );
+  }
+
+  /**
    * This initiative's reference for bulk property operations.
    *
    * @readonly
@@ -281,8 +317,8 @@ export class Initiative
   }
 
   /**
-   * The properties set on this initiative (Status, Priority, Assignees, dates,
-   * Companies, Contacts and custom ones), each with its definition, value, and options.
+   * The properties set on this initiative (Status, Priority, Assignees, Agent,
+   * dates, Companies, Contacts and custom ones), each with its definition, value, and options.
    *
    * @readonly
    */

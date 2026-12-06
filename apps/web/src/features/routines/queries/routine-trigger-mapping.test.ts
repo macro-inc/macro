@@ -426,6 +426,10 @@ describe('task property selectors', () => {
       'Assignees changed'
     );
     expect(eventTriggerLabel(base)).toBe('Any property changed');
+    const agent = routineEvents.find((item) => item.label === 'Agent changed')!;
+    expect(eventTriggerLabel({ ...base, ...agent.preset })).toBe(
+      'Agent changed'
+    );
     expect(
       eventTriggerLabel({
         ...base,

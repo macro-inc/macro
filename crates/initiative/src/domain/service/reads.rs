@@ -276,6 +276,10 @@ impl<R: InitiativeRepo, S: InitiativeDescriptionSurfaces> InitiativeServiceImpl<
                     .as_ref()
                     .is_some_and(|id| !values.assignees.contains(id))
                 || request
+                    .agent
+                    .as_ref()
+                    .is_some_and(|id| values.agent.as_ref() != Some(id))
+                || request
                     .due_after
                     .is_some_and(|date| values.due_date.is_none_or(|due| due < date))
                 || request

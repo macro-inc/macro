@@ -431,6 +431,119 @@ describe('Task.create', () => {
     ]);
   });
 
+  test('sets the agent before the initiative and assigns the person, never the agent', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (new URL(request.url).pathname === '/user/me') {
+        return Response.json({ user_id: 'macro|creator@example.test' });
+      }
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602723',
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: {
+        auth: 'https://auth.example.test',
+        storage: 'https://storage.example.test',
+      },
+    });
+
+    await macro.tasks.create({
+      name: 'Triage the import errors',
+      agent: macro.agents.byId('01a1793c-85f8-7961-885a-1718b0f0a9e1'),
+      initiative: macro.initiatives.byId(
+        '01a1793c-85f8-7961-885a-1718b0f00de5',
+      ),
+    });
+
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      '/user/me',
+      '/documents/create_task',
+    ]);
+    const ids = (
+      (await requests[1].json()).propertyValues as {
+        propertyId: string;
+        value: unknown;
+      }[]
+    ).map((value) => [value.propertyId, value.value]);
+    expect(ids).toEqual([
+      [
+        '00000001-0000-0000-0000-000000000002',
+        {
+          type: 'select_option',
+          option_id: '00000001-0000-0000-0002-000000000001',
+        },
+      ],
+      [
+        '00000001-0000-0000-0000-000000000001',
+        {
+          type: 'multi_entity_reference',
+          references: [
+            { entity_id: 'macro|creator@example.test', entity_type: 'USER' },
+          ],
+        },
+      ],
+      [
+        '00000001-0000-0000-0000-000000000017',
+        {
+          type: 'entity_reference',
+          reference: {
+            entity_id: 'bot|01a1793c-85f8-7961-885a-1718b0f0a9e1',
+            entity_type: 'USER',
+          },
+        },
+      ],
+      [
+        '00000001-0000-0000-0000-000000000014',
+        {
+          type: 'entity_reference',
+          reference: {
+            entity_id: '01a1793c-85f8-7961-885a-1718b0f00de5',
+            entity_type: 'INITIATIVE',
+          },
+        },
+      ],
+    ]);
+  });
+
+  test('a bot acting for nobody assigns nobody, never itself', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602724',
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      auth: { type: 'bot', token: 'mbot_test' },
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    await macro.tasks.create({
+      name: 'Summarize the week',
+      initiative: macro.initiatives.byId(
+        '01a1793c-85f8-7961-885a-1718b0f00de5',
+      ),
+    });
+
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      '/documents/create_task',
+    ]);
+    const ids = (
+      (await requests[0].json()).propertyValues as { propertyId: string }[]
+    ).map((value) => value.propertyId);
+    expect(ids).toEqual([
+      '00000001-0000-0000-0000-000000000002',
+      '00000001-0000-0000-0000-000000000014',
+    ]);
+  });
+
   test('keeps the service defaults when no properties are given', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input, init) => {
@@ -884,7 +997,7 @@ describe('Task.create options', () => {
         body: 'Signing in sends you back to the login page.',
       } as unknown as { name: string }),
     ).rejects.toThrow(
-      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `dueDate`, `startDate`, `withTimes`, `team`, `shareWithTeam`.',
+      'tasks.create does not take `title`, `body`; its options are `name`, `markdown`, `project`, `initiative`, `assignees`, `agent`, `dueDate`, `startDate`, `withTimes`, `team`, `shareWithTeam`.',
     );
     expect(requests).toHaveLength(0);
   });
@@ -925,5 +1038,100 @@ describe('TaskTemplate date defaults', () => {
     await template.update({ dates: { start: null, due: null } });
     expect(await template.dates()).toEqual({ start: null, due: null });
     expect((await requests[0].json()).configuration.dates).toEqual(dates);
+  });
+});
+
+describe('Agent field', () => {
+  function serveProperties(requests: Request[], agentId?: string) {
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      const path = new URL(request.url).pathname;
+      if (path.startsWith('/documents/')) {
+        return Response.json({
+          data: {
+            documentMetadata: {
+              documentId: '0198a4cc-e138-7670-a308-a6b766602730',
+              documentName: 'Fix imported timestamps',
+              subType: 'task',
+            },
+            userAccessLevel: 'owner',
+          },
+        });
+      }
+      if (request.method === 'GET') {
+        return Response.json({
+          properties: agentId
+            ? [
+                {
+                  definition: { id: '00000001-0000-0000-0000-000000000017' },
+                  property: {},
+                  value: {
+                    type: 'EntityReference',
+                    value: [{ entity_id: agentId, entity_type: 'USER' }],
+                  },
+                },
+              ]
+            : [],
+        });
+      }
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    return new Macro({
+      token: 'user-token',
+      hosts: {
+        storage: 'https://storage.example.test',
+        properties: 'https://properties.example.test',
+      },
+    });
+  }
+
+  test("reads a task's agent from its Agent field", async () => {
+    const macro = serveProperties(
+      [],
+      'bot|01a1793c-85f8-7961-885a-1718b0f0a9e1',
+    );
+    const agent = await macro.tasks
+      .byId('0198a4cc-e138-7670-a308-a6b766602730')
+      .agent();
+    expect(agent?.id).toBe('01a1793c-85f8-7961-885a-1718b0f0a9e1');
+  });
+
+  test('a task without an agent reads none', async () => {
+    const macro = serveProperties([]);
+    expect(
+      await macro.tasks.byId('0198a4cc-e138-7670-a308-a6b766602730').agent(),
+    ).toBeUndefined();
+  });
+
+  test("sets and clears an initiative's agent through its Agent field", async () => {
+    const requests: Request[] = [];
+    const macro = serveProperties(requests);
+    const initiative = macro.initiatives.byId(
+      '01a1793c-85f8-7961-885a-1718b0f00de5',
+    );
+
+    await initiative.setAgent(
+      macro.agents.byId('01a1793c-85f8-7961-885a-1718b0f0a9e1'),
+    );
+    await initiative.setAgent(null);
+
+    expect(
+      requests.map((request) => new URL(request.url).pathname.split('/').pop()),
+    ).toEqual([
+      '00000001-0000-0000-0000-000000000017',
+      '00000001-0000-0000-0000-000000000017',
+    ]);
+    expect(await requests[0].json()).toEqual({
+      value: {
+        type: 'entity_reference',
+        reference: {
+          entity_id: 'bot|01a1793c-85f8-7961-885a-1718b0f0a9e1',
+          entity_type: 'USER',
+        },
+      },
+    });
+    expect(await requests[1].json()).toEqual({ value: null });
   });
 });

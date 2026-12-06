@@ -83,6 +83,7 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
             ![
                 SystemPropertyKey::PROJECT_UUID,
                 SystemPropertyKey::ASSIGNEES_UUID,
+                SystemPropertyKey::AGENT_UUID,
                 SystemPropertyKey::START_DATE_UUID,
                 SystemPropertyKey::DUE_DATE_UUID,
             ]
@@ -93,6 +94,14 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
             value: default.value.clone(),
         })
         .collect();
+    // The task's own agent goes before its project, so joining the project
+    // keeps it rather than giving it the project's agent.
+    if let Some(agent) = &task.agent {
+        values.push(PropertyInput {
+            property_id: SystemPropertyKey::AGENT_UUID.to_string(),
+            value: application::agent_value(agent),
+        });
+    }
     values.push(PropertyInput {
         property_id: SystemPropertyKey::PROJECT_UUID.to_string(),
         value: SetPropertyValue::EntityReference {

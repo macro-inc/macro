@@ -21,7 +21,7 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "ListInitiatives",
-    description = "Find projects (initiatives), with canonical properties and progress over tasks you can view. Returns at most 100 recently updated matches per page. Pass nextCursor back as cursor with the same filters to read more. Filter by name, status, priority, assignee, or due date. Project folders use ReadProject instead."
+    description = "Find projects (initiatives), with canonical properties and progress over tasks you can view. Returns at most 100 recently updated matches per page. Pass nextCursor back as cursor with the same filters to read more. Filter by name, status, priority, assignee, agent, or due date. Project folders use ReadProject instead."
 )]
 pub struct ListInitiatives {
     /// Case-insensitive project name substring.
@@ -36,6 +36,9 @@ pub struct ListInitiatives {
     /// Assigned user id.
     #[schemars(description = "Assigned user id.")]
     pub assignee: Option<String>,
+    /// The project's agent, as `bot|<agent UUID>`.
+    #[schemars(description = "The project's agent, as 'bot|<agent UUID>'.")]
+    pub agent: Option<String>,
     /// Earliest inclusive due timestamp.
     #[schemars(description = "Earliest inclusive due timestamp.")]
     pub due_after: Option<DateTime<Utc>>,
@@ -105,6 +108,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     status: self.status,
                     priority: self.priority,
                     assignee: self.assignee.clone(),
+                    agent: self.agent.clone(),
                     due_after: self.due_after,
                     due_before: self.due_before,
                     ..Default::default()
@@ -136,7 +140,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "ReadInitiative",
-    description = "Read a project, its sharing, canonical status/priority/assignees/due date, and a bounded page of associated task ids that you can view, with their total count. Pass nextTaskCursor back as taskCursor to read more task ids. Requires view access. The description field is the project's description as Markdown. Use entity_type='initiative' with property tools. ReadInitiativeActivity returns the project's activity history."
+    description = "Read a project, its sharing, canonical status/priority/assignees/agent/due date, and a bounded page of associated task ids that you can view, with their total count. Pass nextTaskCursor back as taskCursor to read more task ids. Requires view access. The description field is the project's description as Markdown. Use entity_type='initiative' with property tools. ReadInitiativeActivity returns the project's activity history."
 )]
 pub struct ReadInitiative {
     /// Project identifier.

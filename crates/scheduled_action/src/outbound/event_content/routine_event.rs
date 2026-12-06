@@ -236,6 +236,11 @@ fn task_snapshot(
                     .map(|reference| principal(&reference.entity_id))
                     .collect();
             }
+            (Some(SystemPropertyKey::Agent), Some(PropertyValue::EntityRef(references))) => {
+                task.agent = references
+                    .first()
+                    .map(|reference| principal(&reference.entity_id));
+            }
             _ => {}
         }
     }

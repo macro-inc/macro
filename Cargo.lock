@@ -17557,6 +17557,7 @@ name = "project_templates"
 version = "0.1.0"
 dependencies = [
  "activity",
+ "bot_id",
  "chrono",
  "chrono-tz",
  "entity_access",
@@ -17571,6 +17572,7 @@ dependencies = [
  "system_properties",
  "task_templates",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "utoipa",
  "uuid",

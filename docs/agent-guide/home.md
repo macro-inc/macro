@@ -191,11 +191,11 @@ with two accounts: mention an agent in a document thread and check neither
 lists it, then have the second account open the session, send a prompt, and
 check the row appears for that account only.
 
-A session a task assignment opens (an agent added to a task's Assignees, or a
-task taking a Project's agents) is also hidden, but its owner, the person
+A session a task assignment opens (an agent set as a task's Agent, or a task
+taking its Project's agent) is also hidden, but its owner, the person
 behind the assignment, follows it from the start: it lists for them in Home,
 Recent and Agents without a prompt, and for nobody else until they prompt it.
-Verify by assigning an agent to a task and checking the session appears in
+Verify by setting a task's Agent and checking the session appears in
 your Agents list before you open it.
 
 The Agents workspace uses a single left dot for activity and unread state in
