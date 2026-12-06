@@ -24,7 +24,7 @@
   --color-input-focus: transparent;
   --composer-hover: var(--button-tertiary-hover);
 
-  & :is(input, [data-slot='input-group'], [data-slot='time-field'], [data-slot='button'][data-variant='value'], [aria-haspopup]:not([aria-haspopup='false']), [role='combobox'], [role='menu'], [role='listbox']) {
+  & :is(input, [data-slot='input-group'], [data-slot='time-field'], [data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant]), [role='combobox'], [role='menu'], [role='listbox']) {
     --tw-ring-color: transparent;
     --tw-inset-ring-color: transparent;
     outline: none;
@@ -34,8 +34,8 @@
      whatever the control rests on (nothing, or its value fill). Rows already
      take it as their background. */
   @media (hover: hover) {
-    & :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant='row']), [data-slot='input']:not([role='combobox']), [data-slot='input-group'], [data-slot='time-field'], [data-slot='composer-text-surface']) {
-      &:not(:disabled, [data-disabled], [aria-disabled='true']):hover {
+    & :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant]), [data-slot='input']:not([role='combobox']), [data-slot='input-group'], [data-slot='time-field'], [data-slot='composer-text-surface']) {
+      &:not(:disabled, [data-disabled], [aria-disabled='true'], :has(input:disabled)):hover {
         background-image: linear-gradient(var(--composer-hover), var(--composer-hover));
       }
     }
@@ -45,6 +45,6 @@
   }
 }
 
-:where(html:not([data-modality='mouse']):not([data-modality='touch'])) :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant='row'])):focus-visible {
+:where(html:not([data-modality='mouse']):not([data-modality='touch'])) :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant])):focus-visible {
   background-image: linear-gradient(var(--composer-hover), var(--composer-hover));
 }
