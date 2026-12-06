@@ -20,6 +20,7 @@ import { ComposerCalendar } from './parts/ComposerCalendar';
 import { ComposerConference } from './parts/ComposerConference';
 import type { ComposerDescription } from './parts/ComposerDescription';
 import { ComposerKind } from './parts/ComposerKind';
+import { ComposerNotices } from './parts/ComposerNotices';
 import { ComposerRoot } from './parts/ComposerRoot';
 import { ComposerTitle } from './parts/ComposerTitle';
 import { ComposerVisibility } from './parts/ComposerVisibility';
@@ -249,6 +250,11 @@ function Calendar(props: PartProps) {
   );
 }
 
+/** Why fields are read-only or locked, when they are. */
+function Notices() {
+  return <ComposerNotices />;
+}
+
 /** A save error above Cancel and Save. */
 function Footer(props: {
   onCancel: () => void;
@@ -283,5 +289,6 @@ export const EventComposer = {
   Location,
   Description,
   Calendar,
+  Notices,
   Footer,
 };

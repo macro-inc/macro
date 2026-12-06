@@ -292,6 +292,11 @@ export default function CalendarComposerDebug() {
       part: (open) => <EventComposer.Calendar defaultOpen={open} />,
     },
     {
+      row: 'Notices',
+      variants: ['empty', 'existing', 'guest copy'],
+      part: () => <EventComposer.Notices />,
+    },
+    {
       row: 'Footer',
       variants: ['empty', 'existing', 'error'],
       part: (_open, draft) => (
