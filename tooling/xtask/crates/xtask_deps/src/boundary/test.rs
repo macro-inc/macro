@@ -44,9 +44,9 @@ fn names_like_connect_are_not_connect() {
 fn the_client_uses_no_other_connect_package() {
     assert!(violations("connect_client", ["macro_tower_layers", "workspace-hack"]).is_empty());
     assert_eq!(
-        violations("connect_client", ["connect_platform"]),
+        violations("connect_client", ["connect_core"]),
         [
-            "connect_client -> connect_platform: connect_client may use no other Connect package, since Macro packages depend on it"
+            "connect_client -> connect_core: connect_client may use no other Connect package, since Macro packages depend on it"
         ]
     );
 }

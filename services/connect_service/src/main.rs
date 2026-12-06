@@ -2,9 +2,10 @@
 //! service or one of its subcommands (`connect_server`).
 
 use clap::{Parser, Subcommand};
-use connect_platform::Telemetry;
 use connect_registry::all_apps;
 use connect_server::{cli, config, run::run};
+use macro_entrypoint::MacroEntrypoint;
+use tokio_util::sync::CancellationToken;
 
 #[derive(Parser)]
 struct Cli {
@@ -37,6 +38,8 @@ enum Command {
 #[tokio::main]
 async fn main() -> Result<(), rootcause::Report> {
     let cli = Cli::parse();
+    // Print-only commands start no telemetry and read no config, so scripts
+    // read clean stdout (`local.sh` reads mint-operator-key's two lines).
     match cli.command {
         Some(Command::MintOperatorKey) => {
             cli::mint_operator_key();
@@ -49,18 +52,18 @@ async fn main() -> Result<(), rootcause::Report> {
         Some(Command::TotpCode) => return cli::totp_code(),
         _ => {}
     }
+    // No OTLP collector runs beside Connect: spans stay local through
+    // `OTEL_TRACES_SAMPLER=always_off`, and metrics aren't exported at all.
+    let telemetry = MacroEntrypoint::default().without_metrics().init();
+    let result = serve_or_command(cli.command).await;
+    telemetry.shutdown();
+    result
+}
+
+async fn serve_or_command(command: Option<Command>) -> Result<(), rootcause::Report> {
     let apps = all_apps().map_err(rootcause::Report::new)?;
-    let (config, source) = config::load(apps)?;
-    let telemetry = Telemetry::init("connect_api", &source)?;
-    if let Some(path) = source.optional("CONNECT_VENDOR_MOCKS") {
-        tracing::info!(
-            "vendor mocks: {} apps served from {}",
-            config.apps.len(),
-            path
-        );
-    }
-    drop(source);
-    let result = match cli.command {
+    let config = config::load(apps)?;
+    match command {
         Some(Command::CreateCustomer {
             name,
             redirect_origin,
@@ -70,9 +73,15 @@ async fn main() -> Result<(), rootcause::Report> {
             origins,
         }) => cli::set_redirect_origins(&config, customer_id, &origins).await,
         Some(Command::MintOperatorKey | Command::MintTotpSecret | Command::TotpCode) | None => {
-            run(&config).await
+            let shutdown = CancellationToken::new();
+            tokio::spawn({
+                let shutdown = shutdown.clone();
+                async move {
+                    macro_entrypoint::shutdown_signal().await;
+                    shutdown.cancel();
+                }
+            });
+            run(&config, shutdown).await
         }
-    };
-    telemetry.shutdown()?;
-    result
+    }
 }

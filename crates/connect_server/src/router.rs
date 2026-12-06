@@ -15,11 +15,16 @@ use connect_connections::inbound::ConnectionsState;
 use connect_core::domain::ports::Grants;
 use connect_gateway::inbound::GatewayState;
 use connect_gateway::outbound::VendorMcp;
-use connect_platform::http_trace_layer;
 use connect_registry::App;
 use connect_site::inbound::SiteState;
 use connect_store::PostgresRepository;
+use macro_tower_layers::{CustomOnFailure, CustomOnResponse, MakeSpanWithRemoteParent};
 use std::sync::Arc;
+use std::time::Duration;
+use tower_http::{
+    classify::{ServerErrorsAsFailures, SharedClassifier},
+    trace::{DefaultOnBodyChunk, DefaultOnEos, TraceLayer},
+};
 
 /// Everything the API is built from: the composition root's one value.
 pub struct Components {
@@ -165,5 +170,30 @@ pub fn router(c: Components) -> Router {
     };
     routes
         .layer(middleware::from_fn(connect_site::inbound::security::layer))
-        .layer(http_trace_layer())
+        .layer(trace_layer())
+}
+
+/// A request this slow logs a warning: the gateway and OAuth callbacks wait
+/// on vendors.
+const SLOW_REQUEST: Duration = Duration::from_secs(5);
+
+/// Request spans named by route, with credential and personal path params
+/// redacted (macro_tower_layers), an adopted inbound `traceparent`, a warning
+/// past `SLOW_REQUEST` and one error per 5xx. Not
+/// `MacroRequestIdAndTracingLayer`: its `x-request-id` would reach clients
+/// and, through the gateway, vendors.
+pub fn trace_layer() -> TraceLayer<
+    SharedClassifier<ServerErrorsAsFailures>,
+    MakeSpanWithRemoteParent,
+    (),
+    CustomOnResponse,
+    DefaultOnBodyChunk,
+    DefaultOnEos,
+    CustomOnFailure,
+> {
+    TraceLayer::new_for_http()
+        .make_span_with(MakeSpanWithRemoteParent)
+        .on_request(())
+        .on_response(CustomOnResponse::new_with_threshold(SLOW_REQUEST))
+        .on_failure(CustomOnFailure)
 }

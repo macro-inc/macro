@@ -10,11 +10,11 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { workspace = true }
-connect_platform = { path = "../../crates/connect_platform" }
 connect_registry = { path = "../../crates/connect_registry" }
 connect_server = { path = "../../crates/connect_server" }
+macro_entrypoint = { path = "../../crates/macro_entrypoint" }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-tracing = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }

@@ -6,12 +6,11 @@ use std::{
     path::Path,
 };
 
-use connect_platform::ConfigError;
 use connect_registry::{ApiKeyAuth, ApiOAuth, App, ClientRegistration, Status};
 use connect_vendor_mock::manifest::{Manifest, OWN_CLIENT_ID, OWN_CLIENT_SECRET};
 use url::{Host, Url};
 
-use crate::config::uses_own_app;
+use crate::config::{ConfigError, uses_own_app};
 use connect_api_connectors::outbound::{
     autodesk::AutodeskApi,
     google_drive::GoogleDriveApi,

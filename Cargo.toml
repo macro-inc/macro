@@ -80,7 +80,6 @@ members = [
   "crates/connect_core",
   "crates/connect_gateway",
   "crates/connect_integration",
-  "crates/connect_platform",
   "crates/connect_registry",
   "crates/connect_server",
   "crates/connect_site",
