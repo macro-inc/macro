@@ -33,8 +33,9 @@ Both attempts in browser run 47544110965 show the typed option appear and disapp
 
 ## Prevention
 
-The browser fixture refreshes a selected person's label during typing and
-checks that the query survives. The full-stack journey verifies that a typed
+The browser fixture refreshes a selected person's label and reorders the
+selections during typing. It checks that the query survives the refresh and
+clears on explicit deselection. The full-stack journey verifies that a typed
 address still narrows the mail list.
 
 ## Prior art

@@ -12,15 +12,17 @@ const [values, setValues] = createSignal([
 ]);
 
 function PeoplePicker() {
-  const [selected, setSelected] = createSignal(['ann@example.com']);
-  const [label, setLabel] = createSignal('ann@example.com');
+  const ann = { id: 'ann@example.com', label: 'ann@example.com' };
+  const joann = { id: 'joann@example.com', label: 'joann@example.com' };
+  const [selected, setSelected] = createSignal([ann.id, joann.id]);
+  const [options, setOptions] = createSignal([ann, joann]);
   window.addEventListener('refresh-directory', () =>
-    setLabel('Ann (ann@example.com)')
+    setOptions([joann, { ...ann, label: 'Ann (ann@example.com)' }])
   );
   return (
     <SearchableMultiSelectInline
       activeIds={selected}
-      options={() => [{ id: 'ann@example.com', label: label() }]}
+      options={options}
       onChange={setSelected}
       createOption={(id) =>
         id.includes('@') ? { id, label: `Add ${id}` } : undefined
