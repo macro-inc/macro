@@ -9,7 +9,7 @@
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import { Layer } from '@ui';
-import { addDays, format, set } from 'date-fns';
+import { addDays, format, nextWednesday, set } from 'date-fns';
 import { createSignal, For, type JSX } from 'solid-js';
 import { EventComposer } from '../../components/composer/EventComposer';
 import {
@@ -21,7 +21,14 @@ import { useEventEditor } from '../../hooks/use-event-editor';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import type { CalendarEvent } from '../../types';
 
-type Variant = 'empty' | 'filled' | 'existing' | 'guest copy' | 'error';
+type Variant =
+  | 'empty'
+  | 'filled'
+  | 'existing'
+  | 'guest copy'
+  | 'error'
+  | 'multi-day'
+  | 'all-day multi-day';
 
 type DebugDraft = {
   event?: CalendarEvent;
@@ -30,8 +37,17 @@ type DebugDraft = {
 };
 
 const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
+const DATE_VALUE = 'yyyy-MM-dd';
 const START = set(addDays(new Date(), 1), {
   hours: 10,
+  minutes: 0,
+  seconds: 0,
+  milliseconds: 0,
+});
+
+/** A range over days: Wednesday 2pm to Thursday 11am. */
+const WEDNESDAY = set(nextWednesday(new Date()), {
+  hours: 14,
   minutes: 0,
   seconds: 0,
   milliseconds: 0,
@@ -134,6 +150,24 @@ const DRAFTS: Record<Variant, DebugDraft> = {
       end: format(set(START, { hours: 9 }), DATETIME_VALUE),
     },
     saveError: 'Could not save the event. Try again.',
+  },
+  'multi-day': {
+    values: {
+      ...FILLED,
+      title: 'Offsite',
+      start: format(WEDNESDAY, DATETIME_VALUE),
+      end: format(set(addDays(WEDNESDAY, 1), { hours: 11 }), DATETIME_VALUE),
+    },
+  },
+  'all-day multi-day': {
+    values: {
+      ...FILLED,
+      title: 'Conference',
+      allDay: true,
+      start: format(WEDNESDAY, DATE_VALUE),
+      // All-day ends are inclusive in the form: Wednesday to Friday.
+      end: format(addDays(WEDNESDAY, 2), DATE_VALUE),
+    },
   },
 };
 
@@ -301,7 +335,15 @@ export default function CalendarComposerDebug() {
     },
     {
       row: 'When',
-      variants: ['empty', 'filled', 'existing', 'guest copy', 'error'],
+      variants: [
+        'empty',
+        'filled',
+        'existing',
+        'guest copy',
+        'error',
+        'multi-day',
+        'all-day multi-day',
+      ],
       part: (open) => <EventComposer.When defaultOpen={open} />,
     },
     {
@@ -374,6 +416,16 @@ export default function CalendarComposerDebug() {
           <Assembled
             label="existing event"
             variant="existing"
+            resolveAppLink={resolveAppLink}
+          />
+          <Assembled
+            label="multi-day event"
+            variant="multi-day"
+            resolveAppLink={resolveAppLink}
+          />
+          <Assembled
+            label="all-day multi-day event"
+            variant="all-day multi-day"
             resolveAppLink={resolveAppLink}
           />
         </section>
