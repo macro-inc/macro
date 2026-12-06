@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/search_processing_service",
 }
 
 rust_binary(
@@ -28,10 +29,16 @@ rust_binary(
     edition = "2024",
     version = "0.1.0",
     crate_features = select({
-        "//bazel/rust:local": [
+        "//bazel/rust:workspace": [
             "default",
             "macro_db_client",
-            "no_pdf",
+            "pdf",
+            "processing",
+            "service",
+        ],
+        "//bazel/rust:test": [
+            "default",
+            "macro_db_client",
             "pdf",
             "processing",
             "service",
@@ -39,6 +46,7 @@ rust_binary(
         "//conditions:default": [
             "default",
             "macro_db_client",
+            "no_pdf",
             "pdf",
             "processing",
             "service",
@@ -134,7 +142,9 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_search_processing_service",
+        "//crates/comms_db_client:files_fixtures",
         "//crates/fig_engine:tests/fixtures/design-system.fig",
+        "//crates/macro_db_client:files_fixtures",
         "//crates/macro_db_client:files_migrations",
     ],
     rustc_env = _RUSTC_ENV | {
@@ -150,10 +160,16 @@ rust_binary(
     edition = "2024",
     version = "0.1.0",
     crate_features = select({
-        "//bazel/rust:local": [
+        "//bazel/rust:workspace": [
             "default",
             "macro_db_client",
-            "no_pdf",
+            "pdf",
+            "processing",
+            "service",
+        ],
+        "//bazel/rust:test": [
+            "default",
+            "macro_db_client",
             "pdf",
             "processing",
             "service",
@@ -161,6 +177,7 @@ rust_binary(
         "//conditions:default": [
             "default",
             "macro_db_client",
+            "no_pdf",
             "pdf",
             "processing",
             "service",
@@ -256,7 +273,9 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_search_processing_service",
+        "//crates/comms_db_client:files_fixtures",
         "//crates/fig_engine:tests/fixtures/design-system.fig",
+        "//crates/macro_db_client:files_fixtures",
         "//crates/macro_db_client:files_migrations",
     ],
     rustc_env = _RUSTC_ENV | {

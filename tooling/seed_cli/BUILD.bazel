@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/tooling/seed_cli",
 }
 
 rust_binary(
@@ -84,4 +85,12 @@ rust_binary(
     rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_NAME": "seed_cli",
     },
+)
+
+filegroup(
+    name = "files_seed",
+    srcs = glob(["seed/**"]),
+    visibility = [
+        "//visibility:public",
+    ],
 )

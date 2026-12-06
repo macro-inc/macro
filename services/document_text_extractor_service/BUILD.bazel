@@ -19,6 +19,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/document_text_extractor_service",
 }
 
 cargo_build_script(
@@ -28,7 +29,14 @@ cargo_build_script(
     edition = "2024",
     pkg_name = "document_text_extractor",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "local",
+            "local-extract",
+            "macos",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]),
     target_compatible_with = NOT_IN_LOCAL_STACK,
@@ -41,7 +49,14 @@ rust_binary(
     crate_root = "src/main.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "local",
+            "local-extract",
+            "macos",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/macro_aws_config:lib",
         "//crates/macro_entrypoint:lib",

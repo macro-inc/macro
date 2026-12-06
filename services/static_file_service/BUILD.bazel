@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/static_file_service",
 }
 
 rust_binary(
@@ -27,7 +28,14 @@ rust_binary(
     crate_root = "src/main.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "dynamodb_client_test",
+            "local_auth",
+            "tree_trace",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/database_env_vars:lib",
@@ -87,7 +95,14 @@ rust_binary(
     crate_root = "src/doppler_config.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "dynamodb_client_test",
+            "local_auth",
+            "tree_trace",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/database_env_vars:lib",
@@ -147,7 +162,14 @@ rust_binary(
     crate_root = "src/openapi.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "dynamodb_client_test",
+            "local_auth",
+            "tree_trace",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/database_env_vars:lib",

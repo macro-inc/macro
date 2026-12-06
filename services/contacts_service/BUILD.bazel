@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/contacts_service",
 }
 
 rust_binary(
@@ -27,7 +28,12 @@ rust_binary(
     crate_root = "src/bin/contacts_backfill.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "mock",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/contacts:lib",
@@ -78,7 +84,12 @@ rust_binary(
     crate_root = "src/main.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "mock",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/contacts:lib",
@@ -129,7 +140,12 @@ rust_binary(
     crate_root = "src/doppler_config.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "mock",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/contacts:lib",
@@ -180,7 +196,12 @@ rust_binary(
     crate_root = "src/openapi.rs",
     edition = "2024",
     version = "0.1.0",
-    crate_features = [],
+    crate_features = select({
+        "//bazel/rust:clippy": [
+            "mock",
+        ],
+        "//conditions:default": [],
+    }),
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/contacts:lib",

@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/email_focus_service",
 }
 
 rust_binary(
@@ -71,6 +72,7 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_email_focus_worker",
+        "//crates/email:files_fixtures",
     ],
     rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_NAME": "email_focus_worker",
@@ -129,6 +131,7 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_email_focus_worker",
+        "//crates/email:files_fixtures",
     ],
     rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_NAME": "email_focus_worker_doppler_config",

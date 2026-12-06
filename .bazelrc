@@ -30,10 +30,29 @@ build --@rules_rust//cargo/settings:use_default_shell_env=True
 #   local     - the crates `just run_local` builds, with its features (default)
 #   workspace - every crate, as `cargo build --workspace`
 #   test      - every crate with dev-dependencies, as `cargo test --workspace`
+#   clippy    - every crate, as rust.just's `cargo clippy --workspace --all-features`
 test --//bazel/rust:profile=test
 
 test --test_output=errors
 test --test_summary=terse
+# `bazel test //...` builds only the tests it runs, and leaves out the ones
+# that need Postgres (tagged `postgres` by gen_build.py): they don't compile
+# without it, and Bazel retries a failed compile on every run.
+test --build_tests_only
+test --test_tag_filters=-postgres
+
+# Tests against the Postgres and Redis tooling/bazel-experiment/testdb.sh
+# starts: `bazel test $(tooling/bazel-experiment/testdb.sh flags) //...`.
+# Runs the `postgres` tests too. Test binaries then check their sqlx queries
+# against that database, as `cargo test` does; libraries keep using the
+# offline cache.
+build:testdb --define=sqlx=online
+test:testdb --test_tag_filters=
+# libtest runs as many tests at once as the machine has cores, in every test
+# target: 24 targets at once on 96 cores ran out of Postgres connections
+# (PoolTimedOut). 12 targets of 8 threads keep about 96 tests in flight.
+test:testdb --local_test_jobs=12
+test:testdb --test_env=RUST_TEST_THREADS=8
 
 # Clippy with tooling/just/rust.just's flags: bazel build --config=clippy //...
 build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
@@ -41,7 +60,7 @@ build:clippy --output_groups=clippy_checks
 build:clippy --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
 build:clippy --@rules_rust//rust/settings:clippy_flag=-Dwarnings
 build:clippy --@rules_rust//rust/settings:clippy_flag=-Dclippy::disallowed_methods
-build:clippy --//bazel/rust:profile=test
+build:clippy --//bazel/rust:profile=clippy
 
 # --- JS ---------------------------------------------------------------------
 # The Bun workspace's tools run as cached actions (bazel/js, apps/web/BUILD.bazel).

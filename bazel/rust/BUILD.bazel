@@ -15,6 +15,7 @@ string_flag(
         "local",
         "workspace",
         "test",
+        "clippy",
     ],
 )
 
@@ -31,4 +32,16 @@ config_setting(
 config_setting(
     name = "test",
     flag_values = {":profile": "test"},
+)
+
+config_setting(
+    name = "clippy",
+    flag_values = {":profile": "clippy"},
+)
+
+# --config=testdb: test binaries check their sqlx queries against the
+# database --define=DATABASE_URL=... names (defs.bzl TEST_RUSTC_ENV).
+config_setting(
+    name = "sqlx_online",
+    define_values = {"sqlx": "online"},
 )
