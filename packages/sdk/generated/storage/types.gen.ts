@@ -15964,6 +15964,11 @@ export type InitiativePageRow = InitiativeSummary & {
  */
 export type InitiativePropertySnapshot = {
     /**
+     * The project's agent (`bot|<uuid>`): tasks created in or moved into
+     * the project get it when their own Agent is empty.
+     */
+    agent?: string | null;
+    /**
      * Assigned user ids, independent of sharing membership.
      */
     assignees: Array<string>;
@@ -26961,6 +26966,11 @@ export type StarterDocumentsResponse = {
  * One ordered snapshot with an optional task-template reference.
  */
 export type StarterTask = {
+    /**
+     * The task's own agent (`bot|<uuid>`), set before it joins the project
+     * so it is kept over the project's agent.
+     */
+    agent?: string | null;
     /**
      * Assignee choice for the newly created task.
      */
@@ -41098,6 +41108,10 @@ export type PageInitiativesData = {
          * Required assignee user id.
          */
         assignee?: string | null;
+        /**
+         * Required project agent (`bot|<uuid>`).
+         */
+        agent?: string | null;
         /**
          * Inclusive due-date lower bound.
          */

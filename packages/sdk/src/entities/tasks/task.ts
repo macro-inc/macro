@@ -3,6 +3,8 @@ import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
+import type { Agent } from '../agents/agent';
+import { AGENT_PROPERTY_ID, agentIn, agentValue } from '../agents/agent-field';
 import { Document, searchHitDetail } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
@@ -109,8 +111,8 @@ export class Task extends Document {
   }
 
   /**
-   * Create a task, with its initiative, assignees, start and due dates in the
-   * same request. The task starts Not started.
+   * Create a task, with its initiative, assignees, agent, start and due
+   * dates in the same request. The task starts Not started.
    */
   static async create(
     client: MacroClient,
@@ -121,8 +123,19 @@ export class Task extends Document {
       project?: Project;
       /** The initiative (shown as the task's Project in the app) it belongs to. */
       initiative?: Initiative;
-      /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
+      /**
+       * People assigned; defaults to the person the caller acts for (an agent
+       * creating a task assigns its person, never itself). Pass `[]` to leave
+       * it unassigned. Agents go in `agent`, never here.
+       */
       assignees?: User[];
+      /**
+       * The agent that works on the task: it starts by itself as soon as the
+       * task exists, using the AI allowance of whoever set it. Left out, the
+       * task gets none of its own (it takes its initiative's agent, if that
+       * has one).
+       */
+      agent?: Agent;
       /**
        * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
        * (`'2026-12-05'`), sent as that date at 00:00 UTC, or a Date, sent as
@@ -157,6 +170,7 @@ export class Task extends Document {
       project: true,
       initiative: true,
       assignees: true,
+      agent: true,
       dueDate: true,
       startDate: true,
       withTimes: true,
@@ -327,6 +341,32 @@ export class Task extends Document {
     await this.setProperty(
       PropertyDefinition.byId(this.client, PRIORITY_PROPERTY_ID),
       { type: 'select_option', option_id: PRIORITY_OPTION_IDS[priority] },
+    );
+  }
+
+  /**
+   * The agent set to work on the task by itself (its Agent field), or
+   * `undefined` when it has none.
+   *
+   * @readonly
+   */
+  async agent(): Promise<Agent | undefined> {
+    return agentIn(this.client, await this.properties());
+  }
+
+  /**
+   * Sets the agent that works on the task, replacing any other; `null`
+   * clears it. Setting one starts it working right away, using your AI
+   * allowance; replacing or clearing one stops its running session. People
+   * go in Assignees, never here.
+   *
+   * @write
+   * @idempotent
+   */
+  async setAgent(agent: Agent | null): Promise<void> {
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, AGENT_PROPERTY_ID),
+      agent ? agentValue(agent) : undefined,
     );
   }
 
@@ -514,17 +554,32 @@ function dayValue(day: string, withTime: boolean | undefined) {
 }
 
 /**
+ * Who a new task is assigned to when the caller names nobody: the person the
+ * caller acts for. A bot with no person to act for assigns nobody, never
+ * itself.
+ */
+async function defaultAssignees(client: MacroClient): Promise<User[]> {
+  return client.hasActingUser() ? [await User.me(client)] : [];
+}
+
+/**
  * Property values for a new task, or `null` to keep the service's defaults
  * (creator assigned, Not started). Sending any value replaces those defaults,
- * so the defaults are spelled out here.
+ * so the defaults are spelled out here. The Agent is set only when asked.
  */
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],
 ): Promise<PropertyInput[] | null> {
-  if (!opts.initiative && !opts.assignees && !opts.dueDate && !opts.startDate)
+  if (
+    !opts.initiative &&
+    !opts.assignees &&
+    !opts.agent &&
+    !opts.dueDate &&
+    !opts.startDate
+  )
     return null;
-  const assignees = opts.assignees ?? [await User.me(client)];
+  const assignees = opts.assignees ?? (await defaultAssignees(client));
   const values: PropertyInput[] = [
     {
       propertyId: STATUS_PROPERTY_ID,
@@ -541,6 +596,14 @@ async function initialProperties(
           entity_type: 'USER',
         })),
       },
+    });
+  }
+  // Before the initiative, so the task keeps its own agent rather than
+  // taking the initiative's.
+  if (opts.agent) {
+    values.push({
+      propertyId: AGENT_PROPERTY_ID,
+      value: agentValue(opts.agent),
     });
   }
   if (opts.initiative) {

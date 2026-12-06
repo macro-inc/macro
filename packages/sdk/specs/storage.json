@@ -24917,6 +24917,15 @@
             }
           },
           {
+            "name": "agent",
+            "in": "query",
+            "description": "Required project agent (`bot|<uuid>`).",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
             "name": "dueAfter",
             "in": "query",
             "description": "Inclusive due-date lower bound.",
@@ -61199,6 +61208,10 @@
         "description": "Snapshot of canonical property values, never a second writable store.",
         "required": ["assignees", "completed"],
         "properties": {
+          "agent": {
+            "type": ["string", "null"],
+            "description": "The project's agent (`bot|<uuid>`): tasks created in or moved into\nthe project get it when their own Agent is empty."
+          },
           "assignees": {
             "type": "array",
             "items": {
@@ -78387,6 +78400,10 @@
         "description": "One ordered snapshot with an optional task-template reference.",
         "required": ["configuration", "assignee"],
         "properties": {
+          "agent": {
+            "type": ["string", "null"],
+            "description": "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+          },
           "assignee": {
             "$ref": "#/components/schemas/StarterAssignee",
             "description": "Assignee choice for the newly created task."

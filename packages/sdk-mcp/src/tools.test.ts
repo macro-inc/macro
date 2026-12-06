@@ -78,6 +78,7 @@ describe('buildTools', () => {
       'PlannedSession.startTimer',
       'Task.logTime',
       'Task.planTime',
+      'Task.setAgent',
       'Task.setPriority',
       'Task.setStatus',
       'Task.startTimer',

@@ -135,6 +135,39 @@ describe('initiatives.list', () => {
     });
   });
 
+  test("filters on and reads each project's agent", async () => {
+    const agentId = '01a1793c-85f8-7961-885a-1718b0f0a9e1';
+    const requests = serve(() =>
+      Response.json({
+        initiatives: [
+          {
+            ...row(initiativeId, 'Agents'),
+            properties: {
+              ...row(initiativeId, '').properties,
+              agent: `bot|${agentId}`,
+            },
+          },
+          row(otherId, 'Editing'),
+        ],
+        nextCursor: null,
+      }),
+    );
+
+    const listings = [];
+    for await (const listing of macro().initiatives.list({
+      agent: macro().agents.byId(agentId),
+    }))
+      listings.push(listing);
+
+    expect(listings.map((listing) => listing.agent?.id)).toEqual([
+      agentId,
+      undefined,
+    ]);
+    expect(new URL(requests[0].url).searchParams.get('agent')).toBe(
+      `bot|${agentId}`,
+    );
+  });
+
   test('rejects an option the SDK does not know', async () => {
     serve(() =>
       Response.json({
@@ -323,6 +356,7 @@ describe('Project templates', () => {
       starterTasks: [
         {
           assignee: { kind: 'person', user: macro.users.byId('user-id') },
+          agent: macro.agents.byId('01a1793c-85f8-7961-885a-1718b0f0a9e1'),
           taskTemplate: macro.taskTemplates.byId('task-template-id'),
           configuration: {
             title: 'First',
@@ -337,6 +371,7 @@ describe('Project templates', () => {
       (await requests[0].clone().json()).configuration.starterTasks[0],
     ).toEqual({
       assignee: { kind: 'person', user_id: 'user-id' },
+      agent: 'bot|01a1793c-85f8-7961-885a-1718b0f0a9e1',
       taskTemplateId: 'task-template-id',
       configuration: {
         title: 'First',
@@ -347,6 +382,9 @@ describe('Project templates', () => {
       },
     });
     expect((await requests[0].json()).id).toBe('retry-id');
+    expect((await template.starterTasks())[0]?.agent?.id).toBe(
+      '01a1793c-85f8-7961-885a-1718b0f0a9e1',
+    );
     expect((await macro.projectTemplates.list())[0].id).toBe(template.id);
     await template.update({ name: 'Replanning' });
     expect((await requests[2].clone().json()).revision).toBe(1);

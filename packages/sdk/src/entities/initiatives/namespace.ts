@@ -1,6 +1,8 @@
 import type { InitiativePageRow } from '../../../generated/storage/types.gen';
 import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { Agent } from '../agents/agent';
+import { AGENT_PROPERTY_ID, agentValue } from '../agents/agent-field';
 import { User } from '../users/user';
 import { Initiative, type InitiativeOptions } from './initiative';
 
@@ -62,6 +64,8 @@ export interface InitiativeListOptions extends IterationOptions {
   priority?: InitiativePriority;
   /** Only initiatives assigned to this user. */
   assignee?: User;
+  /** Only initiatives whose Agent is this agent. */
+  agent?: Agent;
   /** Only initiatives due at or after this time. */
   dueAfter?: Date;
   /** Only initiatives due at or before this time. */
@@ -85,6 +89,8 @@ export interface InitiativeListing {
   priority: InitiativePriority | undefined;
   /** Assigned users, independent of sharing membership. */
   assignees: User[];
+  /** The initiative's agent, which new tasks in it get when theirs is empty. */
+  agent: Agent | undefined;
   startDate: string | undefined;
   dueDate: string | undefined;
   /** Whether the Status counts as complete. */
@@ -101,7 +107,10 @@ export interface InitiativeListing {
  * carries each one's name, properties and task progress. Read and set one
  * initiative's properties as a task's: `initiative.properties()` and
  * `initiative.setProperty()`, whose Companies and Contacts link it to the
- * companies and people it is for.
+ * companies and people it is for. An initiative's agent
+ * (`initiative.setAgent`) works on every task later created in or moved into
+ * it whose own Agent is empty, on the setter's AI allowance; tasks already in
+ * it are never touched.
  *
  * @routing Use when grouping tasks and members into initiatives, finding initiatives by status, priority, assignee or due date, reading an initiative's description, tasks or discussion, or setting its properties, such as the companies and contacts it is for; not a single task.
  */
@@ -130,6 +139,7 @@ export class InitiativeNamespace {
         status: true,
         priority: true,
         assignee: true,
+        agent: true,
         dueAfter: true,
         dueBefore: true,
         sort: true,
@@ -148,6 +158,7 @@ export class InitiativeNamespace {
       status: options.status && STATUS_OPTION_IDS[options.status],
       priority: options.priority && PRIORITY_OPTION_IDS[options.priority],
       assignee: options.assignee?.id,
+      agent: options.agent && `bot|${options.agent.id}`,
       dueAfter: options.dueAfter?.toISOString(),
       dueBefore: options.dueBefore?.toISOString(),
       sort: options.sort,
@@ -177,6 +188,9 @@ export class InitiativeNamespace {
         assignees: row.properties.assignees.map((id) =>
           User.byId(this.client, id),
         ),
+        agent: row.properties.agent?.startsWith('bot|')
+          ? Agent.byId(this.client, row.properties.agent.slice('bot|'.length))
+          : undefined,
         startDate: row.properties.startDate ?? undefined,
         dueDate: row.properties.dueDate ?? undefined,
         completed: row.properties.completed,
@@ -216,7 +230,17 @@ export class InitiativeNamespace {
             description: options.description,
             memberIds: options.members?.map((u) => u.id),
             shareWithTeam: options.shareWithTeam,
-            propertyValues: options.propertyValues,
+            propertyValues: options.agent
+              ? [
+                  ...(options.propertyValues ?? []).filter(
+                    (value) => value.propertyDefinitionId !== AGENT_PROPERTY_ID,
+                  ),
+                  {
+                    propertyDefinitionId: AGENT_PROPERTY_ID,
+                    value: agentValue(options.agent),
+                  },
+                ]
+              : options.propertyValues,
           },
         }),
       ),
