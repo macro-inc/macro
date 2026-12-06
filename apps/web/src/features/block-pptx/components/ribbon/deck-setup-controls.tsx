@@ -20,7 +20,7 @@ import { useRibbon } from './ribbon';
 /** A page with a header and a footer line. */
 function HeaderFooterIcon() {
   return (
-    <svg viewBox="0 0 16 16" class="size-3.5" aria-hidden="true">
+    <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
       <rect
         x="2.5"
         y="1.5"
@@ -75,7 +75,7 @@ export function HeaderFooterButtons() {
         data-testid="pptx-insert-date-time"
         onClick={open}
       >
-        <CalendarBlank />
+        <CalendarBlank class="size-4" />
         Date & Time
       </RibbonTextButton>
       <RibbonTextButton
@@ -84,7 +84,7 @@ export function HeaderFooterButtons() {
         data-testid="pptx-insert-slide-number"
         onClick={open}
       >
-        <Hash />
+        <Hash class="size-4" />
         Slide Number
       </RibbonTextButton>
     </Show>
@@ -166,7 +166,7 @@ export function SectionMenu() {
           <RibbonPopover
             label="Section"
             icon={
-              <svg viewBox="0 0 16 16" class="size-3.5" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
                 <path
                   d="M2 3h12M2 8h12M2 13h12"
                   class="stroke-current"

@@ -7,6 +7,7 @@
  * the shape alone) so feedback never waits for a full-slide render.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   EditOp,
@@ -16,7 +17,7 @@ import type {
   TextPos,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Accessor,
   batch,
@@ -49,6 +50,7 @@ import {
   hitTest,
   type Point,
   resizeBox,
+  rotateBoxAbout,
   rotationToward,
 } from '../core/geometry';
 import {
@@ -133,9 +135,13 @@ export interface SlideEditorOptions {
    * drawing guides shown (View ▸ Guides).
    */
   snap?: Accessor<{ guides: boolean; grid?: number; drawingGuides?: Guides }>;
+  /** Runs stage renders in the trace of the load that is showing the slide. */
+  trace?: TraceContext;
 }
 
 const DRAG_THRESHOLD_PX = 3;
+
+const STAGE_RENDER: RenderTrace = { purpose: 'stage' };
 
 export function createSlideEditor(options: SlideEditorOptions) {
   const { engine, session, queue } = options;
@@ -150,6 +156,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Layout of the selected (not edited) shape, for toolbar state. */
   const [selectedLayout, setSelectedLayout] =
     createSignal<TextLayoutInfo | null>(null);
+  /** Whether the first stage render has landed or failed. */
+  const [firstRenderSettled, setFirstRenderSettled] = createSignal(false);
 
   const slide = () => session.currentSlide();
   const index = () => session.slideIndex();
@@ -202,11 +210,15 @@ export function createSlideEditor(options: SlideEditorOptions) {
     if (!s || width <= 0) return;
     const request = ++baseRequest;
     try {
-      const bitmap = await queue.urgent(() => engine.render(s.index, width));
+      const render = () => engine.render(s.index, width, STAGE_RENDER);
+      const bitmap = await queue.urgent(() =>
+        options.trace ? options.trace.run(render) : render()
+      );
       if (request !== baseRequest) {
         bitmap.close();
         return;
       }
+      setFirstRenderSettled(true);
       const keepLayers =
         untrack(editing) !== null || untrack(drag)?.active === true;
       replaceImages(
@@ -221,6 +233,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
     } catch {
       // A failed render keeps the previous image; the next change retries.
+      setFirstRenderSettled(true);
     }
   }
 
@@ -249,10 +262,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const [backdrop, layer] = await Promise.all([
       withBackdrop
         ? queue.urgent(() =>
-            engine.renderLayer(s.index, width, 'without', shape)
+            engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
           )
         : undefined,
-      queue.urgent(() => engine.renderLayer(s.index, width, 'only', shape)),
+      queue.urgent(() =>
+        engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
+      ),
     ]);
     replaceImages(withBackdrop ? { backdrop, layer } : { layer });
   }
@@ -452,7 +467,6 @@ export function createSlideEditor(options: SlideEditorOptions) {
   ) {
     const list = selection();
     if (list.length === 0 || !options.canEdit()) return;
-    if (kind === 'rotate' && list.length !== 1) return;
     beginDrag(kind, list, at, { handle });
   }
 
@@ -555,6 +569,18 @@ export function createSlideEditor(options: SlideEditorOptions) {
         box: { ...s.origin, x: s.origin.x + dx, y: s.origin.y + dy },
       }));
     }
+    if (d.kind === 'rotate') {
+      // Several shapes turn together about their bounds' center.
+      const turn = dragPreview(d).rotation;
+      const pivot = {
+        x: d.origin.x + d.origin.w / 2,
+        y: d.origin.y + d.origin.h / 2,
+      };
+      return d.shapes.map((s) => ({
+        id: s.id,
+        box: rotateBoxAbout(s.origin, pivot, turn),
+      }));
+    }
     const to = dragPreview(d);
     return d.shapes.map((s) => ({
       id: s.id,
@@ -606,7 +632,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
       return;
     }
-    if (d.kind === 'rotate') {
+    if (d.kind === 'rotate' && d.shapes.length === 1) {
       await session.apply([
         {
           op: 'setTransform',
@@ -620,15 +646,24 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const ops: EditOp[] = dragBoxes(d).map(({ id, box }) =>
       d.kind === 'move'
         ? { op: 'setTransform', slide: s.id, shape: id, x: box.x, y: box.y }
-        : {
-            op: 'setTransform',
-            slide: s.id,
-            shape: id,
-            x: box.x,
-            y: box.y,
-            w: box.w,
-            h: box.h,
-          }
+        : d.kind === 'rotate'
+          ? {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              rotation: box.rotation,
+            }
+          : {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              w: box.w,
+              h: box.h,
+            }
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
@@ -1115,6 +1150,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   return {
     images,
+    firstRenderSettled,
     selected,
     selectedIds,
     selectedShape,

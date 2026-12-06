@@ -73,42 +73,41 @@ export function classifyOpenEventOutsidePress(
   return 'close';
 }
 
-let suppressCalendarCreate = false;
-let clearSuppressTimer: ReturnType<typeof setTimeout> | undefined;
-let removePointerEndListener: (() => void) | undefined;
+let clearSuppression: (() => void) | undefined;
 
 /**
  * Ignore the date selection this gesture is about to report.
  *
- * Cleared on the timer after pointerup, which is dispatched before mouseup, so
- * the selection callback still observes the flag and a later press does not.
+ * FullCalendar reports the selection on mouseup, after pointerup. Keep the
+ * suppression through that release, and drop it if a new press beats the timer.
  */
 export function armSuppressedCalendarDateSelection() {
-  suppressCalendarCreate = true;
-  removePointerEndListener?.();
-  const onPointerEnd = () => {
-    removePointerEndListener?.();
-    clearTimeout(clearSuppressTimer);
-    clearSuppressTimer = setTimeout(() => {
-      suppressCalendarCreate = false;
-      clearSuppressTimer = undefined;
-    }, 0);
-  };
-  document.addEventListener('pointerup', onPointerEnd, true);
-  document.addEventListener('pointercancel', onPointerEnd, true);
-  removePointerEndListener = () => {
+  clearSuppression?.();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const removePointerEndListeners = () => {
     document.removeEventListener('pointerup', onPointerEnd, true);
     document.removeEventListener('pointercancel', onPointerEnd, true);
-    removePointerEndListener = undefined;
   };
+  const onPointerEnd = () => {
+    removePointerEndListeners();
+    document.addEventListener('pointerdown', clear, true);
+    timer = setTimeout(clear, 0);
+  };
+  const clear = () => {
+    removePointerEndListeners();
+    document.removeEventListener('pointerdown', clear, true);
+    clearTimeout(timer);
+    clearSuppression = undefined;
+  };
+  clearSuppression = clear;
+  document.addEventListener('pointerup', onPointerEnd, true);
+  document.addEventListener('pointercancel', onPointerEnd, true);
 }
 
 /** Whether the in-flight outside press should not open the event composer. */
 export function consumeSuppressedCalendarDateSelection() {
-  if (!suppressCalendarCreate) return false;
-  suppressCalendarCreate = false;
-  clearTimeout(clearSuppressTimer);
-  clearSuppressTimer = undefined;
+  if (!clearSuppression) return false;
+  clearSuppression();
   return true;
 }
 
