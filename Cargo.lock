@@ -21397,6 +21397,7 @@ dependencies = [
  "macro_env_var",
  "macro_queues",
  "macro_service_urls",
+ "macro_tower_layers",
  "model",
  "models_sfs",
  "s3_key",
