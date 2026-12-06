@@ -143,6 +143,13 @@ fn read_rows(items: Vec<HashMap<String, AttributeValue>>) -> Result<ReadRows> {
                 .with_context(|| format!("connection row without a {name} key"))
         };
         let (pk, sk) = (key("PK")?, key("SK")?);
+        // Every connection row's partition is `#<entity_type>#<entity_id>`.
+        // The connection index holds the gateway registry's items too, keyed
+        // by gateway id: one is no connection row, malformed or not, and
+        // must never be retired as one.
+        if !pk.starts_with('#') {
+            continue;
+        }
         let missing = ENTRY_ATTRIBUTES
             .into_iter()
             .filter(|attribute| !item.contains_key(*attribute))

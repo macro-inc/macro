@@ -309,6 +309,31 @@ fn an_orphan_delete_of_a_row_read_without_a_gateway_or_ping_requires_both_still_
     assert_eq!(values[":null_type"], AttributeValue::S("NULL".to_owned()));
 }
 
+#[test]
+fn a_registry_item_the_connection_index_returns_is_no_connection_row() {
+    let registry_item = HashMap::from([
+        (
+            "PK".to_owned(),
+            AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()),
+        ),
+        ("SK".to_owned(), AttributeValue::S("gateway-a".to_owned())),
+        ("booted_at".to_owned(), AttributeValue::N("1000".to_owned())),
+        (
+            "heartbeat_at".to_owned(),
+            AttributeValue::N("4000".to_owned()),
+        ),
+    ]);
+
+    let rows = read_rows(vec![registry_item, document_row("gateway-a")]).unwrap();
+
+    assert_eq!(rows.entries.len(), 1);
+    assert_eq!(
+        rows.malformed,
+        Vec::new(),
+        "never retired as a row missing entry attributes"
+    );
+}
+
 /// The condition of a heartbeat write and its names, checking that it uses
 /// every name it declares, which DynamoDB requires.
 fn heartbeat_condition(write: HeartbeatWrite) -> Option<(String, HashMap<String, String>)> {
