@@ -1,7 +1,9 @@
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
 use crate::service::connection::{ConnectionManager, ConnectionRepo, OrphanRemoval};
-use crate::service::gateway_registry::{GatewayRecord, GatewayRegistry, Recorded};
+use crate::service::gateway_registry::{
+    GatewayRecord, GatewayRegistry, Recorded, parse_gateway_id,
+};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use aws_sdk_dynamodb::error::{ProvideErrorMetadata, SdkError};
@@ -594,12 +596,13 @@ pub struct DynamoDbGatewayRegistry {
     table_name: String,
 }
 
-/// The registry entry `item` holds, or `None` without a gateway id. A time
-/// it does not hold readably is `None` in the record.
+/// The registry entry `item` holds, or `None` without a gateway id of the
+/// shape instances mint. A time it does not hold readably is `None` in the
+/// record.
 fn read_gateway_record(item: &HashMap<String, AttributeValue>) -> Option<GatewayRecord> {
     let number = |name: &str| item.get(name)?.as_n().ok()?.parse::<u64>().ok();
     Some(GatewayRecord {
-        gateway_id: GatewayId(item.get("SK")?.as_s().ok()?.clone()),
+        gateway_id: parse_gateway_id(item.get("SK")?.as_s().ok()?)?,
         booted_at: number(BOOTED_AT_ATTRIBUTE),
         heartbeat_at: number(HEARTBEAT_AT_ATTRIBUTE),
     })

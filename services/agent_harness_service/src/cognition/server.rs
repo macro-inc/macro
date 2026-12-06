@@ -211,9 +211,7 @@ pub async fn build(
     let (connection_manager, _gateway_registry) =
         connection_gateway::service::dynamodb::create_dynamo_db_connection_manager(
             dynamodb_client,
-            connection_gateway::connection_gateway_models::fanout::GatewayId(
-                uuid::Uuid::now_v7().to_string(),
-            ),
+            connection_gateway::service::gateway_registry::new_gateway_id(),
         )
         .await
         .context("failed to create connection manager")?;

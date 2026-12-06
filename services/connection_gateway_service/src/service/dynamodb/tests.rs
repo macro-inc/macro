@@ -1,4 +1,5 @@
 use super::*;
+use crate::service::gateway_registry::new_gateway_id;
 
 #[test]
 fn rows_missing_entry_attributes_are_left_out_beside_whole_entries() {
@@ -177,12 +178,13 @@ fn a_written_row_carries_its_gateway_and_an_unstamped_one_writes_no_attribute() 
 
 #[test]
 fn a_registry_item_reads_as_its_gateway_with_whatever_times_it_holds() {
+    let gateway = new_gateway_id();
     let item = HashMap::from([
         (
             "PK".to_owned(),
             AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()),
         ),
-        ("SK".to_owned(), AttributeValue::S("gateway-a".to_owned())),
+        ("SK".to_owned(), AttributeValue::S(gateway.0.clone())),
         ("booted_at".to_owned(), AttributeValue::N("1000".to_owned())),
         (
             "heartbeat_at".to_owned(),
@@ -192,7 +194,7 @@ fn a_registry_item_reads_as_its_gateway_with_whatever_times_it_holds() {
     assert_eq!(
         read_gateway_record(&item),
         Some(GatewayRecord {
-            gateway_id: GatewayId::from("gateway-a"),
+            gateway_id: gateway.clone(),
             booted_at: Some(1000),
             heartbeat_at: Some(4000),
         })
@@ -203,11 +205,19 @@ fn a_registry_item_reads_as_its_gateway_with_whatever_times_it_holds() {
     assert_eq!(
         read_gateway_record(&partial),
         Some(GatewayRecord {
-            gateway_id: GatewayId::from("gateway-a"),
+            gateway_id: gateway,
             booted_at: Some(1000),
             heartbeat_at: None,
         }),
         "an entry missing a time still names its gateway, so its rows stay live"
+    );
+
+    let mut misnamed = item.clone();
+    misnamed.insert("SK".to_owned(), AttributeValue::S("gateway-a".to_owned()));
+    assert_eq!(
+        read_gateway_record(&misnamed),
+        None,
+        "no instance mints that id"
     );
 
     let mut nameless = item;

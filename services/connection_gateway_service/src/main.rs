@@ -17,7 +17,6 @@ use axum::http::{
     header::{AUTHORIZATION, CONTENT_TYPE},
 };
 use config::Config;
-use connection_gateway_models::fanout::GatewayId;
 use constants::{BACKGROUND_CALL_TIMEOUT, ORIGINS};
 use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
 use frecency::{
@@ -99,9 +98,7 @@ async fn main() -> Result<()> {
             .context("failed to connect to redis")?,
     );
 
-    // Boot-unique: a restarted instance is a new gateway, and the rows the
-    // old one left read as orphaned once it stops sending heartbeats.
-    let gateway_id = GatewayId(uuid::Uuid::now_v7().to_string());
+    let gateway_id = gateway_registry::new_gateway_id();
     let (connection_manager, gateway_registry) =
         create_dynamo_db_connection_manager(dynamodb_client.clone(), gateway_id.clone()).await?;
     let registration =

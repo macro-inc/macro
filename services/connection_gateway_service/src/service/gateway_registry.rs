@@ -410,6 +410,19 @@ impl RegistryObserver {
     }
 }
 
+/// A new boot-unique id for a gateway instance: a restarted instance is a
+/// new gateway, and the rows the old one left read as orphaned once it stops
+/// sending heartbeats.
+pub fn new_gateway_id() -> GatewayId {
+    GatewayId(uuid::Uuid::now_v7().to_string())
+}
+
+/// `id` as a gateway id, if it has the shape [new_gateway_id] gives one.
+pub(crate) fn parse_gateway_id(id: &str) -> Option<GatewayId> {
+    uuid::Uuid::try_parse(id).ok()?;
+    Some(GatewayId(id.to_owned()))
+}
+
 /// Unix milliseconds now.
 pub fn unix_millis() -> u64 {
     u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or(0)
