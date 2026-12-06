@@ -31,7 +31,18 @@ async function openMenu(page: Page) {
   return menu;
 }
 
-async function center(page: Page, row: ReturnType<Page['getByRole']>) {
+/** Waits for the menu's open animation, which scales it. */
+async function settled(menu: ReturnType<Page['getByRole']>) {
+  await menu.evaluate((el) =>
+    Promise.all(
+      (el.closest('[data-holds-prompts]') ?? el)
+        .getAnimations({ subtree: true })
+        .map((a) => a.finished)
+    )
+  );
+}
+
+async function center(row: ReturnType<Page['getByRole']>) {
   const box = await row.boundingBox();
   if (!box) throw new Error('row has no box');
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -44,7 +55,7 @@ test('a pointer resting over the menu does not steal the selection', async ({
   const rows = menu.getByRole('option');
 
   // Rest the pointer on the third row, then close the menu without moving it.
-  const third = await center(page, rows.nth(2));
+  const third = await center(rows.nth(2));
   await page.mouse.move(third.x, third.y, { steps: 2 });
   await expect(rows.nth(2)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
@@ -74,8 +85,91 @@ test('moving the pointer onto a row selects it', async ({ page }) => {
   const menu = await openMenu(page);
   const rows = menu.getByRole('option');
   await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
-  const target = await center(page, rows.nth(3));
+  const target = await center(rows.nth(3));
   await page.mouse.move(target.x, target.y, { steps: 2 });
   await expect(rows.nth(3)).toHaveAttribute('aria-selected', 'true');
   await expect(rows.first()).toHaveAttribute('aria-selected', 'false');
+});
+
+test('commands sit in sections the arrow keys walk across', async ({
+  page,
+}) => {
+  const menu = await openMenu(page);
+  const groups = menu.getByRole('group');
+  await expect(groups).toHaveCount(5);
+  for (const [i, name] of ['Text', 'Lists', 'Media', 'Macro', 'Data'].entries())
+    await expect(groups.nth(i)).toHaveAccessibleName(name);
+
+  const selected = menu.locator('[role="option"][aria-selected="true"]');
+  const textRows = await groups.nth(0).getByRole('option').count();
+  for (let i = 1; i < textRows; i++) await page.keyboard.press('ArrowDown');
+  await expect(selected).toHaveText(/Math/);
+  await page.keyboard.press('ArrowDown');
+  await expect(selected).toHaveText(/Bullet List/);
+
+  // Up from the first command wraps to the last.
+  for (let i = 0; i < textRows + 1; i++) await page.keyboard.press('ArrowUp');
+  await expect(selected).toHaveText(/Query/);
+  await expect(selected).toBeInViewport();
+});
+
+test('a filter matches word starts and names each row section', async ({
+  page,
+}) => {
+  const menu = await openMenu(page);
+  await page.keyboard.type('table');
+  const rows = menu.getByRole('option');
+  await expect(menu.getByRole('group', { name: 'Results' })).toBeVisible();
+  await expect(menu.getByRole('group')).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveText(/Table\s*Data/);
+
+  for (const _ of 'table') await page.keyboard.press('Backspace');
+  await page.keyboard.type('exec');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveText(/Prompt\s*Macro/);
+
+  // No match: Enter does nothing and the typed text stays.
+  await page.keyboard.type('zzz');
+  await expect(menu).toContainText('No results');
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await expect(documentEditor(page)).toContainText('/execzzz');
+});
+
+test('the menu shows eleven rows and opens upward near the bottom', async ({
+  page,
+}) => {
+  let menu = await openMenu(page);
+  await settled(menu);
+  const box = await menu.boundingBox();
+  if (!box) throw new Error('menu has no box');
+  const rows = menu.getByRole('option');
+  let visible = 0;
+  for (const row of await rows.all()) {
+    const r = await row.boundingBox();
+    if (r && r.y >= box.y && r.y + r.height <= box.y + box.height) visible++;
+  }
+  // 420px holds eleven rows and two section labels.
+  expect(box.height).toBeLessThanOrEqual(420);
+  expect(visible).toBeGreaterThanOrEqual(11);
+
+  // Push the caret near the bottom of the viewport.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Backspace');
+  const editor = documentEditor(page);
+  for (let i = 0; i < 40; i++) {
+    const caret = await editor.locator('p').last().boundingBox();
+    if (caret && caret.y > 900 - 150) break;
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.type('/');
+  menu = page.getByRole('listbox', { name: 'Commands' });
+  await expect(menu).toBeVisible();
+  await settled(menu);
+  const caret = await editor.locator('p').last().boundingBox();
+  const above = await menu.boundingBox();
+  if (!caret || !above) throw new Error('missing box');
+  expect(above.y + above.height).toBeLessThanOrEqual(caret.y + 1);
+  expect(above.y).toBeGreaterThanOrEqual(0);
 });

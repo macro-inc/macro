@@ -130,5 +130,9 @@ so the phone run only checks that the tap lands. Other suites import
 `slash-menu.browser.e2e.ts` mounts a document editor and checks the slash
 menu with a hardware keyboard. A pointer resting where a later result appears
 must not take the selection: after the menu opens or filters, Enter runs the
-first result, and only a moving pointer selects a row. Run just this case by
-adding `slash-menu.browser.e2e.ts` to the command above.
+first result, and only a moving pointer selects a row. It also checks the
+section labels and arrow-key order, the word-start filter, and the menu's
+height and upward flip near the bottom of the viewport. Run just this suite by
+adding `slash-menu.browser.e2e.ts` to the command above. On a busy machine the
+first test after Vite starts can time out while the dev server warms up; rerun
+it before reading anything into that.
