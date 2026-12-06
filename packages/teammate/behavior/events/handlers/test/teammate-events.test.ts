@@ -4,10 +4,12 @@ import { lifecycle } from '@macro-inc/muppet/core/hook';
 import type { LoggedEvent } from '@macro-inc/sdk/generated/agent-harness';
 import { fakeContext } from '../../../../testing/context.ts';
 import type { Trace } from '../../../agent/trace.ts';
+import type { MailNotice } from '../../../capabilities/mailbox/arrivals.ts';
 import { teammateEventsSources } from '../../sources/teammate-events.ts';
 import { handledBy, teammateEventsHandlers } from '../teammate-events.ts';
 
 const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+const mailTrace = '00-1af7651916cd43dd8448eb211c80319c-c7ad6b7169203331-01';
 
 const base = {
   occurredAt: '2026-12-06T09:59:58Z',
@@ -27,6 +29,7 @@ const events: readonly LoggedEvent[] = [
     ...base,
     id: 'e2',
     seq: 2,
+    traceparent: mailTrace,
     kind: 'mail.received',
     payload: { providerMailboxId: 'b1', messageId: 'x1' },
   },
@@ -60,7 +63,7 @@ const events: readonly LoggedEvent[] = [
   },
 ];
 
-test('each kind is only logged for now, naming the area that still hears of it', () => {
+test('each kind names the area it is for', () => {
   expect(events.map(handledBy)).toEqual([
     'chat',
     'mailbox',
@@ -71,7 +74,7 @@ test('each kind is only logged for now, naming the area that still hears of it',
   ]);
 });
 
-test('the teammate events source reads the log through the SDK, delivers each event in its trace, and acks it', async () => {
+test('the teammate events source reads the log through the SDK, delivers each event in its trace, catches the mailbox up for mail, and acks it', async () => {
   const spans: { name: string; parent?: string; [key: string]: unknown }[] = [];
   const trace: Trace = async (name, run, parent) => {
     const span: (typeof spans)[number] = {
@@ -112,8 +115,14 @@ test('the teammate events source reads the log through the SDK, delivers each ev
     ...context,
     macro: async () => ({ me }),
   });
+  const mailNotices: MailNotice[] = [];
   const agent = behavior()
-    .decorate(context)
+    .decorate({
+      ...context,
+      mailReceived: async (notice: MailNotice) => {
+        mailNotices.push(notice);
+      },
+    })
     .use(teammateEventsHandlers(sources))
     .on(
       (sources) => sources.hooks.failed,
@@ -137,7 +146,7 @@ test('the teammate events source reads the log through the SDK, delivers each ev
       }))
   ).toEqual([
     { seq: 1, kind: 'message.posted', parent: traceparent },
-    { seq: 2, kind: 'mail.received', parent: undefined },
+    { seq: 2, kind: 'mail.received', parent: mailTrace },
     { seq: 3, kind: 'computer.control_taken', parent: undefined },
     { seq: 5, kind: 'computer.control_returned', parent: undefined },
     { seq: 6, kind: 'usage.restored', parent: undefined },
@@ -150,6 +159,7 @@ test('the teammate events source reads the log through the SDK, delivers each ev
     'teammate.event.lag_ms': 2_000,
   });
   expect(acks.at(-1)).toBe(7);
+  expect(mailNotices).toEqual([{ messageId: 'x1', traceparent: mailTrace }]);
   expect(
     JSON.parse(
       context.files.files.get('/agent/state/run/server-events/cursor.json') ??
