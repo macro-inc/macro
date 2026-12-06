@@ -43,7 +43,9 @@ nested model specifies otherwise.
 | `entity_properties.cleared` | `delete_entity_properties` successfully wipes all property values for an entity, including the document-deletion path. One clear event replaces per-value deletion events. | `entity_id`, `entity_type`, `actor_user_id` |
 
 `entity_property.updated.value` is the complete new value and may be `null` when
-the row remains attached without a value. UUID and timestamp fields serialize as
+the row remains attached without a value. Attaching a property only where the
+entity lacks it (`attach_entity_property`, used for a new task's pinned empty
+fields) changes no value and publishes nothing; a value already stored stays. UUID and timestamp fields serialize as
 strings.
 
 ### Keys and ordering
