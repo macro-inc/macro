@@ -152,6 +152,26 @@ impl Entries {
         }
     }
 
+    /// Refuses a layout newer than [`FORMAT_VERSION`]: an older engine would
+    /// misread it and its writes would corrupt it. An unreadable version
+    /// counts as newer.
+    pub fn check_format(&self) -> Result<()> {
+        let Some(value) = self.get(container::META, "format") else {
+            return Ok(());
+        };
+        match value.trim().parse::<u32>() {
+            Ok(found) if found <= FORMAT_VERSION => Ok(()),
+            Ok(found) => Err(Error::NewerFormat {
+                found,
+                known: FORMAT_VERSION,
+            }),
+            Err(_) => Err(Error::NewerFormat {
+                found: u32::MAX,
+                known: FORMAT_VERSION,
+            }),
+        }
+    }
+
     /// Whether the entries hold a presentation (a peer has seeded them).
     pub fn is_seeded(&self) -> bool {
         self.get(container::META, "format").is_some()
@@ -273,6 +293,7 @@ impl Presentation {
                 "the shared presentation is empty".into(),
             ));
         }
+        entries.check_format()?;
         let mut pres = Presentation::open(assemble::package(&entries)?)?;
         pres.use_random_ids(seed);
         let synced = pres.identities();
@@ -399,6 +420,8 @@ impl Presentation {
         let before = self.clone();
         let mut next = (*mirror).clone();
         next.entries.apply(changes);
+        // Another peer moved the maps to a layout this engine can't read.
+        next.entries.check_format()?;
         let main = assemble::main_part(&next.entries).unwrap_or_else(|| self.main_part.clone());
         let mut affected = BTreeSet::new();
         let mut types_changed = false;

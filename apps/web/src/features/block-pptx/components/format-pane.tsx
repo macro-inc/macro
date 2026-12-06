@@ -20,6 +20,7 @@ import Sparkle from '@icon/system/regular/sparkle.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import { Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
 import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
@@ -45,6 +46,16 @@ import {
 import type { RibbonEnv } from './ribbon/ribbon';
 
 export type { PaneSection };
+
+type ParagraphAlign = ParagraphFormatOutline['align'];
+
+const ALIGN_OPTIONS: { value: ParagraphAlign; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Centered' },
+  { value: 'right', label: 'Right' },
+  { value: 'justify', label: 'Justified' },
+  { value: 'distributed', label: 'Distributed' },
+];
 
 /** The value every selected shape shares, else `undefined`. */
 function shared<T>(shapes: ShapeOutline[], read: (s: ShapeOutline) => T) {
@@ -106,7 +117,6 @@ export function FormatPane(props: {
   const anyPicture = createMemo(() =>
     shapes().some((s) => s.kind === 'picture')
   );
-  const line = () => shared(shapes(), (s) => s.line);
   const lineValue = <K extends 'color' | 'width' | 'dash' | 'head' | 'tail'>(
     key: K
   ) => shared(shapes(), (s) => s.line?.[key]);
@@ -121,22 +131,27 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.insets[index]);
   /**
    * A paragraph setting every paragraph of the selection shares, else
-   * `undefined` (PowerPoint leaves a mixed value blank too).
+   * `undefined` (PowerPoint leaves a mixed value blank too). While text is
+   * edited, only the paragraphs the caret or selection covers count.
    */
   const paragraph = <K extends keyof ParagraphFormatOutline>(key: K) => {
+    const edited = c.editedParagraphs();
     const values = shapes().flatMap((s) =>
-      (s.paragraphs ?? []).map((p) => p.format?.[key])
+      (s.paragraphs ?? [])
+        .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+        .map((p) => p.format?.[key])
     );
     const first = values[0];
     return values.every((v) => v === first) ? first : undefined;
   };
-  /** Every margin the selection shares (a margin edit sets all four). */
-  const insets = () => {
-    const all = [0, 1, 2, 3].map(inset);
-    return all.every((v) => v !== undefined)
-      ? (all as [number, number, number, number])
-      : undefined;
-  };
+  /** Sets one margin, keeping each shape's other three. */
+  const setInset = (index: number, value: number) =>
+    c.bodyEach((shape) => {
+      if (!shape.body) return undefined;
+      const insets = [...shape.body.insets] as [number, number, number, number];
+      insets[index] = value;
+      return { insets };
+    });
   /** The selected shapes' ids, to start the Effects sections afresh per selection. */
   const selectionKey = () =>
     shapes().length > 0
@@ -189,10 +204,31 @@ export function FormatPane(props: {
             colors={colors()}
             kind={shared(shapes(), (s) => s.fillKind)}
             color={shared(shapes(), (s) => s.fill)}
-            disabled={ro()}
-            apply={(fill) => {
-              if (fill) fireAndForget(c.setFill(fill), 'pptx-editor');
+            transparency={shared(shapes(), (s) => transparencyOf(s.fillAlpha))}
+            gradient={{
+              linear: shapes().every(
+                (s) => s.fillGradient?.angle !== undefined
+              ),
+              start: shared(shapes(), (s) => s.fillGradient?.colors[0]),
+              end: shared(shapes(), (s) => s.fillGradient?.colors.at(-1)),
+              angle: shared(shapes(), (s) => s.fillGradient?.angle),
             }}
+            disabled={ro()}
+            registerPending={c.registerPending}
+            apply={(patch, group) =>
+              patch
+                ? c.setFillEach(
+                    (s) =>
+                      mergeFill(patch, {
+                        kind: s.fillKind,
+                        color: s.fill ?? s.fillGradient?.colors[0],
+                        alpha: s.fillAlpha,
+                        gradient: s.fillGradient,
+                      }),
+                    group
+                  )
+                : null
+            }
           />
         </PaneGroup>
         <PaneGroup title="Line" testId="pptx-pane-line">
@@ -206,14 +242,15 @@ export function FormatPane(props: {
             ]}
             onChange={(k) =>
               fireAndForget(
-                c.setLine(
-                  k === 'none'
-                    ? { none: true }
-                    : {
-                        color: line()?.color?.replace('#', '') ?? 'tx1',
-                        width: line()?.width ?? 0.75,
-                      }
-                ),
+                k === 'none'
+                  ? c.setLine({ none: true })
+                  : // Each shape keeps a color it has; one without gets tx1.
+                    c.setLineEach((s) => ({
+                      color:
+                        (!s.line?.none && s.line?.color?.replace('#', '')) ||
+                        'tx1',
+                      width: s.line?.width ?? 0.75,
+                    })),
                 'pptx-editor'
               )
             }
@@ -430,14 +467,10 @@ export function FormatPane(props: {
                 value={inset(index)}
                 min={0}
                 max={500}
-                disabled={ro() || !insets()}
-                onCommit={(v) => {
-                  const current = insets();
-                  if (!current) return;
-                  const next = [...current] as [number, number, number, number];
-                  next[index] = v;
-                  fireAndForget(c.body({ insets: next }), 'pptx-editor');
-                }}
+                disabled={ro() || !shapes().some((s) => s.body)}
+                onCommit={(v) =>
+                  fireAndForget(setInset(index, v), 'pptx-editor')
+                }
               />
             )}
           </For>
@@ -460,22 +493,18 @@ export function FormatPane(props: {
           />
         </PaneGroup>
         <PaneGroup title="Paragraph">
-          <PaneSelect
+          <PaneSelect<ParagraphAlign>
             label="Alignment"
-            value={env.editingText() ? c.format().align : paragraph('align')}
-            disabled={ro()}
-            options={[
-              { value: 'left', label: 'Left' },
-              { value: 'center', label: 'Centered' },
-              { value: 'right', label: 'Right' },
-              { value: 'justify', label: 'Justified' },
-            ]}
-            onChange={(a) =>
-              fireAndForget(
-                c.align(a as 'left' | 'center' | 'right' | 'justify'),
-                'pptx-editor'
-              )
+            value={
+              ALIGN_OPTIONS.find(
+                (o) =>
+                  o.value ===
+                  (env.editingText() ? c.format().align : paragraph('align'))
+              )?.value
             }
+            disabled={ro()}
+            options={ALIGN_OPTIONS}
+            onChange={(a) => fireAndForget(c.align(a), 'pptx-editor')}
           />
           <PaneNumber
             label="Before text"

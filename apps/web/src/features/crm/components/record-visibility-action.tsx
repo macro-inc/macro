@@ -260,15 +260,15 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
                     <Show when={props.kind === 'company'}>
                       {' '}
                       All of its people will also be restored, including people
-                      archived individually. Email syncing will stay off until
-                      enabled separately.
+                      archived individually. Email syncing resumes unless a
+                      company domain is blocked for the team.
                     </Show>
                   </>
                 }
               >
                 This person is archived with their company. Open the company to
                 review and confirm restoring it and all its people. Email
-                syncing stays off.
+                syncing resumes unless a company domain is blocked for the team.
               </Show>
             </Show>
             <Show when={failed()}>
