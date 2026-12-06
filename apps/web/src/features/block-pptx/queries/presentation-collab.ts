@@ -90,12 +90,33 @@ export interface PresentationCollabOptions {
     wal: WALStore<Uint8Array>;
     makeChatter?: (documentId: string) => Chatter;
   };
+  /**
+   * Stands in for a version of the app that reads layouts up to this one
+   * only (tests).
+   */
+  olderVersion?: { readsFormat: number };
 }
 
 export interface PresentationCollabSession {
   state: Accessor<PresentationCollabState>;
   collaboration: PresentationCollaboration;
+  /**
+   * Resolves, a while after the first sync with the room, with whether
+   * this editor may rewrite the room (move it to a newer layout): still
+   * connected, and nobody else present. Every editor, of every version,
+   * shows presence (when it opens, and every 3 s), so within that while
+   * everyone already in the room is seen, and two editors opening at once
+   * see each other. Someone who arrives later (on a version that can't read
+   * the new layout, say) finds the room already moved and refuses it.
+   */
+  mayRewrite: () => Promise<boolean>;
 }
+
+/**
+ * How long after its first sync an editor waits before deciding it is
+ * alone: everyone's presence arrives within it.
+ */
+const ALONE_SETTLE_MS = 5_000;
 
 function isSelection(value: unknown): value is PresentationSelection {
   return (
@@ -140,6 +161,12 @@ export function createPresentationCollabSession(
   const owner = getOwner();
   let disposed = false;
   let started = false;
+  let markSynced = () => {};
+  /** The first sync with the room, while connected, is in. */
+  const firstSync = new Promise<void>((resolve) => {
+    markSynced = resolve;
+  });
+  const readsFormat = options.olderVersion?.readsFormat ?? PPTX_FORMAT_VERSION;
 
   // Edits go to the sync service as they are made; the local log is for
   // replay after a reload, not a step before peers see them.
@@ -214,7 +241,7 @@ export function createPresentationCollabSession(
     const doc = manager.doc;
     unwatchFormat = doc.subscribe(() => {
       const version = presentationFormat(doc);
-      if (version === undefined || version <= PPTX_FORMAT_VERSION) return;
+      if (version === undefined || version <= readsFormat) return;
       if (state().t !== 'ready') return;
       engine.stop();
       setState({ t: 'error', message: NEWER_FORMAT });
@@ -227,7 +254,7 @@ export function createPresentationCollabSession(
     if (current.t === 'ready' && current.doc !== manager.doc) {
       // The new document may already be in a newer layout.
       const version = presentationFormat(manager.doc);
-      if (version !== undefined && version > PPTX_FORMAT_VERSION) {
+      if (version !== undefined && version > readsFormat) {
         unwatchFormat();
         engine.stop();
         setState({ t: 'error', message: NEWER_FORMAT });
@@ -245,7 +272,7 @@ export function createPresentationCollabSession(
       setState({ t: 'error', message: 'This presentation is empty.' });
       return;
     }
-    if (version > PPTX_FORMAT_VERSION) {
+    if (version > readsFormat) {
       setState({ t: 'error', message: NEWER_FORMAT });
       return;
     }
@@ -335,6 +362,7 @@ export function createPresentationCollabSession(
       return;
     }
     await accept(initial.value);
+    if (!disposed && state().t === 'ready') markSynced();
   }
 
   hydrate().catch((cause: unknown) => {
@@ -371,6 +399,15 @@ export function createPresentationCollabSession(
 
   return {
     state,
+    mayRewrite: async () => {
+      await firstSync;
+      await new Promise((resolve) => setTimeout(resolve, ALONE_SETTLE_MS));
+      return (
+        !disposed &&
+        connection()?.source.status() === SyncSourceStatus.Connected &&
+        awareness.remote().length === 0
+      );
+    },
     collaboration: {
       peers,
       setSelection: (next) => {

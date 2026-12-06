@@ -602,9 +602,11 @@ impl Presentation {
     }
 
     /// Moves shared maps in format 1 to format 2: the next
-    /// [`Presentation::collab_changes`] writes `format = 2`, every slide
-    /// shape's text bodies as shared texts, and the shapes with
-    /// placeholders. Nothing to do in format 2 already.
+    /// [`Presentation::collab_changes`] writes `format = 2` and every slide
+    /// shape's text bodies as shared texts. Shapes keep their bodies inside
+    /// (which reads the same) until their part next changes, so a format-1
+    /// peer's concurrent write to a shape overwrites nothing of the upgrade.
+    /// Nothing to do in format 2 already.
     pub fn upgrade_collab_layout(&mut self) -> Result<()> {
         let Some(mirror) = self.collab.clone() else {
             return Err(Error::InvalidEdit(
@@ -696,9 +698,16 @@ impl Presentation {
         let mut names: Vec<&String> = current.keys().collect();
         names.sort();
         for name in names {
-            if !mirror.rewrite && mirror.synced.get(name) == current.get(name) {
+            let unchanged = mirror.synced.get(name) == current.get(name);
+            if !mirror.rewrite && unchanged {
                 continue;
             }
+            // An upgrade adds the texts of parts nobody changed here but
+            // leaves their shapes as they are (each with its body inside):
+            // a format-1 peer typing in one meanwhile then overwrites
+            // nothing the upgrade wrote. The next change to the part writes
+            // its shapes with placeholders.
+            let texts_only = mirror.rewrite && unchanged;
             let parts = decompose::decompose(self, name, mirror.layout)?;
             if let Some(value) = parts.part {
                 diff.set(container::PARTS, name, Some(value));
@@ -706,7 +715,7 @@ impl Presentation {
             if let Some(rels) = parts.rels {
                 diff.replace_scope(container::RELS, name, &rels);
             }
-            if let Some(shapes) = parts.shapes {
+            if let Some(shapes) = parts.shapes.filter(|_| !texts_only) {
                 diff.replace_scope(container::SHAPES, name, &shapes);
                 let order: Vec<String> = shapes.into_iter().map(|(k, _)| k).collect();
                 diff.order(container::SHAPE_ORDER, Some(name), &order);

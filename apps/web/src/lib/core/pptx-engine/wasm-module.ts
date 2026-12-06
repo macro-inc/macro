@@ -75,6 +75,8 @@ export interface WasmPptxDocument {
   fontResolution: (families: string) => string;
   /** Starts collaborative editing of a file opened from bytes, in `format`. */
   enableCollab: (seed: number, format?: number) => void;
+  /** Moves the shared maps to the newest layout at the next `collabChanges`. */
+  upgradeCollabLayout: () => void;
   /** `CollabChange[]` JSON owed to the shared maps since the last call. */
   collabChanges: () => string;
   /** Applies `CollabChange[]` JSON from the shared maps; returns `EditResult` JSON. */

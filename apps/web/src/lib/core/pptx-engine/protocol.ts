@@ -42,6 +42,11 @@ export type PptxRequest =
   | (Base & { kind: 'enableCollab'; seed: number; format: CollabFormat })
   /** Applies shared-map changes (`CollabChange[]` JSON) made elsewhere. */
   | (Base & { kind: 'applyCollab'; changes: string })
+  /**
+   * Moves a collaborative presentation to the newest layout; answers the
+   * changes that rewrite the shared maps in it.
+   */
+  | (Base & { kind: 'upgradeCollab' })
   | (Base & { kind: 'close' })
   | (Base & { kind: 'outline' })
   | (Base & { kind: 'slideOutline'; index: number })

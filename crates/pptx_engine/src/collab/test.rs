@@ -548,6 +548,14 @@ fn upgrading_moves_format_one_to_format_two() {
         })
         .count();
     assert_eq!(sets, 3);
+    // Shapes keep their bodies until their part next changes.
+    assert!(
+        changes
+            .iter()
+            .filter_map(CollabChange::entry)
+            .all(|c| c.container != container::SHAPES),
+        "{changes:#?}"
+    );
     b.apply_collab_changes(&changes).unwrap();
     assert_eq!(b.collab_layout(), Some(Layout::Text));
     assert_eq!(a.collab_entries(), b.collab_entries());
@@ -685,4 +693,40 @@ fn texts_left_odd_by_concurrent_edits_stay_valid_and_owe_nothing() {
             .collect();
         assert_eq!(typed, ["/ppt/slides/slide1.xml|2|2"], "{changes:#?}");
     }
+}
+
+/// A format-1 peer's shape write that lands after the room moved to format
+/// 2 (sent before that peer saw the move) is read as written, and the next
+/// edit of that shape shares its text again: last writer wins, as in
+/// format 1, and nothing is left unreadable.
+#[test]
+fn a_late_format_one_write_after_an_upgrade_still_reads_and_heals() {
+    let (base, mut a, mut old) = peers();
+    let slide = old.slides()[0].id;
+    let late = edit(
+        &mut old,
+        serde_json::json!([{ "op": "setText", "slide": slide, "shape": 2, "text": "Old" }]),
+    );
+    a.upgrade_collab_layout().unwrap();
+    let upgrade = a.collab_changes().unwrap();
+    a.apply_collab_changes(&late).unwrap();
+    let mut entries = base;
+    entries.apply(&upgrade).unwrap();
+    entries.apply(&late).unwrap();
+    let mut c = Presentation::from_entries(entries, 9).unwrap();
+    assert_eq!(texts(&mut c)[0], ["Old", "Body"]);
+    assert_eq!(texts(&mut a)[0], ["Old", "Body"]);
+    assert_valid(&mut c);
+    let healed = edit(
+        &mut a,
+        serde_json::json!([{ "op": "insertText", "slide": slide, "shape": 2,
+            "at": { "paragraph": 0, "offset": 3 }, "text": "!" }]),
+    );
+    let shapes = a.collab_entries().unwrap();
+    let title = shapes
+        .get(container::SHAPES, "/ppt/slides/slide1.xml|2")
+        .unwrap();
+    assert!(!title.contains("<a:t>"), "{title}");
+    assert!(healed.iter().any(|c| matches!(c, CollabChange::Text(_))));
+    assert_eq!(texts(&mut a)[0], ["Old!", "Body"]);
 }

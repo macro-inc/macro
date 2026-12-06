@@ -50,14 +50,14 @@ let documentCount = 0;
 const newDocument = () => `deck-${Date.now().toString(36)}-${documentCount++}`;
 
 /**
- * Opens `user`'s editor on `documentId` (each user on their own origin);
- * `stored` versions the file and autosaves to it.
+ * Goes to `user`'s fixture page on `documentId` (each user on their own
+ * origin), with `query` added; `stored` versions the file and autosaves to it.
  */
-async function join(
+async function visit(
   page: Page,
   documentId: string,
   user: string,
-  stored = false
+  { stored = false, query = '' }: { stored?: boolean; query?: string } = {}
 ) {
   // The fixture's own port, under a name of the person's.
   const { port } = new URL(test.info().project.use.baseURL ?? '');
@@ -70,7 +70,18 @@ async function join(
     DECK,
     stored ? files.url : undefined
   );
-  await page.goto(stored ? `${url}&autosave=200` : url);
+  await page.goto(`${url}${stored ? '&autosave=200' : ''}${query}`);
+}
+
+/** Opens `user`'s editor on `documentId` and waits until it is live. */
+async function join(
+  page: Page,
+  documentId: string,
+  user: string,
+  stored = false,
+  query = ''
+) {
+  await visit(page, documentId, user, { stored, query });
   await expect(page.getByTestId('pptx-editor')).toBeVisible({
     timeout: 60_000,
   });
@@ -121,6 +132,14 @@ async function screen(page: Page, x: number, y: number) {
   if (!box) throw new Error('The stage is not visible.');
   const scale = box.width / 960;
   return { x: box.x + x * scale, y: box.y + y * scale };
+}
+
+/** Starts editing `shape`'s text at its end, and leaves it editing. */
+async function typeIntoOpen(page: Page, shape: typeof TITLE) {
+  const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
+  await page.keyboard.press('End');
 }
 
 async function typeInto(page: Page, shape: typeof TITLE, text: string) {
@@ -379,4 +398,165 @@ test('an agent’s edit landing between two people’s edits keeps all three', a
       .toMatch(/ \(Alice\) \(Bob\)$/);
     expect(await page.evaluate(() => window.pptxFixture.errors())).toEqual([]);
   }
+});
+
+/** The layout the shared maps are in, as a peer's document has them. */
+async function sharedFormat(page: Page) {
+  return (await sharedEntries(page))?.pptxMeta?.format;
+}
+
+/**
+ * Whether any of these slide-1 shapes' entries holds its text, as format 1
+ * writes them. Format 2 leaves a placeholder once the shape is edited (an
+ * upgrade leaves untouched shapes as they were).
+ */
+async function shapesHoldText(page: Page, shapes = [TITLE, SUBTITLE]) {
+  const entries = (await sharedEntries(page))?.pptxShapes ?? {};
+  return shapes.some((shape) => {
+    const xml = entries[`/ppt/slides/slide1.xml|${shape.shape}`];
+    return typeof xml === 'string' && xml.includes('<a:t>');
+  });
+}
+
+/** How many shared texts the room holds (format 2). */
+async function sharedTextCount(page: Page) {
+  return Object.keys((await sharedEntries(page))?.pptxText ?? {}).length;
+}
+
+const STATE = (page: Page) =>
+  page.evaluate(() => window.pptxFixture.collab?.state());
+
+const NEWER_VERSION = /^error: This presentation was saved by a newer version/;
+
+/** Past the time an editor takes to decide whether it is alone (5 s). */
+const DECIDED_MS = 8_000;
+
+test('an editor alone with the upgrade on moves a presentation to shared text, and others follow', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  expect(await sharedTextCount(bob)).toBeGreaterThan(0);
+  const alice = await newPerson(browser);
+  await join(alice, documentId, 'alice');
+  await typeInto(bob, TITLE, ' (Bob)');
+  await typeInto(alice, SUBTITLE, ' (Alice)');
+  for (const page of [alice, bob]) {
+    await expect
+      .poll(() => shapeText(page, 0, TITLE.shape))
+      .toMatch(/ \(Bob\)$/);
+    await expect
+      .poll(() => shapeText(page, 0, SUBTITLE.shape))
+      .toMatch(/ \(Alice\)$/);
+  }
+  await expect
+    .poll(async () => JSON.stringify(await sharedEntries(alice)))
+    .toBe(JSON.stringify(await sharedEntries(bob)));
+  // Both edited shapes now leave their text to the shared texts.
+  expect(await shapesHoldText(alice)).toBe(false);
+});
+
+test('a presentation stays in format 1 while someone else, on any version, is in it', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const old = await newPerson(browser);
+  // Its editor shows presence, as every version's does.
+  await join(old, documentId, 'old', false, '&reads=1');
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await bob.waitForTimeout(DECIDED_MS);
+  expect(await sharedFormat(bob)).toBe('1');
+  await typeInto(old, TITLE, ' (old)');
+  await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toMatch(/ \(old\)$/);
+  expect(await sharedFormat(old)).toBe('1');
+});
+
+test('two editors opening a presentation at once, typing as they decide, lose nothing, and it moves later', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const alice = await newPerson(browser);
+  const bob = await newPerson(browser);
+  await Promise.all([
+    join(alice, documentId, 'alice', false, '&upgrade=1'),
+    join(bob, documentId, 'bob', false, '&upgrade=1'),
+  ]);
+  // Both type from the start, through the moment each decides (5 s after
+  // its first sync): each sees the other, so neither moves the room. (In
+  // different boxes: two people in one box is what format 1 loses keys in,
+  // and why the room moves at all.)
+  const keys = 24;
+  const typing = async (page: Page, shape: typeof TITLE, key: string) => {
+    await typeIntoOpen(page, shape);
+    await page.keyboard.type(key.repeat(keys), { delay: 350 });
+    await page.keyboard.press('Escape');
+  };
+  await Promise.all([typing(alice, TITLE, '#'), typing(bob, SUBTITLE, '~')]);
+  const count = (text: string | undefined, ch: string) =>
+    (text ?? '').split(ch).length - 1;
+  const keysIn = async (page: Page) => [
+    count(await shapeText(page, 0, TITLE.shape), '#'),
+    count(await shapeText(page, 0, SUBTITLE.shape), '~'),
+  ];
+  for (const page of [alice, bob])
+    await expect.poll(() => keysIn(page)).toEqual([keys, keys]);
+  expect(await sharedFormat(alice)).toBe('1');
+  // Once someone is alone in it, their open moves it, every key kept.
+  await alice.close();
+  await bob.close();
+  const carol = await newPerson(browser);
+  await join(carol, documentId, 'carol', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(carol), { timeout: 30_000 }).toBe('2');
+  expect(await keysIn(carol)).toEqual([keys, keys]);
+  // Now two people typing in one box keep every key.
+  const dave = await newPerson(browser);
+  await join(dave, documentId, 'dave');
+  await Promise.all([typing(carol, TITLE, '+'), typing(dave, TITLE, '=')]);
+  for (const page of [carol, dave])
+    await expect
+      .poll(async () => {
+        const text = await shapeText(page, 0, TITLE.shape);
+        return [count(text, '+'), count(text, '=')];
+      })
+      .toEqual([keys, keys]);
+});
+
+test('a format-1-only version refuses a presentation moved to format 2 under it, and writes nothing more', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const old = await newPerson(browser);
+  await join(old, documentId, 'old', false, '&reads=1');
+  // The room moves while it is open anyway (`force` skips the check that
+  // the editor is alone: say its presence reached the other editor late).
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=force');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  // The old version stops editing and says to reload.
+  await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
+  await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
+  // From then on it writes nothing to the room.
+  const after = JSON.stringify(await sharedEntries(bob));
+  await old.keyboard.type('stray');
+  await old.waitForTimeout(2_000);
+  expect(JSON.stringify(await sharedEntries(bob))).toBe(after);
+});
+
+test('a format-1-only version refuses a presentation already in format 2', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  const before = JSON.stringify(await sharedEntries(bob));
+  const old = await newPerson(browser);
+  await visit(old, documentId, 'old', { query: '&reads=1' });
+  await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
+  await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
+  await old.waitForTimeout(2_000);
+  expect(JSON.stringify(await sharedEntries(bob))).toBe(before);
 });

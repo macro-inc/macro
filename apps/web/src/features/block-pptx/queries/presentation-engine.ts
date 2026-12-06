@@ -37,6 +37,7 @@ import {
   renderSlideSpan,
   savePresentation,
   undoEdit,
+  upgradeCollab,
 } from '@core/pptx-engine/client';
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
@@ -64,6 +65,7 @@ import {
   configurePresentationText,
   currentChanges,
   emptyTouched,
+  isTextChange,
   LOCAL_EDIT_ORIGIN,
   mergeTouched,
   PPTX_CONTAINERS,
@@ -81,6 +83,9 @@ import {
 
 /** Commit origin of changes brought in from a newer stored version. */
 const IMPORT_ORIGIN = 'pptx-import';
+
+/** Commit origin of the batch that moves a room to the newest layout. */
+const UPGRADE_ORIGIN = 'pptx-upgrade';
 
 /** Times catch-up starts again because another peer brought a version in first. */
 const CATCH_UP_ATTEMPTS = 3;
@@ -231,6 +236,14 @@ export interface CollaborativeEngineOptions {
   fetchVersion: (version: number) => Promise<ArrayBuffer>;
   /** Reports a failure to bring in changes made elsewhere while opening. */
   onCatchUpFailed?: (error: unknown) => void;
+  /**
+   * Resolves with whether to move a format-1 room to format 2, asked once
+   * after open (the editor works meanwhile): only by an editor alone in the
+   * room, so nobody is writing format 1 into it as it moves, and nobody
+   * else upgrades at once. A version that reads format 1 only and arrives
+   * later refuses the room.
+   */
+  upgrade?: () => Promise<boolean>;
   /** The span the engine's open is traced under. */
   parent?: Span;
 }
@@ -259,7 +272,7 @@ export async function openCollaborativePresentation(
     mergeInterval: 0,
     maxUndoSteps: 200,
     // Versions stored elsewhere (an agent's edit) are no one's undo step.
-    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN],
+    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN, UPGRADE_ORIGIN],
     onPush: () => {
       const value = poppedStep ?? nextStep++;
       poppedStep = undefined;
@@ -328,7 +341,12 @@ export async function openCollaborativePresentation(
 
   configurePresentationText(doc);
   const unsubscribe = doc.subscribe((batch) => {
-    if (batch.by === 'local' && batch.origin === LOCAL_EDIT_ORIGIN) return;
+    // The engine made these itself.
+    if (
+      batch.by === 'local' &&
+      (batch.origin === LOCAL_EDIT_ORIGIN || batch.origin === UPGRADE_ORIGIN)
+    )
+      return;
     const touched = emptyTouched();
     collectTouched(batch.events, touched);
     if (touched.entries.size === 0 && touched.texts.size === 0) return;
@@ -409,6 +427,69 @@ export async function openCollaborativePresentation(
     throw new Error('Changes made to this presentation elsewhere kept moving.');
   }
 
+  /**
+   * Rewrites the room in format 2 in one commit: the format, every slide
+   * text as a shared text, and the shapes with placeholders. Must run
+   * inside `serial`.
+   */
+  async function upgrade() {
+    // The engine upgrades the maps as it has them: everything first.
+    do {
+      const earlier = await flushPending();
+      if (earlier) notify(earlier);
+    } while (!closed && (pending.entries.size > 0 || pending.texts.size > 0));
+    // Someone else moved it meanwhile; the engine follows them.
+    if (closed || roomFormat(doc) !== 1) return;
+    const changes = await upgradeCollab(key);
+    // Another peer's upgrade landed while the engine rewrote the maps: keep
+    // theirs (their texts may already hold typing), and the engine gets it.
+    if (closed || roomFormat(doc) !== 1) return;
+    // Format-1 writes from others that landed meanwhile are kept over the
+    // rewrite: they read as written (a shape with its text inside), and the
+    // next edit of that shape shares its text again.
+    const landed = [...pending.entries.values()].map(
+      ({ container, key: entry }) => {
+        const value = doc.getMap(container).get(entry);
+        return {
+          container,
+          key: entry,
+          value: typeof value === 'string' ? value : null,
+        };
+      }
+    );
+    try {
+      writeEntryChanges(doc, changes, UPGRADE_ORIGIN);
+      if (landed.length) writeEntryChanges(doc, landed, UPGRADE_ORIGIN);
+    } catch (error) {
+      // What was written is committed: the engine gets the document's values
+      // of everything the rewrite touched.
+      for (const change of changes) markPending(change);
+      throw error;
+    }
+  }
+
+  /** Upgrades once `turn` says this editor is the one to. */
+  async function upgradeWhenTurn(turn: () => Promise<boolean>) {
+    if (!(await turn()) || closed || roomFormat(doc) !== 1) return;
+    try {
+      await serial(upgrade);
+    } catch (error) {
+      // The engine catches up with what the document holds.
+      flushSoon();
+      throw error;
+    }
+  }
+
+  /** Marks a change's entry or text as owed to the engine. */
+  function markPending(change: CollabChange) {
+    if (isTextChange(change)) pending.texts.add(change.text);
+    else
+      pending.entries.set(changeId(change), {
+        container: change.container,
+        key: change.key,
+      });
+  }
+
   const entries: CollabEntries = readEntries(doc);
   try {
     await openPresentationEntries(key, entries, peerSeed(), options.parent);
@@ -424,6 +505,8 @@ export async function openCollaborativePresentation(
   await serial(() => catchUp(options.stored)).catch((error: unknown) => {
     options.onCatchUpFailed?.(error);
   });
+  if (roomFormat(doc) === 1 && options.upgrade)
+    fireAndForget(upgradeWhenTurn(options.upgrade), 'pptx-collab');
 
   return {
     ...readers(key),

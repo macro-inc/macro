@@ -213,7 +213,10 @@ as format 1. The engine reads both formats and refuses newer ones; it writes
 format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
 web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
 new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
-`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
+`enableCollab(seed, 2)`). With the flag on, an editor opening a format-1
+room also upgrades it (`upgradeCollabLayout`, one batch) when every peer
+present says its version reads format 2; versions that read format 1 only
+refuse format-2 rooms instead of editing them.
 
 ### Fonts
 

@@ -107,6 +107,8 @@ declare global {
         status: () => string;
         peers: () => PresentationPeer[];
         ready: () => boolean;
+        /** The session's state (`error: <message>` when it refused). */
+        state: () => string;
         entries: () => CollabEntries;
         /** The latest stored version's outline (with a `files` store). */
         storedOutline: () => Promise<DeckOutline>;

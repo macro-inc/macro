@@ -107,10 +107,18 @@ It covers live edits and selections, concurrent edits to one slide, slides
 added at the same time, undo of only your own change, a late joiner, and an
 agent's edit to the stored file that no open editor was told about: kept
 whether the deck was open (the next save is refused and brings it in) or not
-(the next person to open it brings it in). With `document`, `user`, `worker`,
+(the next person to open it brings it in). It also covers moving a deck to
+shared slide text (format 2) when someone opens it with the upgrade on, the
+deck staying in format 1 while someone on a format-1-only version is in it,
+and such a version refusing a format-2 deck (moved under it, or already
+moved) without writing to it. With `document`, `user`, `worker`,
 `socket`, and `token` query parameters the fixture is one collaborator
 (`collab-fixture.tsx`); `window.pptxFixture.collab` exposes the connection
-status, peers, shared entries, and the latest stored version's outline.
+status, the session state, peers, shared entries, and the latest stored
+version's outline. `upgrade=1` moves a format-1 deck to format 2 when the
+editor finds itself alone in it after opening (the app with the flag on),
+`upgrade=force` whoever is present; `reads=1` stands in for a version that
+reads format 1 only.
 `files` points it at a versioned file store (`startFileStore` in
 `sync-server.ts`), which refuses a save based on an older version as the
 storage service does; `externalEdit` then stores a version as an agent's edit
