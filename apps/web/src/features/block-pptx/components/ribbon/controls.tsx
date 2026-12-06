@@ -332,31 +332,46 @@ export function RibbonSplitButton(props: {
 }) {
   const level = useContext(RibbonLevelContext);
   const sheet = useContext(RibbonSheetContext);
+  // In a phone sheet, one tile opens the choices, the command itself first,
+  // as PowerPoint for iPhone and iPad does.
+  if (sheet)
+    return (
+      <RibbonPopover
+        label={props.label}
+        icon={props.icon}
+        text={props.label}
+        disabled={props.disabled}
+        testId={props.testId}
+        menuTestId={props.menuTestId}
+      >
+        {(close) => (
+          <>
+            <PopoverItem
+              label={props.label}
+              icon={<span class="flex [&_svg]:size-4">{props.icon}</span>}
+              testId={props.testId && `${props.testId}-default`}
+              onClick={() => {
+                close();
+                props.onClick();
+              }}
+            />
+            <PopoverSeparator />
+            {props.children(close)}
+          </>
+        )}
+      </RibbonPopover>
+    );
   // One menu for every level: it must not close when the ribbon re-measures.
   const menu = (
     <RibbonPopover
       label={props.menuLabel}
-      text={sheet || level() === 0 ? props.label : undefined}
+      text={level() === 0 ? props.label : undefined}
       disabled={props.disabled}
       testId={props.menuTestId}
     >
       {props.children}
     </RibbonPopover>
   );
-  if (sheet)
-    return (
-      <>
-        <SheetTile
-          aria-label={props.label}
-          icon={props.icon}
-          caption={props.label}
-          disabled={props.disabled}
-          data-testid={props.testId}
-          onClick={() => props.onClick()}
-        />
-        {menu}
-      </>
-    );
   return (
     <div
       class={
@@ -662,6 +677,8 @@ export function RibbonPopover(props: {
   text?: string;
   disabled?: boolean;
   testId?: string;
+  /** The open menu's test id (the trigger's is `testId`). */
+  menuTestId?: string;
   class?: string;
   placement?: 'bottom-start' | 'bottom-end' | 'bottom';
   /** A large trigger (icon over its caption) while the group is full size. */
@@ -749,6 +766,7 @@ export function RibbonPopover(props: {
           aria-label={props.label}
           as={Dropdown.ContentFrame}
           data-ribbon-menu
+          data-testid={props.menuTestId}
           class={cn(
             'min-w-44 max-w-[min(26rem,90vw)] p-1.5 text-xs outline-none',
             props.class

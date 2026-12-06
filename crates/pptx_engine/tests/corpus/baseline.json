@@ -113,10 +113,10 @@
         "note": "LibreOffice draws each chart's text fallback; the engine draws the Office 2016 charts natively."
       },
       {
-        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffeeefeeeefeefeeefffffffffffffedddcdcdeddddddddddeffffffffffffffffffffffffffffffffffffffffffeeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffebbbffffffffffffffffffffffffffffe889ffeeeddeeeffeefddeeeffffdccfffffffffffffffffffffffffffffa99effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-        "ssim": 0.9366,
-        "mismatch": 0.0217,
-        "note": "LibreOffice draws each chart's text fallback; the engine draws the box & whisker natively, and the treemap and sunburst fallbacks until they are drawn natively."
+        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffeeefeeeefeefeeefffffffffffffedddcdcdeddddddddddeffffffffffffffffffffffffffffffffffffffffffeeeffffffffeefffffffeeeeeffffffffffffffbaaaaaaaffffffffffffffffffffffff88888888ffffffffffffffffffffffff87777777fffffff98bffffffffffffff87777777fffd9ff9779fffffffffffff87777777fff77aa8777bfffffffebbbf87777777ffc777997778fffffffe889f87778788dea777cf8787fffdccffffff9777779aefa777ad8787fffa99efffff8777779affc777777879ffffffffffff8777779afff87778877dffffffffffff8777779afffe877777cfffffffffffff8777779afffffcaabeffffffffffffff8777779affffffffffffffffffffffffddddddeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.7786,
+        "mismatch": 0.2495,
+        "note": "LibreOffice draws each chart's text fallback; the engine draws the Office 2016 charts natively."
       }
     ],
     "generated/effects-shadow-glow-reflection.pptx": [

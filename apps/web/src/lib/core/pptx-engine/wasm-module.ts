@@ -67,6 +67,8 @@ export interface WasmPptxDocument {
   missingFonts: () => string;
   /** JSON array of the Latin font families the text names, most used first. */
   fontFamilies: () => string;
+  /** Every character the text uses, each once. */
+  textCharacters: () => string;
   /** `FontResolution[]` JSON for a JSON array of family names. */
   fontResolution: (families: string) => string;
   /** Starts collaborative editing of a file opened from bytes. */
