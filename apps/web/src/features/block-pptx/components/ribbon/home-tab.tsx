@@ -443,7 +443,7 @@ export function HomeTab() {
           data-testid="pptx-new-slide"
           onClick={() => fireAndForget(c.addSlide(), 'pptx-editor')}
         >
-          <Plus />
+          <Plus class="size-4" />
           New slide
         </RibbonTextButton>
         <RibbonPopover
@@ -469,11 +469,7 @@ export function HomeTab() {
             </div>
           )}
         </RibbonPopover>
-        <RibbonPopover
-          label="Layout"
-          icon={<span>Layout</span>}
-          disabled={ro()}
-        >
+        <RibbonPopover label="Layout" text="Layout" disabled={ro()}>
           {(close) => (
             <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
               <For each={env.deck()?.layouts ?? []}>

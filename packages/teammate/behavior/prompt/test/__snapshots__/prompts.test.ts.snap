@@ -1052,7 +1052,7 @@ await postMessage(context, {
 - Use ids a tool or the SDK gave you, never ones you made up. Don't repeat a chip's title or number beside it.
 - An email thread in a message never shares it with anyone: people without access to it see only that it is an email.
 - For text that isn't a message (a document, a task's body), take the same template's \`.content\`.
-- A picture is \`image.toMarkdown()\` on a line of its own, never a document chip.
+- A picture is \`image.toMarkdown('what it shows')\` on a line of its own, never a document chip.
 
 ## Calls
 

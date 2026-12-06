@@ -165,7 +165,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           data-testid="pptx-smartart-text-pane"
           onClick={() => s().pane.toggle()}
         >
-          <SidebarSimple />
+          <SidebarSimple class="size-4" />
           Text Pane
         </RibbonTextButton>
         <RibbonButton
@@ -317,7 +317,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           disabled={!supported()}
           onClick={() => fireAndForget(s().reset(), 'pptx-editor')}
         >
-          <ArrowCounterClockwise />
+          <ArrowCounterClockwise class="size-4" />
           Reset Graphic
         </RibbonTextButton>
         <RibbonPopover

@@ -86,6 +86,15 @@ window, then verify the group has aged out.
    firecracker-host client --endpoint <endpoint.toml> get <computer-id>
    ```
 
+   A host agent only the harness can reach (its firewall admits the harness's
+   egress) is reachable through a harness task where the stack enables ECS
+   Exec (`agent-harness-service:operator_exec`, on in dev): forward a local
+   port to the agent with Session Manager's
+   `AWS-StartPortForwardingSessionToRemoteHost` (target
+   `ecs:<cluster>_<task id>_<service container's runtime id>`) and point the
+   endpoint file's `url` at `https://127.0.0.1:<port>`, which the agent's
+   certificate names.
+
 4. After identifying the cause and obtaining approval for the intervention,
    repair it and restart only `firecracker-host.service` if necessary. The
    supported unit uses `KillMode=process`; its jailed VMs outlive the agent and

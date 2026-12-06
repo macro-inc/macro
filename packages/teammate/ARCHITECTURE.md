@@ -122,7 +122,12 @@ or an error nothing caught, ended it) → `browser.request` → `browser.step`
 `browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
 `browser.target_id` on a `page` step; `browser.screenshot_area`
 (`page`, `region`, `element`, `screen`), `_bytes`, `_width`, `_height` and
-`_masked` on a screenshot), and `browser.with_page` (the script's,
+`_masked` on a screenshot; `browser.danger` (`browser/danger.ts`:
+`payment`, `send_money`, `delete_data`, `irreversible_submit`,
+`share_secret`, `post_publicly`, `accept_terms`; the eighth,
+`contact_outsider`, is checked at sendMyEmail, postMessage and dmPerson by
+`approvals/contact.ts`) with outcome `refused` on a step refused as
+dangerous), and `browser.with_page` (the script's,
 `browser.target_id`). A message sent with screenshots is a
 `chat.screenshots.send` span (`chat.screenshots.to`: `post`, `reply` or
 `dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry

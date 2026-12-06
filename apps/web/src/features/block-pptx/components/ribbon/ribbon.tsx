@@ -10,11 +10,15 @@ import type {
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import {
   createContext,
+  createEffect,
   createSignal,
   For,
   type JSX,
+  on,
+  onCleanup,
   Show,
   untrack,
   useContext,
@@ -24,6 +28,7 @@ import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
 import type { EquationEditor } from '../../primitives/create-equation-editor';
 import type { ViewOptionsState } from '../../primitives/create-view-options';
+import { type RibbonLayout, RibbonLayoutContext } from './controls';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
 
@@ -128,6 +133,52 @@ export interface RibbonTab {
   content: () => JSX.Element;
 }
 
+/**
+ * Fits the open tab on one line as PowerPoint does: groups drop their
+ * captions to icons one at a time, rightmost first, until the row fits
+ * (`createLabelCollapse`, as the app's headers do), and get them back as it
+ * widens. Whatever still doesn't fit scrolls.
+ */
+interface RibbonGroupEntry {
+  id: string;
+  element: () => HTMLElement | undefined;
+}
+
+/** Left to right on screen; a group not yet in the page goes last. */
+function byPosition(a: RibbonGroupEntry, b: RibbonGroupEntry): number {
+  const left = a.element();
+  const right = b.element();
+  if (!left || !right) return left ? -1 : right ? 1 : 0;
+  return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING
+    ? -1
+    : 1;
+}
+
+function createRibbonFit() {
+  const [row, setRow] = createSignal<HTMLDivElement>();
+  const [groups, setGroups] = createSignal<readonly RibbonGroupEntry[]>([]);
+  let next = 0;
+  // Read when measuring, after the groups have their elements.
+  const rightmostFirst = () =>
+    [...groups()]
+      .sort(byPosition)
+      .reverse()
+      .map((group) => group.id);
+  const collapsed = createLabelCollapse(row, rightmostFirst, {
+    watchContent: true,
+  });
+  const layout: RibbonLayout = {
+    register(label, element) {
+      const group = { id: `${label}#${next++}`, element };
+      setGroups((all) => [...all, group]);
+      onCleanup(() => setGroups((all) => all.filter((g) => g !== group)));
+      return group.id;
+    },
+    collapsed,
+  };
+  return { setRow, layout };
+}
+
 export function Ribbon(props: {
   env: RibbonEnv;
   tabs: RibbonTab[];
@@ -146,6 +197,7 @@ export function Ribbon(props: {
   controller?: (setActive: (id: string) => void) => void;
 }) {
   const [active, setActiveRaw] = createSignal('home');
+  const [tablist, setTablist] = createSignal<HTMLDivElement>();
   const setActive = (id: string) => {
     setActiveRaw(id);
     props.onTabChange?.(id);
@@ -154,6 +206,28 @@ export function Ribbon(props: {
   const current = () =>
     props.tabs.find((t) => t.id === (props.active ?? active())) ??
     props.tabs[0];
+  const { setRow, layout } = createRibbonFit();
+  // A narrow strip scrolls: keep the open tab in view, however it was chosen
+  // (a contextual tab opens for the selection). Only the strip scrolls.
+  createEffect(
+    on(
+      () => [tablist(), current()?.id] as const,
+      ([strip, id]) => {
+        const tab = strip?.querySelector<HTMLElement>(
+          `[data-testid="pptx-tab-${id}"]`
+        );
+        if (!strip || !tab) return;
+        const start =
+          tab.getBoundingClientRect().left -
+          strip.getBoundingClientRect().left +
+          strip.scrollLeft;
+        const end = start + tab.offsetWidth;
+        if (start < strip.scrollLeft) strip.scrollLeft = start;
+        else if (end > strip.scrollLeft + strip.clientWidth)
+          strip.scrollLeft = end - strip.clientWidth;
+      }
+    )
+  );
   // Clicks must not move focus out of the text being edited.
   const holdFocus = (e: Event) => {
     const target = e.target as HTMLElement;
@@ -173,8 +247,13 @@ export function Ribbon(props: {
         onMouseDown={holdFocus}
       >
         <div class="flex h-8 items-center gap-1 px-2">
-          {props.start}
-          <div role="tablist" aria-label="Ribbon" class="flex items-center">
+          <div class="flex shrink-0 items-center">{props.start}</div>
+          <div
+            ref={setTablist}
+            role="tablist"
+            aria-label="Ribbon"
+            class="flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
+          >
             <For each={props.tabs}>
               {(tab) => (
                 <button
@@ -182,7 +261,7 @@ export function Ribbon(props: {
                   role="tab"
                   aria-selected={current()?.id === tab.id}
                   data-testid={`pptx-tab-${tab.id}`}
-                  class="relative h-8 px-2.5 font-medium text-xs"
+                  class="relative h-8 shrink-0 whitespace-nowrap px-2.5 font-medium text-xs"
                   classList={{
                     'text-ink': current()?.id === tab.id,
                     'text-ink-muted hover:text-ink':
@@ -199,19 +278,23 @@ export function Ribbon(props: {
               )}
             </For>
           </div>
-          <div class="flex-1" />
-          {props.end}
+          <div class="min-w-0 flex-1" />
+          <div class="flex shrink-0 items-center">{props.end}</div>
         </div>
         <div
+          ref={setRow}
           role="toolbar"
           aria-label={current()?.label}
+          data-testid="pptx-ribbon-row"
           class="flex h-10 items-center overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:thin]"
         >
-          {/* Keyed by id: tab lists rebuilt for a new selection must not
-              remount the open tab (and lose a field being typed in). */}
-          <Show when={current()?.id} keyed>
-            {(_id) => untrack(() => current()?.content())}
-          </Show>
+          <RibbonLayoutContext.Provider value={layout}>
+            {/* Keyed by id: tab lists rebuilt for a new selection must not
+                remount the open tab (and lose a field being typed in). */}
+            <Show when={current()?.id} keyed>
+              {(_id) => untrack(() => current()?.content())}
+            </Show>
+          </RibbonLayoutContext.Provider>
         </div>
       </div>
     </RibbonContext.Provider>

@@ -54,12 +54,27 @@ The same JSON
 vocabulary is used by the browser editor and by the `EditPresentation` AI
 tool; with the `schema` feature the operations derive JSON Schemas.
 
-Chart edits rewrite the chart part's data caches and the embedded workbook
-PowerPoint's "Edit Data" opens (its data sheet and any table over it; other
-workbook parts keep their bytes). Data and type edits apply to single-plot
-bar, column, line, pie, doughnut, and area charts with cached data (the
-outline's `chart.editable`); new charts are built through the same code and
-come with a generated workbook.
+The embedded workbook PowerPoint's "Edit Data" opens is a chart's data, and
+the chart part's caches are a copy of the cells its formulas name. A data
+edit (`edit/chart_cells.rs`) follows those formulas, series in rows or in
+columns: it writes only the cells whose value changed, grows ranges into
+free cells, puts a new series in the next free row or column, empties the
+cells of removed series and categories, and reads every cache back from the
+cells. Every other cell (formulas, totals, rich text, styles) keeps its
+bytes, and so does every other workbook part except three: the workbook
+part, marked to recalculate on open when it has formulas (the engine
+doesn't evaluate them); `calcChain.xml`, removed when a formula cell is
+overwritten; and a table over the data, whose edges that were the data's
+follow it. Growing into a cell that holds anything, or into another
+series' cells, is refused; a workbook whose named sheet can't be read is
+refused rather than half edited. Charts
+whose series name no cells rewrite the caches and lay the data sheet out
+afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
+give each series' number format and the formats single points override it
+with. Data and type edits apply to single-plot bar, column, line, pie,
+doughnut, and area charts with cached data (the outline's
+`chart.editable`); new charts are built through the same code and come with
+a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
