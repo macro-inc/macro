@@ -10,5 +10,5 @@ export type EditOpOneOfOneninefiveOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneninefiveOp = {
-  addSection: 'addSection',
+  setSlideSize: 'setSlideSize',
 } as const;

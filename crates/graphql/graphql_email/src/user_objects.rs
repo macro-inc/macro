@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
 use async_graphql::{ComplexObject, Enum, ErrorExtensions, ID, SimpleObject};
+use email_core::models::{
+    EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel, MessageListVisibility,
+    SenderDisplayName, UserEmailLink, UserEmailLinkSettings, UserProvider,
+};
 use email_core::ports::EmailUserService;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -187,6 +191,9 @@ pub struct GraphqlEmailLink<S: EmailUserService> {
     needs_reauth: bool,
     /// Inbox signature settings.
     settings: GraphqlEmailLinkSettings,
+    /// Name in the From header of this inbox's own outgoing mail, when its
+    /// owner saved one. Only IMAP inboxes have one.
+    sender_name: Option<String>,
     /// Whether this is the owner's primary inbox.
     is_primary: bool,
     /// Whether the recorded Google grant lacks the calendar capability.
@@ -218,6 +225,7 @@ impl<S: EmailUserService> GraphqlEmailLink<S> {
             sync_status: link.sync_status.into(),
             needs_reauth: link.needs_reauth,
             settings: link.settings.into(),
+            sender_name: link.sender_name.map(SenderDisplayName::into_string),
             is_primary: link.is_primary,
             needs_calendar_permission: link.needs_calendar_permission,
             calendar_disabled: link.calendar_disabled,

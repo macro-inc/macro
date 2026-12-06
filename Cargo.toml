@@ -304,6 +304,7 @@ members = [
   "crates/engines/docx_engine_wasm",
   "crates/engines/fig_engine",
   "crates/engines/fig_engine_wasm",
+  "crates/engines/font_db",
   "crates/engines/illustrator_engine",
   "crates/engines/pptx_engine",
   "crates/engines/pptx_engine_wasm",
@@ -1220,6 +1221,7 @@ favorites_outbound = { path = "crates/entities/favorites/outbound", default-feat
 feature_flags_core = { path = "crates/platform/config/feature_flags/core", default-features = false }
 feature_flags_outbound = { path = "crates/platform/config/feature_flags/outbound", default-features = false }
 fig_engine = { package = "fig_native_engine", path = "crates/engines/fig_engine", default-features = false }
+font_db = { path = "crates/engines/font_db" }
 filter_ast = { path = "crates/types/primitives/filter_ast" }
 firecracker_host_api = { path = "crates/clients/services/firecracker_host_api" }
 folder_core = { path = "crates/projects/folder/core", default-features = false }

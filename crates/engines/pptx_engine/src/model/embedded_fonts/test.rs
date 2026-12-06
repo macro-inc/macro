@@ -297,3 +297,67 @@ fn a_family_the_host_registers_later_is_no_longer_missing() {
     pres.render_slide(0, 240, &host).unwrap();
     assert!(!pres.missing_fonts(&host).iter().any(|m| m == "Carlito"));
 }
+
+#[test]
+fn lists_the_font_families_the_text_names() {
+    let bytes = crate::test_support::deck(&[
+        &slide("Brand Serif"),
+        &format!(
+            "{}{}",
+            slide("Brand Serif"),
+            text_box(
+                3,
+                0,
+                0,
+                914400,
+                914400,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="+mj-lt"/></a:rPr><a:t>x</a:t></a:r></a:p>"#
+            )
+        ),
+    ]);
+    let mut pres = Presentation::open(bytes).unwrap();
+    let theme = pres.theme_for(None);
+    let families = pres.font_families();
+    assert!(families.iter().any(|f| f == "Brand Serif"), "{families:?}");
+    // The theme's body font, which the master's styles name everywhere, leads.
+    assert_eq!(families.first(), Some(&theme.minor.latin));
+    assert!(families.contains(&theme.major.latin));
+    assert!(families.contains(&theme.minor.latin));
+    assert!(!families.iter().any(|f| f.starts_with('+')));
+}
+
+#[test]
+fn families_still_missing_stay_listed_after_the_host_registers_another() {
+    let bytes = deck_with_embedded_fonts(
+        &[&format!(
+            "{}{}{}",
+            slide("Brand Serif"),
+            text_box(
+                3,
+                457200,
+                3000000,
+                8229600,
+                914400,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Carlito"/></a:rPr><a:t>x</a:t></a:r></a:p>"#
+            ),
+            text_box(
+                4,
+                457200,
+                4000000,
+                8229600,
+                914400,
+                r#"<a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Nowhere Sans"/></a:rPr><a:t>y</a:t></a:r></a:p>"#
+            )
+        )],
+        &[("Brand Serif", "regular", "font1.fntdata", CALADEA)],
+    );
+    let mut host = FontDb::new();
+    host.register(CALADEA_BOLD.to_vec());
+    let mut pres = Presentation::open(bytes).unwrap();
+    pres.render_slide(0, 240, &host).unwrap();
+    host.register(include_bytes!("../../../fonts/Carlito-Regular.ttf").to_vec());
+    // Not drawn again yet: Carlito is now available, Nowhere Sans still missing.
+    let missing = pres.missing_fonts(&host);
+    assert!(!missing.iter().any(|m| m == "Carlito"), "{missing:?}");
+    assert!(missing.iter().any(|m| m == "Nowhere Sans"), "{missing:?}");
+}

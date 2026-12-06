@@ -14,6 +14,7 @@ mod computers_area;
 mod control_plane;
 mod error;
 mod hosts_area;
+mod images_area;
 mod ports;
 mod proxies_area;
 mod runtime_area;

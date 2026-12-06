@@ -160,6 +160,9 @@ workspace-members = [
     # wasm-safe.
     "fig_native_engine",
     "fig_engine",
+    # font_db: the font code the document engines share, compiled into their
+    # wasm modules, so it must stay wasm-safe.
+    "font_db",
     # psd_engine and illustrator_engine: the Photoshop and Illustrator engines run in
     # the browser too (wasm32 modules in their editors' workers), on top of
     # fig_engine, so they must stay wasm-safe as well.

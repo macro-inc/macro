@@ -10,5 +10,5 @@ export type EditOpOneOfOnezerofiveOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnezerofiveOp = {
-  formatChart: 'formatChart',
+  setChartType: 'setChartType',
 } as const;

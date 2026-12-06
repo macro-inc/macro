@@ -80,6 +80,11 @@ impl AgentRedeliveries for RecordingOperations {
 }
 
 impl ComputerOperations for RecordingOperations {
+    async fn list(&self, query: &ComputerQuery) -> Result<Vec<ComputerFacts>, ComputerError> {
+        self.asked.lock().unwrap().push(format!("list {query:?}"));
+        Ok(Vec::new())
+    }
+
     async fn show(&self, computer: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
         self.asked.lock().unwrap().push(format!("show {computer}"));
         Ok(None)
@@ -324,4 +329,66 @@ async fn showing_an_unknown_computer_is_not_found() {
         .unwrap_err();
 
     assert!(matches!(error, ComputerAdminError::NotFound));
+}
+
+#[tokio::test]
+async fn a_list_passes_its_filters_with_the_agent_parsed_and_the_limit_bounded() {
+    let (operations, admin) = admin();
+
+    admin
+        .run(ComputerCommand::List {
+            search: ComputerSearch {
+                host: Some(host(2)),
+                team: Some(Uuid::from_u128(7)),
+                agent: Some(AGENT.to_owned()),
+                hibernated: Some(true),
+                limit: Some(250),
+            },
+        })
+        .await
+        .unwrap();
+    admin
+        .run(ComputerCommand::List {
+            search: ComputerSearch::default(),
+        })
+        .await
+        .unwrap();
+
+    let expected = |query: ComputerQuery| format!("list {query:?}");
+    assert_eq!(
+        operations.asked(),
+        vec![
+            expected(ComputerQuery {
+                host: Some(host(2)),
+                team: Some(Uuid::from_u128(7)),
+                agent: Some(MacroUserIdStr::try_from(AGENT.to_owned()).unwrap()),
+                hibernated: Some(true),
+                limit: MAX_LISTED_COMPUTERS,
+            }),
+            expected(ComputerQuery {
+                host: None,
+                team: None,
+                agent: None,
+                hibernated: None,
+                limit: MAX_LISTED_COMPUTERS,
+            }),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_list_by_something_that_is_not_a_user_id_is_refused_before_the_store() {
+    let (operations, admin) = admin();
+
+    let refused = admin
+        .run(ComputerCommand::List {
+            search: ComputerSearch {
+                agent: Some("not a user id".to_owned()),
+                ..ComputerSearch::default()
+            },
+        })
+        .await;
+
+    assert!(matches!(refused, Err(ComputerAdminError::UserId)));
+    assert!(operations.asked().is_empty());
 }

@@ -282,7 +282,7 @@ packages/starter-agent/
       memory.md             notes, identity, people, stateWhere
       self.md               yours to change (fork, patch, install, experiment), then changing yourself: worktrees, land, packages, muppet
       source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
-      owner.md              when you need your owner
+      owner.md              when you need your owner: one list, one bullet per typed danger (confirmWithPeople)
     identity/
       known.md, unknown.md  "Who you are" around identity.md / persona.json
     wakes/                  the request, one per wake kind

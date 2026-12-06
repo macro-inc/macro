@@ -6,7 +6,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::{AgentWake, ComputerOperator, internal};
 use crate::agent::ComputerAgents;
 use crate::computer_admin::{
-    ComputerFacts, ComputerOperations, ComputerRuntimeVersions, WakeFound,
+    ComputerFacts, ComputerOperations, ComputerQuery, ComputerRuntimeVersions, ComputerSearches,
+    WakeFound,
 };
 use crate::ids::{ComputerId, HostId};
 use crate::models::ComputerRecord;
@@ -23,7 +24,8 @@ where
         + OvercommitRepo
         + UsageHistory
         + ComputerMoves
-        + ComputerRuntimeVersions,
+        + ComputerRuntimeVersions
+        + ComputerSearches,
     Machines: Fleets,
     Machines::Fleet: HostMoves,
     Registry: Harnesses,
@@ -31,6 +33,19 @@ where
     SetupNotifier: SetupNotices,
     Self: Send + Sync + 'static,
 {
+    async fn list(&self, query: &ComputerQuery) -> Result<Vec<ComputerFacts>, ComputerError> {
+        let found = self.repo.search(query).await.map_err(internal)?;
+        let mut computers = Vec::with_capacity(found.len());
+        // One at a time: a list is at most a hundred, and each reads what its
+        // computer runs as `show` does.
+        for computer in found {
+            if let Some(facts) = self.show(computer).await? {
+                computers.push(facts);
+            }
+        }
+        Ok(computers)
+    }
+
     async fn show(&self, computer: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
         let Some(record) = self.repo.get(computer).await.map_err(internal)? else {
             return Ok(None);
@@ -69,6 +84,8 @@ where
                     enrollment_generation: Some(found.enrollment_generation),
                     hibernated: found.hibernated_at.is_some(),
                     enrolled_at: found.enrolled_at,
+                    created_at: Some(found.created_at),
+                    setup: found.state.setup.clone(),
                 }
             }
             ComputerRecord::NeedsAttention {
@@ -87,6 +104,8 @@ where
                 enrollment_generation: None,
                 hibernated: false,
                 enrolled_at: None,
+                created_at: None,
+                setup: None,
             },
         }))
     }

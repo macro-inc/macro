@@ -9,8 +9,8 @@ app's `.fig` viewer workers (`apps/web/src/lib/core/fig-engine`).
 
 Third-party code is limited to small libraries: `tiny-skia` (rasterizing),
 `miniz_oxide` and `ruzstd` (deflate and zstd), `png`, `zune-jpeg`, `gif`, and
-`image-webp` (image fills), `skrifa` (reading fonts) and
-`brotli-decompressor` (WOFF2), and `serde`. The ZIP reader, kiwi decoder, scene
+`image-webp` (image fills), `skrifa` (reading fonts), and `serde`; WOFF and
+WOFF2 files are unpacked by the shared `font_db` crate. The ZIP reader, kiwi decoder, scene
 model, instance expansion, effects, and text drawing are implemented here.
 
 ## The format

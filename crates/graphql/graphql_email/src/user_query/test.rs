@@ -106,6 +106,7 @@ fn link() -> UserEmailLink {
             signature_on_replies_forwards: true,
             signature: Some("<p>Regards</p>".to_owned()),
         },
+        sender_name: None,
         is_primary: false,
         needs_calendar_permission: true,
         calendar_disabled: false,

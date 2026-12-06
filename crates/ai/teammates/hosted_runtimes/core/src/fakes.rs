@@ -24,6 +24,8 @@ use crate::ports::{Applied, ComputerRepo, DueTimer, GuestProcess, PendingEffect,
 use crate::service::Clock;
 use crate::spec::ComputerResources;
 
+mod image_catalog;
+pub use image_catalog::{FakeImageCatalog, FakeImageFileUrls};
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;

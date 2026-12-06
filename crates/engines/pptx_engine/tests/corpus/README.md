@@ -99,7 +99,7 @@ and refreshes the manifest. Useful flags: `--only NAME…`, `--list`, `--no-libr
 | Fills, lines, effects | `fills-solid-gradient`, `fills-pattern-picture` (all 54 patterns, picture/tile fills, grpFill), `backgrounds` (master/layout/slide, bgRef 1001–1003), `lines-widths-dashes`, `lines-arrows-connectors`, `effects-shadow-glow-reflection` (incl. 3D, effectRef) |
 | Pictures, OLE | `pictures-raster-formats` (PNG alpha, JPEG, GIF, BMP, TIFF), `pictures-vector-emf-wmf-svg` (hand-built EMF/WMF, SVG + PNG fallback), `pictures-crop-effects` (srcRect incl. negative, blip effects), `ole-embedded-objects` (embedded xlsx with EMF preview / icon) |
 | Tables | `tables-merge-borders`, `tables-builtin-styles` (12 built-in style GUIDs, flags, custom `tableStyles.xml` style), `tables-financial-statement` |
-| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall) |
+| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall), `charts-office-2016` (chartEx waterfall, histogram, pareto, funnel, box & whisker, treemap and sunburst behind text fallbacks; the engine draws the first four natively and shows the fallback for the rest) |
 | Structure | `groups-nested-transforms`, `slide-features` (hidden slide, notes, sections, hyperlinks, footers, fields, comments), `size-a4-portrait`, `kitchen-sink-financial` (16:9 earnings deck) |
 | LibreOffice-written | `lo-roundtrip-text-bullets`, `lo-roundtrip-shapes-fills`, `lo-roundtrip-kitchen-sink` (pptx → odp → pptx with LibreOffice 24.2) |
 

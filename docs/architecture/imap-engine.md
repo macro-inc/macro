@@ -236,6 +236,17 @@ current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
 account's opaque folder identifier cannot be used as a routing destination.
 
+The owner can also set a sender name, kept by the email domain in
+`email_imap_link_state.sender_name` (not the engine). It is given at connect
+(`displayName`, carried on the attempt until activation; a reconnect without one
+keeps it) or edited through the partial settings PATCH, where folder fields
+travel together and `displayName` is set by a string, cleared by `null` or a
+blank string, and kept when absent. `SenderDisplayName` trims it, refuses
+control and line-breaking characters and caps it at 100 characters. Sends and
+the draft copy put it in `From: "Name" <address>` (`SendRequest::build_mime`
+writes a quoted-string for printable ASCII and unquoted RFC 2047 encoded-words
+otherwise); the engine still requires the From address to equal the login.
+
 The web enrollment and settings dialogs propagate the user interaction's trace
 through discovery, verification and folder configuration requests. Span
 attributes use the opaque link ID when available. Server names, addresses, bodies and credentials stay

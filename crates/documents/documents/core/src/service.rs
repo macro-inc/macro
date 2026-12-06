@@ -405,11 +405,7 @@ impl<
     #[tracing::instrument(name = "docx.live_text", skip(self), fields(chars), err)]
     async fn live_word_text(&self, document_id: &str) -> Result<Option<String>, DocumentError> {
         // Held until the text is read: each read holds the room's state.
-        let _read = LIVE_WORD_READS
-            .acquire()
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?;
-        let Some(snapshot) = self.live_word_state(document_id).await? else {
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
         let text = tokio::task::spawn_blocking(move || crate::docx_live::room_text(&snapshot))
@@ -435,7 +431,11 @@ impl<
     /// The room's state of a Word document read from its room, or `None`
     /// when its upload is the document: not a Word document, the flag is off
     /// for its owner, or nobody has opened it.
-    async fn live_word_state(&self, document_id: &str) -> Result<Option<Vec<u8>>, DocumentError> {
+    /// Holds one of the process's live reads while the state is read.
+    async fn live_word_state(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<(Vec<u8>, tokio::sync::SemaphorePermit<'static>)>, DocumentError> {
         if self.docx_live.is_none() {
             return Ok(None);
         }
@@ -449,10 +449,39 @@ impl<
         {
             return Ok(None);
         }
-        self.sync_service_client
+        // Only reads that will fetch a room wait for a slot.
+        let read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
+        let snapshot = self
+            .sync_service_client
             .current_state(document_id)
             .await
-            .map_err(DocumentError::Internal)
+            .map_err(DocumentError::Internal)?;
+        Ok(snapshot.map(|snapshot| (snapshot, read)))
+    }
+
+    /// A Word document's live paragraphs with their block ids, or `None` when
+    /// its upload is the document (not a Word document, the flag is off for
+    /// its owner, or nobody has opened it). Search indexes these.
+    #[tracing::instrument(name = "docx.live_blocks", skip(self), fields(blocks), err)]
+    pub async fn live_word_blocks(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<crate::word_blocks::LiveWordBlocks>, DocumentError> {
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let blocks =
+            tokio::task::spawn_blocking(move || crate::docx_live::room_blocks(&snapshot))
+                .await
+                .map_err(|e| DocumentError::Internal(e.into()))?
+                .map_err(DocumentError::Internal)?;
+        if let Some(blocks) = &blocks {
+            tracing::Span::current().record("blocks", blocks.blocks.len());
+        }
+        Ok(blocks)
     }
 
     /// Whether Word documents `owner` owns are read from their rooms.
@@ -1713,11 +1742,7 @@ impl<
             return Ok(None);
         };
         let document_id = &entity_access_receipt.entity().entity_id;
-        let _read = LIVE_WORD_READS
-            .acquire()
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?;
-        let Some(snapshot) = self.live_word_state(document_id).await? else {
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
         let built = tokio::task::spawn_blocking(move || crate::docx_live::room_docx(&snapshot))
