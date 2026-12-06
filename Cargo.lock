@@ -4984,6 +4984,7 @@ dependencies = [
  "external_chat_inbound",
  "external_chat_outbound",
  "filter_ast",
+ "github_outbound",
  "harness_id",
  "harnesses_core",
  "item_filters",
