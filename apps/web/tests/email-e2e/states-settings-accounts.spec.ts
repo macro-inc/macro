@@ -33,12 +33,12 @@ test.describe('Settings › Email of a Gmail inbox', () => {
     const signatures = settingsSection(page, 'Signatures');
     const receipts = settingsSection(page, 'Read receipts');
     // Accounts itself draws its rows without waiting for the list (they read
-    // it without suspending), so its own "Loading accounts…" fallback is not
+    // it without suspending), so its own "Loading accounts" skeleton is not
     // what shows; the one under Read receipts is.
-    await expect(receipts.getByRole('status')).toHaveText('Loading accounts…');
+    await expect(receipts.getByRole('status')).toHaveText('Loading accounts');
     saw('STX-001');
     await expect(signatures.getByRole('status')).toHaveText(
-      'Loading signatures…'
+      'Loading signatures'
     );
     saw('STX-003');
 
