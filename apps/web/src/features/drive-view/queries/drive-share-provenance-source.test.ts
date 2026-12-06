@@ -3,10 +3,13 @@ import { DriveSoupShareProvenanceDocument } from '@service-storage/graphql/gener
 import type { Client } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DriveShareProvenance } from '../core/drive-share-provenance';
 import {
   createDriveShareProvenanceSource,
   driveShareProvenanceInput,
+  graphqlDriveShareProvenanceCacheRead,
   graphqlDriveShareProvenanceRead,
+  type ReadCachedDriveShareProvenance,
   type ReadDriveShareProvenance,
 } from './drive-share-provenance';
 
@@ -53,7 +56,8 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 
 function setup(
   initial: ReturnType<typeof databases>,
-  readRows: ReadDriveShareProvenance = read
+  readRows: ReadDriveShareProvenance = read,
+  readCached?: ReadCachedDriveShareProvenance
 ) {
   return createRoot((dispose) => {
     const [enabled, setEnabled] = createSignal(true);
@@ -62,6 +66,7 @@ function setup(
       enabled,
       entities,
       read: readRows,
+      ...(readCached ? { readCached } : {}),
     });
     return { source, setEnabled, setEntities, dispose };
   });
@@ -192,6 +197,151 @@ describe('createDriveShareProvenanceSource, as the list changes', () => {
     await settle();
     expect(view.source.get({ type: 'database', id: 'db-0' })).toBeUndefined();
     view.dispose();
+  });
+});
+
+const teamLabel = (id: string, teamName: string): DriveShareProvenance => ({
+  entityType: 'database',
+  entityId: id,
+  kind: 'team',
+  channelId: null,
+  channelName: null,
+  teamId: 't',
+  teamName,
+});
+
+describe('createDriveShareProvenanceSource, from the cache', () => {
+  it('shows cached answers at once and the server answer when it lands', async () => {
+    const view = setup(
+      databases(2),
+      read,
+      async () =>
+        new Map([
+          ['database:db-0', teamLabel('db-0', 'Cached')],
+          ['database:db-1', null],
+        ])
+    );
+    await settle();
+    // Both rows have an answer, so nothing waits on the server read.
+    expect(view.source.isLoading()).toBe(false);
+    expect(view.source.get({ type: 'database', id: 'db-0' })?.teamName).toBe(
+      'Cached'
+    );
+    expect(requests[0]?.ids.sort()).toEqual(['db-0', 'db-1']);
+
+    requests[0]?.resolve({ data: page(['db-0', 'db-1'], ['db-1']) });
+    await settle();
+    expect(view.source.get({ type: 'database', id: 'db-0' })).toBeUndefined();
+    expect(view.source.get({ type: 'database', id: 'db-1' })?.teamName).toBe(
+      'Acme'
+    );
+    view.dispose();
+  });
+
+  it('keeps a server answer that lands before the cached one', async () => {
+    let answerCache!: (
+      found: ReadonlyMap<string, DriveShareProvenance | null>
+    ) => void;
+    const view = setup(
+      databases(1),
+      read,
+      () =>
+        new Promise((done) => {
+          answerCache = done;
+        })
+    );
+    await settle();
+    expect(view.source.isLoading()).toBe(true);
+    requests[0]?.resolve({ data: page(['db-0'], []) });
+    await settle();
+    answerCache(new Map([['database:db-0', teamLabel('db-0', 'Stale')]]));
+    await settle();
+    expect(view.source.get({ type: 'database', id: 'db-0' })).toBeUndefined();
+    expect(view.source.isLoading()).toBe(false);
+    view.dispose();
+  });
+
+  it('waits only on rows the cache has no answer for', async () => {
+    const view = setup(
+      databases(2),
+      read,
+      async () => new Map([['database:db-0', null]])
+    );
+    await settle();
+    expect(view.source.isLoading()).toBe(true);
+    requests[0]?.resolve({ data: page(['db-0', 'db-1'], []) });
+    await settle();
+    expect(view.source.isLoading()).toBe(false);
+    view.dispose();
+  });
+
+  it('keeps answers on screen while a refresh reads the rows again', async () => {
+    const view = setup(databases(1));
+    await settle();
+    requests[0]?.resolve({ data: page(['db-0'], ['db-0']) });
+    await settle();
+
+    view.source.refresh();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(view.source.isLoading()).toBe(false);
+    expect(view.source.get({ type: 'database', id: 'db-0' })).toBeDefined();
+    view.dispose();
+  });
+});
+
+describe('graphqlDriveShareProvenanceCacheRead', () => {
+  it('reads the named records and answers only those the cache holds', async () => {
+    const readRecordsByKeys = vi.fn(async (args: { keys: string[] }) => ({
+      revision: 1,
+      records: [
+        {
+          recordKey: 'GraphqlSoupDocument:d-1',
+          record: {
+            __typename: 'GraphqlSoupDocument',
+            id: 'd-1',
+            shareProvenance: {
+              kind: 'CHANNEL',
+              channelId: 'c-1',
+              channelName: 'room',
+              teamId: null,
+              teamName: null,
+            },
+          },
+        },
+        {
+          recordKey: 'GraphqlSoupProject:p-1',
+          record: {
+            __typename: 'GraphqlSoupProject',
+            id: 'p-1',
+            shareProvenance: null,
+          },
+        },
+      ].filter((row) => args.keys.includes(row.recordKey)),
+    }));
+    const found = await graphqlDriveShareProvenanceCacheRead(
+      () => ({ readRecordsByKeys }) as never
+    )([
+      { type: 'document', id: 'd-1' },
+      { type: 'project', id: 'p-1' },
+      { type: 'form', id: 'f-1' },
+    ]);
+
+    expect(readRecordsByKeys.mock.calls[0]?.[0].keys).toEqual([
+      'GraphqlSoupDocument:d-1',
+      'GraphqlSoupProject:p-1',
+      'GraphqlSoupForm:f-1',
+    ]);
+    expect(found.get('document:d-1')?.kind).toBe('channel');
+    expect(found.get('project:p-1')).toBeNull();
+    expect(found.has('form:f-1')).toBe(false);
+  });
+
+  it('answers nothing without a cache', async () => {
+    const found = await graphqlDriveShareProvenanceCacheRead(() => undefined)([
+      { type: 'document', id: 'd-1' },
+    ]);
+    expect(found.size).toBe(0);
   });
 });
 

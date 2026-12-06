@@ -31,6 +31,7 @@ import {
   ChannelListItemFieldsFragmentDoc,
   ChannelListSoupDocument,
   type ChannelListSoupQuery,
+  type GraphqlEntityFilterAst,
   MailFolderSoupDocument,
   type MailFolderSoupQuery,
   type MailFolderSoupQueryVariables,
@@ -143,8 +144,11 @@ export type SoupLiveQueryOptions = {
   projection?: SoupProjection;
   /** Select known entities locally, then fetch only missing records. */
   cacheFirstEntities?: readonly SoupEntityRef[];
-  /** Include indexed non-email rows while server pages supply email. */
-  localReconciliation?: 'without-email';
+  /**
+   * Evaluate only the partitions the cache indexes; server pages supply the
+   * rest (email, databases, forms) beside them.
+   */
+  localReconciliation?: 'indexed-only';
   /**
    * Milliseconds a network answer for this first page stays fresh: a list
    * mounted within it reads the cached page and does not fetch it again.
@@ -261,6 +265,32 @@ const soupPageKeys = (
     | MailFolderSoupQuery
 ): ReadonlySet<string> =>
   new Set(hasSoupPage(page) ? page.user.soup.items.map(soupItemKey) : []);
+
+// Rows of partitions the cache does not index: an `indexed-only` list takes
+// them from server pages.
+const UNINDEXED_TYPENAMES: ReadonlySet<string> = new Set([
+  'GraphqlSoupEmailThread',
+  'GraphqlSoupDatabase',
+  'GraphqlSoupForm',
+]);
+
+/**
+ * The filter over only the partitions the cache indexes: mail matches no
+ * thread, and databases and forms, which are opt-in, are left out.
+ */
+function indexedPartitions(
+  filters: GraphqlEntityFilterAst | null | undefined
+): GraphqlEntityFilterAst {
+  const {
+    databaseFilter: _databases,
+    formFilter: _forms,
+    ...indexed
+  } = filters ?? {};
+  return {
+    ...indexed,
+    emailFilter: { tree: { literal: { threadId: NIL_UUID } } },
+  };
+}
 
 const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
 
@@ -411,7 +441,7 @@ export function createSoupLiveQuery(
     generation: number;
     baselineKeys: ReadonlySet<string>;
     displayedKeys: ReadonlySet<string>;
-    withoutEmail: boolean;
+    indexedOnly: boolean;
     records: SoupLiveRecord[];
     mail?: {
       nextCursor: string | null;
@@ -940,14 +970,14 @@ export function createSoupLiveQuery(
     // Spam and Trash have no local membership or folder dates: their lists
     // are server pages, which a predicate over all mail would widen.
     if (initial.emailView && !isCachedMailView(initial.emailView)) return;
-    const withoutEmail = queryOptions.localReconciliation === 'without-email';
+    const indexedOnly = queryOptions.localReconciliation === 'indexed-only';
     const mailView =
-      !withoutEmail && isCachedMailView(initial.emailView)
+      !indexedOnly && isCachedMailView(initial.emailView)
         ? initial.emailView
         : undefined;
-    const records = withoutEmail
+    const records = indexedOnly
       ? serverRecords().filter(
-          (record) => record.__typename !== 'GraphqlSoupEmailThread'
+          (record) => !UNINDEXED_TYPENAMES.has(record.__typename)
         )
       : serverRecords();
     const baseline = soupReconciliationBaseline(
@@ -963,7 +993,7 @@ export function createSoupLiveQuery(
     return {
       input,
       records,
-      withoutEmail,
+      indexedOnly,
       mailView,
       select: queryOptions.projection
         ? projectionSelections[queryOptions.projection]
@@ -973,11 +1003,8 @@ export function createSoupLiveQuery(
           ? CHANNEL_LIST_LIVE_ROW
           : undefined,
       source: {
-        filters: withoutEmail
-          ? {
-              ...initial.filters,
-              emailFilter: { tree: { literal: { threadId: NIL_UUID } } },
-            }
+        filters: indexedOnly
+          ? indexedPartitions(initial.filters)
           : (initial.filters ?? {}),
         sortMethod: initial.sortMethod,
         sortDirection: initial.sortDirection ?? 'DESC',
@@ -1033,7 +1060,7 @@ export function createSoupLiveQuery(
     const materialized = liveMaterialized();
     const limit = localSource()?.source.limit ?? 0;
     return (
-      options().localReconciliation !== 'without-email' &&
+      options().localReconciliation !== 'indexed-only' &&
       live.status() === 'ready' &&
       !(
         materialized?.droppedDuplicates &&
@@ -1074,7 +1101,7 @@ export function createSoupLiveQuery(
         return previous;
       return;
     }
-    const withoutEmail = options().localReconciliation === 'without-email';
+    const indexedOnly = options().localReconciliation === 'indexed-only';
     const records = liveRecords();
     const baselineKeys = snapshot.baselineKeys ?? new Set<string>();
     const displayedKeys = maintainedDisplayedKeys();
@@ -1082,7 +1109,7 @@ export function createSoupLiveQuery(
       previous &&
       previous.input === input &&
       previous.generation === cacheGeneration &&
-      previous.withoutEmail === withoutEmail &&
+      previous.indexedOnly === indexedOnly &&
       previous.baselineKeys === baselineKeys &&
       previous.displayedKeys === displayedKeys &&
       previous.records === records
@@ -1093,7 +1120,7 @@ export function createSoupLiveQuery(
       generation: cacheGeneration,
       baselineKeys,
       displayedKeys,
-      withoutEmail,
+      indexedOnly,
       records,
     };
   });
@@ -1174,7 +1201,7 @@ export function createSoupLiveQuery(
     }
     const {
       records,
-      withoutEmail,
+      indexedOnly,
       mailView,
       source: { filters, sortMethod, sortDirection, limit, baseline },
     } = definition;
@@ -1305,7 +1332,7 @@ export function createSoupLiveQuery(
                   )
                     ? before
                     : undefined,
-                withoutEmail,
+                indexedOnly,
                 ...(result.kind === 'mail-page'
                   ? {
                       mail: {
@@ -1376,8 +1403,7 @@ export function createSoupLiveQuery(
       !latest ||
       latest.input !== firstPageInput() ||
       latest.generation !== cacheGeneration ||
-      latest.withoutEmail !==
-        (options().localReconciliation === 'without-email')
+      latest.indexedOnly !== (options().localReconciliation === 'indexed-only')
     )
       return undefined;
     const local = keptForRestore(latest) ?? latest;
@@ -1385,10 +1411,11 @@ export function createSoupLiveQuery(
     // only once its answer has replaced them, never beside them.
     if (cacheFirstEntities()) return landedDirect() ? undefined : local;
     // A partial projection with no visible rows after pending deletes cannot
-    // prove that a folder is empty (it could contain only email). Keep initial
-    // loading/errors until the server establishes membership.
+    // prove that a list is empty (it could hold only email, databases or
+    // forms). Keep initial loading/errors until the server establishes
+    // membership.
     if (
-      local.withoutEmail &&
+      local.indexedOnly &&
       !query.data &&
       local.records.every((record) =>
         pendingDeleteKeys().has(soupItemKey(record))

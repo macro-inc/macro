@@ -269,6 +269,20 @@ function catalogTrees(options: BuildDriveQueryOptions): CatalogTrees {
   };
 }
 
+/**
+ * Whether a Drive list holds rows the on-device cache does not index (a
+ * folder's mail, or databases and forms): the cache evaluates the rest and
+ * server pages supply these.
+ */
+export function driveListsUnindexedRows(
+  options: BuildDriveQueryOptions
+): boolean {
+  const { location } = options.selection;
+  if (location.kind === 'folder' && location.id) return true;
+  const catalog = catalogTrees(options);
+  return Boolean(catalog.dbf || catalog.formf);
+}
+
 const DRIVE_SORT_METHODS = {
   updated_at: 'UPDATED_AT',
   created_at: 'CREATED_AT',

@@ -34,6 +34,7 @@ import { DRIVE_FACETS, type DriveFacetContext } from '../filters/drive-facets';
 import {
   buildDriveCatalogSearchInput,
   buildDriveSoupInput,
+  driveListsUnindexedRows,
 } from './drive-query';
 import {
   driveEntityMatchesLocation,
@@ -171,12 +172,17 @@ export function createDriveDataSource(options: {
           !current.search.trim() &&
           !isDedicatedTab &&
           !readsSharedSections(current, crossOwner),
-        // Folder contents mix email with indexed project members. Seed the
-        // latter locally without narrowing the authoritative server request.
-        graphqlLocalReconciliation:
-          current.location.kind === 'folder' && current.location.id
-            ? 'without-email'
-            : undefined,
+        // Folders mix email, and tabs and folders databases and forms, with
+        // indexed rows. Show the latter from the cache at once, without
+        // narrowing the authoritative server request.
+        graphqlLocalReconciliation: driveListsUnindexedRows({
+          selection: current,
+          userId: viewer,
+          facetContext: context,
+          allowCrossOwnerCreatorFilter: crossOwner,
+        })
+          ? 'indexed-only'
+          : undefined,
         meta: {
           insertFilter: driveInsertFilter(current),
           itemFilter: driveItemFilter(current, viewer, context, crossOwner),

@@ -1,21 +1,25 @@
 # How each Shared with me row reached the viewer, read beside the list for the
-# rows on screen. The list's own pages go through the normalized cache that
-# every view shares; provenance is the viewer's and soupUpdates does not keep
-# it current, so it stays out of the shared row fragment.
+# rows on screen. Provenance is the viewer's and soupUpdates does not keep it
+# current, so it stays out of the shared row fragment: Drive shows the cached
+# answer at once and reads the server again for the rows on screen.
+fragment DriveShareProvenanceFields on GraphqlSoupEntity {
+	__typename
+	id
+	shareProvenance {
+		kind
+		channelId
+		channelName
+		teamId
+		teamName
+	}
+}
+
 query DriveSoupShareProvenance($input: SoupInput!) {
 	user {
 		id
 		soup(input: $input) {
 			items {
-				__typename
-				id
-				shareProvenance {
-					kind
-					channelId
-					channelName
-					teamId
-					teamName
-				}
+				...DriveShareProvenanceFields
 			}
 		}
 	}
