@@ -52,10 +52,7 @@ impl StoredConnectionEntity {
             entity_type: new_connection.extra.extra.entity_type,
             entity_id: new_connection.extra.extra.entity_id.into_owned(),
             connection_id: new_connection.extra.connection_id.into_owned(),
-            created_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_millis() as u64,
+            created_at: u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or(0),
             user_id: new_connection.user_id.into_owned(),
             last_ping: None,
             gateway_id: Some(gateway),
