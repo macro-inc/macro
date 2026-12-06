@@ -25,7 +25,6 @@ type DateSelectorMode = 'search' | 'calendar';
 type DateSelectorOption =
   | {
       type: 'option';
-      id: string;
       displayText: string;
       secondaryText?: string;
       date: Date;
@@ -214,7 +213,6 @@ export const DateSelector = (props: DateSelectorProps) => {
     for (const option of dateOptions()) {
       list.push({
         type: 'option',
-        id: option.id,
         displayText: option.displayText,
         secondaryText: option.secondaryText,
         date: option.date,
@@ -230,8 +228,6 @@ export const DateSelector = (props: DateSelectorProps) => {
 
   const getOptionValue = (option: DateSelectorOption) => {
     if (option.type === 'select-custom') return '';
-    // Different presets can point to the same instant. Keep both choices.
-    if (option.type === 'option') return `option:${option.id}`;
     return option.date.toString();
   };
 
