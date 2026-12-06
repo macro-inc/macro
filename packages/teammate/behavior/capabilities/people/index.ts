@@ -1,12 +1,14 @@
 /**
  * People: what the agent can do with its relationships. How it works is DESIGN.md,
- * next to this file. Everything here stays on this machine: nothing these
+ * next to this file. Everything here is the agent's own: nothing these
  * return goes in notes, tasks, issues, PRs, commits, or Macro docs.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { parseUserId } from '../../context/user-id.ts';
+import type { Said } from './appraise.ts';
 import { card } from './card.ts';
 import type { PeopleContext } from './context.ts';
 import { forgotten, forgottenReply, remembered } from './memory.ts';
@@ -18,12 +20,6 @@ import { CallEvent, callSaid } from './transcript.ts';
  * `channelId` and `messageId` are the asking message's own.
  */
 type Asking = { readonly channelId: string; readonly messageId: string };
-
-/** Only a Macro id names a person here. */
-const macroId = (id: string): string => {
-  if (!id.startsWith('macro|')) throw new Error('id: must start with "macro|"');
-  return id;
-};
 
 /**
  * How you feel about someone you're about to deal with, in words, by their
@@ -41,7 +37,7 @@ export const personCard = async (
   { keeping: { store, who }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id, private: alone }: { readonly id: string; readonly private?: boolean }
 ): Promise<string> => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? "You don't know them yet."
     : card(person, alone === true ? 'private' : 'shared', clock.now(), who);
@@ -80,12 +76,16 @@ export const whatIRemember = async (
  * conversation history.
  */
 export const forgetPerson = async (
-  { keeping: { store, who, authorOf } }: Pick<PeopleContext, 'keeping'>,
+  {
+    keeping: { store, who, authorOf },
+    clock,
+  }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { channelId, messageId }: Asking
 ): Promise<string> => {
   const author = await authorOf(channelId, messageId);
   if (!isPerson(author.id, who)) throw new Error('not a person');
-  await store.update(author.id, '', forgotten);
+  const at = isoText(clock.now());
+  await store.update(author.id, '', (person) => forgotten(person, at));
   return forgottenReply;
 };
 
@@ -99,7 +99,7 @@ export const purgePerson = async (
   { keeping: { store } }: Pick<PeopleContext, 'keeping'>,
   { id }: { readonly id: string }
 ): Promise<'removed'> => {
-  await store.remove(macroId(id));
+  await store.remove(parseUserId(id, 'id'));
   return 'removed';
 };
 
@@ -116,11 +116,14 @@ export const peopleReport = async (
   { keeping: { store }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id }: { readonly id: string }
 ) => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? null
     : { feeling: feel(person.events, clock.now()), person };
 };
+
+/** What was said on a call is recorded as the call's. */
+const onCall = (said: Said): Said => ({ ...said, via: 'call' });
 
 /** A call's event log is written by the call's own process: what it holds is parsed, not assumed. */
 const CallEvents = z.array(CallEvent);
@@ -156,7 +159,7 @@ export const appraiseCall = async (
   if (said === undefined) return [];
   return observe({
     where: channelId ?? callId,
-    messages: said.messages,
+    messages: said.messages.map(onCall),
     context: said.context,
     present: said.present,
   });
@@ -165,7 +168,7 @@ export const appraiseCall = async (
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it stays on this machine.',
+    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: {
     personCard,

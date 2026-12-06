@@ -1,9 +1,11 @@
 import { isDayDraftRangeBinding } from '@app/features/calendar/context/day-draft-range-context';
 import { SoupContextProvider } from '@app/features/next-soup/soup-context';
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -48,7 +50,7 @@ export function PopoverSplitRenderer(props: {
   return (
     <For each={activePopovers()}>
       {(popover) => (
-        <Suspense>
+        <Suspense fallback={null}>
           <PopoverSplitModal
             popover={popover}
             onClose={() => props.onClosePopover?.(popover.id)}
@@ -190,7 +192,7 @@ function PopoverSplitModal(props: {
               drawerTargetHeight() != null && 'flex flex-auto flex-col'
             )}
           >
-            <Suspense>
+            <Suspense fallback={<Skeleton.Pane label={t('common.loading')} />}>
               <Dynamic component={props.popover.mount.element} />
             </Suspense>
           </Panel.Body>

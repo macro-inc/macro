@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO email_imap_link_state (\n                    link_id,\n                    notification_revision,\n                    notification_sync_generation,\n                    notification_grant_generation\n                )\n                VALUES ($1, $2, $3, $4)\n                ON CONFLICT (link_id) DO UPDATE SET\n                    notification_revision = EXCLUDED.notification_revision,\n                    notification_sync_generation = EXCLUDED.notification_sync_generation,\n                    notification_grant_generation = EXCLUDED.notification_grant_generation\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc2252247cbaee09dc28dc86daf34025effedd88a5d0fefeeb2b1c6ca5bd9fcb"
+}

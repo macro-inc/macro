@@ -29,7 +29,7 @@ async function undeliveredCount(
 // When the current flush finishes:
 //   - If it succeeded (delivered everything) AND hasNewPending is true → runs flush() again
 //     to pick up what arrived during the in-flight flush
-//   - If it failed (network down) → doesn't re-run, leaves items in the store for the
+//   - If it failed (network down) → doesn't re-run, keeps the items queued (and in the store) for the
 //     next reconnect event to trigger
 //
 // WAL entries are marked delivered (not deleted) on ack. They are only dropped when
@@ -91,16 +91,17 @@ describe('WALSyncer', () => {
   it('reports distinct flush failures with their stacks during the same outage', async () => {
     const log = vi.spyOn(logger, 'logSyncService').mockImplementation(() => {});
     const store = new MockWALStore<RawUpdate>();
-    const wal = new WALSyncer(store, async () => true, 'wal-telemetry-test');
-    await wal.ready();
-    const first = new Error('Storage failed');
-    const second = new Error('Storage failed');
-    first.stack = 'Error: Storage failed\n at firstOperation';
-    second.stack = 'Error: Storage failed\n at secondOperation';
-    const getAll = vi.spyOn(store, 'getAll').mockRejectedValue(first);
+    const first = new Error('Push failed');
+    const second = new Error('Push failed');
+    first.stack = 'Error: Push failed\n at firstOperation';
+    second.stack = 'Error: Push failed\n at secondOperation';
+    const push = vi.fn<(updates: RawUpdate[]) => Promise<boolean>>();
+    push.mockRejectedValue(first);
+    const wal = new WALSyncer(store, push, 'wal-telemetry-test');
+    await wal.append(new Uint8Array([1]));
     await expect(wal.flush()).rejects.toBe(first);
     await expect(wal.flush()).rejects.toBe(first);
-    getAll.mockRejectedValue(second);
+    push.mockRejectedValue(second);
     await expect(wal.flush()).rejects.toBe(second);
     await expect(wal.flush()).rejects.toBe(second);
 
@@ -111,61 +112,75 @@ describe('WALSyncer', () => {
     ]);
   });
 
-  it('handles background storage failures once per outage and retries on the next trigger', async () => {
-    const log = vi.spyOn(logger, 'logSyncService').mockImplementation(() => {});
-    const store = new MockWALStore<RawUpdate>();
-    const push = vi.fn(async () => true);
-    const wal = new WALSyncer(store, push, 'wal-telemetry-test');
-    await wal.ready();
-    await store.append(new Uint8Array([1]));
-    const getAll = vi
-      .spyOn(store, 'getAll')
-      .mockRejectedValue(
-        new DOMException('Storage unavailable', 'UnknownError')
-      );
-
-    void wal.flush();
-    await vi.waitFor(() =>
-      expect(
-        log.mock.calls.filter(([entry]) => entry.level === 'error')
-      ).toHaveLength(1)
-    );
-    await expect(wal.flush()).rejects.toMatchObject({ name: 'UnknownError' });
-    expect(
-      log.mock.calls.filter(([entry]) => entry.level === 'error')
-    ).toHaveLength(1);
-    expect(push).not.toHaveBeenCalled();
-
-    getAll.mockRestore();
-    await wal.flush();
-    expect(push).toHaveBeenCalledExactlyOnceWith([new Uint8Array([1])]);
-
-    vi.spyOn(store, 'getAll').mockRejectedValue(
-      new DOMException('Storage unavailable', 'UnknownError')
-    );
-    await expect(wal.flush()).rejects.toMatchObject({ name: 'UnknownError' });
-    expect(
-      log.mock.calls.filter(([entry]) => entry.level === 'error')
-    ).toHaveLength(2);
-  });
-
-  it('persists before delivering, marks delivered on ack', async () => {
+  it('by default sends an update only once its store write lands', async () => {
     const live = new MockLiveSyncSource();
     const { wal, walStore } = makeWAL(live);
+    await wal.ready();
     const update = new Uint8Array([1, 2, 3]);
 
     walStore.pause();
-    await wal.append(update);
-
-    expect(await walStore.count()).toBe(1); // written to the WAL
-    expect(live.pushUpdate).not.toHaveBeenCalled(); // but wal store is paused
+    const appended = wal.append(update);
+    await wal.pendingFlush;
+    expect(live.pushUpdate).not.toHaveBeenCalled();
 
     walStore.resume();
-    await wal.pendingFlush;
-
+    await appended;
+    await wal.flushPending();
     expect(live.pushUpdate).toHaveBeenCalledExactlyOnceWith([update]);
-    expect(await walStore.count()).toBe(1); // still there
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
+  it('by default does not send an update whose store write fails', async () => {
+    const live = new MockLiveSyncSource();
+    const { wal, walStore } = makeWAL(live);
+    await wal.ready();
+    const failure = new DOMException('Quota exceeded', 'QuotaExceededError');
+    vi.spyOn(walStore, 'append').mockRejectedValueOnce(failure);
+
+    await expect(wal.append(new Uint8Array([1]))).rejects.toBe(failure);
+    await wal.flushPending();
+    expect(live.pushUpdate).not.toHaveBeenCalled();
+  });
+
+  it('with sendBeforeStored, sends an update before its store write finishes, and marks it delivered after', async () => {
+    const live = new MockLiveSyncSource();
+    const walStore = new MockWALStore<RawUpdate>();
+    const wal = new WALSyncer(walStore, (u) => live.pushUpdate(u), undefined, {
+      sendBeforeStored: true,
+    });
+    await wal.ready();
+    const update = new Uint8Array([1, 2, 3]);
+
+    walStore.pause(); // a slow disk
+    const appended = wal.append(update);
+    await vi.waitFor(() =>
+      expect(live.pushUpdate).toHaveBeenCalledExactlyOnceWith([update])
+    );
+    expect(await walStore.count()).toBe(0); // still writing
+
+    walStore.resume();
+    await appended;
+    await wal.flushPending();
+    expect(await walStore.count()).toBe(1); // kept for replay
     expect(await undeliveredCount(walStore)).toBe(0); // but marked delivered
+  });
+
+  it('with sendBeforeStored, still sends an update whose store write fails', async () => {
+    const live = new MockLiveSyncSource();
+    const walStore = new MockWALStore<RawUpdate>();
+    const wal = new WALSyncer(walStore, (u) => live.pushUpdate(u), undefined, {
+      sendBeforeStored: true,
+    });
+    await wal.ready();
+    const failure = new DOMException('Quota exceeded', 'QuotaExceededError');
+    vi.spyOn(walStore, 'append').mockRejectedValueOnce(failure);
+
+    await expect(wal.append(new Uint8Array([1]))).rejects.toBe(failure);
+    await wal.flushPending();
+
+    expect(live.pushUpdate).toHaveBeenCalledExactlyOnceWith([
+      new Uint8Array([1]),
+    ]);
   });
 
   it('keeps undelivered when live fails', async () => {
@@ -173,48 +188,105 @@ describe('WALSyncer', () => {
     live.setPushResult(false);
     const { wal, walStore } = makeWAL(live);
 
-    walStore.pause();
     await wal.append(new Uint8Array([1, 2, 3]));
-    walStore.resume();
     await wal.pendingFlush;
 
     expect(live.pushUpdate).toHaveBeenCalledOnce();
     expect(await undeliveredCount(walStore)).toBe(1);
   });
 
-  it('batches all pending updates into a single live push', async () => {
+  it('batches updates appended while a push is in flight, in order', async () => {
     const live = new MockLiveSyncSource();
     const { wal, walStore } = makeWAL(live);
+    const { resolve } = live.holdNextPush();
 
-    walStore.pause();
     await wal.append(new Uint8Array([1]));
+    await vi.waitFor(() => expect(live.pushUpdate).toHaveBeenCalledOnce());
     await wal.append(new Uint8Array([2]));
     await wal.append(new Uint8Array([3]));
-    walStore.resume();
-    await wal.pendingFlush;
+    live.setPushResult(true);
+    resolve(true);
+    await wal.flushPending();
 
-    expect(live.pushUpdate).toHaveBeenCalledExactlyOnceWith([
-      new Uint8Array([1]),
-      new Uint8Array([2]),
-      new Uint8Array([3]),
+    expect(live.pushUpdate.mock.calls).toEqual([
+      [[new Uint8Array([1])]],
+      [[new Uint8Array([2]), new Uint8Array([3])]],
     ]);
     expect(await undeliveredCount(walStore)).toBe(0);
   });
 
-  it('keeps all updates undelivered when the batch push fails', async () => {
+  it('keeps all updates undelivered when the batch push fails, and resends them in order', async () => {
     const live = new MockLiveSyncSource();
     live.setPushResult(false);
     const { wal, walStore } = makeWAL(live);
 
-    walStore.pause();
     await wal.append(new Uint8Array([1]));
     await wal.append(new Uint8Array([2]));
     await wal.append(new Uint8Array([3]));
-    walStore.resume();
-    await wal.pendingFlush;
-
-    expect(live.pushUpdate).toHaveBeenCalledOnce();
+    await wal.flushPending();
     expect(await undeliveredCount(walStore)).toBe(3);
+
+    live.setPushResult(true);
+    await wal.flushPending();
+    expect(live.pushUpdate.mock.calls.at(-1)).toEqual([
+      [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
+  it('replays what an earlier session left unsent before new updates', async () => {
+    const live = new MockLiveSyncSource();
+    const walStore = new MockWALStore<RawUpdate>();
+    // A tab that reloaded (or crashed) before these were acked.
+    walStore.seedEntry(new Uint8Array([1]), Date.now() - 60_000);
+    walStore.seedEntry(new Uint8Array([2]), Date.now() - 30_000);
+    walStore.seedEntry(new Uint8Array([0]), Date.now() - 90_000, true);
+    const { wal } = makeTestWAL(live, walStore);
+
+    await wal.append(new Uint8Array([3]));
+    await wal.flushPending();
+
+    expect(live.pushUpdate.mock.calls.flat(1)).toEqual([
+      [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
+  it('sends what another tab on the document left unsent once it has written', async () => {
+    const live = new MockLiveSyncSource();
+    const walStore = new MockWALStore<RawUpdate>();
+    const { wal } = makeTestWAL(live, walStore);
+    await wal.append(new Uint8Array([1]));
+    await wal.flushPending();
+
+    // Another tab writes to the shared store, then closes before sending.
+    await walStore.append(new Uint8Array([9]));
+    wal.noteOtherWriters();
+    await wal.append(new Uint8Array([2]));
+    await wal.flushPending();
+
+    expect(live.pushUpdate.mock.calls.at(-1)).toEqual([
+      [new Uint8Array([9]), new Uint8Array([2])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
+  it('reads the store again after a failed push, without resending its own entries twice', async () => {
+    const live = new MockLiveSyncSource();
+    live.setPushResult(false);
+    const walStore = new MockWALStore<RawUpdate>();
+    const { wal } = makeTestWAL(live, walStore);
+    await wal.append(new Uint8Array([1]));
+    await wal.pendingFlush;
+    await walStore.append(new Uint8Array([9])); // a tab that closed meanwhile
+
+    live.setPushResult(true);
+    await wal.flushPending();
+
+    expect(live.pushUpdate.mock.calls.at(-1)).toEqual([
+      [new Uint8Array([9]), new Uint8Array([1])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
   });
 
   it('retries flush on reconnect', async () => {
@@ -222,10 +294,8 @@ describe('WALSyncer', () => {
     live.setPushResult(false);
     const { wal, walStore } = makeWAL(live);
 
-    walStore.pause();
     await wal.append(new Uint8Array([1, 2, 3]));
-    walStore.resume();
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     live.setPushResult(true);
     live.emit({
@@ -233,7 +303,7 @@ describe('WALSyncer', () => {
       snapshot: new Uint8Array(),
       awareness: new Uint8Array(),
     });
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     expect(await undeliveredCount(walStore)).toBe(0);
   });
@@ -287,7 +357,7 @@ describe('WALSyncer', () => {
     await wal.append(new Uint8Array([2]));
 
     resolve(true);
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     expect(live.pushUpdate).toHaveBeenCalledTimes(2);
     expect(await undeliveredCount(walStore)).toBe(0);
@@ -304,7 +374,7 @@ describe('WALSyncer', () => {
     expect(live.pushUpdate).toHaveBeenCalledOnce();
 
     resolve(true);
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     expect(await undeliveredCount(walStore)).toBe(0);
   });
@@ -314,7 +384,7 @@ describe('WALSyncer', () => {
     const { wal, walStore } = makeWAL(live);
 
     await wal.append(new Uint8Array([1]));
-    await wal.pendingFlush;
+    await wal.flushPending();
     expect(await undeliveredCount(walStore)).toBe(0);
 
     // Trigger flush when everything is already delivered — should be a no-op.
@@ -337,16 +407,14 @@ describe('WALSyncer', () => {
     const { wal, walStore } = makeWAL(live);
 
     // First batch: succeeds -> entries 1 and 2 marked delivered.
-    walStore.pause();
     await wal.append(new Uint8Array([1]));
     await wal.append(new Uint8Array([2]));
-    walStore.resume();
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     // Second batch: fails -> entry 3 stays undelivered.
     live.setPushResult(false);
     await wal.append(new Uint8Array([3]));
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     expect(await walStore.count()).toBe(3);
     expect(await undeliveredCount(walStore)).toBe(1);
@@ -362,7 +430,7 @@ describe('WALSyncer', () => {
     const { wal, walStore } = makeWAL(live);
 
     await wal.append(new Uint8Array([1]));
-    await wal.pendingFlush;
+    await wal.flushPending();
 
     expect(await undeliveredCount(walStore)).toBe(1);
 

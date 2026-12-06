@@ -1,6 +1,8 @@
+import { t } from '@app/lib/i18n';
 import type { EditOp, PageRect, Pos } from '@core/docx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MessageListItem } from '@service-storage/messages';
+import { Skeleton } from '@ui';
 import type { LoroDoc } from 'loro-crdt';
 import {
   type Accessor,
@@ -459,9 +461,14 @@ export function DocxEditorView(props: DocxEditorViewProps) {
                 )}
               />
               <Show when={!editor.ready()}>
-                <div class="absolute inset-x-0 top-24 flex justify-center text-sm text-ink-muted">
-                  Opening document…
-                </div>
+                <Skeleton.Root
+                  label={t('documentLoading.document')}
+                  class="pointer-events-none absolute inset-x-0 top-24 mx-auto flex w-full max-w-2xl flex-col gap-4 px-12"
+                >
+                  <Skeleton.Line size="lg" width="1/2" />
+                  <Skeleton.Text lines={5} size="sm" />
+                  <Skeleton.Text lines={4} size="sm" />
+                </Skeleton.Root>
               </Show>
             </div>
             <Show when={props.margin}>

@@ -40,7 +40,7 @@ function LoadedProjectEntityActionDialog(
         return null;
       }}
     >
-      <Suspense>
+      <Suspense fallback={null}>
         <ProjectEntityActionDialog {...props} />
       </Suspense>
     </ErrorBoundary>
