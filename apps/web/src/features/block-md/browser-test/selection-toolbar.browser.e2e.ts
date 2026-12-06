@@ -286,6 +286,27 @@ test('11. a press outside an open menu reaches what it presses', async ({
   await expect(toolbar).toBeHidden();
   await expect(outside).toHaveAttribute('data-clicks', '1');
   await expect(outside).toBeFocused();
+
+  // So does the block style menu's. (Each step selects other text: a press
+  // inside a selection that is still there starts a text drag instead.)
+  await selectText(page, highlightParagraph);
+  await toolbar.getByRole('button', { name: 'Body' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await outside.click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar).toBeHidden();
+  await expect(outside).toHaveAttribute('data-clicks', '2');
+  await expect(outside).toBeFocused();
+
+  // A press on blank space leaves focus out of the editor, so the next key
+  // can't replace the selection.
+  await selectText(page, colorParagraph);
+  await page.getByRole('button', { name: colorButtonName }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar).toBeHidden();
+  await expect(documentEditor(page)).not.toBeFocused();
 });
 
 test('4. Shift+Mod+H starts with yellow and repeats the last menu pick', async ({
@@ -609,3 +630,4 @@ for (const theme of ['light', 'dark']) {
     await capture('palette');
   });
 }
+

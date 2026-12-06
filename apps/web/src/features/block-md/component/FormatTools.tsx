@@ -876,7 +876,7 @@ export function FormatTools(props: {
   // A single "Text" trigger that opens the block-level style menu
   // (paragraph, headings, lists, code, quote), used by the selection popup.
   // Reflects the selected block when the selection is a single block type.
-  const TextBlockDropdown = () => {
+  const TextBlockDropdown = (dropdownProps: { focus: MenuFocus }) => {
     const [textMenuOpen, setTextMenuOpen] = createSignal(false);
     const blockFormats: ElementName[] = [
       'paragraph',
@@ -898,7 +898,11 @@ export function FormatTools(props: {
         : 'Text';
     };
     return (
-      <Dropdown open={textMenuOpen()} onOpenChange={setTextMenuOpen}>
+      <Dropdown
+        modal={false}
+        open={textMenuOpen()}
+        onOpenChange={setTextMenuOpen}
+      >
         <Dropdown.Trigger
           variant="ghost"
           size="sm"
@@ -911,12 +915,7 @@ export function FormatTools(props: {
           <CaretDown class="size-3" />
         </Dropdown.Trigger>
         <Show when={!buttonIsDisabled()}>
-          <Dropdown.Content
-            class="text-xs"
-            onCloseAutoFocus={() => {
-              lastFocusedEditor()?.focus();
-            }}
-          >
+          <Dropdown.Content class="text-xs" {...dropdownProps.focus}>
             <Dropdown.Group>
               <For each={blockFormats}>
                 {(format) => (
@@ -984,7 +983,7 @@ export function FormatTools(props: {
     );
     return (
       <div class="flex h-full items-center gap-0.5">
-        <TextBlockDropdown />
+        <TextBlockDropdown focus={menuFocus} />
         {props.blockActions}
         <Show when={selection()?.onMergableCells}>
           <Button

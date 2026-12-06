@@ -15,14 +15,17 @@ export function copyLink(
   url: string,
   options?: { confirm?: boolean }
 ): ResultAsync<void, CopyLinkError> {
-  return ResultAsync.fromPromise(
-    navigator.clipboard.writeText(url),
+  // Wrapped whole, so a missing Clipboard API or a synchronous throw lands
+  // in the error handler too, not only a rejected write.
+  const write = ResultAsync.fromThrowable(
+    async (text: string) => navigator.clipboard.writeText(text),
     (cause): CopyLinkError => {
       Telemetry.error(cause, { surface: 'markdown-editor' });
       toast.failure('Could not copy link');
       return { kind: 'clipboard-unavailable', cause };
     }
-  ).map(() => {
+  );
+  return write(url).map(() => {
     if (options?.confirm || isTouchDevice())
       toast.success('Link copied to clipboard');
   });

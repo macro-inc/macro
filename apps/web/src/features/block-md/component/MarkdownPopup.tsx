@@ -178,7 +178,10 @@ export function MarkdownPopup(props: {
       if (!popupVisible() || !(target instanceof Element)) return;
       if (inToolbar(target)) return;
       if (editor.getRootElement()?.contains(target)) return;
-      setPopupVisible(false);
+      // After the press's own listeners: an open toolbar menu first records
+      // that it closed to an outside press, so it leaves focus where the
+      // press puts it instead of returning it to the editor.
+      setTimeout(() => setPopupVisible(false));
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);

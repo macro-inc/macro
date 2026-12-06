@@ -307,10 +307,13 @@ queue and finish when connectivity returns.
 On desktop, the selection toolbar appears above a text selection once it
 settles (not while the mouse is still dragging), and below it when too little
 of the document is visible above. It hides while its selection is scrolled out
-of view. Esc in the editor or the toolbar puts it away until the selection
-changes; focus and the selection stay. A click outside the editor and toolbar,
-or Tab past its last control, hides it too, and the click reaches what it
-lands on.
+of view. Esc in the editor puts it away until the selection changes, and focus
+and the selection stay; Esc on a toolbar button does the same and returns focus
+to the editor. Esc in one of its menus closes only that menu. With table cells
+selected, Esc keeps its usual meaning and collapses the selection to the focus
+cell. A press outside the editor and toolbar, or Tab past its last control,
+hides it too; the press reaches what it lands on, even with a toolbar menu
+open, and focus stays out of the editor.
 
 From left to right: **AI edit** and **Task**, the block style menu (**Text**,
 headings, lists, code, quote), **Bold**, **Italic**, **Underline**,
