@@ -106,7 +106,9 @@ export function PropertyEntityRow(props: {
                 // A box on every row is the app's menu checkbox.
                 <Show
                   when={props.visibleCheckboxes}
-                  fallback={<OptionCheckBox checked={props.selected} multiselect />}
+                  fallback={
+                    <OptionCheckBox checked={props.selected} multiselect />
+                  }
                 >
                   <InlineCheckbox checked={props.selected} />
                 </Show>
