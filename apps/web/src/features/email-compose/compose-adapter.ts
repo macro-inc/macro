@@ -60,6 +60,7 @@ import {
   clearLocalAttachmentReceipt,
   forgetLocalDraft,
   readLocalDraft,
+  recordForwardedAttachmentRegistration,
   recordLocalAttachment,
   reviveLocalDraft,
   saveLocalDraft,
@@ -679,6 +680,12 @@ export function createEmailComposeContext(): EmailComposeContext {
           attachments: attachments.map(({ attachmentId }) => ({
             attachmentID: attachmentId,
           })),
+          onRegistered: (attachmentId) =>
+            recordForwardedAttachmentRegistration(
+              draftId,
+              draftGeneration ?? 0,
+              attachmentId
+            ),
           linkId: headerId(inboxId),
         }),
       removeAttachment: async ({
@@ -704,12 +711,14 @@ export function createEmailComposeContext(): EmailComposeContext {
         attachmentId,
         inboxId,
         draftGeneration,
+        allowMissing,
       }) =>
         removeForwarded.mutateAsync({
           draftID: draftId,
           draftGeneration,
           attachmentID: attachmentId,
           linkId: headerId(inboxId),
+          allowMissing,
         }),
     },
   };

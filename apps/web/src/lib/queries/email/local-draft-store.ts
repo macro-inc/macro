@@ -395,6 +395,20 @@ export function createLocalDraftStore(
                       // An edit drops a discard the queue has not admitted.
                       deleteAttemptId: undefined,
                       attachments: input.attachments.map((attachment) => {
+                        if (
+                          attachment.type === 'forwarded' &&
+                          previous?.serverDraftId &&
+                          previous.serverDraftId === input.serverDraftId &&
+                          (previous.content.draft_generation ?? 0) ===
+                            (input.content.draft_generation ?? 0) &&
+                          previous.attachments.some(
+                            (saved) =>
+                              saved.type === 'forwarded' &&
+                              saved.attachmentId === attachment.attachmentId &&
+                              saved.registrationPending === false
+                          )
+                        )
+                          return { ...attachment, registrationPending: false };
                         if (attachment.type !== 'local') return attachment;
                         const receipt = previous?.attachments.find(
                           (saved) =>

@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Mutex } from 'async-mutex';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type {
   EmailAttachmentStorage,
@@ -11,7 +12,9 @@ import type { EmailFormContextValue } from './email-form-types';
 type AttachmentState = Pick<
   EmailFormContextValue['attachments'],
   | 'list'
+  | 'replace'
   | 'markUploadComplete'
+  | 'markForwardedRegistered'
   | 'assignAttachmentId'
   | 'markAttachmentUploaded'
   | 'clearAttachmentId'
@@ -66,9 +69,53 @@ export function createAttachmentPersistence(options: {
   const [uploading, setUploading] = createSignal(false);
   let generation = 0;
   const [removals, setRemovals] = createSignal(0);
+  const [registering, setRegistering] = createSignal(0);
+  // Registration and removal write the same draft associations. Each
+  // operation must see the form left by the preceding one.
+  const forwardedChanges = new Mutex();
+  const registerForwarded = async (
+    draft: Omit<
+      Parameters<EmailAttachmentStorage['addForwardedAttachments']>[0],
+      'attachments'
+    >,
+    stillCurrent: () => boolean
+  ) => {
+    if (
+      !options.attachments
+        .list()
+        .some((item) => item.type === 'forwarded' && item.registrationPending)
+    )
+      return;
+    setRegistering((count) => count + 1);
+    try {
+      await forwardedChanges.runExclusive(async () => {
+        if (!stillCurrent()) return;
+        const attachments = options.attachments
+          .list()
+          .filter((item) => item.type === 'forwarded')
+          .filter((item) => item.attachmentId && item.registrationPending)
+          .map(({ attachmentId }) => ({ attachmentId }));
+        if (!attachments.length) return;
+        await options.services.addForwardedAttachments({
+          ...draft,
+          attachments,
+        });
+        if (!stillCurrent()) return;
+        options.attachments.markForwardedRegistered(
+          new Set(attachments.map(({ attachmentId }) => attachmentId))
+        );
+      });
+    } finally {
+      setRegistering((count) => count - 1);
+    }
+  };
 
   return {
-    uploading: () => uploading() || removals() > 0,
+    uploading: () => uploading() || registering() > 0 || removals() > 0,
+    forwardingPending: () =>
+      options.attachments
+        .list()
+        .some((item) => item.type === 'forwarded' && item.registrationPending),
     removing: () => removals() > 0,
     /** Local files can be uploaded again; remote-only draft files cannot be cloned. */
     detach() {
@@ -81,6 +128,16 @@ export function createAttachmentPersistence(options: {
           options.attachments.removeById(attachment.attachmentId);
           removed += 1;
         }
+      }
+      const attachments = options.attachments.list();
+      if (attachments.some((attachment) => attachment.type === 'forwarded')) {
+        options.attachments.replace(
+          attachments.map((attachment) =>
+            attachment.type === 'forwarded'
+              ? { ...attachment, registrationPending: true }
+              : attachment
+          )
+        );
       }
       return removed;
     },
@@ -181,17 +238,10 @@ export function createAttachmentPersistence(options: {
             options.attachments.markUploadComplete(attachment.attachmentId);
         }
       }
-      const forwarded = options.attachments
-        .list()
-        .filter((attachment) => attachment.type === 'forwarded');
-      if (forwarded.length) {
-        await options.services.addForwardedAttachments({
-          draftId,
-          inboxId: inbox.inboxId,
-          draftGeneration,
-          attachments: forwarded.map(({ attachmentId }) => ({ attachmentId })),
-        });
-      }
+      await registerForwarded(
+        { draftId, inboxId: inbox.inboxId, draftGeneration },
+        stillCurrent
+      );
     },
     async remove(attachment: DraftFormAttachment) {
       const state = options.attachments;
@@ -200,10 +250,6 @@ export function createAttachmentPersistence(options: {
       if (attachment.type === 'document') return false;
       const draftId = options.draftId();
       const removalGeneration = generation;
-      const operation =
-        attachment.type === 'forwarded'
-          ? options.services.removeForwardedAttachment
-          : options.services.removeAttachment;
       const request =
         draftId && attachment.attachmentId
           ? {
@@ -213,22 +259,58 @@ export function createAttachmentPersistence(options: {
               draftGeneration: options.draftGeneration?.() ?? 0,
             }
           : undefined;
+      const stillCurrent = () =>
+        !disposed &&
+        generation === removalGeneration &&
+        options.draftId() === draftId &&
+        options.inboxId() === request?.inboxId &&
+        (options.draftGeneration?.() ?? 0) === request?.draftGeneration;
+      if (attachment.type === 'forwarded') {
+        const { attachmentId } = attachment;
+        if (!request || !options.confirmRemoval)
+          state.removeForwarded(attachmentId);
+        if (!request) return true;
+        setRemovals((count) => count + 1);
+        const removed = forwardedChanges
+          .runExclusive(async () => {
+            if (!stillCurrent()) return false;
+            const current = state
+              .list()
+              .find(
+                (item) =>
+                  item.type === 'forwarded' &&
+                  item.attachmentId === attachmentId
+              );
+            if (options.confirmRemoval && !current) return false;
+            await options.services.removeForwardedAttachment({
+              ...request,
+              allowMissing:
+                current?.type === 'forwarded'
+                  ? current.registrationPending
+                  : attachment.registrationPending,
+            });
+            if (!stillCurrent()) return false;
+            if (options.confirmRemoval) state.removeForwarded(attachmentId);
+            return true;
+          })
+          .finally(() => setRemovals((count) => count - 1));
+        if (options.confirmRemoval) return removed;
+        void removed.catch(() => {});
+        return true;
+      }
       if (options.confirmRemoval && request) {
         setRemovals((count) => count + 1);
         try {
-          await operation(request);
+          await options.services.removeAttachment(request);
+          if (!stillCurrent()) return false;
         } finally {
           setRemovals((count) => count - 1);
         }
-        if (generation !== removalGeneration || options.draftId() !== draftId)
-          return false;
       }
       if (attachment.type === 'local') state.removeByFile(attachment.file);
-      else if (attachment.type === 'forwarded')
-        state.removeForwarded(attachment.attachmentId);
       else state.removeById(attachment.attachmentId);
       if (!options.confirmRemoval && request) {
-        void operation(request).catch(() => {
+        void options.services.removeAttachment(request).catch(() => {
           // Preserve the existing REST composer's optimistic removal behavior.
         });
       }

@@ -491,6 +491,48 @@ it('reads authoritative content once the local working copy is synced', async ()
   expect(restoreLocalAttachments).not.toHaveBeenCalled();
 });
 
+it('restores forwarded files when only the body save has settled', async () => {
+  const { draftResult } = await setup();
+  const cached = draftResult();
+  cached.records[0].record.attachmentsForwarded = [
+    {
+      __typename: 'GraphqlSoupEmailForwardedAttachment',
+      attachmentId: 'server-file',
+      draftId: serverId,
+      providerAttachmentId: null,
+      messageProviderId: 'server-message',
+      filename: 'server.txt',
+      mimeType: 'text/plain',
+      sizeBytes: 1,
+    },
+  ];
+  const local = workingCopy('synced');
+  const pending = {
+    type: 'forwarded' as const,
+    attachmentId: 'provider-file',
+    registrationPending: true,
+    fileName: 'menu.txt',
+    mimeType: 'text/plain',
+    fileSize: 1,
+  };
+  local.attachments = [
+    pending,
+    { ...pending, attachmentId: 'already-removed', registrationPending: false },
+  ];
+  vi.mocked(readLocalDraft).mockResolvedValue(local);
+  mocks.readRecordsByKeys.mockResolvedValue(cached);
+
+  const reopened = await readEmailDraft(serverId);
+  expect(reopened?.draft?.db_id).toBe(serverId);
+  expect(reopened?.attachments).toEqual([
+    expect.objectContaining({
+      attachmentId: 'server-file',
+      fileName: 'server.txt',
+    }),
+    pending,
+  ]);
+});
+
 it('keeps a confirmed server identity while attachment receipts are pending', async () => {
   await setup();
   const local = workingCopy('dirty');

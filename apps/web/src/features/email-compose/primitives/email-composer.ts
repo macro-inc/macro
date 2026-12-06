@@ -985,6 +985,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       return refuseSend(props.notices, 'media-not-uploaded');
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
+    if (attachmentPersistence.forwardingPending())
+      return refuseSend(props.notices, 'attachment-not-uploaded');
     // Send Later schedules the saved draft; only immediate sends use the outbox.
     const scheduleAction = schedule.action();
     if (scheduleAction === 'unavailable') {

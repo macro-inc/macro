@@ -216,7 +216,9 @@ export interface EmailAttachmentStorage {
     inboxId?: string;
   }): Promise<void>;
   removeAttachment(input: EmailAttachmentChange): Promise<void>;
-  removeForwardedAttachment(input: EmailAttachmentChange): Promise<void>;
+  removeForwardedAttachment(
+    input: EmailAttachmentChange & { allowMissing?: boolean }
+  ): Promise<void>;
 }
 
 /** An approved immediate send the thread read may not show yet. */

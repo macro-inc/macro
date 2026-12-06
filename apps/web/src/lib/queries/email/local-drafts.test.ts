@@ -83,6 +83,42 @@ const failure = {
   error: { graphQLErrors: [{ extensions: { code: 'INVALID' } }] },
 } as unknown as OperationResult;
 
+it('retains forwarded registration only for the draft generation that registered it', async () => {
+  const pending = {
+    type: 'forwarded' as const,
+    attachmentId: 'forwarded',
+    registrationPending: true,
+    fileName: 'forward.txt',
+    mimeType: 'text/plain',
+    fileSize: 1,
+  };
+  const save = (generation: number) =>
+    runtime.saveLocalDraft({
+      draft: { db_id: 'server', draft_generation: generation },
+      attachments: [pending],
+    });
+  await save(1);
+
+  await runtime.recordForwardedAttachmentRegistration(
+    'server',
+    1,
+    pending.attachmentId
+  );
+  expect((await save(1)).attachments).toEqual([
+    { ...pending, registrationPending: false },
+  ]);
+
+  await save(2);
+  await runtime.recordForwardedAttachmentRegistration(
+    'server',
+    1,
+    pending.attachmentId
+  );
+  expect((await runtime.readLocalDraft('server'))?.attachments).toEqual([
+    pending,
+  ]);
+});
+
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal('indexedDB', new IDBFactory());

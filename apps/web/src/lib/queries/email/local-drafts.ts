@@ -406,13 +406,24 @@ async function persistLocalDraft(input: LocalDraftInput): Promise<LocalDraft> {
 }
 
 export async function restoreLocalAttachments(
-  local: LocalDraft
+  local: LocalDraft,
+  registeredForwarded?: ReadonlySet<string>
 ): Promise<DraftFormAttachment[]> {
   const owner = await emailStorageSession();
   const attachments: DraftFormAttachment[] = [];
   for (const attachment of local.attachments) {
     if (attachment.type !== 'local') {
-      attachments.push(attachment);
+      attachments.push(
+        attachment.type === 'forwarded'
+          ? {
+              ...attachment,
+              registrationPending:
+                !registeredForwarded?.has(attachment.attachmentId) &&
+                (!local.serverDraftId ||
+                  attachment.registrationPending !== false),
+            }
+          : attachment
+      );
       continue;
     }
     const blob = await localDraftStore.file(owner, local.key, attachment.id);
@@ -504,6 +515,33 @@ export async function clearLocalAttachmentReceipt(
         : attachment
     ),
   }));
+}
+
+export async function recordForwardedAttachmentRegistration(
+  draftId: string,
+  draftGeneration: number,
+  attachmentId: string
+): Promise<void> {
+  const owner = await emailStorageSession();
+  const draft = await localDraftStore.read(owner, draftId);
+  if (!draft) return;
+  await localDraftStore.update(owner, draft.key, (current) => {
+    if (
+      current.generation !== draft.generation ||
+      current.serverDraftId !== draftId ||
+      (current.content.draft_generation ?? 0) !== draftGeneration
+    )
+      return current;
+    return {
+      ...current,
+      attachments: current.attachments.map((attachment) =>
+        attachment.type === 'forwarded' &&
+        attachment.attachmentId === attachmentId
+          ? { ...attachment, registrationPending: false }
+          : attachment
+      ),
+    };
+  });
 }
 
 /** A record ID is not an upload receipt; persist both stages independently. */

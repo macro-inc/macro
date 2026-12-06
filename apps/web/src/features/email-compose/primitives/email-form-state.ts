@@ -40,6 +40,7 @@ export type DraftFormAttachment =
   | {
       type: 'forwarded';
       attachmentId: string;
+      registrationPending?: boolean;
       fileName: string;
       mimeType: string;
       fileSize: number;
@@ -98,6 +99,52 @@ const EMPTY_FORM_STATE: EmailFormState = {
  * @param options - Required options for the initial state to be calculated from
  * @returns A state object for the email form.
  */
+export function draftFormAttachments(
+  message?: EmailMessage
+): DraftFormAttachment[] {
+  const representedIds = new Set([
+    ...(message?.attachments_draft.map((a) => a.id) ?? []),
+    ...(message?.attachments_forwarded.map((a) => a.attachment_id) ?? []),
+  ]);
+  const representedCids = new Set(
+    [...representedIds].map((id) => `${id}@attachments.macro.com`)
+  );
+  for (const file of message?.attachments_draft ?? [])
+    if (file.content_id) representedCids.add(file.content_id);
+  return [
+    ...(message?.attachments
+      .filter(
+        (a) =>
+          !representedIds.has(a.db_id) &&
+          !representedCids.has(a.content_id?.replace(/^<|>$/g, '') ?? '')
+      )
+      .map((a) => ({
+        type: 'native' as const,
+        referenceUrl: a.reference_url,
+        attachmentId: a.db_id,
+        fileName: a.filename ?? 'attachment',
+        mimeType: a.mime_type ?? 'application/octet-stream',
+        fileSize: a.size_bytes ?? 0,
+      })) ?? []),
+    ...(message?.attachments_draft.map((a) => ({
+      type: 'remote' as const,
+      uploadPending: a.upload_pending,
+      attachmentId: a.id,
+      contentType: a.content_type,
+      fileName: a.file_name,
+      url: a.s3_key,
+      fileSize: a.size,
+    })) ?? []),
+    ...(message?.attachments_forwarded.map((a) => ({
+      type: 'forwarded' as const,
+      attachmentId: a.attachment_id,
+      fileName: a.filename ?? 'attachment',
+      mimeType: a.mime_type ?? 'application/octet-stream',
+      fileSize: a.size_bytes ?? 0,
+    })) ?? []),
+  ];
+}
+
 export function createEmailFormState(
   context: EmailFormContextInputs,
   purpose?:
@@ -228,50 +275,9 @@ export function createEmailFormState(
   // Values and edit revisions may outlive a mounted composer; effects do not.
   const [editRevision, setEditRevision] = createSignal(0);
 
-  const draftAttachments = (message?: EmailMessage): DraftFormAttachment[] => {
-    const representedIds = new Set([
-      ...(message?.attachments_draft.map((a) => a.id) ?? []),
-      ...(message?.attachments_forwarded.map((a) => a.attachment_id) ?? []),
-    ]);
-    const representedCids = new Set(
-      [...representedIds].map((id) => `${id}@attachments.macro.com`)
-    );
-    for (const file of message?.attachments_draft ?? [])
-      if (file.content_id) representedCids.add(file.content_id);
-    return [
-      ...(message?.attachments
-        .filter(
-          (a) =>
-            !representedIds.has(a.db_id) &&
-            !representedCids.has(a.content_id?.replace(/^<|>$/g, '') ?? '')
-        )
-        .map((a) => ({
-          type: 'native' as const,
-          referenceUrl: a.reference_url,
-          attachmentId: a.db_id,
-          fileName: a.filename ?? 'attachment',
-          mimeType: a.mime_type ?? 'application/octet-stream',
-          fileSize: a.size_bytes ?? 0,
-        })) ?? []),
-      ...(message?.attachments_draft.map((a) => ({
-        type: 'remote' as const,
-        uploadPending: a.upload_pending,
-        attachmentId: a.id,
-        contentType: a.content_type,
-        fileName: a.file_name,
-        url: a.s3_key,
-        fileSize: a.size,
-      })) ?? []),
-      ...(message?.attachments_forwarded.map((a) => ({
-        type: 'forwarded' as const,
-        attachmentId: a.attachment_id,
-        fileName: a.filename ?? 'attachment',
-        mimeType: a.mime_type ?? 'application/octet-stream',
-        fileSize: a.size_bytes ?? 0,
-      })) ?? []),
-    ];
-  };
-  const [attachments, setAttachments] = createSignal(draftAttachments(draft));
+  const [attachments, setAttachments] = createSignal(
+    draftFormAttachments(draft)
+  );
 
   const setRecipients = (
     field: keyof EmailFormRecipients,
@@ -323,6 +329,7 @@ export function createEmailFormState(
         ).map((a) => ({
           type: 'forwarded' as const,
           attachmentId: a.db_id,
+          registrationPending: true,
           fileName: a.filename ?? 'attachment',
           mimeType: a.mime_type ?? 'application/octet-stream',
           fileSize: a.size_bytes ?? 0,
@@ -396,7 +403,7 @@ export function createEmailFormState(
         },
         withQuotedText: draftContainsAppendedReply(message),
       });
-      setAttachments(draftAttachments(message));
+      setAttachments(draftFormAttachments(message));
       options?.onRecipientsChange?.(
         unwrap([
           ...state.recipients.to,
@@ -448,6 +455,16 @@ export function createEmailFormState(
           files.map((file) =>
             file.type === 'remote' && file.attachmentId === attachmentId
               ? { ...file, uploadPending: false }
+              : file
+          )
+        ),
+      markForwardedRegistered: (registered: ReadonlySet<string>) =>
+        setAttachments((files) =>
+          files.map((file) =>
+            file.type === 'forwarded' &&
+            file.registrationPending &&
+            registered.has(file.attachmentId)
+              ? { ...file, registrationPending: false }
               : file
           )
         ),

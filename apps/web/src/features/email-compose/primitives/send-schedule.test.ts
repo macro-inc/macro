@@ -1287,13 +1287,14 @@ describe('send and schedule ordering', () => {
     }
   });
 
-  it('persists forwarded references once per committed reply save', async () => {
+  it('registers a pending forwarded file when the reply save commits', async () => {
     const context = createComposeContext();
     const state = mountReplyComposer(context);
     try {
       state.form.attachments.add({
         type: 'forwarded',
         attachmentId: 'source-file',
+        registrationPending: true,
         fileName: 'review.txt',
         mimeType: 'text/plain',
         fileSize: 10,

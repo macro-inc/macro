@@ -1198,6 +1198,8 @@ export function createReplyComposer(
       return refuseSend(props.notices, 'media-not-uploaded');
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
+    if (attachmentPersistence.forwardingPending())
+      return refuseSend(props.notices, 'attachment-not-uploaded');
     const currentEditor = editor();
     const rememberCurrentReply = () => {
       if (!currentEditor) return;
@@ -1972,6 +1974,7 @@ export function createReplyComposer(
     terminalState() !== undefined ||
     sendLocked() ||
     attachmentPersistence.uploading() ||
+    attachmentPersistence.forwardingPending() ||
     attachmentLinks.uploading() ||
     schedule.action() === 'unavailable' ||
     session.alreadySent();

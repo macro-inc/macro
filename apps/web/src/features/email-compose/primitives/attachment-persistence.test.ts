@@ -1,6 +1,9 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UploadEmailAttachments } from '../context/compose-capabilities';
+import type {
+  EmailAttachmentStorage,
+  UploadEmailAttachments,
+} from '../context/compose-capabilities';
 import { createAttachmentPersistence } from './attachment-persistence';
 import { createEmailFormState } from './email-form-state';
 
@@ -19,7 +22,9 @@ function setup(
     });
     const services = {
       uploadAttachments: vi.fn(uploadAttachments),
-      addForwardedAttachments: vi.fn(async () => {}),
+      addForwardedAttachments: vi.fn<
+        EmailAttachmentStorage['addForwardedAttachments']
+      >(async () => {}),
       completeAttachment: async () => {},
       removeAttachment: vi.fn(async () => {}),
       removeForwardedAttachment: vi.fn(async () => {}),
@@ -84,6 +89,96 @@ describe('draft attachment persistence', () => {
     );
   });
 
+  it('keeps a removed forwarded file out of the next save', async () => {
+    const state = setup(async () => {}, true);
+    const menu = {
+      type: 'forwarded' as const,
+      attachmentId: 'menu',
+      registrationPending: true,
+      fileName: 'menu.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    const notes = { ...menu, attachmentId: 'notes', fileName: 'notes.txt' };
+    state.form.attachments.add(menu);
+    state.form.attachments.add(notes);
+    expect(state.persistence.forwardingPending()).toBe(true);
+
+    const registered = new Set<string>();
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    state.services.addForwardedAttachments.mockImplementation(
+      async ({ attachments }) => {
+        started.resolve();
+        await finish.promise;
+        for (const { attachmentId } of attachments)
+          registered.add(attachmentId);
+      }
+    );
+    state.services.removeForwardedAttachment.mockImplementation(async () => {
+      if (!registered.delete(menu.attachmentId)) throw new Error('Not found');
+    });
+
+    const first = state.persistence.upload('draft');
+    await started.promise;
+    const uploading = state.persistence.uploading();
+    const removed = state.persistence.remove(menu);
+    const next = state.persistence.upload('draft');
+    finish.resolve();
+
+    const [, success] = await Promise.all([first, removed, next]);
+    expect(uploading).toBe(true);
+    expect(success).toBe(true);
+    expect(state.form.attachments.list()).toEqual([
+      { ...notes, registrationPending: false },
+    ]);
+    expect([...registered]).toEqual([notes.attachmentId]);
+    expect(state.persistence.uploading()).toBe(false);
+    expect(state.persistence.forwardingPending()).toBe(false);
+  });
+
+  it('removes a pending forwarded file when registration failed', async () => {
+    const state = setup(async () => {}, true);
+    const forwarded = {
+      type: 'forwarded' as const,
+      attachmentId: 'forwarded',
+      registrationPending: true,
+      fileName: 'forward.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    state.form.attachments.add(forwarded);
+    state.services.addForwardedAttachments.mockRejectedValueOnce(
+      new Error('Could not register the file')
+    );
+    await expect(state.persistence.upload('draft')).rejects.toThrow(
+      'Could not register the file'
+    );
+    expect(state.persistence.forwardingPending()).toBe(true);
+    await expect(state.persistence.remove(forwarded)).resolves.toBe(true);
+    expect(state.services.removeForwardedAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({ allowMissing: true })
+    );
+    expect(state.form.attachments.list()).toEqual([]);
+  });
+
+  it('requires a replacement draft to register its forwarded attachments', async () => {
+    const state = setup(async () => {}, true);
+    state.form.attachments.add({
+      type: 'forwarded',
+      attachmentId: 'forwarded',
+      fileName: 'forward.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    });
+    expect(state.persistence.forwardingPending()).toBe(false);
+    state.persistence.detach();
+    state.setDraftId('replacement');
+    expect(state.persistence.forwardingPending()).toBe(true);
+    await state.persistence.upload('replacement');
+    expect(state.persistence.forwardingPending()).toBe(false);
+  });
+
   it('removes local and forwarded attachments through the appropriate operation', async () => {
     const state = setup(async () => {});
     const local = {
@@ -111,13 +206,13 @@ describe('draft attachment persistence', () => {
       attachmentId: 'local',
       inboxId: 'secondary-inbox',
     });
+    await Promise.all(removals);
     expect(state.services.removeForwardedAttachment).toHaveBeenCalledWith({
       draftGeneration: 0,
       draftId: 'draft',
       attachmentId: 'forwarded',
       inboxId: 'secondary-inbox',
     });
-    await Promise.all(removals);
   });
 
   it('re-uploads files after detach and ignores late callbacks from the obsolete upload', async () => {

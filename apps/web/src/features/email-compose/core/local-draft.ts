@@ -32,6 +32,7 @@ export type LocalDraftAttachment =
   | {
       type: 'forwarded';
       attachmentId: string;
+      registrationPending?: boolean;
       fileName: string;
       mimeType: string;
       fileSize: number;

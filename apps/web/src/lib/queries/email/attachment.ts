@@ -238,6 +238,7 @@ type AddForwardedAttachmentsParams = {
   draftID: string;
   draftGeneration?: number;
   attachments: { attachmentID: string }[];
+  onRegistered?: (attachmentId: string) => Promise<void>;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
 };
@@ -259,6 +260,7 @@ export const useAddForwardedAttachmentsMutation = (
               params.linkId
             )
         );
+        await params.onRegistered?.(att.attachmentID);
       }
     },
     ...withCallbacks<void, Error, AddForwardedAttachmentsParams>(
@@ -276,6 +278,8 @@ type RemoveForwardedAttachmentParams = {
   draftID: string;
   draftGeneration?: number;
   attachmentID: string;
+  /** Registration may never have committed for a newly forwarded file. */
+  allowMissing?: boolean;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
 };
@@ -285,17 +289,18 @@ export const useRemoveForwardedAttachmentMutation = (
 ) => {
   return useMutation(() => ({
     mutationFn: async (params: RemoveForwardedAttachmentParams) => {
-      await throwOnErr(
-        async () =>
-          await emailClient.removeForwardedAttachment(
-            {
-              draftID: params.draftID,
-              draftGeneration: params.draftGeneration,
-              attachmentID: params.attachmentID,
-            },
-            params.linkId
-          )
+      const result = await emailClient.removeForwardedAttachment(
+        {
+          draftID: params.draftID,
+          draftGeneration: params.draftGeneration,
+          attachmentID: params.attachmentID,
+        },
+        params.linkId
       );
+      if (result.isErr() && params.allowMissing) {
+        if (result.error.every((error) => error.code === 'NOT_FOUND')) return;
+      }
+      await throwOnErr(async () => result);
     },
     ...withCallbacks<void, Error, RemoveForwardedAttachmentParams>(
       {
