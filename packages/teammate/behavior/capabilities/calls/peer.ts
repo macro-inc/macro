@@ -93,13 +93,28 @@ export const isAgent = (
   attributes: Readonly<Record<string, string>> | undefined
 ): boolean => attributes?.[programAttribute] === agentProgram;
 
-/** Whether turns go by the data channel: everyone else here is an agent that has sent one. */
+/** Someone else in the room. `service`: the call's own machinery (its transcription agent, a recorder), never part of the conversation. */
+export type Other = {
+  readonly identity: string;
+  readonly agent: boolean;
+  readonly service?: boolean;
+};
+
+/** Who takes part in the conversation: everyone but the call's own services. */
+export const talking = (others: readonly Other[]): readonly Other[] =>
+  others.filter(({ service }) => service !== true);
+
+/** Whether turns go by the data channel: everyone else talking here is an agent that has sent one. */
 export const peerTurns = (
-  others: readonly { readonly identity: string; readonly agent: boolean }[],
+  others: readonly Other[],
   speaking: ReadonlySet<string>
-): boolean =>
-  others.length > 0 &&
-  others.every(({ identity, agent }) => agent && speaking.has(identity));
+): boolean => {
+  const here = talking(others);
+  return (
+    here.length > 0 &&
+    here.every(({ identity, agent }) => agent && speaking.has(identity))
+  );
+};
 
 /**
  * A peer finished a turn. Free: answer it. Mid-reply, the two collided, and
