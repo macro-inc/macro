@@ -97,7 +97,7 @@ sfs_delete = []
 
 [dependencies]
 teammate_events_outbound = { workspace = true }
-hosted_runtimes_outbound = { workspace = true }
+hosted_runtimes_outbound = { workspace = true, features = ["fleet"] }
 agent_credentials = { workspace = true, features = ["postgres"] }
 service_urls = { workspace = true }
 async-trait = { workspace = true }
