@@ -1,5 +1,5 @@
-use async_graphql::{Context, ID, Object};
-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
+use async_graphql::{Context, ErrorExtensions, ID, Object};
+use entity_access::domain::models::{AccessError, EditAccessLevel, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use graphql_common::{GraphqlCacheDeletion, GraphqlPropertyEntityType, parse_id};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -7,15 +7,17 @@ use models_properties::api::requests::SetPropertyValue;
 use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use models_properties::shared::{DateRange, EntityReference};
 use properties::domain::model::EntityPropertyOptionUpdate;
-use properties::{ManagedTeamDefinitions, PropertiesService};
+use properties::{ManagedTeamDefinitions, PropertiesErr, PropertiesService};
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
 
-use crate::catalog::PropertyCatalogWriter;
+use crate::catalog::{PropertyCatalogWriter, properties_error};
 use crate::objects::GraphqlProperty;
 
 #[cfg(test)]
 mod delete_test;
+#[cfg(test)]
+mod refusal_test;
 
 /// Mutation root for entity property writes.
 #[derive(Default)]
@@ -464,6 +466,30 @@ impl GraphqlDateRangeInput {
     }
 }
 
+/// A property writer's failure as a GraphQL error. A properties-domain
+/// refusal (one agent per Assignees, an agent the writer may not use, a
+/// required property) keeps its message and `extensions.code`, as catalog
+/// writes do; a denied edit is `FORBIDDEN`. Nothing quotes the report's
+/// source locations or tracing spans.
+fn writer_error(report: rootcause::Report) -> async_graphql::Error {
+    if let Some(err) = report.downcast_current_context::<PropertiesErr>() {
+        return properties_error(err);
+    }
+    match report.downcast_current_context::<AccessError>() {
+        Some(err @ (AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_))) => {
+            let message = err.to_string();
+            async_graphql::Error::new(message)
+                .extend_with(|_, extensions| extensions.set("code", "FORBIDDEN"))
+        }
+        Some(_) => {
+            tracing::error!(error = ?report, "property write failed");
+            async_graphql::Error::new("property write failed")
+                .extend_with(|_, extensions| extensions.set("code", "INTERNAL"))
+        }
+        None => async_graphql::Error::new(report.format_current_context().to_string()),
+    }
+}
+
 /// An RFC 3339 date-time.
 fn parse_date(value: &str) -> async_graphql::Result<chrono::DateTime<chrono::Utc>> {
     chrono::DateTime::parse_from_rfc3339(value)
@@ -567,7 +593,7 @@ where
         writer
             .delete_entity_property(entity_type.into_model(), entity_id, assignment_id)
             .await
-            .map_err(|err| async_graphql::Error::new(err.to_string()))?;
+            .map_err(writer_error)?;
         Ok(GraphqlCacheDeletion::new(
             "GraphqlProperty",
             entity_property_id,
@@ -614,7 +640,7 @@ where
                 value,
             )
             .await
-            .map_err(|err| async_graphql::Error::new(err.to_string()))?;
+            .map_err(writer_error)?;
 
         Ok(GraphqlProperty::new(property))
     }
@@ -640,7 +666,7 @@ where
                 updates,
             )
             .await
-            .map_err(|err| async_graphql::Error::new(err.to_string()))?;
+            .map_err(writer_error)?;
 
         Ok(properties.into_iter().map(GraphqlProperty::new).collect())
     }

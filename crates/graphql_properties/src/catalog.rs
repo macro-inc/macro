@@ -281,14 +281,20 @@ where
 /// Map a domain refusal to a GraphQL error whose `extensions.code` names its
 /// REST status class, so a client can tell a rejected write from a fault.
 fn catalog_error(err: PropertiesErr) -> async_graphql::Error {
+    properties_error(&err)
+}
+
+/// [`catalog_error`] for a refusal the caller still holds, such as one inside
+/// a writer's report.
+pub(crate) fn properties_error(err: &PropertiesErr) -> async_graphql::Error {
     // What a conflict collided with, for a client to explain it.
-    let reason = match &err {
+    let reason = match err {
         PropertiesErr::ReservedName(_) => Some("RESERVED_NAME"),
         PropertiesErr::DuplicateDefinitionName => Some("NAME_TAKEN"),
         PropertiesErr::DuplicateOptionValue => Some("OPTION_VALUE_TAKEN"),
         _ => None,
     };
-    let code = match &err {
+    let code = match err {
         PropertiesErr::Validation(_) => "BAD_REQUEST",
         PropertiesErr::NotFound
         | PropertiesErr::OptionNotFound
