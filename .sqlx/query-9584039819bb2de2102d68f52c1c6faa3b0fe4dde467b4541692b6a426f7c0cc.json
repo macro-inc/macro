@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO team_user (team_id, user_id, team_role, seat_included)\n            VALUES (\n                $1,\n                $2,\n                'member',\n                $3 OR EXISTS (SELECT 1 FROM \"User\" WHERE id = $2 AND \"isAgent\")\n            )\n            ON CONFLICT DO NOTHING\n            RETURNING seat_included\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seat_included",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9584039819bb2de2102d68f52c1c6faa3b0fe4dde467b4541692b6a426f7c0cc"
+}

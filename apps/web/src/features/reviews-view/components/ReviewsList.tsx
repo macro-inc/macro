@@ -21,15 +21,16 @@ import {
   ListEntity,
   ListLayoutProvider,
 } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import type { GithubLinkStatus } from '@queries/auth/github-link';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   Match,
   onCleanup,
@@ -304,20 +305,7 @@ export function ReviewsList(props: ReviewsListProps) {
 
   return (
     <section aria-label="Reviews" class="flex size-full min-h-0 flex-col">
-      <Suspense
-        fallback={
-          <div
-            role="status"
-            class="grid flex-1 place-items-center text-ink-muted"
-          >
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading reviews"
-              class="size-5 animate-spin"
-            />
-          </div>
-        }
-      >
+      <Suspense fallback={<ReviewRowsSkeleton />}>
         <Switch>
           <Match
             when={
@@ -325,16 +313,7 @@ export function ReviewsList(props: ReviewsListProps) {
               (matchesViewer() && props.githubIdentityLoading)
             }
           >
-            <div
-              role="status"
-              class="grid flex-1 place-items-center text-ink-muted"
-            >
-              <SpinnerIcon
-                aria-hidden={false}
-                aria-label="Loading reviews"
-                class="size-5 animate-spin"
-              />
-            </div>
+            <ReviewRowsSkeleton />
           </Match>
           <Match when={source.error()}>
             <div
@@ -392,12 +371,7 @@ export function ReviewsList(props: ReviewsListProps) {
                       </Show>
                     }
                   >
-                    <div
-                      role="status"
-                      class="grid min-h-32 place-items-center text-sm text-ink-muted"
-                    >
-                      Searching more pull requests…
-                    </div>
+                    <ReviewRowsSkeleton label="Searching more pull requests" />
                   </Show>
                 }
               >
@@ -513,7 +487,7 @@ export function ReviewsList(props: ReviewsListProps) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={source.isLoadingMore()}
+                    loading={source.isLoadingMore()}
                     onClick={() =>
                       fireAndForget(
                         source.hasMore() ? loadMore() : source.retry(),
@@ -521,18 +495,11 @@ export function ReviewsList(props: ReviewsListProps) {
                       )
                     }
                   >
-                    <Show
-                      when={source.isLoadingMore()}
-                      fallback={
-                        source.pageError()
-                          ? source.hasMore()
-                            ? 'Retry loading more'
-                            : 'Retry loading'
-                          : 'Load more'
-                      }
-                    >
-                      <SpinnerIcon class="size-3 animate-spin" /> Loading…
-                    </Show>
+                    {source.pageError()
+                      ? source.hasMore()
+                        ? 'Retry loading more'
+                        : 'Retry loading'
+                      : 'Load more'}
                   </Button>
                 </div>
               </Show>
@@ -549,5 +516,19 @@ export function ReviewsList(props: ReviewsListProps) {
         </Show>
       </Suspense>
     </section>
+  );
+}
+
+/** Pull request rows before they load: status icon, title and meta line. */
+function ReviewRowsSkeleton(props: { label?: string }) {
+  return (
+    <Skeleton.Root
+      label={props.label ?? 'Loading reviews'}
+      class="min-h-0 flex-1 overflow-hidden px-2"
+    >
+      <For each={[0, 1, 2, 3, 4, 5, 6, 7]}>
+        {() => <Skeleton.Row variant="entity" lines={2} width="3/5" />}
+      </For>
+    </Skeleton.Root>
   );
 }

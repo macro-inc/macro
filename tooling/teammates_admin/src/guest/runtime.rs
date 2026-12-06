@@ -8,8 +8,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 /// How the runtime is selected and replaced on this computer.
 pub(crate) trait RuntimeTransaction: Send + Sync + 'static {
-    /// The selected runtime's bundle version, or `None` while the image's
-    /// own runtime is selected.
+    /// The selected runtime's bundle version, or `None` while none is selected.
     fn selected(&self) -> Option<String>;
 
     /// Run an update to `bundle` (already [`RuntimeBundle::well_formed`]) to

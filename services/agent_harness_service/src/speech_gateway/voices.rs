@@ -3,18 +3,18 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ai_usage::{AiFeature, UsageContext};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::{SinkExt, StreamExt};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
-use team_agents::domain::models::TeamAgentError;
-use team_agents::domain::models::VoiceModel;
-use team_agents::domain::voice::{Voice, VoiceProvider};
+use team_agents_core::models::TeamAgentError;
+use team_agents_core::models::VoiceModel;
 use tokio_tungstenite::tungstenite::Message as UpstreamMessage;
 use tracing::Span;
 use uuid::Uuid;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
+use {team_agents_core::voice::Voice, team_agents_core::voice::VoiceProvider};
 
 use super::protocol::{MAX_MESSAGE_BYTES, Operation, TTS_SAMPLE_RATE};
 use super::{Meter, SpeechGateway};

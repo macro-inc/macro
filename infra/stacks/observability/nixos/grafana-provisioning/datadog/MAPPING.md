@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not ported.
+Of 157 monitors, 116 are ported, 16 were Grafana rules already and 25 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -89,14 +89,14 @@ Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not po
 | `macrodb-low-burst-balance` | [1062636](https://us5.datadoghq.com/monitors/1062636) | notify | not ported |
 | `rds-low-freeable-memory` | [16918778](https://us5.datadoghq.com/monitors/16918778) | notify | ported, 4 rules |
 | `rds-high-iops` | [16918920](https://us5.datadoghq.com/monitors/16918920) | notify | ported, 4 rules |
-| `rds-storage-utilization` | [6120132](https://us5.datadoghq.com/monitors/6120132) | page | ported, 18 rules |
+| `rds-storage-utilization` | [6120132](https://us5.datadoghq.com/monitors/6120132) | page | ported, 10 rules |
 | `ses-complaint-rate` | [4178105](https://us5.datadoghq.com/monitors/4178105) | page | ported, 1 rule |
 | `ses-bounce-rate` | [1333601](https://us5.datadoghq.com/monitors/1333601) | page | ported, 2 rules |
-| `ses-high-email-sends` | [4757927](https://us5.datadoghq.com/monitors/4757927) | page | ported, 2 rules |
+| `ses-high-email-sends` | [4757927](https://us5.datadoghq.com/monitors/4757927) | notify | ported, 1 rule |
 | `macro-cache-available-memory-low` | [1062487](https://us5.datadoghq.com/monitors/1062487) | page | ported, 2 rules |
 | `cloud-storage-cache-high-cpu` | [1062685](https://us5.datadoghq.com/monitors/1062685) | notify | not ported |
 | `cloud-storage-cache-low-memory` | [1062687](https://us5.datadoghq.com/monitors/1062687) | notify | not ported |
-| `graphql-soup-dss-5xx` | [23404593](https://us5.datadoghq.com/monitors/23404593) | page | ported, 2 rules |
+| `graphql-soup-dss-5xx` | [23404593](https://us5.datadoghq.com/monitors/23404593) | page | ported, 1 rule |
 | `gateway-alb-rejected-connections` | not deployed | notify | ported, 1 rule |
 | `dss-cpu-at-capacity` | not deployed | notify | ported, 1 rule |
 | `graphql-soup-dss-memory` | [23404579](https://us5.datadoghq.com/monitors/23404579) | notify | ported, 2 rules |
@@ -167,12 +167,13 @@ Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not po
 | `search-probe-prefix-unseen` | not deployed | notify | ported, 1 rule |
 | `search-probe-failing` | not deployed | notify | ported, 1 rule |
 | `storage-pool-wait` | not deployed | notify | ported, 2 rules |
-| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | ported, 1 rule |
+| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | not ported |
 | `macrodb-primary-freeable-memory` | [23404625](https://us5.datadoghq.com/monitors/23404625) | notify | already a Grafana rule |
 | `macrodb-replica-freeable-memory` | [23404615](https://us5.datadoghq.com/monitors/23404615) | notify | already a Grafana rule |
 | `macrodb-swap` | [23404624](https://us5.datadoghq.com/monitors/23404624) | notify | already a Grafana rule |
 | `macrodb-load` | [23404613](https://us5.datadoghq.com/monitors/23404613) | notify | already a Grafana rule |
 | `macrodb-cpu` | [23404614](https://us5.datadoghq.com/monitors/23404614) | notify | already a Grafana rule |
+| `macrodb-primary-cpu-saturated` | not deployed | notify | already a Grafana rule |
 | `macrodb-primary-connections` | [23404617](https://us5.datadoghq.com/monitors/23404617) | notify | already a Grafana rule |
 | `macrodb-replica-connections` | [23404622](https://us5.datadoghq.com/monitors/23404622) | notify | already a Grafana rule |
 | `macrodb-replica-lag` | [23404620](https://us5.datadoghq.com/monitors/23404620) | notify | already a Grafana rule |
@@ -325,7 +326,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-0a4461b7c256-crit` (critical, > 5)
 - `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="harness_presence_disagreement" [15m]))`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
 ### `harness-presence-disagreement-dev`
 
@@ -336,7 +337,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-ef7f60973a36-crit` (critical, > 5)
 - `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="harness_presence_disagreement" [15m]))`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/harnesses' router, and in Datadog's last week).
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week).
 
 ## `monitors/whatsapp-session.ts`
 
@@ -823,34 +824,6 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: macro-db-prod and its r
 - Value: `100 - $free / (20 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (20 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
 
-#### macro-db-dev
-
-- Rules: `dd-a8efb4582845-crit` (critical, > 90), `dd-a8efb4582845-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-dev} Average` per minute
-- Value: `100 - $free / (100 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (100 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-dev-read-replica
-
-- Rules: `dd-424a1be15bdc-crit` (critical, > 90), `dd-424a1be15bdc-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-dev-read-replica} Average` per minute
-- Value: `100 - $free / (50 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (50 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-prod
-
-- Rules: `dd-470ac73bfc3e-crit` (critical, > 90), `dd-470ac73bfc3e-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-prod} Average` per minute
-- Value: `100 - $free / (5000 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (5000 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-prod-read-replica
-
-- Rules: `dd-ad8ff8fc3872-crit` (critical, > 90), `dd-ad8ff8fc3872-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-prod-read-replica} Average` per minute
-- Value: `100 - $free / (5000 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (5000 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
 #### observability-grafana
 
 - Rules: `dd-c0512b015dbc-crit` (critical, > 90), `dd-c0512b015dbc-warn` (warning, > 85)
@@ -881,16 +854,16 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: both start in the warni
 
 - Rules: `dd-8ddffa06f549-crit` (critical, > 0.05), `dd-8ddffa06f549-warn` (warning, > 0.03)
 - `ses`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/SES Reputation.BounceRate {} Average` per minute
-- Value: `$ses`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: The account's reputation metric: 0.0247 here when Datadog showed 0.0246.
+- Value: `$ses`; no data keeps the last state, and a missing series keeps its state for a day; once firing, a rule resolves only when the value is no longer > 0.045, or for warning > 0.025, Datadog's recovery threshold.
+- Translation: The account's reputation metric: 0.0247 here when Datadog showed 0.0246. While the critical rule holds between its threshold and its recovery threshold, the warning rule fires too, where Datadog shows critical alone.
 
 ### `ses-high-email-sends`
 
-[SES] HIGH EMAIL SENDS · Datadog [4757927](https://us5.datadoghq.com/monitors/4757927) · pages in Datadog
+[SES] HIGH EMAIL SENDS · Datadog [4757927](https://us5.datadoghq.com/monitors/4757927) · notifies in Datadog
 
-Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: Datadog warned twice on 11-20, at 22:29 for 3 minutes and at 22:36 for 7; Grafana warned a minute later each time, for the same lengths, and neither went critical. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.
+Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: Datadog warned twice on 11-20, at 22:29 for 3 minutes and at 22:36 for 7; Grafana warned a minute later each time, for the same lengths, and neither went critical. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired. Since 2026-12-05 the monitor notifies instead of paging and has no warning band.
 
-- Rules: `dd-2ac9f2f73291-crit` (critical, > 250), `dd-2ac9f2f73291-warn` (warning, > 200)
+- Rules: `dd-2ac9f2f73291-crit` (critical, > 250)
 - `ses`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/SES Send {} Sum` per minute
 - Value: `$ses`.
 - Translation: Sends summed over the hour, as Datadog's `sum(last_1h)` of per-minute sums (`aws.ses.send.sum`). Datadog groups by account, but has SES data from one, the account Grafana reads, and only in us-east-1; CloudWatch has no SES sends in us-east-2, us-west-2 or eu-west-1: 37 in both when compared.
@@ -928,14 +901,15 @@ Rule group `Datadog graphql-soup` (every 1m).
 
 ### `graphql-soup-dss-5xx`
 
-[PROD] GraphQL soup: cloud-storage-service target group 5xx · Datadog [23404593](https://us5.datadoghq.com/monitors/23404593) · pages in Datadog
+[PROD] GraphQL soup: cloud-storage-service target group 5xx rate · Datadog [23404593](https://us5.datadoghq.com/monitors/23404593) · pages in Datadog
 
-Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: each of Datadog's 129 warning or critical episodes overlaps a Grafana one, which starts a median minute earlier and ends a minute later, 106 of them within 5 minutes at both ends; 115 of Grafana's 118 overlap a Datadog one, and the other 3 lasted 1 to 2 minutes. Same state (OK, warning, critical) in 98.3% of minutes. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.
+Comparison: Not compared since the monitor became a rate on 2026-12-05. As a count (> 25, warning > 10), replay 2026-11-13 05:00 to 11-28 00:00 UTC: 115 of Grafana's 118 episodes overlapped Datadog's 129, same state in 98.3% of minutes.
 
-- Rules: `dd-62f0debe358f-crit` (critical, > 25), `dd-62f0debe358f-warn` (warning, > 10)
+- Rules: `dd-62f0debe358f-crit` (critical, > 0.005)
 - `errors`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB HTTPCode_Target_5XX_Count {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9, TargetGroup=targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50} Sum` per minute
-- Value: `$errors`.
-- Translation: The target group's 5xx count on prod-gateway-alb, its only load balancer, summed over 15 minutes. No 5xx means no datapoints, which is OK.
+- `requests`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB RequestCount {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9, TargetGroup=targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50} Sum` per minute
+- Value: `$errors / ($requests + 1000)`; once firing, a rule resolves only when the value is no longer > 0.004, Datadog's recovery threshold.
+- Translation: The target group's 5xx responses as a share of its requests on prod-gateway-alb, its only load balancer, over 15 minutes, with 1,000 added to the requests as Datadog's query does, so a quiet window needs more errors to cross 0.5%. No 5xx means no datapoints, which sums to 0.
 
 ### `gateway-alb-rejected-connections`
 
@@ -1291,7 +1265,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-0d9576840571-crit` (critical, >= 85), `dd-0d9576840571-warn` (warning, >= 70)
 - `sold`: instant query. Mimir: `avg_over_time((100 * max (computer_capacity_allocated{deployment_environment="prod", scope="fleet", resource="sold_units"}) / max (computer_capacity_total{deployment_environment="prod", scope="fleet", resource="sold_units"}))[15m:1m])`
 - Value: `$sold`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Units computers hold as a percentage of the units the fleet can sell, averaged over 15 minutes at one-minute steps, from the gauges agent-harness-service's computer operator records. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: Units computers hold as a percentage of the units the fleet can sell, averaged over 15 minutes at one-minute steps, from the gauges agent-harness-service's computer operator records. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `computer-host-capacity`
 
@@ -1302,7 +1276,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-0d3c88bd496c-crit` (critical, >= 85), `dd-0d3c88bd496c-warn` (warning, >= 70)
 - `sold`: instant query. Mimir: `avg_over_time((100 * max by (host_id, host) (computer_capacity_allocated{deployment_environment="prod", scope="host", resource="sold_units"}) / max by (host_id, host) (computer_capacity_total{deployment_environment="prod", scope="host", resource="sold_units"}))[15m:1m])`
 - Value: `$sold`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: The same per host. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: The same per host. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ## `monitors/firecracker.ts`
 
@@ -1323,7 +1297,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-8e0cdaa55797-crit` (critical, > 1)
 - `pressure`: instant query. Mimir: `avg_over_time((max by (host) (computer_host_memory_used_ratio{deployment_environment="prod"}) / min by (host) (computer_host_memory_high_watermark_ratio{deployment_environment="prod"}))[5m:1m])`
 - Value: `$pressure`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Used over high-watermark memory per host, averaged over 5 minutes at one-minute steps, from the gauges agent-harness-service reports per host (`host` is the gauges' own attribute). ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: Used over high-watermark memory per host, averaged over 5 minutes at one-minute steps, from the gauges agent-harness-service reports per host (`host` is the gauges' own attribute). ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `firecracker-host-unhealthy`
 
@@ -1649,7 +1623,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-edebff8a58f8-crit` (critical, > 0)
 - `events`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_index_dropped_events_total{deployment_environment="prod"} + 0) - last_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_dropped_events_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_dropped_events_total{deployment_environment="prod"} + 0))[15m:1m]))`
 - Value: `$events`.
-- Translation: The counter's events in 15 minutes per `entity_type`. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: The counter's events in 15 minutes per `entity_type`. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `search-offset-reset`
 
@@ -1660,7 +1634,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-a1bc62cc2ffb-crit` (critical, > 0)
 - `resets`: instant query. Mimir: `sum by (topic) (sum_over_time((((kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"} + 0) - last_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1h] offset 1m) unless ignoring () ((min_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1m]) < last_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1h] offset 1m)) or resets(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1m]) > 0)) or (kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"} + 0))[10m:1m]))`
 - Value: `$resets`.
-- Translation: The counter's resets in 10 minutes per `topic`, from search-processing-service's consumers (every consumer records it; `job` is the service). No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: The counter's resets in 10 minutes per `topic`, from search-processing-service's consumers (every consumer records it; `job` is the service). No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `search-failed-bulk-items`
 
@@ -1671,7 +1645,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-a69aa8e6213c-crit` (critical, > 0)
 - `items`: instant query, 7m late. Mimir: `min_over_time((sum by (entity_type, failure) (sum_over_time((((search_index_failed_bulk_items_total{deployment_environment="prod"} + 0) - last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_failed_bulk_items_total{deployment_environment="prod"} + 0))[5m:1m])))[30m:5m]) and on (entity_type, failure) count_over_time((sum by (entity_type, failure) (sum_over_time((((search_index_failed_bulk_items_total{deployment_environment="prod"} + 0) - last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_failed_bulk_items_total{deployment_environment="prod"} + 0))[5m:1m])))[30m:5m]) == 6`
 - Value: `$items`.
-- Translation: Failed items per five-minute bucket per `entity_type` and `failure`, at their fewest over the half hour, 7 minutes late as Datadog evaluates it. A bucket without a reading counts as none, as Datadog's `default_zero` does: a group needs all six. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: Failed items per five-minute bucket per `entity_type` and `failure`, at their fewest over the half hour, 7 minutes late as Datadog evaluates it. A bucket without a reading counts as none, as Datadog's `default_zero` does: a group needs all six. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `search-probe-late`
 
@@ -1682,7 +1656,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-986c534ffd48-crit` (critical, >= 3)
 - `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"} + 0))[15m:1m]))`
 - Value: `$rounds`.
-- Translation: Late rotation rounds in 15 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+- Translation: Late rotation rounds in 15 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
 
 ### `search-probe-unseen`
 
@@ -1693,7 +1667,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-f35ed92ef040-crit` (critical, >= 2)
 - `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"} + 0))[30m:1m]))`
 - Value: `$rounds`.
-- Translation: Unseen rotation rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+- Translation: Unseen rotation rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
 
 ### `search-probe-prefix-unseen`
 
@@ -1704,7 +1678,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-a7680b413536-crit` (critical, >= 2)
 - `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"} + 0))[30m:1m]))`
 - Value: `$rounds`.
-- Translation: Unseen crowded-prefix rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+- Translation: Unseen crowded-prefix rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
 
 ### `search-probe-failing`
 
@@ -1715,7 +1689,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-a78334e624b4-crit` (critical, > 0.5)
 - `share`: instant query. Mimir: `sum by (entity_type, operation) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"} + 0))[15m:1m])) / sum by (entity_type, operation) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"} + 0))[15m:1m]))`
 - Value: `$share`.
-- Translation: Failed rounds' share of the probed ones in 15 minutes per `entity_type` and `operation`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+- Translation: Failed rounds' share of the probed ones in 15 minutes per `entity_type` and `operation`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
 
 ## `monitors/storage-pool.ts`
 
@@ -1730,26 +1704,17 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-8549e8045d2b-crit` (critical, > 5), `dd-8549e8045d2b-warn` (warning, > 0.5)
 - `seconds`: instant query. Mimir: `sum_over_time(((histogram_quantile(1, sum by (le, db_client_connection_pool_name) (((db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"} + 0) - last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m) unless ignoring (le) ((min_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0 or (min_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0)) or (db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"} + 0))) >= 0) or (sum by (db_client_connection_pool_name) (((db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"} + 0) - last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m) unless ignoring (le) ((min_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0 or (min_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0)) or (db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"} + 0)) * 0))[10m:1m]) / 10`
 - Value: `$seconds`.
-- Translation: Each minute's longest wait for a database connection per pool, in seconds, averaged over 10 minutes with a minute without a wait as 0. The histogram has buckets, not Datadog's exact maximum, so a minute's longest wait reads as the top of its bucket (0.6 s reads as 1 s): both thresholds are bucket bounds, so a minute is above one exactly when Datadog's is, but the average comes out higher and can fire sooner. No data until cloud-storage-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+- Translation: Each minute's longest wait for a database connection per pool, in seconds, averaged over 10 minutes with a minute without a wait as 0. The histogram has buckets, not Datadog's exact maximum, so a minute's longest wait reads as the top of its bucket (0.6 s reads as 1 s): both thresholds are bucket bounds, so a minute is above one exactly when Datadog's is, but the average comes out higher and can fire sooner. No data until cloud-storage-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ## `monitors/macrodb.ts`
 
-Rule groups `Datadog macrodb every 5m` (every 5m), `Datadog macrodb` (every 1m).
+Rule group `Datadog macrodb` (every 1m).
 
 ### `macrodb-free-storage-forecast`
 
-[PROD] macro-db-prod free storage forecast to run low within a week · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
+[PROD] macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
 
-Comparison: Live from 2026-11-30 08:06 UTC, its first evaluations: both instances critical (the band's low edge within the week: 37 GB for macro-db-prod, 118 GB for its replica), as in Datadog, which has been in Alert on both since 11-27 07:16 UTC.
-
-- Rules: `dd-b9093b523f81-crit` (critical, <= 500000000000), in `Datadog macrodb every 5m`
-- `points`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `mean`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `running`: mean over 168h. CloudWatch us-east-1: `RUNNING_SUM(FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR))`
-- `square`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)^2`
-- `repeated`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), REPEAT)`
-- Value: `$mean + (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (($points - 1) / 2 + $repeated - $points + 168 * ((6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) < 0)) - abs($square - $mean * $mean - (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * ($points * $points - 1) / 12) ** 0.5`; no data keeps the last state, and a missing series keeps its state for a day; while `$points >= 2` is false the rule keeps its state.
-- Translation: Datadog's linear forecast of each instance's hourly mean (its `min:` is across an instance's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its lowest in the next week less one deviation, the low edge of Datadog's band. `macro-db-prod*` is the primary and its replica. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.
+Not ported. Datadog forecasts used bytes, `aws.rds.total_storage_space` less free, against the 10,000 GiB autoscaling cap. Grafana has no allocated-storage series (CloudWatch has only free space), and a forecast of free space alone resets at every autoscale step, so its shadow was removed (alerting.nix's deleteRules).
 
 ### `macrodb-primary-freeable-memory`
 
@@ -1780,6 +1745,12 @@ Already a Grafana rule: `macrodb-load-crit`, `macrodb-load-warn`. The rule is in
 [PROD] macro-db-prod CPU high · Datadog [23404614](https://us5.datadoghq.com/monitors/23404614) · notifies in Datadog
 
 Already a Grafana rule: `macrodb-cpu-crit`, `macrodb-cpu-warn`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: Each instance's `CPUUtilization` Average, averaged over 15 minutes, warning above 70 and critical above 85%. Grafana pages on critical; Datadog's copy only notifies.
+
+### `macrodb-primary-cpu-saturated`
+
+[PROD] macro-db-prod CPU saturated · Datadog not deployed · notifies in Datadog
+
+Already a Grafana rule: `macrodb-primary-cpu-saturated-crit`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. Datadog's copy reads the same minimum 15 minutes late and recovers once that minimum is under 80. It notifies, as Datadog's copy will once the monitoring stack deploys it.
 
 ### `macrodb-primary-connections`
 

@@ -9,9 +9,8 @@ import {
   staticFileIdEndpoint,
   staticFileSizedEndpoint,
 } from '@core/constant/servers';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, cn } from '@ui';
+import { Button, cn, Spinner } from '@ui';
 import {
   children,
   createMemo,
@@ -85,7 +84,7 @@ function MediaAttachmentItem(props: {
   const pendingOverlay = () => (
     <Show when={isPending()}>
       <div class="absolute inset-0 flex items-center justify-center rounded-2xl">
-        <SpinnerIcon class="size-4 animate-spin" />
+        <Spinner size="sm" label="Uploading" />
       </div>
     </Show>
   );
@@ -172,7 +171,7 @@ function DocumentAttachmentItem(props: {
     <div class="ph-no-capture group flex items-center px-2 py-1.5 space-x-1.5 hover:bg-hover hover-transition-bg cursor-default text-sm border border-edge-muted rounded-xs">
       <Show
         when={!props.attachment.pending}
-        fallback={<SpinnerIcon class="size-4 animate-spin" />}
+        fallback={<Spinner size="sm" label="Uploading" />}
       >
         <EntityIcon
           targetType={props.attachment.iconType ?? 'unknown'}

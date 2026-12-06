@@ -39,6 +39,7 @@ import {
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -63,7 +64,6 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -140,6 +140,10 @@ const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+// The owner's day (`config.timeZone`) is Macro's answer as the agent starts;
+// scripts read the one the agent's process last learned.
+if (runsTheAgent) await wiring.ownerTimeZone.learn();
 
 // A key a newer template added, or a typo: ignored, and said once per start.
 if (runsTheAgent && base.config.unknownSettings.length > 0)
@@ -557,11 +561,17 @@ const side = sideCalls({
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
 const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Every session's `<current_time>`: the owner's zone as Macro answers it.
+const time = {
+  now: () => base.clock.now(),
+  ownerZone: wiring.ownerTimeZone.current,
+};
 // Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
   agentDirectory: piDirectory,
   skills: [packagedSkills],
+  time: { ...time, askOwner: true },
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
@@ -574,6 +584,7 @@ const sideRun = sideRuns({
     runtime: models,
     agentDirectory: piDirectory,
     skills: [],
+    time: { ...time, askOwner: false },
   }),
   spend,
   room: dailyRoom({

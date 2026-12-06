@@ -114,3 +114,32 @@ export function databaseCellValues(
   }
   return [value];
 }
+
+export type CellMentionOpener<T = unknown> = {
+  open: T | undefined;
+  shiftOpens: boolean;
+};
+
+/**
+ * Picks the mention opener for a cell and whether Shift-clicking it opens a
+ * split instead of extending table range selection. Document and project
+ * openers keep range selection; only a host-supplied title opener opts into
+ * Shift-opening.
+ */
+export function resolveCellMentionOpener<T>(
+  column: Pick<DatabaseViewColumn, 'specificEntityType'>,
+  isTitle: boolean,
+  openers: {
+    document?: T;
+    project?: T;
+    title?: T;
+  }
+): CellMentionOpener<T> {
+  if (column.specificEntityType === 'DOCUMENT' && openers.document)
+    return { open: openers.document, shiftOpens: false };
+  if (column.specificEntityType === 'INITIATIVE' && openers.project)
+    return { open: openers.project, shiftOpens: false };
+  if (isTitle && openers.title)
+    return { open: openers.title, shiftOpens: true };
+  return { open: undefined, shiftOpens: false };
+}

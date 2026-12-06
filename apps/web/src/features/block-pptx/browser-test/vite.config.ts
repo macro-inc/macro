@@ -13,7 +13,10 @@ const workspaceDirectory = fileURLToPath(
 );
 
 const corpusDirectory = fileURLToPath(
-  new URL('../../../../../../crates/pptx_engine/tests/corpus/', import.meta.url)
+  new URL(
+    '../../../../../../crates/engines/pptx/pptx_engine/tests/corpus/',
+    import.meta.url
+  )
 );
 
 export default defineConfig({
@@ -36,7 +39,7 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 3018,
+    port: Number(process.env.PPTX_BROWSER_PORT ?? 3018),
     strictPort: true,
     // The corpus decks and the wasm package live outside this directory.
     fs: { allow: [workspaceDirectory] },

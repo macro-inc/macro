@@ -2,8 +2,8 @@ import type { Attachment, AttachmentPreview } from '@core/component/AI/types';
 import { isImageAttachment } from '@core/component/AI/util/attachment';
 import { ImagePreview } from '@core/component/ImagePreview';
 import { toast } from '@core/component/Toast/Toast';
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import XIcon from '@icon/system/regular/x.svg';
+import { Spinner } from '@ui/components/Spinner';
 import type { Accessor } from 'solid-js';
 import { createSignal, For, Match, Show, Suspense, Switch } from 'solid-js';
 
@@ -18,7 +18,7 @@ export function AttachmentList(props: AttachmentListProps) {
     <div class="flex flex-row w-full space-x-2 items-end flex-wrap overflow-x-hidden pb-1">
       <For each={props.attached().filter(isImageAttachment)}>
         {(attachment) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <ImageAttachment
               attachment={attachment}
               onRemove={() => props.removeAttachment(attachment.entity_id)}
@@ -50,12 +50,12 @@ function UploadingAttachment(props: AttachmentPreview) {
     <Switch>
       <Match when={isImageAttachment(props)}>
         <div class="flex flex-col items-center justify-center gap-2 size-15 border border-edge rounded-md bg-surface">
-          <Spinner class="size-4 animate-spin text-ink-muted" />
+          <Spinner decorative class="size-4 text-ink-muted" />
         </div>
       </Match>
       <Match when={!isImageAttachment(props)}>
         <div class="flex items-center gap-1 px-1 py-0.5 text-sm cursor-default border border-edge-muted rounded-xs max-w-full min-w-0">
-          <Spinner class="size-4 shrink-0 animate-spin text-ink-muted" />
+          <Spinner decorative class="size-4 shrink-0 text-ink-muted" />
           <span class="truncate">{uploadingFilename(props)}</span>
         </div>
       </Match>

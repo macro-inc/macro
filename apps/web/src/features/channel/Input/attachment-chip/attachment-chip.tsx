@@ -1,7 +1,6 @@
 import { EntityIcon } from '@core/component/EntityIcon';
-import Spinner from '@icon/system/regular/spinner-gap.svg';
 import Close from '@icon/system/regular/x.svg';
-import { Button } from '@ui';
+import { Button, Spinner } from '@ui';
 import { Show } from 'solid-js';
 import type { InputAttachmentData } from '../types';
 
@@ -17,7 +16,7 @@ export function AttachmentChip(props: AttachmentChipProps) {
     <>
       <Show
         when={!props.attachment.pending}
-        fallback={<Spinner class="size-3.5 animate-spin" />}
+        fallback={<Spinner size="sm" label="Uploading" class="size-3.5" />}
       >
         <EntityIcon
           targetType={props.attachment.iconType ?? 'unknown'}

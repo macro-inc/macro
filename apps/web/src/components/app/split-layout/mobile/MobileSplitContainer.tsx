@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
 import { isMobile } from '@core/mobile/isMobile';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createComputed,
@@ -119,7 +121,14 @@ export function MobileSplitContainer(props: MobileSplitContainerProps) {
                         motion.handleTransitionEnd(e, isFront())
                       }
                     >
-                      <Suspense>
+                      <Suspense
+                        fallback={
+                          <Skeleton.Pane
+                            label={t('common.loading')}
+                            class="touch:pt-(--mobile-content-inset-top)"
+                          />
+                        }
+                      >
                         <SplitPanel
                           split={current().split}
                           handle={current().handle}

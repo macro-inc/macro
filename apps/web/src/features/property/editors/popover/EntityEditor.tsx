@@ -28,6 +28,7 @@ import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
+import { PickerRowsSkeleton } from '../picker-skeleton';
 import {
   assigneeOptions,
   pickedOutsiders,
@@ -88,7 +89,7 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
       {(id) => (
         <Show when={openInvitee()} keyed>
           {(email) => (
-            <Suspense>
+            <Suspense fallback={null}>
               <TaskShareInvite
                 taskId={id()}
                 email={email}
@@ -296,9 +297,7 @@ function EntityEditorSelector(
   return (
     <>
       <Suspense
-        fallback={
-          <div class="px-3 py-4 text-sm text-ink-muted">Loading...</div>
-        }
+        fallback={<PickerRowsSkeleton label="Loading options" search />}
       >
         <PropertyEntitySelector
           config={{
@@ -340,11 +339,16 @@ function EntityEditorSelector(
           onCancel={props.onCancel}
         />
       </Suspense>
-      <Show when={showRosterStatus()}>
+      <Show when={isAssignees && team.isLoading()}>
+        <PickerRowsSkeleton
+          label={t('viewMenus.loadingTeamMembers')}
+          leading="avatar"
+          count={3}
+        />
+      </Show>
+      <Show when={isAssignees && team.isError()}>
         <div role="status" class="shrink-0 px-3 py-2 text-sm text-ink-muted">
-          {team.isLoading()
-            ? t('viewMenus.loadingTeamMembers')
-            : t('viewMenus.teamMembersUnavailable')}
+          {t('viewMenus.teamMembersUnavailable')}
         </div>
       </Show>
       <Show

@@ -15,9 +15,12 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. It
-runs none of the web app, workspace Rust, functional or browser suites;
-[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+web app's Vitest suite it runs only the files a change can break: those it
+changes and those importing what it changes (`Test (changed files)`, `vitest
+--changed` against `main`). It runs none of the workspace Rust, functional or
+browser suites, nor the whole Vitest suite; [Main tests](#main-tests) run them
+after the merge. Typecheck still runs a
 few small package tests beside their type checks (such as the SDK docs and
 the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
 Run the tests your change affects before you ask for CI.
@@ -76,7 +79,9 @@ On `main` the suites use caches no pull request job writes, so a pull
 request cannot leave files there that `main`'s verdict reads: runner volumes
 and remote sccaches of their own (`main-tests` and `main-tests-web`),
 code-mode assets built on that volume, and a nextest package selector built
-from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+from the tested tree. Namespace keeps only what a passing job writes to a
+volume, so a failing Vitest shard also saves its module cache to the Actions
+cache, and every shard restores the newest such copy over the volume's. They skip the Nix seed and wasm package HTTP cache.
 Only a run of `main` itself uses them: the base job compares the ref
 case-sensitively, since an expression's `==` would also match a branch
 named `Main`. This keeps pull request builds out by name, not by
@@ -126,6 +131,17 @@ workflow run email_e2e.yml --ref <branch>` (`-f known_bugs=true` adds the
 known bugs). The [suite's README](../../apps/web/tests/email-e2e/README.md)
 has the trigger table and the other commands.
 
+The Rust suite includes real-server IMAP journeys. Its scenarios job starts
+`docker/imap-lab/start.sh` for Dovecot, SMTP capture and a disposable local KMS
+key; the search and known-bug jobs do not start that lab. Gmail and Outlook
+continue to use their provider emulators. The IMAP
+browser journeys run in `email_e2e_full_stack.yml`, which prepares the lab TLS
+fixtures and starts the stack with `docker/imap-lab/browser-profile`.
+`IMAP_LAB_REQUIRED=true` makes missing desktop or phone IMAP evidence fail that
+tier's coverage check. Run that workflow on IMAP pull requests as well:
+`gh workflow run email_e2e_full_stack.yml --ref <branch>`. See the
+[lab guide](../../docker/imap-lab/README.md).
+
 Each workflow's pushes to `main` queue as the dev deploys do: one run at a
 time, never cancelled, and of the pushes that come meanwhile only the newest
 waits; a newer push replaces (cancels) the one waiting. A replaced commit is
@@ -146,7 +162,7 @@ last job is the same `Tell Macro Alerts` job, so what follows holds for it
 too, with the nightly run in place of the sweep.
 
 The connectors suite (`connectors_e2e.yml`,
-[its guide](../../crates/connectors_e2e/AGENTS.md)) drives dev as two real test
+[its guide](../../crates/testing/connectors_e2e/AGENTS.md)) drives dev as two real test
 accounts, so it runs only nightly at 05:00 UTC and by hand
 (`gh workflow run connectors_e2e.yml --ref <branch>`): never on pull requests
 or pushes. Its last job, `Tell the connectors channel`, is the same job posting
@@ -220,19 +236,19 @@ last pass.
    that will not be fixed now: keep the test, asserting the right behaviour,
    and mark it as a known bug, so it stops gating. A Rust scenario gets
    `#[ignore = "known bug: <class id>"]`
-   ([`crates/email_e2e/AGENTS.md`](../../crates/email_e2e/AGENTS.md)); a
+   ([`crates/testing/email_e2e/AGENTS.md`](../../crates/testing/email_e2e/AGENTS.md)); a
    browser test gets `{ tag: '@known-bug' }` and a line in
    `ledger/waivers.tsv`
    ([README](../../apps/web/tests/email-e2e/README.md)). A bug that shows
    only in some runs is also tagged `@sometimes` (browser) or named under
-   `[[intermittent_bug]]` in `crates/email_e2e/coverage/waivers.toml` (Rust).
+   `[[intermittent_bug]]` in `crates/testing/email_e2e/coverage/waivers.toml` (Rust).
    A channels test is marked `knownDefect()` with a row in
    `ledger/known-defects.tsv`, or wraps the check in `failsSometimes` with a
    row in `ledger/intermittent-defects.tsv`.
 4. Kept for a known bug and now passing: the bug is fixed, and the alert
    comes from the known-bug report, not from a gating test. Remove the
    `#[ignore]` and the `bug` line of its function in
-   `crates/email_e2e/coverage/functions.toml`, or the `@known-bug` tag and
+   `crates/testing/email_e2e/coverage/functions.toml`, or the `@known-bug` tag and
    its waiver line, so the test gates again.
    The channels suite runs its known-defect tests in every run, so one that
    passes fails the run and is named with the failed tests as "marked as a

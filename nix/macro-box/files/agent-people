@@ -2,8 +2,8 @@
 # harness runs it through the fleet's exec, as macro, with one JSON request
 # line on stdin, and reads one JSON answer line from stdout. It runs the
 # selected runtime's people-view.ts (packages/teammate) on the agent's people
-# directory: the runtime start-agent would run (the current bundle, else the
-# image's), never anything of the agent's own repository.
+# directory: the runtime start-agent would run (the current bundle; the image
+# carries none), never anything of the agent's own repository.
 #
 # It runs outside the agent's sandbox, so nothing the agent can write runs:
 # Bun gets a cleared environment, the root-owned runtime directory as its
@@ -14,17 +14,18 @@
 #
 # Exit codes: the script's (0 answered, 2 a request it can't read); 3 when
 # the selected runtime has no people-view.ts (an older runtime: Macro answers
-# "outdated"); 1 when the runtime selection is broken.
-# _agent.nix provides image_runtime, bundles, people and bun.
-runtime=$image_runtime
-if [[ -L $bundles/current ]]; then
-  version=$(readlink "$bundles/current")
-  if [[ ! $version =~ ^[0-9a-f]{40}$ ]]; then
-    echo "macro-agent-people: the runtime selection is broken" >&2
-    exit 1
-  fi
-  runtime=$bundles/$version
+# "outdated"); 1 when no runtime is installed or the selection is broken.
+# _agent.nix provides bundles, people and bun.
+if [[ ! -L $bundles/current ]]; then
+  echo "macro-agent-people: no runtime is installed" >&2
+  exit 1
 fi
+version=$(readlink "$bundles/current")
+if [[ ! $version =~ ^[0-9a-f]{40}$ ]]; then
+  echo "macro-agent-people: the runtime selection is broken" >&2
+  exit 1
+fi
+runtime=$bundles/$version
 script=$runtime/node_modules/@macro-inc/teammate/people-view.ts
 if [[ ! -f $script ]]; then
   echo "macro-agent-people: the runtime has no people-view.ts" >&2

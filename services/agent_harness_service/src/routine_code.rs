@@ -10,11 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use agent::structured_output::{DynamicSchema, dynamic_structured_completion};
-use agent::{Message, PredefinedModel};
-use agent_code_mode::domain::symbol_reference;
-use agent_egress::outbound::macro_mcp::MacroApiTokenSigner;
-use code_execution::domain::{
+use agent_code_mode_core::symbol_reference;
+use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
+use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
+use agent_loop::{Message, PredefinedModel};
+use code_execution_core::{
     CheckError, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor, ProgramImports,
     RunEnvironment, SdkEndpoints, SourceFile, Unattended, operations, sdk_declaration_files,
     sdk_declarations,
@@ -25,14 +25,16 @@ use routine_program::{
     CallRecord, CallStatus, CodeIdentity, CodeStep, MAX_OUTPUT_BYTES, RoutineProgram, STEP_CONTEXT,
     SdkFingerprint, code_version,
 };
-use scheduled_action::domain::ports::{
-    CodeOutcome, CodeRun, CodeUnavailable, RoutineCode, StepProblems,
-};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
+use {
+    scheduled_action_core::ports::CodeOutcome, scheduled_action_core::ports::CodeRun,
+    scheduled_action_core::ports::CodeUnavailable, scheduled_action_core::ports::RoutineCode,
+    scheduled_action_core::ports::StepProblems,
+};
 
 #[cfg(test)]
 mod test;
@@ -80,7 +82,7 @@ pub trait RoutineCredentials: Send + Sync + 'static {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
-        run: Option<ai_usage::RoutineUsage>,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> impl std::future::Future<Output = anyhow::Result<String>> + Send;
 }
 
@@ -91,7 +93,7 @@ impl RoutineCredentials for MacroApiTokenSigner {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
-        run: Option<ai_usage::RoutineUsage>,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         let run = run.and_then(|usage| {
@@ -117,8 +119,8 @@ impl RoutineCredentials for MacroApiTokenSigner {
 
 /// The routine run the request being handled acts for, as its credential
 /// signs it, for recording the AI it spends.
-pub(crate) fn current_run() -> Option<ai_usage::RoutineUsage> {
-    agent_correlation::context::current_routine_run().map(|run| ai_usage::RoutineUsage {
+pub(crate) fn current_run() -> Option<ai_usage_core::RoutineUsage> {
+    agent_attribution::context::current_routine_run().map(|run| ai_usage_core::RoutineUsage {
         routine_id: run.routine_id,
         root_id: run.root_id,
         run_id: Some(run.run_id),
@@ -135,14 +137,14 @@ pub(crate) fn current_run() -> Option<ai_usage::RoutineUsage> {
 pub(crate) fn routine_claims(
     acts_as: CodeIdentity,
     dry_run: bool,
-) -> (Option<Uuid>, Option<agent_correlation::scope::SessionScope>) {
+) -> (Option<Uuid>, Option<agent_attribution::scope::SessionScope>) {
     let agent_id = match acts_as {
         CodeIdentity::Agent => Some(bot_id::MACRO_NEW_BOT_ID.as_uuid()),
         CodeIdentity::Owner => None,
     };
     (
         agent_id,
-        dry_run.then_some(agent_correlation::scope::SessionScope::DryRun),
+        dry_run.then_some(agent_attribution::scope::SessionScope::DryRun),
     )
 }
 
@@ -162,7 +164,7 @@ pub struct CalendarTimeZones<Calendars>(pub Arc<Calendars>);
 #[async_trait::async_trait]
 impl<Calendars> OwnerTimeZones for CalendarTimeZones<Calendars>
 where
-    Calendars: calendar_events::domain::ports::CalendarOccurrenceService,
+    Calendars: calendar_events_core::ports::CalendarOccurrenceService,
 {
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
         self.0
@@ -181,9 +183,9 @@ pub struct SdkRoutineCode<Credentials = MacroApiTokenSigner> {
     checker: Arc<dyn ProgramChecker>,
     credentials: Credentials,
     endpoints: SdkEndpoints,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     /// Chooses the SDK entities relevant to a task, as code mode does.
-    cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+    cognition: Option<Arc<dyn cognition_core::Cognition>>,
     time_zones: Arc<dyn OwnerTimeZones>,
     /// One permit per program the executor runs at once: a step waits here,
     /// before its credential is minted, rather than queueing in the executor,
@@ -202,8 +204,8 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         checker: Arc<dyn ProgramChecker>,
         credentials: Credentials,
         endpoints: SdkEndpoints,
-        recorder: Arc<dyn ai_usage::UsageRecorder>,
-        cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+        recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+        cognition: Option<Arc<dyn cognition_core::Cognition>>,
         time_zones: Arc<dyn OwnerTimeZones>,
     ) -> Self {
         Self {
@@ -420,7 +422,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         user: &MacroUserIdStr<'static>,
         task: &str,
     ) -> Result<String, CodeUnavailable> {
-        let documentation = agent_code_mode::domain::documentation_for_task(
+        let documentation = agent_code_mode_core::documentation_for_task(
             user,
             task,
             self.cognition.as_ref(),
@@ -441,7 +443,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             .join("\n\n");
         if reference.is_empty() {
             // Without a ranking, the catalog still names every entity.
-            reference = agent_code_mode::domain::sdk_documentation()
+            reference = agent_code_mode_core::sdk_documentation()
                 .iter()
                 .map(|entity| format!("{}: {}", entity.name, entity.description))
                 .collect::<Vec<_>>()
@@ -472,7 +474,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         step: &CodeStep,
         steps: &str,
         problems: &[String],
-        run: Option<ai_usage::RoutineUsage>,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> Result<String, String> {
         self.rewrite_source(owner, step, steps, problems, run)
             .await
@@ -489,7 +491,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         step: &CodeStep,
         steps: &str,
         problems: &[String],
-        run: Option<ai_usage::RoutineUsage>,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let declarations = declarations_for(problems);
         let prompt = format!(
@@ -518,7 +520,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
             self.recorder.as_ref(),
             // Macro rewrites the code because its SDK changed, so the owner
             // isn't billed; it is still the routine's, and the run's.
-            ai_usage::UsageContext::new(ai_usage::AiFeature::RoutineCodeUpgrade, owner.clone())
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::RoutineCodeUpgrade, owner.clone())
                 .with_routine(run),
         )
         .await?;
@@ -611,7 +613,7 @@ fn symbol_references(symbols: &[String], shown: &str, budget: usize) -> String {
 fn entity_index(class: &str) -> Option<&'static str> {
     static INDEXES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         let mut indexes = HashMap::new();
-        for entity in agent_code_mode::domain::sdk_documentation() {
+        for entity in agent_code_mode_core::sdk_documentation() {
             let Some(index) = entity.index.as_deref() else {
                 continue;
             };
@@ -642,7 +644,7 @@ fn drafter_index(index: &str) -> String {
 
 /// Every SDK area, one line each: its name and when to use it.
 fn sdk_areas() -> String {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter(|entity| entity.index.is_some())
         .map(|entity| format!("- `{}`: {}", entity.name, entity.description))
@@ -696,7 +698,7 @@ struct AreaReference {
 
 /// Each SDK area's reference by its name, built once.
 static AREAS: LazyLock<HashMap<&'static str, AreaReference>> = LazyLock::new(|| {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter_map(|entity| {
             let index = entity.index.as_deref()?;
