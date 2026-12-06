@@ -1,20 +1,152 @@
+import { copyLink } from '@app/features/block-md/util/copyLink';
+import { beginInteraction } from '@app/observability/flow';
+import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { ScopedPortal } from '@core/component/ScopedPortal';
+import { toast } from '@core/component/Toast/Toast';
+import { IS_MAC } from '@core/constant/isMac';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { getScrollParentElement } from '@core/util/scrollParent';
+import CaretRight from '@icon/system/regular/caret-right.svg';
+import CodeBlock from '@icon/system/regular/code-block.svg';
 import Dots from '@icon/system/regular/dots-six-vertical.svg';
-import { $isListItemNode, $isListNode, type ListItemNode } from '@lexical/list';
-import { $getNearestNodeFromDOMNode } from 'lexical';
-import { Show, useContext } from 'solid-js';
+import ListBullets from '@icon/system/regular/list-bullets.svg';
+import ListChecks from '@icon/system/regular/list-checks.svg';
+import ListNumbers from '@icon/system/regular/list-numbers.svg';
+import Quote from '@icon/system/regular/quotes.svg';
+import TextH1 from '@icon/system/regular/text-h-one.svg';
+import TextH3 from '@icon/system/regular/text-h-three.svg';
+import TextH2 from '@icon/system/regular/text-h-two.svg';
+import TextT from '@icon/system/regular/text-t.svg';
+import { CodeNode } from '@lexical/code';
+import { $isListItemNode, $isListNode, ListNode } from '@lexical/list';
+import { HeadingNode, QuoteNode } from '@lexical/rich-text';
+import { $getId, CommentNode } from '@macro-inc/lexical-core';
+import { Button, Dropdown } from '@ui';
+import {
+  $getNearestNodeFromDOMNode,
+  $getSelection,
+  $setSelection,
+  HISTORY_PUSH_TAG,
+  type LexicalEditor,
+  type LexicalNode,
+  type NodeKey,
+  ParagraphNode,
+  SKIP_DOM_SELECTION_TAG,
+} from 'lexical';
+import {
+  createEffect,
+  createMemo,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+  useContext,
+} from 'solid-js';
 import type { SetStoreFunction, Store } from 'solid-js/store';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { CREATE_DRAFT_COMMENT_COMMAND } from '../../plugins/comments/commentPlugin';
 import {
+  $canTransformMenuBlock,
   $collectNestedGroup,
+  $deleteMenuBlocks,
+  $duplicateMenuBlocks,
+  $getBlockMenuKeys,
+  $getMenuBlocks,
+  $getWholeBlockTextRange,
+  $isTextMenuBlock,
+  $transformMenuBlocks,
+} from '../../plugins/draggable-block/blockMenuActions';
+import {
   DRAG_DATA_FORMAT,
   type DraggableBlockState,
 } from '../../plugins/draggable-block/draggableBlockPlugin';
 import { FOLDABLE_HEADING_ATTRIBUTE } from '../../plugins/heading-folds';
+import {
+  $getLocationUrl,
+  serializePersistentLocation,
+} from '../../plugins/location/locationPlugin';
 
-const HANDLE_SIZE = 20;
+const HANDLE_SIZE = 24;
 const HANDLE_GAP = 4;
+const CLICK_DISTANCE = 4;
+
+const TRANSFORMS = [
+  {
+    label: 'Normal text',
+    icon: TextT,
+    key: 'paragraph',
+    dependencies: [ParagraphNode],
+  },
+  {
+    label: 'Heading 1',
+    icon: TextH1,
+    key: 'heading1',
+    dependencies: [HeadingNode],
+  },
+  {
+    label: 'Heading 2',
+    icon: TextH2,
+    key: 'heading2',
+    dependencies: [HeadingNode],
+  },
+  {
+    label: 'Heading 3',
+    icon: TextH3,
+    key: 'heading3',
+    dependencies: [HeadingNode],
+  },
+  {
+    label: 'Bullet list',
+    icon: ListBullets,
+    key: 'list-bullet',
+    dependencies: [ListNode],
+  },
+  {
+    label: 'Numbered list',
+    icon: ListNumbers,
+    key: 'list-number',
+    dependencies: [ListNode],
+  },
+  {
+    label: 'Checklist',
+    icon: ListChecks,
+    key: 'list-check',
+    dependencies: [ListNode],
+  },
+  { label: 'Quote', icon: Quote, key: 'quote', dependencies: [QuoteNode] },
+  { label: 'Code', icon: CodeBlock, key: 'code', dependencies: [CodeNode] },
+] as const;
+
+function $getBlockLink(blocks: LexicalNode[], blockId: string) {
+  const previous = $getSelection();
+  try {
+    const range = blocks.every($isTextMenuBlock)
+      ? $getWholeBlockTextRange(blocks)
+      : null;
+    $setSelection(range);
+    const url = $getLocationUrl('md', blockId);
+    if (range) return url;
+
+    // Decorators have no text range. Their persistent node IDs can still be
+    // resolved by the same location command to scroll to the block.
+    const anchor = $getId(blocks[0]);
+    const focus = $getId(blocks[blocks.length - 1]);
+    if (!anchor || !focus) return url;
+    const location = new URL(url);
+    location.searchParams.set(
+      'location',
+      serializePersistentLocation({
+        type: 'persistent',
+        anchor: { id: anchor, offset: 0 },
+        focus: { id: focus, offset: 0 },
+      })
+    );
+    return location.toString();
+  } finally {
+    $setSelection(previous);
+  }
+}
 
 export function DraggableBlockMenu(props: {
   state: Store<DraggableBlockState>;
@@ -23,9 +155,87 @@ export function DraggableBlockMenu(props: {
 }) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const editor = () => lexicalWrapper?.editor;
+  const blockId = useMaybeBlockId();
+  const blockName = useMaybeBlockName();
+  const menuId = createUniqueId();
+  const menuOpen = () => props.active && props.state.menuKeys !== null;
+  let pointerStart: { x: number; y: number } | undefined;
+  let pointerMoved = false;
+  let pressedKeys: NodeKey[] | undefined;
+  let restoreFocus = false;
+  let handle: HTMLButtonElement | undefined;
+
+  const menuElement = () => {
+    const key = props.state.menuKeys?.[0];
+    return key ? editor()?.getElementByKey(key) : null;
+  };
+
+  const transforms = createMemo(() => {
+    const ed = editor();
+    const keys = props.state.menuKeys;
+    if (!ed || !keys) return [];
+    return ed.getEditorState().read(() => {
+      const blocks = $getMenuBlocks(keys);
+      if (blocks.length !== keys.length) return [];
+      return TRANSFORMS.filter(
+        (entry) =>
+          ed.hasNodes([...entry.dependencies]) &&
+          blocks.every((block) => $canTransformMenuBlock(block, entry.key))
+      );
+    });
+  });
+
+  const canComment = createMemo(() => {
+    const ed = editor();
+    const keys = props.state.menuKeys;
+    if ((blockName && blockName !== 'md') || !ed?.hasNode(CommentNode) || !keys)
+      return false;
+    return ed.getEditorState().read(() => {
+      const blocks = $getMenuBlocks(keys);
+      if (blocks.length !== keys.length || !blocks.every($isTextMenuBlock))
+        return false;
+      return !!$getWholeBlockTextRange(blocks)?.getTextContent().trim();
+    });
+  });
+
+  createEffect(() => {
+    if (!menuOpen()) return;
+    const ed = editor();
+    const keys = props.state.menuKeys;
+    if (!ed || !keys) return;
+
+    const highlighted = new Set<HTMLElement>();
+    const highlight = () => {
+      const next = new Set(
+        keys.flatMap((key) => {
+          const element = ed.getElementByKey(key);
+          return element ? [element] : [];
+        })
+      );
+      for (const element of highlighted) {
+        if (!next.has(element)) {
+          element.classList.remove('md-block-menu-selected');
+          highlighted.delete(element);
+        }
+      }
+      for (const element of next) {
+        element.classList.add('md-block-menu-selected');
+        highlighted.add(element);
+      }
+      if (next.size !== keys.length) closeMenu();
+    };
+    highlight();
+    const unregister = ed.registerUpdateListener(highlight);
+    onCleanup(() => {
+      unregister();
+      for (const element of highlighted) {
+        element.classList.remove('md-block-menu-selected');
+      }
+    });
+  });
 
   const handlePosition = () => {
-    const elem = props.state.hoveredElement;
+    const elem = menuOpen() ? menuElement() : props.state.hoveredElement;
     if (!elem) return null;
 
     const rect = elem.getBoundingClientRect();
@@ -33,7 +243,7 @@ export function DraggableBlockMenu(props: {
     if (!root) return null;
     const rootRect = root.getBoundingClientRect();
 
-    const effectiveHeight = Math.min(rect.height, 24);
+    const effectiveHeight = Math.min(rect.height, HANDLE_SIZE);
     // A heading's fold control takes the gutter column next to the text, and
     // the handle steps one column out. A gutter too narrow for both (a narrow
     // pane) keeps the fold control, and the heading shows no drag handle.
@@ -46,7 +256,10 @@ export function DraggableBlockMenu(props: {
 
     return {
       top: rect.top + (effectiveHeight - HANDLE_SIZE) / 2,
-      left: rootRect.left - columns * (HANDLE_SIZE + HANDLE_GAP),
+      left: Math.max(
+        gutterLeft,
+        rootRect.left - columns * (HANDLE_SIZE + HANDLE_GAP)
+      ),
     };
   };
 
@@ -67,10 +280,93 @@ export function DraggableBlockMenu(props: {
     };
   };
 
+  function closeMenu() {
+    props.setState({ menuKeys: null });
+  }
+
+  function getHandleKeys() {
+    const ed = editor();
+    const elem = props.state.hoveredElement;
+    if (!ed?.isEditable() || !elem) return [];
+    return ed.read(() => {
+      const node = $getNearestNodeFromDOMNode(elem);
+      return node ? $getBlockMenuKeys(ed, node) : [];
+    });
+  }
+
+  function selectHandle(keys: NodeKey[]) {
+    if (pointerMoved || props.state.isDragging) return;
+    if (menuOpen()) {
+      restoreFocus = true;
+      closeMenu();
+      return;
+    }
+    if (keys.length) props.setState({ menuKeys: keys });
+  }
+
+  function editBlocks(
+    action: string,
+    $edit: (editor: LexicalEditor, blocks: LexicalNode[]) => void,
+    restoreEditorFocus = true
+  ) {
+    const ed = editor();
+    const keys = props.state.menuKeys;
+    if (!ed?.isEditable() || !keys) return;
+
+    restoreFocus = restoreEditorFocus;
+    const interaction = beginInteraction(`document.block_menu.${action}`, {
+      attributes: {
+        ...(blockId && { 'document.id': blockId }),
+        'document.block_count': keys.length,
+      },
+    });
+    try {
+      ed.update(
+        () => {
+          const blocks = $getMenuBlocks(keys);
+          if (blocks.length === keys.length) $edit(ed, blocks);
+        },
+        { discrete: true, tag: [HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG] }
+      );
+    } finally {
+      closeMenu();
+      interaction.end();
+    }
+  }
+
+  function copyBlockLink() {
+    editBlocks('copy_link', (_ed, blocks) => {
+      fireAndForget(
+        copyLink($getBlockLink(blocks, blockId ?? '')),
+        'markdown-editor'
+      );
+    });
+  }
+
+  function commentOnBlocks() {
+    editBlocks(
+      'comment',
+      (ed, blocks) => {
+        const range = $getWholeBlockTextRange(blocks);
+        if (!range) return;
+        $setSelection(range);
+        if (!ed.dispatchCommand(CREATE_DRAFT_COMMENT_COMMAND, undefined)) {
+          toast.failure('Could not start a comment');
+          restoreFocus = true;
+        }
+      },
+      false
+    );
+  }
+
   function onDragStart(event: DragEvent) {
     const elem = props.state.hoveredElement;
     const ed = editor();
-    if (!elem || !event.dataTransfer || !ed) return;
+    if (!elem || !event.dataTransfer || !ed || menuOpen()) {
+      event.preventDefault();
+      return;
+    }
+    pointerMoved = true;
 
     let nodeKey = '';
     let dragImageElem: HTMLElement = elem;
@@ -98,7 +394,7 @@ export function DraggableBlockMenu(props: {
         // <li>s to temporarily hide so the parent list preview only shows
         // the dragged group.
         if (parent && $isListNode(parent)) {
-          const group = $collectNestedGroup(node as ListItemNode);
+          const group = $collectNestedGroup(node);
           if (group.length > 1) {
             const groupKeys = new Set(group.map((n) => n.getKey()));
             for (const child of parent.getChildren()) {
@@ -157,27 +453,160 @@ export function DraggableBlockMenu(props: {
   return (
     <Show when={props.active}>
       <ScopedPortal scope="block">
-        <div
-          class="draggable-block-menu fixed z-user-highlight flex items-center justify-center cursor-grab rounded transition-opacity duration-100"
-          classList={{
-            'opacity-0 pointer-events-none': !handlePosition(),
-            'opacity-100': !!handlePosition(),
+        <Dropdown
+          open={menuOpen()}
+          onOpenChange={(open) => {
+            if (!open) closeMenu();
           }}
-          style={{
-            top: (handlePosition()?.top ?? -9999) + 'px',
-            left: (handlePosition()?.left ?? -9999) + 'px',
-            width: HANDLE_SIZE + 'px',
-            height: HANDLE_SIZE + 'px',
-          }}
-          draggable={!!handlePosition()}
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
+          getAnchorRect={() =>
+            handlePosition()
+              ? handle?.getBoundingClientRect()
+              : menuElement()?.getBoundingClientRect()
+          }
+          placement="bottom-start"
+          shift={HANDLE_SIZE / 2}
+          modal={false}
         >
-          <Dots
-            class="size-5 text-ink-extra-muted opacity-50 pointer-events-none bg-
-          [yellow]"
-          />
-        </div>
+          <Button
+            ref={handle}
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Block actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen()}
+            aria-controls={menuOpen() ? menuId : undefined}
+            aria-keyshortcuts={IS_MAC ? 'Meta+/' : 'Control+/'}
+            tabIndex={-1}
+            class="draggable-block-menu fixed z-user-highlight size-6 min-h-6 min-w-6 cursor-grab p-0 touch:min-h-6 touch:min-w-6"
+            hidden={!handlePosition()}
+            style={{
+              top: `${handlePosition()?.top ?? 0}px`,
+              left: `${handlePosition()?.left ?? 0}px`,
+            }}
+            draggable={!!handlePosition() && !menuOpen() && !isTouchDevice()}
+            onPointerDown={(event: PointerEvent) => {
+              pointerStart = { x: event.clientX, y: event.clientY };
+              pointerMoved = false;
+              // A mouse press can move focus to the button before click.
+              pressedKeys = getHandleKeys();
+              if (event.pointerType === 'touch') event.preventDefault();
+            }}
+            onMouseDown={(event: MouseEvent) => {
+              if (isTouchDevice()) event.preventDefault();
+            }}
+            onPointerMove={(event: PointerEvent) => {
+              if (
+                pointerStart &&
+                Math.hypot(
+                  event.clientX - pointerStart.x,
+                  event.clientY - pointerStart.y
+                ) > CLICK_DISTANCE
+              ) {
+                pointerMoved = true;
+              }
+            }}
+            onPointerCancel={() => {
+              pointerMoved = true;
+            }}
+            onClick={(event: MouseEvent) => {
+              if (
+                pointerStart &&
+                Math.hypot(
+                  event.clientX - pointerStart.x,
+                  event.clientY - pointerStart.y
+                ) > CLICK_DISTANCE
+              )
+                pointerMoved = true;
+              pointerStart = undefined;
+              selectHandle(pressedKeys ?? getHandleKeys());
+              pressedKeys = undefined;
+            }}
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+          >
+            <Dots
+              class="size-4 text-ink-extra-muted pointer-events-none"
+              aria-hidden="true"
+            />
+          </Button>
+
+          <Dropdown.Content
+            id={menuId}
+            aria-label="Block actions"
+            class="w-[230px]"
+            onEscapeKeyDown={() => {
+              restoreFocus = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (restoreFocus && !menuOpen()) editor()?.focus();
+              restoreFocus = false;
+            }}
+          >
+            <Dropdown.GroupFrame>
+              <Show when={transforms().length}>
+                <Dropdown.Sub>
+                  <Dropdown.SubTrigger>
+                    Turn into
+                    <CaretRight
+                      class="size-4 text-ink-muted"
+                      aria-hidden="true"
+                    />
+                  </Dropdown.SubTrigger>
+                  <Dropdown.SubContent>
+                    <Dropdown.GroupFrame>
+                      <For each={transforms()}>
+                        {(entry) => (
+                          <Dropdown.Item
+                            onSelect={() =>
+                              editBlocks('transform', (ed, blocks) =>
+                                $transformMenuBlocks(ed, blocks, entry.key)
+                              )
+                            }
+                          >
+                            <entry.icon class="size-4" aria-hidden="true" />
+                            {entry.label}
+                          </Dropdown.Item>
+                        )}
+                      </For>
+                    </Dropdown.GroupFrame>
+                  </Dropdown.SubContent>
+                </Dropdown.Sub>
+              </Show>
+              <Dropdown.Item
+                onSelect={() =>
+                  editBlocks('duplicate', (_ed, blocks) =>
+                    $duplicateMenuBlocks(blocks)
+                  )
+                }
+              >
+                Duplicate
+              </Dropdown.Item>
+              <Show when={!blockName || blockName === 'md'}>
+                <Dropdown.Item onSelect={copyBlockLink}>
+                  Copy link to block
+                </Dropdown.Item>
+              </Show>
+              <Show when={canComment()}>
+                <Dropdown.Item onSelect={commentOnBlocks}>
+                  Comment
+                </Dropdown.Item>
+              </Show>
+            </Dropdown.GroupFrame>
+            <Dropdown.GroupFrame>
+              <Dropdown.Item
+                class="text-failure"
+                onSelect={() =>
+                  editBlocks('delete', (_ed, blocks) =>
+                    $deleteMenuBlocks(blocks)
+                  )
+                }
+              >
+                Delete
+              </Dropdown.Item>
+            </Dropdown.GroupFrame>
+          </Dropdown.Content>
+        </Dropdown>
 
         <Show when={props.state.isDragging && targetLinePosition()}>
           {(pos) => (

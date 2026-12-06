@@ -1,0 +1,302 @@
+import { $isCodeNode } from '@lexical/code';
+import { $isListItemNode, $isListNode, type ListItemNode } from '@lexical/list';
+import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
+import {
+  $invalidateId,
+  $isCommentNode,
+  localState,
+  peerIdState,
+  sharedPeersState,
+} from '@macro-inc/lexical-core';
+import {
+  $copyNode,
+  $createParagraphNode,
+  $createRangeSelection,
+  $createRangeSelectionFromDom,
+  $getNodeByKey,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isParagraphNode,
+  $isRangeSelection,
+  $isRootNode,
+  $setState,
+  getDOMSelection,
+  isSelectionWithinEditor,
+  type LexicalEditor,
+  type LexicalNode,
+  type NodeKey,
+  type PointType,
+} from 'lexical';
+import {
+  NODE_TRANSFORM,
+  type NodeTransformType,
+} from '../node-transform/nodeTransformPlugin';
+
+export function $isListNestingWrapper(node: LexicalNode): node is ListItemNode {
+  return (
+    $isListItemNode(node) &&
+    node.getChildrenSize() > 0 &&
+    node.getChildren().every($isListNode)
+  );
+}
+
+export function $collectNestedGroup(item: ListItemNode): ListItemNode[] {
+  const group = [item];
+  const indent = item.getIndent();
+  let sibling = item.getNextSibling();
+
+  while (
+    $isListItemNode(sibling) &&
+    (sibling.getIndent() > indent || $isListNestingWrapper(sibling))
+  ) {
+    group.push(sibling);
+    sibling = sibling.getNextSibling();
+  }
+  return group;
+}
+
+function $getMenuBlock(node: LexicalNode): LexicalNode | null {
+  let child = node;
+  let parent = child.getParent();
+  while (parent && !$isRootNode(parent)) {
+    if ($isListItemNode(child) && $isRootNode(parent.getParent())) {
+      // The top-level item owns its indented children, as it does for drag.
+      while ($isListNestingWrapper(child)) {
+        const previous = child.getPreviousSibling();
+        if (!previous) return null;
+        child = previous;
+      }
+      return child;
+    }
+    child = parent;
+    parent = parent.getParent();
+  }
+  if (!parent || $isListNode(child)) return null;
+  return child;
+}
+
+function $getPointBlock(point: PointType) {
+  const node = point.getNode();
+  if (!$isRootNode(node) && !$isListNode(node)) return $getMenuBlock(node);
+
+  const childAtOffset = node.getChildAtIndex(point.offset);
+  let child = childAtOffset ?? node.getLastChild();
+  if ($isListNode(child)) {
+    child = childAtOffset ? child.getFirstChild() : child.getLastChild();
+  }
+  return child ? $getMenuBlock(child) : null;
+}
+
+function $isAtBlockStart(point: PointType, block: LexicalNode) {
+  const node = point.getNode();
+  if ($isRootNode(node) || $isListNode(node)) {
+    return (
+      point.offset < node.getChildrenSize() && $getPointBlock(point) === block
+    );
+  }
+  if (point.offset !== 0) return false;
+  let child = node;
+  while (child !== block) {
+    if (child.getPreviousSibling()) return false;
+    const parent = child.getParent();
+    if (!parent) return false;
+    child = parent;
+  }
+  return true;
+}
+
+/** Resolve the menu targets before focus leaves the editable root. */
+export function $getBlockMenuKeys(
+  editor: LexicalEditor,
+  clicked?: LexicalNode
+): NodeKey[] {
+  let selection = $getSelection();
+  const root = editor.getRootElement();
+  const domSelection = root && getDOMSelection(root.ownerDocument.defaultView);
+  // The shortcut can arrive before Lexical processes the latest selectionchange.
+  if (
+    domSelection &&
+    (!selection || $isRangeSelection(selection)) &&
+    isSelectionWithinEditor(
+      editor,
+      domSelection.anchorNode,
+      domSelection.focusNode
+    )
+  ) {
+    selection = $createRangeSelectionFromDom(domSelection, editor) ?? selection;
+  }
+  const blocks = new Set<NodeKey>();
+  if (selection) {
+    const add = (block: LexicalNode | null) => {
+      if (block) blocks.add(block.getKey());
+    };
+
+    if ($isRangeSelection(selection)) {
+      const [start, end] = selection.isBackward()
+        ? [selection.focus, selection.anchor]
+        : [selection.anchor, selection.focus];
+      const startBlock = $getPointBlock(start);
+      const endBlock = $getPointBlock(end);
+      const excludeEnd =
+        endBlock && endBlock !== startBlock && $isAtBlockStart(end, endBlock);
+
+      add(startBlock);
+      if (!selection.isCollapsed()) {
+        for (const node of selection.getNodes()) {
+          const block = $getMenuBlock(node);
+          if (excludeEnd && block === endBlock) continue;
+          add(block);
+        }
+        if (!excludeEnd) add(endBlock);
+      }
+    } else {
+      for (const node of selection.getNodes()) add($getMenuBlock(node));
+    }
+  }
+
+  if (clicked && !blocks.has(clicked.getKey())) return [clicked.getKey()];
+  return [...blocks];
+}
+
+export function $getMenuBlocks(keys: readonly NodeKey[]) {
+  return keys.flatMap((key) => {
+    const node = $getNodeByKey(key);
+    return node?.isAttached() ? [node] : [];
+  });
+}
+
+export function $isTextMenuBlock(node: LexicalNode) {
+  return (
+    ($isParagraphNode(node) ||
+      $isHeadingNode(node) ||
+      $isQuoteNode(node) ||
+      $isCodeNode(node) ||
+      $isListItemNode(node)) &&
+    node.getChildren().every((child) => child.isInline())
+  );
+}
+
+export function $getWholeBlockTextRange(blocks: LexicalNode[]) {
+  const firstBlock = blocks[0];
+  const lastBlock = blocks.at(-1);
+  if (!$isElementNode(firstBlock) || !$isElementNode(lastBlock)) return null;
+  const first = firstBlock.getAllTextNodes()[0];
+  const last = lastBlock.getAllTextNodes().at(-1);
+  if (!first || !last) return null;
+  const range = $createRangeSelection();
+  range.setTextNodeRange(first, 0, last, last.getTextContentSize());
+  return range.isCollapsed() ? null : range;
+}
+
+function $copyBlockTree(node: LexicalNode): LexicalNode[] {
+  // A duplicated block carries its contents, but a comment anchor belongs to
+  // the original thread. A copy also needs its own collaboration identity.
+  const children = $isElementNode(node)
+    ? node.getChildren().flatMap($copyBlockTree)
+    : [];
+  if ($isCommentNode(node)) return children;
+
+  const copy = $copyNode(node);
+  $setState(copy, peerIdState, null);
+  $setState(copy, sharedPeersState, null);
+  $setState(copy, localState, null);
+  if ($isElementNode(copy)) copy.append(...children);
+  return [copy];
+}
+
+export function $duplicateMenuBlocks(blocks: LexicalNode[]) {
+  for (const block of blocks) {
+    const group = $isListItemNode(block) ? $collectNestedGroup(block) : [block];
+    let anchor = group[group.length - 1];
+    for (const copy of group.flatMap($copyBlockTree)) {
+      $invalidateId(copy);
+      anchor.insertAfter(copy, false);
+      anchor = copy;
+    }
+  }
+}
+
+export function $deleteMenuBlocks(blocks: LexicalNode[]) {
+  for (const block of blocks) {
+    const group = $isListItemNode(block) ? $collectNestedGroup(block) : [block];
+    const parent = block.getParent();
+    for (const member of group) member.remove();
+    if ($isListNode(parent) && parent.isEmpty()) parent.remove();
+  }
+
+  const root = $getRoot();
+  if (root.isEmpty()) {
+    const paragraph = $createParagraphNode();
+    root.append(paragraph);
+    paragraph.select();
+  }
+}
+
+function isListMenuTransform(transform: NodeTransformType) {
+  return (
+    transform === 'list-bullet' ||
+    transform === 'list-number' ||
+    transform === 'list-check'
+  );
+}
+
+export function $canTransformMenuBlock(
+  block: LexicalNode,
+  transform: NodeTransformType
+) {
+  if (!$isTextMenuBlock(block)) return false;
+  if (!$isListItemNode(block)) return true;
+  // A non-list block has nowhere to put an item's indented children.
+  return (
+    isListMenuTransform(transform) || $collectNestedGroup(block).length === 1
+  );
+}
+
+function $isolateListItem(item: ListItemNode) {
+  const list = item.getParent();
+  if (!$isListNode(list)) return;
+  const group = $collectNestedGroup(item);
+  if (group.length === list.getChildrenSize()) return;
+
+  // Lexical's list commands act on the whole list. Split around the selected
+  // item first so the command leaves its unselected siblings alone.
+  const before = item.getPreviousSiblings();
+  const after = group[group.length - 1].getNextSiblings();
+  const isolated = $copyNode(list);
+  $invalidateId(isolated);
+  if (after.length) {
+    const trailing = $copyNode(list);
+    $invalidateId(trailing);
+    if (list.getListType() === 'number') {
+      trailing.setStart(
+        list.getStart() + list.getChildrenSize() - after.length
+      );
+    }
+    list.insertAfter(trailing, false);
+    trailing.append(...after);
+  }
+  list.insertAfter(isolated, false);
+  isolated.append(...group);
+  if (!before.length) list.remove();
+}
+
+export function $transformMenuBlocks(
+  editor: LexicalEditor,
+  blocks: LexicalNode[],
+  transform: NodeTransformType
+) {
+  if (!blocks.every((block) => $canTransformMenuBlock(block, transform)))
+    return;
+
+  for (const block of blocks) {
+    if ($isListItemNode(block) && isListMenuTransform(transform)) {
+      const list = block.getParent();
+      if ($isListNode(list) && `list-${list.getListType()}` === transform)
+        continue;
+      $isolateListItem(block);
+    }
+    block.selectStart();
+    editor.dispatchCommand(NODE_TRANSFORM, transform);
+  }
+}

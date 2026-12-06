@@ -1,10 +1,48 @@
+import { createEmptyHistoryState, registerHistory } from '@lexical/history';
+import {
+  $createListItemNode,
+  $createListNode,
+  ListItemNode,
+  ListNode,
+  registerList,
+} from '@lexical/list';
+import {
+  $convertFromMarkdownString,
+  $convertToMarkdownString,
+} from '@lexical/markdown';
+import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
+import {
+  $createCommentNode,
+  $createDatabaseQueryNode,
+  $createImageNode,
+  $getId,
+  $isDatabaseQueryNode,
+  $isImageNode,
+  $setId,
+  CommentNode,
+  DatabaseQueryNode,
+  ImageNode,
+  nodeIdPlugin,
+} from '@macro-inc/lexical-core';
+import { I_DATABASE_QUERY_BLOCK } from '@macro-inc/lexical-core/transformers/databaseQuery';
 import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
   createEditor,
+  HISTORY_PUSH_TAG,
+  REDO_COMMAND,
+  UNDO_COMMAND,
 } from 'lexical';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nodeTransformPlugin } from '../node-transform/nodeTransformPlugin';
+import {
+  $deleteMenuBlocks,
+  $duplicateMenuBlocks,
+  $getBlockMenuKeys,
+  $isTextMenuBlock,
+  $transformMenuBlocks,
+} from './blockMenuActions';
 import {
   createDraggableBlockStore,
   draggableBlockPlugin,
@@ -78,5 +116,267 @@ describe('draggableBlockPlugin', () => {
 
     expect(state.hoveredElement).toBeNull();
     cleanup();
+  });
+});
+
+describe('block menu edits', () => {
+  it('duplicates an embed with fresh editor identity and deletes it in one undo step', () => {
+    const editor = createEditor({ nodes: [DatabaseQueryNode] });
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createDatabaseQueryNode({
+            queryId: 'fixture-query',
+            databaseId: 'fixture-database',
+            prompt: 'List the open tasks',
+            displayMode: 'table',
+          })
+        );
+      },
+      { discrete: true }
+    );
+    const unregisterIds = nodeIdPlugin({
+      nodes: [DatabaseQueryNode],
+      mappings: { idToNodeKeyMap: new Map(), nodeKeyToIdMap: new Map() },
+    })(editor);
+    const history = registerHistory(
+      editor,
+      {
+        ...createEmptyHistoryState(),
+        current: { editor, editorState: editor.getEditorState() },
+      },
+      1000
+    );
+
+    editor.update(
+      () => {
+        const source = $getRoot().getFirstChildOrThrow();
+        $duplicateMenuBlocks([source]);
+      },
+      { discrete: true, tag: HISTORY_PUSH_TAG }
+    );
+    const [markdown, embedProps] = editor.read(() => {
+      const [source, duplicate] = $getRoot().getChildren();
+      if (!$isDatabaseQueryNode(source) || !$isDatabaseQueryNode(duplicate)) {
+        throw new Error('Expected two database embeds');
+      }
+      expect(duplicate.exportComponentProps()).toEqual(
+        source.exportComponentProps()
+      );
+      expect($getId(duplicate)).toBeTruthy();
+      expect($getId(duplicate)).not.toBe($getId(source));
+      return [
+        $convertToMarkdownString([I_DATABASE_QUERY_BLOCK]),
+        source.exportComponentProps(),
+      ] as const;
+    });
+    const reopened = createEditor({
+      nodes: I_DATABASE_QUERY_BLOCK.dependencies,
+    });
+    reopened.update(
+      () => $convertFromMarkdownString(markdown, [I_DATABASE_QUERY_BLOCK]),
+      { discrete: true }
+    );
+    expect(
+      reopened.read(() =>
+        $getRoot()
+          .getChildren()
+          .filter($isDatabaseQueryNode)
+          .map((node) => node.exportComponentProps())
+      )
+    ).toEqual([embedProps, embedProps]);
+
+    editor.update(
+      () => {
+        $deleteMenuBlocks($getRoot().getChildren());
+      },
+      { discrete: true, tag: HISTORY_PUSH_TAG }
+    );
+    expect(
+      editor.read(() =>
+        $getRoot()
+          .getChildren()
+          .map((node) => node.getType())
+      )
+    ).toEqual(['paragraph']);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() =>
+        $getRoot()
+          .getChildren()
+          .map((node) => node.getType())
+      )
+    ).toEqual(['database-query', 'database-query']);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(editor.read(() => $getRoot().getChildrenSize())).toBe(1);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    expect(editor.read(() => $getRoot().getChildrenSize())).toBe(2);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    expect(
+      editor.read(() =>
+        $getRoot()
+          .getChildren()
+          .map((node) => node.getType())
+      )
+    ).toEqual(['paragraph']);
+    history();
+    unregisterIds();
+  });
+
+  it('duplicates a nested list item without carrying over its comment anchor', () => {
+    const editor = createEditor({
+      nodes: [ListNode, ListItemNode, CommentNode],
+    });
+    editor.update(
+      () => {
+        const text = $createTextNode('Parent');
+        $setId(text, 'original');
+        const parent = $createListItemNode().append(
+          $createCommentNode({ ids: ['thread'], threadId: 1 }).append(text)
+        );
+        const nested = $createListItemNode().append(
+          $createListNode('bullet').append(
+            $createListItemNode().append($createTextNode('Child'))
+          )
+        );
+        const other = $createListItemNode().append($createTextNode('Other'));
+        const list = $createListNode('bullet').append(parent, nested, other);
+        $getRoot().append(list);
+        $duplicateMenuBlocks([parent]);
+      },
+      { discrete: true }
+    );
+
+    editor.read(() => {
+      const list = $getRoot().getFirstChildOrThrow();
+      if (!(list instanceof ListNode)) throw new Error('Expected a list');
+      expect(list.getChildren().map((item) => item.getTextContent())).toEqual([
+        'Parent',
+        'Child',
+        'Parent',
+        'Child',
+        'Other',
+      ]);
+      const duplicate = list.getChildAtIndex(2);
+      if (!(duplicate instanceof ListItemNode))
+        throw new Error('Expected a list item');
+      expect(duplicate.getFirstChildOrThrow().getType()).toBe('text');
+      expect($getId(duplicate.getFirstChildOrThrow())).toBeNull();
+    });
+  });
+
+  it('excludes the block at the end of a backward selection and preserves image identity on duplication', () => {
+    const editor = createEditor({ nodes: [ImageNode] });
+    editor.update(
+      () => {
+        const first = $createTextNode('First');
+        const last = $createTextNode('Last');
+        const image = $createImageNode({
+          srcType: 'url',
+          url: 'https://example.com/photo.png',
+          alt: 'Photo',
+        });
+        const paragraph = $createParagraphNode().append(first);
+        $getRoot().append(
+          paragraph,
+          image,
+          $createParagraphNode().append(last)
+        );
+        last.select(0, 0).setTextNodeRange(last, 0, first, 1);
+        expect($getBlockMenuKeys(editor)).toEqual([
+          paragraph.getKey(),
+          image.getKey(),
+        ]);
+        expect($isTextMenuBlock(image)).toBe(false);
+        $duplicateMenuBlocks([image]);
+        const copy = image.getNextSibling();
+        if (!copy || !$isImageNode(copy))
+          throw new Error('Expected an image copy');
+        expect(copy.exportJSON()).toEqual(image.exportJSON());
+        expect(copy.getKey()).not.toBe(image.getKey());
+      },
+      { discrete: true }
+    );
+  });
+
+  it('resolves a range spanning the root to each block and list item once', () => {
+    const editor = createEditor({ nodes: [ListNode, ListItemNode] });
+    editor.update(
+      () => {
+        const first = $createListItemNode().append($createTextNode('First'));
+        const last = $createListItemNode().append($createTextNode('Last'));
+        const list = $createListNode('bullet').append(first, last);
+        const paragraph = $createParagraphNode().append($createTextNode('End'));
+        const root = $getRoot().append(list, paragraph);
+
+        root.select(0, 0);
+        expect($getBlockMenuKeys(editor)).toEqual([first.getKey()]);
+        root.select(0, 1);
+        expect($getBlockMenuKeys(editor)).toEqual([
+          first.getKey(),
+          last.getKey(),
+        ]);
+        root.select(0, 2);
+        expect($getBlockMenuKeys(editor)).toEqual([
+          first.getKey(),
+          last.getKey(),
+          paragraph.getKey(),
+        ]);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('transforms only the chosen list item and keeps adjacent items in their original format', () => {
+    const editor = createEditor({
+      nodes: [ListNode, ListItemNode, HeadingNode],
+    });
+    const unregisterList = registerList(editor);
+    const unregisterTransform = nodeTransformPlugin()(editor);
+    editor.update(
+      () => {
+        const first = $createListItemNode().append($createTextNode('First'));
+        const middle = $createListItemNode().append($createTextNode('Middle'));
+        const last = $createListItemNode().append($createTextNode('Last'));
+        $getRoot().append(
+          $createListNode('bullet').append(first, middle, last)
+        );
+        $transformMenuBlocks(editor, [middle], 'list-number');
+      },
+      { discrete: true }
+    );
+    editor.read(() => {
+      expect(
+        $getRoot()
+          .getChildren()
+          .map((node) =>
+            node instanceof ListNode
+              ? [node.getListType(), node.getTextContent()]
+              : null
+          )
+      ).toEqual([
+        ['bullet', 'First'],
+        ['number', 'Middle'],
+        ['bullet', 'Last'],
+      ]);
+    });
+
+    editor.update(
+      () => {
+        const list = $getRoot().getChildAtIndex(1);
+        if (!(list instanceof ListNode))
+          throw new Error('Expected a numbered list');
+        $transformMenuBlocks(editor, [list.getFirstChildOrThrow()], 'heading2');
+      },
+      { discrete: true }
+    );
+    editor.read(() => {
+      const heading = $getRoot().getChildAtIndex(1);
+      if (!$isHeadingNode(heading)) throw new Error('Expected a heading');
+      expect(heading.getTag()).toBe('h2');
+      expect(heading.getTextContent()).toBe('Middle');
+    });
+    unregisterTransform();
+    unregisterList();
   });
 });

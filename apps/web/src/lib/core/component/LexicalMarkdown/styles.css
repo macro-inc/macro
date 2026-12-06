@@ -690,6 +690,11 @@ mark {
   transition: background-color 0.3s ease;
 }
 
+.md-block-menu-selected {
+  background-color: rgb(from var(--color-accent) r g b / 0.15);
+  border-radius: 4px;
+}
+
 .md-highlight-replaced-nodes-background-color {
   background-color: rgb(from var(--color-accent) r g b / 0.2);
 }
