@@ -3939,57 +3939,48 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-            {/* Screen readers hear the selection, or the slide with none. */}
-            <div
-              class="sr-only"
-              role="status"
-              aria-live="polite"
-              data-testid="pptx-announcer"
-            >
-              {selectionAnnouncement(editor.selection(), stageName())}
-            </div>
           </>
         }
+        dataPanel={
+          <Show when={chartDataSource()} keyed>
+            {(open) => (
+              <ChartDataPanel
+                title={chartShape(open)?.name ?? 'Chart'}
+                roles={chartRoles(open.data.ranges)}
+                readonly={readonly()}
+                source={embeddedChartSheet({
+                  data: open.data,
+                  embeddedBytes: open.embeddedBytes,
+                  commit: (edit) => commitChartCells(open, edit),
+                  finish: () => session.breakGroup(),
+                })}
+                onClose={() => {
+                  setChartDataShape(null);
+                  queueMicrotask(focusStage);
+                }}
+              />
+            )}
+          </Show>
+        }
         notes={
-          <>
-            <Show when={chartDataSource()} keyed>
-              {(open) => (
-                <ChartDataPanel
-                  title={chartShape(open)?.name ?? 'Chart'}
-                  roles={chartRoles(open.data.ranges)}
-                  readonly={readonly()}
-                  source={embeddedChartSheet({
-                    data: open.data,
-                    embeddedBytes: open.embeddedBytes,
-                    commit: (edit) => commitChartCells(open, edit),
-                    finish: () => session.breakGroup(),
-                  })}
-                  onClose={() => {
-                    setChartDataShape(null);
-                    queueMicrotask(focusStage);
-                  }}
-                />
-              )}
-            </Show>
-            <Show
-              when={
-                notesVisible() &&
-                !sorter() &&
-                !masterActive() &&
-                session.currentSlide()
-              }
-            >
-              {(slide) => (
-                <NotesPanel
-                  slideId={slide().id}
-                  notes={slide().notes ?? ''}
-                  readonly={readonly()}
-                  onType={notesTyping.type}
-                  onDone={notesTyping.done}
-                />
-              )}
-            </Show>
-          </>
+          <Show
+            when={
+              notesVisible() &&
+              !sorter() &&
+              !masterActive() &&
+              session.currentSlide()
+            }
+          >
+            {(slide) => (
+              <NotesPanel
+                slideId={slide().id}
+                notes={slide().notes ?? ''}
+                readonly={readonly()}
+                onType={notesTyping.type}
+                onDone={notesTyping.done}
+              />
+            )}
+          </Show>
         }
         status={
           <div
@@ -4094,6 +4085,16 @@ export function PptxEditor() {
           </div>
         }
       />
+      {/* Screen readers hear the selection, or the slide with none; outside
+          the layout, so the slide sorter (which hides the stage) keeps it. */}
+      <div
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        data-testid="pptx-announcer"
+      >
+        {selectionAnnouncement(editor.selection(), stageName())}
+      </div>
       <input
         ref={replacePictureInput}
         type="file"
