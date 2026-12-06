@@ -2412,8 +2412,9 @@ fn set_chart_cells_drops_x_values_a_range_leaves_out() {
         }],
     );
     let c = chart(&mut pres, i, shape);
-    assert!(c.series[0].x.is_none(), "{:?}", c.series[0].x);
-    assert!(c.series[1].x.is_some());
+    let ranges = c.data.unwrap().ranges;
+    assert!(ranges.series[0].x.is_none(), "{ranges:?}");
+    assert!(ranges.series[1].x.is_some(), "{ranges:?}");
 
     let (_, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
     let mut ranges = bubble.data.unwrap().ranges;
@@ -2448,6 +2449,7 @@ fn scatter_charts_with_a_literal_title_find_their_sheet() {
         out.push_str(rest);
         out
     });
+    let mut pres = assert_integrity(&mut pres);
     let c = chart(&mut pres, i, shape);
     let data = c.data.expect("the x and y values name the sheet");
     assert!(data.ranges.series.iter().all(|s| s.name.is_none()));
@@ -2498,7 +2500,11 @@ fn plots_reading_different_categories_are_not_edited_as_one() {
     let part = chart_part_of(&mut pres, 0, shape);
     edit_chart_xml(&mut pres, &part, |xml| {
         let at = xml.rfind("Sheet1!$A$2:$A$4").unwrap();
-        format!("{}Sheet1!$F$2:$F$4{}", &xml[..at], &xml[at + "Sheet1!$A$2:$A$4".len()..])
+        format!(
+            "{}Sheet1!$F$2:$F$4{}",
+            &xml[..at],
+            &xml[at + "Sheet1!$A$2:$A$4".len()..]
+        )
     });
     let c = chart(&mut pres, 0, shape);
     assert!(c.data.is_none(), "{:?}", c.data);
@@ -2541,19 +2547,17 @@ fn set_chart_cells_refreshes_multi_level_category_labels() {
         vec![EditOp::SetChartCells {
             slide: 256,
             shape,
-            cells: vec![cell(
-                "B3",
-                ChartCellValue::Text {
-                    text: "Apr".into(),
-                },
-            )],
+            cells: vec![cell("B3", ChartCellValue::Text { text: "Apr".into() })],
             ranges: None,
         }],
     );
     let xml = text_of(&pres, &part);
     assert!(xml.contains("<c:v>Apr</c:v>"), "{xml}");
     assert!(!xml.contains("<c:v>Feb</c:v>"), "{xml}");
-    assert!(xml.contains("<c:pt idx=\"2\"><c:v>H2</c:v></c:pt>"), "{xml}");
+    assert!(
+        xml.contains("<c:pt idx=\"2\"><c:v>H2</c:v></c:pt>"),
+        "{xml}"
+    );
     assert!(xml.contains("<c:f>Sheet1!$A$2:$B$4</c:f>"), "{xml}");
     assert_integrity(&mut pres);
 }
@@ -2562,8 +2566,11 @@ fn set_chart_cells_refreshes_multi_level_category_labels() {
 fn chart_edits_keep_shared_formulas_whole() {
     let (mut pres, shape, _, book) = rows_chart();
     edit_sheet_xml(&mut pres, &book, |xml| {
-        xml.replace("<f>6.288-C2</f>", "<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f>")
-            .replace("<f>7.356-D2</f>", "<f t=\"shared\" si=\"0\"/>")
+        xml.replace(
+            "<f>6.288-C2</f>",
+            "<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f>",
+        )
+        .replace("<f>7.356-D2</f>", "<f t=\"shared\" si=\"0\"/>")
     });
     let err = refused(
         &mut pres,
@@ -2574,7 +2581,10 @@ fn chart_edits_keep_shared_formulas_whole() {
             ranges: None,
         }],
     );
-    assert!(err.contains("C3 holds a formula other cells share"), "{err}");
+    assert!(
+        err.contains("C3 holds a formula other cells share"),
+        "{err}"
+    );
     // Its followers are free to change.
     apply(
         &mut pres,
@@ -2608,9 +2618,21 @@ fn growing_a_headerless_table_leaves_its_first_row_alone() {
     let table = workbook_text(&pres, &book, "/xl/tables/table1.xml");
     assert!(table.contains("ref=\"A1:D4\""), "{table}");
     let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
-    assert_eq!(
-        before.contains("Category"),
-        sheet.contains("Category"),
-        "{sheet}"
-    );
+    // The first row is data: a blank A1 stays blank, not "Category".
+    let a1 = |xml: &str| {
+        let start = xml.find("<c r=\"A1\"");
+        start.map(|s| {
+            let rest = &xml[s..];
+            let end = rest
+                .find("</c>")
+                .map(|e| e + 4)
+                .into_iter()
+                .chain(rest.find("/>").map(|e| e + 2))
+                .min()
+                .unwrap();
+            rest[..end].to_owned()
+        })
+    };
+    assert_eq!(a1(&before), a1(&sheet), "{sheet}");
+    assert!(!sheet.contains(">Category<"), "{sheet}");
 }

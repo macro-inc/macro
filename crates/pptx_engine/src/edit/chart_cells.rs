@@ -273,8 +273,10 @@ fn bind_categories(
         let Some(other) = doc.child(s, Ns::C, "cat").and_then(|c| formula_of(doc, c)) else {
             continue;
         };
-        let same = parse_range(&other)
-            .is_some_and(|r| (r.start, r.end) == (range.start, range.end) && r.sheet.eq_ignore_ascii_case(&range.sheet));
+        let same = parse_range(&other).is_some_and(|r| {
+            (r.start, r.end) == (range.start, range.end)
+                && r.sheet.eq_ignore_ascii_case(&range.sheet)
+        });
         if !same {
             return Err(Error::InvalidEdit(format!(
                 "the chart's series read different categories (`{f}` and `{other}`), so its data can't be edited here"
@@ -1157,9 +1159,7 @@ pub(crate) fn set_cells(
                             )));
                         }
                         None => {
-                            return Err(Error::InvalidEdit(format!(
-                                "the chart has no series {n}"
-                            )));
+                            return Err(Error::InvalidEdit(format!("the chart has no series {n}")));
                         }
                     }
                 }
