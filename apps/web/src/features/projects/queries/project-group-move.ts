@@ -1,4 +1,6 @@
 import type { GanttGroupMove } from '@app/components/gantt/gantt-group-drag';
+import { needsProjectAgentConfirm } from '@property/agent-field/agent-field';
+import type { ProjectAgentConfirmation } from '@property/agent-field/confirm-project-agent';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
 import type { ProjectListGroupBy } from '../primitives/project-collection';
@@ -78,4 +80,41 @@ export function projectGroupMoveValue(
     next.push({ entity_id: move.toGroup, entity_type: 'USER' });
   }
   return { valueType: 'ENTITY', refs: next };
+}
+
+/** What asking before a project joins another Agent group needs. */
+export type AgentGroupMoveConfirmation = {
+  projectName: string;
+  agentName: (agentId: string) => string;
+  /** Reads the project's live task count; undefined when unknown. */
+  taskCount: (projectId: string) => Promise<number | undefined>;
+  confirm: (confirmation: ProjectAgentConfirmation) => Promise<boolean>;
+};
+
+/**
+ * Whether a drag between Agent groups may save. Moving a project into an
+ * agent's group gives it that agent, so it asks as the project's own Agent
+ * pill does, while the project has tasks; moving it to "No agent" or between
+ * other groupings never asks.
+ */
+export async function confirmAgentGroupMove(
+  grouping: ProjectListGroupBy,
+  move: GanttGroupMove,
+  asks: AgentGroupMoveConfirmation
+): Promise<boolean> {
+  if (grouping !== 'agent' || !move.toGroup) return true;
+  const change = {
+    entityType: 'INITIATIVE',
+    before: move.fromGroup || undefined,
+    after: move.toGroup,
+  };
+  if (!needsProjectAgentConfirm({ ...change, taskCount: undefined }))
+    return true;
+  const taskCount = await asks.taskCount(move.id);
+  if (!needsProjectAgentConfirm({ ...change, taskCount })) return true;
+  return asks.confirm({
+    agentName: asks.agentName(move.toGroup),
+    projectName: asks.projectName,
+    taskCount,
+  });
 }

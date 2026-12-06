@@ -27,6 +27,9 @@ const searchHotkey = vi.hoisted(() => ({ run: () => {} }));
 const ganttFlag = vi.hoisted(() => ({
   enabled: (): boolean | undefined => true,
 }));
+vi.mock('@property/queries/agent-assignees', () => ({
+  useAgentAssignees: () => () => [],
+}));
 vi.mock('@core/component/Toast/Toast', () => ({ toast }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => device.mobile }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
