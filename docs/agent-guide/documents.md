@@ -1472,8 +1472,10 @@ Layout and test hooks:
   bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
   `pptx-phone-insert`, `pptx-phone-new-slide`, `pptx-phone-comments`,
   `pptx-phone-more`). Insert and More open the ribbon's tab contents in a
-  sheet (`pptx-phone-ribbon`, tabs `pptx-phone-tab-<id>`). No notes, status
-  bar or slide sorter.
+  sheet (`pptx-phone-ribbon`; pick a tab by its radio,
+  `getByRole('radio', { name: 'Home' })`). A chart's Edit Data opens its
+  grid under the slide. More ▸ View ▸ Slide Sorter shows the sorter in place
+  of the slide. No notes or status bar.
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
   fill, `pptx-background-reset` to follow the layout's background,
