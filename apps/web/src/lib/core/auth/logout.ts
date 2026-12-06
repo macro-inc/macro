@@ -43,7 +43,10 @@ import { raceTimeout } from '@solid-primitives/promise';
 import { createCallback } from '@solid-primitives/rootless';
 import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
-import { clearComposerStorage } from './clear-composer-storage';
+import {
+  clearComposerStorage,
+  endComposerStorageClear,
+} from './clear-composer-storage';
 import {
   hasPushRegistrations,
   unregisterPushRegistrationsForLogout,
@@ -102,90 +105,98 @@ function clearLocalSession(
   cause: 'logout' | 'session-expired'
 ): Promise<void> {
   return clearRegisteredCaches(async (clearCaches) => {
-    const diagnosticsCleared = clearNativeDiagnostics();
-    clearPipedreamCallbacks();
-    document.cookie =
-      'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
-    setEmailOutboxSession(undefined);
-    syncLoginStorage(false);
-    // After the login marker is gone: the sync debug view records nothing
-    // from here on, even from a sync the cache wipe below restarts.
-    clearSyncDebug();
-    const documentContextsCleared = clearOfflineDocumentContexts();
-    clearDocumentQueryCache(queryClient);
-    clearTeamCalendarQueries();
-    // Device-wide, not per account; settles whether or not storage took it.
-    const backgroundsCleared = raceTimeout(
-      clearRecentBackgrounds(),
-      RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS
+    try {
+      await wipeLocalSession(span, clearCaches, cause);
+    } finally {
+      // Even after a failed wipe: a fence left up would keep every composer
+      // from saving a draft until the page reloads.
+      endComposerStorageClear();
+    }
+  });
+}
+
+async function wipeLocalSession(
+  span: Span,
+  clearCaches: () => Promise<void>,
+  cause: 'logout' | 'session-expired'
+): Promise<void> {
+  const diagnosticsCleared = clearNativeDiagnostics();
+  clearPipedreamCallbacks();
+  document.cookie =
+    'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
+  setEmailOutboxSession(undefined);
+  syncLoginStorage(false);
+  // After the login marker is gone: the sync debug view records nothing
+  // from here on, even from a sync the cache wipe below restarts.
+  clearSyncDebug();
+  const documentContextsCleared = clearOfflineDocumentContexts();
+  clearDocumentQueryCache(queryClient);
+  clearTeamCalendarQueries();
+  // Device-wide, not per account; settles whether or not storage took it.
+  const backgroundsCleared = raceTimeout(
+    clearRecentBackgrounds(),
+    RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS
+  );
+  // Start every wipe before waiting, including stores not hydrated this session.
+  const results = await Promise.allSettled([
+    diagnosticsCleared,
+    // Reads the queue before the cache wipe below deletes it.
+    recordGraphqlMutationQueueCleared(cause),
+    Promise.resolve().then(clearComposerStorage),
+    documentContextsCleared,
+    // Publishing a signed-out query can retire the physical cache host.
+    // Keep that publication behind its write drain and storage cleanup.
+    (async () => {
+      try {
+        await clearCaches();
+      } finally {
+        span.setAttr(
+          'auth.logout.scopes_cleared',
+          await queryPersistence.clear()
+        );
+      }
+    })(),
+    clearLocalDrafts(),
+  ]);
+  const failedSteps = results.filter(
+    (result) => result.status === 'rejected'
+  ).length;
+  span.setAttr('auth.logout.failed_steps', failedSteps);
+  span.setAttr(
+    'auth.logout.recent_backgrounds_cleared',
+    (await backgroundsCleared) === true
+  );
+  if (failedSteps > 0) await rotateCacheScope();
+  const nextScope = getOrCreateCacheScope();
+  // After a rotation this page's stores are retired: no later write may
+  // recreate one, including the signed-out marker set below.
+  if (nextScope !== queryPersistenceScope) queryPersistence.dispose();
+  // A rotated scope is never read again: delete its stores, and those of
+  // scopes earlier logouts rotated, so none of their records stay behind.
+  await span.span('auth.logout.delete_retired_stores', async (deletion) => {
+    const retired = await raceTimeout(
+      deleteRetiredScopeStores(nextScope, queryPersistenceScope),
+      RETIRED_STORE_DELETE_TIMEOUT_MS
     );
-    // Start every wipe before waiting, including stores not hydrated this session.
-    const results = await Promise.allSettled([
-      diagnosticsCleared,
-      // Reads the queue before the cache wipe below deletes it.
-      recordGraphqlMutationQueueCleared(cause),
-      Promise.resolve().then(clearComposerStorage),
-      documentContextsCleared,
-      // Publishing a signed-out query can retire the physical cache host.
-      // Keep that publication behind its write drain and storage cleanup.
-      (async () => {
-        try {
-          await clearCaches();
-        } finally {
-          span.setAttr(
-            'auth.logout.scopes_cleared',
-            await queryPersistence.clear()
-          );
-        }
-      })(),
-      clearLocalDrafts(),
-    ]);
-    const failedSteps = results.filter(
-      (result) => result.status === 'rejected'
-    ).length;
-    span.setAttr('auth.logout.failed_steps', failedSteps);
-    span.setAttr(
-      'auth.logout.recent_backgrounds_cleared',
-      (await backgroundsCleared) === true
+    deletion.setAttr(
+      'auth.logout.retired_stores_deleted',
+      retired?.deleted ?? 0
     );
-    if (failedSteps > 0) await rotateCacheScope();
-    const nextScope = getOrCreateCacheScope();
-    // After a rotation this page's stores are retired: no later write may
-    // recreate one, including the signed-out marker set below.
-    if (nextScope !== queryPersistenceScope) queryPersistence.dispose();
-    // A rotated scope is never read again: delete its stores, and those of
-    // scopes earlier logouts rotated, so none of their records stay behind.
-    await span.span('auth.logout.delete_retired_stores', async (deletion) => {
-      const retired = await raceTimeout(
-        deleteRetiredScopeStores(nextScope, queryPersistenceScope),
-        RETIRED_STORE_DELETE_TIMEOUT_MS
-      );
-      deletion.setAttr(
-        'auth.logout.retired_stores_deleted',
-        retired?.deleted ?? 0
-      );
-      deletion.setAttr(
-        'auth.logout.retired_stores_blocked',
-        retired?.blocked ?? 0
-      );
-      deletion.setAttr(
-        'auth.logout.retired_stores_failed',
-        retired?.failed ?? 0
-      );
-      deletion.setAttr(
-        'auth.logout.retired_stores_timed_out',
-        retired === undefined
-      );
-    });
-    // Only after the wipes: clearing the cache needs its registered host.
-    setGraphqlSoupSessionActive(false);
-    resetGraphqlSoupDoneSession();
-    resetSoupFeedInserts();
-    queryClient.setQueryData(
-      authKeys.userInfo.queryKey,
-      unauthenticatedUserInfo
+    deletion.setAttr(
+      'auth.logout.retired_stores_blocked',
+      retired?.blocked ?? 0
+    );
+    deletion.setAttr('auth.logout.retired_stores_failed', retired?.failed ?? 0);
+    deletion.setAttr(
+      'auth.logout.retired_stores_timed_out',
+      retired === undefined
     );
   });
+  // Only after the wipes: clearing the cache needs its registered host.
+  setGraphqlSoupSessionActive(false);
+  resetGraphqlSoupDoneSession();
+  resetSoupFeedInserts();
+  queryClient.setQueryData(authKeys.userInfo.queryKey, unauthenticatedUserInfo);
 }
 
 /**

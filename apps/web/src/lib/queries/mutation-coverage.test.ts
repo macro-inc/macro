@@ -141,6 +141,12 @@ const policies = {
   DeletePasswordFolder:
     'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  SendChannelMessage:
+    'custom: client message id, and the root whose thread the reply joins',
+  EditChannelMessage: 'custom: message content, mentions and attachments',
+  DeleteChannelMessage:
+    'custom: deleted message, and the root whose thread loses the reply',
+  ReactToChannelMessage: 'custom: the message’s reactions after the toggle',
   StartTimerWithoutSession:
     'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
   StopTimerWithoutSession:

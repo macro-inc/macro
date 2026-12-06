@@ -43,9 +43,10 @@ import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import {
-  EntityLoadGate,
-  toEntityLoadError,
-} from '@core/component/EntityLoadGate';
+  composerStorageGeneration,
+  composerStorageWritable,
+} from '@core/auth/clear-composer-storage';
+import { EntityLoadGate } from '@core/component/EntityLoadGate';
 import { FindBar } from '@core/component/FindBar';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
@@ -72,9 +73,14 @@ import {
 } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
 import { MessageNotificationIndexContext } from '@notifications/components/MarkMessageNotifications';
+import { replacedBySignIn } from '@queries/auth/account-scope';
 import { recordChannelViewWhenIdle } from '@queries/channel/activity';
 import { queryClient } from '@queries/client';
-import { queryReadyGate } from '@queries/gate';
+import {
+  useChannelReadPath,
+  useChannelTimelineSource,
+} from '@queries/messages/channel-timeline-source';
+import { channelCacheHost } from '@queries/messages/local/channel-flag';
 import {
   newMessageId,
   useDeleteMessageMutation,
@@ -86,16 +92,11 @@ import {
   useRemoveReactionMutation,
 } from '@queries/messages/reactions';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
-import {
-  createMessageIndex,
-  getMessageTimelineQueryKey,
-  isMissingMessageError,
-  type MessageTimelineData,
-  useMessageTimelineQuery,
-} from '@queries/messages/timeline';
+import { createMessageIndex } from '@queries/messages/timeline';
 import { timelineEntryKey } from '@queries/messages/timeline-entries';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { ChannelTypeEnum } from '@service-storage/client';
+import type { MessageParent } from '@service-storage/messages';
 import { Skeleton } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { cn } from '@ui/utils/classname';
@@ -126,12 +127,18 @@ import {
 import { ChannelInputContainer } from '../Input/ChannelInputContainer';
 import { hasStoredDraft } from '../Input/stored-draft';
 import { hasSendableInputContent } from '../Input/utils/sendable-content';
+import { createUncertainSends } from '../Input/utils/uncertain-sends';
 import {
   decodeSystemActivityRow,
   mergesSystemActivity,
 } from '../queries/system-activity';
 import { SystemActivity } from '../SystemActivity';
 import { ChannelThread } from '../Thread';
+import {
+  applyQuoteText,
+  currentReplyDraft,
+  replyDraftKeys,
+} from '../Thread/reply-drafts';
 import { ThreadRow } from '../Thread/ThreadRow';
 import { ThreadTypingIndicator } from '../Thread/ThreadTypingIndicator';
 import { buildReplyTargetValue } from '../Thread/utils/message-actions';
@@ -222,6 +229,12 @@ export type ChannelHandle = {
   openFind: () => void;
 };
 
+/**
+ * Sends whose delivery is unknown, for every view of a channel: views of one
+ * channel share its draft, so the restored one may be sent from another.
+ */
+const UNCERTAIN_SENDS = createUncertainSends(() => newMessageId());
+
 /** A composer that stays where it is, for a surface with no floating chrome. */
 function InPlaceRegion(props: ParentProps) {
   return <>{props.children}</>;
@@ -276,7 +289,13 @@ export function Channel(props: ChannelProps) {
   // Without a target, a restored position (Back to where the reader left)
   // opens on the row it was taken at: the cached window if it still holds
   // that row, else a window loaded around it. Anything else opens at latest,
-  // after clearing data left from an earlier load-around session.
+  // after clearing data left from an earlier load-around session. The cached
+  // window is REST's: a channel the device reads loads around the row.
+  const timelineParent = (): MessageParent => ({
+    type: 'channel',
+    id: props.channelId,
+  });
+  const readPath = useChannelReadPath(timelineParent);
   const restoredScroll = props.initialMessagesStateSnapshot?.scroll;
   const restoreAnchorId =
     restoredScroll?.isNearBottom === false
@@ -284,7 +303,11 @@ export function Channel(props: ChannelProps) {
       : undefined;
   const restoreAroundMessageId = props.targetMessageId
     ? undefined
-    : prepareUntargetedChannelWindow(props.channelId, restoreAnchorId);
+    : prepareUntargetedChannelWindow(
+        props.channelId,
+        restoreAnchorId,
+        readPath.mode() === 'rest'
+      );
   const openPosition = () => {
     if (props.targetMessageId) return 'target';
     if (restoreAroundMessageId) return 'restore_around';
@@ -299,6 +322,7 @@ export function Channel(props: ChannelProps) {
     initialTargetMessageId: props.targetMessageId,
     initialTargetMessageReplyId: props.targetMessageReplyId,
     restoreAroundMessageId,
+    readsRest: () => readPath.mode() === 'rest',
     // changing the array reference is required to trigger the scroll effect
     messageKeys: () => [...messageIndex.keys],
     isReady: () => !!threadListNavigation(),
@@ -311,56 +335,44 @@ export function Channel(props: ChannelProps) {
   const [channelInputHandle, setChannelInputHandle] =
     createSignal<InputHandle>();
 
-  const messagesQuery = useMessageTimelineQuery(
-    () => ({ type: 'channel', id: (() => props.channelId)() }),
-    targetMessageController.loadAroundMessageId
+  const timeline = useChannelTimelineSource(
+    timelineParent,
+    targetMessageController.loadAroundMessageId,
+    readPath
   );
-  usePending('channel.messages', () => messagesQuery.isLoading);
-  const isTargetMessageMissing = () =>
-    targetMessageController.loadAroundMessageId() !== undefined &&
-    isMissingMessageError(messagesQuery.error);
+  usePending('channel.messages', timeline.isLoading);
   const messagesLoadResult = {
-    data: () => messagesQuery.data,
+    data: timeline.data,
     // Pagination and background-refresh errors should not replace content that
     // has already loaded. Only initial-loading errors belong to the gate.
-    error: () =>
-      messagesQuery.isLoadingError && !isTargetMessageMissing()
-        ? toEntityLoadError(messagesQuery.error)
-        : undefined,
+    error: timeline.loadError,
     // Keep the loading view mounted while the missing-target handler switches
     // the query back to the latest page.
-    isPending: () => messagesQuery.isPending || isTargetMessageMissing(),
+    isPending: () => timeline.isPending() || timeline.isMissingTarget(),
   };
 
   createEffect(
-    on(
-      [targetMessageController.loadAroundMessageId, () => messagesQuery.error],
-      ([loadAroundMessageId, error]) => {
-        if (!loadAroundMessageId || !isMissingMessageError(error)) return;
+    on(timeline.isMissingTarget, (missing) => {
+      if (!missing) return;
 
-        // A restored row that was deleted quietly opens at latest instead:
-        // its saved offset means nothing in the latest window.
-        if (loadAroundMessageId === restoreAroundMessageId) {
-          setRestoreLost(true);
-        } else {
-          toast.alert('Message no longer available', {
-            subtext: 'Showing the latest messages instead.',
-          });
-        }
-        clearStaleRestoredChannelData(props.channelId);
-        targetMessageController.reset();
+      // A restored row that was deleted quietly opens at latest instead:
+      // its saved offset means nothing in the latest window.
+      if (
+        targetMessageController.loadAroundMessageId() === restoreAroundMessageId
+      ) {
+        setRestoreLost(true);
+      } else {
+        toast.alert('Message no longer available', {
+          subtext: 'Showing the latest messages instead.',
+        });
       }
-    )
+      clearStaleRestoredChannelData(props.channelId);
+      targetMessageController.reset();
+    })
   );
 
   // The index reads immediately, before EntityLoadGate's boundary exists.
-  const messageIndex = createMessageIndex(
-    () =>
-      queryReadyGate(messagesQuery)
-        ? (messagesQuery.data as MessageTimelineData)
-        : undefined,
-    mergesSystemActivity
-  );
+  const messageIndex = createMessageIndex(timeline.data, mergesSystemActivity);
 
   const messageById = () => messageIndex.byId;
   // Loaded messages, oldest first; activity rows are not unread targets.
@@ -369,10 +381,11 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
     messages,
     activities: () => messageIndex.activityByKey,
+    followsPushes: () => timeline.mode() === 'local',
     scrollState: threadListScrollState,
     container: threadListContainerEl,
     insets: threadListScrollInsets,
-    hasNewer: () => messagesQuery.hasPreviousPage,
+    hasNewer: timeline.hasNewer,
     onDestinationsChanged: () => threadListNavigation()?.requestLayoutUpdate(),
   });
   // While the unread pill points down it sits over the list's end: the list
@@ -415,7 +428,7 @@ export function Channel(props: ChannelProps) {
   let entryViewRecorded = false;
   createEffect(
     on(
-      () => queryReadyGate(messagesQuery) && lastViewed().status !== 'pending',
+      () => timeline.isReady() && lastViewed().status !== 'pending',
       (loaded) => {
         // The panel hides what's new in the channel, so it hasn't been seen.
         if (callPanel || !loaded || entryViewRecorded) return;
@@ -441,11 +454,13 @@ export function Channel(props: ChannelProps) {
       () =>
         !!callPanel &&
         !messageById().has(callPanel.rootId) &&
-        messagesQuery.hasNextPage &&
-        !messagesQuery.isFetchingNextPage,
+        timeline.hasOlder() &&
+        !timeline.isLoadingOlder() &&
+        // A failed page is read again after a wait or on reconnect, not in a loop.
+        !timeline.olderFailed(),
       (shouldLoadOlder) => {
         if (shouldLoadOlder) {
-          fireAndForget(messagesQuery.fetchNextPage(), 'channel-call');
+          fireAndForget(timeline.loadOlder(), 'channel-call');
         }
       }
     )
@@ -527,6 +542,8 @@ export function Channel(props: ChannelProps) {
     threadManager.getOrCreateThreadState(threadId).setIsExpanded(true);
     // Reply data and the load-around message window can load in parallel. The
     // mounted query reuses this request and remains the owner of render state.
+    // A channel read from the device loads its threads there instead.
+    if (channelCacheHost()) return;
     queryClient.prefetchQuery(
       threadRepliesQueryOptions(
         { type: 'channel', id: props.channelId },
@@ -539,7 +556,10 @@ export function Channel(props: ChannelProps) {
     prepareTargetReply(props.targetMessageId);
   }
 
-  const threadPaginator = createThreadPaginator(messagesQuery);
+  const threadPaginator = createThreadPaginator(
+    timeline,
+    targetMessageController.windowKey
+  );
   const messageEditor = createMessageEditor({
     parent: () => ({ type: 'channel', id: (() => props.channelId)() }),
 
@@ -564,7 +584,7 @@ export function Channel(props: ChannelProps) {
       activityTracker.isNewMessage,
       // Once there are no older pages left to fetch, the oldest loaded message
       // (index 0) is the true first message in the channel.
-      !messagesQuery.hasNextPage,
+      !timeline.hasOlder(),
       // Only an inline composer extends the rail before a reply exists.
       (message) =>
         !usesUnifiedInput() &&
@@ -643,10 +663,12 @@ export function Channel(props: ChannelProps) {
   ) => {
     const threadId = message.thread_id ?? message.id;
     const state = threadManager.getOrCreateThreadState(threadId);
-    // An open reply box holds a draft it restored from storage without
-    // reporting it, so ask the box first; the quote goes above that draft.
-    const beforeSnapshot =
-      state.replyInputHandle?.()?.snapshot() ?? state.replyInputState();
+    // The stored draft is what every open reply box of the thread shows, a
+    // restored one included; the quote goes above it.
+    const beforeSnapshot = currentReplyDraft(
+      replyDraftKeys({ type: 'channel', id: props.channelId }, threadId),
+      state.replyInputState()
+    );
     const nextSnapshot: InputSnapshot = {
       value: buildReplyTargetValue({
         channelId: props.channelId,
@@ -667,10 +689,7 @@ export function Channel(props: ChannelProps) {
       state.setIsReplying(true);
     }
     requestAnimationFrame(() => {
-      state.replyInputHandle?.()?.restoreSnapshot(nextSnapshot, {
-        focus: false,
-        cursor: 'trailing-paragraph',
-      });
+      applyQuoteText(state.replyInputHandle?.(), nextSnapshot.value);
       state.replyInputFocusRequest.request();
     });
   };
@@ -791,7 +810,12 @@ export function Channel(props: ChannelProps) {
   // A latest request waits for both the query and the rendered list. Keeping
   // its identity prevents a late response from overriding newer navigation.
   let pendingLatest:
-    | { phase: 'loading' | 'waiting-for-layout'; behavior?: ScrollBehavior }
+    | {
+        phase: 'loading' | 'waiting-for-layout';
+        behavior?: ScrollBehavior;
+        /** The message to wait for: scrolling before its row would miss it. */
+        messageId?: string;
+      }
     | undefined;
   const cancelLatestNavigation = () => {
     pendingLatest = undefined;
@@ -801,14 +825,16 @@ export function Channel(props: ChannelProps) {
   const finishLatestNavigation = () => {
     if (
       pendingLatest?.phase !== 'waiting-for-layout' ||
-      messagesQuery.isPending ||
-      messagesQuery.hasPreviousPage
+      timeline.isPending() ||
+      timeline.hasNewer()
     )
       return;
     // Retained data is usable after a pagination error. Wait only if the query
     // has no data yet or the message index still contains the old page.
-    const latestEntry = messagesQuery.data?.pages[0]?.entries[0];
+    const latestEntry = timeline.latestEntry();
+    const { messageId } = pendingLatest;
     if (
+      (messageId === undefined || messageIndex.keys.includes(messageId)) &&
       latestEntry !== undefined &&
       messageIndex.entryKeys.at(-1) === timelineEntryKey(latestEntry) &&
       threadListNavigation()?.scrollToLatest(pendingLatest.behavior)
@@ -816,28 +842,29 @@ export function Channel(props: ChannelProps) {
       cancelLatestNavigation();
   };
 
-  const goToLatest: ChannelHandle['goToLatest'] = async (behavior) => {
-    const request: NonNullable<typeof pendingLatest> = {
-      phase: 'loading',
-      behavior,
-    };
+  // The list reports no scroll for a row added out of sight, so a send waits
+  // for its row here.
+  createEffect(
+    on(() => messageIndex.entryKeys.at(-1), finishLatestNavigation, {
+      defer: true,
+    })
+  );
+
+  const showLatest = async (
+    request: NonNullable<typeof pendingLatest>,
+    /** A page that has to load waits for this. */
+    ready?: Promise<unknown>
+  ) => {
     pendingLatest = request;
     try {
       const needsLatestPage =
-        messagesQuery.hasPreviousPage ||
-        !!targetMessageController.loadAroundMessageId();
-      targetMessageController.reset();
-      if (needsLatestPage) {
-        await queryClient.resetQueries(
-          {
-            queryKey: getMessageTimelineQueryKey(
-              { type: 'channel', id: props.channelId },
-              null
-            ),
-          },
-          { throwOnError: true }
-        );
+        timeline.hasNewer() || !!targetMessageController.loadAroundMessageId();
+      if (needsLatestPage && ready) {
+        await ready;
+        if (pendingLatest !== request) return;
       }
+      targetMessageController.reset();
+      if (needsLatestPage) await timeline.toLatest();
       if (pendingLatest !== request) return;
       request.phase = 'waiting-for-layout';
       finishLatestNavigation();
@@ -846,6 +873,17 @@ export function Channel(props: ChannelProps) {
       if (pendingLatest === request) cancelLatestNavigation();
     }
   };
+
+  const goToLatest: ChannelHandle['goToLatest'] = (behavior) =>
+    showLatest({ phase: 'loading', behavior });
+
+  // What the person sends comes into view, however far up they read. REST
+  // lists it once the server has it; the device lists a pending send itself.
+  const showSend = (messageId: string, delivery: Promise<unknown>) =>
+    showLatest(
+      { phase: 'loading', messageId },
+      timeline.mode() === 'rest' ? delivery : undefined
+    );
 
   const onThreadListScroll = (
     state: ThreadListScrollState,
@@ -906,7 +944,11 @@ export function Channel(props: ChannelProps) {
       snapshot,
     });
 
-    const optimisticId = newMessageId();
+    // Who sends it, where it goes and what it says: the same text in another
+    // channel, or from another account, is another message.
+    const uncertainKey = { senderId, channelId, message: payload.message };
+    const optimisticId = UNCERTAIN_SENDS.idFor(uncertainKey);
+    const storageGeneration = composerStorageGeneration();
     // Send to the optimistic message's paint; channel.send follows delivery.
     const sendUi = startUiOperation('message.send', {
       attributes: { 'channel.id': channelId, 'message.id': optimisticId },
@@ -916,7 +958,7 @@ export function Channel(props: ChannelProps) {
         span.setAttr('message.id', optimisticId);
         span.setAttr('channel.id', channelId);
         try {
-          await sendMessageMutation.mutateAsync({
+          const delivery = sendMessageMutation.mutateAsync({
             parentSpan: span,
             parent: { type: 'channel', id: channelId },
             senderId,
@@ -924,16 +966,22 @@ export function Channel(props: ChannelProps) {
             onOptimisticInsert: sendUi.afterPaint,
             ...payload,
           });
+          fireAndForget(showSend(optimisticId, delivery), 'channel-input');
+          await delivery;
           span.setAttr('composer.outcome', 'succeeded');
-        } catch {
+        } catch (error) {
           sendUi.finish('error');
           span.error('Channel send failed');
+          const replaced = await replacedBySignIn(senderId);
           const handle = channelInputHandle();
           if (
             !handle ||
+            replaced ||
             sendSurfaceDisposed ||
             props.channelId !== channelId ||
-            userId() !== senderId
+            userId() !== senderId ||
+            // Nothing goes back to a composer its sign-out has emptied.
+            !composerStorageWritable(storageGeneration)
           ) {
             span.setAttr('composer.outcome', 'unmounted');
             return;
@@ -944,6 +992,8 @@ export function Channel(props: ChannelProps) {
             return;
           }
           handle.restoreSnapshot(snapshot);
+          // Sent again unchanged, a send that may have arrived keeps its id.
+          UNCERTAIN_SENDS.restored(uncertainKey, optimisticId, error);
           span.setAttr('composer.outcome', 'restored');
         }
       }),
@@ -997,13 +1047,11 @@ export function Channel(props: ChannelProps) {
         result={messagesLoadResult}
         loadingFallback={<ChannelLoading />}
         loadErrorTitle="Unable to load this channel"
-        onRetry={() => fireAndForget(messagesQuery.refetch(), 'channel')}
+        onRetry={() => fireAndForget(timeline.retry(), 'channel')}
         unauthorized={
           <ChannelAccessDenied
             channelId={props.channelId}
-            onRefreshChannel={() =>
-              fireAndForget(messagesQuery.refetch(), 'channel')
-            }
+            onRefreshChannel={() => fireAndForget(timeline.retry(), 'channel')}
           />
         }
       >
@@ -1047,7 +1095,7 @@ export function Channel(props: ChannelProps) {
                         fallback={
                           <Show
                             when={
-                              messagesQuery.isSuccess &&
+                              timeline.isReady() &&
                               channelType() === ChannelTypeEnum.DirectMessage
                             }
                           >
@@ -1086,7 +1134,7 @@ export function Channel(props: ChannelProps) {
                                     : undefined
                                 }
                                 insets={threadListInsets()}
-                                followOnAppend={!messagesQuery.hasPreviousPage}
+                                followOnAppend={!timeline.hasNewer()}
                                 onScrollNearTop={threadPaginator.shiftPaginate}
                                 onScrollNearBottom={
                                   threadPaginator.prependPaginate
@@ -1279,9 +1327,6 @@ export function Channel(props: ChannelProps) {
                                                 setReplyInputEl={
                                                   state.setReplyInputEl
                                                 }
-                                                replyInputHandle={
-                                                  state.replyInputHandle
-                                                }
                                                 setReplyInputHandle={
                                                   state.setReplyInputHandle
                                                 }
@@ -1399,7 +1444,7 @@ export function Channel(props: ChannelProps) {
                           <Suspense fallback={null}>
                             <teamAgentDm.Banner
                               setupShown={
-                                messagesQuery.isSuccess &&
+                                timeline.isReady() &&
                                 channelType() ===
                                   ChannelTypeEnum.DirectMessage &&
                                 rowKeys().length === 0

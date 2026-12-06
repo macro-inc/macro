@@ -172,8 +172,10 @@ The libraries rule applies across `apps/web` and `packages/` except
   nested, scroll-aware lists; `makePersistedState` lives in
   `src/lib/persistence`.
 - **FE-46** `effect` is allowed only in `lib/graphql-cache/worker/**`,
-  `lib/queries/soup/backfill.ts`, and `lib/queries/soup/sync/stream.ts`, and
-  never in a module that uses neverthrow. `@tanstack/pacer` provides
+  `lib/queries/soup/backfill.ts`, `lib/queries/soup/sync/stream.ts`, and the channel
+  sync modules in `lib/queries/messages/local/` (`channel-sync-runtime.ts`,
+  `channel-writes.ts`, `channel-prewarm.ts`, and the tests that run their effects),
+  and never in a module that uses neverthrow. `@tanstack/pacer` provides
   `AsyncBatcher` and `Queuer` for request coalescing; `deepEqual` is in
   `@core/util/compareUtils`.
 - **FE-76** The root `typescript` export has no compiler API. `typescript/async`
