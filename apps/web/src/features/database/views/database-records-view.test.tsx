@@ -2859,6 +2859,7 @@ describe('database table view', () => {
         view={allRecords}
         stored={false}
         onOpenDocumentMention={onOpenDocumentMention}
+        onOpenTitleMention={onOpenTitleMention}
         renderMentionValue={(id) => (
           <span>{id === 'doc-1' ? 'Spec' : 'Plan'}</span>
         )}

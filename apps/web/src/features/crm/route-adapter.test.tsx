@@ -247,6 +247,14 @@ it.each([
     record: maya,
   },
   {
+    name: 'People when the existing split also carries a CRM tab',
+    listUrl: '/companies?s1.crm.tab=people',
+    listText: 'tab:people section:- records:',
+    openUrl: '/companies/contact/maya/emails?s0.crm.tab=people',
+    openText: 'tab:people section:emails records:contact:maya:',
+    record: maya,
+  },
+  {
     name: 'Companies',
     listUrl: '/companies',
     listText: 'tab:active section:- records:',
@@ -265,9 +273,12 @@ it.each([
 ])(
   'reuses and focuses a split already showing a record opened from $name without leaking the list tab',
   async ({ listUrl, listText, openUrl, openText, record }) => {
-    const query = listUrl.includes('?') ? `?${listUrl.split('?')[1]}` : '';
+    const openPath = openUrl.split('?')[0];
+    const openQuery = openUrl.includes('?') ? openUrl.split('?')[1] : '';
     const listPath = listUrl.split('?')[0];
-    const initialUrl = `${openUrl}/~${listPath}${query}`;
+    const listQuery = listUrl.includes('?') ? listUrl.split('?')[1] : '';
+    const combinedQuery = [openQuery, listQuery].filter(Boolean).join('&');
+    const initialUrl = `${openPath}/~${listPath}${combinedQuery ? `?${combinedQuery}` : ''}`;
 
     for (const activeIndex of [0, 1]) {
       const { activated, activatePane, paneAt, settled, url } =

@@ -396,7 +396,10 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             renderMentionPicker={props.renderMentionPicker}
             renderMentionValue={props.renderMentionValue}
             onOpenMention={opener()}
-            shiftOpensMention={isTitle() && !!props.onOpenTitleMention}
+            shiftOpensMention={
+              Boolean(props.onOpenTitleMention) &&
+              opener() === props.onOpenTitleMention
+            }
             onMention={(mention) =>
               writeValue(row(), column(), mention.id, undefined, {
                 dataType: 'ENTITY',

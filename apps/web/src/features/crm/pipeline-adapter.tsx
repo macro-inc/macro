@@ -242,12 +242,16 @@ function PipelineRecords(props: {
             )}
             onOpenProjectMention={openProjectMention}
             onProjectReferencesChanged={refreshReferencedProjects}
-            onOpenTitleMention={(id, entityType, event) => {
-              if (entityType === 'COMPANY')
-                props.onOpenRecord?.({ type: 'company', id }, event);
-              else if (entityType === 'CONTACT')
-                props.onOpenRecord?.({ type: 'contact', id }, event);
-            }}
+            onOpenTitleMention={
+              isTrackedPipeline(props.pipeline)
+                ? (id, entityType, event) => {
+                    if (entityType === 'COMPANY')
+                      props.onOpenRecord?.({ type: 'company', id }, event);
+                    else if (entityType === 'CONTACT')
+                      props.onOpenRecord?.({ type: 'contact', id }, event);
+                  }
+                : undefined
+            }
             renderToolbar={(actions) => (
               <PipelineToolbar
                 views={views}

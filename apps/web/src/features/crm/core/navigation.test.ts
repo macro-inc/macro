@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   createCrmRecordOpeners,
   isCrmListConfig,
@@ -6,6 +6,7 @@ import {
   isRecentlyActive,
   type OpenTriggerEvent,
 } from './navigation';
+import type { CrmRecordRef } from './record';
 
 const now = Date.parse('2026-09-16T12:00:00Z');
 const daysAgo = (days: number) => new Date(now - days * 86400000).toISOString();
@@ -53,6 +54,40 @@ const PLAIN_ENTER: OpenTriggerEvent = {
   altKey: false,
 };
 
+function createOpenerFixture(options: { inlinePreview?: boolean } = {}) {
+  let inlinePreview = options.inlinePreview ?? true;
+  let focusedRow: string | undefined;
+  const shown: CrmRecordRef[] = [];
+  const splits: Array<{
+    record: { type: 'company' | 'contact'; id: string };
+    options?: { activate?: boolean; preferNewSplit?: boolean };
+  }> = [];
+
+  const openers = createCrmRecordOpeners({
+    isAccessDenied: () => false,
+    isInlinePreview: () => inlinePreview,
+    focusRow: (id) => {
+      focusedRow = id;
+    },
+    showRecord: (record) => {
+      shown.push(record);
+    },
+    openWithSplit: (record, splitOptions) => {
+      splits.push({ record, options: splitOptions });
+    },
+  });
+
+  return {
+    ...openers,
+    focusedRow: () => focusedRow,
+    shown,
+    splits,
+    setInlinePreview(next: boolean) {
+      inlinePreview = next;
+    },
+  };
+}
+
 describe('CRM record opening', () => {
   it('treats modified clicks and keys as split or tab opens instead of inline', () => {
     expect(isModifiedOpenEvent()).toBe(false);
@@ -67,77 +102,54 @@ describe('CRM record opening', () => {
   });
 
   it('declines Shift and modified list clicks so split navigation handles them', () => {
-    const focusRow = vi.fn();
-    const showRecord = vi.fn();
-    const openWithSplit = vi.fn();
-    const { openListRecord } = createCrmRecordOpeners({
-      isAccessDenied: () => false,
-      isInlinePreview: () => true,
-      focusRow,
-      showRecord,
-      openWithSplit,
-    });
+    const fixture = createOpenerFixture();
     const person = { type: 'crm_contact', id: 'c1', name: 'Maya' };
 
-    expect(openListRecord(person, { ...PLAIN_CLICK, shiftKey: true })).toBe(
+    expect(
+      fixture.openListRecord(person, { ...PLAIN_CLICK, shiftKey: true })
+    ).toBe(false);
+    expect(
+      fixture.openListRecord(person, { ...PLAIN_CLICK, metaKey: true })
+    ).toBe(false);
+    expect(fixture.openListRecord(person, { ...PLAIN_CLICK, button: 1 })).toBe(
       false
     );
-    expect(openListRecord(person, { ...PLAIN_CLICK, metaKey: true })).toBe(
-      false
-    );
-    expect(openListRecord(person, { ...PLAIN_CLICK, button: 1 })).toBe(false);
-    expect(focusRow).not.toHaveBeenCalled();
-    expect(showRecord).not.toHaveBeenCalled();
+    expect(fixture.focusedRow()).toBeUndefined();
+    expect(fixture.shown).toEqual([]);
 
-    expect(openListRecord(person, PLAIN_CLICK)).toBe(true);
-    expect(focusRow).toHaveBeenCalledWith('c1');
-    expect(showRecord).toHaveBeenCalledWith({
-      type: 'contact',
-      id: 'c1',
-      name: 'Maya',
-    });
+    expect(fixture.openListRecord(person, PLAIN_CLICK)).toBe(true);
+    expect(fixture.focusedRow()).toBe('c1');
+    expect(fixture.shown).toEqual([
+      { type: 'contact', id: 'c1', name: 'Maya' },
+    ]);
   });
 
   it('hands Shift-click and Shift+Enter on pipeline rows to split navigation on desktop', () => {
-    const showRecord = vi.fn();
-    const openWithSplit = vi.fn();
-    let inlinePreview = true;
-    const { openPipelineRecord } = createCrmRecordOpeners({
-      isAccessDenied: () => false,
-      isInlinePreview: () => inlinePreview,
-      focusRow: vi.fn(),
-      showRecord,
-      openWithSplit,
-    });
+    const fixture = createOpenerFixture({ inlinePreview: true });
     const company = { type: 'company' as const, id: 'co1' };
 
-    openPipelineRecord(company, PLAIN_CLICK);
-    openPipelineRecord(company, { ...PLAIN_CLICK, altKey: true });
-    expect(showRecord).toHaveBeenCalledTimes(2);
-    expect(showRecord).toHaveBeenNthCalledWith(1, {
-      type: 'company',
-      id: 'co1',
-      name: '',
-    });
-    expect(openWithSplit).not.toHaveBeenCalled();
+    fixture.openPipelineRecord(company, PLAIN_CLICK);
+    fixture.openPipelineRecord(company, { ...PLAIN_CLICK, altKey: true });
+    expect(fixture.shown).toEqual([
+      { type: 'company', id: 'co1', name: '' },
+      { type: 'company', id: 'co1', name: '' },
+    ]);
+    expect(fixture.splits).toEqual([]);
 
-    openPipelineRecord(company, { ...PLAIN_CLICK, shiftKey: true });
-    openPipelineRecord(company, { ...PLAIN_ENTER, shiftKey: true });
-    expect(openWithSplit).toHaveBeenNthCalledWith(1, company, {
-      activate: true,
-      preferNewSplit: true,
-    });
-    expect(openWithSplit).toHaveBeenNthCalledWith(2, company, {
-      activate: true,
-      preferNewSplit: true,
-    });
-    expect(showRecord).toHaveBeenCalledTimes(2);
+    fixture.openPipelineRecord(company, { ...PLAIN_CLICK, shiftKey: true });
+    fixture.openPipelineRecord(company, { ...PLAIN_ENTER, shiftKey: true });
+    expect(fixture.splits).toEqual([
+      { record: company, options: { activate: true, preferNewSplit: true } },
+      { record: company, options: { activate: true, preferNewSplit: true } },
+    ]);
+    expect(fixture.shown).toHaveLength(2);
 
-    inlinePreview = false;
-    openPipelineRecord(company, PLAIN_CLICK);
-    expect(openWithSplit).toHaveBeenNthCalledWith(3, company, {
-      activate: true,
-      preferNewSplit: false,
-    });
+    fixture.setInlinePreview(false);
+    fixture.openPipelineRecord(company, PLAIN_CLICK);
+    expect(fixture.splits).toEqual([
+      { record: company, options: { activate: true, preferNewSplit: true } },
+      { record: company, options: { activate: true, preferNewSplit: true } },
+      { record: company, options: { activate: true, preferNewSplit: false } },
+    ]);
   });
 });
