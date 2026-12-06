@@ -18,7 +18,9 @@ function isPropertyValueFilter(
       value.dateRange !== undefined ||
       value.date_range !== undefined ||
       typeof value.has_date === 'boolean' ||
-      (includeOptionFilters && typeof value.so === 'string'))
+      (includeOptionFilters &&
+        (typeof value.so === 'string' ||
+          typeof value.selectOption === 'string')))
   );
 }
 /** Match request fields, not unrelated identifiers occurring in filter values. */
@@ -72,16 +74,11 @@ export async function refreshPropertyQueries(
   options: {
     /** Option writes also affect membership in select-option-filtered lists. */
     includeOptionFilters?: boolean;
-    /** Skip GraphQL readers maintained by a confirmed cache write; REST still refreshes. */
+    /** Skip GraphQL readers maintained by a confirmed cache write; recently viewed and search still refresh. */
     unmaintainedOnly?: boolean;
   } = {}
 ): Promise<void> {
-  const prefixes = [
-    soupKeys.items._def,
-    soupKeys.astItems._def,
-    soupKeys.groupedGroup._def,
-    soupKeys.search._def,
-  ];
+  const prefixes = [soupKeys.recentlyViewed._def, soupKeys.search._def];
   const where = (input: unknown) =>
     dependsOnProperty(
       input,

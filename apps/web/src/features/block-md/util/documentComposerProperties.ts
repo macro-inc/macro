@@ -1,8 +1,6 @@
 import { useLocalDocTags } from '@property/tags/useDocTags';
 import type { PropertyApiValues } from '@property/types';
 import { useTagsQuery } from '@queries/properties/tags';
-import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
-import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
 import type { Accessor } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 
@@ -47,13 +45,12 @@ export function createDocumentComposerTags(
   };
 
   const createDefinitions = () => {
-    const map = new Map<
-      PropertyDefinition['id'],
-      PropertyDefinition | PropertyDefinitionDetailResponse
-    >();
+    const map = new Map<string, { isMultiSelect: boolean }>();
     for (const tagSet of tagsQuery.isSuccess ? tagsQuery.data : []) {
       if (tagSet.definition) {
-        map.set(tagSet.definition.id, tagSet.definition);
+        map.set(tagSet.definition.id, {
+          isMultiSelect: tagSet.definition.isMultiSelect,
+        });
       }
     }
     return map;

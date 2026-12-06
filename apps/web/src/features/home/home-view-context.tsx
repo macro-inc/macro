@@ -14,7 +14,10 @@ import {
   homePreviewRoute,
   homeSplitRoute,
 } from '@app/routes/routes';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import {
   type PreviewBlockTarget,
   type PreviewSelection,
@@ -23,7 +26,6 @@ import {
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createAssertedContextProvider } from '@core/context/createContext';
 import { useUserId } from '@core/context/user';
-import { isModality } from '@core/mobile/inputModality';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
@@ -65,6 +67,13 @@ type HomeViewProviderProps = ContextProviderProps & {
 
 export type HomeComposerFocusRequest = { channelId: string; id: number };
 
+export type HomePreviewOptions = {
+  /** A click or Enter: a split already showing the item takes the keyboard. */
+  activate?: boolean;
+  /** Enter: a conversation's composer takes focus. */
+  focusComposer?: boolean;
+};
+
 export type HomeViewContext = {
   state: Store<HomeViewState>;
   setState: SetStoreFunction<HomeViewState>;
@@ -74,15 +83,17 @@ export type HomeViewContext = {
   previewNavigationRequest: Accessor<number>;
   /** Whether the route opens the Calendar view inline. */
   calendarOpen: Accessor<boolean>;
+  /** The event Home's calendar shows, while it shows one. */
+  calendarEventId: Accessor<string | undefined>;
   /** Bumped when the open calendar event is requested again, to re-aim in place. */
   calendarRefocus: Accessor<number>;
   openPreview: (
     entity: PreviewSelection,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => boolean;
   /**
-   * Set when a click or Enter previews a conversation: its composer takes
-   * focus, also when it was already open. Any other preview clears it.
+   * Set when Enter previews a conversation: its composer takes focus, also
+   * when it was already open. Any other preview clears it.
    */
   composerFocusRequest: Accessor<HomeComposerFocusRequest | undefined>;
   /** Keyboard focus back to the list, on its focused row; false without one. */
@@ -168,7 +179,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       tab: state.tab,
     }),
   });
-  const { calendarOpen, calendarRefocus, openCalendarEvent } =
+  const { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent } =
     useHomeCalendarPreview(withTab);
   const navigateDetail = (
     { params, search }: HomePreviewNavigation,
@@ -210,7 +221,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
   let lastComposerFocusRequestId = 0;
   const openPreview = (
     entity: PreviewSelection,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => {
     setStartedSessionToHighlight(undefined);
     if (entity.type === 'calendar_event') {
@@ -218,17 +229,22 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       return openCalendarEvent(entity, options);
     }
     const target = previewBlockTarget(entity);
-    // A tap would raise the on-screen keyboard.
     const focusComposer =
-      options?.activate === true &&
-      target.blockType === 'channel' &&
-      !isModality('touch');
+      options?.focusComposer === true && target.blockType === 'channel';
     setComposerFocusRequest(
       focusComposer
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }
         : undefined
     );
-    return openPreviewTarget(target);
+    // A click or Enter hands the split already showing the item the keyboard.
+    // Anything else follows the keyboard (a cursor move, or moving on from a
+    // done), so the list keeps its keys.
+    const followsKeyboard = options?.activate !== true;
+    return openPreviewTarget(
+      target,
+      followsKeyboard ? { keepActive: true } : { focus: true },
+      followsKeyboard
+    );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
   const registerListFocus = (focus: () => boolean) => {
@@ -237,8 +253,12 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       setListFocus((current) => (current === focus ? undefined : current))
     );
   };
-  const openPreviewTarget = (target: PreviewBlockTarget) => {
-    if (!selectPreview.canSelect(target)) return false;
+  const openPreviewTarget = (
+    target: PreviewBlockTarget,
+    yieldOptions: PreviewYieldOptions,
+    followsKeyboard: boolean
+  ) => {
+    if (!selectPreview.canSelect(target, undefined, yieldOptions)) return false;
     const current = previewTarget();
     if (
       current &&
@@ -247,6 +267,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         homePreviewTargetNavigation(target)
       )
     ) {
+      // Following the keyboard onto the item already shown (Home on the first
+      // row) changes nothing. Asking again locates it afresh, as a click
+      // does, and the preview then sends a focus move inside it to the page:
+      // n in a thread whose Reply had focus dropped the keyboard.
+      if (followsKeyboard) return true;
       setPreviewNavigationRequest((count) => count + 1);
       return true;
     }
@@ -256,7 +281,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
 
   createEffect(
     on(previewTarget, (target, previous) => {
-      if (selectPreview(target)) return;
+      // Back and Forward leave focus in the list, as a keyboard move does.
+      if (selectPreview(target, undefined, { keepActive: true })) return;
       if (previous) navigateTarget(previous, true);
       else
         fireAndForget(
@@ -290,6 +316,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     previewTarget,
     previewNavigationRequest,
     calendarOpen,
+    calendarEventId,
     calendarRefocus,
     openPreview,
     composerFocusRequest,

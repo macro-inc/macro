@@ -1,10 +1,10 @@
 import { isTransientRequestError } from '@core/util/request-error';
 import type { UnifiedNotification } from '@notifications/types';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import {
   SoupUnseenNotificationsDocument,
   type SoupUnseenNotificationsQuery,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
 import { type Accessor, createMemo } from 'solid-js';
 import { createChannelNotificationsQuery } from '../../channel/notifications';
 import {

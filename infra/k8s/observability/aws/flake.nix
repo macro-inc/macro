@@ -47,6 +47,7 @@
               ./modules/alarms.nix
               ./modules/firehose.nix
               ./modules/log-subscriptions.nix
+              ./modules/ecs-events.nix
               ./modules/outputs.nix
             ] settings.state.mainKey;
             bootstrap = render [

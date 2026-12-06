@@ -2,13 +2,9 @@ import type { EntityData } from '@entity';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { EntityActionListState } from './entity-action-context';
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), enabled: true }));
+const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('@app/features/reminders/reminder-composer', () => ({
   openReminderComposer: mocks.open,
-}));
-vi.mock('@core/constant/featureFlags', () => ({
-  enableReminders: {},
-  isFeatureEnabled: () => mocks.enabled,
 }));
 
 import { makeCreateReminderAction } from './make-create-reminder-action';
@@ -17,7 +13,6 @@ const entity = (type: EntityData['type'], id = 'thread') =>
   ({ type, id, name: 'Subject' }) as EntityData;
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.enabled = true;
 });
 
 it.each([
@@ -47,13 +42,6 @@ it('opens an email and defers navigation until the save succeeds', async () => {
   await mocks.open.mock.calls[0][1].onCreated();
   expect(onSaved).toHaveBeenCalledOnce();
 });
-it('rechecks the flag for stale menu entries', () => {
-  const action = makeCreateReminderAction();
-  mocks.enabled = false;
-  expect(action.canExecute(entity('email'))).toBe(false);
-  action.execute([entity('email')]);
-  expect(mocks.open).not.toHaveBeenCalled();
-});
 it('advances to the current next row only after the email snooze has been saved', async () => {
   const previousNext = entity('email', 'previous-next');
   const next = entity('email', 'next');
@@ -79,4 +67,35 @@ it('advances to the current next row only after the email snooze has been saved'
     actionId: 'create-reminder',
     entity: next,
   });
+});
+it('stays on the open row when the snoozed email is another row', async () => {
+  const snoozed = entity('email', 'teak');
+  const open = { type: 'email', id: 'yew' } as EntityData;
+  const refocus = vi.fn();
+  const rows: Record<string, { id: string; original: EntityData }> = {
+    yew: { id: 'yew', original: open },
+    teak: { id: 'teak', original: snoozed },
+  };
+  const soup = {
+    navigate: { peekOffset: vi.fn() },
+    selection: { clear: vi.fn() },
+    focus: { id: () => 'teak', set: vi.fn() },
+    items: {
+      get: (id: string) => {
+        const row = rows[id];
+        return row && { ...row, isSelected: () => false };
+      },
+    },
+    openEntity: () => ({ id: 'yew', refocus }),
+  };
+  const onNavigate = vi.fn();
+  await makeCreateReminderAction().executeWithSoup(
+    [snoozed],
+    soup as unknown as EntityActionListState,
+    { advances: true, onNavigate }
+  );
+  await mocks.open.mock.calls[0][1].onCreated();
+  expect(refocus).toHaveBeenCalledOnce();
+  expect(soup.focus.set).not.toHaveBeenCalled();
+  expect(onNavigate).not.toHaveBeenCalled();
 });

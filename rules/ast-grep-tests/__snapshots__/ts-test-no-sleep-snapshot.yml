@@ -1,0 +1,87 @@
+id: ts-test-no-sleep
+snapshots:
+  ? |
+    await new Promise((r) => {
+      setTimeout(r, 100);
+    });
+  : labels:
+    - source: |-
+        new Promise((r) => {
+          setTimeout(r, 100);
+        })
+      style: primary
+      start: 6
+      end: 51
+    - source: setTimeout(r, 100)
+      style: secondary
+      start: 29
+      end: 47
+  ? |
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 50));
+  : labels:
+    - source: new Promise((resolve) => globalThis.setTimeout(resolve, 50))
+      style: primary
+      start: 6
+      end: 66
+    - source: globalThis.setTimeout(resolve, 50)
+      style: secondary
+      start: 31
+      end: 65
+  ? |
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  : labels:
+    - source: new Promise((resolve) => setTimeout(resolve, 50))
+      style: primary
+      start: 6
+      end: 55
+    - source: setTimeout(resolve, 50)
+      style: secondary
+      start: 31
+      end: 54
+  ? |
+    await new Promise((resolve) => {
+      clearTimeout(otherTimer);
+      setTimeout(resolve, 50);
+    });
+  : labels:
+    - source: |-
+        new Promise((resolve) => {
+          clearTimeout(otherTimer);
+          setTimeout(resolve, 50);
+        })
+      style: primary
+      start: 6
+      end: 90
+    - source: setTimeout(resolve, 50)
+      style: secondary
+      start: 63
+      end: 86
+  ? |
+    await new Promise((resolve) => {
+      signal.addEventListener('abort', onAbort);
+      setTimeout(resolve, 50);
+    });
+  : labels:
+    - source: |-
+        new Promise((resolve) => {
+          signal.addEventListener('abort', onAbort);
+          setTimeout(resolve, 50);
+        })
+      style: primary
+      start: 6
+      end: 107
+    - source: setTimeout(resolve, 50)
+      style: secondary
+      start: 80
+      end: 103
+  ? |
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  : labels:
+    - source: new Promise((resolve) => setTimeout(resolve, ms))
+      style: primary
+      start: 30
+      end: 79
+    - source: setTimeout(resolve, ms)
+      style: secondary
+      start: 55
+      end: 78

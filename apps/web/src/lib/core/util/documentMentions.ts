@@ -4,6 +4,8 @@ const DOCUMENT_MENTION_PATTERN =
 export type DocumentMentionRef = {
   documentId: string;
   blockName?: string;
+  /** The name the mention was written with; may be empty or stale. */
+  documentName?: string;
 };
 
 /**
@@ -29,6 +31,10 @@ export function getDocumentMentions(content: string): DocumentMentionRef[] {
           blockName:
             typeof mention.blockName === 'string'
               ? mention.blockName
+              : undefined,
+          documentName:
+            typeof mention.documentName === 'string'
+              ? mention.documentName
               : undefined,
         });
       }

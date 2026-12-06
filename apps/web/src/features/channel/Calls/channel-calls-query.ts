@@ -1,13 +1,14 @@
 import {
   clause,
-  compileClause,
+  compileGraphqlClause,
   confine,
+  graphqlFiltersFromFacetTrees,
   NIL_UUID,
 } from '@app/features/soup/filters';
 import type { SoupSearchRequest } from '@app/features/soup/search';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
 import type { SearchSoupQueryArgs } from '@queries/soup/search';
 import type { EntityFilters } from '@service-search/generated/models';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 
 /** Every non-call type is pinned to an id that cannot exist. */
 function excludedNonCallFilters(): EntityFilters {
@@ -25,21 +26,19 @@ function excludedNonCallFilters(): EntityFilters {
   };
 }
 
-/** Soup AST for the calls recorded in a single channel. */
-export function buildChannelCallsQuery(
-  channelId: string
-): SoupAstItemsQueryArgs {
+/** The Soup input for the calls recorded in a single channel, newest first. */
+export function channelCallsSoupInput(channelId: string): SoupInitialInput {
   return {
-    params: {
-      expand: true,
-      limit: 100,
-      sort_method: 'updated_at',
-      sort_direction: 'desc',
-    },
-    body: compileClause(
-      confine({
-        callf: clause.eq('callChannelId', channelId),
-      })
+    limit: 100,
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'DESC',
+    filters: graphqlFiltersFromFacetTrees(
+      compileGraphqlClause(
+        confine({
+          callf: clause.eq('callChannelId', channelId),
+        })
+      )
     ),
   };
 }

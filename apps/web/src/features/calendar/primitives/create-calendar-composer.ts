@@ -31,6 +31,9 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     pastEventWarning: `calendar-composer-past-${id}`,
   };
   const isEdit = () => options.isEdit ?? false;
+  const calendarFirstSync = () => options.calendarFirstSync === true;
+  const showsCalendarChoice = () =>
+    !calendarFirstSync() && options.calendarChoiceHidden !== true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
@@ -240,6 +243,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const submitWithScope = (scope?: CalendarUpdateScope) => {
     if (formIsDisabled() || !canSave() || conferenceRemovalPending()) return;
+    if (calendarFirstSync()) return;
     if (options.showRecurringEditNotice) {
       if (!scope) {
         setSaveMenuOpen(true);
@@ -282,6 +286,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     visibilityIsDisabled,
     timeZoneIsDisabled,
     timeZone: () => metadata.state.timeZone,
+    replaceTimeZone: metadata.replaceTimeZone,
     visibility: () => metadata.state.visibility,
     transparency: () =>
       metadata.state.transparency ?? (isEdit() ? undefined : 'opaque'),
@@ -291,6 +296,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     setVisibility,
     resetDetails,
     isEdit,
+    calendarFirstSync,
+    showsCalendarChoice,
     formIsDisabled,
     fieldIsReadOnly,
     fieldIsDisabled,

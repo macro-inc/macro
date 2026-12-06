@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT 1 AS \"one!\" FROM import_run\n        WHERE user_id = $1 AND source = 'google_drive' AND status = 'importing'\n          AND attempt_id = $2\n        FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "one!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6d9f2c0d870c432c750b1b1b0136ef6b5a4ab1c7996045b07b81b5a5bc3e5108"
+}

@@ -8,14 +8,21 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName } from '@core/constant/allBlocks';
-import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
+import {
+  enableSearchOperators,
+  isFeatureEnabled,
+  USE_MACRO_PR_SUMMARY_BLOCK,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { openExternalUrl } from '@core/util/url';
 import { isGithubPrEntity } from '@entity';
 import { projectRouteId } from '../projects/core/route';
 import { routineContent } from '../routines/routine-navigation';
-import { categorySearchIndex } from './category-search-filters';
+import {
+  categorySearchIndex,
+  getCategorySearchFilters,
+} from './category-search-filters';
 import {
   type CommandMenuItem,
   isAskAiItem,
@@ -85,10 +92,24 @@ export function createCommandResultOpener(
     item: Extract<CommandMenuItem, { kind: 'search' }>,
     openInNewSplit: boolean
   ) => {
-    // The category becomes a typed type: in the Search field, which shows
-    // the whole search; the preset (not `{}`) keeps the view's baseline
-    // exclusions (foreign entities, CRM).
+    // Fall back to the search preset (not `{}`) so uncategorized searches
+    // keep the search view's baseline exclusions (foreign entities, CRM).
     const preset = getViewPreset('search');
+    if (!isFeatureEnabled(enableSearchOperators)) {
+      const overrides = getCategorySearchFilters(item.category);
+      navigateSearch(
+        {
+          query: item.query,
+          filters: overrides?.filters ?? preset?.filters ?? {},
+          clientFilters:
+            overrides?.clientFilters ?? preset?.clientFilters ?? {},
+        },
+        openInNewSplit
+      );
+      return true;
+    }
+    // With typed search the category becomes a type: in the Search field,
+    // which shows the whole search.
     const index = categorySearchIndex(item.category);
     const query = [index && searchTypeOperator(index), item.query.trim()]
       .filter(Boolean)

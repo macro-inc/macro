@@ -1,4 +1,4 @@
-import { EntityType as BaseEntityType } from '@service-connection/generated/schemas';
+import { EntityType as BaseEntityType } from '@service-connection/generated/schemas/entityType';
 
 // NOTE: TEMP
 export const EntityType = {

@@ -1,11 +1,12 @@
+import { useImportFlags } from '@app/features/connector-import/primitives/import-flags';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import type { CatalogApp, ConnectorCatalogSearch } from '@queries/connectors';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, Show } from 'solid-js';
 import { ConnectAction } from '../integration-ui';
 import { connectorDescription, ImportAction } from './import-action';
@@ -57,13 +58,14 @@ export function CatalogRows(props: {
         </div>
       </Show>
       <Show when={props.catalog.query.isFetching}>
-        <div
-          class="flex justify-center px-3 py-6"
-          role="status"
-          aria-label="Loading"
+        <Skeleton.Root
+          label="Loading apps"
+          class="grid grid-cols-1 gap-2 px-3 py-2 @lg:grid-cols-2"
         >
-          <SpinnerIcon class="size-4 animate-spin text-ink-muted" />
-        </div>
+          <For each={[0, 1, 2, 3]}>
+            {() => <Skeleton.Box radius="xl" class="h-16 w-full" />}
+          </For>
+        </Skeleton.Root>
       </Show>
       <Show when={props.catalog.query.isFetchNextPageError}>
         <div class="flex items-center justify-center gap-3 py-4 text-sm text-ink-muted">
@@ -88,6 +90,7 @@ export function CatalogRows(props: {
 
 function CatalogRow(props: { entry: CatalogApp }) {
   const name = () => props.entry.name;
+  const flagOn = useImportFlags();
   const { connect, busy } = createConnectAction({
     key: () => props.entry.key,
     name,
@@ -105,7 +108,7 @@ function CatalogRow(props: { entry: CatalogApp }) {
       }
       name={name()}
       kind="mcp"
-      description={connectorDescription(props.entry.slug, name())}
+      description={connectorDescription(props.entry.slug, name(), flagOn)}
       categories={catalogCategories(props.entry)}
       status="available"
     >

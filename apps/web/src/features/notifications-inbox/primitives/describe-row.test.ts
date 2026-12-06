@@ -200,6 +200,63 @@ const itemsOf = (row: NotificationInboxRow) =>
   );
 
 describe('describeInboxCard', () => {
+  it('says CRM email sharing changed and why, naming no team, company or person', () => {
+    const sharing = (id: string) =>
+      ({
+        id,
+        entity_type: 'team',
+        entity_id: 'team-1',
+        sender_id: null,
+        notification_metadata: {
+          tag: 'crm_email_sharing_changed',
+          content: { teamId: 'team-1', reason: 'companies_merged' },
+        },
+      }) as unknown as UnifiedNotification;
+    const row = {
+      ...stack('email_sharing_changed', [sharing('n-1'), sharing('n-2')]),
+      content: {
+        entity: { type: 'team', id: 'team-1', name: 'Team' } as never,
+        notifications: [sharing('n-1'), sharing('n-2')],
+      },
+    };
+    expect(describeInboxCard(row, people)).toEqual({
+      who: 'Your CRM email sharing changed',
+      what: undefined,
+      body: 'Companies your sharing rules named were merged, so your rules were updated.',
+    });
+    expect(inboxCardKind(row)).toBe('email');
+
+    const mergedPeople = {
+      ...row,
+      content: {
+        ...row.content,
+        notifications: [
+          {
+            ...sharing('n-3'),
+            notification_metadata: {
+              tag: 'crm_email_sharing_changed',
+              content: { teamId: 'team-1', reason: 'contacts_merged' },
+            },
+          } as unknown as UnifiedNotification,
+        ],
+      },
+    };
+    // Each notice in the stack says what changed, not a bare verb.
+    expect(
+      row.content.notifications.map(
+        (notification) => describeStackItem(row, notification, people).by
+      )
+    ).toEqual([
+      'Your CRM email sharing changed',
+      'Your CRM email sharing changed',
+    ]);
+    expect(describeInboxCard(mergedPeople, people)).toEqual({
+      who: 'Your CRM email sharing changed',
+      what: undefined,
+      body: 'People your sharing rules named were merged, so your rules were updated.',
+    });
+  });
+
   it('gives an email row its sender, subject and snippet', () => {
     const card = describeInboxCard(
       {
@@ -283,6 +340,25 @@ describe('describeInboxCard', () => {
       what: 'partner-beta',
       body: 'Have a look',
     });
+  });
+
+  it("shows a DM invite's message without the quote it opens with", () => {
+    const quote =
+      '<m-reply-target>{"parent":{"type":"channel","id":"c"},"targetMessageId":"m","targetThreadId":"m","displayText":"Ship Friday?","senderId":"Ana"}</m-reply-target>\n\n';
+    const row = (messageContent: string) =>
+      stack('channel_messages', [
+        sent('1', 'channel_invite', 'Ben', {
+          channelName: 'partner-beta',
+          isDirectMessage: true,
+          messageContent,
+        }),
+      ]);
+    const quoting = row(`${quote}On it`);
+    expect(describeInboxCard(quoting, people).body).toBe('On it');
+    // An unfolded stack lists it by the same words.
+    const [notification] = quoting.content.notifications;
+    expect(describeStackItem(quoting, notification, people).text).toBe('On it');
+    expect(describeInboxCard(row(quote), people).body).toBeUndefined();
   });
 
   it('shows a thread stack its top-level message and who said the newest line', () => {
@@ -706,6 +782,94 @@ describe('describeInboxCard', () => {
       names
     );
     expect(card).toEqual({ who: 'Task' });
+  });
+});
+
+describe('a message preview', () => {
+  /** The quote a reply starts with, as the composer writes it. */
+  const quoting = (text: string) =>
+    `<m-reply-target>${JSON.stringify({
+      parent: { type: 'channel', id: 'channel-a' },
+      targetMessageId: 'root',
+      targetThreadId: 'root',
+      displayText: 'Can we ship Friday?',
+      senderId: 'Ana',
+    })}</m-reply-target>\n\n${text}`;
+  const cardOf = (tag: string, content: Record<string, unknown>) =>
+    describeInboxCard(
+      stack('channel_messages', [
+        sent('1', tag, 'Sam', { ...channel, ...content }),
+      ]),
+      people
+    );
+  const bodyOf = (tag: string, content: Record<string, unknown>) =>
+    cardOf(tag, content).body;
+  // A reaction's card says what it did on its middle line.
+  const reactionOf = (messageContent: string) =>
+    cardOf('channel_message_reaction', { emoji: '👍', messageContent }).what;
+
+  it("shows a reply's own words, not the quote of the message it answers", () => {
+    for (const tag of [
+      'channel_message_send',
+      'channel_message_reply',
+      'channel_mention',
+    ]) {
+      expect(bodyOf(tag, { messageContent: quoting('On it') }), tag).toBe(
+        'On it'
+      );
+    }
+    expect(reactionOf(quoting('On it'))).toBe('Reacted 👍 to: On it');
+  });
+
+  it('leaves out every quote a reply answering several messages opens with', () => {
+    expect(
+      bodyOf('channel_message_reply', {
+        messageContent: quoting(quoting('On it')),
+      })
+    ).toBe('On it');
+    expect(reactionOf(quoting(quoting('On it')))).toBe('Reacted 👍 to: On it');
+  });
+
+  it('says a message of only attachments sent an attachment', () => {
+    expect(
+      bodyOf('channel_message_send', {
+        messageContent: '',
+        hasAttachments: true,
+      })
+    ).toBe('Sent an attachment');
+    expect(
+      bodyOf('channel_message_reply', {
+        messageContent: quoting(''),
+        hasAttachments: true,
+      })
+    ).toBe('Sent an attachment');
+    expect(
+      bodyOf('channel_message_send', {
+        messageContent: 'See this',
+        hasAttachments: true,
+      })
+    ).toBe('See this');
+    expect(reactionOf(quoting(''))).toBe('Reacted 👍 to your message');
+  });
+
+  it("names a thread by its root message's own words", () => {
+    const row = stack(
+      'channel_thread',
+      [
+        sent('2', 'channel_message_reply', 'Leo', {
+          ...channel,
+          messageContent: 'Done',
+          threadId: 'root',
+        }),
+        sent('1', 'channel_message_send', 'Sam', {
+          ...channel,
+          messageId: 'root',
+          messageContent: quoting('Ship it'),
+        }),
+      ],
+      'root'
+    );
+    expect(describeInboxCard(row, people).what).toBe('Ship it');
   });
 });
 

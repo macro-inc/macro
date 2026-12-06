@@ -22,6 +22,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
       records: fixture.cached,
     }),
   }),
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: (properties: unknown[]) => properties,
 }));
 vi.mock('../dataloader', () => ({

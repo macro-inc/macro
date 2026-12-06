@@ -10,7 +10,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject } from 'wonka';
 
-const mocks = vi.hoisted(() => ({ client: vi.fn(), local: vi.fn() }));
+const mocks = vi.hoisted(() => ({ client: vi.fn() }));
 
 vi.mock('@app/lib/graphql-cache', () => ({
   normalizedCacheResultMetadata: () => undefined,
@@ -22,29 +22,25 @@ vi.mock('@queries/client', async () => {
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: mocks.client,
-  mapGraphqlSoupItem: (item: unknown) => item,
 }));
-vi.mock('./items', () => ({ createGraphqlSoupAstItemsQuery: mocks.local }));
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: (record: unknown) => record,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
+}));
 vi.mock('./active-queries', () => ({
   registerGraphqlSoupRevalidations: () => () => {},
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => () => 0,
   resolveGroupMetaForKey: () => undefined,
 }));
-vi.mock('../grouped/mail-date-groups', () => ({
-  groupCachedMailByDate: (data: unknown) => data,
-}));
 
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
-import {
-  createGraphqlGroupedSoupAstItemsQuery,
-  type GraphqlGroupedSoupAstItemsQueryArgs,
-} from './grouped-items';
+import type { GroupedSoupInitialInput } from '@service-storage/graphql/generated/graphql';
+import { createGraphqlGroupedSoupItemsQuery } from './grouped-items';
 
 beforeEach(() => {
   queryClient.clear();
@@ -70,15 +66,14 @@ function fixture() {
       return subject.source;
     },
   } as unknown as Client);
-  mocks.local.mockReturnValue({ data: () => undefined });
-  const [args, setArgs] = createSignal<GraphqlGroupedSoupAstItemsQueryArgs>({
-    params: { limit: 100 },
-    body: {},
-    groupBy: { type: 'property', propertyDefinitionId: 'priority' },
+  const [input, setInput] = createSignal<GroupedSoupInitialInput>({
+    groupBy: { field: 'PROPERTY', propertyDefinitionId: 'priority' },
+    limit: 100,
+    filters: {},
   });
   const root = createRoot((dispose) => ({
     dispose,
-    query: createGraphqlGroupedSoupAstItemsQuery(args, () => ({
+    query: createGraphqlGroupedSoupItemsQuery(input, () => ({
       enabled: true,
       // Retained data must not be mistaken for a hit for changed filters.
       keepPreviousData: true,
@@ -88,7 +83,7 @@ function fixture() {
     executions[executions.length - 1](result);
   return {
     ...root,
-    setArgs,
+    setInput,
     fail: (error: CombinedError) => publish({ error }),
     cache(empty = false, error?: CombinedError) {
       publish({
@@ -164,7 +159,7 @@ describe('grouped Soup transport failures', () => {
     try {
       await vi.waitFor(() => f.cache());
       const error = disconnected();
-      f.setArgs((args) => ({ ...args, params: { limit: 50 } }));
+      f.setInput((input) => ({ ...input, limit: 50 }));
       await vi.waitFor(() => f.fail(error));
       expect(f.query.error()).toBe(error);
       f.cache();

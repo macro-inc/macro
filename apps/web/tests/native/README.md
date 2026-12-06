@@ -46,7 +46,10 @@ Drive list header control, New and Search included, inside the header, then
 restore the size and expect Filter and Sort back.
 They then open Companies, narrow the window from 520px to 320px and expect every
 Companies list header control, Create CRM record and Search included, inside the
-header, then restore the size and expect Display options and the filter back.
+header, then restore the size and expect Views back.
+They then open Home and expect its composer's Auto, Chat and Code switch to
+show each name in full, inside the switch, at 420px, 400px, 360px and 320px
+and at the restored size.
 They then open Calendar and expect its header controls, Search events included
 (a field at the default size, a button in a narrow pane), inside the header and
 uncovered at the default size, at 440px, 400px, 360px and 320px (where Search
@@ -57,7 +60,8 @@ The full suite checks native Soup predicate evaluation via
 then reloads the webview with the API still down and expects All mail to render
 from the native cache (identity comes from the persisted user-info query), with
 the rail avatar still showing the user's initials (`OF`), not the email's first
-letter.
+letter, and Settings > Account still showing the first and last name (from the
+persisted own-name query), not empty fields.
 Neither IPC nor cache results are replaced. Establish a passing smoke run first
 when diagnosing an environment/startup failure.
 
@@ -103,7 +107,9 @@ The six threads are IDs ending in 4, 6, 8, 9, 10, and 12:
 Only the initial Signal view and its sidebar unread badge may receive an online
 Mail response. The badge gets only unread Signal rows; Noise and All remain
 unavailable online. The other rows arrive via metadata backfill. Tests wait for
-the real signal and noise completion checkpoints (four pages), then read the six
+the real signal and noise completion checkpoints (four pages) and check the
+fixture served four distinct pages (a page whose hydration a foreground cache
+write superseded is refetched by design, so requests can exceed pages), then read the six
 normalized records through native IPC before changing filters. Tab changes
 activate the labeled controls (the Inbox view radio for Noise, the All mail
 sidebar row for All) with DOM `click()` and verify the selected state before
@@ -165,7 +171,8 @@ All registered Email and Tasks tabs must have an explicit source classification.
 The nine Soup-backed Email tabs include Favorites and Archived; the three task
 predicate tabs are My tasks, All tasks and Created by me. Scheduled email uses
 the scheduled-message service, Reminders gets membership from its reminder
-collection, Spam and Trash use network-backed provider folder pages, and
+collection, Spam and Trash read GraphQL Soup server pages for provider
+folders (`provider-folder-server-page`), and
 Tasks → My projects, All projects and Created by me use project collections.
 Those separate surfaces are reported in `outsidePredicateMatrix`, not exercised through their
 dormant Soup queries or claimed as offline predicate coverage. They need separate

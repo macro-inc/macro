@@ -17,7 +17,7 @@ export function BotCredential(props: BotCredentialProps) {
     // Read data only once loaded: a pending read suspends the whole view.
     <Show when={bot.isSuccess && bot.data}>
       {(loaded) => (
-        <div class="w-full max-w-2xl min-w-0">
+        <div data-view-card class="w-full max-w-2xl min-w-0">
           <Card
             variant="filled"
             depth={3}

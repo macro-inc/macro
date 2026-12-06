@@ -7,17 +7,30 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use model::response::ErrorResponse;
-use roles_and_permissions::domain::model::UserRolesAndPermissionsError;
+use roles_and_permissions_core::model::UserRolesAndPermissionsError;
 use serde::Serialize;
+use shared_types::response::ErrorResponse;
 use stripe::{ParseIdError, StripeError};
-use teams::domain::model::{CustomerError, PlanPrices, SeatPrices, SetTeamMemberPlanError};
 use thiserror::Error;
 use utoipa::ToSchema;
+use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {teams_core::model::CustomerError, teams_core::model::SetTeamMemberPlanError};
+use {teams_outbound::sdk::PlanPrices, teams_outbound::sdk::SeatPrices};
 
 /// The paid plans a customer can subscribe to. One seat's plan; a team may
 /// mix them.
-pub use teams::domain::model::SeatPlan as PaidPlan;
+pub use teams_core::model::SeatPlan as PaidPlan;
+
+/// Nobody on a team pays for a plan of their own: on a team, only its owner
+/// buys or changes a plan, and that plan is the team's.
+pub fn refuse_team_member_purchase(
+    team: Option<&UserTeamInfo>,
+) -> Result<(), StripeOperationError> {
+    match team {
+        Some(team) if team.role != TeamRole::Owner => Err(StripeOperationError::TeamOwnerBills),
+        _ => Ok(()),
+    }
+}
 
 /// The configured Stripe price ids behind each paid plan's per-seat
 /// subscription item. Blank values count as unset.
@@ -109,7 +122,7 @@ pub enum StripeOperationError {
     #[error("You already have a subscription. Open Manage in Settings → Billing to update it.")]
     AlreadySubscribed,
     #[error("Teams service error")]
-    TeamsErr(#[from] teams::domain::model::TeamError),
+    TeamsErr(#[from] teams_core::model::TeamError),
     #[error("Roles and permissions error")]
     RolesErr(#[from] UserRolesAndPermissionsError),
     #[error("This plan is not available yet")]
@@ -122,6 +135,8 @@ pub enum StripeOperationError {
     PlanChangeGateway(anyhow::Error),
     #[error("Only team admins can change plans on a team")]
     NotTeamAdmin,
+    #[error("Your team's owner manages billing for the whole team")]
+    TeamOwnerBills,
     #[error("Team plan change failed")]
     TeamPlanErr(#[from] SetTeamMemberPlanError),
 }
@@ -150,6 +165,7 @@ impl IntoResponse for StripeOperationError {
             StripeOperationError::NoSubscription => StatusCode::NOT_FOUND,
             StripeOperationError::AmbiguousSubscription => StatusCode::CONFLICT,
             StripeOperationError::NotTeamAdmin => StatusCode::FORBIDDEN,
+            StripeOperationError::TeamOwnerBills => StatusCode::CONFLICT,
             StripeOperationError::TeamPlanErr(e) => match e {
                 SetTeamMemberPlanError::TeamNotPaying => StatusCode::PAYMENT_REQUIRED,
                 SetTeamMemberPlanError::SeatIncluded => StatusCode::CONFLICT,

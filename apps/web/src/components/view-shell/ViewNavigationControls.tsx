@@ -44,11 +44,11 @@ export function ViewSidebarToggle(props: {
   const label = () =>
     ws?.aside.isSheet()
       ? props.action === 'expand'
-        ? 'Show sidebar'
-        : 'Hide sidebar'
+        ? t('nav.showSidebar')
+        : t('nav.hideSidebar')
       : props.action === 'expand'
-        ? 'Show navigation'
-        : 'Hide navigation';
+        ? t('nav.showNavigation')
+        : t('nav.hideNavigation');
   // A touch sheet or overlay closes from its backdrop; it shows no Hide.
   const dismissesFromBackdrop = () =>
     ws?.aside.isSheet() || (isTouchDevice() && ws?.aside.isOverlay());
@@ -71,11 +71,10 @@ export function ViewSidebarToggle(props: {
         size={
           props.size ?? (props.presentation === 'pill' ? 'icon-md' : 'icon-xs')
         }
+        // The same chrome island as the touch filter button beside it.
+        finish={props.presentation === 'pill' ? 'island' : undefined}
         class={cn(
           'shrink-0',
-          // The same island as the touch filter button beside it.
-          props.presentation === 'pill' &&
-            'island bg-chrome pointer-events-auto relative size-10 rounded-full',
           props.action === 'collapse' && 'ml-auto',
           props.action === 'collapse' &&
             ws?.aside.isOverlay() &&
@@ -122,8 +121,8 @@ function ViewListBackButton(props: {
   return (
     <HeaderIsland class="px-1">
       <Button
-        aria-label={t('common.back')}
-        tooltip={t('common.back')}
+        aria-label={t('nav.backToList')}
+        tooltip={t('nav.backToList')}
         variant="ghost"
         size={props.size ?? 'icon-xs'}
         class="shrink-0"
@@ -141,10 +140,13 @@ function ViewListBackButton(props: {
 export function ViewNavigationControls(
   props: { size?: 'icon-xs' | 'icon-md' } = {}
 ) {
+  const ws = useContext(ViewShellContext);
   const returnToList = useContext(ViewShellReturnToListContext);
+  // A shell's own list aside keeps its Back among the sidebar controls.
+  const back = () => (ws?.narrowList() ? undefined : returnToList?.());
   return (
     <Show
-      when={returnToList?.()}
+      when={back()}
       keyed
       fallback={<SidebarNavigationControls size={props.size} />}
     >
@@ -154,6 +156,21 @@ export function ViewNavigationControls(
           onClick={() => fireAndForget(onBack(), 'workspace-back')}
         />
       )}
+    </Show>
+  );
+}
+
+/**
+ * The automatic controls of a top bar hosted beside a list aside
+ * (`asideList`), such as a Notifications preview: Back to the list when Main
+ * has taken its place, Show navigation when the list is hidden. Other hosted
+ * bars leave their leading slot to the content they host.
+ */
+export function ListAsideNavigationControls() {
+  const ws = useContext(ViewShellContext);
+  return (
+    <Show when={ws?.hasAsideList()}>
+      <ViewNavigationControls />
     </Show>
   );
 }

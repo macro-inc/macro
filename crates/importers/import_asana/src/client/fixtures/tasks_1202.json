@@ -1,0 +1,45 @@
+{
+  "_reference": "https://developers.asana.com/reference/gettasks?project=1202; task 1302 is multi-homed, so it is listed in both projects",
+  "data": [
+    {
+      "gid": "1302",
+      "resource_type": "task",
+      "resource_subtype": "default_task",
+      "name": "Pick a domain",
+      "notes": "",
+      "completed": true,
+      "due_on": null, "due_at": null,
+      "assignee": null,
+      "parent": null,
+      "memberships": [
+        {"project": {"gid": "1202", "resource_type": "project"}, "section": {"gid": "1402", "resource_type": "section", "name": "Untitled section"}},
+        {"project": {"gid": "1201", "resource_type": "project"}, "section": {"gid": "1403", "resource_type": "section", "name": "Done"}}
+      ],
+      "tags": [],
+      "custom_fields": [],
+      "dependencies": [{"gid": "1301", "resource_type": "task"}],
+      "num_subtasks": 0,
+      "permalink_url": "https://app.asana.com/0/1202/1302"
+    },
+    {
+      "gid": "1304",
+      "resource_type": "task",
+      "resource_subtype": "default_task",
+      "name": "Archive old pages",
+      "notes": "",
+      "completed": false,
+      "due_on": null, "due_at": null,
+      "assignee": null,
+      "parent": null,
+      "memberships": [
+        {"project": {"gid": "1202", "resource_type": "project"}, "section": {"gid": "1402", "resource_type": "section", "name": "Untitled section"}}
+      ],
+      "tags": [],
+      "custom_fields": [],
+      "dependencies": [],
+      "num_subtasks": 0,
+      "permalink_url": "https://app.asana.com/0/1202/1304"
+    }
+  ],
+  "next_page": null
+}

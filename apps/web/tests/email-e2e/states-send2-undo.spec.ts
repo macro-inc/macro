@@ -123,11 +123,10 @@ test('undo of a scheduled reply reopens it without claiming a newer reply', asyn
   await expect(replyBody(page)).not.toBeEditable();
   await scheduledNotice(page).getByRole('button', { name: 'Undo' }).click();
   did('AC-055');
-  await expect(notice(page, /^Schedule cancelled\.$/)).toBeVisible();
-  saw('STC-065');
   await expect(replyBody(page)).toBeEditable();
   await expect(replyBody(page)).toHaveText('Noted.');
-  // The restore callback is queued before the cancellation notice. Check for
-  // the false claim while it would still be visible.
+  saw('STC-065');
+  // The restore has run once the reply is editable again. Check for the
+  // false claim while it would still be visible.
   expect(await notice(page, KEPT).count()).toBe(0);
 });

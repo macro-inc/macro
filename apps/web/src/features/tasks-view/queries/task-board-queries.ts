@@ -46,6 +46,8 @@ export function createTaskBoardQueries(options: {
   facets?: Accessor<FacetSelection>;
   sort?: Accessor<SortSelection<TaskSortId>[]>;
   calendar?: Accessor<DateBucketBoundaries>;
+  /** The zone the rows' Soup input sent, which a date sort follows. */
+  timeZone?: Accessor<string | undefined>;
   dueDate?: Accessor<TaskDatePredicate | undefined>;
 }) {
   const [propertySaving, setPropertySaving] = createSignal<string[]>([]);
@@ -93,7 +95,8 @@ export function createTaskBoardQueries(options: {
       : sortTasks(
           values,
           options.sort?.() ?? [{ id: 'updated_at' }],
-          properties()
+          properties(),
+          options.timeZone?.()
         );
     return new Map(ordered.map((entity, index) => [entity.id, index]));
   });

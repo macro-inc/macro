@@ -6,7 +6,8 @@ import {
   useCalendarOccurrencesQuery,
 } from '@queries/calendar/occurrences';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, untrack } from 'solid-js';
+import { keepUnchangedEvents } from '../core/keep-unchanged-events';
 import {
   type CalendarEvent,
   type CalendarSource,
@@ -53,7 +54,7 @@ export function useCalendarOccurrenceData(
       };
     }
   );
-  const events = createMemo(() => {
+  const events = createMemo<CalendarEvent[]>((previous) => {
     const hasSettled = occurrencesQuery.isSuccess || occurrencesQuery.isError;
     if (
       !isRangeSupported() ||
@@ -67,13 +68,15 @@ export function useCalendarOccurrenceData(
     const data = occurrencesQuery.data;
     if (!data) return [];
     const sourceById = options.sourceById?.();
-    return data.items.map((item) =>
+    const next = data.items.map((item) =>
       mapCalendarOccurrence(item, {
         sourceById,
         isSourceVisible: options.isSourceVisible,
       })
     );
-  });
+    // The reads above already track every answer; the comparison walks both.
+    return untrack(() => keepUnchangedEvents(previous, next));
+  }, []);
   const visibleEvents = createMemo(() =>
     events().filter((event) =>
       isCalendarEventVisible(event, options.isSourceVisible)

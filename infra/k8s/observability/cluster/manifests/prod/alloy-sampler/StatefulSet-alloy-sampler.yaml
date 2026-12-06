@@ -70,10 +70,10 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 4Gi
+              memory: 7Gi
             requests:
-              cpu: 200m
-              memory: 2Gi
+              cpu: 500m
+              memory: 3584Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

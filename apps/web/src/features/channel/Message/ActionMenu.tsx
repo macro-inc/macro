@@ -282,7 +282,6 @@ function ActionMenuContent(props: ActionMenuProps) {
                         return action.onClick?.({
                           message: message(),
                           event,
-                          silent: true,
                         });
                       }
                       const selectedText =

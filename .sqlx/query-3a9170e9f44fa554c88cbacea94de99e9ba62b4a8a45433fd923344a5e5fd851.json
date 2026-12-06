@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT is_default FROM release_channel\n            WHERE channel = $1 AND paused_at IS NULL\n              AND COALESCE(candidate_runtime_version, runtime_version) = $2\n              AND updated_at = $3\n            FOR NO KEY UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_default",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3a9170e9f44fa554c88cbacea94de99e9ba62b4a8a45433fd923344a5e5fd851"
+}

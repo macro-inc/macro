@@ -4,21 +4,44 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { AnimationSpec } from './animationSpec';
-import type { EditOpOneOfOnethreezeroIndex } from './editOpOneOfOnethreezeroIndex';
+import type { EditOpOneOfOnethreezeroAdvanceAfterMs } from './editOpOneOfOnethreezeroAdvanceAfterMs';
+import type { EditOpOneOfOnethreezeroAdvanceOnClick } from './editOpOneOfOnethreezeroAdvanceOnClick';
+import type { EditOpOneOfOnethreezeroDirection } from './editOpOneOfOnethreezeroDirection';
+import type { EditOpOneOfOnethreezeroDurationMs } from './editOpOneOfOnethreezeroDurationMs';
 import type { EditOpOneOfOnethreezeroOp } from './editOpOneOfOnethreezeroOp';
 
 /**
- * Adds a new animation to a slide's sequence.
+ * Sets the transition into a slide. Omitted fields keep the slide's
+current value, or take the effect's default for a new transition.
  */
 export type EditOpOneOfOnethreezero = {
-  /** The animation. */
-  animation: AnimationSpec;
   /**
-   * 0-based position in playback order (the end when omitted).
+   * Advance automatically after this many milliseconds; `0` turns
+automatic advance off, and an omitted (or null) field keeps the
+current setting.
    * @minimum 0
    */
-  index?: EditOpOneOfOnethreezeroIndex;
+  advanceAfterMs?: EditOpOneOfOnethreezeroAdvanceAfterMs;
+  /** Whether a click advances to the next slide. */
+  advanceOnClick?: EditOpOneOfOnethreezeroAdvanceOnClick;
+  /** Give every slide of the deck the resulting transition. */
+  applyToAll?: boolean;
+  /** Effect option: `fade`: `smooth` or `black`; `push`, `wipe`: `l`,
+`r`, `u`, `d`; `cover`, `uncover`: those or `lu`, `ru`, `ld`, `rd`;
+`split`: `horzOut`, `horzIn`, `vertOut`, `vertIn`; `reveal`: `l`,
+`r`; `randomBar`: `horz`, `vert`; `shape`: `circle`, `diamond`,
+`plus`; `zoom`: `in`, `out`; `morph`: `byObject`, `byWord`,
+`byChar`. Directions are the OOXML `dir` values. */
+  direction?: EditOpOneOfOnethreezeroDirection;
+  /**
+   * Duration in milliseconds (at most 60000).
+   * @minimum 0
+   */
+  durationMs?: EditOpOneOfOnethreezeroDurationMs;
+  /** Effect: `none` (removes the transition), `cut`, `fade`, `push`,
+`wipe`, `split`, `reveal`, `randomBar`, `shape`, `uncover`,
+`cover`, `zoom`, `dissolve`, `flash`, or `morph`. */
+  kind: string;
   op: EditOpOneOfOnethreezeroOp;
   /**
    * Slide id.

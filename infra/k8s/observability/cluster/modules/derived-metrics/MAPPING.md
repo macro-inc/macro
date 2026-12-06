@@ -55,6 +55,10 @@ does, its metrics have no `deployment_environment="prod"`.
 - For `ml_obs.span.llm.total.cost` (in nanodollars, estimated from spans) there is
   `macro.ai.usage.cost_usd`: in dollars, of the usage the services price and log.
 - `macro.genai.chat.time_to_first_chunk_ms` isn't in Datadog.
+- `macro.error_tracking.events` (here and from logs) isn't a Datadog metric: it
+  is Error Tracking's issues, one sample per error span or error log record
+  (`errors.nix`). Read it through the `macro:error_tracking_events:*` recorded
+  series.
 
 | Datadog | Mimir | Kind | Unit | Labels |
 | --- | --- | --- | --- | --- |
@@ -91,6 +95,7 @@ does, its metrics have no `deployment_environment="prod"`.
 | `macro.agent_harness.runtime_reattach.sessions` | `macro_agent_harness_runtime_reattach_sessions` | distribution |  | `env` → `deployment_environment`, `harness` |
 | `macro.agent_harness.runtime_reattach.skipped` | `macro_agent_harness_runtime_reattach_skipped` | distribution |  | `env` → `deployment_environment`, `harness` |
 | `macro.ai.editing.provider_account_unavailable` | `macro_ai_editing_provider_account_unavailable` | count |  | `env` → `deployment_environment`, `provider`, `reason` |
+| `macro.error_tracking.events` | `macro_error_tracking_events` | count |  | `env` → `deployment_environment`, `error_type`, `issue`, `message`, `operation`, `search`, `service`, `source` |
 | `macro.firecracker.restore.duration` | `macro_firecracker_restore_duration_seconds` | distribution | seconds, not nanoseconds | `env` → `deployment_environment`, `host`, `source` |
 | `macro.genai.chat.time_to_first_chunk_ms` | `macro_genai_chat_time_to_first_chunk_ms` | distribution |  | `env` → `deployment_environment`, `model_name`, `model_provider`, `service` |
 | `macro.outlook.graph_request` | `macro_outlook_graph_request_seconds` | distribution | seconds, not nanoseconds | `env` → `deployment_environment`, `http.status_code` → `http_status_code`, `outlook.throttle_origin` → `outlook_throttle_origin` |
@@ -137,6 +142,7 @@ Computed from the log records ingest receives, before Loki.
 | `macro.agent_harness.runtime_starvation` | `macro_agent_harness_runtime_starvation` | count |  | `env` → `deployment_environment` |
 | `macro.ai.provider_account_unavailable` | `macro_ai_provider_account_unavailable` | count |  | `env` → `deployment_environment`, `provider`, `reason`, `service` |
 | `macro.ai.usage.cost_usd` | `macro_ai_usage_cost_usd` | distribution |  | `env` → `deployment_environment`, `provider` |
+| `macro.error_tracking.events` | `macro_error_tracking_events` | count |  | `env` → `deployment_environment`, `error_type`, `issue`, `message`, `operation`, `search`, `service`, `source` |
 | `macro.logs.errors` | `macro_logs_errors` | count |  | `env` → `deployment_environment`, `service` |
 | `macro.outlook.mailbox.abandoned` | `macro_outlook_mailbox_abandoned` | distribution |  | `env` → `deployment_environment`, `link_id`, `needs_reauth`, `sync_active` |
 | `macro.outlook.mailbox.import_round_wait_seconds` | `macro_outlook_mailbox_import_round_wait_seconds` | distribution |  | `env` → `deployment_environment`, `link_id`, `needs_reauth`, `sync_active` |

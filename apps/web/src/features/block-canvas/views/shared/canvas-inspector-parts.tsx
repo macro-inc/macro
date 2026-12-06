@@ -10,7 +10,7 @@ import {
   setPresentationOrderCommand,
   styleCommand,
 } from '@macro-inc/graphics';
-import { Button } from '@ui';
+import { Button, CopyButton } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { ArtifactInspector } from '../../components/artifact-inspector';
 import { ArtifactLibraryInspector } from '../../components/artifact-library-inspector';
@@ -24,6 +24,7 @@ import {
   selectionLayoutCommand,
   selectionLayoutInfo,
 } from '../../core/selection-layout';
+import { richTextAlign } from '../../core/text-codec';
 import { useCanvasView } from './canvas-view-parts';
 
 /**
@@ -88,6 +89,13 @@ export function CanvasInspectorSections(sectionProps: {
       : canLabel(item) && item.geometry.label
         ? item.geometry.label
         : state.text.defaults();
+  };
+  /** The selected text, which the panel can align while it is not open. */
+  const alignedText = () => {
+    if (state.text.draft() || state.selection().length !== 1) return;
+    const item = state.document.items[state.selection()[0]!];
+    if (item?.type === 'text') return item.geometry.content;
+    return canLabel(item) ? item.geometry.label?.content : undefined;
   };
   const labelSelection = () => {
     const item = state.document.items[state.selection()[0]!];
@@ -201,6 +209,12 @@ export function CanvasInspectorSections(sectionProps: {
             state.text.isLabel() || (!state.text.draft() && labelSelection())
           }
           geometry={textGeometry()}
+          align={alignedText() ? richTextAlign(alignedText()!) : undefined}
+          onAlign={
+            alignedText()
+              ? (align) => state.text.typography({ align })
+              : undefined
+          }
           onChange={state.text.typography}
           onScrub={() => state.text.scrubFontSize(state.inspector)}
         />
@@ -246,15 +260,17 @@ export function CanvasInspectorSections(sectionProps: {
       <Show when={view.imageActions()}>
         {(actions) => (
           <div class="flex flex-col gap-2 p-3">
-            <Button
+            <CopyButton
               variant="ghost"
               size="sm"
               disabled={actions().disabled}
               onClick={() => actions().onCopy()}
+              icon={
+                <Copy class="size-3 touch:size-6 shrink-0 pointer-events-none" />
+              }
             >
-              <Copy class="size-3 touch:size-6 shrink-0 pointer-events-none" />
               Copy image
-            </Button>
+            </CopyButton>
             <Button
               variant="ghost"
               size="sm"

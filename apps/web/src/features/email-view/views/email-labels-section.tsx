@@ -28,9 +28,7 @@ export function EmailLabelsSection(props: { onNavigate?: () => void }) {
         (label) => !state.inboxIds || state.inboxIds.includes(label.linkId)
       )}
       grouped={(state.inboxIds?.length ?? links().length) > 1}
-      addressOf={(linkId) =>
-        links().find((link) => link.id === linkId)?.email_address ?? ''
-      }
+      inboxOf={(linkId) => links().find((link) => link.id === linkId)}
       activeIds={activeLabelIds()}
       onSelect={(id) => {
         openLabel(id);

@@ -6,6 +6,11 @@ type ReadonlyThreadProps = {
   messageId: string;
   data?: MessageListItem;
   onClickMessage?: (messageId: string, e: MouseEvent) => void;
+  /**
+   * Always show Open in channel, Copy text and Copy link on every message;
+   * Open calls this.
+   */
+  onOpenMessage?: (messageId: string, e: MouseEvent) => void;
 };
 
 export function ReadonlyThread(props: ReadonlyThreadProps) {
@@ -17,10 +22,12 @@ export function ReadonlyThread(props: ReadonlyThreadProps) {
     >
       <StandaloneThread.ParentMessage
         onClickMessage={props.onClickMessage}
+        onOpenMessage={props.onOpenMessage}
         class={props.onClickMessage ? 'hover:bg-hover' : undefined}
       />
       <StandaloneThread.Replies
         onClickMessage={props.onClickMessage}
+        onOpenMessage={props.onOpenMessage}
         class={props.onClickMessage ? 'hover:bg-hover' : undefined}
       />
     </StandaloneThread.Root>

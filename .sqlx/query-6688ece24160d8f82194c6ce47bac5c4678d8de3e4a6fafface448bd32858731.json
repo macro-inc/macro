@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- For each requested entity, the most direct of the viewer's grants on it,\n-- with the channel or team it came through.\n--\n-- Rank: the viewer's own user grant, then a direct message, a channel, a\n-- team; within a kind, a named source before an unnamed one, then by name\n-- (byte order), then the lowest id.\n--\n-- Each requested entity's grants are probed by its index; the hashed subplan\n-- drops other users' grants cheaply (as `= ANY($3)`, a generic plan compares\n-- each grant with every source in turn), and the fenced lateral keeps stale\n-- statistics from reading every grant the viewer holds and hashing them\n-- against the batch.\nWITH grants AS MATERIALIZED (\n    SELECT req.entity_id, req.entity_type, ea.source_type, ea.source_id\n    FROM unnest($1::uuid[], $2::text[]) AS req(entity_id, entity_type)\n    CROSS JOIN LATERAL (\n        SELECT ea.source_type, ea.source_id\n        FROM entity_access ea\n        WHERE ea.entity_id = req.entity_id\n            AND ea.entity_type = req.entity_type\n            AND (ea.source_id IN (SELECT unnest($3::text[]))) IS TRUE\n        OFFSET 0\n    ) ea\n),\n-- Only the sources some grant in the batch came through are looked up and\n-- ranked, once each: not the viewer's every channel, and not once per grant.\nmatched AS MATERIALIZED (\n    SELECT DISTINCT g.source_type, g.source_id FROM grants g\n),\n-- The CASE arms cast a source id only when it looks like a uuid.\nviewer_sources AS MATERIALIZED (\n    SELECT row_number() OVER (\n            ORDER BY s.rank, s.name IS NULL, s.name COLLATE \"C\", s.ref_id\n        )::int AS ord,\n        s.*\n    FROM (\n        SELECT m.source_id,\n            m.source_type,\n            0 AS rank,\n            NULL::text AS name,\n            NULL::uuid AS ref_id,\n            NULL::uuid AS channel_id,\n            NULL::boolean AS channel_is_dm,\n            NULL::text AS channel_name,\n            NULL::uuid AS team_id,\n            NULL::text AS team_name\n        FROM matched m\n        WHERE m.source_type = 'user' AND m.source_id = $4\n        UNION ALL\n        SELECT m.source_id,\n            m.source_type,\n            CASE WHEN c.channel_type = 'direct_message' THEN 1 ELSE 2 END,\n            -- A direct message's name is its participants, not a label.\n            CASE WHEN c.channel_type = 'direct_message' THEN NULL ELSE c.name END,\n            c.id,\n            c.id,\n            c.channel_type = 'direct_message',\n            c.name,\n            NULL,\n            NULL\n        FROM matched m\n        JOIN comms_channels c\n            ON c.id = CASE\n                WHEN m.source_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n                THEN m.source_id::uuid\n            END\n        WHERE m.source_type = 'channel'\n        UNION ALL\n        SELECT m.source_id, m.source_type, 3, t.name, t.id, NULL, NULL, NULL, t.id, t.name\n        FROM matched m\n        JOIN team t\n            ON t.id = CASE\n                WHEN m.source_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n                THEN m.source_id::uuid\n            END\n        WHERE m.source_type = 'team'\n    ) s\n),\n-- Two lookups the per-grant step reads in constant time: each typed source's\n-- rank, and each rank's source.\nranks AS (\n    SELECT jsonb_object_agg(vs.source_type::text || ':' || vs.source_id, vs.ord) AS ord_by_key,\n        jsonb_object_agg(vs.ord::text, jsonb_build_object(\n            'source_id', vs.source_id,\n            'source_type', vs.source_type,\n            'channel_id', vs.channel_id,\n            'channel_is_dm', vs.channel_is_dm,\n            'channel_name', vs.channel_name,\n            'team_id', vs.team_id,\n            'team_name', vs.team_name\n        )) AS source_by_ord\n    FROM viewer_sources vs\n),\n-- Each entity's best-ranked grant. A grant whose source ranks nowhere (a user\n-- grant to someone else, a deleted channel) reads as null and loses.\nwinners AS (\n    SELECT g.entity_id,\n        g.entity_type,\n        (SELECT source_by_ord FROM ranks)\n            -> min(((SELECT ord_by_key FROM ranks) ->> (g.source_type::text || ':' || g.source_id))::int)::text\n            AS source\n    FROM grants g\n    GROUP BY g.entity_id, g.entity_type\n)\nSELECT w.entity_id AS \"entity_id!\",\n    w.entity_type AS \"entity_type!\",\n    w.source ->> 'source_id' AS \"source_id!\",\n    (w.source ->> 'source_type')::entity_access_source_type AS \"source_type!: EntityAccessSourceType\",\n    (w.source ->> 'channel_id')::uuid AS \"channel_id?\",\n    (w.source ->> 'channel_is_dm')::boolean AS \"channel_is_dm?\",\n    w.source ->> 'channel_name' AS \"channel_name?\",\n    (w.source ->> 'team_id')::uuid AS \"team_id?\",\n    w.source ->> 'team_name' AS \"team_name?\"\nFROM winners w\nWHERE w.source IS NOT NULL\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "source_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "source_type!: EntityAccessSourceType",
+        "type_info": {
+          "Custom": {
+            "name": "entity_access_source_type",
+            "kind": {
+              "Enum": [
+                "channel",
+                "team",
+                "user",
+                "bot"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "channel_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "channel_is_dm?",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "channel_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "team_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "team_name?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6688ece24160d8f82194c6ce47bac5c4678d8de3e4a6fafface448bd32858731"
+}

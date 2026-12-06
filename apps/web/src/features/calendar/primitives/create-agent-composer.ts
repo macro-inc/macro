@@ -13,6 +13,8 @@ import {
 export function createAgentComposer<Args>(
   options: ComposerSetupSource & {
     timeFormat: CalendarComposerOptions['timeFormat'];
+    /** The zone the draft's clock times are in; the device's when omitted. */
+    timeZone?: string;
     guestPolicyEditable: boolean;
     canAct: () => boolean;
     prepare: (
@@ -50,22 +52,29 @@ export function createAgentComposer<Args>(
       setOperation(undefined);
     }
   };
-  const { controller, model } = createCalendarComposerSetup(options, () => ({
-    get pending() {
-      return operation() === 'create';
-    },
-    get disabled() {
-      return finalized || !options.canAct() || operation() === 'reject';
-    },
-    get timeFormat() {
-      return options.timeFormat;
-    },
-    get guestPolicyEditable() {
-      return options.guestPolicyEditable;
-    },
-    visibilityReadOnlyReason: t('calendar.visibilityUnsupported'),
-    onSubmit: (values, _scope, metadata) =>
-      fireAndForget(create(values, metadata), 'ai-calendar-compose'),
-  }));
+  const { controller, model } = createCalendarComposerSetup(
+    options,
+    (formController) => ({
+      get calendarChoiceHidden() {
+        return formController.calendarOptions().length === 0;
+      },
+      get pending() {
+        return operation() === 'create';
+      },
+      get disabled() {
+        return finalized || !options.canAct() || operation() === 'reject';
+      },
+      get timeFormat() {
+        return options.timeFormat;
+      },
+      get guestPolicyEditable() {
+        return options.guestPolicyEditable;
+      },
+      initialMetadata: { timeZone: options.timeZone },
+      visibilityReadOnlyReason: t('calendar.visibilityUnsupported'),
+      onSubmit: (values, _scope, metadata) =>
+        fireAndForget(create(values, metadata), 'ai-calendar-compose'),
+    })
+  );
   return { controller, model, create, cancel, locked, operation };
 }

@@ -43,6 +43,16 @@ export interface CalendarSource {
   name: string;
   /** Semantic CSS color used for events from this source. */
   color: string;
+  /**
+   * Whether `color` is the person's own choice for this calendar, not the
+   * account default or the provider's.
+   */
+  hasCustomColor?: boolean;
+  /**
+   * Whether `color` is one the person picked, for this calendar or as its
+   * account's default, rather than the provider's. Events show it as picked.
+   */
+  hasPickedColor?: boolean;
   /** Connected inbox address, when the source came from a visible calendar. */
   emailAddress?: string;
   /** Connected inbox link that syncs this calendar, for grouping by account. */
@@ -242,6 +252,12 @@ export function isCalendarEventVisible(
   isSourceVisible?: (sourceId: string) => boolean
 ): boolean {
   if (!isSourceVisible) return true;
+  // Team overlays require both the master switch and their member calendar.
+  if (event.sourceCalendarIds.includes(TEAM_OOO_SOURCE_ID)) {
+    return (
+      isSourceVisible(TEAM_OOO_SOURCE_ID) && isSourceVisible(event.calendar.id)
+    );
+  }
   const sourceIds =
     event.sourceCalendarIds.length > 0
       ? event.sourceCalendarIds
@@ -254,6 +270,19 @@ export function reminderCalendarIdOf(
   event: Pick<CalendarEvent, 'reminderCalendarId' | 'calendarId'>
 ) {
   return event.reminderCalendarId ?? event.calendarId;
+}
+
+type OccurrenceTime = CalendarOccurrenceItem['occurrence']['time'];
+
+/**
+ * A timed occurrence's zone. The server stores occurrences without one, so a
+ * read from the occurrence table falls back to the series' own zone, which
+ * wording a repeat rule on the reader's days needs.
+ */
+function occurrenceTimeZone(time: OccurrenceTime, series: OccurrenceTime) {
+  if (time.kind !== 'timed') return undefined;
+  if (time.timeZone) return time.timeZone;
+  return series.kind === 'timed' ? (series.timeZone ?? undefined) : undefined;
 }
 
 /**
@@ -315,7 +344,7 @@ export function mapCalendarOccurrence(
     visibility: content.visibility,
     calendarId,
     sourceCalendarIds: sources.map((candidate) => candidate.calendarId),
-    timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,
+    timeZone: occurrenceTimeZone(time, event.time),
     title: content.title,
     calendar: source,
     visibleCalendars: visibleCalendars.length > 0 ? visibleCalendars : [source],

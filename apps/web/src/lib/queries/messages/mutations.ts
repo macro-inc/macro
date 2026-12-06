@@ -1,22 +1,18 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { OptimisticPostMessageAttachment } from '@channel/Input/message-payload';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   messageReferencesCrmRecord,
   refreshCrmAssociatedSoupQueries,
 } from '@queries/soup/crm-association';
-import {
-  bumpSoupEntityTouchedAt,
-  invalidateSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
-  refetchSoupEntity,
-  type SoupTransaction,
-} from '@queries/soup/normalized-cache';
+import { bumpSoupEntityTouchedAt } from '@queries/soup/normalized-cache';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import type { MessageAttachment } from '@service-storage/generated/schemas/messageAttachment';
 import type { NewAttachment } from '@service-storage/generated/schemas/newAttachment';
@@ -32,7 +28,10 @@ import {
   entityMessagesClient,
   type PostMessage,
 } from '@service-storage/messages';
-import { useMutation } from '@tanstack/solid-query';
+import {
+  type MutationFunctionContext,
+  useMutation,
+} from '@tanstack/solid-query';
 import { v7 as uuidv7 } from 'uuid';
 import { queryClient } from '../client';
 import { createMutationNonce, registerNonce } from '../nonce';
@@ -415,8 +414,61 @@ type SendMessageParams = {
 
 type SendMessageContext = {
   insert: InsertMessageContext | undefined;
-  updatedAt: SoupTransaction | undefined;
 };
+
+/**
+ * The composer clears when a message is sent, so until the server answers,
+ * the page holds the only copy of it. A reload then cuts the request off: the
+ * message is lost, or the server stored it and the failed send puts it back
+ * in the composer as a draft that repeats it. Each send holds automatic
+ * reloads from its optimistic insert until the task after its callbacks have
+ * finished, so the surface that sent it has put a failed draft back first
+ * (the channel view does where `mutateAsync` rejects, others in their
+ * `mutate` callbacks). Holds are kept per run, by the context TanStack builds
+ * for each run and passes to every callback, also when `onMutate` throws.
+ */
+const sendReloadHolds = new WeakMap<MutationFunctionContext, () => void>();
+
+function releaseSendReloadHold(run: MutationFunctionContext) {
+  const release = sendReloadHolds.get(run);
+  sendReloadHolds.delete(run);
+  if (release) setTimeout(release, 0);
+}
+
+/** Releases a run's hold after its callbacks, the surface's too, finish. */
+function releaseReloadHoldAfter<TContext>(
+  callbacks: MutationCallbacks<
+    EntityMessage,
+    Error,
+    SendMessageParams,
+    TContext
+  >
+): MutationCallbacks<EntityMessage, Error, SendMessageParams, TContext> {
+  return {
+    ...callbacks,
+    // In query-core 5.90 a failure callback that throws skips `onSettled`,
+    // so it releases then.
+    onError: async (error, vars, context, run) => {
+      try {
+        await callbacks.onError?.(error, vars, context, run);
+      } catch (thrown) {
+        releaseSendReloadHold(run);
+        throw thrown;
+      }
+    },
+    onSettled: async (data, error, vars, context, run) => {
+      try {
+        await callbacks.onSettled?.(data, error, vars, context, run);
+      } catch (thrown) {
+        // After a success (data is set), TanStack runs onError and then
+        // onSettled again with the error, and that call releases.
+        if (data === undefined) releaseSendReloadHold(run);
+        throw thrown;
+      }
+      releaseSendReloadHold(run);
+    },
+  };
+}
 
 /**
  * Mutation to send an channel message.
@@ -453,112 +505,98 @@ export function useSendMessageMutation(
         );
       }
     },
-    ...withCallbacks<
-      EntityMessage,
-      Error,
-      SendMessageParams,
-      SendMessageContext
-    >(
-      {
-        onMutate: async (vars) => {
-          registerMessageNonces(vars.optimisticId);
-          await queryClient.cancelQueries({
-            queryKey: getMessageTimelineQueryKeyPrefix(vars.parent),
-          });
-          const insert = optimisticInsertMessage({
-            parent: vars.parent,
-            optimisticId: vars.optimisticId,
-            senderId: vars.senderId,
-            optimisticAttachments: vars.optimisticAttachments,
-            ...vars.message,
-          });
-          vars.onOptimisticInsert?.();
-          const updatedAt =
-            vars.parent.type === 'channel'
-              ? optimisticUpdateSoupItemUpdatedAt(
-                  vars.parent.id,
-                  'channel',
-                  new Date().toISOString()
-                )
-              : undefined;
-
-          return { insert, updatedAt };
-        },
-        onSuccess(data, variables, context) {
-          const threadId = data.thread_id ?? undefined;
-          // A server predating client-minted ids ignores `id` and mints its
-          // own. Rebuild the optimistic row under the server id so it keeps
-          // its thread state (including the anchor) and never holds a dead id;
-          // `applyMessage` below then settles it on the server's fields.
-          // A concurrent first call message may become a reply to the root
-          // another participant just created, while retaining its client id.
-          if (
-            (data.id !== variables.optimisticId ||
-              threadId !== (variables.message.thread_id ?? undefined)) &&
-            context?.insert
-          ) {
-            rollbackInsertChannelMessage(variables.parent, context.insert);
-            optimisticInsertMessage({
-              parent: variables.parent,
-              optimisticId: data.id,
-              senderId: variables.senderId,
-              optimisticAttachments: variables.optimisticAttachments,
-              ...variables.message,
-              thread_id: threadId,
+    ...releaseReloadHoldAfter(
+      withCallbacks<
+        EntityMessage,
+        Error,
+        SendMessageParams,
+        SendMessageContext
+      >(
+        {
+          onMutate: async (vars, run) => {
+            sendReloadHolds.set(run, holdAutomaticReload());
+            registerMessageNonces(vars.optimisticId);
+            await queryClient.cancelQueries({
+              queryKey: getMessageTimelineQueryKeyPrefix(vars.parent),
             });
-          }
+            const insert = optimisticInsertMessage({
+              parent: vars.parent,
+              optimisticId: vars.optimisticId,
+              senderId: vars.senderId,
+              optimisticAttachments: vars.optimisticAttachments,
+              ...vars.message,
+            });
+            vars.onOptimisticInsert?.();
 
-          // Sending is a `messaged` activity server-side; stamp the touch now
-          // so the Recent order moves the channel up without waiting on the
-          // activity consumer, which the refetch below can outrun.
-          if (variables.parent.type === 'channel')
-            bumpSoupEntityTouchedAt(variables.parent.id);
+            return { insert };
+          },
+          onSuccess(data, variables, context) {
+            const threadId = data.thread_id ?? undefined;
+            // A server predating client-minted ids ignores `id` and mints its
+            // own. Rebuild the optimistic row under the server id so it keeps
+            // its thread state (including the anchor) and never holds a dead id;
+            // `applyMessage` below then settles it on the server's fields.
+            // A concurrent first call message may become a reply to the root
+            // another participant just created, while retaining its client id.
+            if (
+              (data.id !== variables.optimisticId ||
+                threadId !== (variables.message.thread_id ?? undefined)) &&
+              context?.insert
+            ) {
+              rollbackInsertChannelMessage(variables.parent, context.insert);
+              optimisticInsertMessage({
+                parent: variables.parent,
+                optimisticId: data.id,
+                senderId: variables.senderId,
+                optimisticAttachments: variables.optimisticAttachments,
+                ...variables.message,
+                thread_id: threadId,
+              });
+            }
 
-          // The sender does not receive the notification that normally refreshes
-          // this soup entity. Refresh root messages here so the channel moves to
-          // its updated position in soup lists.
-          if (threadId === undefined && variables.parent.type === 'channel') {
-            refetchSoupEntity(variables.parent.id, 'channel').catch((error) =>
-              Telemetry.error(error, { surface: 'messages' })
+            // Sending is a `messaged` activity server-side; stamp the touch now
+            // so the Recent order moves the channel up without waiting on the
+            // activity consumer.
+            if (variables.parent.type === 'channel')
+              bumpSoupEntityTouchedAt(variables.parent.id);
+
+            // CRM record lists include messages that mention or attach the record.
+            if (messageReferencesCrmRecord(variables.message))
+              fireAndForget(refreshCrmAssociatedSoupQueries(), 'messages');
+
+            if (variables.parent.type === 'channel')
+              analytics.track('channel_message_sent', {
+                contentLength: variables.message.content?.length ?? 0,
+                attachmentsLength: variables.message.attachments?.length ?? 0,
+                isThreadReply: threadId !== undefined,
+              });
+            applyMessage(data, 'posted');
+            if (variables.parent.type === 'channel')
+              noteAppReviewMoment('channel_message_sent');
+          },
+          onError(error, vars, context) {
+            console.error('failed to send message', error);
+            toast.failure('Failed to send message');
+            if (context?.insert) {
+              rollbackInsertChannelMessage(vars.parent, context.insert);
+            }
+          },
+          onSettled: (data, _error, variables) => {
+            softInvalidateTargetCaches(
+              variables.parent,
+              resolveMessageTarget({
+                parent: variables.parent,
+                messageId: data?.id ?? variables.optimisticId,
+                threadId:
+                  (data ? data.thread_id : variables.message.thread_id) ??
+                  undefined,
+              })
             );
-            invalidateSoupEntity(variables.parent.id);
-          }
-
-          // CRM record lists include messages that mention or attach the record.
-          if (messageReferencesCrmRecord(variables.message))
-            fireAndForget(refreshCrmAssociatedSoupQueries(), 'messages');
-
-          if (variables.parent.type === 'channel')
-            analytics.track('channel_message_sent', {
-              contentLength: variables.message.content?.length ?? 0,
-              attachmentsLength: variables.message.attachments?.length ?? 0,
-              isThreadReply: threadId !== undefined,
-            });
-          applyMessage(data, 'posted');
+          },
         },
-        onError(error, vars, context) {
-          console.error('failed to send message', error);
-          toast.failure('Failed to send message');
-          if (context?.insert) {
-            rollbackInsertChannelMessage(vars.parent, context.insert);
-          }
-          context?.updatedAt?.rollback();
-        },
-        onSettled: (data, _error, variables) => {
-          softInvalidateTargetCaches(
-            variables.parent,
-            resolveMessageTarget({
-              parent: variables.parent,
-              messageId: data?.id ?? variables.optimisticId,
-              threadId:
-                (data ? data.thread_id : variables.message.thread_id) ??
-                undefined,
-            })
-          );
-        },
-      },
-      callbacks,
-      (variables) => variables.parentSpan
+        callbacks,
+        (variables) => variables.parentSpan
+      )
     ),
   }));
 }

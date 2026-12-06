@@ -19,6 +19,7 @@ import { fetchAgentSessionMentionPreviews } from '../agent-session/mention-fetch
 import { representativeThreadMessage } from '../email/thread-subject';
 import { normalizeMessageSender } from '../messages/message-sender';
 import { fetchGraphqlSoupEntities } from '../soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '../soup/graphql/soup-entity';
 import { fetchCachedDatabaseDetail } from '../storage/databases';
 import { failedReadAccess } from './failed-read';
 import type { ItemEntity, MessageContext, PreviewItem } from './types';
@@ -268,23 +269,23 @@ async function fetchInitiativePreviews(
     return [];
   }
 
-  return result.value.items.flatMap((item): PreviewItem[] =>
-    item.tag === 'initiative'
-      ? [
-          {
-            id: item.data.id,
-            type: 'initiative',
-            access: 'access',
-            loading: false,
-            rawName: item.data.name,
-            name: item.data.name,
-            appearance: readEntityAppearance(item.data.appearance),
-            owner: item.data.ownerId,
-            updatedAt: item.data.updatedAt,
-          },
-        ]
-      : []
-  );
+  return result.value.items.flatMap((record): PreviewItem[] => {
+    const entity = graphqlSoupEntity(record);
+    if (entity?.type !== 'initiative') return [];
+    return [
+      {
+        id: entity.id,
+        type: 'initiative',
+        access: 'access',
+        loading: false,
+        rawName: entity.name,
+        name: entity.name,
+        appearance: entity.appearance,
+        owner: entity.ownerId,
+        updatedAt: entity.updatedAt,
+      },
+    ];
+  });
 }
 
 async function fetchEmailPreviews(threadIds: string[]): Promise<PreviewItem[]> {

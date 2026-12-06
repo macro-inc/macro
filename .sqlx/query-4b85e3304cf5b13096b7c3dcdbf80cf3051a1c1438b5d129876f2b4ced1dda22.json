@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    DELETE FROM in_progress_user_link WHERE id IN (\n                        SELECT id FROM in_progress_user_link\n                        WHERE macro_user_id = $1\n                            AND email_provider = 'GMAIL'\n                            AND cardinality(requested_google_scopes) > 0\n                            AND linked_email IS NULL\n                        FOR UPDATE SKIP LOCKED\n                    )\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b85e3304cf5b13096b7c3dcdbf80cf3051a1c1438b5d129876f2b4ced1dda22"
+}

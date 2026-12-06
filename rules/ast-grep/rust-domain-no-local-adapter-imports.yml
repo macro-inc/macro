@@ -1,0 +1,24 @@
+id: rust-domain-no-local-adapter-imports
+language: rust
+severity: warning
+message: Service domain modules must not import from crate::inbound or crate::outbound — dependencies point inward.
+note: |-
+  If domain needs an outbound capability, define a port in domain and
+  implement it in outbound. Types used in domain belong in domain.
+  Tests are exempt.
+files:
+  - services/**/src/domain/**
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: ^crate::(inbound|outbound)\b
+      not:
+        inside:
+          kind: scoped_identifier
+    - kind: use_declaration
+      regex: ^use crate::(inbound|outbound)\b

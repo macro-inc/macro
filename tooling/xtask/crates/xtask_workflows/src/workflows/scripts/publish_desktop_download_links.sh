@@ -40,29 +40,21 @@ asset_field() {
 # apps/marketing/seo/download-redirects.json.
 installers=(
   "Macro-$version-aarch64-darwin.dmg Macro-macos-arm64.dmg"
+  "Macro-$version-x86_64-darwin.dmg Macro-macos-x86_64.dmg"
   "Macro-$version-x86_64-linux.AppImage Macro-linux-x86_64.AppImage"
 )
-# The Intel Mac build is optional. A release without it leaves the previous
-# Intel installer in place: it still installs, then updates itself once a
-# release includes Intel again. The website links to it (/download/mac-intel)
-# only once a release has published it.
-intel="Macro-$version-x86_64-darwin.dmg"
-if [ -f "release-artifacts/$intel" ]; then
-  installers+=("$intel Macro-macos-x86_64.dmg")
-else
-  echo "This release has no Intel Mac installer; leaving Macro-macos-x86_64.dmg unchanged."
-fi
-# Check every installer first, so a missing one changes no link.
-for installer in "${installers[@]}"; do
-  read -r source _ <<< "$installer"
-  if [ ! -f "release-artifacts/$source" ]; then
-    echo "Missing installer $source" >&2
-    exit 1
-  fi
-done
+# Each platform publishes on its own. A release whose build of one failed,
+# was skipped or (the Mac apps) failed QA has no installer for it here, and
+# leaves the previous one in place: it still installs, then updates itself
+# once a release includes that platform again. The website links to the Intel
+# installer (/download/mac-intel) only once a release has published it.
 for installer in "${installers[@]}"; do
   read -r source link <<< "$installer"
   file="release-artifacts/$source"
+  if [ ! -f "$file" ]; then
+    echo "This release has no $source; leaving $link unchanged."
+    continue
+  fi
   digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
   list_assets
   if [ "$(asset_field "$link" digest)" = "$digest" ]; then

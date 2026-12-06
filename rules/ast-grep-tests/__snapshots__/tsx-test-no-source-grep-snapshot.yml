@@ -1,0 +1,48 @@
+id: tsx-test-no-source-grep
+snapshots:
+  ? |
+    const css = readFileSync(join(dir, 'styles.css'), 'utf8');
+  : labels:
+    - source: readFileSync(join(dir, 'styles.css'), 'utf8')
+      style: primary
+      start: 12
+      end: 57
+    - source: '''styles.css'''
+      style: secondary
+      start: 35
+      end: 47
+    - source: '''styles.css'''
+      style: secondary
+      start: 35
+      end: 47
+    - source: join(dir, 'styles.css')
+      style: secondary
+      start: 25
+      end: 48
+    - source: join(dir, 'styles.css')
+      style: secondary
+      start: 25
+      end: 48
+  ? |
+    const src = readFileSync(resolve(dir, 'CalendarView.tsx'), 'utf8');
+  : labels:
+    - source: readFileSync(resolve(dir, 'CalendarView.tsx'), 'utf8')
+      style: primary
+      start: 12
+      end: 66
+    - source: '''CalendarView.tsx'''
+      style: secondary
+      start: 38
+      end: 56
+    - source: '''CalendarView.tsx'''
+      style: secondary
+      start: 38
+      end: 56
+    - source: resolve(dir, 'CalendarView.tsx')
+      style: secondary
+      start: 25
+      end: 57
+    - source: resolve(dir, 'CalendarView.tsx')
+      style: secondary
+      start: 25
+      end: 57

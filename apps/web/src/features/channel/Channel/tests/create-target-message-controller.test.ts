@@ -19,8 +19,10 @@ import {
   getMessageTimelineQueryKey,
   type MessageTimelineData,
 } from '@queries/messages/timeline';
+import type { MessageTimelineEntry } from '@service-storage/messages';
 import {
   createTargetMessageController,
+  prepareUntargetedChannelWindow,
   TARGETED_MESSAGE_FLASH_MS,
 } from '../create-target-message-controller';
 
@@ -32,7 +34,11 @@ afterEach(() => {
 
 const CHANNEL = 'ch1';
 
-function mount(init?: { targetMessageId?: string; targetReplyId?: string }) {
+function mount(init?: {
+  targetMessageId?: string;
+  targetReplyId?: string;
+  restoreAroundMessageId?: string;
+}) {
   return createRoot((dispose) => {
     const [keys, setKeys] = createSignal<string[]>([]);
     const [isReady, setIsReady] = createSignal(false);
@@ -41,6 +47,7 @@ function mount(init?: { targetMessageId?: string; targetReplyId?: string }) {
       channelId: () => CHANNEL,
       initialTargetMessageId: init?.targetMessageId,
       initialTargetMessageReplyId: init?.targetReplyId,
+      restoreAroundMessageId: init?.restoreAroundMessageId,
       messageKeys: keys,
       isReady,
     });
@@ -231,6 +238,91 @@ describe('pagination restore', () => {
     ready(['m1']);
     controller.completePendingScroll('m1');
     expect(controller.loadAroundMessageId()).toBe('m1');
+    dispose();
+  });
+});
+
+describe('history restore window', () => {
+  const DEFAULT_KEY = getMessageTimelineQueryKey(
+    { type: 'channel', id: CHANNEL },
+    null
+  );
+  const cursor = { id: 'c', created_at: '2024-01-01T00:00:00Z' };
+  const time = '2024-01-01T00:00:00Z';
+  const message = (id: string): MessageTimelineEntry => ({
+    type: 'message',
+    message: {
+      id,
+      parent: { type: 'channel', id: CHANNEL },
+      thread_id: null,
+      sender_id: 'user-1',
+      mentions: [],
+      content: id,
+      created_at: time,
+      updated_at: time,
+      attachments: [],
+      reactions: [],
+      state: {
+        root_id: id,
+        user_id: 'user-1',
+        resolved: false,
+        anchor: null,
+        created_at: time,
+        updated_at: time,
+      },
+      thread: { preview: [], reply_count: 0, latest_reply_at: null },
+    },
+  });
+  /** A window promoted from an earlier load-around: it has newer pages. */
+  const promotedWindow = (ids: string[]): MessageTimelineData => ({
+    pageParams: [null],
+    pages: [
+      {
+        entries: ids.map(message),
+        next_cursor: cursor,
+        previous_cursor: cursor,
+      },
+    ],
+  });
+
+  it('keeps a cached window that still holds the restored row', () => {
+    const window = promotedWindow(['m1', 'm2']);
+    queryClient.setQueryData(DEFAULT_KEY, window);
+    expect(prepareUntargetedChannelWindow(CHANNEL, 'm2')).toBeUndefined();
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toEqual(window);
+  });
+
+  it('loads around a restored row the cached window no longer holds', () => {
+    queryClient.setQueryData(DEFAULT_KEY, promotedWindow(['m1', 'm2']));
+    expect(prepareUntargetedChannelWindow(CHANNEL, 'm9')).toBe('m9');
+    // The stale window is gone, so a later open at latest starts from the bottom.
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
+  });
+
+  it('opens at latest without a restored row', () => {
+    queryClient.setQueryData(DEFAULT_KEY, promotedWindow(['m1']));
+    expect(prepareUntargetedChannelWindow(CHANNEL, undefined)).toBeUndefined();
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
+  });
+
+  it('promotes the restore window once positioned, without a target or notification', () => {
+    const around = promotedWindow(['m8', 'm9']);
+    queryClient.setQueryData(
+      getMessageTimelineQueryKey({ type: 'channel', id: CHANNEL }, 'm9'),
+      around
+    );
+    const { controller, ready, dispose } = mount({
+      restoreAroundMessageId: 'm9',
+    });
+    expect(controller.loadAroundMessageId()).toBe('m9');
+    expect(controller.activeTargetMessageId()).toBeUndefined();
+
+    ready(['m8', 'm9']);
+    controller.completeRestore();
+    expect(queryClient.getQueryData(DEFAULT_KEY)).toEqual(around);
+    expect(controller.loadAroundMessageId()).toBeUndefined();
+    expect(controller.activeTargetMessageId()).toBeUndefined();
+    expect(notificationVisible).not.toHaveBeenCalled();
     dispose();
   });
 });

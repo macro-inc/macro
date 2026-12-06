@@ -6,9 +6,8 @@
  * - The library as it is must match the entry for its `apiLevel`. Changing
  *   what it exports means a new level: raise `apiLevel` and add its entry
  *   (`UPDATE_API=1 bun test core/test/api.test.ts` writes it).
- * - The API only grows: each level has everything the one before had, since
- *   agents' code that needs a level runs on any image at or above it.
- *   A released level's entry never changes.
+ * - A released level's entry never changes. A later level may drop a name
+ *   nothing uses (see AGENTS.md).
  */
 import { expect, test } from 'bun:test';
 import { join, relative } from 'node:path';
@@ -79,7 +78,7 @@ const surface = (): Surface => {
   );
 };
 
-test("the library's API is the one its apiLevel records, and every level only grows", async () => {
+test("the library's API is the one its apiLevel records", async () => {
   const recorded = (await Bun.file(apiFile).exists())
     ? Api.parse(JSON.parse(await Bun.file(apiFile).text()))
     : {};
@@ -105,15 +104,4 @@ test("the library's API is the one its apiLevel records, and every level only gr
       .sort((a, b) => a - b)
   ).toEqual(Array.from({ length: level }, (_, index) => index + 1));
   expect(now).toEqual(recorded[level] ?? {});
-  for (let earlier = 1; earlier < level; earlier += 1) {
-    const before = recorded[earlier] ?? {};
-    const after = recorded[earlier + 1] ?? {};
-    for (const [module, names] of Object.entries(before))
-      for (const name of names)
-        expect(`${module}: ${name}`).toBe(
-          (after[module] ?? []).includes(name)
-            ? `${module}: ${name}`
-            : `${module}: ${name} (removed at level ${earlier + 1})`
-        );
-  }
 }, 120_000);

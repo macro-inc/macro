@@ -2,6 +2,7 @@ import { type Accessor, createSignal, onMount } from 'solid-js';
 import { fireAndForget } from '../util/fireAndForget';
 import type { BackgroundEffect } from './background-effect';
 import {
+  clearRecentBackgroundImages,
   loadRecentBackgroundImages,
   type RecentBackgroundImage,
   removeRecentBackgroundImage,
@@ -36,6 +37,18 @@ export { recent };
 export const loadRecentBackgrounds = () => enqueue(loadRecentBackgroundImages);
 export const removeRecentBackground = (path: string) =>
   enqueue(() => removeRecentBackgroundImage(path));
+
+/** Empties the list for the next account, after queued writes. Whether storage took it. */
+export async function clearRecentBackgrounds(): Promise<boolean> {
+  let cleared = false;
+  await enqueue(async () => {
+    await clearRecentBackgroundImages();
+    cleared = true;
+    return [];
+  });
+  setRecent([]);
+  return cleared;
+}
 
 type RecentBackgroundOptions = {
   effect: Accessor<BackgroundEffect>;

@@ -20,10 +20,10 @@ import {
 import {
   due,
   type Entry,
+  nextWake as earliest,
   type Fire,
   type Miss,
   nextFire,
-  nextWake,
   type Run,
   type Table,
 } from './due.ts';
@@ -34,6 +34,18 @@ import type { ScheduleStore } from './store.ts';
 
 /** The longest the loop sleeps, so a clock that drifts or a missed change is caught. */
 const longestSleep = 30_000;
+
+const unset: unique symbol = Symbol('unset');
+
+/**
+ * Who is told the earliest next firing of the schedules that `counts`,
+ * ISO 8601 or undefined, whenever it changes: e.g. so a computer that
+ * sleeps is woken for it. `tell` must not throw; it handles its own failures.
+ */
+export type NextWake = {
+  readonly tell: (at: string | undefined) => void;
+  readonly counts: (name: string) => boolean;
+};
 
 /** One line of English for a schedule. */
 const describe = (schedule: Schedule, tz: string): string => {
@@ -130,13 +142,13 @@ const end = (table: Table, name: string, now: Temporal.Instant): Table =>
     ended: isoText(now),
   }));
 
-/** Records a firing that was too late, so the next one is the following occurrence. */
+/** Records a rule's firing that was too late, so the next one is the following occurrence. */
 const miss = (table: Table, missed: Miss): Table =>
-  changeRun(table, missed.name, (run) =>
-    missed.kind === 'once'
-      ? { ...run, due: isoText(missed.due), spent: true }
-      : { ...run, due: isoText(missed.due), missed: (run.missed ?? 0) + 1 }
-  );
+  changeRun(table, missed.name, (run) => ({
+    ...run,
+    due: isoText(missed.due),
+    missed: (run.missed ?? 0) + 1,
+  }));
 
 export const scheduler = ({
   store,
@@ -144,6 +156,7 @@ export const scheduler = ({
   tz,
   signal,
   recoverPending = hostedMaintenance()?.recoverSchedules,
+  nextWake,
 }: {
   readonly store: ScheduleStore;
   readonly clock: Clock;
@@ -153,9 +166,19 @@ export const scheduler = ({
   readonly signal?: AbortSignal;
   /** A maintenance handoff replays pending occurrences once, then acknowledges them. */
   readonly recoverPending?: () => Promise<void>;
+  /** Who is told when the schedules next need the agent running. */
+  readonly nextWake?: NextWake;
 }): Schedules => {
   const zone = timeZone(tz);
   let recovery = recoverPending;
+
+  // What `nextWake` was last told; a symbol so the first pass always tells it.
+  let told: string | undefined | typeof unset = unset;
+  const tell = (at: string | undefined): void => {
+    if (nextWake === undefined || at === told) return;
+    told = at;
+    nextWake.tell(at);
+  };
 
   // One read and write at a time, so the loop and changes never lose each other's writes.
   let queue: Promise<unknown> = Promise.resolve();
@@ -196,10 +219,16 @@ export const scheduler = ({
     };
   };
 
-  const firing = (name: string, due: string, schedule: Schedule): Fired => ({
+  const firing = (
+    name: string,
+    due: string,
+    schedule: Schedule,
+    late?: true
+  ): Fired => ({
     name,
     due,
     ...(schedule.data === undefined ? {} : { data: schedule.data }),
+    ...(late === undefined ? {} : { late }),
   });
 
   async function* deliver(event: Fired): AsyncGenerator<Fired, void> {
@@ -237,12 +266,25 @@ export const scheduler = ({
           await update((current) => start(current, fire, clock.now()))
         )[fire.name];
         if (entry === undefined) continue;
-        yield* deliver(firing(fire.name, isoText(fire.due), entry.schedule));
+        yield* deliver(
+          firing(fire.name, isoText(fire.due), entry.schedule, fire.late)
+        );
       }
       // Firing took time, so look again before sleeping.
       if (verdict.fire.length > 0) return 0;
       const now = clock.now();
-      const wake = nextWake(await read(), now, zone);
+      const latest = await read();
+      const wake = earliest(latest, now, zone);
+      if (nextWake !== undefined) {
+        const counted = earliest(
+          Object.fromEntries(
+            Object.entries(latest).filter(([name]) => nextWake.counts(name))
+          ),
+          now,
+          zone
+        );
+        tell(counted === undefined ? undefined : isoText(counted));
+      }
       return wake === undefined
         ? longestSleep
         : Math.min(

@@ -1,6 +1,8 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { enableCrmMerge } from '@core/constant/featureFlags';
+import { isMobile } from '@core/mobile/isMobile';
 import { useFocusLock } from '@core/util/createControlledOpenSignal';
 import type { EntityData } from '@entity';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
@@ -9,6 +11,7 @@ import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { Button } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { match } from 'ts-pattern';
+import { useMaybeSoup } from '../next-soup/soup-context';
 import {
   MAX_MERGE_SOURCES,
   type MergeCandidate,
@@ -70,6 +73,53 @@ export function mergeActionLabel(selection: MergeSelection): string {
     .exhaustive();
 }
 
+/** A list a merge returns focus to: its rows by record ID and its focus. */
+type MergeList = {
+  items: { get(id: string): unknown };
+  focus: { id(): string | undefined; set(id: string): void };
+};
+
+/**
+ * Notes the row a merge opens from (the list's focused row, where a right
+ * click or the keyboard left it) and, once the dialog closes, puts the list's
+ * focus on the row of the record that stays, else on that row, with the
+ * keyboard on the list's split, as the list's own search hands it back.
+ */
+export function useReturnFocusToRow() {
+  const panel = useSplitPanel();
+  return (list: MergeList, selection: MergeSelection) => {
+    const focused = list.focus.id();
+    const openedFrom =
+      selection.records.find((record) => record.id === focused)?.id ??
+      selection.records[0]?.id;
+    return (keptId: string | undefined) => {
+      const row = [keptId, openedFrom].find(
+        (id): id is string => !!id && !!list.items.get(id)
+      );
+      if (row) list.focus.set(row);
+      panel?.panelRef()?.focus({ preventScroll: true });
+    };
+  };
+}
+
+/**
+ * Puts focus back on the control that opened a merge when it closes without
+ * one and the control is still there; a merge, or a control gone, hands focus
+ * to `otherwise`.
+ */
+export function returnFocusToOpener(
+  opener: HTMLElement,
+  otherwise?: (keptId: string | undefined) => void
+) {
+  return (keptId: string | undefined) => {
+    if (keptId === undefined && opener.isConnected) {
+      opener.focus();
+      return;
+    }
+    otherwise?.(keptId);
+  };
+}
+
 /** Whether this admin may merge records: the rollout flag and their role. */
 export function useCanMerge() {
   const flag = useFeatureFlag(enableCrmMerge);
@@ -77,7 +127,13 @@ export function useCanMerge() {
   return () => flag().enabled && admin();
 }
 
-type MergeRequest = MergeSelection & { onMerged?: () => void };
+type MergeOpenOptions = {
+  onMerged?: () => void;
+  /** Puts focus back once the dialog closes, with the record kept if merged. */
+  returnFocus?: (keptId: string | undefined) => void;
+};
+
+type MergeRequest = MergeSelection & MergeOpenOptions;
 
 // Menus and toolbars hand the merge to the one dialog the app layout mounts,
 // where the app's CRM wiring is available, as the CRM create dialogs do.
@@ -94,16 +150,21 @@ export const recordMerge = {
   request: mergeRequest,
   open: mergeOpen,
   close() {
-    lock().release();
+    // An opener that puts focus back does so once the dialog has gone; the
+    // lock's own return would land on the menu item or button that opened it.
+    lock().release(!(mergeRequest()?.returnFocus && !isMobile()));
     setMergeOpen(false);
   },
 };
 
 /** Opens a merge of the selected records; one starts by picking the others. */
-export function openMerge(selection: MergeSelection, onMerged?: () => void) {
+export function openMerge(
+  selection: MergeSelection,
+  options: MergeOpenOptions = {}
+) {
   if (!crmAccessAllowed()) return;
   lock().acquire();
-  setMergeRequest({ ...selection, onMerged });
+  setMergeRequest({ ...selection, ...options });
   setMergeOpen(true);
 }
 
@@ -113,6 +174,8 @@ export function CrmMergeSelectionButton(props: {
   onMerged: () => void;
 }) {
   const canMerge = useCanMerge();
+  const soup = useMaybeSoup();
+  const returnFocusToRow = useReturnFocusToRow();
   const selection = () => {
     const found = mergeCandidates(props.selected);
     return found && found.records.length > 1 ? found : undefined;
@@ -123,7 +186,15 @@ export function CrmMergeSelectionButton(props: {
         <Button
           variant="secondary"
           class="p-1 px-2 bg-surface"
-          onClick={() => openMerge(current(), props.onMerged)}
+          onClick={(event) =>
+            openMerge(current(), {
+              onMerged: props.onMerged,
+              returnFocus: returnFocusToOpener(
+                event.currentTarget,
+                soup && returnFocusToRow(soup, current())
+              ),
+            })
+          }
         >
           <GitMergeIcon class="size-4" />
           {t('crm.mergeButton')}

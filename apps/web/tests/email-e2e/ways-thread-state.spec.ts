@@ -3,10 +3,15 @@
 // Block sender, sender to Noise and to Signal. Each is another way into a
 // function the list or a menu also reaches. For a Gmail and an Outlook inbox.
 
-import { graphqlOperation, loadAppSteadily } from './harness/drafts';
+import {
+  graphqlOperation,
+  isReadMark,
+  loadAppSteadily,
+  READ_MARKS,
+} from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { trashFolder } from './harness/journeys';
-import { focusRow, rowIds, watchRowIds } from './harness/list';
+import { focusRow, rowIds, sentOperations, watchRowIds } from './harness/list';
 import { followup } from './harness/organise';
 import { anInbox, PROVIDERS } from './harness/providers';
 import { notice } from './harness/send';
@@ -18,6 +23,7 @@ import {
   favorites,
   held,
   openFromList,
+  row,
   runThreadCommand,
   senderFilters,
 } from './harness/ways-thread';
@@ -46,15 +52,42 @@ for (const provider of PROVIDERS) {
       ]);
       await mailbox.open();
 
-      // s, and s again.
+      const favoriteReply = (favorite: boolean) =>
+        page.waitForResponse((response) => {
+          const request = response.request();
+          if (graphqlOperation(request) !== 'SetFavorite') return false;
+          const { variables } = request.postDataJSON();
+          return (
+            variables.entity.id === ids.Star && variables.favorite === favorite
+          );
+        });
+
+      // s stars the open thread.
       await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const starred = favoriteReply(true);
       await page.keyboard.press('s');
       did('AL-144', 'F-073');
-      await expect.poll(() => favorites(mailbox)).toEqual([ids.Star]);
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
+      expect((await starred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([ids.Star]);
+
+      // The service write can commit while the first shortcut is still
+      // refreshing the browser's favorites. Reopen the starred row to
+      // exercise unstar in a fresh thread view.
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/\/app\/mail$/);
+      const starredRow = row(page, ids.Star);
+      await starredRow.hover();
+      await expect(
+        starredRow.getByRole('button', { name: 'Unstar email' })
+      ).toBeVisible();
+      await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const unstarred = favoriteReply(false);
       await page.keyboard.press('s');
       did('AL-144', 'F-074');
-      await expect.poll(() => favorites(mailbox)).toEqual([]);
+      expect((await unstarred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(page).toHaveURL(/\/app\/mail$/);
 
@@ -114,16 +147,16 @@ for (const provider of PROVIDERS) {
         .toMatchObject({ state: 'pending', condition: 'if_no_reply' });
     });
 
-    // When this fails, a thread trashed while its mark read is still on its
-    // way stays in the list, read and with no time: the list's refresh after
-    // the Trash leaves it out, and the cache keeps it for the mark read.
+    // Trash hides the row locally while the durable write waits behind the
+    // mark-read request. Settling the older read must keep the row hidden.
     test('# right after opening a thread takes it out of the list before its mark read lands', async ({
       page,
       mailbox,
     }) => {
       const ids = await deliverEach(mailbox, ['Bin', 'Stays']);
       await mailbox.open();
-      const marks = await holdOperation(page, 'MarkEmailThreadSeen', (body) =>
+      const sent = sentOperations(page);
+      const marks = await holdOperation(page, READ_MARKS, (body) =>
         body.includes(ids.Bin)
       );
 
@@ -131,19 +164,34 @@ for (const provider of PROVIDERS) {
       await expect.poll(marks.held).toBeGreaterThan(0);
       await page.keyboard.press('Shift+Digit3');
       did('AL-145');
+      await expect(page).toHaveURL(/\/app\/mail$/);
+      await expect.poll(() => rowIds(page)).toEqual([ids.Stays]);
+      expect((await held(mailbox, 'Bin'))?.labels).not.toContain(
+        trashFolder(provider)
+      );
+      saw('STL-990');
+
+      const shown = await watchRowIds(page);
+      const settledRead = page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          isReadMark(graphqlOperation(request)) &&
+          request.postData()?.includes(ids.Bin) === true
+        );
+      });
+      await marks.release();
+      expect(await (await settledRead).json()).toMatchObject({
+        data: { markEmailThreadSeen: { id: ids.Bin, isRead: true } },
+      });
       await expect
         .poll(async () => (await held(mailbox, 'Bin'))?.labels)
         .toContain(trashFolder(provider));
-      await expect(page).toHaveURL(/\/app\/mail$/);
-      await expect.poll(() => rowIds(page)).toEqual([ids.Stays]);
-      saw('STL-990');
-
-      // The mark read landing late does not bring it back. The star of the
-      // other row waits in the queue behind the mark reads: once it reaches
-      // the service, the cache has settled them.
-      const shown = await watchRowIds(page);
-      await marks.release();
-      await allRead(mailbox, ids.Bin);
+      expect(sent).toContainEqual({
+        name: 'SetEmailThreadFolderStates',
+        variables: {
+          input: { threadIds: [ids.Bin], field: 'TRASHED', value: true },
+        },
+      });
       await focusRow(page, ids.Stays);
       await page.keyboard.press('s');
       did('AL-061', 'F-073');
@@ -179,11 +227,10 @@ for (const provider of PROVIDERS) {
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(false);
-      await expect(notice(page, 'Marked as unread')).toBeVisible();
       await expect(toggle).toHaveAccessibleName('Mark as read');
       await page.keyboard.press('Shift+U');
       did('AL-140');
-      await expect(notice(page, 'Marked as read')).toBeVisible();
+      await expect(toggle).toHaveAccessibleName('Mark as unread');
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(true);
@@ -257,10 +304,7 @@ test.describe('a reload just after a thread was opened, in an Outlook inbox', ()
     });
     let cutOff = 0;
     await page.route(/\/graphql$/, async (route) => {
-      if (
-        cutOff > 0 ||
-        graphqlOperation(route.request()) !== 'MarkEmailThreadSeen'
-      )
+      if (cutOff > 0 || !isReadMark(graphqlOperation(route.request())))
         return route.fallback();
       cutOff += 1;
       await route.fetch();

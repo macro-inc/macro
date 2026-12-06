@@ -10,9 +10,9 @@ import {
 import type {
   SavedTaskTemplate,
   SelectableTaskTemplate,
-  TemplatePickerItem,
 } from '../../task-composer/core/template-selection';
 import type { TaskComposerController } from '../../task-composer/primitives/task-composer';
+import type { TemplatePickerItem } from '../../templates/core/template-picker';
 
 export type TemplateDialogScope = {
   viewerId: Accessor<string | undefined>;

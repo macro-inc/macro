@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE harness_pairing_requests\n            SET status = $3, claimed_at = now()\n            WHERE id = $1 AND status = $4 AND device_secret_hash = $2\n            RETURNING harness_id AS \"harness_id!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "harness_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "257aa5d6f19957395da2ce253f53c14b6bffb7a7f490208dbdcd8c436970c006"
+}

@@ -3,12 +3,12 @@ import { useQuickAccess } from '@core/context/quickAccess';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { type DateValue, formatDate } from '@core/util/date';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { HoverCard } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import {
-  documentMetadataArgs,
   documentMetadataOptions,
+  documentMetadataSoupInput,
 } from './document-metadata-query';
 
 type DocumentTitleProps = {
@@ -25,8 +25,8 @@ function DocumentTitleDetails(props: DocumentTitleProps) {
     const item = quickAccess.getById(props.documentId);
     return item?.kind === 'entity' ? item : undefined;
   };
-  const metadata = useSoupAstItemsQuery(
-    () => documentMetadataArgs(props.documentId),
+  const metadata = useSoupItemsQuery(
+    () => documentMetadataSoupInput(props.documentId),
     () => documentMetadataOptions(props.documentId)
   );
   const resolved = () =>

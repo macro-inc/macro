@@ -21,7 +21,7 @@ vi.mock('@queries/channel/channel-attachments', () => ({
     data?.pages.flatMap((page) => page.items) ?? [],
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => fixture.soupQuery,
+  useSoupItemsQuery: () => fixture.soupQuery,
 }));
 vi.mock('@service-storage/client', () => ({
   stringToItemType: (type: string) => type,

@@ -1,5 +1,6 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CheckoutHandoff } from '../core/checkout';
 import {
   createFakeOnboarding,
   type FakeOnboardingWorld,
@@ -21,10 +22,14 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-function setup(world: Partial<FakeOnboardingWorld> = {}, next?: string) {
+function setup(
+  world: Partial<FakeOnboardingWorld> = {},
+  next?: string,
+  handoff: CheckoutHandoff = 'page-leaving'
+) {
   const fake = createFakeOnboarding(world);
   const navigate = vi.fn();
-  const redirect = vi.fn();
+  const redirect = vi.fn((_url: string): CheckoutHandoff => handoff);
   const finish = createRoot((cleanup) => {
     dispose = cleanup;
     return createFlowFinish(fake.context, {
@@ -62,6 +67,21 @@ describe('leaving onboarding', () => {
       'https://checkout.stripe.test/premium'
     );
     expect(finish.finishing()).toBe(true);
+  });
+
+  it('frees the plan step when checkout opens in the system browser', async () => {
+    const { fake, finish, redirect } = setup(
+      {},
+      undefined,
+      'opened-in-browser'
+    );
+    await finish.startPremiumCheckout('premium');
+    expect(redirect).toHaveBeenCalledOnce();
+    expect(finish.finishing()).toBe(false);
+    // Someone who closed that browser can open checkout again.
+    await finish.startPremiumCheckout('premium');
+    expect(redirect).toHaveBeenCalledTimes(2);
+    expect(fake.calls()).not.toContain('completeOnboarding');
   });
 
   it.each(['guest', 'paid'] as const)(

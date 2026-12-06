@@ -3,6 +3,7 @@ import { parseRunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type {
+  CrmPlanReport,
   ImportDraft,
   ImportPlanEntry,
   ImportProgress,
@@ -56,7 +57,16 @@ export function decodePlanEntries(
   );
   return entities.flatMap((entity): ImportPlanEntry[] => {
     if (
-      !['notion', 'linear', 'jira', 'hubspot'].includes(entity.source) ||
+      ![
+        'notion',
+        'linear',
+        'jira',
+        'hubspot',
+        'attio',
+        'asana',
+        'clickup',
+        'google_drive',
+      ].includes(entity.source) ||
       entity.review_id !== reviewId
     )
       return [];
@@ -77,18 +87,41 @@ export function decodePlanEntries(
         parentId: entity.parent_id ?? null,
         kind: match(entity.kind)
           .with('data_source', () => 'database' as const)
-          .with('issue', 'jira_issue', () => 'task' as const)
+          .with(
+            'issue',
+            'jira_issue',
+            'asana_task',
+            'clickup_task',
+            () => 'task' as const
+          )
           .with(
             'project',
             'jira_project',
             'jira_epic',
+            'asana_project',
+            'clickup_workspace',
+            'clickup_space',
+            'clickup_folder',
+            'clickup_list',
             () => 'project' as const
           )
-          .with('hubspot_pipeline', () => 'pipeline' as const)
-          .with('hubspot_company', () => 'company' as const)
-          .with('hubspot_contact', () => 'contact' as const)
-          .with('hubspot_deal', () => 'deal' as const)
-          .otherwise(() => 'page' as const),
+          .with('hubspot_pipeline', 'attio_pipeline', () => 'pipeline' as const)
+          .with('hubspot_company', 'attio_company', () => 'company' as const)
+          .with('hubspot_contact', 'attio_person', () => 'contact' as const)
+          .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
+          .with('drive_folder', () => 'folder' as const)
+          .with('drive_file', () => 'file' as const)
+          .with(
+            'page',
+            'document',
+            'database',
+            'row',
+            'channel',
+            'drive_document',
+            () => 'page' as const
+          )
+          // A kind a newer server adds reads as a page until this build knows it.
+          .exhaustive(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,
         reason: plan.reason ?? null,
@@ -151,14 +184,30 @@ export function decodeImportProgress(
       title: item.title,
       reason: item.reason ?? '',
     })),
-    hubspot: report.hubspot
+    crm: decodeCrmReport(source === 'attio' ? report.attio : report.hubspot),
+    drive: report.drive
       ? {
-          owners: report.hubspot.owners,
-          ownersMatched: report.hubspot.ownersMatched,
-          created: report.hubspot.created ?? 0,
-          linked: report.hubspot.linked ?? 0,
-          losses: report.hubspot.losses,
+          outsideMyDrive: report.drive.outsideMyDrive,
+          fileLimit: report.drive.fileLimit,
+          bytes: report.drive.bytes,
+          exports: report.drive.exports ?? 0,
+          alreadyImported: report.drive.alreadyImported,
+          losses: report.drive.losses,
         }
       : null,
+  };
+}
+
+/** A CRM source's owners, writes and losses, from its own report section. */
+function decodeCrmReport(
+  crm: NotionImportReport['hubspot'] | NotionImportReport['attio']
+): CrmPlanReport | null {
+  if (!crm) return null;
+  return {
+    owners: crm.owners,
+    ownersMatched: crm.ownersMatched,
+    created: crm.created ?? 0,
+    linked: crm.linked ?? 0,
+    losses: crm.losses,
   };
 }

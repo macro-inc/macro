@@ -3,6 +3,7 @@ import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Show, Suspense } from 'solid-js';
 import { CalendarSettings } from '../calendar/calendar-settings';
+import { CallSettings } from '../call-settings/call-settings';
 import { CrmSettings as Crm } from '../crm/crm-settings';
 import { Usage } from '../usage/usage';
 import { Account } from './Account';
@@ -14,6 +15,7 @@ import { ApiKeys } from './ApiKeys';
 import { Appearance } from './Appearance';
 import { Billing } from './Billing';
 import { Bots } from './Bots';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import { Downloads } from './Downloads';
 import { EmailSettings } from './email-settings';
 import { IntegrationsPage } from './IntegrationsPage';
@@ -42,13 +44,7 @@ export function SettingsTabContent(props: {
   const isCurrentTab = (tab: SettingsTab) =>
     props.tab === tab && isAvailable(tab);
   return (
-    <Suspense
-      fallback={
-        <div role="status" class="p-8 text-center text-sm text-ink-muted">
-          Loading settings…
-        </div>
-      }
-    >
+    <Suspense fallback={<SettingsPageSkeleton />}>
       <Show when={isCurrentTab('Account')}>
         <Account />
       </Show>
@@ -57,6 +53,9 @@ export function SettingsTabContent(props: {
       </Show>
       <Show when={isCurrentTab('Calendar')}>
         <CalendarSettings />
+      </Show>
+      <Show when={isCurrentTab('Calls')}>
+        <CallSettings />
       </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />

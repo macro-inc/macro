@@ -6,7 +6,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 const BASE_NAME = 'docx-unzip-lambda';
 const ZIP_FOLDER_NAME = 'docx_unzip_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${ZIP_FOLDER_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/docx_unzip_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${ZIP_FOLDER_NAME}/bootstrap.zip`;
 
 export type DocxUnzipLambdaEnvVars = {

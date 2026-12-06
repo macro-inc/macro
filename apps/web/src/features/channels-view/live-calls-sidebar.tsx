@@ -2,11 +2,10 @@ import {
   dismissIncomingCallEverywhere,
   useVisibleIncomingCalls,
 } from '@app/features/block-call/sidebar/incoming-calls';
+import { t } from '@app/lib/i18n';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { getMeetingPath, getMeetingShareToken } from '@channel/Call/call-link';
-import { joinChannelCall } from '@channel/Call/join-channel-call';
 import { openChannelCallTab } from '@channel/Call/open-channel-call-tab';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
@@ -15,7 +14,7 @@ import { idToDisplayName } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useActiveCallsQuery } from '@queries/call/call';
 import { useNavigate } from '@solidjs/router';
-import { Show } from 'solid-js';
+import { Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   type LiveCallRow,
@@ -33,10 +32,10 @@ async function selectChannelCall(call: {
 }) {
   if (call.joined) return openChannelCallTab(call.channelId);
   try {
-    await joinChannelCall(call.channelId, { kind: 'join', callId: call.id });
+    await openChannelCallTab(call.channelId, { callId: call.id });
   } catch (error) {
-    console.error('Failed to join call', error);
-    toast.failure('Failed to join call');
+    console.error('Failed to open call', error);
+    toast.failure(t('calls.openFailed'));
   }
 }
 
@@ -113,9 +112,9 @@ function ChatLiveCalls() {
 export function ChannelsLiveCallsSidebar() {
   return (
     <Show when={ENABLE_CALLS}>
-      <DebugSuspense name="ChannelsView.live-calls">
+      <Suspense fallback={null}>
         <ChatLiveCalls />
-      </DebugSuspense>
+      </Suspense>
     </Show>
   );
 }

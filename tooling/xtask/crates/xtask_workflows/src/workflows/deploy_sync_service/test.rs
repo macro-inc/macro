@@ -12,7 +12,11 @@ fn write_executable(path: &Path, contents: &str) {
 }
 
 fn path_with(dir: &Path) -> String {
-    format!("{}:{}", dir.display(), std::env::var("PATH").unwrap())
+    let inherited = std::env::var_os("PATH")
+        .expect("inherited tool path")
+        .into_string()
+        .expect("UTF-8 tool path");
+    format!("{}:{inherited}", dir.display())
 }
 
 /// Runs a script from `.github/scripts` so the fakes on `path` win: CI's Nix dev
@@ -167,9 +171,9 @@ fn the_key_follows_worker_inputs_and_ignores_everything_else() {
     for (file, contents) in [
         (
             ".github/workspace-dep-closures.json",
-            r#"{"closures":{"sync_service":["services/sync-service"]}}"#,
+            r#"{"closures":{"sync_service":["services/sync_service"]}}"#,
         ),
-        ("services/sync-service/src/lib.rs", "one"),
+        ("services/sync_service/src/lib.rs", "one"),
         ("services/other/src/lib.rs", "one"),
         ("Cargo.toml", "[profile.release]\nlto = false\n"),
         ("resolved.txt", "serde v1.0.0 default\n"),
@@ -189,7 +193,7 @@ fn the_key_follows_worker_inputs_and_ignores_everything_else() {
 
     let mut previous = base;
     for (name, file, contents) in [
-        ("worker source", "services/sync-service/src/lib.rs", "two"),
+        ("worker source", "services/sync_service/src/lib.rs", "two"),
         ("resolved crates", "resolved.txt", "serde v1.0.1 default\n"),
         (
             "toolchain",
@@ -225,9 +229,9 @@ fn a_failed_input_read_prints_no_key() {
     commit_change(
         dir,
         ".github/workspace-dep-closures.json",
-        r#"{"closures":{"sync_service":["services/sync-service"]}}"#,
+        r#"{"closures":{"sync_service":["services/sync_service"]}}"#,
     );
-    commit_change(dir, "services/sync-service/src/lib.rs", "one");
+    commit_change(dir, "services/sync_service/src/lib.rs", "one");
     commit_change(dir, "Cargo.toml", "");
 
     let output = script_command("sync-worker-key.sh", dir, &path_with(&bin))

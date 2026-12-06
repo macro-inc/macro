@@ -34,7 +34,7 @@ on:
 jobs:
   setup:
     name: Setup Deployment Matrix
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       binaries: ${{ steps.set-matrix.outputs.binaries }}
@@ -69,7 +69,7 @@ jobs:
       - setup
     if: needs.setup.outputs.binaries != '[]'
     name: Warm shared binary deps onto sticky disk
-    runs-on: namespace-profile-linux-mid
+    runs-on: namespace-profile-linux-mid;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -125,7 +125,7 @@ jobs:
       - setup
     if: needs.setup.outputs.lambdas != '[]'
     name: Warm shared lambda deps onto sticky disk
-    runs-on: namespace-profile-linux-mid
+    runs-on: namespace-profile-linux-mid;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -182,7 +182,7 @@ jobs:
       - warm-binaries
     if: needs.setup.outputs.binaries != '[]'
     name: Build ${{ matrix.service }} binaries
-    runs-on: namespace-profile-linux-mid
+    runs-on: namespace-profile-linux-mid;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     strategy:
       matrix:
         service: ${{ fromJSON(needs.setup.outputs.binaries) }}
@@ -267,7 +267,7 @@ jobs:
       - warm-lambdas
     if: needs.setup.outputs.lambdas != '[]'
     name: Build ${{ matrix.service }} Lambda artifacts
-    runs-on: namespace-profile-linux-mid
+    runs-on: namespace-profile-linux-mid;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     strategy:
       matrix:
         service: ${{ fromJSON(needs.setup.outputs.lambdas) }}
@@ -353,7 +353,7 @@ jobs:
       - build-lambda-artifacts
     if: '!cancelled() && needs.setup.outputs.matrix != ''[]'' && !contains(needs.*.result, ''failure'') && !contains(needs.*.result, ''cancelled'')'
     name: Wait for the migration runner
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     permissions:
       actions: write
     timeout-minutes: 60
@@ -652,7 +652,7 @@ jobs:
       - migrate-db
     if: '!cancelled() && needs.setup.outputs.matrix != ''[]'' && needs.migrate-db.result == ''success'' && !contains(needs.*.result, ''failure'') && !contains(needs.*.result, ''cancelled'')'
     name: Deploy ${{ matrix.service }}
-    runs-on: namespace-profile-linux-small
+    runs-on: namespace-profile-linux-small;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     env:
       PULUMI_HOME: /pulumi
     strategy:
@@ -770,7 +770,7 @@ jobs:
       - deploy-services
     if: always()
     name: Deployment Summary
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10

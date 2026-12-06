@@ -1,3 +1,4 @@
+import { useUserId } from '@core/context/user';
 import {
   type EntityData,
   ListEntityMetadataProvider,
@@ -21,6 +22,8 @@ export function EmbeddedSearch(props: {
   /** What the query's tokens stand for, by id. */
   bindings: readonly SearchOperatorBinding[];
   onQueryChange: (value: string) => void;
+  /** Cmd/Ctrl+Enter in the field. */
+  onSubmit?: () => void;
   enabled: boolean;
   scopeId: string;
   canHandleKeyboard?: Accessor<boolean>;
@@ -36,7 +39,8 @@ export function EmbeddedSearch(props: {
     text: () => props.query,
     bindings: () => props.bindings,
     enabled: () => props.enabled && !paused(),
-    operatorLookup: createSearchOperatorLookup(tags),
+    operatorLookup: createSearchOperatorLookup(tags, () => props.query),
+    viewerId: useUserId(),
   });
   const revision = createMemo(() =>
     JSON.stringify([props.query, props.bindings])
@@ -48,6 +52,7 @@ export function EmbeddedSearch(props: {
         value={props.query}
         bindings={props.bindings}
         onChange={props.onQueryChange}
+        onSubmit={props.onSubmit}
         label="Search for"
         placeholder="Search"
         onPauseChange={setPaused}

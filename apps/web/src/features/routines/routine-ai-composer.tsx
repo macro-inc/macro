@@ -1,4 +1,4 @@
-import { getDefaultTimezone } from '@core/util/cron';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { type Accessor, onCleanup } from 'solid-js';
 import { RoutineDescribe } from './components/routine-describe';
 import type { ScheduleDraft } from './core/draft';
@@ -12,8 +12,9 @@ export function useComposerContext(options: {
   defaultModel: Accessor<string>;
   decisionsEnabled: Accessor<boolean>;
 }): () => ComposerContext {
+  const defaultTimeZone = useDefaultTimeZone();
   return () => ({
-    timezone: getDefaultTimezone(),
+    timezone: defaultTimeZone(),
     defaultModel: options.defaultModel(),
     decisions: options.decisionsEnabled(),
     codeSteps: true,

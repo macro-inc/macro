@@ -31,7 +31,7 @@ export function FormLinkSharing(props: {
         <div class="flex justify-end border-t border-edge-muted pt-3">
           <CopyButton
             variant="secondary"
-            onClick={() => copy(props.editorLink, { silent: true })}
+            onClick={() => copy(props.editorLink)}
             icon={<Copy class="size-4" />}
           >
             Copy editor link

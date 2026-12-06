@@ -1,8 +1,21 @@
 /** @vitest-environment jsdom */
-import { ContextMenuContent, CopyMenuItem } from '@core/component/ContextMenu';
+import {
+  ContextMenuContent,
+  CopyMenuItem,
+  MenuItem,
+  SubTrigger,
+} from '@core/component/ContextMenu';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Layer } from './Layer';
 
 afterEach(() => {
   cleanup();
@@ -10,9 +23,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps the context menu and keyboard focus during a pending copy', async () => {
-  let finish!: () => void;
-  const copy = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+it('closes the context menu on copy', async () => {
+  const copy = vi.fn(() => Promise.resolve(true));
+  const onOpenChange = vi.fn();
   vi.stubGlobal(
     'MutationObserver',
     class {
@@ -21,7 +34,7 @@ it('keeps the context menu and keyboard focus during a pending copy', async () =
     }
   );
   render(() => (
-    <ContextMenu>
+    <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenu.Trigger as="button">Actions</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenuContent>
@@ -34,38 +47,9 @@ it('keeps the context menu and keyboard focus during a pending copy', async () =
   const item = screen.getByRole('menuitem', { name: 'Copy link' });
   item.focus();
   fireEvent.keyDown(item, { key: 'Enter' });
-  fireEvent.click(item);
   expect(copy).toHaveBeenCalledOnce();
-  expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-  finish();
-  await Promise.resolve();
-  expect(item.querySelector('[data-copy-feedback]')).not.toBeNull();
-  expect(item.textContent).toBe('Copy link');
-  expect(document.activeElement).toBe(item);
-  expect(screen.getByRole('menu')).toBeTruthy();
+  await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
 });
-
-it.each([() => false, () => Promise.reject(new Error('denied'))])(
-  'does not show context-menu success for a failed copy',
-  async (copy) => {
-    render(() => (
-      <ContextMenu>
-        <ContextMenu.Trigger as="button">Actions</ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenuContent>
-            <CopyMenuItem text="Copy link" onCopy={copy} />
-          </ContextMenuContent>
-        </ContextMenu.Portal>
-      </ContextMenu>
-    ));
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Actions' }));
-    const item = screen.getByRole('menuitem', { name: 'Copy link' });
-    fireEvent.click(item);
-    await Promise.resolve();
-    expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-    expect(screen.getByRole('menu')).toBeTruthy();
-  }
-);
 
 it('does not activate a disabled context-menu copy item', () => {
   const copy = vi.fn();
@@ -82,4 +66,78 @@ it('does not activate a disabled context-menu copy item', () => {
   fireEvent.contextMenu(screen.getByRole('button', { name: 'Actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }));
   expect(copy).not.toHaveBeenCalled();
+});
+
+it('keeps a context submenu in its parent portal host', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  try {
+    render(() => (
+      <ContextMenu>
+        <ContextMenu.Trigger as="button">Actions</ContextMenu.Trigger>
+        <ContextMenu.Portal mount={host}>
+          <ContextMenuContent>
+            <ContextMenu.Sub defaultOpen>
+              <SubTrigger text="More actions" />
+              <ContextMenuContent submenu>
+                <MenuItem text="Nested action" />
+              </ContextMenuContent>
+            </ContextMenu.Sub>
+          </ContextMenuContent>
+        </ContextMenu.Portal>
+      </ContextMenu>
+    ));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Actions' }));
+    await waitFor(() =>
+      expect(
+        host.contains(screen.getByRole('menuitem', { name: 'Nested action' }))
+      ).toBe(true)
+    );
+  } finally {
+    cleanup();
+    host.remove();
+  }
+});
+
+it('keeps context menus above the opener across portals and depth changes', async () => {
+  const [depth, setDepth] = createSignal<0 | 3>(3);
+  const [override, setOverride] = createSignal<2>();
+  render(() => (
+    <Layer depth={depth()}>
+      <ContextMenu>
+        <ContextMenu.Trigger as="button">Layered actions</ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenuContent depth={override()}>
+            <ContextMenu.Sub defaultOpen>
+              <SubTrigger text="More actions" />
+              <ContextMenuContent submenu>
+                <MenuItem text="Nested action" />
+              </ContextMenuContent>
+            </ContextMenu.Sub>
+          </ContextMenuContent>
+        </ContextMenu.Portal>
+      </ContextMenu>
+    </Layer>
+  ));
+  fireEvent.contextMenu(
+    screen.getByRole('button', { name: 'Layered actions' })
+  );
+  const rootDepth = () =>
+    screen
+      .getByRole('menuitem', { name: 'More actions' })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  const childDepth = () =>
+    screen
+      .getByRole('menuitem', { name: 'Nested action' })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  await waitFor(() => expect(rootDepth()).toBe('4'));
+  expect(childDepth()).toBe('4');
+  setDepth(0);
+  await waitFor(() => expect(rootDepth()).toBe('1'));
+  expect(childDepth()).toBe('2');
+  setOverride(2);
+  await waitFor(() => expect(rootDepth()).toBe('2'));
+  expect(childDepth()).toBe('3');
 });

@@ -127,8 +127,11 @@ function ChoiceRow(props: {
 }
 
 /**
- * The free-text escape a select may offer: its box selects it like any other
- * choice, and typing selects it too.
+ * The free-text escape a select may offer. Choosing it by its box moves the
+ * caret into its text box, so the next keystrokes are the answer; typing
+ * there chooses it too. Clicking into the box chooses it only for a single
+ * choice: a multi-choice Other replaces the ticked options, so they go only
+ * once something is typed, not on a stray click.
  */
 function OtherRow(props: {
   role: 'radio' | 'checkbox';
@@ -139,6 +142,7 @@ function OtherRow(props: {
   onSelect: () => void;
   onInput: (text: string) => void;
 }) {
+  let input: HTMLInputElement | undefined;
   return (
     <div
       class="group flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-ink outline-none"
@@ -155,7 +159,10 @@ function OtherRow(props: {
         tabIndex={props.tabIndex}
         class="flex outline-none"
         disabled={props.disabled}
-        onClick={props.onSelect}
+        onClick={() => {
+          props.onSelect();
+          if (props.checked) input?.focus();
+        }}
       >
         <ChoiceBox
           checked={props.checked}
@@ -163,11 +170,16 @@ function OtherRow(props: {
         />
       </button>
       <input
+        ref={input}
         type="text"
+        aria-label="Other answer"
         class="h-5 min-w-0 flex-1 bg-transparent text-sm leading-5 text-ink outline-none placeholder:text-ink-placeholder"
         placeholder="Type your own answer"
         disabled={props.disabled}
         value={props.text}
+        onClick={() => {
+          if (props.role === 'radio' && !props.checked) props.onSelect();
+        }}
         onInput={(event) => props.onInput(event.currentTarget.value)}
       />
     </div>

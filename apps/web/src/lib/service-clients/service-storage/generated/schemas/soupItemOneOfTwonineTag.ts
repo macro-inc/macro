@@ -10,5 +10,5 @@ export type SoupItemOneOfTwonineTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const SoupItemOneOfTwonineTag = {
-  harness: 'harness',
+  database: 'database',
 } as const;
