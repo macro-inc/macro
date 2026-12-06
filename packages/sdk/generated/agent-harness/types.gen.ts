@@ -2949,7 +2949,7 @@ export type PresentView = {
 export type PreviewAgentSessionsRequest = {
     /**
      * The sessions to preview. Duplicates are collapsed server-side; at most
-     * [`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)
+     * [`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)
      * distinct ids per request.
      */
     sessionIds: Array<string>;
@@ -3464,7 +3464,7 @@ export type RoutineCause = {
  * Named compute tier for a managed sandbox.
  *
  * The API and database store the name. CPU, RAM, and disk live in
- * `crates/agent_harness/sandbox_sizes.json`.
+ * `crates/ai/sessions/agent_harness/core/sandbox_sizes.json`.
  */
 export type SandboxSize = 'small' | 'default' | 'large';
 

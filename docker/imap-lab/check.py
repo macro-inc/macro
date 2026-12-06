@@ -13,10 +13,10 @@ import uuid
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--imap-port", type=int, default=35993)
-    parser.add_argument("--smtp-port", type=int, default=35465)
-    parser.add_argument("--submission-port", type=int, default=35587)
-    parser.add_argument("--mailpit-port", type=int, default=35825)
+    parser.add_argument("--imap-port", type=int, default=19993)
+    parser.add_argument("--smtp-port", type=int, default=19465)
+    parser.add_argument("--submission-port", type=int, default=19587)
+    parser.add_argument("--mailpit-port", type=int, default=19825)
     args = parser.parse_args()
     context = ssl.create_default_context(cafile=Path(__file__).parent / "generated/ca.pem")
     identity = uuid.uuid4().hex

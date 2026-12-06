@@ -10,14 +10,18 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
 use serde::Deserialize;
-use task_templates::domain::{
-    CreateTaskTemplateRequest, Error, TaskTemplate, UpdateTaskTemplateRequest,
-};
+use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {
+    task_templates_core::CreateTaskTemplateRequest, task_templates_core::Error,
+    task_templates_core::TaskTemplate, task_templates_core::UpdateTaskTemplateRequest,
+};
 
 pub fn router() -> Router<ApiContext> {
     Router::new()
