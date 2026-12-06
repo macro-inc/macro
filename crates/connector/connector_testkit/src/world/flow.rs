@@ -232,6 +232,21 @@ impl World {
         let screen = self.arrive(back.clone()).await;
         (at, back, screen)
     }
+
+    /// A flow taken to the vendor's page (a form asked first filled as
+    /// `alice`), where the user presses "Deny"; back to the callback.
+    pub async fn decline_by_hand(
+        &self,
+        user: &MacroUserId,
+        mode: &Mode,
+    ) -> (AtVendor, Result<Screen>) {
+        let at = self.to_vendor(user, mode, "alice").await;
+        let back = self
+            .consent_at_vendor(&at, &Consent::Decline)
+            .unwrap_or_else(|r| panic!("mode {}: the vendor refused: {r:?}", mode.name));
+        let screen = self.arrive(back).await;
+        (at, screen)
+    }
 }
 
 /// A URL's query parameters, decoded. A repeated name keeps its last value.

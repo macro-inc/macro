@@ -150,19 +150,23 @@ async fn declined_consent_fails_the_session_and_lands_with_only_the_session_id()
         if !caps(mode.name).consent_page {
             continue; // a form has no consent page to decline
         }
-        let run = world.connect(&ada, &mode, &Consent::Decline).await;
-        let landing = run.landing.as_ref().unwrap_or_else(|e| {
-            panic!(
-                "mode {}: a decline still ends on Macro's callback: {e:?}",
+        // A form asked first (a shop) is filled; the user denies on the
+        // vendor's page.
+        let (at, screen) = world.decline_by_hand(&ada, &mode).await;
+        match &screen {
+            Ok(Screen::Done { redirect }) => {
+                assert_lands_with_only_the_session(redirect, &parse(WEB_CALLBACK), &at.session.id)
+            }
+            other => panic!(
+                "mode {}: a decline still ends on Macro's callback, got {other:?}",
                 mode.name
-            )
-        });
-        assert_lands_with_only_the_session(landing, &parse(WEB_CALLBACK), &run.session.id);
+            ),
+        }
+        let outcome = world.outcome(&ada, &at.session.id).await;
         assert!(
-            matches!(&run.outcome, Ok(SessionOutcome::Failed { reason }) if !reason.is_empty()),
-            "mode {}: expected Failed with a reason, got {:?}",
-            mode.name,
-            run.outcome
+            matches!(&outcome, Ok(SessionOutcome::Failed { reason }) if !reason.is_empty()),
+            "mode {}: expected Failed with a reason, got {outcome:?}",
+            mode.name
         );
         assert_eq!(
             world.vendor.stats(&mode.profile.name).code_exchanges,
@@ -368,8 +372,9 @@ async fn a_401_that_survives_a_refresh_means_reauth() {
     );
     let after = world.vendor.stats(name);
     assert_eq!(after.refreshes - before.refreshes, 1, "exactly one refresh");
+    // The vendor answers both with a live token, then 401s anyway.
     assert_eq!(
-        after.refused_calls - before.refused_calls,
+        after.api_calls - before.api_calls,
         2,
         "the call and its one retry"
     );

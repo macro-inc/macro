@@ -13,7 +13,7 @@
 //! Macro's callback carries only the session ID.
 
 use bytes::Bytes;
-use connector_core::model::{ConnectTarget, Error, SessionOutcome};
+use connector_core::model::{ConnectTarget, Error, Screen, SessionOutcome};
 use connector_core::ports::inbound::Connections;
 use connector_testkit::World;
 use connector_testkit::modes::{self, Mode};
@@ -84,7 +84,12 @@ async fn no_canary_leaves_the_core_in_any_mode() {
             .unwrap_or_else(|e| panic!("mode {}: {e}", mode.name));
         // Declined flows leave nothing behind either.
         if caps(mode.name).consent_page {
-            world.connect(&user, &mode, &Consent::Decline).await;
+            let (_, screen) = world.decline_by_hand(&user, &mode).await;
+            assert!(
+                matches!(screen, Ok(Screen::Done { .. })),
+                "mode {}: a decline ends the flow: {screen:?}",
+                mode.name
+            );
         }
         users.push(user);
     }
