@@ -4,18 +4,25 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfOneonethreeDataLabels } from './editOpOneOfOneonethreeDataLabels';
+import type { EditOpOneOfOneonethreeLegend } from './editOpOneOfOneonethreeLegend';
 import type { EditOpOneOfOneonethreeOp } from './editOpOneOfOneonethreeOp';
+import type { EditOpOneOfOneonethreeSeriesColors } from './editOpOneOfOneonethreeSeriesColors';
+import type { EditOpOneOfOneonethreeTitle } from './editOpOneOfOneonethreeTitle';
 
 /**
- * Ungroups a group: its members take its place in the z-order and keep
-exactly where and how they appear (the group's offset, scale,
-rotation, and flips are applied to each). The members' ids are
-reported in the result, back to front.
+ * Changes a chart's title, legend, data labels, or series colors (omitted fields stay).
  */
 export type EditOpOneOfOneonethree = {
+  /** Show or hide value data labels on every series. */
+  dataLabels?: EditOpOneOfOneonethreeDataLabels;
+  /** Legend position: `right`, `left`, `top`, `bottom`, `topRight`, or `none`. */
+  legend?: EditOpOneOfOneonethreeLegend;
   op: EditOpOneOfOneonethreeOp;
+  /** Series colors. */
+  seriesColors?: EditOpOneOfOneonethreeSeriesColors;
   /**
-   * Group id.
+   * Graphic frame id.
    * @minimum 0
    */
   shape: number;
@@ -24,4 +31,6 @@ export type EditOpOneOfOneonethree = {
    * @minimum 0
    */
   slide: number;
+  /** Title text (`""` removes the title). */
+  title?: EditOpOneOfOneonethreeTitle;
 };

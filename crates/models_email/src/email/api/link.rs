@@ -63,6 +63,8 @@ pub enum UserProvider {
     Gmail,
     /// Microsoft Outlook and Microsoft 365.
     Outlook,
+    /// An inbox connected through IMAP and SMTP.
+    Imap,
 }
 
 impl UserProvider {
@@ -70,6 +72,7 @@ impl UserProvider {
         match self {
             UserProvider::Gmail => "GMAIL",
             UserProvider::Outlook => "OUTLOOK",
+            UserProvider::Imap => "IMAP",
         }
     }
 }
@@ -85,6 +88,7 @@ impl From<crate::email::service::link::UserProvider> for UserProvider {
         match provider {
             crate::email::service::link::UserProvider::Gmail => UserProvider::Gmail,
             crate::email::service::link::UserProvider::Outlook => UserProvider::Outlook,
+            crate::email::service::link::UserProvider::Imap => UserProvider::Imap,
         }
     }
 }
@@ -102,6 +106,12 @@ pub struct Link {
     pub provider: UserProvider,
     pub is_sync_active: bool,
     pub sync_status: SyncStatus,
+    /// Sync issue independent of rejected credentials.
+    #[serde(default)]
+    pub mailbox_issue: Option<crate::service::link::MailboxIssue>,
+    /// Messages whose headers could not be read; full scans retry them.
+    #[serde(default)]
+    pub unreadable_messages: u32,
     /// Whether the link's Google grant needs to be reconnected. Drives the
     /// per-inbox reconnect prompt independently of the sync-status badge.
     pub needs_reauth: bool,

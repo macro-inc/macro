@@ -17,7 +17,7 @@ import { match } from 'ts-pattern';
 import type { DatabaseBoardControls } from '../components/database-board';
 import {
   DatabaseLoadFailure,
-  TableSkeleton,
+  RecordsSkeleton,
 } from '../components/database-load-state';
 import type {
   DatabaseCellFocus,
@@ -551,7 +551,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         </Show>
         <Switch>
           <Match when={props.source.loading() || props.preparingView}>
-            <TableSkeleton />
+            <RecordsSkeleton layout={layoutKind()} />
           </Match>
           <Match when={!controller.snapshot()}>
             <DatabaseLoadFailure

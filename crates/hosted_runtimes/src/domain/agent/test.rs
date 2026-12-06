@@ -82,6 +82,72 @@ fn the_browser_network_key_is_a_field_of_its_own() {
     assert!(older.env.is_empty());
 }
 
+/// `agent.deliver` keeps the browser network key out of the agent's file
+/// and gives the browser network only what it reads; without a key the
+/// browser network gets nothing.
+#[test]
+fn delivery_gives_the_browser_network_its_key_and_addresses_apart() {
+    use teammate_guest_protocol::command::{AgentCommand, Environment};
+
+    let env = AgentEnv::new(BTreeMap::from([
+        (
+            AgentEnvKey::new("MACRO_API_KEY").unwrap(),
+            "mk_agent".to_owned(),
+        ),
+        (
+            AgentEnvKey::new("MACRO_GATEWAY").unwrap(),
+            "https://gateway.test".to_owned(),
+        ),
+        (
+            AgentEnvKey::new("MACRO_AGENT_NAME").unwrap(),
+            "Ada".to_owned(),
+        ),
+    ]))
+    .unwrap();
+    let enrollment = AgentEnrollment {
+        agent_user_id: MacroUserIdStr::try_from("macro|ada-agent@macro.com".to_owned()).unwrap(),
+        env: env.clone(),
+        browser_network_key: Some(AgentSecret::new("mbn_secret_value".to_owned())),
+    };
+
+    assert_eq!(
+        enrollment.deliver_command(),
+        AgentCommand::Deliver {
+            environment: Environment(BTreeMap::from([
+                ("MACRO_AGENT_NAME".to_owned(), "Ada".to_owned()),
+                ("MACRO_API_KEY".to_owned(), "mk_agent".to_owned()),
+                (
+                    "MACRO_GATEWAY".to_owned(),
+                    "https://gateway.test".to_owned()
+                ),
+            ])),
+            browser_network: Environment(BTreeMap::from([
+                ("MACRO_API_KEY".to_owned(), "mk_agent".to_owned()),
+                (
+                    "MACRO_BROWSER_NETWORK_KEY".to_owned(),
+                    "mbn_secret_value".to_owned()
+                ),
+                (
+                    "MACRO_GATEWAY".to_owned(),
+                    "https://gateway.test".to_owned()
+                ),
+            ])),
+        }
+    );
+
+    let without_key = AgentEnrollment {
+        browser_network_key: None,
+        ..enrollment
+    };
+    let AgentCommand::Deliver {
+        browser_network, ..
+    } = without_key.deliver_command()
+    else {
+        panic!("not a delivery");
+    };
+    assert_eq!(browser_network, Environment(BTreeMap::new()));
+}
+
 #[test]
 fn enrollment_rejects_invalid_names_from_json() {
     let json = serde_json::json!({

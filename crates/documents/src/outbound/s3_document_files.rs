@@ -8,11 +8,12 @@
 use crate::domain::design::DesignFiles;
 use crate::domain::illustrator::IllustratorFiles;
 use crate::domain::photoshop::PhotoshopFiles;
-use crate::domain::presentation::PresentationFiles;
+use crate::domain::presentation::{PresentationFiles, PresentationWrite, StoredPresentation};
 use crate::domain::word_document::WordDocumentFiles;
 use anyhow::Context;
 use aws_sdk_s3::primitives::ByteStream;
 use futures::{StreamExt, TryStreamExt};
+use macro_db_client::document::ConditionalSave;
 use model::document::FileType;
 use pptx_engine::zip::{WriteData, Writer};
 use s3_key::build_cloud_storage_bucket_document_key;
@@ -61,6 +62,19 @@ impl S3DocumentFiles {
         expected: &[FileType],
         kind: &str,
     ) -> anyhow::Result<Vec<u8>> {
+        Ok(self
+            .read_latest_version(document_id, expected, kind)
+            .await?
+            .0)
+    }
+
+    /// [`Self::read_latest`] with the version id it read.
+    async fn read_latest_version(
+        &self,
+        document_id: &str,
+        expected: &[FileType],
+        kind: &str,
+    ) -> anyhow::Result<(Vec<u8>, i64)> {
         let document = macro_db_client::document::get_basic_document(&self.db, document_id)
             .await
             .context("loading the document")?;
@@ -75,9 +89,11 @@ impl S3DocumentFiles {
                 .await
                 .context("finding the latest version")?;
         let key = build_cloud_storage_bucket_document_key(&document.owner, document_id, version);
-        self.object(&key)
+        let bytes = self
+            .object(&key)
             .await
-            .with_context(|| format!("reading the {kind} file"))
+            .with_context(|| format!("reading the {kind} file"))?;
+        Ok((bytes, version))
     }
 }
 
@@ -118,33 +134,41 @@ impl WordDocumentFiles for S3DocumentFiles {
 
 #[async_trait::async_trait]
 impl PresentationFiles for S3DocumentFiles {
-    #[tracing::instrument(err, skip(self))]
-    async fn read(&self, document_id: &str) -> anyhow::Result<Vec<u8>> {
-        self.read_latest(
-            document_id,
-            &[FileType::Pptx],
-            "PowerPoint (.pptx) presentation",
-        )
-        .await
+    #[tracing::instrument(err, skip(self), fields(version = tracing::field::Empty))]
+    async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
+        let (bytes, version) = self
+            .read_latest_version(
+                document_id,
+                &[FileType::Pptx],
+                "PowerPoint (.pptx) presentation",
+            )
+            .await?;
+        tracing::Span::current().record("version", version);
+        Ok(StoredPresentation { bytes, version })
     }
 
-    #[tracing::instrument(err, skip(self, bytes), fields(bytes = bytes.len()))]
-    async fn write(&self, document_id: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
-        let saved = macro_db_client::document::save_document(
-            &self.db,
-            document_id,
-            FileType::Pptx,
-            Some(""),
-            None,
-            None,
-        )
-        .await
-        .context("recording the new version")?;
-        let key = build_cloud_storage_bucket_document_key(
-            &saved.owner,
-            &saved.document_id,
-            saved.document_version_id,
-        );
+    #[tracing::instrument(err, skip(self, bytes), fields(bytes = bytes.len(), outcome = tracing::field::Empty))]
+    async fn write(
+        &self,
+        document_id: &str,
+        bytes: Vec<u8>,
+        expected: i64,
+    ) -> anyhow::Result<PresentationWrite> {
+        let saved =
+            macro_db_client::document::save_document_if_latest(&self.db, document_id, expected)
+                .await
+                .context("recording the new version")?;
+        let (version, owner) = match saved {
+            ConditionalSave::Saved {
+                document_version_id,
+                owner,
+            } => (document_version_id, owner),
+            ConditionalSave::Conflict { latest } => {
+                tracing::Span::current().record("outcome", "conflict");
+                return Ok(PresentationWrite::Conflict { latest });
+            }
+        };
+        let key = build_cloud_storage_bucket_document_key(&owner, document_id, version);
         let upload = self
             .s3
             .put_object()
@@ -159,16 +183,18 @@ impl PresentationFiles for S3DocumentFiles {
             if let Err(cleanup) = macro_db_client::document::delete_document_version(
                 &self.db,
                 document_id,
-                saved.document_version_id,
+                version,
                 FileType::Pptx.as_str(),
             )
             .await
             {
                 tracing::error!(error = ?cleanup, "unable to remove the version whose upload failed");
             }
+            tracing::Span::current().record("outcome", "upload_failed");
             return Err(anyhow::Error::new(error).context("uploading the presentation file"));
         }
-        Ok(())
+        tracing::Span::current().record("outcome", "saved");
+        Ok(PresentationWrite::Saved { version })
     }
 }
 

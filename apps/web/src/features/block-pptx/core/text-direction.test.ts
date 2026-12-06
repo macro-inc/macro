@@ -8,6 +8,8 @@ const line = (top: number, xs: number[]): LineBox => ({
   top,
   baseline: top + 18,
   bottom: top + 21.6,
+  textTop: top,
+  textBottom: top + 21.6,
   stops: xs.map((x, index) => ({ index, x })),
 });
 

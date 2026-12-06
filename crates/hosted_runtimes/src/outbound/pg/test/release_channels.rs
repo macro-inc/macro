@@ -649,3 +649,34 @@ async fn a_target_is_set_only_while_it_is_the_one_read(pool: PgPool) {
         .unwrap();
     assert_eq!(set.target, Some(second));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_target_of_another_major_moves_the_channels_major(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(3).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let three = Version::parse("3.0.148").unwrap();
+    let four = Version::parse("4.0.2").unwrap();
+    channels
+        .set_target(&stable, None, &three, now())
+        .await
+        .unwrap();
+
+    let moved = channels
+        .set_target(&stable, Some(&three), &four, now())
+        .await
+        .unwrap();
+
+    assert_eq!(moved.major, RuntimeMajor::try_new(4).unwrap());
+    assert_eq!(moved.target, Some(four));
+}

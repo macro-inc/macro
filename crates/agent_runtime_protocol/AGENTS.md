@@ -13,8 +13,12 @@ plus runtime control messages. A new transport passes
 - `src/domain/notification.rs` owns typed system events and their ACP
   metadata/XML. Notification-only invocations use `AgentAction::notification`;
   public control must reject caller-supplied notification metadata.
-- The fold reuses the tagged event enum for its generated TypeScript union:
-  keep Specta derives on event payloads and the producer wire shape. Import
+- `NotificationEvent` holds each kind's typed subject (review id or app
+  slug); its stored and logged form is `NotificationPayload` plus a
+  `subjectId` string, kept byte-identical by `Notification` and the producer
+  API, so never change that JSON shape. The fold reuses `NotificationPayload`
+  for its generated TypeScript union (still named `NotificationEvent` there):
+  keep Specta derives on event payloads. Import
   settlements carry confirmed partial rows, exact failure totals and a
   truncation flag for sampled details; older events may omit these fields and
   the warning list.

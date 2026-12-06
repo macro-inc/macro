@@ -6,12 +6,12 @@
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
-use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
-use crate::domain::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::domain::areas::agents::{AgentCommand, AgentOutcome};
+use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
+use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
 
 /// One operator command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
@@ -29,15 +29,15 @@ pub enum AdminCommand {
     /// Published images and the desired image.
     Images(ImagesCommand),
     /// Firecracker hosts.
-    Hosts(HostsCommand),
+    Hosts(HostCommand),
     /// One computer.
-    Computers(ComputersCommand),
+    Computers(ComputerCommand),
     /// The browser proxy pool.
-    Proxies(ProxiesCommand),
+    Proxies(ProxyCommand),
     /// Agent mailboxes.
     Mail(MailCommand),
     /// Teammate provisioning.
-    Agents(AgentsCommand),
+    Agents(AgentCommand),
 }
 
 /// What an [`AdminCommand`] did, in the same area.
@@ -50,15 +50,15 @@ pub enum AdminOutcome {
     /// An images command's outcome.
     Images(ImagesOutcome),
     /// A hosts command's outcome.
-    Hosts(HostsOutcome),
+    Hosts(HostOutcome),
     /// A computers command's outcome.
-    Computers(ComputersOutcome),
+    Computers(ComputerOutcome),
     /// A proxies command's outcome.
-    Proxies(ProxiesOutcome),
+    Proxies(ProxyOutcome),
     /// A mail command's outcome.
     Mail(MailOutcome),
     /// An agents command's outcome.
-    Agents(AgentsOutcome),
+    Agents(AgentOutcome),
 }
 
 impl AdminCommand {
@@ -77,6 +77,39 @@ impl AdminCommand {
             Self::Proxies(command) => command.kind().into(),
             Self::Mail(command) => command.kind().into(),
             Self::Agents(command) => command.kind().into(),
+        }
+    }
+
+    /// Why it runs, for the audit log: a closed set of kinds, set by the
+    /// commands that take one.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Agents(command) => command.reason(),
+            Self::Runtime(command) => command.reason(),
+            Self::Images(_)
+            | Self::Hosts(_)
+            | Self::Computers(_)
+            | Self::Proxies(_)
+            | Self::Mail(_) => None,
+        }
+    }
+
+    /// Whether it only checks and answers what it would do, changing
+    /// nothing, for the audit log.
+    pub fn dry_run(&self) -> bool {
+        match self {
+            Self::Hosts(HostCommand::Edit { dry_run, .. })
+            | Self::Proxies(ProxyCommand::Import { dry_run, .. })
+            | Self::Agents(
+                AgentCommand::Create { dry_run, .. } | AgentCommand::Remove { dry_run, .. },
+            ) => *dry_run,
+            Self::Runtime(_)
+            | Self::Images(_)
+            | Self::Hosts(_)
+            | Self::Computers(_)
+            | Self::Proxies(_)
+            | Self::Mail(_)
+            | Self::Agents(_) => false,
         }
     }
 

@@ -25,8 +25,8 @@ fn running_on(phase: Phase) -> ComputerState {
         setup: None,
         phase,
         power: Power::On,
-        macrod_connected: false,
-        macrod_misses: 0,
+        daemon_connected: false,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
@@ -52,10 +52,10 @@ fn stopped_computer_starts_on_power_on() {
     let state = ComputerState {
         phase: Phase::Stopped,
         power: Power::Off,
-        macrod_connected: false,
+        daemon_connected: false,
         provision_traceparent: None,
         setup: None,
-        macrod_misses: 0,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
@@ -75,8 +75,8 @@ fn stopped_computer_starts_on_power_on() {
             setup: None,
             phase: Phase::Booting,
             power: Power::On,
-            macrod_connected: false,
-            macrod_misses: 0,
+            daemon_connected: false,
+            daemon_misses: 0,
             recent_crashes: vec![],
             power_on_requested: false,
             capacity_wait: None,
@@ -92,8 +92,8 @@ fn stopped_computer_starts_on_power_on() {
         vec![
             Effect::Start { host: HOST },
             Effect::ScheduleTimer {
-                kind: TimerKind::MacrodMissing,
-                at: now() + MACROD_GRACE,
+                kind: TimerKind::DaemonMissing,
+                at: now() + DAEMON_GRACE,
             },
         ]
     );
@@ -159,7 +159,7 @@ struct Case {
     name: &'static str,
     phase: Phase,
     power: Power,
-    macrod_connected: bool,
+    daemon_connected: bool,
     recent_crashes: Vec<DateTime<Utc>>,
     power_on_requested: bool,
     event: Event,
@@ -180,7 +180,7 @@ fn cases() -> Vec<Case> {
             name: "release now destroys the guest and its disks",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::ReleaseNow,
@@ -196,7 +196,7 @@ fn cases() -> Vec<Case> {
             name: "started instance boots",
             phase: Phase::Provisioning { start: true },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::InstanceStarted,
@@ -206,8 +206,8 @@ fn cases() -> Vec<Case> {
                 power: Power::On,
                 power_on_requested: false,
                 effects: vec![Effect::ScheduleTimer {
-                    kind: TimerKind::MacrodMissing,
-                    at: now() + MACROD_GRACE,
+                    kind: TimerKind::DaemonMissing,
+                    at: now() + DAEMON_GRACE,
                 }],
             }),
         },
@@ -215,7 +215,7 @@ fn cases() -> Vec<Case> {
             name: "instance created stopped retries its power-on",
             phase: Phase::Provisioning { start: false },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: true,
             event: Event::InstanceStopped,
@@ -234,7 +234,7 @@ fn cases() -> Vec<Case> {
             name: "macrod connecting makes it running",
             phase: Phase::Booting,
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::MacrodConnected,
@@ -250,10 +250,10 @@ fn cases() -> Vec<Case> {
             name: "macrod gone while running restarts after backoff",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
-            event: Event::MacrodMissing {
+            event: Event::DaemonMissing {
                 instance_status: None,
             },
             host_has_room: true,
@@ -277,7 +277,7 @@ fn cases() -> Vec<Case> {
             name: "backoff doubles with each recent crash",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![now() - Duration::minutes(2)],
             power_on_requested: false,
             event: Event::VmCrashed,
@@ -302,7 +302,7 @@ fn cases() -> Vec<Case> {
             name: "third crash in the window gives up and pages",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![now() - Duration::minutes(10), now() - Duration::minutes(1)],
             power_on_requested: false,
             event: Event::VmCrashed,
@@ -329,7 +329,7 @@ fn cases() -> Vec<Case> {
                 }),
             },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![now() - Duration::minutes(1)],
             power_on_requested: false,
             event: Event::RestartDue,
@@ -341,8 +341,8 @@ fn cases() -> Vec<Case> {
                 effects: vec![
                     Effect::Restart { host: HOST },
                     Effect::ScheduleTimer {
-                        kind: TimerKind::MacrodMissing,
-                        at: now() + MACROD_GRACE,
+                        kind: TimerKind::DaemonMissing,
+                        at: now() + DAEMON_GRACE,
                     },
                 ],
             }),
@@ -357,7 +357,7 @@ fn cases() -> Vec<Case> {
                 }),
             },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![now() - Duration::minutes(1), now()],
             power_on_requested: false,
             event: Event::RestartDue,
@@ -379,7 +379,7 @@ fn cases() -> Vec<Case> {
             name: "power off stops a running computer",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::PowerOff,
@@ -395,7 +395,7 @@ fn cases() -> Vec<Case> {
             name: "stop finishes",
             phase: Phase::Stopping,
             power: Power::Off,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::InstanceStopped,
@@ -411,7 +411,7 @@ fn cases() -> Vec<Case> {
             name: "power on while stopping starts once stopped",
             phase: Phase::Stopping,
             power: Power::Off,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::PowerOn,
@@ -430,7 +430,7 @@ fn cases() -> Vec<Case> {
                 retry: None,
             },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![now() - Duration::minutes(3)],
             power_on_requested: false,
             event: Event::OperatorRetry,
@@ -442,8 +442,8 @@ fn cases() -> Vec<Case> {
                 effects: vec![
                     Effect::Restart { host: HOST },
                     Effect::ScheduleTimer {
-                        kind: TimerKind::MacrodMissing,
-                        at: now() + MACROD_GRACE,
+                        kind: TimerKind::DaemonMissing,
+                        at: now() + DAEMON_GRACE,
                     },
                 ],
             }),
@@ -452,7 +452,7 @@ fn cases() -> Vec<Case> {
             name: "operator retry on a running computer is rejected",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::OperatorRetry,
@@ -466,7 +466,7 @@ fn cases() -> Vec<Case> {
                 retry: None,
             },
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![now() - Duration::minutes(3)],
             power_on_requested: false,
             event: Event::OperatorRetry,
@@ -485,7 +485,7 @@ fn cases() -> Vec<Case> {
             name: "lost host gives up and pages",
             phase: Phase::Running,
             power: Power::On,
-            macrod_connected: true,
+            daemon_connected: true,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::HostLost,
@@ -506,7 +506,7 @@ fn cases() -> Vec<Case> {
             name: "effect failure gives up and pages",
             phase: Phase::Booting,
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::EffectFailed {
@@ -530,7 +530,7 @@ fn cases() -> Vec<Case> {
             name: "a released computer rejects requests",
             phase: Phase::Destroying,
             power: Power::Off,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::PowerOn,
@@ -541,7 +541,7 @@ fn cases() -> Vec<Case> {
             name: "a released computer ignores observations",
             phase: Phase::Destroying,
             power: Power::Off,
-            macrod_connected: false,
+            daemon_connected: false,
             recent_crashes: vec![],
             power_on_requested: false,
             event: Event::VmCrashed,
@@ -568,8 +568,8 @@ fn check(cases: Vec<Case>) {
             setup: None,
             phase: case.phase,
             power: case.power,
-            macrod_connected: case.macrod_connected,
-            macrod_misses: 0,
+            daemon_connected: case.daemon_connected,
+            daemon_misses: 0,
             recent_crashes: case.recent_crashes,
             power_on_requested: case.power_on_requested,
             capacity_wait: None,
@@ -606,13 +606,13 @@ fn any_event() -> impl Strategy<Value = Event> {
         Just(Event::InstanceStopped),
         Just(Event::MacrodConnected),
         Just(Event::MacrodDisconnected),
-        Just(Event::MacrodMissing {
+        Just(Event::DaemonMissing {
             instance_status: None
         }),
-        Just(Event::MacrodMissing {
+        Just(Event::DaemonMissing {
             instance_status: Some(InstanceStatus::Running)
         }),
-        Just(Event::MacrodMissing {
+        Just(Event::DaemonMissing {
             instance_status: Some(InstanceStatus::Stopped)
         }),
         Just(Event::VmCrashed),
@@ -803,10 +803,10 @@ fn a_retry_after_the_agent_never_started_hands_it_over_on_the_live_connection() 
             retry: None,
         },
         power: Power::On,
-        macrod_connected: true,
+        daemon_connected: true,
         provision_traceparent: None,
         setup: None,
-        macrod_misses: 0,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
@@ -820,7 +820,7 @@ fn a_retry_after_the_agent_never_started_hands_it_over_on_the_live_connection() 
     let (next, effects) = transition(&state, &Event::OperatorRetry, context(true)).unwrap();
 
     assert_eq!(next.phase, Phase::Running);
-    assert!(next.macrod_connected);
+    assert!(next.daemon_connected);
     assert_eq!(next.failure, None);
     assert_eq!(next.first_start_failures, 1);
     assert_eq!(
@@ -847,10 +847,10 @@ fn a_retry_of_a_live_guest_without_an_agent_only_clears_the_give_up() {
             retry: None,
         },
         power: Power::On,
-        macrod_connected: true,
+        daemon_connected: true,
         provision_traceparent: None,
         setup: None,
-        macrod_misses: 2,
+        daemon_misses: 2,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
@@ -864,7 +864,7 @@ fn a_retry_of_a_live_guest_without_an_agent_only_clears_the_give_up() {
     let (next, effects) = transition(&state, &Event::TeamRetry, context(true)).unwrap();
 
     assert_eq!(next.phase, Phase::Running);
-    assert_eq!(next.macrod_misses, 0);
+    assert_eq!(next.daemon_misses, 0);
     assert!(next.retried_by_team);
     assert_eq!(effects, vec![]);
 }
@@ -901,23 +901,23 @@ fn a_team_retry_of_a_powered_off_computer_leaves_nothing_to_unpage() {
 #[test]
 fn a_running_computer_that_moved_boots_on_its_new_host() {
     let running = ComputerState {
-        macrod_connected: true,
-        macrod_misses: 2,
+        daemon_connected: true,
+        daemon_misses: 2,
         ..running_on(Phase::Running)
     };
 
     let (moved, effects) = transition(&running, &Event::Moved, context(true)).unwrap();
 
     assert_eq!(moved.phase, Phase::Booting);
-    assert!(!moved.macrod_connected);
-    assert_eq!(moved.macrod_misses, 0);
+    assert!(!moved.daemon_connected);
+    assert_eq!(moved.daemon_misses, 0);
     assert_eq!(
         effects,
         vec![
             Effect::Restart { host: HOST },
             Effect::ScheduleTimer {
-                kind: TimerKind::MacrodMissing,
-                at: now() + MACROD_GRACE,
+                kind: TimerKind::DaemonMissing,
+                at: now() + DAEMON_GRACE,
             },
         ]
     );

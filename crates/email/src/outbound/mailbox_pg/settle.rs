@@ -24,6 +24,14 @@ pub(super) struct Settled {
     completed: Option<CompletedRun>,
 }
 
+#[cfg(test)]
+impl Settled {
+    /// Whether this settle completed the import run.
+    pub(super) fn completed_import(&self) -> bool {
+        self.completed.is_some()
+    }
+}
+
 struct CompletedRun {
     started_at: Option<DateTime<Utc>>,
     completed_at: DateTime<Utc>,
@@ -65,7 +73,34 @@ impl PgMailboxSync {
             WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND import_completed_at IS NULL
             RETURNING import_started_at, import_completed_at AS "completed_at!"
         "#,mailbox.link_id,mailbox.sync_generation).fetch_optional(&mut *tx).await.map_err(db_error)?;
-        settled.completed = run.map(|run| CompletedRun {
+        let Some(run) = run else {
+            return Ok(settled);
+        };
+        let dedupe_key = format!(
+            "import-completed/{}/{}",
+            mailbox.link_id, mailbox.sync_generation
+        );
+        let payload = serde_json::to_value(
+            crate::domain::mailbox::projection::ProjectionEvent::ImportCompleted,
+        )
+        .map_err(|_| MailboxError::Persistence)?;
+        sqlx::query!(
+            r#"
+            INSERT INTO email_projection_outbox (id, link_id, generation, payload, dedupe_key)
+                VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (dedupe_key)
+                DO NOTHING
+            "#,
+            macro_uuid::generate_uuid_v7(),
+            mailbox.link_id,
+            mailbox.sync_generation,
+            payload,
+            dedupe_key,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        settled.completed = Some(CompletedRun {
             started_at: run.import_started_at,
             completed_at: run.completed_at,
         });
@@ -154,7 +189,8 @@ impl PgMailboxSync {
         }
         let queued = sqlx::query!(r#"
             INSERT INTO email_projection_outbox(id,link_id,generation,payload)
-            SELECT gen_random_uuid(),m.link_id,$2,jsonb_build_object('kind','attachment_recheck','message_id',m.id)
+            SELECT gen_random_uuid(),m.link_id,$2,jsonb_build_object(
+                'kind','attachment_recheck','message_id',m.id,'thread_id',m.thread_id)
             FROM email_messages m WHERE m.link_id=$1 AND m.provider_id IS NOT NULL AND NOT m.is_draft
                 AND EXISTS(SELECT 1 FROM email_attachments a WHERE a.message_id=m.id AND a.reference_url IS NULL)
         "#,mailbox.link_id,mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?.rows_affected();

@@ -8,6 +8,9 @@
 #[cfg(test)]
 mod test;
 
+/// Who receives these events outside Macro, and in what shape.
+pub mod events;
+
 use chrono::{DateTime, Utc};
 use macro_event_broker::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroAgentMailTopic;
@@ -46,6 +49,11 @@ pub struct MailReceivedMetadata {
     pub received_at: DateTime<Utc>,
     /// The provider's prompt-injection verdict.
     pub injection_risk: InjectionRisk,
+    /// The domain the agent said it expects mail from (its sign-up's code,
+    /// say), when only that let this automated mail wake it; absent
+    /// otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_from_domain: Option<String>,
     /// The W3C `traceparent` of the delivery that noticed the mail, so the
     /// agent's handling joins that trace. Telemetry only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,8 +71,9 @@ pub struct MailChangedMetadata {
     pub message_ids: Vec<String>,
 }
 
-/// Events that can be published to [`MacroAgentMailTopic`]. Its published
-/// webhook schema is [`AgentMailWebhookEvent`].
+/// Events that can be published to [`MacroAgentMailTopic`]. Its public
+/// projection, which leaves `mail.changed` out, is
+/// [`events::AgentMailPublicEvent`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum AgentMailTopicEvent {
@@ -98,21 +107,6 @@ impl AgentMailTopicEvent {
             Self::Changed(metadata) => metadata.message_ids.clone(),
         }
     }
-}
-
-// The agent-facing events of the topic, as webhooks and the stream deliver
-// them: `mail.changed` is left out. The schema keeps the published name and
-// text, so the SDK and its specs are unchanged.
-/// Events that can be published to [`MacroAgentMailTopic`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "event_type", content = "metadata")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schema", schema(as = AgentMailTopicEvent))]
-pub enum AgentMailWebhookEvent {
-    /// Mail arrived in an agent teammate's mailbox and passed the screen
-    /// for automated and high-risk mail.
-    #[serde(rename = "mail.received")]
-    Received(MailReceivedMetadata),
 }
 
 impl TopicEvent for AgentMailTopicEvent {

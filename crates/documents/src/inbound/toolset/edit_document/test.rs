@@ -206,6 +206,13 @@ impl DocumentService for FakeDocumentService {
         panic!("unexpected get_document_text call")
     }
 
+    async fn live_word_pdf(
+        &self,
+        _entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        panic!("unexpected live_word_pdf call")
+    }
+
     async fn create_document(
         &self,
         _principal: &CreationPrincipal,

@@ -16,20 +16,27 @@ struct AccessService {
 impl EntityAccessService for AccessService {
     async fn generate_entity_access_receipt<T: RequiredPermission>(
         &self,
+        _: &MacroUserId<Lowercase<'_>>,
+        _: Option<i64>,
+        _: &str,
+        _: EntityType,
+    ) -> Result<EntityAccessReceipt<T>, AccessError> {
+        unreachable!("event routines never accept link-only access")
+    }
+    async fn generate_relationship_access_receipt<T: RequiredPermission>(
+        &self,
         user: &MacroUserId<Lowercase<'_>>,
-        org: Option<i64>,
-        id: &str,
+        id: &Uuid,
         kind: EntityType,
     ) -> Result<EntityAccessReceipt<T>, AccessError> {
-        assert_eq!(org, None);
         self.calls
             .lock()
             .unwrap()
-            .push((user.as_ref().to_string(), id.into(), kind));
+            .push((user.as_ref().to_string(), id.to_string(), kind));
         EntityAccessReceipt::try_new_authenticated_user(
             MacroUserIdStr::try_from(user.as_ref().to_string()).unwrap(),
             Entity {
-                entity_id: id.into(),
+                entity_id: id.to_string(),
                 entity_type: kind,
             },
             self.permission,

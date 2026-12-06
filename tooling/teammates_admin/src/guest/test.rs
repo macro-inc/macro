@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{
     GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
@@ -18,7 +18,10 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 use uuid::Uuid;
 
+use super::agent::test::{FakeUnit, agent_environment};
+use super::agent_home::test::{FakeHomeManager, agent_home};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
+use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
 
@@ -45,11 +48,13 @@ fn enrollment_json(generation: u32, harness: &str) -> String {
         "device_secret": "mhds_device",
         "name": "Ada's computer",
         "deployment": {
+            "environment": "dev",
             "agent_harness_url": harness,
             "document_storage_url": "https://storage.example.com",
             "app_url": "https://app.example.com",
             "egress_url": "https://egress.example.com",
-            "telemetry_url": "https://telemetry.example.com/otlp"
+            "telemetry_url": "https://telemetry.example.com/otlp",
+            "runtime_bucket_url": "https://bucket.example.com/"
         },
         "role": "agent",
         "guest_secret": SECRET
@@ -69,10 +74,41 @@ fn stored(generation: u32) -> Stored {
         credential: Credential::parse(CREDENTIAL).unwrap(),
         deployment: StoredDeployment {
             computer_id: computer(),
+            environment: DeploymentEnvironment::Develop,
             agent_harness_url: Url::parse("https://harness.example.com").unwrap(),
             telemetry_url: None,
         },
     }
+}
+
+#[test]
+fn the_daemons_spans_carry_its_deployment_environment() {
+    let resource = super::telemetry::resource(&enrollment(7).stored_deployment());
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str(
+            "deployment.environment"
+        )),
+        Some(opentelemetry::Value::from("dev"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("service.name")),
+        Some(opentelemetry::Value::from("teammate-guest"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("computer_id")),
+        Some(opentelemetry::Value::from(COMPUTER))
+    );
+}
+
+#[test]
+fn an_enrollment_without_its_environment_is_refused() {
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&enrollment_json(7, "https://harness.example.com")).unwrap();
+    raw["deployment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("environment");
+    assert!(GuestEnrollment::parse(&raw.to_string()).is_err());
 }
 
 #[test]
@@ -94,6 +130,29 @@ fn reads_the_enrollment_fields_the_guest_uses() {
         Some("https://telemetry.example.com/otlp")
     );
     assert!(!format!("{enrollment:?}").contains(SECRET));
+}
+
+#[test]
+fn a_claim_records_the_bundle_origin_or_removes_one_it_lacks() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("runtime-bucket-url");
+    enrollment(7).record_bundle_origin(&path).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "https://bucket.example.com\n"
+    );
+
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&enrollment_json(8, "https://harness.example.com")).unwrap();
+    raw["deployment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("runtime_bucket_url");
+    let without = GuestEnrollment::parse(&raw.to_string()).unwrap().unwrap();
+    without.record_bundle_origin(&path).unwrap();
+    assert!(!path.exists());
+    // Nothing staged is left behind.
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }
 
 #[test]
@@ -277,10 +336,18 @@ fn the_hello_reports_the_machine() {
             protocol: PROTOCOL_VERSION,
             build: build(),
             capabilities: vec![
+                Capability::AgentDeliver,
+                Capability::AgentRemove,
                 Capability::RuntimeInstall,
                 Capability::RuntimeUpdate,
                 Capability::RuntimeStatus,
-            ],
+                Capability::HomeRebuild,
+                Capability::ScreenTake,
+                Capability::ScreenRelease,
+                Capability::ScreenIdentify,
+                Capability::ClipboardCheck,
+            ]
+            .into(),
             image: None,
             generation: 9,
             runtime: None,
@@ -528,11 +595,19 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
             cap: Duration::from_millis(50),
         },
     };
+    let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let commands = Commands::new(
+        transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
+        agent_home(directory.path(), FakeHomeManager::default()),
+        StateDirectory::new(state.clone()),
+    );
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
+        bundle_origin.clone(),
         machine,
-        transaction,
+        commands,
         timing,
     )
     .unwrap();
@@ -581,20 +656,16 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     assert_eq!(hello.build, build());
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
-    assert_eq!(
-        hello.capabilities,
-        [
-            Capability::RuntimeInstall,
-            Capability::RuntimeUpdate,
-            Capability::RuntimeStatus,
-        ]
-    );
+    assert_eq!(hello.capabilities, CAPABILITIES.to_vec().into());
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
-    let mode = std::fs::metadata(state.join("credential"))
-        .unwrap()
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o600);
+    let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode(&state.join("credential")) & 0o777, 0o600);
+    // The claim recorded the bucket the runtime downloads from.
+    assert_eq!(
+        std::fs::read_to_string(&bundle_origin).unwrap(),
+        "https://bucket.example.com\n"
+    );
+    assert_eq!(mode(&bundle_origin) & 0o777, 0o644);
 
     assert!(matches!(next().await, Seen::Ping { connection: 1 }));
 

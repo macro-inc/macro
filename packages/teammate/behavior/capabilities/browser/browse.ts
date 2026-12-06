@@ -15,6 +15,12 @@ import {
 } from '../../agent/computer.ts';
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
+import {
+  type Clearance,
+  type Cleared,
+  type Danger,
+  DangerousAction,
+} from './danger.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
 import type { BrowserExit } from './exit.ts';
@@ -48,11 +54,11 @@ export type Step =
       /** Values shown as a placeholder too, like a secret: the codes the fast loop typed. */
       readonly hidden?: readonly string[];
     }
-  | {
+  | ({
       readonly kind: 'click';
       readonly target: Target;
       readonly double?: boolean;
-    }
+    } & Clearance)
   | { readonly kind: 'fill'; readonly target: Target; readonly text: string }
   | { readonly kind: 'type'; readonly target: Target; readonly text: string }
   | { readonly kind: 'paste'; readonly target: Target }
@@ -61,13 +67,17 @@ export type Step =
       readonly target: Target;
       readonly values: readonly string[];
     }
-  | {
+  | ({
       readonly kind: 'check';
       readonly target: Target;
       readonly checked: boolean;
-    }
+    } & Clearance)
   | { readonly kind: 'hover'; readonly target: Target }
-  | { readonly kind: 'press'; readonly key: string; readonly target?: Target }
+  | ({
+      readonly kind: 'press';
+      readonly key: string;
+      readonly target?: Target;
+    } & Clearance)
   | {
       readonly kind: 'upload';
       readonly target: Target;
@@ -92,11 +102,11 @@ export type Step =
       readonly element?: Target;
     }
   | { readonly kind: 'fullscreen' }
-  | { readonly kind: 'page' }
+  | ({ readonly kind: 'page' } & Clearance)
   /** The fast loop's view: the visible controls of one snapshot with boxes. */
   | { readonly kind: 'observe' }
   /** One fast-loop operation on an observed node, then the next observation. */
-  | { readonly kind: 'act'; readonly act: FastAct };
+  | ({ readonly kind: 'act'; readonly act: FastAct } & Clearance);
 
 /** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
 export const staleMark = 'stale:';
@@ -198,12 +208,14 @@ export type Seen = {
   readonly tab?: { readonly index: number; readonly count: number };
   /** The milliseconds between keys, when the step typed key by key: for its span, never returned. */
   readonly keyDelayMs?: number;
+  /** A dangerous control the step activated, and how it was let by: for its span, never returned. */
+  readonly cleared?: { readonly danger: Danger; readonly by: Cleared };
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
 export type Stepped = Omit<
   Seen,
-  'events' | 'snapshotMasked' | 'tab' | 'keyDelayMs'
+  'events' | 'snapshotMasked' | 'tab' | 'keyDelayMs' | 'cleared'
 > & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
@@ -413,6 +425,12 @@ export const shotKind = (
   return action.area?.kind ?? 'page';
 };
 
+/** The danger a refused step would have been (`danger.ts`), never what its control said. */
+export const dangerAttribute = 'browser.danger';
+
+/** How a dangerous step ended: `mandated` or `approved` (it ran), `unapproved` or `approval_unusable` (refused). */
+export const dangerOutcomeAttribute = 'browser.danger_outcome';
+
 /** How many secrets were masked out of what a step or `withPage` returned; never which. */
 export const maskedAttribute = 'browser.secrets_masked';
 
@@ -422,6 +440,7 @@ export const wrapped = ({
   snapshotMasked: _counted,
   tab: _onTheSpan,
   keyDelayMs: _onItsSpan,
+  cleared: _clearedOnTheSpan,
   ...seen
 }: Seen): Stepped => ({
   ...seen,
@@ -548,6 +567,10 @@ export const step = async (
           span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
+        if (seen.cleared !== undefined) {
+          span.set(dangerAttribute, seen.cleared.danger);
+          span.set(dangerOutcomeAttribute, seen.cleared.by);
+        }
         if (action.kind === 'paste') span.set('browser.paste', 'pasted');
         if (action.kind === 'screenshot' && seen.shot !== undefined) {
           span.set(shotAttributes.area, shotKind(action));
@@ -563,6 +586,12 @@ export const step = async (
           span.set(computerAttributes.driver, taken.by.kind);
           outcome(blocked(taken.by));
           return { refused: taken.refused };
+        }
+        if (error instanceof DangerousAction) {
+          span.set(dangerAttribute, error.danger);
+          span.set(dangerOutcomeAttribute, error.refusal);
+          outcome('refused');
+          return { refused: error.message };
         }
         const reached =
           !(error instanceof Error) ||
@@ -602,6 +631,8 @@ export type PagePorts<PageLike> = {
   readonly trace: Trace;
   /** Marks the browser busy for the whole run (`busy.ts`). */
   readonly hold: <Value>(use: () => Promise<Value>) => Promise<Value>;
+  /** An approval for a page that takes payment (`danger.ts`). */
+  readonly approval?: string;
 };
 
 /** The longest `withPage` runs before its connection is closed under it. */
@@ -626,12 +657,16 @@ export const onPage = async <PageLike>(
     deadline,
     trace,
     hold,
+    approval,
   }: PagePorts<PageLike>,
   run: (page: PageLike) => Promise<unknown>
 ): Promise<string> =>
   // The run uses the browser from this process, outside the session's steps.
   hold(async () => {
-    const { attach: at } = await ask({ kind: 'page' });
+    const { attach: at } = await ask({
+      kind: 'page',
+      ...(approval === undefined ? {} : { approval }),
+    });
     if (at === undefined) throw new Error("your browser didn't name its tab");
     return trace('browser.with_page', async (span) => {
       // The same tab's `browser.step` (the `page` step) has the same id.

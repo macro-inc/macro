@@ -6,6 +6,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import type { MessageThread as ThreadData } from '@service-storage/messages';
 import { useQuery } from '@tanstack/solid-query';
+import { Skeleton } from '@ui';
 import { type JSX, Show, Suspense } from 'solid-js';
 import type { CallDiscussion } from '../discussion/call-discussion';
 import { buildCallMessageLink } from './build-call-message-link';
@@ -32,7 +33,11 @@ export function CallChatHistory(props: CallChatHistoryProps) {
   return (
     <section class="flex min-w-0 flex-col gap-3" aria-label="Call chat">
       <h3 class="text-sm font-semibold text-ink">Call chat</h3>
-      <Suspense fallback={<p class="text-sm text-ink-muted">Loading chat…</p>}>
+      <Suspense
+        fallback={
+          <Skeleton.List label="Loading chat" variant="message" count={3} />
+        }
+      >
         <CallChatHistoryContent {...props} />
       </Suspense>
     </section>
@@ -119,7 +124,15 @@ export function CallDiscussionHistory(
   return (
     <Show when={channelThread()} fallback={<CallChatHistory {...props} />}>
       {(thread) => (
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.List
+              label="Loading discussion"
+              variant="message"
+              count={3}
+            />
+          }
+        >
           <ChannelThreadHistory
             channelId={thread().channel_id}
             rootId={thread().root_id}
@@ -140,9 +153,7 @@ function CallChatHistoryContent(props: CallChatHistoryProps) {
   return (
     <StaticMarkdownContext>
       <Show when={chat.loading()}>
-        <p role="status" class="text-sm text-ink-muted">
-          Loading chat…
-        </p>
+        <Skeleton.List label="Loading chat" variant="message" count={3} />
       </Show>
       <Show when={chat.empty()}>
         <p class="text-sm text-ink-muted">

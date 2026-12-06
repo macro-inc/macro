@@ -137,3 +137,29 @@ fn form_references_round_trip_without_becoming_documents() {
     );
     assert_eq!(ReferencedShareItemType::Form.as_str(), "form");
 }
+
+#[test]
+fn an_agent_posting_shares_every_reference_but_an_email_thread() {
+    for kind in [
+        ReferencedShareItemType::AgentSession,
+        ReferencedShareItemType::Database,
+        ReferencedShareItemType::Document,
+        ReferencedShareItemType::Chat,
+        ReferencedShareItemType::Project,
+        ReferencedShareItemType::Call,
+        ReferencedShareItemType::CalendarEvent,
+        ReferencedShareItemType::Form,
+        ReferencedShareItemType::ExternalChat,
+    ] {
+        assert!(shared_by_posting(kind, MessageAuthor::Agent), "{kind:?}");
+        assert!(shared_by_posting(kind, MessageAuthor::Person), "{kind:?}");
+    }
+    assert!(!shared_by_posting(
+        ReferencedShareItemType::EmailThread,
+        MessageAuthor::Agent
+    ));
+    assert!(shared_by_posting(
+        ReferencedShareItemType::EmailThread,
+        MessageAuthor::Person
+    ));
+}

@@ -4,7 +4,8 @@ use std::future::Future;
 
 use chrono::{DateTime, Duration, Utc};
 pub use teammate_guest_protocol::runtime::{
-    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeUpdateProgress,
+    BundleOrigin, GuestRuntimeOutcome, InvalidBundleOrigin, RuntimeBundle, RuntimeRefusal,
+    RuntimeUpdateProgress,
 };
 use uuid::Uuid;
 
@@ -21,9 +22,40 @@ mod test;
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
-/// Terminal outcome; the guest's reason for not applying, when it gives
-/// one, is on the `computer.runtime_update.guest` span, and the rest of its
-/// diagnostics in its service journal.
+/// A runtime bundle by what it is: the source commit it was built from and
+/// the digest of its archive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BundleIdentity {
+    /// The commit on `main` it was built from (40 hex digits).
+    pub commit: String,
+    /// The SHA-256 of its `runtime.tar.zst`, lowercase hex.
+    pub digest: String,
+}
+
+impl BundleIdentity {
+    /// The identity of `bundle`.
+    pub fn of(bundle: &RuntimeBundle) -> Self {
+        Self {
+            commit: bundle.version.clone(),
+            digest: bundle.digest.clone(),
+        }
+    }
+}
+
+/// What a computer runs, when the control plane knows: the bundle an
+/// applied install or update put there, and the release it was, if it was
+/// one (an operator's bundle need not be).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningRuntime {
+    /// The bundle.
+    pub bundle: BundleIdentity,
+    /// The release the bundle was installed as.
+    pub release: Option<semver::Version>,
+}
+
+/// Terminal outcome. A guest's refusal names its reason
+/// ([`RuntimeUpdateResult::refusal`]); the rest of its diagnostics are on its
+/// `teammates.guest.runtime.update` span and in its service journal.
 #[derive(
     Debug,
     Clone,
@@ -58,17 +90,58 @@ pub enum RuntimeUpdateOutcome {
     /// The repository's head failed the bundle's revision checks: nothing
     /// changed, and this bundle cannot run it.
     Incompatible,
+    /// An operator ended it before the guest reported any step of it
+    /// (`teammates_admin runtime abandon`): no try of the computer.
+    Abandoned,
 }
 
 impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
     fn from(outcome: GuestRuntimeOutcome) -> Self {
         match outcome {
-            GuestRuntimeOutcome::Applied => Self::Applied,
-            GuestRuntimeOutcome::Refused => Self::Refused,
-            GuestRuntimeOutcome::RolledBack => Self::RolledBack,
-            GuestRuntimeOutcome::RollbackFailed => Self::RollbackFailed,
-            GuestRuntimeOutcome::Busy => Self::Busy,
-            GuestRuntimeOutcome::Incompatible => Self::Incompatible,
+            GuestRuntimeOutcome::Applied {} => Self::Applied,
+            GuestRuntimeOutcome::Refused { .. } => Self::Refused,
+            GuestRuntimeOutcome::RolledBack {} => Self::RolledBack,
+            GuestRuntimeOutcome::RollbackFailed {} => Self::RollbackFailed,
+            GuestRuntimeOutcome::Busy {} => Self::Busy,
+            GuestRuntimeOutcome::Incompatible {} => Self::Incompatible,
+        }
+    }
+}
+
+/// A terminal outcome, with the guest's reason when the guest refused. A
+/// refusal the control plane made itself (the computer asleep or its guest
+/// unable to update) has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeUpdateResult {
+    /// The outcome.
+    pub outcome: RuntimeUpdateOutcome,
+    /// Why the guest refused; only with [`RuntimeUpdateOutcome::Refused`].
+    pub refusal: Option<RuntimeRefusal>,
+}
+
+impl From<RuntimeUpdateOutcome> for RuntimeUpdateResult {
+    /// An outcome the guest gave no reason for.
+    fn from(outcome: RuntimeUpdateOutcome) -> Self {
+        Self {
+            outcome,
+            refusal: None,
+        }
+    }
+}
+
+impl From<GuestRuntimeOutcome> for RuntimeUpdateResult {
+    fn from(outcome: GuestRuntimeOutcome) -> Self {
+        let refusal = match outcome {
+            GuestRuntimeOutcome::Refused { reason } => Some(reason),
+            GuestRuntimeOutcome::Applied {}
+            | GuestRuntimeOutcome::RolledBack {}
+            | GuestRuntimeOutcome::RollbackFailed {}
+            | GuestRuntimeOutcome::Busy {}
+            | GuestRuntimeOutcome::Incompatible {} => None,
+        };
+        Self {
+            outcome: outcome.into(),
+            refusal,
         }
     }
 }
@@ -77,7 +150,7 @@ impl From<GuestRuntimeOutcome> for RuntimeUpdateOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestRuntimeUpdateReport {
     /// The terminal outcome.
-    pub outcome: RuntimeUpdateOutcome,
+    pub result: RuntimeUpdateResult,
     /// The runtime the update replaced: a bundle version, or `image`.
     pub from_version: Option<String>,
 }
@@ -189,7 +262,7 @@ pub trait RuntimeUpdates: Send + Sync {
     fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<RuntimeUpdateOutcome>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<RuntimeUpdateResult>, Self::Err>> + Send;
 
     /// Claim one due request, including a request that needs to expire.
     /// A rollout's request is claimed only while no pass of its channel
@@ -246,13 +319,38 @@ pub trait RuntimeUpdates: Send + Sync {
     /// runs now: the request's release, or none for a bundle that is no
     /// release (the CLI's); `rollback_failed` records that what it runs is
     /// unknown (none). It takes the computer's row before the request's, as
-    /// starting an update does.
+    /// starting an update does. A refusal keeps the guest's reason.
     fn finish_runtime_update(
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// End unsettled request `id` as [`RuntimeUpdateOutcome::Abandoned`],
+    /// whoever holds its lease, only while the guest has reported no step
+    /// of it (no fence, replacement, restart or online report): stamp
+    /// `finished_at` and release the lease, so it no longer holds its
+    /// computer. A lease holder's later stamps and outcome are then
+    /// ignored, as for any settled request. When a lease ever held it, the
+    /// guest may have been sent it, so what the computer runs is recorded
+    /// as unknown in the same write ([`Self::forget_runtime_version`]).
+    /// Abandoning an abandoned request again answers
+    /// [`RuntimeUpdateAbandoned::Abandoned`].
+    fn abandon_runtime_update(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, Self::Err>> + Send;
+
+    /// Clear the hold of request `id`, which ended
+    /// [`RuntimeUpdateOutcome::NeedsOperator`]: stamp `cleared_at`, so it no
+    /// longer holds its computer against moves, image upgrades and the
+    /// rollout. Clearing a cleared hold again answers
+    /// [`RuntimeUpdateHoldCleared::Cleared`].
+    fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateHoldCleared, Self::Err>> + Send;
 
     /// Under the lease that holds request `id`: record that what its
     /// computer runs is unknown (no release). For a request an earlier
@@ -264,6 +362,56 @@ pub trait RuntimeUpdates: Send + Sync {
         holder: Uuid,
         id: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// Why an operator abandons a runtime update: a closed set, within the
+/// audit log's, never free text.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    strum::IntoStaticStr,
+    strum::EnumString,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum AbandonReason {
+    /// Its computer's agent is removed or recreated, which the update
+    /// holds up.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+/// What abandoning a runtime update found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUpdateAbandoned {
+    /// It is abandoned: now, or by an earlier abandon this repeats.
+    Abandoned,
+    /// No such update.
+    NotFound,
+    /// It already ended with another outcome.
+    Settled(RuntimeUpdateOutcome),
+    /// The guest reported a step of it (fenced, replacing or restarted): a
+    /// started transaction finishes or rolls back on the guest.
+    Started,
+}
+
+/// What clearing a runtime update's hold found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUpdateHoldCleared {
+    /// Its hold is cleared: now, or by an earlier clear this repeats.
+    Cleared,
+    /// No such update.
+    NotFound,
+    /// It holds nothing to clear: still pending (`None`), or it ended
+    /// with another outcome.
+    NotHeld(Option<RuntimeUpdateOutcome>),
 }
 
 /// What an operator's request for one computer's runtime update did.
@@ -294,7 +442,23 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
         &self,
         id: Uuid,
     ) -> impl Future<
-        Output = Result<Option<RuntimeUpdateOutcome>, crate::domain::service::ComputerError>,
+        Output = Result<Option<RuntimeUpdateResult>, crate::domain::service::ComputerError>,
+    > + Send;
+
+    /// Abandon `id` when its guest has not started it
+    /// ([`RuntimeUpdates::abandon_runtime_update`]).
+    fn abandon(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, crate::domain::service::ComputerError>> + Send;
+
+    /// Clear `id`'s operator hold
+    /// ([`RuntimeUpdates::clear_runtime_update_hold`]).
+    fn clear_hold(
+        &self,
+        id: Uuid,
+    ) -> impl Future<
+        Output = Result<RuntimeUpdateHoldCleared, crate::domain::service::ComputerError>,
     > + Send;
 }
 
@@ -303,7 +467,7 @@ pub trait GuestRuntimeUpdate: Send + Sync {
     /// A transport error leaves the result unknown and the lease intact.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Run the image's updater and wait for verification or rollback,
+    /// Run the guest daemon's `runtime.update` and wait for verification or rollback,
     /// sending each step the guest reports to `progress` as it happens.
     fn update_guest_runtime(
         &self,

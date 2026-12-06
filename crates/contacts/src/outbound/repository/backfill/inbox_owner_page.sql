@@ -9,7 +9,7 @@ FROM email_links l
 WHERE l.macro_id > $1
   AND l.deleting_at IS NULL
   AND l.disconnect_requested_at IS NULL
-  AND l.provider IN ('GMAIL', 'OUTLOOK')
+  AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
 GROUP BY l.macro_id
 ORDER BY l.macro_id
 LIMIT $2

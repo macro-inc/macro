@@ -52,6 +52,7 @@ in
     }
     {
       monitor = "dss-errors-prod";
+      duplicateDelivery = true;
       datadogId = 1062128;
       route = "notify";
       name = "[PROD] Increased number of errors for DSS";

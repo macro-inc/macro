@@ -83,6 +83,21 @@ export const domainOf = (host: string): string =>
 export const nameOf = (host: string): string =>
   domainOf(host).split('.')[0] ?? host;
 
+/** How long a skill waits on a site's mail after saying it expects it. */
+const mailExpectedFor = 30 * 60 * 1000;
+
+/**
+ * Tells Macro the agent expects the site's mail for the next half hour, so
+ * its automated mail (a code from a no-reply sender, often on a subdomain)
+ * wakes the agent rather than being screened out. Call it before the step
+ * that makes the site send the mail.
+ */
+export const expectMailFrom = (s: Kit, site: string): Promise<void> =>
+  s.mailbox.expect({
+    fromDomain: domainOf(new URL(site).hostname),
+    until: new Date(Date.parse(s.now()) + mailExpectedFor).toISOString(),
+  });
+
 /** Whether a link goes to the site itself (its domain or a subdomain). */
 export const onSite = (link: string, host: string): boolean => {
   const domain = domainOf(host);

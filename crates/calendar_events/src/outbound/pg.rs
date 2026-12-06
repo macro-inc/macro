@@ -2895,7 +2895,7 @@ impl CalendarRepository for PgCalendarRepository {
                       AND calendar.access_role IN ('owner', 'writer')
                 ) AS "writable_calendar_ids!"
             FROM email_links link
-            -- Only providers this binary knows; a newer binary can store others.
+            -- Only providers with a calendar: IMAP inboxes have none.
             WHERE link.macro_id = $1 AND link.provider IN ('GMAIL', 'OUTLOOK')
             "#,
             requester_id,

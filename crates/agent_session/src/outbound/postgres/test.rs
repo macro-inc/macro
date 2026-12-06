@@ -3634,9 +3634,9 @@ async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool)
     let action_id = AgentActionId::mint();
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -3759,9 +3759,9 @@ async fn a_notification_after_a_load_reads_across_the_boundary(pool: PgPool) {
 
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])

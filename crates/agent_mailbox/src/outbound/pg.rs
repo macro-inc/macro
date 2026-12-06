@@ -1,8 +1,10 @@
 //! Postgres storage for agent mailboxes, their send counts and queued
-//! sends, and the received-mail outbox.
+//! sends, the received-mail outbox, and snapshots of mail for channel cards.
 
 mod addresses;
 mod arrivals;
+mod expectations;
+mod snapshots;
 #[cfg(test)]
 mod test;
 
@@ -12,6 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CapUse, DueSend, IndexCursor, IndexedMessage, MailboxWalk,
     MessageDirection, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
@@ -20,6 +23,9 @@ use crate::domain::models::{
     SendState, SentMessage, WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
+
+pub use arrivals::PgArrivalOutbox;
+pub use snapshots::PgMailSnapshots;
 
 /// How long the hourly cap counts a send.
 const HOURLY_WINDOW: Duration = Duration::hours(1);
@@ -45,6 +51,12 @@ pub enum PgAgentMailboxError {
     /// A stored enum value no longer parses; the row was written by other code.
     #[error("agent mailbox row has an unreadable {0}")]
     Corrupt(&'static str),
+    /// The agent's teammate event could not be written.
+    #[error(transparent)]
+    TeammateEvent(#[from] teammate_events::domain::error::TeammateEventError),
+    /// Provider ids too long for a teammate event's dedupe key.
+    #[error(transparent)]
+    DedupeKey(#[from] teammate_events::domain::models::InvalidDedupeKey),
 }
 
 /// Agent mailboxes in MacroDB.
@@ -477,7 +489,8 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     ) -> Result<Vec<WakeArrival>, Self::Err> {
         let rows = sqlx::query!(
             r#"
-            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk
+            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk,
+                expected_from_domain
             FROM agent_mailbox_messages
             WHERE user_id = $1
               AND disposition IN ('wake', 'high_risk')
@@ -496,6 +509,7 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(WakeArrival {
                     event_id: row.event_id,
                     message_id: ProviderMessageId(row.message_id),
+                    expected_from_domain: arrivals::expected_domain(row.expected_from_domain)?,
                     received_at: row.received_at,
                     injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
                 })
@@ -1138,6 +1152,16 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(CancelQueued::NotQueued)
             }
         }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &MailExpectation,
+        max_open: u32,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        self.record_expectation(agent, expectation, max_open).await
     }
 
     #[tracing::instrument(skip_all, err)]

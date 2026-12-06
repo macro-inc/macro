@@ -244,6 +244,23 @@ pub enum InitialOffset {
     Latest,
 }
 
+/// Where an ungrouped consumer assigned from a point in time
+/// ([`KafkaEventConsumer::assign_topics_since`]) starts on one partition:
+/// the records from `start` to before `end` were published before the
+/// assignment (none when they are equal).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartitionRange {
+    /// The partition's topic.
+    pub topic: String,
+    /// The partition.
+    pub partition: i32,
+    /// The first record published at or after the requested time, or `end`
+    /// when there is none.
+    pub start: i64,
+    /// The partition's end offset at assignment: the first record after it.
+    pub end: i64,
+}
+
 /// Shared Kafka consumer with environment-aware transport and type-safe group behavior.
 ///
 /// Consumers parameterized by a [`GroupName`] may subscribe and commit offsets.
@@ -427,6 +444,53 @@ where
     Ok(assignment)
 }
 
+/// Each partition's range from the offsets looked up at a time (`starts`)
+/// and at the end (`ends`). A partition with no record since the time starts
+/// at the end offset already looked up, not at a symbolic end resolved
+/// later, so a record published in between is not skipped.
+fn partition_ranges(
+    starts: &TopicPartitionList,
+    ends: &TopicPartitionList,
+) -> KafkaResult<Vec<PartitionRange>> {
+    let unknown =
+        || KafkaError::OffsetFetch(rdkafka::types::RDKafkaErrorCode::UnknownTopicOrPartition);
+    let mut ranges = Vec::new();
+    for start in starts.elements() {
+        start.error()?;
+        let end = ends
+            .find_partition(start.topic(), start.partition())
+            .ok_or_else(unknown)?;
+        end.error()?;
+        let Offset::Offset(end) = end.offset() else {
+            return Err(unknown());
+        };
+        let start_offset = match start.offset() {
+            Offset::Offset(first) => first.min(end),
+            _ => end,
+        };
+        ranges.push(PartitionRange {
+            topic: start.topic().to_owned(),
+            partition: start.partition(),
+            start: start_offset,
+            end,
+        });
+    }
+    Ok(ranges)
+}
+
+/// An assignment at each partition's start.
+fn range_assignment(ranges: &[PartitionRange]) -> KafkaResult<TopicPartitionList> {
+    let mut assignment = TopicPartitionList::new();
+    for range in ranges {
+        assignment.add_partition_offset(
+            &range.topic,
+            range.partition,
+            Offset::Offset(range.start),
+        )?;
+    }
+    Ok(assignment)
+}
+
 impl KafkaEventProducer {
     /// Creates a producer, selecting plaintext or MSK IAM transport from the runtime environment.
     ///
@@ -580,6 +644,64 @@ impl KafkaEventConsumer<Ungrouped> {
         let mut config = ungrouped_config(brokers);
         config.set("statistics.interval.ms", "10000");
         create_consumer_from_env(config, Some(observer))
+    }
+
+    /// Manually assigns every current partition of `topics` at its first
+    /// record published at or after `since_ms` (Unix milliseconds), or at its
+    /// end offset when it has none, and returns where each starts and its end
+    /// offset at assignment.
+    ///
+    /// Like [`Self::assign_topics`] it joins no group and persists nothing.
+    pub fn assign_topics_since(
+        &self,
+        topics: &[&str],
+        since_ms: i64,
+        metadata_timeout: Duration,
+    ) -> KafkaResult<Vec<PartitionRange>> {
+        either::for_both!(&self.consumer.0, consumer => {
+            prime_oauth_token(consumer);
+            let at_time =
+                build_assignment(consumer, topics, Offset::Offset(since_ms), metadata_timeout)?;
+            // A timestamp of -1 (`Offset::End`) asks for each end offset.
+            let mut at_end = TopicPartitionList::new();
+            for element in at_time.elements() {
+                at_end.add_partition_offset(element.topic(), element.partition(), Offset::End)?;
+            }
+            let starts = consumer.offsets_for_times(at_time, metadata_timeout)?;
+            let ends = consumer.offsets_for_times(at_end, metadata_timeout)?;
+            let ranges = partition_ranges(&starts, &ends)?;
+            consumer.assign(&range_assignment(&ranges)?)?;
+            Ok(ranges)
+        })
+    }
+
+    /// Manually assigns every current partition of `topics` at the offset
+    /// `position` gives for it (the next record to read), or at its end when
+    /// it gives none, as a partition added since.
+    ///
+    /// Like [`Self::assign_topics`] it joins no group and persists nothing.
+    pub fn assign_topics_at(
+        &self,
+        topics: &[&str],
+        position: impl Fn(&str, i32) -> Option<i64>,
+        metadata_timeout: Duration,
+    ) -> KafkaResult<()> {
+        either::for_both!(&self.consumer.0, consumer => {
+            prime_oauth_token(consumer);
+            let mut assignment = build_assignment(consumer, topics, Offset::End, metadata_timeout)?;
+            let positioned: Vec<(String, i32, i64)> = assignment
+                .elements()
+                .iter()
+                .filter_map(|element| {
+                    position(element.topic(), element.partition())
+                        .map(|offset| (element.topic().to_owned(), element.partition(), offset))
+                })
+                .collect();
+            for (topic, partition, offset) in positioned {
+                assignment.set_partition_offset(&topic, partition, Offset::Offset(offset))?;
+            }
+            consumer.assign(&assignment)
+        })
     }
 
     /// Manually assigns every current partition of `topics` at `initial_offset`.

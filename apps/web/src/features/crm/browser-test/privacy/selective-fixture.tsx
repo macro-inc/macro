@@ -1,6 +1,5 @@
 import '@fontsource-variable/inter';
 import { ViewShell } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SettingsSidebar } from '@app/features/settings/components/settings-sidebar';
 import { MobileSettingsSheet } from '@app/features/settings/MobileSettingsSheet';
 import { SettingsPage } from '@app/features/settings/primitives';
@@ -12,6 +11,7 @@ import { queryClient, queryPersistence } from '@queries/client';
 import { crmProtectedQueryKey } from '@queries/crm-cache-scope';
 import { previewKeys } from '@queries/preview/keys';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import {
   MailboxRemovalSettings,
@@ -49,7 +49,7 @@ export function SelectiveSettingsFixture() {
   const [trashRemoval, setTrashRemoval] = createSignal<string>();
   const params = new URLSearchParams(location.search);
   const content = () => (
-    <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
+    <Suspense fallback={<Skeleton.Pane label="Loading" />}>
       <Show when={params.has('retirement')}>
         <Button
           onClick={async () => {

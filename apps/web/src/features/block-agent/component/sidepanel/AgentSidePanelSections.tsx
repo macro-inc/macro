@@ -23,6 +23,7 @@ import { enableAgentSessionActivity } from '@core/constant/featureFlags';
 import { openExternalUrl } from '@core/util/url';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, For, Show, Suspense } from 'solid-js';
 import { useAgentSession } from '../../context/AgentSessionContext';
 import { shownSessionModel } from '../../state/session-model';
@@ -229,7 +230,9 @@ function ReferencesSectionConditional(props: { sessionId?: string }) {
           title={<SidePanel.CountTitle label="References" count={count()} />}
           order={40}
         >
-          <Suspense fallback={<SidePanel.Loading />}>
+          <Suspense
+            fallback={<Skeleton.List label="Loading references" count={2} />}
+          >
             <div class="text-xs">
               <References documentId={sessionId()} entityType="agent_session" />
             </div>

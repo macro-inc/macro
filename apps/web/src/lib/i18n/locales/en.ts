@@ -9,6 +9,7 @@ import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiToolRows from './en/ai-tool-rows';
 import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
 import bookingPage from './en/booking-page';
@@ -28,13 +29,17 @@ import crm from './en/crm';
 import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
+import documentLoading from './en/document-loading';
 import drive from './en/drive';
+import emailConnect from './en/email-connect';
+import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import findBar from './en/find-bar';
 import githubConnect from './en/github-connect';
+import imap from './en/imap';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
@@ -58,6 +63,7 @@ import settingsAgents from './en/settings-agents';
 import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
+import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
@@ -88,6 +94,7 @@ export default {
   appearance,
   bookingPage,
   agentControls,
+  aiToolRows,
   aiUsage,
   agentNavigation,
   agentRequests,
@@ -112,13 +119,17 @@ export default {
   crm,
   databaseAnswers,
   dictation,
+  documentLoading,
   drive,
+  emailConnect,
+  emailEmpty,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   findBar,
   importJobs,
+  imap,
   suggestions,
   localRuntime,
   markdownEditor,
@@ -141,6 +152,7 @@ export default {
   runtimeSharing,
   searchOperators,
   searchResults,
+  settingsIntegrations,
   settingsLanguage,
   settingsNativeApp,
   settingsDownloads,

@@ -352,10 +352,18 @@ fn registers_fonts_under_a_family() {
     assert_eq!(faces[0].family, "Test Sans");
     assert!(faces[0].variable);
     assert_eq!((faces[0].weight, faces[0].max_weight), (100.0, 900.0));
-    let count = registered().len();
+    // Other tests register fonts into the same registry at the same time,
+    // so count only this family's faces.
+    let test_sans = || {
+        registered()
+            .iter()
+            .filter(|f| f.family == "Test Sans")
+            .count()
+    };
+    let count = test_sans();
     // Registering the same file again changes nothing.
     assert_eq!(register_font(INTER.to_vec(), Some("Test Sans")), faces);
-    assert_eq!(registered().len(), count);
+    assert_eq!(test_sans(), count);
     assert!(register_font(b"not a font".to_vec(), None).is_empty());
     assert_eq!(font_status("Test Sans", "Semi Bold"), FontStatus::Available);
     assert_eq!(font_status("test sans", "Regular"), FontStatus::Available);
