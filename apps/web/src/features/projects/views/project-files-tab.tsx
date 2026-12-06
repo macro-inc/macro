@@ -4,6 +4,7 @@ import {
   runCreateAction,
 } from '@app/features/command/Launcher';
 import { DriveFileDropzone } from '@app/features/drive-view/components/drive-file-dropzone';
+import { DriveContentSkeleton } from '@app/features/drive-view/components/redesign/drive-empty-state';
 import { InlineNameInput } from '@app/features/drive-view/components/redesign/inline-name-input';
 import { driveKindLabel } from '@app/features/drive-view/components/redesign/kind-label';
 import {
@@ -49,7 +50,6 @@ import ListIcon from '@icon/system/regular/list.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
@@ -585,10 +585,10 @@ export function ProjectFilesTab(props: {
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Switch>
           <Match when={ensuring() || (!activeFolderId() && !ensureFailed())}>
-            <div class="flex flex-1 items-center justify-center gap-2 text-sm text-ink-muted">
-              <SpinnerIcon class="size-4 animate-spin" aria-hidden="true" />
-              <span>{t('drive.projectFilesLoading')}</span>
-            </div>
+            <DriveContentSkeleton
+              mode={viewMode()}
+              label={t('drive.projectFilesLoading')}
+            />
           </Match>
           <Match when={ensureFailed()}>
             <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-ink-muted">
@@ -633,13 +633,11 @@ export function ProjectFilesTab(props: {
                       !contents.isLoading() || displayedEntities().length > 0
                     }
                     fallback={
-                      <div class="flex flex-1 items-center justify-center gap-2 text-sm text-ink-muted">
-                        <SpinnerIcon
-                          class="size-4 animate-spin"
-                          aria-hidden="true"
-                        />
-                        <span>{t('drive.loadingFiles')}</span>
-                      </div>
+                      <DriveContentSkeleton
+                        mode={viewMode()}
+                        label={t('drive.loadingFiles')}
+                        class="p-0"
+                      />
                     }
                   >
                     <Show

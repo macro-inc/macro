@@ -1,4 +1,5 @@
 import { runCreateAction } from '@app/features/command/Launcher';
+import { DriveContentSkeleton } from '@app/features/drive-view/components/redesign/drive-empty-state';
 import { driveKindLabel } from '@app/features/drive-view/components/redesign/kind-label';
 import {
   driveItemKind,
@@ -18,7 +19,6 @@ import ShareIcon from '@icon/share.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FilePlusIcon from '@icon/system/regular/file-plus.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { createGraphqlFoldersQuery } from '@queries/storage/graphql-folders';
 import { Button } from '@ui';
@@ -194,10 +194,11 @@ function MobileProjectFilesSectionBody(props: {
       <Show
         when={!contents.isLoading() || items().length > 0}
         fallback={
-          <div class="flex min-h-14 items-center gap-2 px-4 text-sm text-ink-muted">
-            <SpinnerIcon class="size-4 animate-spin" aria-hidden="true" />
-            <span>{t('drive.loadingFiles')}</span>
-          </div>
+          <DriveContentSkeleton
+            mode="list"
+            label={t('drive.loadingFiles')}
+            class="px-2 py-2"
+          />
         }
       >
         <Show
