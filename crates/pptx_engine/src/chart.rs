@@ -14,6 +14,7 @@
 mod axes;
 mod axis;
 mod canvas;
+mod chartex;
 mod date;
 mod depth;
 pub(crate) mod dlabel;
@@ -26,11 +27,13 @@ mod pie;
 mod plot;
 mod radar;
 mod series;
+mod statistics;
 mod style;
 mod table;
 #[cfg(test)]
 mod test;
 mod ticks;
+mod tiles;
 mod trend;
 
 use crate::font::FontDb;
@@ -69,7 +72,8 @@ pub(crate) struct ChartPart<'a> {
 pub(crate) const THEME_OVERRIDE_REL: &str = "/themeOverride";
 
 /// The nodes of a chart filling `bbox` (frame-local) under `world`,
-/// unclipped; `None` when the part is not a chart.
+/// unclipped; `None` when the part is not a chart, or is an Office 2016
+/// chart of a kind the engine doesn't draw (its fallback picture shows).
 pub(crate) fn draw_chart(
     part: &ChartPart<'_>,
     fonts: &FontDb,
@@ -77,7 +81,7 @@ pub(crate) fn draw_chart(
     bbox: Rect,
     world: &Affine,
 ) -> Option<Vec<Node>> {
-    let m = parse::parse(part)?;
+    let m = parse::parse(part).or_else(|| chartex::parse(part))?;
     let mut cv = Canvas {
         fonts,
         images,
@@ -242,6 +246,12 @@ fn draw(m: &ChartModel, bbox: Rect, cv: &mut Canvas<'_>) {
     match m.groups.first() {
         Some(g) if matches!(g.kind, Kind::Pie | Kind::Doughnut) => {
             pie::pie(cv, m, g, avail, manual.map(|(r, _)| r), bbox, &mut labels);
+        }
+        Some(g) if g.kind == Kind::Treemap => {
+            tiles::treemap(cv, m, g, manual.map_or(avail, |(r, _)| r));
+        }
+        Some(g) if g.kind == Kind::Sunburst => {
+            tiles::sunburst(cv, m, g, manual.map_or(avail, |(r, _)| r));
         }
         Some(g) if g.kind == Kind::Radar => {
             radar::radar(cv, m, g, avail, manual.map(|(r, _)| r), bbox, &mut labels);

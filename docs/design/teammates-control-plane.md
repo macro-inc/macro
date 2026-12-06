@@ -556,7 +556,22 @@ but no agent computer depends on it.
   properties: no network, no namespaces, git with no checkout configuration or hooks),
   and `BundleDownload` (reqwest, no redirects, 512 MiB, 100 s). Extraction is in
   process (zstd, tar): files, directories and symlinks that stay inside, no setuid,
-  2 GiB, sealed read-only.
+  2 GiB, sealed read-only. The archive is deleted once extracted, and every extracted file
+  is synced and dropped from the page cache (`POSIX_FADV_DONTNEED`): a VM's cached pages
+  stay charged to its host, and the agent reads only part of a bundle.
+- The prune removes every bundle but the selection, a journaled transaction's previous
+  one, and any a process in the agent's cgroup (or below it) still runs from: its
+  executable, working directory or a mapped file is in it (the agent's unit is
+  `KillMode=process`, so an earlier runtime's children outlive a restart). The daemon
+  lists the cgroup's processes; `AgentView::scan_processes` reads their `/proc` entries as
+  the agent, in the inspection unit, so no capability is needed, and compares their paths
+  with the bundles directory as strings (the agent binds it at its own path; the
+  inspection unit doesn't). A process the scan can't read (a non-dumpable one), or doesn't
+  see while the daemon does (`ProtectProc` hides non-dumpable ones), keeps every bundle
+  that time, as does a failed scan or an unreadable selection or journal. It runs at boot,
+  at the start of every `runtime.*` transaction, and at the end of every update, as
+  `teammates.guest.runtime.prune` with `processes`, `unreadable`, `removed`, `in_use`,
+  `failed` and `outcome`.
 - Bundles download only from `RuntimeBundle::valid` against
   `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
   deployed-bucket fallback): agent computers are re-enrolled at the cut-over.

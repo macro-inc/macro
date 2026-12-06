@@ -10,5 +10,5 @@ export type EditOpOneOfOneonethreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneonethreeOp = {
-  ungroupShape: 'ungroupShape',
+  formatChart: 'formatChart',
 } as const;

@@ -4,7 +4,7 @@
 //! JavaScript side) and pixels as straight-alpha RGBA bytes ready for
 //! `ImageData`.
 
-use crate::collab::{Entries, EntryChange};
+use crate::collab::{CollabChange, Entries, Layout};
 use crate::edit::{CellRef, EditOp, Editor, FindOptions};
 use crate::font::FontDb;
 use crate::model::field::FieldTime;
@@ -45,7 +45,15 @@ fn to_json(v: &impl serde::Serialize) -> Result<String, JsError> {
     serde_json::to_string(v).map_err(js_err)
 }
 
-/// Registers an extra font file (TTF, OTF, or TTC) for every document.
+/// The replacements the engine draws a family with when it is not
+/// registered, best first (JSON array), so a host can load them on demand.
+#[wasm_bindgen(js_name = fontSubstitutes)]
+pub fn font_substitutes(family: &str) -> Result<String, JsError> {
+    to_json(&crate::font::substitutes_for(family))
+}
+
+/// Registers an extra font file (TTF, OTF, TTC, WOFF or WOFF2) for every
+/// document; a variable font adds a face per style it can draw.
 #[wasm_bindgen(js_name = registerFont)]
 pub fn register_font(bytes: Vec<u8>) -> usize {
     FONTS.with(|f| f.borrow_mut().register(bytes).len())
@@ -140,14 +148,22 @@ impl PptxDocument {
     }
 
     /// Starts collaborative editing of a file opened with the constructor;
-    /// the next `collabChanges` describes the whole presentation.
+    /// the next `collabChanges` describes the whole presentation, in the
+    /// layout `format` names (format 1 when omitted).
     #[wasm_bindgen(js_name = enableCollab)]
-    pub fn enable_collab(&mut self, seed: f64) {
-        self.pres().enable_collab(seed as u64);
+    pub fn enable_collab(&mut self, seed: f64, format: Option<u32>) -> Result<(), JsError> {
+        let layout = match format {
+            None => Layout::default(),
+            Some(format) => Layout::from_format(format)
+                .ok_or_else(|| JsError::new(&format!("unknown collaborative format {format}")))?,
+        };
+        self.pres().enable_collab_with(seed as u64, layout);
+        Ok(())
     }
 
     /// Entry changes the shared maps need after local edits since the last
-    /// call (JSON `EntryChange[]`).
+    /// call (JSON `CollabChange[]`: string-map entries, and in format 2
+    /// shared-text changes).
     #[wasm_bindgen(js_name = collabChanges)]
     pub fn collab_changes(&mut self) -> Result<String, JsError> {
         let changes = self.pres().collab_changes().map_err(js_err)?;
@@ -158,7 +174,7 @@ impl PptxDocument {
     /// returns the `EditResult` as JSON.
     #[wasm_bindgen(js_name = applyCollab)]
     pub fn apply_collab(&mut self, changes: &str) -> Result<String, JsError> {
-        let changes: Vec<EntryChange> = serde_json::from_str(changes).map_err(js_err)?;
+        let changes: Vec<CollabChange> = serde_json::from_str(changes).map_err(js_err)?;
         let result = self.pres().apply_collab_changes(&changes).map_err(js_err)?;
         to_json(&result)
     }
@@ -297,6 +313,13 @@ impl PptxDocument {
         self.pres().media_bytes(part).map_err(js_err)
     }
 
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    #[wasm_bindgen(js_name = embeddedBytes)]
+    pub fn embedded_bytes(&mut self, part: &str) -> Result<Vec<u8>, JsError> {
+        self.pres().embedded_bytes(part).map_err(js_err)
+    }
+
     /// A slide's clickable areas as JSON (`LinkRegion[]`): linked text, then
     /// linked shapes.
     #[wasm_bindgen(js_name = linkRegions)]
@@ -351,6 +374,18 @@ impl PptxDocument {
         self.editor.can_redo()
     }
 
+    /// The id of the step undo would revert (absent when there is none).
+    #[wasm_bindgen(js_name = undoStep)]
+    pub fn undo_step(&self) -> Option<u32> {
+        self.editor.undo_step()
+    }
+
+    /// The id of the step redo would re-apply (absent when there is none).
+    #[wasm_bindgen(js_name = redoStep)]
+    pub fn redo_step(&self) -> Option<u32> {
+        self.editor.redo_step()
+    }
+
     /// Serializes the current state to `.pptx` bytes.
     pub fn save(&mut self) -> Result<Vec<u8>, JsError> {
         self.editor.save().map_err(js_err)
@@ -361,6 +396,40 @@ impl PptxDocument {
     #[wasm_bindgen(js_name = missingFonts)]
     pub fn missing_fonts(&self) -> Result<String, JsError> {
         FONTS.with(|f| to_json(&self.editor.presentation().missing_fonts(&f.borrow())))
+    }
+
+    /// The Latin font families the document's text names, most used first
+    /// (JSON array).
+    #[wasm_bindgen(js_name = fontFamilies)]
+    pub fn font_families(&mut self) -> Result<String, JsError> {
+        to_json(&self.pres().font_families())
+    }
+
+    /// Every character the document's text uses, each once (a string), so a
+    /// host can load just the parts of a font it needs.
+    #[wasm_bindgen(js_name = textCharacters)]
+    pub fn text_characters(&mut self) -> String {
+        self.pres().text_characters()
+    }
+
+    /// How each family (JSON array of names) is drawn: JSON array of
+    /// `{family, kind: "exact" | "embedded" | "substitute" | "fallback",
+    /// drawnWith?}`, where substitutes and fallbacks name the family drawn.
+    #[wasm_bindgen(js_name = fontResolution)]
+    pub fn font_resolution(&mut self, families: &str) -> Result<String, JsError> {
+        let families: Vec<String> = serde_json::from_str(families).map_err(js_err)?;
+        let resolved = FONTS.with(|f| self.pres().resolve_fonts(&f.borrow(), &families));
+        to_json(&resolved)
+    }
+
+    /// The OpenType bytes of the font the document embeds for `family` (its
+    /// regular face when it has one), or `undefined` when it embeds no drawn
+    /// font for it.
+    #[wasm_bindgen(js_name = embeddedFontData)]
+    pub fn embedded_font_data(&mut self, family: &str) -> Option<Vec<u8>> {
+        self.pres()
+            .embedded_font_data(family)
+            .map(|data| data.as_ref().clone())
     }
 
     /// The fonts the document embeds, with whether each is drawn (JSON

@@ -7,7 +7,7 @@ use super::model::TickLabels;
 use super::numfmt;
 use super::plot::{LABEL_GAP, Mapping, Plot, TICK_LEN, TickLabel, V_DENSITY, title_paras};
 use super::style::Role;
-use crate::render::label::HAlign;
+use crate::render::label::{HAlign, LabelStyle};
 
 /// Widest axis title running across its axis, as a fraction of the chart.
 const ACROSS_TITLE: f32 = 0.2;
@@ -95,9 +95,21 @@ impl Plot<'_> {
                     let unit = a.model.disp_unit.unwrap_or(1.0);
                     for v in s.ticks() {
                         let text = numfmt::format(v / unit, &a.fmt, date1904);
+                        // A color section (`[Red]` for negatives) recolors its labels.
+                        let recolored;
+                        let style = match numfmt::color(v / unit, &a.fmt) {
+                            Some(color) => {
+                                recolored = LabelStyle {
+                                    color,
+                                    ..a.style.clone()
+                                };
+                                &recolored
+                            }
+                            None => &a.style,
+                        };
                         labels.push(TickLabel {
                             t: s.norm(v),
-                            block: cv.plain(&text, &a.style, f32::INFINITY, HAlign::Center),
+                            block: cv.plain(&text, style, f32::INFINITY, HAlign::Center),
                         });
                     }
                 }

@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::domain::lifecycle::Rejected;
+use crate::domain::overcommit::telemetry::WakeReason;
+use crate::domain::ports::WakeRequest;
 
 impl PgComputerRepo {
     /// Serialize host transitions before locking computer or timer rows.
@@ -119,7 +121,11 @@ impl PgComputerRepo {
         let host = computer.host;
         if matches!(event, Event::PowerOn) {
             // On to the lifecycle already; only its guest sleeps.
-            Self::request_wake_in(tx, computer_id, now).await?;
+            let request = WakeRequest {
+                cause: WakeReason::Power,
+                traceparent: genai_telemetry::propagation::traceparent(),
+            };
+            Self::request_wake_in(tx, computer_id, &request, now).await?;
         }
         if matches!(event, Event::MacrodConnected | Event::GuestConnected) {
             // An image upgrade under way waits for exactly this.

@@ -6,6 +6,7 @@ import {
   lineEdge,
   lineIndexOf,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
   paragraphAt,
@@ -169,6 +170,29 @@ describe('selections', () => {
         { paragraph: 0, offset: 3 }
       )
     ).toEqual([]);
+  });
+});
+
+describe('moving by paragraph', () => {
+  it('goes to the start of this paragraph, then the one before', () => {
+    expect(moveParagraph(layout, { paragraph: 0, offset: 7 }, -1)).toEqual({
+      paragraph: 0,
+      offset: 0,
+    });
+    expect(moveParagraph(layout, { paragraph: 1, offset: 0 }, -1)).toEqual({
+      paragraph: 0,
+      offset: 0,
+    });
+  });
+  it('goes to the start of the next paragraph, and the end after the last', () => {
+    expect(moveParagraph(layout, { paragraph: 0, offset: 3 }, 1)).toEqual({
+      paragraph: 1,
+      offset: 0,
+    });
+    expect(moveParagraph(layout, { paragraph: 1, offset: 0 }, 1)).toEqual({
+      paragraph: 1,
+      offset: 0,
+    });
   });
 });
 

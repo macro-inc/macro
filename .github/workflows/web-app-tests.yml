@@ -23,6 +23,7 @@ jobs:
       database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
       calendar_details_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.calendar_details_changed == 'true') && 'true' || 'false' }}
       agent_screen_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.agent_screen_changed == 'true') && 'true' || 'false' }}
+      pptx_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.pptx_changed == 'true') && 'true' || 'false' }}
     timeout-minutes: 10
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] path-check runs git over main's commits
@@ -148,6 +149,23 @@ jobs:
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'
               - 'apps/web/src/lib/core/util/macroAppUrl.ts'
+            pptx_changed:
+              - 'apps/web/src/features/block-pptx/**'
+              - 'apps/web/src/lib/core/pptx-engine/**'
+              - 'apps/web/src/lib/service-clients/service-sync/**'
+              - 'crates/pptx_engine/**'
+              - 'services/sync_service/**'
+              - 'crates/macro_sync_service_jwt/**'
+              - 'crates/worker-rs-otel/**'
+              - 'packages/collaboration/**'
+              - 'apps/web/justfile'
+              - 'apps/web/scripts/cached-wasm-build.sh'
+              - 'apps/web/scripts/wasm-cache-key.ts'
+              - 'package.json'
+              - 'bun.lock'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
             suite_changed:
               - '.github/workflows/main_tests.yml'
               - '.github/workflows/web-app-tests.yml'
@@ -448,6 +466,101 @@ jobs:
           bunx playwright install-deps chromium
           just test-agent-screen-browser
         working-directory: apps/web
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+  pptx-browser:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.pptx_changed == 'true'
+    name: Presentation Browser Tests
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: |-
+            /home/runner/.bun/install/cache
+            ${{ github.workspace }}/node_modules
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            /home/runner/.cache/.wasm-pack
+            /home/runner/.cache/wasm-pkgs
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup
+        uses: ./.github/actions/setup-reqs-web
+        with:
+          playwright: 'true'
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+      - name: Start sccache server
+        run: sccache --start-server
+      - name: Build pptx engine WASM and sync Worker
+        run: just build-pptx-engine-wasm build-sync-worker
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 20
+        working-directory: apps/web
+      - name: Fetch real-world pptx decks
+        run: git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'
+      - name: Presentation Browser Tests
+        run: |-
+          bunx playwright install-deps chromium
+          just test-pptx-browser
+        working-directory: apps/web
+      - name: Upload pptx-browser-test-results artifact
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: apps/web/src/features/block-pptx/browser-test/test-results
+          name: pptx-browser-test-results
+          if-no-files-found: ignore
+          retention-days: '7'
+      - name: show sccache stats
+        if: always()
+        run: sccache --show-stats || true
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix

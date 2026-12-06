@@ -412,8 +412,10 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",
         "agent-harness.putAgentSandboxSize",
-        // An agent teammate saying when its own computer must be awake.
+        // An agent teammate saying when its own computer must be awake, and
+        // which of its own server events it has handled.
         "agent-harness.setAgentNextWake",
+        "agent-harness.ackTeammateEvents",
         // Only the computer's dedicated browser-network key authorizes these routes.
         "agent-harness.renewOwnTeamAgentBrowserProxy",
         "agent-harness.reportOwnTeamAgentBrowserProxyFailed",

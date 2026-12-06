@@ -164,6 +164,7 @@ check	main_tests.yml	web-app/path-check	Web App / path-check
 check	main_tests.yml	web-app/test	Web App / Test (${{ matrix.shard }}/3)
 check	main_tests.yml	web-app/functional	Web App / Functional Tests
 check	main_tests.yml	web-app/browser	Web App / Browser Tests
+check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests
 check	main_tests.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	main_tests.yml	cloud-storage/test	Cloud Storage / test
 check	main_tests.yml	email-e2e-alert	Tell Macro Alerts
@@ -261,4 +262,5 @@ check	web-app-tests.yml	path-check	path-check
 check	web-app-tests.yml	test	Test (${{ matrix.shard }}/3)
 check	web-app-tests.yml	functional	Functional Tests
 check	web-app-tests.yml	browser	Browser Tests
+check	web-app-tests.yml	pptx-browser	Presentation Browser Tests
 check	web_preview.yml	build	Web Preview

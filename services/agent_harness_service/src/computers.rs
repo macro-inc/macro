@@ -7,6 +7,7 @@
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
 use hosted_runtimes::domain::image::GuestImages;
+use hosted_runtimes::domain::image_admin::DesiredImages;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -27,7 +28,7 @@ use hosted_runtimes::domain::enrollment::{
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
-use hosted_runtimes::domain::operator::ReleaseRollout;
+use hosted_runtimes::domain::operator::{ImageConvergence, ReleaseRollout};
 use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
@@ -51,6 +52,7 @@ pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
+pub mod events;
 pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
@@ -85,6 +87,9 @@ const GOLDENS_TICK: Duration = Duration::from_secs(60);
 /// Each release channel's rollout starts updates and reads their outcomes
 /// once per pass; an update itself takes minutes.
 const RELEASE_ROLLOUT_TICK: Duration = Duration::from_secs(30);
+/// How often each family's computers are compared with its desired image;
+/// an upgrade it starts takes many upgrade passes.
+const IMAGE_CONVERGENCE_TICK: Duration = Duration::from_secs(60);
 /// How often expiry notices are checked.
 const CLAUDE_SIGN_IN_TICK: Duration = Duration::from_secs(60);
 /// How often every awake computer's harnessd status is read, catching a
@@ -140,6 +145,32 @@ pub type Rollout = ReleaseRollout<
     S3RuntimeReleaseCatalog,
     SystemClock,
 >;
+
+/// The image convergence pass over MacroDB, presigning image files in the
+/// teammate runtime bucket, where the image workflow uploads them.
+pub type Convergence =
+    ImageConvergence<PgComputerRepo, PgComputerRepo, S3RuntimeReleaseCatalog, SystemClock>;
+
+/// The image convergence pass, presigning in `TEAMMATE_RUNTIME_BUCKET`.
+pub(crate) async fn image_convergence(config: &Config, pool: &PgPool) -> Convergence {
+    ImageConvergence::new(
+        PgComputerRepo::new(operator_pool(pool)),
+        PgComputerRepo::new(operator_pool(pool)),
+        S3RuntimeReleaseCatalog::from_client(
+            macro_aws_config::s3_client().await,
+            config.teammate_runtime_bucket.clone(),
+        ),
+        SystemClock,
+    )
+}
+
+/// The passes that converge computers onto what is desired.
+pub struct Rollouts {
+    /// Teammate runtime releases.
+    pub release: Rollout,
+    /// Images.
+    pub images: Convergence,
+}
 
 /// The release rollout pass, reading `TEAMMATE_RUNTIME_BUCKET` in the
 /// process's AWS region.
@@ -347,14 +378,20 @@ pub(crate) async fn operator(
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
         return Ok(None);
     };
-    // The images Firecracker computers are created from, whose goldens the
-    // goldens pass keeps ready; Docker containers have none.
-    let golden_images = match &fleet_config {
-        ComputerFleetConfig::Firecracker(settings) => vec![
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_image)?,
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_agent_image)?,
-        ],
-        ComputerFleetConfig::Docker(_) => Vec::new(),
+    // The images new computers are created from: each family's desired
+    // image on Firecracker hosts (`teammates_admin images set-desired`), the
+    // configured local tags on Docker.
+    let images: Arc<dyn hosted_runtimes::domain::image::NewComputerImages> = match &fleet_config {
+        ComputerFleetConfig::Firecracker(_) => {
+            Arc::new(DesiredImages(PgComputerRepo::new(operator_pool(pool))))
+        }
+        ComputerFleetConfig::Docker(settings) => Arc::new(
+            GuestImages {
+                regular: settings.computers_image.as_str(),
+                agent: settings.computers_agent_image.as_str(),
+            }
+            .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+        ),
     };
     let fleet = match fleet_config {
         ComputerFleetConfig::Firecracker(settings) => HostFleets::new(
@@ -367,11 +404,6 @@ pub(crate) async fn operator(
                 ),
                 connect_timeout: firecracker_fleet::CONNECT_TIMEOUT,
                 request_timeout: firecracker_fleet::REQUEST_TIMEOUT,
-                images: GuestImages {
-                    regular: settings.computers_image.as_str(),
-                    agent: settings.computers_agent_image.as_str(),
-                }
-                .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
             }),
         )
         .with_guest_commands(guest_commands),
@@ -382,11 +414,6 @@ pub(crate) async fn operator(
                         control_plane_id: ControlPlaneId::try_new(
                             &settings.computers_control_plane_id,
                         )?,
-                        images: GuestImages {
-                            regular: settings.computers_image.as_str(),
-                            agent: settings.computers_agent_image.as_str(),
-                        }
-                        .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
                         network: settings.computers_docker_network.clone(),
                         enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
                         host_name: hosted_runtimes::domain::models::HostName::try_new(
@@ -420,14 +447,14 @@ pub(crate) async fn operator(
         ),
         SystemClock,
         Arc::new(deployment),
+        images,
     )
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
     .with_computers_in_use(Arc::new(in_use::SessionsInUse::new(
         PgComputerRepo::new(operator_pool(pool)),
         pool.clone(),
-    )))
-    .with_golden_images(golden_images);
+    )));
     Ok(Some(Arc::new(operator)))
 }
 
@@ -514,6 +541,7 @@ enum Pass {
     Overcommit,
     Moves,
     ImageUpgrade,
+    ImageConvergence,
     RuntimeUpdate,
     Goldens,
     ReleaseRollout,
@@ -530,6 +558,7 @@ impl Pass {
             Self::Overcommit => OVERCOMMIT_TICK,
             Self::Moves => MOVE_TICK,
             Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
+            Self::ImageConvergence => IMAGE_CONVERGENCE_TICK,
             Self::Goldens => GOLDENS_TICK,
             Self::ReleaseRollout => RELEASE_ROLLOUT_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
@@ -557,13 +586,14 @@ pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
-    release_rollout: Rollout,
+    rollouts: Rollouts,
     effect_signals: PgEffectSignals,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
-    let release_rollout = Arc::new(release_rollout);
+    let release_rollout = Arc::new(rollouts.release);
+    let image_convergence = Arc::new(rollouts.images);
     let passes = [
         Pass::Effects,
         Pass::Timers,
@@ -571,6 +601,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
         Pass::Overcommit,
         Pass::Moves,
         Pass::ImageUpgrade,
+        Pass::ImageConvergence,
         Pass::Goldens,
         Pass::RuntimeUpdate,
         Pass::ReleaseRollout,
@@ -583,6 +614,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
             Arc::clone(&operator),
             Arc::clone(&claude_sign_ins),
             Arc::clone(&release_rollout),
+            Arc::clone(&image_convergence),
             effect_signals.clone(),
             shutdown.clone(),
         ));
@@ -594,6 +626,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
     release_rollout: Arc<Rollout>,
+    image_convergence: Arc<Convergence>,
     effect_signals: PgEffectSignals,
     shutdown: CancellationToken,
 ) {
@@ -612,6 +645,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::Overcommit
                 | Pass::Moves
                 | Pass::ImageUpgrade
+                | Pass::ImageConvergence
                 | Pass::RuntimeUpdate
                 | Pass::Goldens
                 | Pass::ReleaseRollout
@@ -658,6 +692,12 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::ImageUpgrade => shutdown
                     .run_until_cancelled(operator.advance_image_upgrade())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::ImageConvergence => shutdown
+                    .run_until_cancelled(image_convergence.pass())
                     .await
                     .transpose()
                     .map(|_| ())

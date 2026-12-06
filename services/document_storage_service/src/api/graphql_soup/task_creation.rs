@@ -10,6 +10,7 @@ use entity_access::domain::models::MemberTeamRole;
 use entity_access::inbound::axum_extractors::{ExtractorError, user_team_receipt};
 use macro_authorization::MacroUserAuthentication;
 use model_owner::CreationPrincipal;
+use tracing::Instrument;
 
 use crate::api::context::{DocumentsState, EntityAccessService};
 
@@ -80,10 +81,25 @@ impl TaskCreation for DssTaskCreation {
                     .share_with_team
                     .unwrap_or_else(agent_correlation::context::may_share),
             };
-            match create_task_once(&self.documents, &self.principal, team, task.id, request)
-                .await
-                .map_err(creation_error)?
-            {
+            // The create marks the task ready before it writes its properties.
+            // On its own task it finishes them when the request is dropped (a
+            // page reload), so the retry that follows never finds a ready task
+            // that will stay without them.
+            let documents = self.documents.clone();
+            let principal = self.principal.clone();
+            let id = task.id;
+            let create = async move {
+                create_task_once(&documents, &principal, team, id, request).await
+            };
+            let outcome = tokio::spawn(agent_correlation::context::capture(
+                create.in_current_span(),
+            ))
+            .await
+            .map_err(|error| {
+                TaskCreationError::Internal(rootcause::Report::new(error).into_dynamic())
+            })?
+            .map_err(creation_error)?;
+            match outcome {
                 TaskCreateOnce::Created | TaskCreateOnce::Replayed => Ok(()),
                 TaskCreateOnce::StillRunning => Err(TaskCreationError::StillRunning),
             }

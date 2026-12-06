@@ -1279,6 +1279,9 @@ imap = ["http GET /email/links/{link_id}/imap/settings", "http PATCH /email/link
 "http GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http GET /internal/agent-mailboxes/user/{user_id}/index" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http POST /email/agent-mailbox/expectations" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http POST /email/agent-mailbox/me/snapshots" = "an agent teammate's snapshot of its own mail for a channel card, not a user's inbox"
+"http GET /email/agent-mailbox/snapshots/{snapshotId}" = "an agent teammate's snapshot of its own mail for a channel card, not a user's inbox"
 "http POST /internal/admin/mail" = "the teammates control plane's operator commands over agent teammates' own mailboxes, not a user's inbox"
 
 [F-198]  # Draft a reply to a thread's latest message with Macro, on a click or ahead of time

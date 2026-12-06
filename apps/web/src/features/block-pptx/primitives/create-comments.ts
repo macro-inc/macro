@@ -10,9 +10,11 @@ import type {
   ShapeOutline,
 } from '@core/pptx-engine/types';
 import { type Accessor, batch, createSignal } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import type { CommentAuthor } from '../context/pptx-editor-context';
 import type { Point } from '../core/geometry';
 import type { PresentationSession } from './create-presentation-session';
+import type { PaneSlotState } from './create-right-pane';
 import type { SlideEditor } from './create-slide-editor';
 
 /** A comment being written, before it is posted. */
@@ -27,8 +29,8 @@ export interface CommentsOptions {
   editor: SlideEditor;
   canEdit: Accessor<boolean>;
   author: Accessor<CommentAuthor>;
-  /** Called when the Comments pane opens (other panes make way). */
-  onShowPane?: () => void;
+  /** Whether the Comments pane shows: its place in the editor's right-side slot. */
+  pane: PaneSlotState;
 }
 
 /** Where a thread's marker sits (slide points), PowerPoint-style. */
@@ -53,15 +55,17 @@ function allThreads(session: PresentationSession) {
 
 export function createComments(options: CommentsOptions) {
   const { session, editor } = options;
-  const [paneOpen, setPaneOpenRaw] = createSignal(false);
-  const setPaneOpen = (open: boolean) => {
-    if (open && !paneOpen()) options.onShowPane?.();
-    setPaneOpenRaw(open);
-  };
+  const paneOpen = options.pane.open;
+  const setPaneOpen = options.pane.setOpen;
   /** Show Markup: comment markers on the slide. */
   const [markup, setMarkup] = createSignal(true);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [draft, setDraft] = createSignal<CommentDraft | null>(null);
+  /**
+   * Text typed but not posted, by box (`draft`, or `reply:<thread id>`), so
+   * it survives the pane moving between a side pane and a sheet.
+   */
+  const [unposted, setUnposted] = createStore<Record<string, string>>({});
 
   const threads = (): CommentOutline[] =>
     session.currentSlide()?.comments ?? [];
@@ -214,7 +218,12 @@ export function createComments(options: CommentsOptions) {
     selected,
     select,
     draft,
-    cancelDraft: () => setDraft(null),
+    cancelDraft: () => {
+      setUnposted('draft', '');
+      setDraft(null);
+    },
+    unposted: (box: string) => unposted[box] ?? '',
+    setUnposted: (box: string, text: string) => setUnposted(box, text),
     threads,
     count: () => allThreads(session).length,
     author,

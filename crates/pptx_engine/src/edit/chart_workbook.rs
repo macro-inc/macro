@@ -378,14 +378,17 @@ mod test {
             ChartSeriesData {
                 name: "Sales".into(),
                 values: vec![Some(1.0)],
+                ..Default::default()
             },
             ChartSeriesData {
                 name: "sales".into(),
                 values: vec![None],
+                ..Default::default()
             },
             ChartSeriesData {
                 name: String::new(),
                 values: vec![],
+                ..Default::default()
             },
         ];
         let d = data(&cats, &series);
@@ -403,6 +406,7 @@ mod test {
         let series = vec![ChartSeriesData {
             name: "Units".into(),
             values: vec![Some(3.5), None],
+            ..Default::default()
         }];
         let bytes = create(&data(&cats, &series)).unwrap();
         let pkg = Package::open(bytes).unwrap();

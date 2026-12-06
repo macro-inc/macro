@@ -404,6 +404,7 @@ function CropButton(props: { crop: CropMode }) {
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
+            aria-label="Crop options"
             data-ribbon-menu
             class="menu-surface z-action-menu p-2 text-xs outline-none"
             onCloseAutoFocus={(e) => e.preventDefault()}
@@ -642,6 +643,8 @@ export function PictureFormatTab(props: {
           </RibbonTextButton>
           <RibbonPopover
             label="Arrange"
+            // Align and Rotate open beside the menu.
+            class="overflow-visible"
             text="Arrange"
             icon={<Stack />}
             disabled={ro()}

@@ -1539,6 +1539,16 @@ pub async fn run() -> anyhow::Result<()> {
         .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
     let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
+    // Agent teammates' event logs, read by their computers.
+    let teammate_events = Arc::new(teammate_events::domain::service::TeammateEventService::new(
+        teammate_events::outbound::pg::PgTeammateEventLog::new(pool.clone()),
+        teammate_events::outbound::pg::PgEventSignals::listen(
+            pool.clone(),
+            &computer_tasks,
+            service_shutdown.clone(),
+        )
+        .await,
+    ));
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
     let guest_screen = computers::screen::guest_screen::GuestScreen::new(
@@ -1902,7 +1912,10 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
-            computers::release_rollout(&config, &pool).await?,
+            computers::Rollouts {
+                release: computers::release_rollout(&config, &pool).await?,
+                images: computers::image_convergence(&config, &pool).await,
+            },
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -2742,6 +2755,10 @@ pub async fn run() -> anyhow::Result<()> {
                     ))
                     .merge(computers::next_wake::router(
                         Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::events::router(
+                        Arc::clone(&teammate_events),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default())

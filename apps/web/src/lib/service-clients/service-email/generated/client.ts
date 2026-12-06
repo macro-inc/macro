@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  AccountMailSettings,
   AddDraftAttachmentParams,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
@@ -60,6 +59,7 @@ import type {
   ImapConnectRequest,
   ImapConnectResponse,
   ImapDiscoverRequest,
+  ImapMailboxSettings,
   ImapSuggestion,
   InitConflictResponse,
   InitErrorCodeResponse,
@@ -101,7 +101,7 @@ import type {
   TransferRecoveryResponse,
   UnblockSenderRequest,
   UnresolvedSignatureImagesError,
-  UpdateFolderSettings,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -3878,7 +3878,7 @@ export const disableLinkCalendar = async (
 };
 
 export type getImapMailboxSettingsResponse200 = {
-  data: AccountMailSettings;
+  data: ImapMailboxSettings;
   status: 200;
 };
 
@@ -3926,7 +3926,7 @@ export const getImapMailboxSettings = async (
 };
 
 export type updateImapMailboxSettingsResponse200 = {
-  data: AccountMailSettings;
+  data: ImapMailboxSettings;
   status: 200;
 };
 
@@ -3967,14 +3967,14 @@ export const getUpdateImapMailboxSettingsUrl = (linkId: string) => {
 
 export const updateImapMailboxSettings = async (
   linkId: string,
-  updateFolderSettings: UpdateFolderSettings,
+  updateImapMailboxSettings: UpdateImapMailboxSettings,
   options?: RequestInit
 ): Promise<updateImapMailboxSettingsResponse> => {
   const res = await fetch(getUpdateImapMailboxSettingsUrl(linkId), {
     ...options,
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateFolderSettings),
+    body: JSON.stringify(updateImapMailboxSettings),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();

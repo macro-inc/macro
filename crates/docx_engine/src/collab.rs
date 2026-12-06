@@ -22,7 +22,7 @@
 use crate::document::{Document, Shell};
 use crate::edit::{BlockRecord, Change};
 use crate::error::{Error, Result};
-use crate::model::block::{IdGen, Story};
+use crate::model::block::{BlockId, IdGen, Story};
 use crate::model::content::DeltaOp;
 use crate::xml::XmlTree;
 use base64::Engine;
@@ -68,10 +68,28 @@ pub struct CollabState {
     pub blocks: Vec<BlockRecord>,
 }
 
+/// A body paragraph's id and plain text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParagraphText {
+    /// The paragraph's block id.
+    pub id: BlockId,
+    /// Its text, without formatting.
+    pub text: String,
+}
+
 impl CollabState {
     /// The text of every body paragraph in document order (inside tables
     /// too), as the blocks' parent and position keys order them.
     pub fn paragraph_texts(&self) -> Vec<String> {
+        self.paragraphs()
+            .into_iter()
+            .map(|paragraph| paragraph.text)
+            .collect()
+    }
+
+    /// Every body paragraph with its id, in the order of
+    /// [`CollabState::paragraph_texts`].
+    pub fn paragraphs(&self) -> Vec<ParagraphText> {
         let mut children: HashMap<&str, Vec<&BlockRecord>> = HashMap::new();
         for block in &self.blocks {
             children.entry(block.p.as_str()).or_default().push(block);
@@ -104,7 +122,10 @@ impl CollabState {
                         DeltaOp::Delete { .. } | DeltaOp::Retain { .. } => "",
                     })
                     .collect();
-                out.push(text);
+                out.push(ParagraphText {
+                    id: block.id.clone(),
+                    text,
+                });
             }
             if let Some(list) = children.get(block.id.as_str()) {
                 stack.extend(list.iter().rev().copied());

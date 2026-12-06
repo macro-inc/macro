@@ -178,7 +178,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
-  await page.getByTestId('pptx-chart-apply').click();
+  await page.getByTestId('pptx-chart-data-close').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await leave(page, 'pptx-tab-chart-design');
@@ -302,5 +302,74 @@ test('a captioned control keeps its tooltip while disabled, to say why', async (
   const remove = page.getByTestId('pptx-master-delete');
   await expect(remove).toBeDisabled();
   await remove.hover({ force: true });
+  await expect(page.getByRole('tooltip')).toBeVisible();
+});
+
+test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-view').click();
+  const box = page.getByTestId('pptx-ribbon-zoom');
+  const status = page.getByTestId('pptx-zoom');
+  // At Fit the box shows what the slide is drawn at, as the status bar does.
+  const fit = Number.parseInt((await status.textContent()) ?? '', 10);
+  expect(fit).toBeGreaterThan(0);
+  await expect(box).toHaveValue(String(fit));
+  // Typing the shown percentage sets that zoom: Fit no longer follows the
+  // window.
+  await box.fill(String(fit));
+  await box.press('Enter');
+  const size = page.viewportSize();
+  if (!size) throw new Error('No viewport.');
+  await page.setViewportSize({
+    width: size.width - 300,
+    height: size.height - 200,
+  });
+  await expect(status).toHaveText(new RegExp(`^${fit}`));
+  await page.setViewportSize(size);
+  // Zooming in steps from that, not from 100%.
+  await page.getByRole('button', { name: 'Zoom in' }).first().click();
+  await expect
+    .poll(async () => Number.parseInt((await status.textContent()) ?? '', 10))
+    .toBeCloseTo(fit * 1.25, -0.5);
+  // Slide Sorter hides the slide; a set zoom still reads and steps as set.
+  const zoomed = Number(await box.inputValue());
+  await page.getByTestId('pptx-tab-view-sorter').click();
+  await expect(box).toHaveValue(String(zoomed));
+  await page.getByRole('button', { name: 'Zoom in' }).first().click();
+  await expect
+    .poll(async () => Number(await box.inputValue()))
+    .toBeCloseTo(zoomed * 1.25, -0.5);
+  // Fit is a command, not a toggle.
+  await expect(
+    page.getByRole('button', { name: 'Fit to window' })
+  ).not.toHaveAttribute('aria-pressed');
+});
+
+test('transition tiles line up their icons, two-line names included', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-transitions').click();
+  const tops = await page
+    .locator('[data-testid="pptx-transitions"] > button svg')
+    .evaluateAll((icons) =>
+      icons.map((icon) => Math.round(icon.getBoundingClientRect().top))
+    );
+  expect(tops.length).toBeGreaterThan(10);
+  expect(new Set(tops).size).toBe(1);
+});
+
+test('a pressed button keeps its tooltip hidden until the pointer leaves', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-view').click();
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' }).first();
+  await zoomIn.click();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // Leaving and coming back shows it again.
+  await page.mouse.move(5, 5);
+  await zoomIn.hover();
   await expect(page.getByRole('tooltip')).toBeVisible();
 });
