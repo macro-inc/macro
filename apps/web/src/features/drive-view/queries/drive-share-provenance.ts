@@ -36,15 +36,16 @@ const TYPENAMES: Partial<Record<string, ProvenanceType>> = {
   GraphqlSoupProject: 'project',
 };
 
+/** A kind this build doesn't know yet labels nothing. */
 function provenanceKind(
   kind: GraphqlShareProvenanceKind
-): DriveShareProvenanceKind {
+): DriveShareProvenanceKind | undefined {
   return match(kind)
     .with('DIRECT', () => 'direct' as const)
     .with('DM', () => 'dm' as const)
     .with('CHANNEL', () => 'channel' as const)
     .with('TEAM', () => 'team' as const)
-    .exhaustive();
+    .exhaustive(() => undefined);
 }
 
 /** A Soup page of exactly the named rows, every other kind pinned to nothing. */
@@ -109,12 +110,13 @@ export function driveShareProvenanceFound(
   return (data?.user.soup.items ?? []).flatMap((item) => {
     const type = TYPENAMES[item.__typename];
     const provenance = item.shareProvenance;
-    if (!type || !provenance) return [];
+    const kind = provenance && provenanceKind(provenance.kind);
+    if (!type || !provenance || !kind) return [];
     return [
       {
         entityType: type,
         entityId: item.id,
-        kind: provenanceKind(provenance.kind),
+        kind,
         channelId: provenance.channelId ?? null,
         channelName: provenance.channelName ?? null,
         teamId: provenance.teamId ?? null,

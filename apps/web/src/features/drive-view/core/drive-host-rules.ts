@@ -111,6 +111,22 @@ const DRIVE_INSTRUCTIONS =
  * opaque ids; item names and the search text, which people who share with
  * the viewer can write, reach the agent in the user's own message.
  */
+function askAiDriveContext(context: DriveAskAiContext | undefined) {
+  const selected = context?.selected ?? [];
+  const location = context?.location;
+  const scope = context?.shareScope;
+  const sharedTab = location?.kind === 'tab' && location.tab === 'shared';
+  return {
+    tab: location?.kind === 'tab' ? location.tab : undefined,
+    shareScope: sharedTab && scope && scope !== 'all' ? scope : undefined,
+    folderId: context?.folder?.id,
+    selected: selected
+      .slice(0, 10)
+      .map((item) => ({ id: item.id, type: item.type })),
+    moreSelected: Math.max(0, selected.length - 10),
+  };
+}
+
 export function driveAskAiPrompt(
   context: DriveAskAiContext | undefined,
   mention: (entity: EntityData) => string | undefined
@@ -118,26 +134,9 @@ export function driveAskAiPrompt(
   const selected = context?.selected ?? [];
   const folder = context?.folder;
   const query = context?.searchQuery?.trim();
-  const location = context?.location;
-  const shareScope =
-    location?.kind === 'tab' &&
-    location.tab === 'shared' &&
-    context?.shareScope &&
-    context.shareScope !== 'all'
-      ? context.shareScope
-      : undefined;
-  const driveContext = {
-    tab: location?.kind === 'tab' ? location.tab : undefined,
-    shareScope,
-    folderId: folder?.id,
-    selected: selected
-      .slice(0, 10)
-      .map((item) => ({ id: item.id, type: item.type })),
-    moreSelected: Math.max(0, selected.length - 10),
-  };
   const instructions = [
     folder ? FOLDER_INSTRUCTIONS : DRIVE_INSTRUCTIONS,
-    `Drive context: ${JSON.stringify(driveContext)}`,
+    `Drive context: ${JSON.stringify(askAiDriveContext(context))}`,
   ].join('\n\n');
 
   // Seed the composer with @mentions of the selection, or else the open

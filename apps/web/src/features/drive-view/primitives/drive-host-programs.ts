@@ -101,10 +101,7 @@ const annotate = (attributes: Record<string, number>) =>
 
 /** Whether a write went through; a refused write is an answer, not a failure. */
 const wentThrough = <E, R>(write: Effect.Effect<void, E, R>) =>
-  write.pipe(
-    Effect.as(true),
-    Effect.catch(() => Effect.succeed(false))
-  );
+  Effect.match(write, { onSuccess: () => true, onFailure: () => false });
 
 /** Reads the lists again, and the folder tree when folders changed. */
 export const refreshDrive = (includeFolders: boolean) =>

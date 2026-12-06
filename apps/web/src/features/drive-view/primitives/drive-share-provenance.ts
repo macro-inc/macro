@@ -144,7 +144,9 @@ const makeShareProvenanceReads = (
       ).pipe(
         Effect.flatMap((answer) => settle(batch, answer)),
         // Read them again when the rows on screen next change.
-        Effect.catch(() => Effect.sync(() => setRows(batch, () => 'failed')))
+        Effect.catchTag('DriveReadError', () =>
+          Effect.sync(() => setRows(batch, () => 'failed'))
+        )
       );
 
     const take = (queued: QueuedBatch) =>
