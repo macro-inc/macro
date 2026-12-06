@@ -183,7 +183,7 @@ thread state remains null.
 
 All GitHub GraphQL reads and mutations share `outbound/graphql.rs`: bounded
 responses, envelope/error classification, trace propagation, and connection
-pagination. Only OAuth batch reads recover partial data; complete thread and
+pagination. OAuth reads explicitly recover usable partial data; complete thread and
 stack reads reject it. Provider error content stays redacted outside explicit
 mutation-refusal outcomes. Thread snapshots use one validated constructor.
 
