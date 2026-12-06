@@ -194,6 +194,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'firecracker-reconcile-drift',
     'firecracker-restore-latency',
     'firecracker-storage-pool',
+    'firecracker-storage-pool-full',
     'firecracker-wake-failures',
     'imap-credentials-fleet-guard',
     'imap-credentials-unreadable-spike',
@@ -449,6 +450,15 @@ test('Firecracker storage pool usage is a per-host percentage of used plus avail
     critical: '85',
     warning: '70',
   });
+  expect(storage?.inputs.priority).toBe('3');
+  const full = monitors().find(
+    (r) => r.name === 'firecracker-storage-pool-full'
+  );
+  expect(full?.inputs.query).toBe(
+    `avg(last_15m):100 * max:firecracker_host.storage.used${tags} / (max:firecracker_host.storage.used${tags} + max:firecracker_host.storage.available${tags}) > 95`
+  );
+  expect(full?.inputs.monitorThresholds).toEqual({ critical: '95' });
+  expect(full?.inputs.priority).toBe('2');
 });
 
 test('the probe judges rotation rounds per type, the crowded prefix apart and failures per operation', () => {

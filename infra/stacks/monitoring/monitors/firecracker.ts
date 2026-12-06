@@ -123,6 +123,11 @@ const dashboard = new datadog.Dashboard('firecracker-computers', {
         critical: '85',
         warning: '70',
       }),
+      thresholdGraph({
+        title: 'Firecracker host storage pool nearly full',
+        query: storage,
+        critical: '95',
+      }),
     ]),
     graphGroup('Golden publication', [
       thresholdGraph({
@@ -256,6 +261,18 @@ prodMonitor('firecracker-storage-pool', {
   pages: false,
   description:
     "The ZFS pool holding computer disks, goldens and hibernation files on {{host.name}} is past the threshold (percent used). Writes fail and computers stop when it fills. A host that stops reporting is the readiness monitor's job, not this one.",
+  dashboard: dashboard.url,
+  runbook: `${RUNBOOK}#storage-pool-filling`,
+});
+
+prodMonitor('firecracker-storage-pool-full', {
+  title: 'Firecracker host storage pool nearly full',
+  service: SERVICE,
+  query: `avg(last_15m):${storage} > 95`,
+  monitorThresholds: { critical: '95' },
+  pages: true,
+  description:
+    'The ZFS pool on {{host.name}} is nearly full (percent used). Once it fills, every computer on the host fails its writes. Grow the disk or free goldens now.',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#storage-pool-filling`,
 });
