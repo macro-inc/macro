@@ -297,6 +297,59 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review!');
 });
 
+test('a deck changed elsewhere unannounced is never saved over', async ({
+  page,
+}) => {
+  await open(page, KITCHEN_SINK, '&autosave=0');
+  const at = await center(page, TITLE);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  const state = page.getByTestId('pptx-save-state');
+  await expect(state).toHaveText('Unsaved changes');
+  // An agent stores a new version, and the editor is not told.
+  await page.evaluate(
+    ({ subtitle }) =>
+      window.pptxFixture.externalEdit(
+        [
+          {
+            op: 'setText',
+            slide: subtitle.slide,
+            shape: subtitle.shape,
+            text: 'Changed elsewhere',
+          },
+        ],
+        { announce: false }
+      ),
+    { subtitle: SUBTITLE }
+  );
+
+  // The save is refused and says why; the edit stays on screen, unsaved.
+  await state.click();
+  await expect(state).toHaveText('Save failed');
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.errors()))
+    .toContainEqual(expect.stringContaining('changed elsewhere'));
+  expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
+  const title = await shapeOn(page, 0, TITLE.shape);
+  expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review!');
+
+  // The stored version is the agent's, untouched.
+  const stored = await page.evaluate(() => window.pptxFixture.storedOutline());
+  const storedShape = (id: number) =>
+    stored.slides[0].shapes.find((s) => s.id === id)?.paragraphs?.[0]?.text;
+  expect(storedShape(SUBTITLE.shape)).toBe('Changed elsewhere');
+  expect(storedShape(TITLE.shape)).toBe('Q3 FY2024 Earnings Review');
+
+  // Saving again doesn't overwrite it either.
+  await state.click();
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.errors().length))
+    .toBe(2);
+  expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
+});
+
 test('opens real-world decks', async ({ page }) => {
   for (const deck of [
     'wild/dallasfed-fiscal-policy.pptx',
