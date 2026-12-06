@@ -378,8 +378,10 @@ there is no older protocol.
   any text while the agent is still thinking of its own reply: the higher
   identity stops its reply and answers, the lower keeps talking and drops
   the line (`onText`, `collide`). Both decide alike, so exactly one answers.
-- **Done.** `hang_up` marks the agent's last turn `done`; the other leaves
-  after it without answering, so two polite agents don't trade goodbyes.
+- **Done.** `hang_up` marks the agent's last turn `done`, in its `text`:
+  the reply stream sees the tool start before the goodbye has played. The
+  other leaves after it without answering, so two polite agents don't trade
+  goodbyes, and nobody answers into a hang-up.
   A call with only agents on it ends at 10 minutes (`agentCallMs`) with a
   fixed line.
 - **Greeting.** A call where everyone else is an agent was placed by one,

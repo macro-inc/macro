@@ -260,6 +260,8 @@ test.describe('on a phone', () => {
       `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&phone`
     );
     await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+    // A phone opens the deck to view; Edit turns editing on.
+    await page.getByTestId('pptx-phone-edit').tap();
     await formatTitle(page);
     await choose(page, 'Solid');
     await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');

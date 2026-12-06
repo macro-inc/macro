@@ -156,3 +156,35 @@ test('Line spacing lists PowerPoint’s values and ticks the current one', async
     menu.locator('[role="menuitemradio"][aria-checked="true"]')
   ).toHaveCount(1);
 });
+
+test('Arrange opens Align and Rotate beside it, as PowerPoint does', async ({
+  page,
+}) => {
+  await open(page);
+  await selectTitle(page);
+  await page.getByTestId('pptx-arrange').click();
+  const menu = page.locator('[data-ribbon-menu]');
+  // Their commands are not in the menu itself.
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toHaveCount(
+    0
+  );
+  await page.getByTestId('pptx-arrange-align').hover();
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toBeVisible();
+  await page.getByTestId('pptx-arrange-rotate').hover();
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toHaveCount(
+    0
+  );
+  const rotate = menu.getByRole('menuitem', { name: 'Rotate right 90°' });
+  await expect(rotate).toBeVisible();
+  await rotate.click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await page.evaluate(async () =>
+            window.pptxFixture.engine()?.outline()
+          )
+        )?.slides[0].shapes.find((s) => s.id === 2)?.rotation
+    )
+    .toBe(90);
+});
