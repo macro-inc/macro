@@ -172,7 +172,10 @@ esac
     // Exercise RPCs without background polling racing the scripted native TUI.
     adapter.shutdown.cancel();
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     let wanted = if kind == TuiAgent::Codex {
@@ -279,7 +282,10 @@ async fn replay_returns_and_persists_actual_model_instead_of_saved_default() {
         Arc::get_mut(&mut adapter).unwrap().options.kind = kind;
         adapter.shutdown.cancel();
         let response = adapter
-            .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+            .load_session(
+                serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response["configOptions"][0]["currentValue"], model);
@@ -293,9 +299,11 @@ async fn an_observer_lock_does_not_reject_an_idle_model_selection() {
     let (adapter, _) = test_adapter(root.path());
     adapter.shutdown.cancel();
     let response = adapter
-        .new_session(&json!({"cwd":root.path(),"mcpServers":[]}))
+        .new_session(serde_json::from_value(json!({"cwd":root.path(),"mcpServers":[]})).unwrap())
         .unwrap();
-    let session = adapter.session(&response).unwrap();
+    let session = adapter
+        .session(&serde_json::from_value(response["sessionId"].clone()).unwrap())
+        .unwrap();
     let guard = session.live.lock().await;
     let waiting = adapter.set_model(&session, "opus");
     let unlock = async {
@@ -317,10 +325,13 @@ async fn native_identity_changes_are_rejected_and_metadata_is_not_a_turn() {
     let (adapter, mut output) = test_adapter(root.path());
     adapter.shutdown.cancel();
     adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     let mut info = super::super::super::cli::AgentInfo {
         cwd: Some(root.path().to_owned()),
         session_id: Some(id),

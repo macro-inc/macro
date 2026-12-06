@@ -1,8 +1,10 @@
 # Firecracker computers
 
 The **Firecracker computer alerts** Datadog dashboard is linked from each alert.
-Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`.
-They cover production hosts only; the monitoring stack is manual. Creating a
+Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`,
+once per environment: the `[PROD]` monitors notify GoAlert as below, and the
+`[DEV]` copies (dashboard **Firecracker computer alerts (dev)**) stay in
+Datadog and notify no one. The monitoring stack is deployed by hand. Creating a
 monitor definition does not deploy it or install its telemetry producer.
 
 Production inspection and intervention require explicit authorization for the
@@ -57,6 +59,29 @@ alerts when a previously seen host disappears; it cannot discover a host that
 has never exported. Validate new hosts before admitting purchases. During
 approved host retirement, mute that host's health group through the retirement
 window, then verify the group has aged out.
+
+### The Ubuntu dev host
+
+The dev host `microvm-demo-1` runs Ubuntu, not the NixOS module, so its
+telemetry is installed by hand to match the module's `services.datadog-agent`:
+
+- The Datadog agent 7 package from `apt.datadoghq.com`, with
+  `/etc/datadog-agent/datadog.yaml` setting `site: us5.datadoghq.com`,
+  `hostname: microvm-demo-1`, `env: dev`, APM, and the OTLP gRPC receiver on
+  `127.0.0.1:4317` for metrics and traces. Its API key is the AWS Secrets
+  Manager secret `datadog-api-key`, also kept at
+  `/var/lib/macro/datadog-api-key` (root, 0400).
+- `conf.d/journald.d/conf.yaml` ships the `firecracker-host` and `alloy-fch`
+  units' journals as `service:firecracker-host`; `dd-agent` is in
+  `systemd-journal`.
+- The drop-in `firecracker-host.service.d/telemetry.conf` sets
+  `ENVIRONMENT=dev` (with `local` the agent exports nothing), `DD_ENV=dev`,
+  `DD_SERVICE=firecracker-host`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  `OTEL_RESOURCE_ATTRIBUTES=host.name=microvm-demo-1`. Removing it and
+  restarting `firecracker-host` (its VMs keep running) stops the export.
+
+Check it with `datadog-agent status` (API key valid, OTLP collector running)
+and `max:firecracker_host.ready{env:dev,service:firecracker-host} by {host}`.
 
 ## Host agent down
 
