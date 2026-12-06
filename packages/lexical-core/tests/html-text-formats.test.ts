@@ -499,6 +499,28 @@ describe('text color and highlight Markdown', () => {
       )
     ).toBe('');
   });
+
+  it('keeps inline code and color on a partial Markdown selection', () => {
+    const editor = createEditorFromText([
+      {
+        formats: ['code'],
+        style: 'color: var(--md-text-red);',
+        text: 'before b`c after',
+      },
+    ]);
+    editor.update(() => $getRoot().getAllTextNodes()[0].select(7, 10), {
+      discrete: true,
+    });
+    const copy = editor.read(() =>
+      $convertSelectionToMarkdownString(INTERNAL_TRANSFORMERS, $getSelection())
+    );
+    expect(copy).toBe('<span data-color="red">`b\\`c`</span>');
+    const pasted = importMarkdown(copy, ALL_TRANSFORMERS);
+    expect(readTextSpecs(pasted)).toEqual([{ formats: ['code'], text: 'b`c' }]);
+    expect(pasted.read(() => $getRoot().getAllTextNodes()[0].getStyle())).toBe(
+      'color: var(--md-text-red);'
+    );
+  });
 });
 
 describe('block alignment Markdown', () => {

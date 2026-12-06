@@ -261,6 +261,11 @@ function isStyledInlineCode(node: LexicalNode | null, external: boolean) {
   );
 }
 
+function wrapInlineCode(content: string, tags: readonly HtmlTagPair[]) {
+  const code = content.replaceAll('`', '\\`');
+  return wrapWithHtmlTags(`\`${code}\``, tags, true);
+}
+
 function exportStyledInlineCode(
   node: TextNode,
   tags: readonly HtmlTagPair[],
@@ -272,9 +277,13 @@ function exportStyledInlineCode(
   // code nodes, so stop and restart any unwrapped code runs at the HTML tags.
   const placeholder = '\uFDD0';
   const markdown = exportFormat(node, placeholder);
-  // Selection export supplies sliced text itself and ignores the placeholder.
-  // Keep that Markdown rather than substituting text outside the selection.
-  if (!markdown.includes(placeholder)) return markdown;
+  // Selection export substitutes the selected text for the placeholder. Use
+  // the contents of its code span so text outside the selection is never copied.
+  if (!markdown.includes(placeholder)) {
+    const slice = /^([^`]*)`(.*)`([^`]*)$/.exec(markdown);
+    if (!slice) return markdown;
+    return `${slice[1]}${wrapInlineCode(slice[2], tags)}${slice[3]}`;
+  }
   const [before, after] = markdown.split(placeholder);
   const previous = node.getPreviousSibling();
   const next = node.getNextSibling();
@@ -290,8 +299,7 @@ function exportStyledInlineCode(
     $isTextNode(next) &&
     next.hasFormat('code') &&
     !isStyledInlineCode(next, external);
-  const code = node.getTextContent().replaceAll('`', '\\`');
-  const wrappedCode = wrapWithHtmlTags(`\`${code}\``, tags, true);
+  const wrappedCode = wrapInlineCode(node.getTextContent(), tags);
   return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
 }
 
