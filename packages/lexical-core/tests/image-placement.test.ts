@@ -140,6 +140,15 @@ describe('image alignment and crop', () => {
         image.getAlt()
       )
     ).toBe('Revenue [USD] 2025');
+
+    // Pasted line and paragraph separators stay in a one-line tag.
+    const separated = 'Revenue\u2028[USD]\u20292025';
+    expect(
+      readImage(
+        importMarkdown(exportWithAlt(separated), INTERNAL_TRANSFORMERS),
+        (image) => image.getAlt()
+      )
+    ).toBe(separated);
   });
 
   it('keeps an explicit center apart from the default placement', () => {

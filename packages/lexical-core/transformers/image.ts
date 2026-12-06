@@ -65,7 +65,9 @@ export const I_IMAGE_CONSTRAINED: ElementTransformer = {
       crop,
     });
 
-    return `<m-image>${data}</m-image>`;
+    // JSON keeps U+2028 and U+2029 literal, and the import pattern's `.`
+    // stops at them; escaped, the tag stays on one line.
+    return `<m-image>${data.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}</m-image>`;
   },
   replace: (parent: ElementNode, _, match: string[], isImport: boolean) => {
     try {
