@@ -16,6 +16,7 @@ use agent_trigger::outbound::{
     LexicalExplicitReplyExtractor, MessageDiscussionReader, MessageThreadHistory, ParentNameReader,
     PgPeopleDirectory, VisionImageCaptioner,
 };
+use bots::domain::assignee_agents::BotRepoAgentAssignees;
 use bots::outbound::pg_bots_repo::PgBotsRepo;
 use channels::outbound::pg_channels_repo::PgChannelsRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
@@ -172,7 +173,10 @@ async fn run(
                     ))),
                 )),
                 None::<SilentAssignmentNotifications>,
-            ),
+            )
+            .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(
+                PgBotsRepo::new(pool.clone()),
+            ))),
         ),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
@@ -256,6 +260,9 @@ async fn run(
             )),
             None::<SilentAssignmentNotifications>,
         )
+        .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(PgBotsRepo::new(
+            pool.clone(),
+        ))))
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
