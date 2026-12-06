@@ -12,8 +12,11 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 - `core/`: pure models (ordering, `drive-filters.ts`, optimistic folders,
   Trash, share provenance, machine definitions); `primitives/`: preferences,
   inline edit, undo, Ask AI, browse state, `createDriveActiveSelection`.
-- `drive-redesign-host.ts`: traced writes (`driveOperation`) for Move, Trash,
-  Duplicate, Undo, and Ask AI.
+- `drive-redesign-host.ts`: composition root for Drive's Effect services and
+  its per-mount runtime (`primitives/drive-runtime.ts`); the traced programs
+  for Move, Trash, Duplicate, Undo, and Ask AI live in
+  `primitives/drive-host-programs.ts`, their service contracts in
+  `context/drive-services.ts`, and the live adapters in `queries/`.
 - `views/shared/use-drive-display-items.ts`: the shared display model.
 
 ## Gotchas
