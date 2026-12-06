@@ -4,7 +4,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Badge, Button, Card, cn } from '@ui';
-import { Match, type ParentProps, Show, Switch } from 'solid-js';
+import { Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { RoutineSurface } from '../../routines/components/routine-editor';
 import {
@@ -237,48 +237,22 @@ function Failure(props: { status: SuggestionStatus }) {
 }
 
 /**
- * A suggestion's raised card. On a page it sits on the composer surface the
- * routine page uses; in a dialog it is one surface above the dialog's. The
- * composer surface has no border (shadows draw its edge), so the page card
- * pads the dialog card's 1px border more to sit its content where the dialog
- * card's does: a card is the same size in both.
- */
-function CardSurface(props: ParentProps<{ on: 'page' | 'dialog' }>) {
-  return (
-    <Show
-      when={props.on === 'page'}
-      fallback={
-        <Card
-          variant="filled"
-          depth={3}
-          class="relative flex h-full min-w-0 flex-col gap-1.5 p-4"
-        >
-          {props.children}
-        </Card>
-      }
-    >
-      <RoutineSurface class="flex h-full flex-col gap-1.5 p-[17px]">
-        {props.children}
-      </RoutineSurface>
-    </Show>
-  );
-}
-
-/**
- * A suggestion card: its icon and badges, the title, the knob sentence, what
- * starts it and what it does, and why AI picked it beside its action.
+ * A sidebar dialog card with the editable sentence, trigger, and reason.
  */
 export function SuggestionCard(
   props: CardHandlers & {
     model: SuggestionCardModel;
-    on: 'page' | 'dialog';
     /** Not interested; absent where it can't be dismissed. */
     onDismiss?: () => void;
   }
 ) {
   return (
     <li class="group/card min-w-0 list-none">
-      <CardSurface on={props.on}>
+      <Card
+        variant="filled"
+        depth={3}
+        class="relative flex h-full min-w-0 flex-col gap-1.5 p-4"
+      >
         <div class="flex min-w-0 items-center gap-2">
           <Dynamic
             component={surfaceLook(props.model.look).icon}
@@ -344,12 +318,12 @@ export function SuggestionCard(
           </span>
           <CardAction model={props.model} onTurnOn={props.onTurnOn} />
         </div>
-      </CardSurface>
+      </Card>
     </li>
   );
 }
 
-/** A short preview for All. The editor holds the full description and inputs. */
+/** A compact card for All and Discover. The editor holds the details and inputs. */
 export function CompactSuggestionCard(
   props: Pick<CardHandlers, 'onOpen' | 'onTurnOn'> & {
     model: SuggestionCardModel;

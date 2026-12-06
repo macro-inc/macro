@@ -1519,15 +1519,13 @@ suggestions. Each card has a short description and a labeled action.
 **Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
 **Use template** and **Review draft** open the editor before saving.
 **Browse Discover** opens the third tab, **Discover**. Discover uses the same
-centered column as **All** and shows every suggestion (AI's first, then Macro's)
-followed by the templates no suggestion already offers, with up to two cards per row,
-**All** and one tab per area that has any (`Suggestion area`) and the hint
-**picked for you, then Macro's templates**. The sidebar dialog's cards are
-25rem wide (narrower only in a pane too small for one). Both grids size rows
-to their tallest card. The list's search narrows Discover
-too. Discover's tab carries a violet dot while it has AI picks this browser
-hasn't shown there; opening or leaving it marks them seen. Its cards behave as
-in [setup cards](setup-cards.md#suggested-routines).
+centered column and compact cards as **All**, with up to three cards per row.
+It shows every suggestion (AI's first, then Macro's), then the templates no
+suggestion already offers. **All** and the area tabs (`Suggestion area`) filter
+the library alongside the list's search. Discover's tab carries a violet dot
+while it has AI picks this browser hasn't shown there. Opening or leaving it
+marks them seen. The [sidebar dialog cards](setup-cards.md#suggested-routines)
+show more details and support edits inside the cards.
 
 Touch devices keep the table. Its columns are **Name**, **Trigger**,
 **Steps** and **Last run**. Rows are grouped under **When something happens**

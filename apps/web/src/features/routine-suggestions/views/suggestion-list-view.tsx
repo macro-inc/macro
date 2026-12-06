@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { createUniqueId, For, type JSX, onMount } from 'solid-js';
+import { createUniqueId, For, type JSX, onMount, Show } from 'solid-js';
 import { withKnobValue } from '../../routines/core/knobs';
 import {
   RoutineSuggestionList,
@@ -104,7 +104,11 @@ function idsBefore(items: () => SuggestionItem[], index: () => number) {
       .map((item) => item.id);
 }
 
-function SkeletonCards(props: { count: number; class: string }) {
+function SkeletonCards(props: {
+  count: number;
+  class: string;
+  compact?: boolean;
+}) {
   return (
     <Skeleton.Root
       label={t('routineSuggestions.loadingLabel')}
@@ -112,10 +116,16 @@ function SkeletonCards(props: { count: number; class: string }) {
     >
       <For each={Array.from({ length: props.count })}>
         {() => (
-          <div class="flex flex-col gap-2 rounded-xl border border-edge-muted p-4">
+          <div
+            class="flex flex-col gap-2 rounded-xl border border-edge-muted p-4"
+            classList={{ 'h-32': props.compact }}
+          >
             <Skeleton.Box radius="full" class="h-3 w-2/5" />
             <Skeleton.Box radius="full" class="h-2.5 w-4/5" />
             <Skeleton.Box radius="full" class="h-2.5 w-1/3" />
+            <Show when={props.compact}>
+              <Skeleton.Box radius="full" class="mt-auto h-6 w-20 self-end" />
+            </Show>
           </div>
         )}
       </For>
@@ -125,7 +135,7 @@ function SkeletonCards(props: { count: number; class: string }) {
 
 /**
  * The sidebar dialog's cards, two to a row, with their states around them.
- * In the 860px dialog each is 25rem wide, matching Discover's cards.
+ * In the 860px dialog each is 25rem wide.
  */
 export function SuggestionDialogGrid(props: {
   view: SuggestionListView;
@@ -157,7 +167,6 @@ export function SuggestionDialogGrid(props: {
               );
               return (
                 <SuggestionCard
-                  on="dialog"
                   model={cardModel(item, props.actions, props.surface)}
                   {...handlers}
                   onDismiss={
@@ -179,9 +188,34 @@ export function SuggestionDialogGrid(props: {
   );
 }
 
-/**
- * Discover's cards fill the routines column in one or two columns.
- */
+function CompactSuggestionGrid(props: {
+  items: SuggestionItem[];
+  actions: SuggestionActions;
+  onOpenRoutine(routineId: string): void;
+}) {
+  return (
+    <ul
+      class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
+      aria-label={t('routineSuggestions.listLabel')}
+    >
+      <For each={props.items}>
+        {(item, index) => (
+          <CompactSuggestionCard
+            model={cardModel(item, props.actions)}
+            {...cardHandlers(
+              item,
+              props.actions,
+              idsBefore(() => props.items, index),
+              props.onOpenRoutine
+            )}
+          />
+        )}
+      </For>
+    </ul>
+  );
+}
+
+/** The full library, using the same compact grid as the overview. */
 export function SuggestionDiscoverGrid(props: {
   view: SuggestionListView;
   actions: SuggestionActions;
@@ -197,33 +231,17 @@ export function SuggestionDiscoverGrid(props: {
       skeleton={
         <SkeletonCards
           count={6}
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-3"
+          compact
+          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
         />
       }
     >
       {(items) => (
-        <ul
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-3"
-          aria-label={t('routineSuggestions.listLabel')}
-        >
-          <For each={items()}>
-            {(item, index) => {
-              const handlers = cardHandlers(
-                item,
-                props.actions,
-                idsBefore(items, index),
-                props.onOpenRoutine
-              );
-              return (
-                <SuggestionCard
-                  on="page"
-                  model={cardModel(item, props.actions)}
-                  {...handlers}
-                />
-              );
-            }}
-          </For>
-        </ul>
+        <CompactSuggestionGrid
+          items={items()}
+          actions={props.actions}
+          onOpenRoutine={props.onOpenRoutine}
+        />
       )}
     </RoutineSuggestionList>
   );
@@ -241,7 +259,6 @@ export function SuggestionRow(props: {
   empty?: boolean;
 }): JSX.Element {
   const headingId = createUniqueId();
-  const visible = () => props.items.slice(0, 3);
   return (
     <section aria-labelledby={headingId} class="flex min-w-0 flex-col gap-2.5">
       <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -260,27 +277,11 @@ export function SuggestionRow(props: {
           {t('routinesList.browseDiscover')}
         </Button>
       </div>
-      <ul
-        class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
-        aria-label={t('routineSuggestions.listLabel')}
-      >
-        <For each={visible()}>
-          {(item, index) => {
-            const handlers = cardHandlers(
-              item,
-              props.actions,
-              idsBefore(visible, index),
-              props.onOpenRoutine
-            );
-            return (
-              <CompactSuggestionCard
-                model={cardModel(item, props.actions)}
-                {...handlers}
-              />
-            );
-          }}
-        </For>
-      </ul>
+      <CompactSuggestionGrid
+        items={props.items.slice(0, 3)}
+        actions={props.actions}
+        onOpenRoutine={props.onOpenRoutine}
+      />
     </section>
   );
 }
