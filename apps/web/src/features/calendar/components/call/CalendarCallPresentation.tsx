@@ -35,8 +35,9 @@ const STUBS: Record<CalendarCallKind, string> = {
 
 /**
  * A choice as its row shows it once chosen: the name, then the link (or its
- * stub before the link exists). No link keeps an empty second line, so every
- * row and option is two lines tall.
+ * stub before the link exists). With no link, the row names the calls it can
+ * add under "Add meeting link"; the menu's "No meeting link" is one line,
+ * centred at the two-line choices' height.
  */
 export function CallChoiceLines(props: {
   choice: CalendarCallChoice;

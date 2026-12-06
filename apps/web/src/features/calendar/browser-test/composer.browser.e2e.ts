@@ -151,7 +151,9 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
   const composer = page.getByRole('region', { name: 'Event composer' });
   await expect(composer.getByLabel('Title')).toHaveValue('Design review');
   const meeting = composer.getByRole('button', { name: 'Video conferencing' });
-  await expect(meeting).toContainText('Microsoft Teams');
+  await expect(meeting).toHaveAccessibleName(
+    'Video conferencing: Microsoft Teams'
+  );
   await meeting.click();
   // Outlook keeps the meeting or drops it with a replacement; no other link.
   // The desktop lists the choices in a menu, the phone as buttons in its sheet.
@@ -172,7 +174,9 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
     await composer.getByRole('button', { name: 'No meeting link' }).click();
   }
   // With no call, the row offers one and names the calls it can add.
-  await expect(meeting).toContainText('Add meeting link');
+  await expect(meeting).toHaveAccessibleName(
+    'Video conferencing: Add meeting link'
+  );
   return composer;
 }
 
@@ -198,7 +202,7 @@ test.describe('removing Teams from an Outlook meeting', () => {
     await expect(notice).toHaveCount(0);
     await expect(
       composer.getByRole('button', { name: 'Video conferencing' })
-    ).toContainText('Microsoft Teams');
+    ).toHaveAccessibleName('Video conferencing: Microsoft Teams');
     await expect(save).toBeEnabled();
 
     await composer.getByLabel('Title').fill('Design review, moved');
