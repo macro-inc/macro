@@ -40,7 +40,9 @@ state → `agent_session`.
 - A task's agent is its Agent property (`SystemPropertyKey::Agent`), never Assignees:
   setting it starts the agent (`TaskAssignment`); replacing or clearing it stops the old
   agent's running assignment session (`task_agent::ReplacedAgentStopper`, sent to the
-  harness as the session's owner).
+  harness as the session's owner). An assignment starts only if the task's Agent still
+  names the agent when it is read (`TaskBrief::names_agent`): a clear written before then
+  had no session to stop.
 - A task joining a project takes the project's Agent only when its own is empty
   (`PropertiesService::inherit_project_agent`), under the moving invocation only when that
   invocation is in a teammate's chain (`FanoutGuard::teammate_invocation`).

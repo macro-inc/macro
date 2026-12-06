@@ -9,7 +9,7 @@ use crate::domain::context::PeopleDirectory;
 use crate::domain::fanout::{Admission, FanoutGuard};
 use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::domain::ports::AgentSessionRepo;
-use bot_id::BotId;
+use bot_id::{BotId, BotIdStr};
 use macro_event_broker::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -59,6 +59,16 @@ pub struct TaskBrief {
     pub agent_id: Option<String>,
     /// Current project, only when the assigning principal can view it.
     pub project: Option<trigger_context::ProjectRef>,
+}
+
+impl TaskBrief {
+    /// Whether the task's Agent names `bot` now.
+    pub fn names_agent(&self, bot: BotId) -> bool {
+        self.agent_id
+            .as_deref()
+            .and_then(|agent| BotIdStr::parse_from_str(agent).ok())
+            .is_some_and(|agent| agent.bot_id() == bot)
+    }
 }
 
 /// Reads the task through its owning service under a verified document capability.
@@ -223,6 +233,18 @@ where
         let Some(brief) = context.task_brief(invocation.access().clone()).await? else {
             continue;
         };
+        // The Agent may have changed since this assignment was written. A
+        // clear or replacement written before now stopped nothing, since this
+        // session didn't exist yet, so the agent the task no longer names
+        // isn't started.
+        if !brief.names_agent(bot_id) {
+            tracing::info!(
+                task_id = %assignment.parent.entity_id(),
+                %bot_id,
+                "the task's Agent no longer names the assigned agent; not starting it"
+            );
+            continue;
+        }
         let Some(message) = assignment_discussion(
             assignment,
             bot_id,

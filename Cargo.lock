@@ -1335,6 +1335,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 

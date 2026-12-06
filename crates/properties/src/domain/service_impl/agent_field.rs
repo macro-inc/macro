@@ -27,9 +27,7 @@ pub(crate) fn reject_agents_in_assignees(
         .any(|reference| BotIdStr::parse_from_str(&reference.entity_id).is_ok())
     {
         return Err(PropertiesErr::Validation(
-            "Agents can't be assignees: set the agent in the `agent` field (the Agent property) \
-             instead"
-                .to_string(),
+            models_properties::api::requests::AGENTS_ARE_NOT_ASSIGNEES.to_string(),
         ));
     }
     Ok(())

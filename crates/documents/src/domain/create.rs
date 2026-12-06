@@ -14,13 +14,15 @@ use anyhow::Context;
 use base64::Engine;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
+use models_properties::api::requests::{AGENTS_ARE_NOT_ASSIGNEES, SetPropertyValue};
 use sha2::{Digest, Sha256};
 
 use models_permissions::share_permission::LinkShareState;
 
 use crate::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use crate::domain::models::{
-    CreateTaskRequest, DocumentError, EMPTY_SHA256, InitialLinkShare, NewDocument, PropertyInput,
+    ASSIGNEES_PROPERTY_ID, CreateTaskRequest, DocumentError, EMPTY_SHA256, InitialLinkShare,
+    NewDocument, PropertyInput,
 };
 use crate::domain::notion_markdown::NotionMarkdown;
 use crate::domain::ports::create::{
@@ -726,6 +728,7 @@ where
                 "expected a task subtype".to_string(),
             ));
         };
+        reject_agents_in_assignees(property_values.as_deref())?;
         let document_id = id.to_string();
         let request = CreateTaskRequest {
             task_name: metadata.document_name.clone(),
@@ -863,6 +866,10 @@ where
                 *team_id,
             )),
         };
+
+        if let Some((property_values, ..)) = &task {
+            reject_agents_in_assignees(property_values.as_deref())?;
+        }
 
         let task_name = metadata.document_name.clone();
         let source_edited = match &content {
@@ -1153,4 +1160,33 @@ fn file_shas(file_content: &[u8]) -> FileShas {
     let base64 = base64::engine::general_purpose::STANDARD.encode(file_hash_result);
 
     FileShas { hex, base64 }
+}
+
+/// Refuse a new task whose Assignees name an in-app agent (a `bot|` user),
+/// before anything is created, with the error a property write gives. Its
+/// properties are written after the task exists, where a refused write would
+/// otherwise leave the task created and the agent dropped.
+fn reject_agents_in_assignees(
+    property_values: Option<&[PropertyInput]>,
+) -> Result<(), DocumentError> {
+    let names_agent = property_values
+        .into_iter()
+        .flatten()
+        .filter(|input| {
+            input
+                .property_id
+                .eq_ignore_ascii_case(ASSIGNEES_PROPERTY_ID)
+        })
+        .flat_map(|input| match &input.value {
+            SetPropertyValue::EntityReference { reference } => std::slice::from_ref(reference),
+            SetPropertyValue::MultiEntityReference { references } => references.as_slice(),
+            _ => &[],
+        })
+        .any(|reference| bot_id::BotIdStr::parse_from_str(&reference.entity_id).is_ok());
+    if names_agent {
+        return Err(DocumentError::BadRequest(
+            AGENTS_ARE_NOT_ASSIGNEES.to_string(),
+        ));
+    }
+    Ok(())
 }

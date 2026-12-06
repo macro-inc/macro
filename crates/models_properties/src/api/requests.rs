@@ -252,6 +252,12 @@ pub fn is_valid_hex_color(color: &str) -> bool {
 
 // ===== Entity Property Value Requests =====
 
+/// Why a write of Assignees naming an in-app agent (a `bot|` user) is
+/// refused, on every path that writes Assignees: agents work from the Agent
+/// property, which starts them.
+pub const AGENTS_ARE_NOT_ASSIGNEES: &str =
+    "Agents can't be assignees: set the agent in the `agent` field (the Agent property) instead";
+
 /// Type-safe enum for setting entity property values - provides compile-time validation.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 #[serde(rename_all = "snake_case", tag = "type")]
