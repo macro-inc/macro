@@ -55,9 +55,8 @@ export function TasksSettings() {
           {(current) => (
             <>
               <SettingsSection
-                title={t('settingsTasks.personal')}
+                title={current().team ? t('settingsTasks.personal') : undefined}
                 target="Prevent completing blocked tasks"
-                description={t('settingsTasks.personalScope')}
               >
                 <TaskCompletionSettings
                   enabled={current().personal.prevent_completing_blocked_tasks}
@@ -74,9 +73,8 @@ export function TasksSettings() {
               <Show when={current().team}>
                 {(team) => (
                   <SettingsSection
-                    title={team().team_name ?? t('settingsTasks.team')}
+                    title={t('settingsTasks.team')}
                     target="Team task completion"
-                    description={t('settingsTasks.teamScope')}
                   >
                     <TaskCompletionSettings
                       enabled={team().prevent_completing_blocked_tasks}
@@ -125,10 +123,7 @@ export function TaskCompletionSettings(props: {
 }) {
   return (
     <SettingsCard>
-      <SettingsRow
-        label={t('settingsTasks.preventCompletingBlockedTasks')}
-        description={props.canEdit ? undefined : t('settingsTasks.adminsOnly')}
-      >
+      <SettingsRow label={t('settingsTasks.preventCompletingBlockedTasks')}>
         <ToggleSwitch
           size="md"
           checked={props.enabled}
