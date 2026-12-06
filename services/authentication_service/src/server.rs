@@ -154,13 +154,10 @@ async fn run_server() -> anyhow::Result<()> {
     // everyone's mailbox credentials.
     // Agents' own API keys share it: they are read by the same agent harness
     // and protected by the same IAM grants.
-    let cursor_kms = cursor_api_key::cipher::AwsKmsCiphertexts::new(
-        aws_sdk_kms::Client::new(&aws_config),
-        config.cursor_api_key_kms_key_id()?,
-    );
-    let cursor_api_key_cipher = Arc::new(cursor_api_key::cipher::KmsCursorApiKeyCipher::new(
-        cursor_kms.clone(),
-    )) as Arc<dyn cursor_api_key::cipher::CursorApiKeyCipher>;
+    let cursor_api_key_cipher = Arc::new(cursor_api_key::cipher::CursorApiKeyCipher::writer(
+        macro_kms::AwsKms::new(&aws_config),
+        config.cursor_api_key_kms_key_id()?.parse()?,
+    ));
 
     let internal_api_key = config.internal_api_key.clone();
 
