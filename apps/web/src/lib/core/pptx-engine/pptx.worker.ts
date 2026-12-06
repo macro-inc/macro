@@ -491,6 +491,13 @@ async function serve(
         Transferable[],
       ];
     })
+    .with({ kind: 'embeddedFontData' }, ({ docKey, family }) => {
+      const bytes = documentFor(docKey).embeddedFontData(family) ?? null;
+      return [
+        { id, ok: true, kind: 'fontData', bytes },
+        bytes ? [bytes.buffer] : [],
+      ] as [PptxResponse, Transferable[]];
+    })
     .with({ kind: 'textCharacters' }, ({ docKey }) => {
       const text = documentFor(docKey).textCharacters();
       return [{ id, ok: true, kind: 'text', text }, []] as [

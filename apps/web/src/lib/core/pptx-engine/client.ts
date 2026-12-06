@@ -582,6 +582,20 @@ export async function getFontFamilies(docKey: string): Promise<string[]> {
   return (await request({ kind: 'fontFamilies', docKey }, 'families')).families;
 }
 
+/**
+ * The bytes of the font a presentation embeds and draws for `family` (its
+ * regular face when it has one), or undefined when it embeds none.
+ */
+export async function getEmbeddedFontData(
+  docKey: string,
+  family: string
+): Promise<Uint8Array | undefined> {
+  return (
+    (await request({ kind: 'embeddedFontData', docKey, family }, 'fontData'))
+      .bytes ?? undefined
+  );
+}
+
 /** Every character a presentation's text uses, each once. */
 export async function getTextCharacters(docKey: string): Promise<string> {
   return (await request({ kind: 'textCharacters', docKey }, 'text')).text;
