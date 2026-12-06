@@ -10,7 +10,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
 import GoogleIcon from '@icon/macro-google.svg';
 import MicrosoftIcon from '@icon/microsoft-color.svg';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
 import { createSolidMachine } from '@macro-inc/machine/solid';
 import { type Span, Telemetry } from '@macro-inc/observability';
@@ -792,7 +792,7 @@ function ConnectForm(props: ImapConnectProps) {
                               aria-label={t('imap.serverSettings')}
                               tooltip={t('imap.serverSettings')}
                             >
-                              <CaretDownIcon class="size-3.5 transition-transform group-data-expanded:rotate-180 motion-reduce:transition-none" />
+                              <CaretUpIcon class="size-3.5 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
                             </Collapsible.Trigger>
                           </Item.Actions>
                         </Item>
