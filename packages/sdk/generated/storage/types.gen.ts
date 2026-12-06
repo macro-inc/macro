@@ -8169,6 +8169,66 @@ export type DocumentBasic = {
 };
 
 /**
+ * People who reacted with a particular emoji.
+ */
+export type DocumentBlockReaction = {
+    /**
+     * Number of users who reacted with this emoji.
+     */
+    count: number;
+    /**
+     * Reaction emoji.
+     */
+    emoji: string;
+    /**
+     * IDs of users who reacted with this emoji.
+     */
+    users: Array<string>;
+};
+
+/**
+ * Set the caller's membership in one emoji reaction group.
+ */
+export type DocumentBlockReactionInput = {
+    /**
+     * Add when true and remove when false.
+     */
+    add: boolean;
+    /**
+     * Reaction emoji.
+     */
+    emoji: string;
+};
+
+/**
+ * All reactions on one block of a markdown document.
+ */
+export type DocumentBlockReactions = {
+    /**
+     * Durable editor node ID.
+     */
+    block_id: string;
+    /**
+     * Reactions grouped by emoji.
+     */
+    reactions: Array<DocumentBlockReaction>;
+};
+
+/**
+ * Realtime invalidation for a committed change to a document block.
+ */
+export type DocumentBlockReactionsChanged = {
+    /**
+     * Durable editor node ID.
+     */
+    block_id: string;
+    /**
+     * Document ID.
+     */
+    document_id: string;
+};
+
+/**
  * Thin projections of document edits that were not delivered before
  * projections existed.
  */
@@ -41658,6 +41718,70 @@ export type PostItemsSoupAstGroupedResponses = {
 };
 
 export type PostItemsSoupAstGroupedResponse = PostItemsSoupAstGroupedResponses[keyof PostItemsSoupAstGroupedResponses];
+
+export type ListDocumentBlockReactionsData = {
+    body?: never;
+    path: {
+        parent_id: string;
+    };
+    query?: never;
+    url: '/messages/document/{parent_id}/block-reactions';
+};
+
+export type ListDocumentBlockReactionsErrors = {
+    403: unknown;
+    404: unknown;
+};
+
+export type ListDocumentBlockReactionsResponses = {
+    200: Array<DocumentBlockReactions>;
+};
+
+export type ListDocumentBlockReactionsResponse = ListDocumentBlockReactionsResponses[keyof ListDocumentBlockReactionsResponses];
+
+export type ClearDocumentBlockReactionsData = {
+    body?: never;
+    path: {
+        parent_id: string;
+        block_id: string;
+    };
+    query?: never;
+    url: '/messages/document/{parent_id}/block-reactions/{block_id}';
+};
+
+export type ClearDocumentBlockReactionsErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type ClearDocumentBlockReactionsResponses = {
+    204: void;
+};
+
+export type ClearDocumentBlockReactionsResponse = ClearDocumentBlockReactionsResponses[keyof ClearDocumentBlockReactionsResponses];
+
+export type ReactToDocumentBlockData = {
+    body: DocumentBlockReactionInput;
+    path: {
+        parent_id: string;
+        block_id: string;
+    };
+    query?: never;
+    url: '/messages/document/{parent_id}/block-reactions/{block_id}';
+};
+
+export type ReactToDocumentBlockErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type ReactToDocumentBlockResponses = {
+    204: void;
+};
+
+export type ReactToDocumentBlockResponse = ReactToDocumentBlockResponses[keyof ReactToDocumentBlockResponses];
 
 export type MessageTimelineData = {
     body?: never;

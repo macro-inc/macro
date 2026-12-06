@@ -25963,6 +25963,130 @@
         }
       }
     },
+    "/messages/document/{parent_id}/block-reactions": {
+      "get": {
+        "tags": ["messages::inbound::axum_router::block_reactions"],
+        "summary": "List the reactions on all blocks of a markdown document.",
+        "operationId": "list_document_block_reactions",
+        "parameters": [
+          {
+            "name": "parent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentBlockReactions"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/messages/document/{parent_id}/block-reactions/{block_id}": {
+      "post": {
+        "tags": ["messages::inbound::axum_router::block_reactions"],
+        "summary": "Add or remove the caller's reaction to a markdown block.",
+        "operationId": "react_to_document_block",
+        "parameters": [
+          {
+            "name": "parent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentBlockReactionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": ["messages::inbound::axum_router::block_reactions"],
+        "summary": "Remove all reactions from a markdown block.",
+        "operationId": "clear_document_block_reactions",
+        "parameters": [
+          {
+            "name": "parent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/messages/{parent_type}/{parent_id}": {
       "get": {
         "tags": ["messages::inbound::axum_router"],
@@ -48275,6 +48399,77 @@
                 "$ref": "#/components/schemas/DocumentSubType"
               }
             ]
+          }
+        }
+      },
+      "DocumentBlockReaction": {
+        "type": "object",
+        "description": "People who reacted with a particular emoji.",
+        "required": ["emoji", "users", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Number of users who reacted with this emoji.",
+            "minimum": 0
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Reaction emoji."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of users who reacted with this emoji."
+          }
+        }
+      },
+      "DocumentBlockReactionInput": {
+        "type": "object",
+        "description": "Set the caller's membership in one emoji reaction group.",
+        "required": ["emoji", "add"],
+        "properties": {
+          "add": {
+            "type": "boolean",
+            "description": "Add when true and remove when false."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Reaction emoji."
+          }
+        }
+      },
+      "DocumentBlockReactions": {
+        "type": "object",
+        "description": "All reactions on one block of a markdown document.",
+        "required": ["block_id", "reactions"],
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "description": "Durable editor node ID."
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBlockReaction"
+            },
+            "description": "Reactions grouped by emoji."
+          }
+        }
+      },
+      "DocumentBlockReactionsChanged": {
+        "type": "object",
+        "description": "Realtime invalidation for a committed change to a document block.",
+        "required": ["document_id", "block_id"],
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "description": "Durable editor node ID."
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Document ID."
           }
         }
       },

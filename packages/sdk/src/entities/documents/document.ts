@@ -30,6 +30,7 @@ import {
 } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
+import { Bot } from '../bots/bot';
 import { Canvas } from '../canvases/canvas';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
@@ -54,6 +55,7 @@ import {
   editWithInstructions,
 } from './ai-edit';
 import { DocumentAnchor } from './anchor';
+import { type BlockReactions, DocumentBlock } from './block';
 import { Comment } from './comment';
 import {
   type DocumentMarkdown,
@@ -115,6 +117,40 @@ export class Document
   extends PropertiedEntity<DocumentDetail>
   implements Mentionable
 {
+  /**
+   * Address a markdown block by its durable editor node ID.
+   *
+   * @readonly
+   */
+  block(id: string): DocumentBlock {
+    return DocumentBlock.byId(this.client, this, id);
+  }
+
+  /**
+   * List the blocks with reactions on this markdown document.
+   *
+   * @readonly
+   */
+  async blockReactions(): Promise<BlockReactions[]> {
+    const blocks = unwrap(
+      await this.client.storage.listDocumentBlockReactions({
+        path: { parent_id: this.id },
+      }),
+    );
+    return blocks.map(({ block_id, reactions }) => ({
+      block: this.block(block_id),
+      reactions: reactions.map(({ emoji, count, users }) => ({
+        emoji,
+        count,
+        users: users.map((id) =>
+          id.startsWith('bot|')
+            ? Bot.byId(this.client, id.slice('bot|'.length))
+            : User.byId(this.client, id),
+        ),
+      })),
+    }));
+  }
+
   /**
    * PDF annotations in this document.
    *

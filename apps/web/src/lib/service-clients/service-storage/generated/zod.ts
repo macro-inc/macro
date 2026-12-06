@@ -83311,6 +83311,63 @@ export const postItemsSoupAstGroupedResponse = zod
   .describe('Response for grouped soup queries.');
 
 /**
+ * @summary List the reactions on all blocks of a markdown document.
+ */
+export const listDocumentBlockReactionsParams = zod.object({
+  parent_id: zod.string(),
+});
+
+export const listDocumentBlockReactionsResponseReactionsItemCountMin = 0;
+
+export const listDocumentBlockReactionsResponseItem = zod
+  .object({
+    block_id: zod.string().describe('Durable editor node ID.'),
+    reactions: zod
+      .array(
+        zod
+          .object({
+            count: zod
+              .number()
+              .min(listDocumentBlockReactionsResponseReactionsItemCountMin)
+              .describe('Number of users who reacted with this emoji.'),
+            emoji: zod.string().describe('Reaction emoji.'),
+            users: zod
+              .array(zod.string())
+              .describe('IDs of users who reacted with this emoji.'),
+          })
+          .describe('People who reacted with a particular emoji.')
+      )
+      .describe('Reactions grouped by emoji.'),
+  })
+  .describe('All reactions on one block of a markdown document.');
+export const listDocumentBlockReactionsResponse = zod.array(
+  listDocumentBlockReactionsResponseItem
+);
+
+/**
+ * @summary Add or remove the caller's reaction to a markdown block.
+ */
+export const reactToDocumentBlockParams = zod.object({
+  parent_id: zod.string(),
+  block_id: zod.string(),
+});
+
+export const reactToDocumentBlockBody = zod
+  .object({
+    add: zod.boolean().describe('Add when true and remove when false.'),
+    emoji: zod.string().describe('Reaction emoji.'),
+  })
+  .describe("Set the caller's membership in one emoji reaction group.");
+
+/**
+ * @summary Remove all reactions from a markdown block.
+ */
+export const clearDocumentBlockReactionsParams = zod.object({
+  parent_id: zod.string(),
+  block_id: zod.string(),
+});
+
+/**
  * @summary Read a bounded timeline with lazy thread previews.
  */
 export const messageTimelineParams = zod.object({

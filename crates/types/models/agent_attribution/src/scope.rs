@@ -68,6 +68,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/messages/{type}/{id}"),
     ("PATCH", "/messages/{type}/{id}/items/{id}"),
     ("POST", "/messages/{type}/{id}/items/{id}/reactions"),
+    ("POST", "/messages/document/{id}/block-reactions/{id}"),
+    ("DELETE", "/messages/document/{id}/block-reactions/{id}"),
     ("PATCH", "/messages/{type}/{id}/threads/{id}"),
     ("POST", "/messages/{type}/{id}/typing"),
     ("POST", "/channels"),

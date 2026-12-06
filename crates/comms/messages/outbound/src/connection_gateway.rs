@@ -1,6 +1,11 @@
 use connection_gateway_client::client::ConnectionGatewayClient;
 use entity_kind::{Entity, EntityType};
-use messages_core::{delivery::MessageRealtime, models::MessageParent, ports::MessageEvent};
+use messages_core::{
+    block_reactions::DocumentBlockReactionsChanged,
+    delivery::{BlockReactionRealtime, MessageRealtime},
+    models::MessageParent,
+    ports::MessageEvent,
+};
 use std::collections::HashSet;
 
 /// Shared event transport targeting individually authorized users.
@@ -36,6 +41,33 @@ impl MessageRealtime for ConnectionGatewayMessages {
         event: &MessageEvent,
         users: HashSet<String>,
     ) -> Result<(), rootcause::Report> {
+        self.send_to_users("message_update", serde_json::to_value(event)?, users)
+            .await
+    }
+}
+
+impl BlockReactionRealtime for ConnectionGatewayMessages {
+    async fn send_block_reactions_changed(
+        &self,
+        event: DocumentBlockReactionsChanged,
+        users: HashSet<String>,
+    ) -> Result<(), rootcause::Report> {
+        self.send_to_users(
+            "document_block_reactions_changed",
+            serde_json::to_value(event)?,
+            users,
+        )
+        .await
+    }
+}
+
+impl ConnectionGatewayMessages {
+    async fn send_to_users(
+        &self,
+        event_type: &str,
+        payload: serde_json::Value,
+        users: HashSet<String>,
+    ) -> Result<(), rootcause::Report> {
         if users.is_empty() {
             return Ok(());
         }
@@ -44,11 +76,7 @@ impl MessageRealtime for ConnectionGatewayMessages {
             .map(|u| EntityType::User.with_entity_string(u))
             .collect();
         self.0
-            .batch_send_message(
-                "message_update".into(),
-                serde_json::to_value(event)?,
-                targets,
-            )
+            .batch_send_message(event_type.into(), payload, targets)
             .await
             .map_err(|e| rootcause::report!("failed to send message event: {e}"))?;
         Ok(())

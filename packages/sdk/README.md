@@ -1032,6 +1032,12 @@ deletion. `documents.byTeamSlug('ENG-42')` resolves a task reference.
 `sharePermissions`, `permissionsToken` and `documents.validatePermissionsToken`
 expose document access contracts.
 
+`document.blockReactions()` lists markdown block reactions grouped by block and
+emoji. Each group contains the reacting users and a count. Pass a durable editor
+node ID to `document.block(id)` to get a handle. `react(emoji)` and
+`unreact(emoji)` require comment access. `clearReactions()` removes every reaction
+on the block and requires edit access.
+
 `macro.githubPullRequests.byId(foreignEntityId)` reads stored GitHub snapshots;
 `changes()` returns a changeset handle with `patch()`. `macro.entityMentions.create`
 takes typed source/target references and returns a deletable mention handle.

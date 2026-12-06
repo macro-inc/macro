@@ -1,4 +1,5 @@
 use super::{models::*, notification::*, ports::*};
+use crate::block_reactions::{BlockReactionEvents, DocumentBlockReactionsChanged};
 use std::collections::HashSet;
 
 #[cfg(test)]
@@ -64,6 +65,16 @@ pub trait MessageRealtime: Send + Sync + 'static {
     fn send(
         &self,
         event: &MessageEvent,
+        users: HashSet<String>,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+}
+
+/// The block reaction payload on the document discussion realtime transport.
+pub trait BlockReactionRealtime: MessageRealtime {
+    /// Send an invalidation only to verified viewers.
+    fn send_block_reactions_changed(
+        &self,
+        event: DocumentBlockReactionsChanged,
         users: HashSet<String>,
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 }
@@ -154,6 +165,37 @@ impl<C, A, R, N> DiscussionDelivery<C, A, R, N> {
     }
 }
 
+impl<C, A: MessageAudienceAccess, R: MessageRealtime, N, S> DiscussionDelivery<C, A, R, N, S> {
+    async fn live_viewers(
+        &self,
+        parent: &MessageParent,
+    ) -> Result<HashSet<String>, rootcause::Report> {
+        let candidates = self.realtime.subscribers(parent).await?;
+        self.access.viewers(parent, candidates).await
+    }
+}
+
+impl<C, A, R, N, S> BlockReactionEvents for DiscussionDelivery<C, A, R, N, S>
+where
+    C: Send + Sync + 'static,
+    A: MessageAudienceAccess,
+    R: BlockReactionRealtime,
+    N: Send + Sync + 'static,
+    S: Send + Sync + 'static,
+{
+    #[tracing::instrument(name = "discussion.deliver_block_reactions", skip_all, fields(document_id = %event.document_id, block_id = %event.block_id))]
+    async fn changed(
+        &self,
+        parent: &MessageParent,
+        event: DocumentBlockReactionsChanged,
+    ) -> Result<(), rootcause::Report> {
+        let viewers = self.live_viewers(parent).await?;
+        self.realtime
+            .send_block_reactions_changed(event, viewers)
+            .await
+    }
+}
+
 impl<
     C: DiscussionContextReader,
     A: MessageAudienceAccess,
@@ -170,8 +212,7 @@ impl<
         }
         // Run notification delivery even if the transient transport is unavailable.
         let realtime = async {
-            let candidates = self.realtime.subscribers(&event.parent).await?;
-            let viewers = self.access.viewers(&event.parent, candidates).await?;
+            let viewers = self.live_viewers(&event.parent).await?;
             self.realtime.send(&event, viewers).await
         }
         .await;

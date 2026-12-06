@@ -1881,6 +1881,10 @@ async fn run_server() -> anyhow::Result<()> {
         (*entity_access_service).clone(),
         discussion_delivery.clone(),
     ));
+    let block_reactions = Arc::new(messages_core::block_reactions::BlockReactionService::new(
+        messages_outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
+        discussion_delivery.clone(),
+    ));
     let channel_delivery = channels_core::message_delivery::ChannelMessageDelivery::new(
         PgChannelsRepo::new(db.clone()),
         SpawnedChannelEventDispatcher::new(channel_side_effects.clone()),
@@ -1939,6 +1943,7 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     let messages_state = messages_inbound::axum_router::MessagesRouterState {
         service: message_service.clone(),
+        block_reactions,
         access: entity_access_service.clone(),
         authorization: authorization_state.clone(),
     };

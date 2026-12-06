@@ -25,6 +25,10 @@ import {
   invalidateAgentSessionMetadata,
 } from '@queries/agent-session/session-metadata-sync';
 import {
+  BLOCK_REACTIONS_CHANGED_EVENT,
+  handleBlockReactionsChanged,
+} from '@queries/block-reactions/sync';
+import {
   BOT_PROFILE_CHANGED_EVENT,
   handleBotProfileChanged,
   invalidateBotProfiles,
@@ -147,6 +151,13 @@ export function useQuerySync(userId: Accessor<string | undefined>): void {
           data.type,
           data.data,
           (event) => handleMessageEvent(event, userId())
+        );
+      })
+      .with({ type: BLOCK_REACTIONS_CHANGED_EVENT }, () => {
+        withParsedWebsocketPayload(
+          data.type,
+          data.data,
+          handleBlockReactionsChanged
         );
       })
       .with({ type: 'comms_channel_picture' }, () => {

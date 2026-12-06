@@ -683,6 +683,11 @@ export {
 } from './entities/documents/ai-edit';
 export { DocumentAnchor } from './entities/documents/anchor';
 export {
+  type BlockReactionGroup,
+  type BlockReactions,
+  DocumentBlock,
+} from './entities/documents/block';
+export {
   DocumentChangedError,
   type DocumentMarkdown,
   type DocumentMarkdownWritten,
