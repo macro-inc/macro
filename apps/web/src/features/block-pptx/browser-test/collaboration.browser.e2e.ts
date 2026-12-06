@@ -353,8 +353,8 @@ test('an agent’s edit landing between two people’s edits keeps all three', a
   browser,
 }) => {
   const documentId = newDocument();
-  const alice = await newPage(browser);
-  const bob = await newPage(browser);
+  const alice = await newPerson(browser);
+  const bob = await newPerson(browser);
   await join(alice, documentId, 'alice', true);
   await join(bob, documentId, 'bob', true);
   await typeInto(alice, SUBTITLE, ' (Alice)');
