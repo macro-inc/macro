@@ -1,6 +1,6 @@
 import { type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Layer } from './Layer';
+import { Layer, MenuLayer } from './Layer';
 
 export type SurfaceProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'style'> & {
   depth?: 0 | 1 | 2 | 3 | 4;
@@ -12,7 +12,7 @@ export type SurfaceProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'style'> & {
   hideBorder?: boolean;
 };
 
-export function Surface(props: SurfaceProps) {
+function SurfaceContent(props: SurfaceProps) {
   const [local, rest] = splitProps(props, [
     'highlightColor',
     'edgeColor',
@@ -42,18 +42,33 @@ export function Surface(props: SurfaceProps) {
   };
 
   return (
-    <Layer depth={local.depth ?? 0}>
-      <div
-        style={style()}
-        class={cn(
-          'relative rounded-md overflow-clip min-h-0 size-full bg-surface',
-          local.class
-        )}
-        {...rest}
-        data-surface
-      >
-        {local.children}
-      </div>
+    <div
+      style={style()}
+      class={cn(
+        'relative rounded-md overflow-clip min-h-0 size-full bg-surface',
+        local.class
+      )}
+      {...rest}
+      data-surface
+    >
+      {local.children}
+    </div>
+  );
+}
+
+export function Surface(props: SurfaceProps) {
+  return (
+    <Layer depth={props.depth ?? 0}>
+      <SurfaceContent {...props} />
     </Layer>
+  );
+}
+
+/** Surface chrome at the menu's parent-relative depth. */
+export function MenuSurface(props: SurfaceProps) {
+  return (
+    <MenuLayer depth={props.depth}>
+      <SurfaceContent {...props} />
+    </MenuLayer>
   );
 }

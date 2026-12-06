@@ -2,13 +2,14 @@
 /// [`StreamPart`] items sent through a channel.
 use crate::AgentError;
 use crate::stream::{McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage};
+use crate::text_tool_call::{TextCallGuard, is_text_tool_call};
 use crate::tool_result_limit::ToolResultLimit;
 use ai_toolset::{SearchableTool, ToolInfo};
 use genai_telemetry::{GenAiSpanExt as _, attr, current_span_is_named};
 use rig_agent::agent::hook::{
-    AgentHook, HookContext, InvalidToolCallAction, InvalidToolCallContext, ObservationAction,
-    StreamResponseFinish, TextDelta, ToolCallAction, ToolCallDelta, ToolResultAction,
-    ToolResultEvent,
+    AgentHook, HookContext, InvalidToolCallAction, InvalidToolCallContext, ModelTurnAction,
+    ModelTurnFinished, ObservationAction, StreamResponseFinish, TextDelta, ToolCallAction,
+    ToolCallDelta, ToolResultAction, ToolResultEvent,
 };
 use rig_agent::tool::ToolOutput;
 use std::collections::HashMap;
@@ -200,6 +201,17 @@ pub(crate) const MAX_UNKNOWN_TOOL_CALL_RETRIES: usize = 2;
 /// [`MAX_UNKNOWN_TOOL_CALL_RETRIES`]) and rig's must never run out first.
 pub(crate) const RIG_INVALID_TOOL_CALL_RETRIES: usize = usize::MAX;
 
+/// Times per run the model is asked again after it wrote a tool call as
+/// reply text instead of calling the tool (see
+/// [`StreamBridge::handle_model_turn_finished`]). Past it the reply stands,
+/// as it did before.
+pub(crate) const MAX_TEXT_TOOL_CALL_RETRIES: usize = 2;
+
+/// What the model reads after writing a tool call as text.
+const TEXT_TOOL_CALL_FEEDBACK: &str = "You wrote a tool call as text in your reply, so no tool \
+     ran and nothing happened. Call the tool through function calling instead, never as \
+     text.";
+
 /// Sends [`StreamPart`] items through an unbounded channel as the RIG agentic
 /// loop produces events.
 #[derive(Clone)]
@@ -236,6 +248,11 @@ pub struct StreamBridge {
     /// history repeats it and the provider's prompt cache still matches.
     provider_ids: Arc<Mutex<HashMap<String, String>>>,
     gemini_replay: Option<crate::GeminiReplaySession>,
+    /// Holds back reply text that may be a tool call written as text.
+    text_calls: Arc<Mutex<TextCallGuard>>,
+    /// Retries spent this run on tool calls written as text; capped at
+    /// [`MAX_TEXT_TOOL_CALL_RETRIES`].
+    text_call_retries: Arc<AtomicUsize>,
 }
 
 impl StreamBridge {
@@ -280,6 +297,8 @@ impl StreamBridge {
                 cancel,
                 provider_ids: Arc::default(),
                 gemini_replay,
+                text_calls: Arc::default(),
+                text_call_retries: Arc::default(),
             },
             rx,
         )
@@ -313,12 +332,65 @@ fn is_pending_user_execution(json: &serde_json::Value) -> bool {
 /// below is a thin delegation layer over these.
 impl StreamBridge {
     pub(crate) fn handle_text_delta(&self, delta: &str) -> ObservationAction {
-        let _ = self.tx.send(Ok(StreamPart::Content(delta.to_owned())));
+        let text = self
+            .text_calls
+            .lock()
+            .expect("text_calls poisoned")
+            .push(delta);
+        self.send_text(text);
         if self.cancel.is_cancelled() {
             ObservationAction::stop(CANCELLED_REASON)
         } else {
             ObservationAction::Continue
         }
+    }
+
+    fn send_text(&self, text: String) {
+        if !text.is_empty() {
+            let _ = self.tx.send(Ok(StreamPart::Content(text)));
+        }
+    }
+
+    /// Ask the model again when its reply wrote a tool call as text and
+    /// called nothing, instead of ending the turn on it: the reader would get
+    /// the call's text as the answer, and no tool would run. The held text is
+    /// dropped, so the reader never sees it. Any other reply is kept, and the
+    /// text held back while it could have been a call is passed on.
+    pub(crate) fn handle_model_turn_finished(
+        &self,
+        content: &rig_core::OneOrMany<rig_core::message::AssistantContent>,
+    ) -> ModelTurnAction {
+        let mut guard = self.text_calls.lock().expect("text_calls poisoned");
+        if is_text_tool_call(content) {
+            let spent = self.text_call_retries.fetch_add(1, Ordering::Relaxed);
+            if spent < MAX_TEXT_TOOL_CALL_RETRIES {
+                guard.discard();
+                // The turn's recorded reply now lacks text the provider
+                // wrote, so its replay state could never match it.
+                if let Some(replay) = &self.gemini_replay {
+                    replay.discard();
+                }
+                tracing::warn!(
+                    attempt = spent + 1,
+                    "model wrote a tool call as text; asking it again"
+                );
+                return ModelTurnAction::retry_with_feedback(TEXT_TOOL_CALL_FEEDBACK);
+            }
+            tracing::warn!("model kept writing tool calls as text; keeping its reply");
+        }
+        // A reply that also made a real call keeps its plain text but not a
+        // call line it wrote beside it, which would show after the call.
+        let calls_a_tool = content
+            .iter()
+            .any(|part| matches!(part, rig_core::message::AssistantContent::ToolCall(_)));
+        let held = if calls_a_tool {
+            guard.abandon()
+        } else {
+            guard.flush()
+        };
+        drop(guard);
+        self.send_text(held);
+        ModelTurnAction::Continue
     }
 
     /// Recover a tool call the model emitted for a tool that is not advertised
@@ -343,6 +415,14 @@ impl StreamBridge {
             .await;
         if matches!(action, Some(InvalidToolCallAction::Retry { .. })) {
             self.drop_started_calls();
+            // Rig abandons the reply without asking whether it stands, so
+            // the text guard must start the next reply afresh here.
+            let held = self
+                .text_calls
+                .lock()
+                .expect("text_calls poisoned")
+                .abandon();
+            self.send_text(held);
         }
         action
     }
@@ -684,6 +764,14 @@ fn record_result_size(bytes: usize, cut_for_model: bool) {
 impl AgentHook for StreamBridge {
     async fn on_text_delta(&self, _ctx: &HookContext, event: TextDelta<'_>) -> ObservationAction {
         self.handle_text_delta(event.delta)
+    }
+
+    async fn on_model_turn_finished(
+        &self,
+        _ctx: &HookContext,
+        event: ModelTurnFinished<'_>,
+    ) -> ModelTurnAction {
+        self.handle_model_turn_finished(event.content)
     }
 
     async fn on_tool_call_delta(

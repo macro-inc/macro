@@ -99,15 +99,11 @@ impl Plot<'_> {
                     .name
                     .clone()
                     .unwrap_or_else(|| format!("Series{}", s.idx + 1));
-                let fmt = s
-                    .val
-                    .as_ref()
-                    .and_then(|v| v.format.clone())
-                    .unwrap_or_else(|| "General".to_owned());
                 let cells = (0..n)
                     .map(|i| {
                         s.value(i).map(|v| {
-                            let text = numfmt::format(v, &fmt, m.date1904);
+                            let fmt = s.val.as_ref().and_then(|d| d.format_at(i));
+                            let text = numfmt::format(v, fmt.unwrap_or("General"), m.date1904);
                             cv.plain(&text, &style, f32::INFINITY, HAlign::Center)
                         })
                     })

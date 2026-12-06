@@ -4,16 +4,18 @@
  * background.
  */
 
-import type { TextDirection } from '@core/pptx-engine/types';
+import type { FillSpec, TextDirection } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
+import { Telemetry } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { boxOf } from '../core/geometry';
 import { swatchCss } from '../core/palette';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
+import { createLatestSender } from '../primitives/create-latest-sender';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
 import { ColorPicker, NumberField } from './ribbon/controls';
 import type { RibbonEnv } from './ribbon/ribbon';
@@ -167,7 +169,8 @@ function ColorButton(props: {
 function FillControls(props: {
   env: RibbonEnv;
   current?: string;
-  apply: (fill: import('@core/pptx-engine/types').FillSpec | null) => void;
+  /** Applies a fill; edits sharing `group` (one slider drag) are one undo step. */
+  apply: (fill: FillSpec | null, group?: string) => unknown;
   allowReset?: boolean;
   disabled?: boolean;
 }) {
@@ -180,14 +183,26 @@ function FillControls(props: {
   const [transparency, setTransparency] = createSignal(0);
   const [stops, setStops] = createSignal<[string, string]>(['accent1', 'bg1']);
   const [angle, setAngle] = createSignal(90);
-  const solid = () =>
-    props.apply({
-      kind: 'solid',
-      color: color(),
-      ...(transparency() > 0 ? { alpha: 1 - transparency() / 100 } : {}),
-    });
+  const applyFill = async (fill: FillSpec | null, group?: string) => {
+    await props.apply(fill, group);
+  };
+  const run = (fill: FillSpec | null) =>
+    fireAndForget(applyFill(fill), 'pptx-editor');
+  const solidSpec = (): FillSpec => ({
+    kind: 'solid',
+    color: color(),
+    ...(transparency() > 0 ? { alpha: 1 - transparency() / 100 } : {}),
+  });
+  const solid = () => run(solidSpec());
+  // Transparency applies while it is dragged, one undo step per drag.
+  let drag: string | undefined;
+  const live = createLatestSender(
+    (group: string | undefined) => applyFill(solidSpec(), group),
+    (error) => Telemetry.error(error, { surface: 'pptx-editor' })
+  );
+  onCleanup(props.env.commands.registerPending(() => live.flush()));
   const gradient = () =>
-    props.apply({ kind: 'gradient', colors: [...stops()], angle: angle() });
+    run({ kind: 'gradient', colors: [...stops()], angle: angle() });
   return (
     <>
       <Choice
@@ -204,8 +219,8 @@ function FillControls(props: {
         ]}
         onChange={(k) => {
           setKind(k);
-          if (k === 'none') props.apply({ kind: 'none' });
-          else if (k === 'reset') props.apply(null);
+          if (k === 'none') run({ kind: 'none' });
+          else if (k === 'reset') run(null);
           else if (k === 'solid') solid();
           else gradient();
         }}
@@ -232,8 +247,16 @@ function FillControls(props: {
             class="w-24 accent-accent"
             value={transparency()}
             disabled={props.disabled}
-            onInput={(e) => setTransparency(Number(e.currentTarget.value))}
-            onChange={solid}
+            onPointerDown={() => {
+              drag = `fill-transparency:${crypto.randomUUID()}`;
+            }}
+            onInput={(e) => {
+              setTransparency(Number(e.currentTarget.value));
+              live.push(drag);
+            }}
+            onChange={() => {
+              drag = undefined;
+            }}
           />
           <span class="w-8 text-right tabular-nums">{transparency()}%</span>
         </Row>
@@ -378,9 +401,7 @@ export function FormatPane(props: {
               env={env}
               current={one()?.fill}
               disabled={ro()}
-              apply={(fill) => {
-                if (fill) fireAndForget(c.setFill(fill), 'pptx-editor');
-              }}
+              apply={(fill, group) => (fill ? c.setFill(fill, group) : null)}
             />
           </Section>
           <Section title="Line">
@@ -799,7 +820,7 @@ export function FormatPane(props: {
               env={env}
               allowReset
               disabled={ro()}
-              apply={(fill) => c.setBackground(fill)}
+              apply={(fill, group) => c.setBackground(fill, false, group)}
             />
           </Section>
           <div class="flex gap-2 p-3">
