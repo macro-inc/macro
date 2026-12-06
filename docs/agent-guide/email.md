@@ -2022,7 +2022,10 @@ The primary inbox must remain selected even if it is not first in the catalog.
 Repeat with that refresh unanswered, then switch accounts: the previous viewer's
 inboxes must no longer be available.
 Test this with a previously saved draft as well as a new one: a queued edit must
-block Send and scheduling until a save commits. Reopening a cached draft while
+block REST scheduling until a save commits. With an earlier mail change in
+flight, click Schedule send once. The composer stays pending until its save
+commits, then confirms the schedule. When synchronization is blocked, it keeps
+the chosen time so the user can submit again. Reopening a cached draft while
 offline must retain its uploaded attachments and confirmed scheduled time.
 Open a reply draft while its durable identity read is still pending: REST lifecycle
 reads and attachment actions must wait for confirmation. Editing keeps the seed ID
