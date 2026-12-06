@@ -49,7 +49,14 @@ impl Canaries {
         canary
     }
 
-    /// Every canary minted so far.
+    /// Adds a secret made elsewhere (a PEM key a canary can't stand in for)
+    /// to the scan set: `found_in` looks for it like a canary.
+    pub fn register(&self, secret: &str) {
+        let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        state.minted.push(secret.to_owned());
+    }
+
+    /// Every canary minted or registered so far.
     pub fn all(&self) -> Vec<String> {
         self.inner
             .lock()
