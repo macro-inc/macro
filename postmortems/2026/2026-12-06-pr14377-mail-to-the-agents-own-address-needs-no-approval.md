@@ -1,5 +1,5 @@
 ---
-pr: NNNNN
+pr: 14377
 title: "fix(teammate): mail to the agent's own address never needs an approval"
 date: 2026-12-06
 area: "teammate"
@@ -13,7 +13,7 @@ source: written
 
 # fix(teammate): mail to the agent's own address never needs an approval
 
-[#NNNNN](https://github.com/macro-inc/macro/pull/NNNNN).
+[#14377](https://github.com/macro-inc/macro/pull/14377).
 
 ## Symptom
 
