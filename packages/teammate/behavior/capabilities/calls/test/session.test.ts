@@ -310,7 +310,7 @@ test('talking over the agent cancels the reply, nothing more is spoken, and the 
 });
 
 test('a finished reply hands on its whole text before it has played; one cut off never does', async () => {
-  const finished: string[] = [];
+  const finished: [string, boolean][] = [];
   const chunks = await read(
     replyStream({
       replies: from('Checking.', { tool: 'Bash' }, ' Thursday works.'),
@@ -318,11 +318,11 @@ test('a finished reply hands on its whole text before it has played; one cut off
       brain: noBrain,
       emit: () => undefined,
       flush,
-      finished: (text) => finished.push(text),
+      finished: (text, done) => finished.push([text, done]),
     })
   );
   expect(chunks).toEqual(['Checking.', flush, '', ' Thursday works.']);
-  expect(finished).toEqual(['Checking. Thursday works.']);
+  expect(finished).toEqual([['Checking. Thursday works.', false]]);
 
   const cut: string[] = [];
   const reader = replyStream({
@@ -375,6 +375,23 @@ test('hang_up flushes the goodbye and plays no working sound', async () => {
   );
   expect(chunks).toEqual(['Bye.', flush]);
   expect(working.every((since) => since === null)).toBe(true);
+});
+
+test('a goodbye before hang_up is finished as done, so the other agent leaves without answering it', async () => {
+  const finished: [string, boolean][] = [];
+  await read(
+    replyStream({
+      replies: from('Great, Thursday it is. Bye!', {
+        tool: 'mcp__call__hang_up',
+      }),
+      turn: 3,
+      brain: noBrain,
+      emit: () => undefined,
+      flush,
+      finished: (text, done) => finished.push([text, done]),
+    })
+  );
+  expect(finished).toEqual([['Great, Thursday it is. Bye!', true]]);
 });
 
 test('a brain that fails mid-reply ends the reply, and says so in the log', async () => {
