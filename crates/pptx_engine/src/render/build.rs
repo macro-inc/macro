@@ -222,7 +222,7 @@ impl Builder<'_> {
             // Fallback shapes are positioned like the frame, not inside it.
             ShapeKind::Frame(Graphic::Fallback(shapes)) => {
                 for c in shapes {
-                    self.shape(ctx, c, parent, None, &mut nodes);
+                    self.shape(ctx, c, parent, group_fill, &mut nodes);
                 }
             }
             ShapeKind::Frame(g) => self.graphic(ctx, s, g, &world, &mut nodes),

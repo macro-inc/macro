@@ -19084,6 +19084,110 @@
           "404": {
             "description": "Document not found"
           },
+          "409": {
+            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/file": {
+      "put": {
+        "tags": ["document"],
+        "summary": "Store a whole `.pptx` (the request body) as the deck's newest version, as\nthe browser editor saves it, if `expectedVersion` is still the latest\nversion. Otherwise nothing is stored and `409` names the latest version:\nthe caller brings in the changes made since and saves again, so an AI\nedit or another editor's save is never overwritten.",
+        "operationId": "save_presentation_file",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "description": "The document version the saved deck was based on: the one the editor\nopened, or its last save.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The whole .pptx, at most 100 MiB.",
+          "content": {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a PowerPoint presentation, or an empty body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document edit access denied"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "409": {
+            "description": "Saved by someone else after the expected version; nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaveConflict"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 100 MiB"
+          },
           "500": {
             "description": "",
             "content": {
@@ -64086,7 +64190,7 @@
               },
               "layout": {
                 "type": "string",
-                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid)."
+                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid)."
               },
               "style": {
                 "type": ["string", "null"],
@@ -68774,6 +68878,30 @@
               "$ref": "#/components/schemas/EditOp"
             },
             "description": "Operations validated and committed together, in order: 1 to 100."
+          }
+        }
+      },
+      "PresentationSaveConflict": {
+        "type": "object",
+        "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
+        "required": ["latestVersion"],
+        "properties": {
+          "latestVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest version's id."
+          }
+        }
+      },
+      "PresentationSaved": {
+        "type": "object",
+        "description": "The version a save was stored as.",
+        "required": ["version"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new version's id."
           }
         }
       },
@@ -73471,7 +73599,7 @@
               },
               "layout": {
                 "type": "string",
-                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or\nthe display name also works."
+                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or\nthe display name also works."
               }
             }
           },
