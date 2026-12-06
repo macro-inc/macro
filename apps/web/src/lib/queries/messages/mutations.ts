@@ -5,6 +5,7 @@ import { noteAppReviewMoment } from '@core/mobile/appReview';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
@@ -413,6 +414,16 @@ type SendMessageContext = {
 };
 
 /**
+ * The composer clears when a message is sent, so until the server answers,
+ * the page holds the only copy of it. A reload then cuts the request off: the
+ * message is lost, or the server stored it and the failed send puts it back
+ * in the composer as a draft that repeats it. Each send holds automatic
+ * reloads until it settles, keyed by its variables, which reach `onSettled`
+ * even when `onMutate` throws.
+ */
+const sendReloadHolds = new WeakMap<SendMessageParams, () => void>();
+
+/**
  * Mutation to send an channel message.
  */
 export function useSendMessageMutation(
@@ -455,6 +466,7 @@ export function useSendMessageMutation(
     >(
       {
         onMutate: async (vars) => {
+          sendReloadHolds.set(vars, holdAutomaticReload());
           registerMessageNonces(vars.optimisticId);
           await queryClient.cancelQueries({
             queryKey: getMessageTimelineQueryKeyPrefix(vars.parent),
@@ -522,6 +534,8 @@ export function useSendMessageMutation(
           }
         },
         onSettled: (data, _error, variables) => {
+          sendReloadHolds.get(variables)?.();
+          sendReloadHolds.delete(variables);
           softInvalidateTargetCaches(
             variables.parent,
             resolveMessageTarget({

@@ -44,6 +44,10 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 }));
 
 import { toast } from '@core/component/Toast/Toast';
+import {
+  hasAutomaticReloadHolds,
+  resetReloadForNewerBuildForTests,
+} from '@core/util/reloadForNewerBuild';
 import { ThrownResultError } from '@core/util/result';
 import { messageKeys } from '../keys';
 import {
@@ -936,4 +940,51 @@ describe('sending', () => {
     ).rejects.toThrow();
     expect(toast.failure).toHaveBeenCalledWith('Failed to send message');
   });
+
+  // The composer has cleared, so a reload before the server answers would
+  // lose the message, or put a stored one back in the composer.
+  it.each([
+    { answer: 'stores it', stored: true },
+    { answer: 'refuses it', stored: false },
+  ])(
+    'holds automatic reloads until the server $answer',
+    async ({ stored }) => {
+      resetReloadForNewerBuildForTests();
+      onTestFinished(resetReloadForNewerBuildForTests);
+      const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logError.mockRestore());
+      const parent: MessageParent = { type: 'document', id: 'doc' };
+      let answer = () => {};
+      mocks.post.mockImplementation(
+        () =>
+          new Promise<Message>((resolve, reject) => {
+            answer = () =>
+              stored
+                ? resolve(message(parent, 'stored'))
+                : reject(
+                    new ThrownResultError([
+                      { code: 'SERVER_ERROR', message: 'down' },
+                    ])
+                  );
+          })
+      );
+
+      const send = mountSend();
+      send.mutate({
+        parent,
+        message: { content: 'Hello' },
+        senderId: 'macro|a@example.com',
+        optimisticId: newMessageId(),
+      });
+      await waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
+      expect(hasAutomaticReloadHolds()).toBe(true);
+
+      answer();
+      // The mutation reports its outcome only after its callbacks ran.
+      await waitFor(() =>
+        expect(send.status).toBe(stored ? 'success' : 'error')
+      );
+      expect(hasAutomaticReloadHolds()).toBe(false);
+    }
+  );
 });
