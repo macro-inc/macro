@@ -3,10 +3,12 @@ import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Spinner } from '@ui';
+import type { Accessor } from 'solid-js';
 import { type JSX, Show } from 'solid-js';
 import type { EventEditorInitialValues } from './components/composer/event-form-model';
 import { ComposerRoot } from './components/composer/parts/ComposerRoot';
 import type { CreatedCalendarEvent } from './core/composer';
+import type { CalendarComposerPreview } from './core/composer-preview';
 import type { CalendarEvent } from './types';
 import { CalendarDesktopPlacement } from './views/composer/CalendarDesktopPlacement';
 import type { PlanTaskSlot } from './views/composer/ComposerTaskTab';
@@ -20,6 +22,7 @@ import {
 export interface StandaloneComposerProps {
   event?: CalendarEvent;
   initialValues?: EventEditorInitialValues;
+  useConferencePreference?: boolean;
   suggestedValues?: Promise<Partial<EventEditorInitialValues>>;
   initialDrawerHeight?: number;
   pinned?: boolean;
@@ -27,6 +30,9 @@ export interface StandaloneComposerProps {
   onHeaderPointerDown?: JSX.EventHandler<HTMLDivElement, PointerEvent>;
   onCalendarChange?: (calendarId: string, color: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onPreviewReady?: (
+    preview: Accessor<CalendarComposerPreview | undefined> | undefined
+  ) => void;
   onCreated?: (created: CreatedCalendarEvent) => void;
   onSaved?: () => void;
   onClose: () => void;

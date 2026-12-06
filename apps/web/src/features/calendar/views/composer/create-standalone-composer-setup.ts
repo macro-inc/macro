@@ -3,29 +3,42 @@ import {
   deviceTimeZone,
   isSameTimeZone,
 } from '@app/features/calendar-time-zone/core/time-zone';
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
+import { useOptionalUserContext } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CalendarUpdateScope } from '@service-email/client';
-import { batch } from 'solid-js';
+import { batch, createEffect, createMemo, on, onCleanup } from 'solid-js';
 import type { StandaloneComposerProps } from '../../CalendarComposerEditor';
 import { useDayDraftRange } from '../../context/day-draft-range-context';
+import type { CalendarComposerPreview } from '../../core/composer-preview';
 import {
   useCalendarGuestInvitesFlag,
   useCalendarInvitationForwardFlag,
 } from '../../hooks/use-calendar-ui-flag';
 import { useEventEditor } from '../../hooks/use-event-editor';
 import { useSyncedCalendarEvent } from '../../hooks/use-synced-calendar-event';
-import { inTimeZoneKeepingMoments } from '../../primitives/composer-time-zone';
+import {
+  inTimeZoneKeepingMoments,
+  withComposerTimeZone,
+} from '../../primitives/composer-time-zone';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import { createComposerLateTimeZone } from '../../primitives/create-composer-late-time-zone';
 import { createComposerSuggestions } from '../../primitives/create-composer-suggestions';
 import { defaultComposerValues } from '../../primitives/default-composer-values';
-import { useCalendarPreferences } from '../../utils/preferences';
+import {
+  useCalendarConferencePreference,
+  useCalendarPreferences,
+} from '../../utils/preferences';
 
 /** Construct one editor model for either layout; views retain DOM and placement ownership. */
 export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
   const dayDraftRange = useDayDraftRange();
   const [preferences] = useCalendarPreferences();
+  const user = useOptionalUserContext();
+  const conferencePreference = useCalendarConferencePreference(() =>
+    user?.userId()
+  );
   const guestInvitesEnabled = useCalendarGuestInvitesFlag();
   const forwardEnabled = useCalendarInvitationForwardFlag();
   const saved = () => {
@@ -53,7 +66,8 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     isEdit() || isSameTimeZone(zone, deviceTimeZone() ?? '') ? undefined : zone;
   const personalZone = personalZoneOf(defaultTimeZone.timeZone());
   const newEventValues =
-    props.initialValues ?? defaultComposerValues(new Date(), true);
+    props.initialValues ??
+    defaultComposerValues(new Date(), true, conferencePreference.value());
   const newEventInZone = personalZone
     ? inTimeZoneKeepingMoments(newEventValues, personalZone)
     : undefined;
@@ -64,6 +78,9 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
       form: {
         initialValue: initial,
         isEdit: isEdit(),
+        conferenceIsDefault:
+          !props.event &&
+          (props.useConferencePreference || !props.initialValues),
         calendarOptions: editor.calendarOptions,
         guestOptions: editor.guestOptions,
       },
@@ -115,6 +132,38 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     })
   );
   dayDraftRange?.bind(model);
+  const preview = createMemo<CalendarComposerPreview | undefined>(
+    (previous) => {
+      const raw = controller.eventTime();
+      if (!raw) return previous;
+      const time = withComposerTimeZone(raw, model.state(), model.timeZone());
+      if (!time) return previous;
+      const calendarId = controller.effectiveCalendarId();
+      return {
+        start: time.kind === 'allDay' ? time.startDate : time.startsAt,
+        end: time.kind === 'allDay' ? time.endDate : time.endsAt,
+        allDay: time.kind === 'allDay',
+        title: model.state().title || t('calendar.newEvent'),
+        calendarId,
+        calendar: controller.selectedCalendarOption()?.source,
+        color: model.calendarColor(),
+      };
+    }
+  );
+  props.onPreviewReady?.(preview);
+  onCleanup(() => props.onPreviewReady?.(undefined));
+  const initialConference = initial.conference;
+  if (initialConference !== 'existing') {
+    createEffect(
+      on(controller.selectedCalendarOption, (calendar) => {
+        if (calendar?.capabilities)
+          controller.seedConferenceDefault(
+            initialConference,
+            calendar.capabilities.conferenceProvider
+          );
+      })
+    );
+  }
   const suggestions = createComposerSuggestions({
     suggestion: isEdit() ? undefined : props.suggestedValues,
     isDirty: model.isDirty,
@@ -125,6 +174,8 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
       // A suggested moment the person's zone cannot hold moves the draft back
       // to the device's zone, where its clock times are what was suggested.
       if (!inZone) model.setTimeZone(deviceTimeZone() ?? 'UTC');
+      if (values.conference !== undefined)
+        controller.setField('conference', values.conference);
       controller.replaceFromExternal({
         ...controller.state(),
         ...(inZone ?? values),

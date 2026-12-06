@@ -194,6 +194,7 @@ The legacy split route opens the active composer; old forms remain unwired refer
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
+The desktop header sizes to its controls without a header/body gap or body top inset.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -207,8 +208,9 @@ do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place and moves focus to its first field; several groups can remain
-open. Tab and Shift+Tab leave Description like any field, and an Escape there that
+its summary in place; several groups can remain open. Add guests opens the picker
+on that first press, with its search focused. Other groups focus their first field.
+Tab and Shift+Tab leave Description like any field, and an Escape there that
 no menu takes moves to the next field (on touch it only leaves the field). A new
 event opened as a popover split (`b` on an email thread, a Mail draft's Create
 event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
@@ -219,6 +221,8 @@ without Duration or More/Fewer. Desktop and agent date/time controls use the sam
 control surface, height, and radius. Guest/reminder multiselects preserve protected
 guests and non-popup reminders; Custom accepts minutes. Long Description/Location
 fields scroll inside. The footer keeps Cancel and Create event/Save on the right.
+Guest permissions use one checkmarked menu; toggles keep it open, and Modify event
+requires Invite others. The description placeholder advertises the shared @mention syntax.
 For recurring edits, Save opens exactly two translated choices: Apply to this event
 or Apply to all events. Enter on Save or in a single-line form field opens the
 menu; arrow keys and Enter select and save.
@@ -232,11 +236,28 @@ reaches 48rem; below that width they stack. Invalid preview drafts show composer
 date/range/zone feedback, missing-title feedback, or the calendar/conference reason;
 other rendering failures show preview unavailable.
 
+Date/time edits update one transient grid block for the current composer, without
+saving or mutating cached occurrences. Editing a date outside the displayed period
+moves the calendar to that period; later manual paging keeps the chosen period.
+The floating composer follows the new chip even after a settled manual drag, with
+a short position transition; reduced motion and active header dragging skip it.
+View changes remeasure the replacement chip without remounting the editor.
+Closing discards the projection; saving keeps the existing queued-create/update path.
+
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
 intact. Desktop start changes preserve duration until an end is chosen; crossing
 that end preserves the last duration. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
+
+The last explicitly selected reusable call type becomes that person's new-event
+default in this browser's persisted calendar preferences. Existing event choices
+and explicitly supplied draft choices win. An unavailable generated default falls back
+to Macro call when the selected calendar's capabilities arrive, without changing the
+saved preference or other draft edits. Explicit choices keep existing capability validation.
+That reconciliation runs once when initial capabilities arrive. Later calendar
+changes keep the conference selected for the new calendar.
+Selecting “current conferencing” on an imported event does not replace the saved default.
 
 ## Phone composer
 
@@ -255,6 +276,8 @@ the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,
 Back discards. People stages contacts or literal-address invites until Done;
 Back or permission loss discards the selection. Availability marks only reported
 team conflicts; unsupported guests and failed reads remain unknown.
+Guest permissions use one inline, multi-select menu; selecting a permission keeps
+the menu open, and opening another field closes it.
 
 Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
 values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive

@@ -354,6 +354,8 @@ export interface CalendarGridProps {
   emphasizedEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  /** The transient edited occurrence or new draft, never a persisted mutation target. */
+  composerPreviewId?: string;
   taskDues?: CalendarGridTaskDues;
   taskSessions?: CalendarGridTaskSessions;
   taskDrops?: CalendarGridTaskDrops;
@@ -426,7 +428,11 @@ export function CalendarGrid(props: CalendarGridProps) {
       const emphasized = occurrenceIds.some((id) =>
         props.emphasizedEventIds?.has(id)
       );
+      const preview =
+        props.composerPreviewId !== undefined &&
+        occurrenceIds.includes(props.composerPreviewId);
       const classNames = [
+        ...(preview ? ['calendar-composer-preview'] : []),
         ...(emphasized ? ['calendar-event-emphasized'] : []),
         ...(event.eventType === 'out_of_office'
           ? ['calendar-event-out-of-office']
@@ -435,10 +441,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable: props.onEventTimeChange ? mapped.startEditable : false,
-        durationEditable: props.onEventTimeChange
-          ? mapped.durationEditable
-          : false,
+        startEditable:
+          !preview && props.onEventTimeChange ? mapped.startEditable : false,
+        durationEditable:
+          !preview && props.onEventTimeChange ? mapped.durationEditable : false,
         extendedProps:
           occurrenceIds.length > 1
             ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }
@@ -600,6 +606,11 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    if (
+      props.composerPreviewId !== undefined &&
+      calendarEventRenderIds(event).includes(props.composerPreviewId)
+    )
+      return;
     if (isSessionBlockId(event.id)) {
       props.taskSessions?.select(event.id, el);
       return;

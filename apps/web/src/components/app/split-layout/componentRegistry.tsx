@@ -1,6 +1,7 @@
 import { RouteSkeleton } from '@app/components/view-shell/RouteSkeleton';
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
+import type { StandaloneComposerProps } from '@app/features/calendar/CalendarComposerEditor';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
 import {
   DayDraftRangeContext,
@@ -446,6 +447,10 @@ registerComponent('calendar-event-compose', (params) => {
       event={params?.event as CalendarEvent | undefined}
       initialValues={
         params?.initialValues as EventEditorInitialValues | undefined
+      }
+      useConferencePreference={params?.useConferencePreference === true}
+      onPreviewReady={
+        params?.onPreviewReady as StandaloneComposerProps['onPreviewReady']
       }
       suggestedValues={
         params?.suggestedValues as

@@ -54,6 +54,8 @@ export function PhoneComposerMenuRoot(
     const key = fields.find(([menu]) => menu === active)?.[1];
     if (key && model.fieldIsDisabled(key)) return false;
     if (active === 'visibility') return !model.visibilityIsDisabled();
+    if (active === 'guest-permissions')
+      return model.showsGuestPolicy() && !model.guestPolicy.disabled;
     if (active === 'time-zone') return !model.timeZoneIsDisabled();
     return true;
   };

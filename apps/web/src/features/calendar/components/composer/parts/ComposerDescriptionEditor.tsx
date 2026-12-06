@@ -41,7 +41,7 @@ export function ComposerDescriptionEditor(
         );
       }}
       resolveAppLink={props.resolveAppLink}
-      placeholder={t('calendar.addDescription')}
+      placeholder={t('calendar.descriptionPlaceholder')}
       portalScope="local"
       // A form field: Tab and Shift+Tab move to the next or previous control
       // instead of indenting, and Escape steps out to the next control

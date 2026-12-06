@@ -95,7 +95,7 @@ export function DesktopComposerFields(props: {
     // The summary that opened the group is gone, so the keyboard moves on to
     // what it revealed instead of falling to the page.
     const region = groupRegions[group];
-    if (region) focusFirstControl(region);
+    if (region && group !== 'guests') focusFirstControl(region);
   };
   const dateTitle = () =>
     whenSummary(
@@ -165,7 +165,7 @@ export function DesktopComposerFields(props: {
       />
     );
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pt-1 pb-3">
+    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pb-3">
       <div class="flex flex-col gap-1">
         <Switch>
           <Match when={model.isEdit()}>
@@ -234,7 +234,7 @@ export function DesktopComposerFields(props: {
                   class="flex flex-col gap-2"
                   ref={(element) => (groupRegions.guests = element)}
                 >
-                  <ComposerGuestSelect />
+                  <ComposerGuestSelect initiallyOpen />
                   <Show when={model.showsGuestPolicy()}>
                     <ComposerGuestPermissions {...model.guestPolicy} />
                   </Show>

@@ -29,7 +29,7 @@ import {
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
 import { clockInstantIn } from '../../primitives/composer-time-zone';
-import type { CalendarEvent } from '../../types';
+import type { CalendarEvent, CalendarSource } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
   calendarMacroCallUrl,
@@ -159,6 +159,8 @@ export interface EventEditorCalendarOption {
   name?: string;
   accountLabel?: string;
   color: string;
+  /** Resolved source including the account's color preferences. */
+  source?: CalendarSource;
   /** Provider defaults shown until the event's reminders are customized. */
   defaultReminders?: EventReminderOverride[];
   /** Whether this is its account's primary calendar, the only kind Google

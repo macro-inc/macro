@@ -1,14 +1,13 @@
 import { t } from '@app/lib/i18n';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
-import { Checkbox } from '@ui';
+import { Dropdown } from '@ui';
 import { createUniqueId, For, Show } from 'solid-js';
-import { createComposerGuestPermissions } from '../../../primitives/create-composer-guest-permissions';
-
-const PERMISSIONS = [
-  { key: 'canModify', label: 'calendar.modifyEvent' },
-  { key: 'canInviteOthers', label: 'calendar.inviteOthers' },
-  { key: 'canSeeOtherGuests', label: 'calendar.seeGuestList' },
-] as const;
+import {
+  createComposerGuestPermissions,
+  GUEST_PERMISSIONS,
+} from '../../../primitives/create-composer-guest-permissions';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
 export interface ComposerGuestPermissionsProps {
   value: GuestPolicy;
@@ -25,34 +24,48 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
     onChange: (value) => props.onChange(value),
   });
   return (
-    <div
-      role="group"
-      class="flex flex-col gap-2"
-      aria-labelledby={id}
-      aria-describedby={props.disabledReason ? `${id}-reason` : undefined}
-    >
-      <div id={id} class="text-sm text-ink-muted">
-        {t('calendar.guestPermissions')}
-      </div>
-      <div class="flex flex-wrap gap-x-4 gap-y-2">
-        <For each={PERMISSIONS}>
-          {(permission) => (
-            <Checkbox
-              checked={props.value[permission.key]}
-              disabled={permissions.isDisabled(permission.key)}
-              onChange={(checked) =>
-                permissions.change(permission.key, checked)
-              }
-            >
-              <Checkbox.Control />
-              <Checkbox.Label>{t(permission.label)}</Checkbox.Label>
-            </Checkbox>
-          )}
-        </For>
-      </div>
+    <div class="flex min-w-0 flex-col gap-1">
+      <Dropdown placement="bottom-start">
+        <Dropdown.Trigger
+          variant="value"
+          finish="flat"
+          size="select"
+          fullWidth
+          disabled={props.disabled}
+          aria-label={t('calendar.guestPermissions')}
+          aria-describedby={props.disabledReason ? id : undefined}
+        >
+          <span class="min-w-0 flex-1 text-left">
+            {t('calendar.guestPermissions')}
+          </span>
+          <CaretDownIcon class="size-3.5" />
+        </Dropdown.Trigger>
+        <Dropdown.Content
+          portalScope="local"
+          class="min-w-64 max-w-[calc(100vw-2rem)]"
+          onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        >
+          <Dropdown.Group>
+            <For each={GUEST_PERMISSIONS}>
+              {(permission) => (
+                <Dropdown.CheckboxItem
+                  closeOnSelect={false}
+                  checked={props.value[permission.key]}
+                  disabled={permissions.isDisabled(permission.key)}
+                  onChange={(checked) =>
+                    permissions.change(permission.key, checked)
+                  }
+                >
+                  {t(permission.label)}
+                </Dropdown.CheckboxItem>
+              )}
+            </For>
+          </Dropdown.Group>
+        </Dropdown.Content>
+      </Dropdown>
       <Show when={props.disabledReason}>
         {(reason) => (
-          <p id={`${id}-reason`} class="text-xs text-ink-muted">
+          <p id={id} class="text-xs text-ink-muted">
             {reason()}
           </p>
         )}

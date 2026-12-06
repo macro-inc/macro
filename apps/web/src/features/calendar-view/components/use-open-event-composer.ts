@@ -1,8 +1,13 @@
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
-import type { ComposerOpenRequest } from '@app/features/calendar/core/composer-session';
+import {
+  type ComposerOpenRequest,
+  withComposerConferencePreference,
+} from '@app/features/calendar/core/composer-session';
 import { canEditCalendarEvent } from '@app/features/calendar/utils/event-interaction';
+import { useCalendarConferencePreference } from '@app/features/calendar/utils/preferences';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { confirmDialog } from '@ui';
@@ -13,13 +18,19 @@ export function useOpenEventComposer() {
   const { popoverSplit } = useSplitLayout();
   const owner = getOwner();
   const host = useCalendarComposerHost();
+  const conferencePreference = useCalendarConferencePreference(useUserId());
 
-  return (options: ComposerOpenRequest = {}) => {
+  return (request: ComposerOpenRequest = {}) => {
+    const options = withComposerConferencePreference(
+      request,
+      conferencePreference.value()
+    );
     if (options.event && !canEditCalendarEvent(options.event)) return;
     if (host && !isTouchDevice()) {
       fireAndForget(host.open(options), 'calendar-composer-open');
       return;
     }
+    const previewOwner = Symbol('composer-preview');
     let eventSaved = false;
     let formDirty = false;
     let closeConfirmationPending = false;
@@ -30,7 +41,11 @@ export function useOpenEventComposer() {
         id: 'calendar-event-compose',
         params: {
           event: options.event,
+          onPreviewReady: (
+            read: Parameters<NonNullable<typeof host>['bindPreview']>[1]
+          ) => host?.bindPreview(previewOwner, read, options.event),
           initialValues: options.initialValues,
+          useConferencePreference: options.useConferencePreference,
           suggestedValues: options.suggestedValues,
           dayDraftRange: options.dayDraftRange,
           initialDrawerHeight: options.initialDrawerHeight,

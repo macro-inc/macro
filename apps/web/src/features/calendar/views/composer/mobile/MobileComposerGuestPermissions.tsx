@@ -1,17 +1,14 @@
 import { t } from '@app/lib/i18n';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
-import { SheetRow } from '@components/app/mobile/SheetRow';
 import ShieldIcon from '@icon/system/regular/shield-check.svg';
-import { Checkbox } from '@ui';
 import { For } from 'solid-js';
+import { PhoneMenu } from '../../../components/composer/phone-menu/PhoneMenu';
+import { PhoneMenuChoice } from '../../../components/composer/phone-menu/PhoneMenuChoice';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { createComposerGuestPermissions } from '../../../primitives/create-composer-guest-permissions';
-
-const PERMISSIONS = [
-  { key: 'canModify', label: 'calendar.modifyEvent' },
-  { key: 'canInviteOthers', label: 'calendar.inviteOthers' },
-  { key: 'canSeeOtherGuests', label: 'calendar.seeGuestList' },
-] as const;
+import {
+  createComposerGuestPermissions,
+  GUEST_PERMISSIONS,
+} from '../../../primitives/create-composer-guest-permissions';
 
 export function MobileComposerGuestPermissions() {
   const model = useCalendarComposer();
@@ -22,27 +19,29 @@ export function MobileComposerGuestPermissions() {
   });
   return (
     <SheetGroup aria-label={t('calendar.guestPermissions')}>
-      <SheetRow icon={<ShieldIcon class="size-4" />} class="min-h-8">
-        <span class="text-xs text-ink-muted">{t('calendar.guestsCan')}</span>
-      </SheetRow>
-      <For each={PERMISSIONS}>
-        {(permission) => (
-          <SheetRow>
-            <Checkbox
-              size="lg"
-              class="min-h-11 w-full flex-row-reverse justify-between"
-              checked={model.guestPolicy.value[permission.key]}
+      <PhoneMenu
+        menu="guest-permissions"
+        title={t('calendar.guestPermissions')}
+        value={t('calendar.guestPermissions')}
+        icon={<ShieldIcon class="size-4" />}
+        disabled={model.guestPolicy.disabled}
+      >
+        <For each={GUEST_PERMISSIONS}>
+          {(permission) => (
+            <PhoneMenuChoice
+              label={t(permission.label)}
+              selected={model.guestPolicy.value[permission.key]}
               disabled={permissions.isDisabled(permission.key)}
-              onChange={(checked) =>
-                permissions.change(permission.key, checked)
+              onChoose={() =>
+                permissions.change(
+                  permission.key,
+                  !model.guestPolicy.value[permission.key]
+                )
               }
-            >
-              <Checkbox.Control />
-              <Checkbox.Label>{t(permission.label)}</Checkbox.Label>
-            </Checkbox>
-          </SheetRow>
-        )}
-      </For>
+            />
+          )}
+        </For>
+      </PhoneMenu>
     </SheetGroup>
   );
 }

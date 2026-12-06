@@ -1,10 +1,12 @@
 import { t } from '@app/lib/i18n';
+import { useOptionalUserContext } from '@core/context/user';
 import MacroLogo from '@icon/macro-logo.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
 import { Dropdown } from '@ui';
 import { For, Show } from 'solid-js';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
+import { useCalendarConferencePreference } from '../../../utils/preferences';
 import type { EventEditorConferenceChoice } from '../event-form-model';
 
 export interface ComposerConferenceProps {
@@ -18,13 +20,18 @@ export interface ComposerConferenceProps {
 }
 
 export function ComposerConference(props: ComposerConferenceProps) {
+  const user = useOptionalUserContext();
+  const preference = useCalendarConferencePreference(() => user?.userId());
   const conference = createComposerConference({
     provider: () => props.provider,
     value: () => props.value,
     canKeepExisting: () => props.canKeepExisting,
     keepOrRemoveOnly: () => props.keepOrRemoveOnly ?? false,
     disabled: () => props.disabled ?? false,
-    onChange: (value) => props.onChange(value),
+    onChange: (value) => {
+      props.onChange(value);
+      preference.remember(value);
+    },
   });
   // A meeting that can only be kept or removed reads as removed, not as one to add.
   const label = () =>
