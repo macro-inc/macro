@@ -4,10 +4,10 @@
 //! it in the background. The web app builds the same chips for the composer
 //! (`apps/web/src/features/suggestions/suggestion-actions.ts`).
 
+use entity_kind::EntityType;
 use mention_utils::serialize::{
     ChannelMentionParams, EmailMentionParams, channel_mention, email_mention, item_mention,
 };
-use entity_kind::EntityType;
 
 use super::model::Target;
 
