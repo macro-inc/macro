@@ -393,8 +393,9 @@ assignees.
   (multi-select, saved to Assignees) then **Agents** (saved to Agent). Each
   agent row says **Works automatically**, or **Replaces <name>** while another
   agent is set; picking the current agent clears it. Opened from the Agent pill
-  or row, it starts at the Agents section. With no agent available, Agents
-  offers **Create an agent**, which opens the agent setup in Agents. On touch
+  or row, it starts at the Agents section. Without an agent of your own
+  or your team's, Agents ends with **Create an agent** (after the built-in
+  agents), which opens the agent setup in Agents. On touch
   devices the task page, the phone project page and the phone task composer
   show the menu as the touch sheet (People, then Agents; Cancel/Done).
 - **Properties panel:** an Agent row; empty it reads **Assign to agent** and

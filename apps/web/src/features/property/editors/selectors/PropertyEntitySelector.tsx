@@ -865,7 +865,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   };
   const offersAgentCreation = () => {
     const slot = props.config.agentSlot;
-    return !!slot?.createAgent && !slot.hasAgents() && !search();
+    return !!slot?.createAgent && !slot.hasOwnAgents() && !search();
   };
   // Opened from an Agent pill: show the Agents section and highlight its
   // first agent, once the rows are in.
@@ -988,10 +988,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
       <Show when={offersAgentCreation()}>
         <div class={inSheet() ? 'px-4' : 'px-1.5 pb-1.5'}>
-          <div class="my-1 border-t border-edge-muted" />
-          <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
-            {t('agentField.agents')}
-          </div>
+          {/* Under the listed agents, or as the Agents section itself. */}
+          <Show when={sections().agents < 0}>
+            <div class="my-1 border-t border-edge-muted" />
+            <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+              {t('agentField.agents')}
+            </div>
+          </Show>
           <button
             type="button"
             class="flex w-full items-center gap-2 rounded-lg p-1.5 px-2 text-left text-ink hover:bg-hover touch:min-h-12"

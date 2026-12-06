@@ -46,8 +46,11 @@ export type AgentSlot = {
   selected: Accessor<{ id: string; name: string } | undefined>;
   /** Picks an agent, or clears the field when it is the picked one. */
   toggle: (agent: { id: string; name: string }) => void;
-  /** Whether any agent can be listed; without one the menu offers `createAgent`. */
-  hasAgents: Accessor<boolean>;
+  /**
+   * Whether the person has an agent of their own or their team's; without
+   * one the Agents section offers `createAgent` after the built-in agents.
+   */
+  hasOwnAgents: Accessor<boolean>;
   /** Opens the existing agent setup, from the Agents section. */
   createAgent?: () => void;
   /** Open with the Agents section in view and its first agent highlighted. */

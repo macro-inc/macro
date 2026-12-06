@@ -4,6 +4,9 @@ import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
+import { isCodexBotId } from '@core/constant/codexAgent';
+import { isCursorBotId } from '@core/constant/cursorAgent';
+import { isMacroNewId } from '@core/constant/macroNew';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
@@ -239,6 +242,11 @@ type EntityEditorDraft = {
   };
 };
 
+/** The system agents everyone has: Macro's session agent, Cursor, Codex. */
+function isBuiltInAgentId(id: string) {
+  return isMacroNewId(id) || isCursorBotId(id) || isCodexBotId(id);
+}
+
 function isAgentFieldProperty(definitionId: string) {
   return (
     definitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
@@ -457,7 +465,8 @@ function EntityEditorSelector(
       return { id, name };
     },
     toggle: agentDraft.toggle,
-    hasAgents: () => agents().length > 0,
+    // Built-in agents are everyone's; the setup is for one of your own.
+    hasOwnAgents: () => agents().some((agent) => !isBuiltInAgentId(agent.id)),
     createAgent: () =>
       openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
     startAtAgents: openedOn === SYSTEM_PROPERTY_IDS.AGENT,

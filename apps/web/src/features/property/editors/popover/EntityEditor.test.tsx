@@ -224,22 +224,25 @@ vi.mock('@queries/team/teams', () => ({
       : null,
   }),
 }));
+// The agents the menu lists; a test may leave only the built-in ones.
+const agentRoster = vi.hoisted(() => ({
+  agents: [
+    {
+      id: 'bot|00000000-0000-0000-0000-000000000123',
+      name: 'Research assistant',
+      email: '@research',
+    },
+    {
+      id: 'bot|00000000-0000-0000-0000-000000000456',
+      name: 'Bid assistant',
+      email: '@bid',
+    },
+  ],
+  only: undefined as { id: string; name: string; email: string }[] | undefined,
+}));
 vi.mock('../../queries/agent-assignees', () => ({
   useAgentAssignees: (enabled: () => boolean) => () =>
-    enabled()
-      ? [
-          {
-            id: 'bot|00000000-0000-0000-0000-000000000123',
-            name: 'Research assistant',
-            email: '@research',
-          },
-          {
-            id: 'bot|00000000-0000-0000-0000-000000000456',
-            name: 'Bid assistant',
-            email: '@bid',
-          },
-        ]
-      : [],
+    enabled() ? (agentRoster.only ?? agentRoster.agents) : [],
 }));
 // The answer the project-agent confirmation gives, and what it was asked.
 const projectAgentConfirm = vi.hoisted(() => ({
@@ -412,6 +415,7 @@ beforeEach(() => {
   localStorage.clear();
   projectAgentConfirm.answer = true;
   projectAgentConfirm.asked.length = 0;
+  agentRoster.only = undefined;
 });
 
 afterEach(() => {
@@ -588,6 +592,23 @@ describe('the People-and-Agents menu', () => {
     fireEvent.click(dismiss);
     await waitFor(() => expect(onSave.saveProperty).toHaveBeenCalled());
     expect(onSave.saveProperty).toHaveBeenCalledOnce();
+  });
+
+  it('offers to create an agent when only built-in agents are listed', () => {
+    agentRoster.only = [
+      {
+        id: 'bot|00000000-0000-0000-0000-00000000a2a2',
+        name: 'Macro',
+        email: '@macro',
+      },
+    ];
+    setup({ entityType: 'TASK', blockId: 'task-id' });
+    expect(screen.getByText('Macro')).toBeTruthy();
+    expect(screen.getByText('Create an agent')).toBeTruthy();
+    cleanup();
+    agentRoster.only = undefined;
+    setup({ entityType: 'TASK', blockId: 'task-id' });
+    expect(screen.queryByText('Create an agent')).toBeNull();
   });
 
   it('clears the agent when the current one is picked again, from its own pill', async () => {
