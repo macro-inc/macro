@@ -104,6 +104,8 @@ test('selects shapes with a marquee and aligns them', async ({ page }) => {
   const count = await page.getByTestId('pptx-selection-outline').count();
   expect(count).toBeGreaterThan(4);
   await page.getByTestId('pptx-arrange').click();
+  // Align opens beside the Arrange menu, as in PowerPoint.
+  await page.getByTestId('pptx-arrange-align').hover();
   await page.getByRole('menuitem', { name: 'Align top' }).click();
   await expect
     .poll(async () => {
@@ -271,6 +273,39 @@ test('inserts a chart and edits its data', async ({ page }) => {
           ?.chart?.kind
     )
     .toBe('line');
+});
+
+test('changes a chart to scatter and back, and combines its series', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-insert').click();
+  await page.getByTestId('pptx-insert-chart').click();
+  await page.getByTestId('pptx-chart-column-clustered').click();
+  await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
+  await page.getByTestId('pptx-chart-data-close').click();
+  const chart = async () =>
+    (await outline(page)).slides[0].shapes.find((s) => s.kind === 'chart')
+      ?.chart;
+  await page.getByTestId('pptx-tab-chart-design').click();
+  await page.getByTestId('pptx-chart-type').click();
+  await page.getByTestId('pptx-chart-scatter-smoothMarker').click();
+  await expect.poll(async () => (await chart())?.kind).toBe('scatter');
+  // A scatter chart has no combination.
+  await expect(page.getByTestId('pptx-chart-combo-open')).toBeDisabled();
+
+  await page.getByTestId('pptx-chart-type').click();
+  await page.getByTestId('pptx-chart-column-clustered').click();
+  await expect.poll(async () => (await chart())?.kind).toBe('column');
+  await page.getByTestId('pptx-chart-combo-open').click();
+  await page.getByTestId('pptx-chart-combo-1-line').click();
+  await expect
+    .poll(async () => (await chart())?.plots.map((p) => p.kind))
+    .toEqual(['column', 'line']);
+  await page.getByTestId('pptx-chart-combo-1-secondary').check();
+  await expect
+    .poll(async () => (await chart())?.plots.map((p) => p.secondaryAxis))
+    .toEqual([false, true]);
 });
 
 test('finds and replaces text across the deck', async ({ page }) => {

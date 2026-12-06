@@ -1,5 +1,5 @@
 ---
-description: "Secrets in text are masked only through crates/secret_masking and its table."
+description: "Secrets in text are masked only through crates/platform/auth/secret_masking and its table."
 paths:
   - "crates/**/*.rs"
   - "services/**/*.rs"
@@ -14,7 +14,7 @@ alwaysApply: false
 # Mask secrets only through secret_masking
 
 Hand-written lists of token shapes drift apart: one masks a Slack or GitHub
-token another lets through. There is one table (`crates/secret_masking/shapes.json`)
+token another lets through. There is one table (`crates/platform/auth/secret_masking/shapes.json`)
 and one algorithm.
 
 - **CS-74** Mask secrets in text (logs, spans, transcripts, tool output, error
@@ -30,4 +30,4 @@ and one algorithm.
   shape.
 
 Check: `git grep -n -E 'xox|ghp_|sk-ant|AKIA|\[REDACTED\]|\[redacted\]'` in the
-diff finds no new list outside `crates/secret_masking`.
+diff finds no new list outside `crates/platform/auth/secret_masking`.

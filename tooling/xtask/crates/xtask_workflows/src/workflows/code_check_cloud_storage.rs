@@ -458,7 +458,7 @@ fn runs_opensearch_tests() -> Expr<Bool> {
 }
 
 /// Run content search against a real OpenSearch and compare what it returns
-/// with what its matching rules select (`crates/opensearch_client/tests/content_search.rs`).
+/// with what its matching rules select (`crates/clients/vendors/opensearch_client/tests/content_search/`).
 fn test_content_search() -> Step<Run> {
     Step::new("Test content search against OpenSearch")
         .run(include_str!("scripts/run_tests.sh"))
@@ -485,6 +485,9 @@ fn tests_execution_runtime() -> Expr<Bool> {
         .or(rust_packages().contains("code_execution"))
         .or(rust_packages().contains("agent_code_mode"))
         .or(rust_packages().contains("agent_harness_service"))
+        // Holds every_documented_example_type_checks, agent_code_mode's
+        // documented examples run under Deno.
+        .or(rust_packages().contains("backend_integration_tests"))
 }
 
 /// Install the same pinned runtime shipped in the agent harness container.

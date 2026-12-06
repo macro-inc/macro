@@ -440,6 +440,24 @@ export function textEnd(layout: TextLayoutInfo): TextPos {
   return { paragraph: last, offset: paragraphLength(layout, last) };
 }
 
+/**
+ * Ctrl+Up/Down: the start of this paragraph (or the one before, from its
+ * start), or the start of the next one (the end of the text after the last).
+ */
+export function moveParagraph(
+  layout: TextLayoutInfo,
+  pos: TextPos,
+  direction: -1 | 1
+): TextPos {
+  if (direction < 0)
+    return pos.offset > 0 || pos.paragraph === 0
+      ? { paragraph: pos.paragraph, offset: 0 }
+      : { paragraph: pos.paragraph - 1, offset: 0 };
+  return pos.paragraph < layout.paragraphs.length - 1
+    ? { paragraph: pos.paragraph + 1, offset: 0 }
+    : textEnd(layout);
+}
+
 /** The selected text (`\n` between paragraphs). */
 export function textInRange(
   layout: TextLayoutInfo,

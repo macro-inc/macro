@@ -1,10 +1,10 @@
 # xtask_email_coverage
 
 `cargo x email-coverage`: `list` reads every backend email entry point from
-source into `crates/email_e2e/coverage/entrypoints.tsv` (where each kind is
+source into `crates/testing/email_e2e/coverage/entrypoints.tsv` (where each kind is
 looked for: `coverage/sources.toml`); `report` joins the scenarios'
 `evidence.json` and nextest's `junit.xml` with the ledger, whose files
-[email_e2e](../../../../crates/email_e2e/AGENTS.md) explains (Coverage).
+[email_e2e](../../../../crates/testing/email_e2e/AGENTS.md) explains (Coverage).
 
 ## Checks
 

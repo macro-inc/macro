@@ -1,3 +1,4 @@
+import { decodeDocxSearchNode } from '@app/features/block-write/word-route';
 import { searchedWords } from '@app/features/next-soup/core/search-operators';
 import { UNKNOWN_CHANNEL_NAME } from '@channel/group-chat-name';
 import { blockNameToDefaultFile } from '@core/constant/allBlocks';
@@ -35,6 +36,7 @@ import type { ChannelType } from '@service-storage/generated/schemas/channelType
 import { formatDocumentName } from '@service-storage/util/filename';
 import { differenceInMilliseconds } from 'date-fns';
 import { createMemo } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import { mapAgentSessionSearchResult } from './agent-session-search';
 
 /** Search sends a property's entity type only when it has one. */
@@ -61,6 +63,7 @@ type InnerSearchResult =
 type TypedInnerSearchResult =
   | { results: InnerSearchResult[]; type?: undefined }
   | { results: DocumentSearchResult[]; type: 'pdf'; searchQuery: string }
+  | { results: DocumentSearchResult[]; type: 'docx'; searchQuery: string }
   | { results: DocumentSearchResult[]; type: 'md' }
   | { results: ChannelSearchResult[]; type: 'channel' }
   | { results: EmailSearchResult[]; type: 'email'; searchQuery?: string }
@@ -112,6 +115,38 @@ const getSearchData = (data: TypedInnerSearchResult): SearchData => {
               highlightTerms: extractSearchTerms(mergedContent),
             },
           };
+        });
+      });
+      break;
+    }
+    case 'docx': {
+      // A Word document is indexed from its converted PDF (page hits, shown
+      // as PDF) or from its live copy (hits at a paragraph, opened in the
+      // Word editor).
+      contentHitData = data.results.flatMap((r) => {
+        const node = decodeDocxSearchNode(r.node_id);
+        const contents = r.highlight.content ?? [];
+        return contents.map((content): ContentHitData => {
+          const mergedContent = mergeAdjacentMacroEmTags(content);
+          const found = {
+            searchSnippet: extractSearchSnippet(mergedContent),
+            searchRawQuery: data.searchQuery,
+            highlightTerms: extractSearchTerms(mergedContent),
+          };
+          const pageHit = (page: number): ContentHitData => ({
+            type: 'pdf' as const,
+            content: mergedContent,
+            location: { type: 'pdf' as const, searchPage: page, ...found },
+          });
+          return match(node)
+            .with({ kind: 'block' }, ({ blockId }) => ({
+              type: 'docx' as const,
+              content: mergedContent,
+              location: { type: 'docx' as const, blockId, ...found },
+            }))
+            .with({ kind: 'page' }, ({ page }) => pageHit(page))
+            .with(P.nullish, () => pageHit(0))
+            .exhaustive(() => pageHit(0));
         });
       });
       break;
@@ -349,10 +384,15 @@ export const createSearchResponseItemMapper = (
           result.sub_type === 'initiative_description'
         )
           return [];
-        const searchFileType =
-          result.file_type === 'docx' ? 'pdf' : result.file_type;
+        const searchFileType = result.file_type;
         let search: SearchData;
-        if (searchFileType === 'md') {
+        if (searchFileType === 'docx') {
+          search = getSearchData({
+            results: result.document_search_results,
+            type: 'docx',
+            searchQuery,
+          });
+        } else if (searchFileType === 'md') {
           search = getSearchData({
             results: result.document_search_results,
             type: 'md',

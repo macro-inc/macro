@@ -12,7 +12,7 @@ note: |-
   as `Unavailable` there) so `?` still works in adapter code. DB-backed
   tests (#[sqlx::test]) in domain test.rs files are exempt.
 files:
-  - crates/**/src/domain/**
+  - crates/**/core/src/**
 ignores:
   - '**/test.rs'
   - '**/tests.rs'

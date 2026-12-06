@@ -1,8 +1,11 @@
 //! Maps calendar event changes to search-index reconciliations and processes them.
 
-use calendar_events::domain::events::{CalendarMacroEvent, CalendarTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use macro_event_broker_core::MacroEvent as _;
 use sqs_client::search::calendar_event::UpsertCalendarEvent;
+use {
+    calendar_events_core::events::CalendarMacroEvent,
+    calendar_events_core::events::CalendarTopicEvent,
+};
 
 use super::{Attempted, Attempts, KafkaProcessingContext};
 use crate::process::calendar_event::{remove_calendar_event, upsert_calendar_event};
