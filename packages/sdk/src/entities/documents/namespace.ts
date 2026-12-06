@@ -3,6 +3,7 @@ import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
 import type { EmailAttachment } from '../email/attachment';
+import { Presentation } from '../presentations/presentation';
 import type { Project } from '../projects/project';
 import type { SearchOpts } from '../search/options';
 import { Spreadsheet } from '../spreadsheets/spreadsheet';
@@ -47,7 +48,7 @@ function toBlob(content: FileContent): Blob {
  *
  * ## Uploaded Office and design files
  *
- * Edit an uploaded Word file with `readWord()` then `editWord(operations)`, and a PowerPoint deck with `readPresentation()` then `editPresentation(operations)` (or `copyPresentation()` for a new deck): both address paragraphs, slides and shapes by the ids the read reports. Read Figma, Photoshop and Illustrator files with `readDesign()`, `readPhotoshop()` and `readIllustrator()`; they can't be edited. Never rebuild these files from `bytes()`.
+ * Edit an uploaded Word file with `readWord()` then `editWord(operations)`, and a PowerPoint deck through `macro.documents.presentation(document)`: `read()` then `applyEdits(operations)`, by the slide and shape ids the read returns. Read Figma, Photoshop and Illustrator files with `readDesign()`, `readPhotoshop()` and `readIllustrator()`; they can't be edited. Never rebuild these files from `bytes()`.
  *
  * ## New spreadsheets
  *
@@ -302,24 +303,26 @@ export class DocumentNamespace {
   /**
    * Create an empty PowerPoint deck.
    *
-   * It is 16:9, with the Office theme, the standard layouts (Title Slide,
+   * It is saved before this returns: keep it even when filling it fails. It is 16:9, with the Office theme, the standard layouts (Title Slide,
    * Title and Content, Section Header, Two Content, Comparison, Title Only,
-   * Blank and more) and one empty Title Slide. It is saved before this returns: keep it even when
-   * filling it fails. Fill it with `editPresentation` (read its ids with
-   * `readPresentation` first) and check it with `renderPresentation`.
+   * Blank and more) and one empty Title Slide. Fill it with `applyEdits`
+   * (read its ids with `read()` first) and check it with `render()`.
    *
-   * @example Create a deck and fill its title slide.
+   * @example Create a deck, fill its title slide and add a slide.
    * ```js
    * const deck = await macro.documents.createPresentation({ name: 'Q4 review' });
-   * const outline = await deck.readPresentation();
-   * // "Slide 1 (id 256) ... shape 2 ... ctrTitle ... shape 3 ... subTitle"
-   * await deck.editPresentation([
-   *   { op: 'setText', slide: 256, shape: 2, text: 'Q4 review' },
-   *   { op: 'setText', slide: 256, shape: 3, text: 'Results and plans' },
-   *   { op: 'addSlide', layout: 'Title and Content', title: 'Highlights' },
-   * ]);
-   * const { images } = await deck.renderPresentation();
-   * return { data: { deck, outline }, images: images.map(({ image }) => image) };
+   * const { version, slides } = await deck.read();
+   * const [title, subtitle] = slides[0].shapes;
+   * await deck.applyEdits(
+   *   [
+   *     { op: 'setText', slide: slides[0].id, shape: title.id, text: 'Q4 review' },
+   *     { op: 'setText', slide: slides[0].id, shape: subtitle.id, text: 'Results and plans' },
+   *     { op: 'addSlide', layout: 'Title and Content', title: 'Highlights' },
+   *   ],
+   *   { expectedVersion: version },
+   * );
+   * const { images } = await deck.render();
+   * return { data: { deck }, images: images.map(({ image }) => image) };
    * ```
    *
    * @write
@@ -327,7 +330,7 @@ export class DocumentNamespace {
   async createPresentation(opts: {
     name: string;
     project?: Project;
-  }): Promise<Document> {
+  }): Promise<Presentation> {
     rejectUnknownOptions('documents.createPresentation', opts, {
       name: true,
       project: true,
@@ -338,7 +341,18 @@ export class DocumentNamespace {
         body: { documentName: opts.name, projectId: opts.project?.id },
       }),
     );
-    return Document.byId(this.client, result.documentId);
+    return Presentation.byId(this.client, result.documentId);
+  }
+
+  /**
+   * Read and edit a document as a PowerPoint deck.
+   *
+   * Use it for a search result or mention; its methods refuse other types.
+   *
+   * @readonly
+   */
+  presentation(document: Document): Presentation {
+    return Presentation.byId(this.client, document.id);
   }
 
   /**

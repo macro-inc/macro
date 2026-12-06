@@ -4,12 +4,11 @@ import type {
   WordDocumentOperation,
 } from '../../../generated/storage/types.gen';
 import type { StaticImage } from '../images/image';
-import type { Document } from './document';
 
 /**
  * One PowerPoint edit operation, discriminated by `op` (`setText`,
  * `formatText`, `addShape`, `addSlide`, `setChartData`, `replaceText`, ...).
- * Slides and shapes are addressed by the ids `readPresentation()` reports,
+ * Slides and shapes are addressed by the ids `Presentation.read()` returns,
  * positions and sizes are in points, and colors are RRGGBB hex or theme names.
  */
 export type PresentationEditOperation = EditOp;
@@ -24,26 +23,7 @@ export type WordEditOperation = WordDocumentOperation;
 /** A slide, shape or section a presentation edit created. */
 export type PresentationCreatedItem = CreatedItem;
 
-/** What a presentation edit did. */
-export interface PresentationEditResult {
-  /** Slides and shapes the operations created, in order. */
-  created: PresentationCreatedItem[];
-  /**
-   * Whether slides were added, removed or reordered, or the slide size or
-   * sections changed.
-   */
-  structureChanged: boolean;
-  /** The changed slides as they now read. */
-  changedSlides: string;
-}
-
-/** An edited copy of a presentation, created as a new document. */
-export interface PresentationCopy extends PresentationEditResult {
-  /** The new presentation. */
-  document: Document;
-}
-
-/** A PNG of slides from `Document.renderPresentation`, a static file. */
+/** A PNG of slides from `Presentation.render`, a static file. */
 export interface PresentationRenderImage {
   /** The PNG; pass it in a code-mode result's `images` to look at it. */
   image: StaticImage;
@@ -51,7 +31,7 @@ export interface PresentationRenderImage {
   slides: number[];
 }
 
-/** Slides rendered by `Document.renderPresentation`. */
+/** Slides rendered by `Presentation.render`. */
 export interface PresentationRender {
   /** Slides in the deck. */
   slideCount: number;

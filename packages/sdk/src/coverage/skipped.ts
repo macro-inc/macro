@@ -553,7 +553,7 @@ export const storageExcluded = [
   // reads companies and contacts by handle.
   'previewCrmRecords',
   // The presentation editor's whole-deck autosave, conditioned on the version
-  // it opened; the SDK edits decks with editPresentation's operations.
+  // it opened; the SDK edits decks with Presentation.applyEdits operations.
   'savePresentationFile',
   // Live presence between viewers of a database, internal to the web app.
   'shareDatabaseAwareness',
