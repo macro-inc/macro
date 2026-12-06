@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14259
 title: "fix(email): preserve message read state across a quick reopen"
 date: 2026-12-06
 area: "email"
@@ -18,7 +18,7 @@ source: written
 
 # fix(email): preserve message read state across a quick reopen
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14259](https://github.com/macro-inc/macro/pull/14259).
 
 ## Symptom
 
@@ -38,7 +38,7 @@ The traces for [47511219488](https://github.com/macro-inc/macro/actions/runs/475
 
 ## Prevention
 
-`thread-open.spec.ts` commits the first mark-read write while withholding its response and delays the replay through the reopen. It checks the initial unread expansion, the folded reopen, and the targeted expansion from a message link. Both providers passed 20 repeats without retries.
+`thread-open.spec.ts` commits the first mark-read write while withholding its response and delays the replay through the reopen. It checks the initial unread expansion, the folded reopen, and the targeted expansion from a message link. Both providers passed 20 repeats without retries, the full spec passed 14 cases, and 113 affected unit tests passed. The main bundle ran the final browser test twice without reproducing the fault. Holding the detail refresh as well reproduced the original folding assertion on both providers.
 
 ## Prior art
 
