@@ -438,6 +438,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
     each((s, shape) => ({ op: 'setLine', slide: s, shape: shape.id, line }));
+  /** Sets each selected shape's outline to its own `build(shape)`, as one edit. */
+  const setLineEach = (build: (shape: ShapeOutline) => LinePatch) =>
+    each((s, shape) => ({
+      op: 'setLine',
+      slide: s,
+      shape: shape.id,
+      line: build(shape),
+    }));
   const setGeometry = (preset: string) =>
     each((s, shape) => ({
       op: 'setGeometry',
@@ -1584,6 +1592,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     editedParagraphs,
     fillColor,
     setLine,
+    setLineEach,
     setGeometry,
     arrange,
     alignShapes,
