@@ -25,6 +25,7 @@ import {
   getSlideOutline,
   getSmartArtCatalog,
   getSmartArtPreviews,
+  getTextCharacters,
   getTextLayout,
   openPresentation,
   openPresentationEntries,
@@ -121,6 +122,7 @@ function readers(key: string) {
     fonts: {
       families: () => getFontFamilies(key),
       embeddedData: (family: string) => getEmbeddedFontData(key, family),
+      characters: () => getTextCharacters(key),
       resolve: (families: string[]) => getFontResolution(key, families),
       substitutes: getFontSubstitutes,
       register: registerFont,

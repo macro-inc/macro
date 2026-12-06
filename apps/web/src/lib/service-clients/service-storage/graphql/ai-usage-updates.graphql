@@ -1,0 +1,8 @@
+# The signed-in user's own AI usage summary (the REST summary body), each
+# time it changes.
+subscription AiUsageUpdates {
+  aiUsageUpdates {
+    snapshot
+    traceparent
+  }
+}
