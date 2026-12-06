@@ -1,0 +1,132 @@
+import { isBotPrincipalId } from '@core/constant/macroAgent';
+import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import type { Property } from '../types';
+import { getEntityValues, isEntityProperty } from '../utils/typeGuards';
+
+/**
+ * An agent (`bot|<uuid>`) assigned to a task or project works on it by
+ * itself. Hosted teammates (`macro|`) and everyone else count as people.
+ */
+export function isAgentAssigneeId(id: string): boolean {
+  return isBotPrincipalId(id);
+}
+
+/** The items whose Assignees hold one agent the menu and pills show apart. */
+export type AgentAssigneeHost = 'TASK' | 'INITIATIVE';
+
+export function agentAssigneeHost(
+  entityType: string | undefined
+): AgentAssigneeHost | undefined {
+  if (entityType === 'TASK' || entityType === 'INITIATIVE') return entityType;
+  return undefined;
+}
+
+/** Whether a property is the Assignees property agents are assigned in. */
+export function isAssigneesProperty(property: Property): boolean {
+  return (
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES &&
+    isEntityProperty(property) &&
+    property.specificEntityType === 'USER'
+  );
+}
+
+/** The people and the agents of an Assignees value, each in their order. */
+export function splitAssignees<T extends { entity_id: string }>(
+  refs: readonly T[]
+): { people: T[]; agents: T[] } {
+  const people: T[] = [];
+  const agents: T[] = [];
+  for (const ref of refs) {
+    (isAgentAssigneeId(ref.entity_id) ? agents : people).push(ref);
+  }
+  return { people, agents };
+}
+
+/** Assignee ids with the people and only the first agent among them. */
+export function withAtMostOneAgent(ids: readonly string[]): string[] {
+  const agent = ids.find(isAgentAssigneeId);
+  return ids.filter((id) => !isAgentAssigneeId(id) || id === agent);
+}
+
+/** The agent an Assignees value shows apart: its first, if any. */
+export function assignedAgentId(property: Property): string | undefined {
+  return splitAssignees(getEntityValues(property)).agents[0]?.entity_id;
+}
+
+/** The same property holding only its people, for the people pill. */
+export function withPeopleOnly(property: Property): Property {
+  if (!isEntityProperty(property) || !property.value) return property;
+  const { people } = splitAssignees(property.value);
+  if (people.length === property.value.length) return property;
+  return { ...property, value: people.length > 0 ? people : null };
+}
+
+/**
+ * The selection after a pick in the Assignees menu. Picking an agent keeps
+ * the people and replaces whatever agents were there, so the value holds one
+ * agent; picking the current agent (already unchecked by the picker) leaves
+ * none. Other picks pass through, so a legacy value with several agents stays
+ * as it is until an agent is picked.
+ */
+export function withOneAgentPicked(
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>
+): Set<string> {
+  const added = [...after].filter(
+    (id) => !before.has(id) && isAgentAssigneeId(id)
+  );
+  const picked = added.at(-1);
+  if (!picked) return new Set(after);
+  return new Set(
+    [...after].filter((id) => id === picked || !isAgentAssigneeId(id))
+  );
+}
+
+/** The agent a write adds to an Assignees value, if it adds one. */
+export function addedAgentId(
+  before: readonly EntityReference[],
+  after: readonly EntityReference[]
+): string | undefined {
+  const had = new Set(before.map((ref) => ref.entity_id));
+  return after.find(
+    (ref) => isAgentAssigneeId(ref.entity_id) && !had.has(ref.entity_id)
+  )?.entity_id;
+}
+
+/** What an agent's row in the menu says beside its name. */
+export type AgentRowHint =
+  | { kind: 'works' }
+  | { kind: 'replaces'; names: readonly string[] };
+
+/**
+ * The selected agent "works automatically"; any other agent "replaces" the
+ * selected ones, since picking it unassigns them. Nothing while none is.
+ */
+export function agentRowHint(
+  agentId: string,
+  selectedIds: ReadonlySet<string>,
+  nameOf: (id: string) => string
+): AgentRowHint | undefined {
+  if (selectedIds.has(agentId)) return { kind: 'works' };
+  const current = [...selectedIds].filter(isAgentAssigneeId);
+  if (current.length === 0) return undefined;
+  return { kind: 'replaces', names: current.map(nameOf) };
+}
+
+/**
+ * Whether saving a project's Assignees needs the person's confirmation: it
+ * gives the project a new agent while live tasks are already in it, which
+ * that agent won't take on. A project with no tasks needs none.
+ */
+export function needsProjectAgentConfirmation(change: {
+  host: AgentAssigneeHost | undefined;
+  before: readonly EntityReference[];
+  after: readonly EntityReference[];
+  liveTaskCount: number | undefined;
+}): boolean {
+  if (change.host !== 'INITIATIVE') return false;
+  if (!addedAgentId(change.before, change.after)) return false;
+  // An unknown count still asks: the agent's reach is the point.
+  return change.liveTaskCount === undefined || change.liveTaskCount > 0;
+}
