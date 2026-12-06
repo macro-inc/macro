@@ -6,20 +6,17 @@ use crate::model::{
 use async_trait::async_trait;
 use model_entity::Entity;
 
-/// A repository for tests that touch no rows but a new socket's own row and
-/// the deletes a dropped connection makes, which succeed and store nothing.
+/// A repository for tests that touch no rows but the deletes a dropped
+/// connection makes, which succeed.
 pub(crate) struct UnusedRepo;
 
 #[async_trait]
 impl ConnectionRepo for UnusedRepo {
     async fn insert_connection_entry(
         &self,
-        connection: UserEntityConnection<'_>,
+        _connection: UserEntityConnection<'_>,
     ) -> anyhow::Result<StoredConnectionEntity> {
-        Ok(StoredConnectionEntity::new(
-            connection,
-            connection_gateway_models::fanout::GatewayId::from("gateway"),
-        ))
+        unimplemented!()
     }
 
     async fn get_entries_by_entity(
@@ -84,9 +81,12 @@ impl ConnectionRepo for UnusedRepo {
 }
 
 /// Deletes rows for tests of cleanup: records every delete, can fail the
-/// ones for chosen connection ids, and can hold or hang every delete.
+/// ones for chosen connection ids, and can hold or hang every delete. Also
+/// records each new socket's row, so a test can see which sockets wrote one.
 #[derive(Default)]
 pub(crate) struct CleanupRepo {
+    /// Connection ids whose row a new socket wrote.
+    pub connections_inserted: std::sync::Mutex<Vec<String>>,
     /// Connection ids of the orphaned rows deleted, in order.
     pub orphans_removed: tokio::sync::watch::Sender<Vec<String>>,
     /// Connection ids whose rows were deleted.
@@ -123,9 +123,16 @@ impl CleanupRepo {
 impl ConnectionRepo for CleanupRepo {
     async fn insert_connection_entry(
         &self,
-        _connection: UserEntityConnection<'_>,
+        connection: UserEntityConnection<'_>,
     ) -> anyhow::Result<StoredConnectionEntity> {
-        unimplemented!()
+        self.connections_inserted
+            .lock()
+            .unwrap()
+            .push(connection.extra.connection_id.to_string());
+        Ok(StoredConnectionEntity::new(
+            connection,
+            connection_gateway_models::fanout::GatewayId::from("gateway"),
+        ))
     }
 
     async fn get_entries_by_entity(

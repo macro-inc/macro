@@ -781,10 +781,10 @@ async fn rounds_for(
     }
 }
 
-/// Whether `manager` refuses a new socket outright: the add fails, the
-/// connection is neither held nor counted, and the forwarder it was handed
-/// is cancelled.
-async fn refuses_a_socket(manager: &ConnectionManager) -> bool {
+/// Whether `manager`, backed by `repo`, refuses a new socket outright: the
+/// add fails, the connection is neither held nor counted nor given a row,
+/// and the forwarder it was handed is cancelled.
+async fn refuses_a_socket(manager: &ConnectionManager, repo: &CleanupRepo) -> bool {
     let (sender, _receiver) = mpsc::channel(1);
     let forwarder = tokio::spawn(std::future::pending::<()>());
     let abort = forwarder.abort_handle();
@@ -807,7 +807,13 @@ async fn refuses_a_socket(manager: &ConnectionManager) -> bool {
     added.is_err()
         && !manager.has_connection("new-connection")
         && manager.connection_count.load(Ordering::SeqCst) == held
+        && !inserted(repo).contains(&"new-connection".to_owned())
         && cancelled
+}
+
+/// The connection ids `repo` has written a new socket's row for.
+fn inserted(repo: &CleanupRepo) -> Vec<String> {
+    repo.connections_inserted.lock().unwrap().clone()
 }
 
 #[tokio::test(start_paused = true)]
@@ -1127,13 +1133,19 @@ async fn a_failed_round_keeps_the_last_snapshot_and_the_sockets() {
 }
 
 /// However a socket's admission interleaves with the exit's sweep, none
-/// outlives it: the sweep lists it, or its own lease check refuses it.
+/// outlives it: the sweep lists it, or its own lease check refuses it, and a
+/// refused socket writes no row.
+///
+/// Runs in real time: the sockets must contend on several threads, and only
+/// a single-threaded runtime can pause its clock. A cancelled forwarder ends
+/// at once, so the timeout only bounds how long a failure takes to show.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
     const ROUNDS: usize = 500;
     const HANDLERS: usize = 8;
     for _ in 0..ROUNDS {
-        let manager = ConnectionManager::new(UnusedRepo);
+        let repo = Arc::new(CleanupRepo::default());
+        let manager = ConnectionManager::with_repo(repo.clone());
         let start = Arc::new(tokio::sync::Barrier::new(HANDLERS + 1));
         let (handlers, forwarders): (Vec<_>, Vec<_>) = (0..HANDLERS)
             .map(|handler| {
@@ -1144,7 +1156,7 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
                     let (sender, _receiver) = mpsc::channel(1);
                     let id = format!("connection-{handler}");
                     start.wait().await;
-                    let _ = manager
+                    manager
                         .add_connection(
                             EntityType::User
                                 .with_entity_str("user-id")
@@ -1153,7 +1165,9 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
                             sender,
                             abort_handle,
                         )
-                        .await;
+                        .await
+                        .err()
+                        .map(|_| id)
                 });
                 (handler, forwarder)
             })
@@ -1162,12 +1176,18 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
         manager.lease().expire_for_deleted_entry();
         manager.drop_all_connections().await;
 
+        let inserted = inserted(&repo);
         for handler in handlers {
-            handler.await.unwrap();
+            if let Some(refused) = handler.await.unwrap() {
+                assert!(
+                    !inserted.contains(&refused),
+                    "a refused socket writes no row"
+                );
+            }
         }
         for forwarder in forwarders {
             let abort = forwarder.abort_handle();
-            let ended = tokio::time::timeout(SECOND, forwarder).await;
+            let ended = tokio::time::timeout(10 * SECOND, forwarder).await;
             abort.abort();
             assert!(
                 ended.is_ok_and(|ended| ended.is_err_and(|error| error.is_cancelled())),
@@ -1182,7 +1202,8 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
 #[tokio::test(start_paused = true)]
 async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit() {
     let registry = FakeRegistry::default();
-    let manager = ConnectionManager::new(UnusedRepo);
+    let repo = Arc::new(CleanupRepo::default());
+    let manager = ConnectionManager::with_repo(repo.clone());
     let mut registration = registered(&registry, &manager).await;
     let held = hold_connection(&manager, "held");
     let lapsed = manager.lapsed();
@@ -1202,7 +1223,7 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
         !manager.is_accepting(),
         "refuses sockets from the moment the lease lapses"
     );
-    assert!(refuses_a_socket(&manager).await);
+    assert!(refuses_a_socket(&manager, &repo).await);
     assert!(
         heartbeat_round(&registry, &mut registration, &manager)
             .await
