@@ -29,6 +29,7 @@
       "instruction": "On the agenda slide, change the 'Outlook' item to 'FY2025 outlook'. Keep the other items.",
       "checks": [
         {"kind": "text", "slide": 2, "shape": {"text_was": "Segment performance"}, "contains": "FY2025 outlook"},
+        {"kind": "text", "slide": 2, "shape": {"text_was": "Segment performance"}, "contains": "Segment performance"},
         {"kind": "text", "slide": 2, "shape": {"text_was": "Segment performance"}, "contains": "Appendix: reconciliations"},
         {"kind": "unchanged", "except_slides": [2]}
       ],

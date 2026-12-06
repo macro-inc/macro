@@ -164,11 +164,15 @@ pub enum Check {
         expect: TextExpect,
     },
     /// Nothing changed outside the listed slides (1-based positions in the
-    /// original deck), and no slide was added or removed unless allowed.
+    /// original deck), text formatting included, and no slide was added or
+    /// removed unless allowed.
     Unchanged {
         /// Slides that may change.
         #[serde(default)]
         except_slides: Vec<usize>,
+        /// Slides that may move but must keep their content.
+        #[serde(default)]
+        moved_slides: Vec<usize>,
         /// Slides may be added.
         #[serde(default)]
         allow_new_slides: bool,
@@ -374,8 +378,15 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
         }
         Check::Unchanged {
             except_slides,
+            moved_slides,
             allow_new_slides,
-        } => unchanged(before, after, except_slides, *allow_new_slides),
+        } => unchanged(
+            before,
+            after,
+            except_slides,
+            moved_slides,
+            *allow_new_slides,
+        ),
         Check::NoOverflow { slides } => no_overflow(before, after, slides),
         Check::InsideSlide { slides } => inside_slide(before, after, slides),
     }
@@ -547,18 +558,61 @@ fn comparable(s: &SlideOutline) -> SlideOutline {
     }
 }
 
-fn unchanged(before: &Deck, after: &Deck, except: &[usize], allow_new: bool) -> Result<(), String> {
+/// The resolved run formatting of every text shape on slide `index`
+/// (0-based), by shape id: what the outline leaves out.
+fn run_styles(d: &mut Deck, index: usize) -> Result<Vec<(u32, serde_json::Value)>, String> {
+    let ids: Vec<u32> = d
+        .outline
+        .slides
+        .get(index)
+        .map(|s| {
+            all_shapes(&s.shapes)
+                .filter(|s| s.text_editable && s.kind != ShapeKindName::Table)
+                .map(|s| s.id)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut styles = Vec::new();
+    for id in ids {
+        if let Some(layout) = d
+            .pres
+            .text_layout(index, id, None, FontDb::global())
+            .map_err(|e| e.to_string())?
+        {
+            styles.push((
+                id,
+                serde_json::to_value(&layout.styles).map_err(|e| e.to_string())?,
+            ));
+        }
+    }
+    Ok(styles)
+}
+
+fn unchanged(
+    before: &Deck,
+    after: &mut Deck,
+    except: &[usize],
+    moved: &[usize],
+    allow_new: bool,
+) -> Result<(), String> {
+    let mut before = Deck {
+        pres: before.pres.clone(),
+        outline: before.outline.clone(),
+    };
     let mut problems = Vec::new();
-    for (i, old) in before.outline.slides.iter().enumerate() {
+    for i in 0..before.outline.slides.len() {
         if except.contains(&(i + 1)) {
             continue;
         }
-        match after.outline.slides.iter().find(|s| s.id == old.id) {
-            None => problems.push(format!("slide {} was removed", i + 1)),
-            Some(new) if comparable(new) != comparable(old) => {
-                problems.push(format!("slide {} changed", i + 1));
-            }
-            Some(_) => {}
+        let old = before.outline.slides[i].clone();
+        let Some(new_index) = after.outline.slides.iter().position(|s| s.id == old.id) else {
+            problems.push(format!("slide {} was removed", i + 1));
+            continue;
+        };
+        if comparable(&after.outline.slides[new_index]) != comparable(&old)
+            || run_styles(after, new_index)? != run_styles(&mut before, i)?
+        {
+            problems.push(format!("slide {} changed", i + 1));
         }
     }
     if !allow_new {
@@ -582,12 +636,12 @@ fn unchanged(before: &Deck, after: &Deck, except: &[usize], allow_new: bool) -> 
                     .slides
                     .iter()
                     .position(|o| o.id == s.id)
-                    .is_some_and(|i| !except.contains(&(i + 1)))
+                    .is_some_and(|i| !except.contains(&(i + 1)) && !moved.contains(&(i + 1)))
             })
             .map(|s| s.id)
             .collect()
     };
-    if order(before) != order(after) {
+    if order(&before) != order(after) {
         problems.push("untouched slides were reordered".to_owned());
     }
     if before.outline.theme_colors != after.outline.theme_colors
@@ -627,7 +681,9 @@ fn overflowing(d: &mut Deck, number: usize) -> Result<Vec<u32>, String> {
             continue;
         };
         let bottom = layout.lines.iter().map(|l| l.bottom).fold(0.0f32, f32::max);
-        if bottom > layout.size[1] + OVERFLOW_TOLERANCE_PT {
+        if bottom > layout.size[1] + OVERFLOW_TOLERANCE_PT
+            || layout.content_width > layout.size[0] + OVERFLOW_TOLERANCE_PT
+        {
             over.push(id);
         }
     }
@@ -661,9 +717,7 @@ fn no_overflow(before: &Deck, after: &mut Deck, slides: &[usize]) -> Result<(), 
 
 fn outside(d: &Deck, slide: &SlideOutline) -> Vec<u32> {
     let (w, h) = (d.outline.width, d.outline.height);
-    slide
-        .shapes
-        .iter()
+    all_shapes(&slide.shapes)
         .filter(|s| !(s.x >= -0.5 && s.y >= -0.5 && s.x + s.w <= w + 0.5 && s.y + s.h <= h + 0.5))
         .map(|s| s.id)
         .collect()

@@ -20,6 +20,10 @@ pub struct RecordedCall {
     pub tool: String,
     /// The arguments the model passed.
     pub input: serde_json::Value,
+    /// The call failed in the recorded run, and the model carried on from
+    /// that failure (a replay expects it to fail again).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
 }
 
 /// The calls of one good run of a case.
@@ -62,18 +66,59 @@ pub enum ReplayError {
         /// The tool's message.
         description: String,
     },
+    /// An edit that failed in the recording now succeeds, so the replay no
+    /// longer reaches the deck the recording checked.
+    #[error("call {index} failed when recorded but now succeeds")]
+    NowSucceeds {
+        /// 0-based call.
+        index: usize,
+    },
+    /// The golden file could not be read or parsed.
+    #[error("reading {path}: {message}")]
+    Golden {
+        /// The golden file.
+        path: PathBuf,
+        /// What went wrong.
+        message: String,
+    },
     /// A deck could not be opened.
     #[error("{0}")]
     Deck(String),
 }
 
-/// Replays `golden` on `deck` and checks the result against `case`.
+/// The golden of `case`, or `None` when the case has none yet. Any other
+/// failure to read or parse it is an error, so a case never drops out of
+/// the replay silently.
+pub fn read_golden(case: &Case) -> Result<Option<Golden>, ReplayError> {
+    let path = golden_path(case);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(ReplayError::Golden {
+                path,
+                message: e.to_string(),
+            });
+        }
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|e| ReplayError::Golden {
+            path,
+            message: e.to_string(),
+        })
+}
+
+/// Replays `golden` on `deck` and checks the result against `case`: the
+/// deck checked is the one the last successful edit produced (a `saveAs`
+/// copy, or the original).
 pub async fn replay(
     case: &Case,
     golden: &Golden,
     deck: Vec<u8>,
 ) -> Result<Vec<CheckResult>, ReplayError> {
     let host = EvalHost::with_deck(deck.clone());
+    let mut output = DECK_ID.to_owned();
     for (index, call) in golden.calls.iter().enumerate() {
         if call.tool != "EditPresentation" {
             continue;
@@ -81,18 +126,26 @@ pub async fn replay(
         let edit: EditPresentation = serde_json::from_value(call.input.clone())
             .map_err(|source| ReplayError::Parse { index, source })?;
         let req = RequestContext::new(EvalHost::user()).with_genai_telemetry(false);
-        edit.call(ServiceContext(host.clone()), req)
-            .await
-            .map_err(|e| ReplayError::Call {
-                index,
-                description: e.description,
-            })?;
+        match (
+            edit.call(ServiceContext(host.clone()), req).await,
+            call.failed,
+        ) {
+            (Ok(result), false) => output = result.outcome.document_id,
+            (Err(_), true) => {}
+            (Ok(_), true) => return Err(ReplayError::NowSucceeds { index }),
+            (Err(e), false) => {
+                return Err(ReplayError::Call {
+                    index,
+                    description: e.description,
+                });
+            }
+        }
     }
     let before = Deck::open(&deck).map_err(ReplayError::Deck)?;
     let after_bytes = host
         .files
-        .latest(DECK_ID)
-        .ok_or_else(|| ReplayError::Deck("the deck is gone".to_owned()))?;
+        .latest(&output)
+        .ok_or_else(|| ReplayError::Deck(format!("document {output} is gone")))?;
     let mut after = Deck::open(&after_bytes).map_err(ReplayError::Deck)?;
     Ok(evaluate(&case.checks, &before, &mut after))
 }

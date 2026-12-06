@@ -23,7 +23,7 @@
       "checks": [
         {"kind": "slide_count", "equals": 7},
         {"kind": "slide_titles", "equals": ["Q3 FY2024 Earnings Review", "Agenda", "EBITDA bridge", "Quarter at a glance", "Revenue and operating margin", "Consolidated statement of operations", "Segment performance"]},
-        {"kind": "unchanged", "except_slides": [7, 8]}
+        {"kind": "unchanged", "except_slides": [8], "moved_slides": [7]}
       ],
       "tags": ["structure"]
     }

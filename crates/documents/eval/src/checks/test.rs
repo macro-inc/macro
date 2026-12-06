@@ -147,3 +147,45 @@ fn inside_slide_flags_shapes_moved_off_the_slide() {
     assert!(check(json.clone(), DECK).passed);
     assert!(!check(json, &moved).passed);
 }
+
+#[test]
+fn unchanged_catches_formatting_only_edits() {
+    let json = serde_json::json!({"kind": "unchanged", "except_slides": [1]});
+    let deck = Deck::open(DECK).unwrap();
+    let second = &deck.outline().slides[1];
+    let shape = second.shapes.iter().find(|s| s.text_editable).unwrap();
+    let bolded = edited(serde_json::json!([
+        {"op": "formatText", "slide": second.id, "shape": shape.id, "props": {"bold": true}}
+    ]));
+    let result = check(json, &bolded);
+    assert!(!result.passed);
+    assert!(result.detail.contains("slide 2 changed"), "{result:?}");
+}
+
+#[test]
+fn a_moved_slide_may_move_but_not_change() {
+    let deck = Deck::open(DECK).unwrap();
+    let slides = &deck.outline().slides;
+    let last = slides.last().unwrap().id;
+    let moved = edited(serde_json::json!([{"op": "moveSlide", "slide": last, "to": 1}]));
+    let json = serde_json::json!({"kind": "unchanged", "moved_slides": [slides.len()]});
+    assert!(check(json.clone(), &moved).passed);
+    assert!(
+        !check(serde_json::json!({"kind": "unchanged"}), &moved).passed,
+        "a move without moved_slides is a reorder"
+    );
+    let shape = slides
+        .last()
+        .unwrap()
+        .shapes
+        .iter()
+        .find(|s| s.text_editable)
+        .unwrap()
+        .id;
+    let moved_and_edited = edited(serde_json::json!([
+        {"op": "moveSlide", "slide": last, "to": 1},
+        {"op": "setText", "slide": last, "shape": shape, "text": "changed"}
+    ]));
+    let result = check(json, &moved_and_edited);
+    assert!(!result.passed, "{result:?}");
+}

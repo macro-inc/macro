@@ -4,9 +4,9 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use clap::{Parser, Subcommand};
 use documents::inbound::toolset::ReadPresentation;
-use presentation_eval::cases::{DeckSource, load_suite, suite_paths};
+use presentation_eval::cases::{DeckSource, LoadError, load_suite, suite_paths};
 use presentation_eval::host::{DECK_ID, EvalHost};
-use presentation_eval::replay::{Golden, golden_path, replay};
+use presentation_eval::replay::{read_golden, replay};
 use presentation_eval::run::{RunOptions, run_cases};
 use std::process::ExitCode;
 
@@ -71,11 +71,18 @@ async fn replay_all() -> anyhow::Result<bool> {
     let mut ok = true;
     for path in suite_paths()? {
         for case in load_suite(&path)?.cases {
-            let Ok(text) = std::fs::read_to_string(golden_path(&case)) else {
+            let Some(golden) = read_golden(&case)? else {
                 continue;
             };
-            let golden: Golden = serde_json::from_str(&text)?;
-            let results = replay(&case, &golden, decks.read(&case.deck)?).await?;
+            let deck = match decks.read(&case.deck) {
+                Ok(deck) => deck,
+                Err(LoadError::NoLocalDecks(_)) => {
+                    println!("skip {} (no PRESENTATION_EVAL_LOCAL_DECKS)", case.id);
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let results = replay(&case, &golden, deck).await?;
             let failed: Vec<_> = results.iter().filter(|r| !r.passed).collect();
             println!(
                 "{} {}",

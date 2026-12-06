@@ -29,7 +29,10 @@ just -f crates/documents/eval/justfile describe generated/charts-basic.pptx --sl
   `--model` takes any routable id.
 - **Flags:** `--suite` and `--case` filter by substring. `--repeat` runs each
   case several times. `--max-cost` (default $10) stops starting cases once the
-  spend passes it. `--out` keeps each final deck. `--report` writes JSON.
+  spend passes it; a model with no known price is refused unless
+  `--allow-unpriced`. Every deck is read before the first paid run. `--out`
+  keeps each final deck. `--report` writes JSON, including the runs that
+  finished before an error.
   `--record-goldens` saves a passing run's tool calls.
 - **Exit code:** 1 when any case fails.
 
@@ -59,9 +62,11 @@ tokens only.
 Check kinds are listed in `src/checks.rs`. They cover text, slide text, run
 properties, slide count and titles, layout, table cells, chart type and
 series, and notes. They also cover these:
-- `unchanged`: nothing outside the asked slides moved.
-- `no_overflow`: no new text overflow.
-- `inside_slide`: no shape newly outside the slide.
+- `unchanged`: nothing outside the asked slides (`except_slides`) changed,
+  text formatting included; `moved_slides` may change position but not
+  content.
+- `no_overflow`: no new text running past its box, below it or beside it.
+- `inside_slide`: no shape, group members included, newly outside the slide.
 
 Rules:
 - **Never edit an expectation to make a model pass.** Change a case only when
@@ -72,9 +77,12 @@ Rules:
 
 ## Goldens
 
-`cases/<suite>.golden/<case>.json` holds a good run's tool calls.
+`cases/<suite>.golden/<case>.json` holds a good run's tool calls, with
+`failed: true` on an edit that failed and that the model then recovered from.
 `cargo test -p presentation_eval` replays them through `EditPresentation`
-with no model and checks the result. This catches engine or tool changes that
+with no model and checks the result, on the copy when an edit used `saveAs`.
+A recorded success that now fails, or a recorded failure that now succeeds,
+fails the replay. A golden that exists but cannot be read fails it too. This catches engine or tool changes that
 break edits that used to work, and it needs no key. It runs with the
 workspace suite on `main` (Main Tests). Re-record a golden with
 `run --case <id> --record-goldens` when a deliberate change makes its calls

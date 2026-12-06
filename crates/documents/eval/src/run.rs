@@ -6,7 +6,9 @@ use crate::checks::{CheckResult, Deck, evaluate};
 use crate::host::{DECK_ID, EvalHost};
 use crate::replay::{Golden, RecordedCall, golden_path};
 use agent::types::{ChatMessage, ChatMessageContent, Role};
-use agent::{AgentLoop, GeminiReplaySession, StreamPart, is_gemini_model, to_rig_messages};
+use agent::{
+    AgentLoop, GeminiReplaySession, StreamPart, ToolResponse, is_gemini_model, to_rig_messages,
+};
 use ai_toolset::{AsyncToolCollection, ToolSet};
 use ai_usage::{AiFeature, NoOpUsageRecorder, UsageContext};
 use documents::inbound::toolset::{EditPresentation, ReadPresentation, RenderPresentation};
@@ -51,6 +53,9 @@ pub struct RunOptions {
     /// Stop starting cases once the spend passes this many dollars.
     #[arg(long, default_value_t = 10.0)]
     pub max_cost: f64,
+    /// Run a model whose price is unknown, so `--max-cost` cannot limit it.
+    #[arg(long)]
+    pub allow_unpriced: bool,
     /// Write the report (JSON) here.
     #[arg(long)]
     pub report: Option<PathBuf>,
@@ -165,15 +170,34 @@ async fn run_case(
     let mut stream = session.send_message(to_rig_messages(&messages)).await?;
     let (mut input, mut output) = (0u64, 0u64);
     let mut calls = Vec::new();
+    let mut call_ids = Vec::new();
+    // The deck the last successful edit produced: a `saveAs` copy, or the original.
+    let mut edited = DECK_ID.to_owned();
     let mut reply = String::new();
     let mut error = None;
     while let Some(part) = stream.next().await {
         match part {
             Ok(StreamPart::Content(text)) => reply.push_str(&text),
-            Ok(StreamPart::ToolCall(call)) => calls.push(RecordedCall {
-                tool: call.name,
-                input: call.json,
-            }),
+            Ok(StreamPart::ToolCall(call)) => {
+                call_ids.push(call.id);
+                calls.push(RecordedCall {
+                    tool: call.name,
+                    input: call.json,
+                    failed: false,
+                });
+            }
+            Ok(StreamPart::ToolResponse(ToolResponse::Err { id, .. })) => {
+                if let Some(index) = call_ids.iter().position(|c| *c == id) {
+                    calls[index].failed = true;
+                }
+            }
+            Ok(StreamPart::ToolResponse(ToolResponse::Json { name, json, .. }))
+                if name == "EditPresentation" =>
+            {
+                if let Some(document) = json.get("documentId").and_then(|d| d.as_str()) {
+                    edited = document.to_owned();
+                }
+            }
             Ok(StreamPart::Usage(u)) => {
                 input += u.input_tokens;
                 output += u.output_tokens;
@@ -185,7 +209,7 @@ async fn run_case(
             }
         }
     }
-    let after = host.files.latest(DECK_ID).unwrap_or_else(|| deck.clone());
+    let after = host.files.latest(&edited).unwrap_or_else(|| deck.clone());
     let checks = match (Deck::open(&deck), Deck::open(&after)) {
         (Ok(before), Ok(mut after)) => evaluate(&case.checks, &before, &mut after),
         (_, Err(e)) | (Err(e), _) => {
@@ -251,21 +275,60 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
         cases: Vec::new(),
         skipped: Vec::new(),
     };
-    'cases: for case in &cases {
-        let deck = match decks.read(&case.deck) {
-            Ok(deck) => deck,
-            Err(crate::cases::LoadError::NoLocalDecks(_)) => {
-                report.skipped.push(case.id.clone());
-                continue;
-            }
+    if cost(&model, 1, 1).is_none() && !options.allow_unpriced {
+        anyhow::bail!(
+            "{model} has no known price, so --max-cost cannot limit its spend; \
+             add it to PRICES or pass --allow-unpriced"
+        );
+    }
+    // Every deck is read before the first paid run, so a missing one fails fast.
+    let mut runnable = Vec::new();
+    for case in &cases {
+        match decks.read(&case.deck) {
+            Ok(deck) => runnable.push((case, deck)),
+            Err(crate::cases::LoadError::NoLocalDecks(_)) => report.skipped.push(case.id.clone()),
             Err(e) => return Err(e.into()),
-        };
+        }
+    }
+    let outcome = run_all(&options, &model, &runnable, &mut report).await;
+    report.median_seconds = median(report.cases.iter().map(|c| c.seconds).collect());
+    eprintln!(
+        "{}/{} passed, ${:.2}, median {:.0}s per run{}",
+        report.passed,
+        report.runs,
+        report.cost_usd,
+        report.median_seconds,
+        if report.skipped.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", {} skipped (no PRESENTATION_EVAL_LOCAL_DECKS)",
+                report.skipped.len()
+            )
+        }
+    );
+    // The report keeps every finished run, even when a later one failed.
+    if let Some(path) = &options.report {
+        std::fs::write(path, serde_json::to_string_pretty(&report)? + "\n")?;
+    }
+    outcome?;
+    Ok(report.passed == report.runs)
+}
+
+/// Runs `runnable` into `report`, stopping at the spend limit.
+async fn run_all(
+    options: &RunOptions,
+    model: &str,
+    runnable: &[(&Case, Vec<u8>)],
+    report: &mut Report,
+) -> anyhow::Result<()> {
+    'cases: for (case, deck) in runnable {
         for _ in 0..options.repeat {
             if report.cost_usd >= options.max_cost {
                 eprintln!("stopping: ${:.2} spent", report.cost_usd);
                 break 'cases;
             }
-            let (run, after, golden) = run_case(case, deck.clone(), &model).await?;
+            let (run, after, golden) = run_case(case, deck.clone(), model).await?;
             eprintln!(
                 "{} {} ({} calls, {}+{} tokens, ${:.3}, {:.0}s){}",
                 if run.passed { "pass" } else { "FAIL" },
@@ -301,24 +364,5 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             report.cases.push(run);
         }
     }
-    report.median_seconds = median(report.cases.iter().map(|c| c.seconds).collect());
-    eprintln!(
-        "{}/{} passed, ${:.2}, median {:.0}s per run{}",
-        report.passed,
-        report.runs,
-        report.cost_usd,
-        report.median_seconds,
-        if report.skipped.is_empty() {
-            String::new()
-        } else {
-            format!(
-                ", {} skipped (no PRESENTATION_EVAL_LOCAL_DECKS)",
-                report.skipped.len()
-            )
-        }
-    );
-    if let Some(path) = &options.report {
-        std::fs::write(path, serde_json::to_string_pretty(&report)? + "\n")?;
-    }
-    Ok(report.passed == report.runs)
+    Ok(())
 }

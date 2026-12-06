@@ -27,7 +27,7 @@
       "deck": "generated/kitchen-sink-financial.pptx",
       "instruction": "In the statement of operations table, FY2024 diluted EPS should read $ 1.31.",
       "checks": [
-        {"kind": "table_cell", "slide": 5, "shape": {"name": "Table 4"}, "row": 24, "col": 1, "contains": "1.31"},
+        {"kind": "table_cell", "slide": 5, "shape": {"name": "Table 4"}, "row": 24, "col": 1, "equals": "$ 1.31"},
         {"kind": "table_cell", "slide": 5, "shape": {"name": "Table 4"}, "row": 24, "col": 2, "equals": "$ 0.94"},
         {"kind": "unchanged", "except_slides": [5]}
       ],
