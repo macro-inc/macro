@@ -5,6 +5,7 @@ import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import {
   CurrentDriveSpan,
   DriveChat,
@@ -121,7 +122,10 @@ const refreshFolders = childSpan('drive.refresh_folders')(
   Effect.flatMap(DriveRefresh, (refresh) => refresh.folders)
 );
 
-/** Undoes one recorded action in its own interaction, and says how it went. */
+/**
+ * Undoes one recorded action in its own interaction, and says how it went.
+ * An Undo once pressed runs to its notice, even when Drive closes meanwhile.
+ */
 export const undoWithNotice = (
   undo: (
     stack: Context.Service.Shape<typeof DriveUndoStack>
@@ -137,7 +141,7 @@ export const undoWithNotice = (
       const notice = undoNotice(yield* undo(stack));
       if (notice) yield* notifier.notify(notice);
     })
-  );
+  ).pipe(Effect.uninterruptible);
 
 /** Tells the viewer what changed, with an Undo button for the recorded action. */
 const offerUndo = Effect.fnUntraced(function* (
@@ -309,7 +313,10 @@ export const moveWithUndo = (
     })
   ).pipe(Effect.uninterruptible);
 
-/** Records a move the Move dialog made, so its toast and Cmd+Z can undo it. */
+/**
+ * Says where the Move dialog moved items. While Drive is open it records the
+ * move, so the toast and Cmd+Z can undo it; once Drive closed it only says so.
+ */
 export const recordDialogMove = (
   snapshot: readonly EntityData[],
   folder: { id: string; name: string }
@@ -328,13 +335,18 @@ export const recordDialogMove = (
       count: changed.length || snapshot.length,
       destination: folder.name,
     };
-    if (changed.length === 0) return yield* notifier.notify(notice);
-    const undoId = yield* (yield* DriveUndoStack).recordMove({
+    const stack = yield* Effect.serviceOption(DriveUndoStack);
+    if (changed.length === 0 || Option.isNone(stack)) {
+      return yield* notifier.notify(notice);
+    }
+    const undoId = yield* stack.value.recordMove({
       items: changed,
       destinationFolderId: folder.id,
       destinationName: folder.name,
     });
-    yield* offerUndo(notice, undoId);
+    yield* offerUndo(notice, undoId).pipe(
+      Effect.provideService(DriveUndoStack, stack.value)
+    );
   }).pipe(Effect.uninterruptible);
 
 /**

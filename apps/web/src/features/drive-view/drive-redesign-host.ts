@@ -265,13 +265,27 @@ export function createDriveRedesignHost(options: {
     };
   };
 
+  // The Move dialog and the New launcher can finish after Drive closed: what
+  // they finish runs on its own fiber, over services that don't close with
+  // Drive. Only recording an Undo needs Drive open.
+  const outliving = Layer.mergeAll(
+    createDriveWritesLayer(options.userId),
+    DRIVE_REFRESH_LIVE,
+    DRIVE_NOTIFIER_LIVE,
+    driveTelemetryLayer()
+  );
+  const detach = (
+    effect: Effect.Effect<void, never, Layer.Success<typeof outliving>>
+  ) =>
+    fireAndForget(
+      Effect.runPromise(Effect.provide(effect, outliving)),
+      'drive-redesign'
+    );
+
   const runtime = createDriveRuntime(
     driveHostLayer(
       Layer.mergeAll(
-        createDriveWritesLayer(options.userId),
-        DRIVE_REFRESH_LIVE,
-        DRIVE_NOTIFIER_LIVE,
-        driveTelemetryLayer(),
+        outliving,
         DRIVE_CHAT_LIVE,
         Layer.succeed(DriveObserved, {
           viewerId: () => untrack(options.userId),
@@ -310,11 +324,15 @@ export function createDriveRedesignHost(options: {
       view: 'moveToProject',
       entities: snapshot,
       onFinish: () =>
-        runtime.fork(
+        detach(
           refreshDrive(snapshot.some((entity) => entity.type === 'project'))
         ),
-      onMoved: (folder) => runtime.fork(recordDialogMove(snapshot, folder)),
-      onError: () => runtime.fork(notify({ kind: 'move_failed' })),
+      onMoved: (folder) => {
+        const record = recordDialogMove(snapshot, folder);
+        if (runtime.isDisposed()) detach(record);
+        else runtime.fork(record);
+      },
+      onError: () => detach(notify({ kind: 'move_failed' })),
     });
   };
 
@@ -336,7 +354,7 @@ export function createDriveRedesignHost(options: {
           activeFolderId &&
           (createdType === 'database' || createdType === 'form')
         ) {
-          runtime.fork(
+          detach(
             fileCreatedIntoFolder(
               { id: created.id, blockName: createdType },
               { id: activeFolderId, name: destination }

@@ -116,6 +116,9 @@ const makeShareProvenanceReads = (
         });
       });
 
+    const failed = (batch: readonly DriveShareProvenanceRow[]) =>
+      Effect.sync(() => setRows(batch, () => 'failed'));
+
     const read = (
       batch: readonly DriveShareProvenanceRow[],
       context: TraceContext
@@ -137,16 +140,20 @@ const makeShareProvenanceReads = (
               })
             ),
             Effect.tapError((error) => Effect.sync(() => span.error(error))),
-            Effect.provideService(CurrentDriveSpan, span)
+            Effect.provideService(CurrentDriveSpan, span),
+            Effect.flatMap((answer) => settle(batch, answer)),
+            // Read them again when the rows on screen next change.
+            Effect.catchTag('DriveReadError', () => failed(batch)),
+            // A broken answer fails its batch, not the batches after it.
+            Effect.catchDefect((defect) =>
+              Effect.andThen(
+                Effect.sync(() => span.error(defect)),
+                failed(batch)
+              )
+            )
           );
         },
         (span) => Effect.sync(() => span.end())
-      ).pipe(
-        Effect.flatMap((answer) => settle(batch, answer)),
-        // Read them again when the rows on screen next change.
-        Effect.catchTag('DriveReadError', () =>
-          Effect.sync(() => setRows(batch, () => 'failed'))
-        )
       );
 
     const take = (queued: QueuedBatch) =>

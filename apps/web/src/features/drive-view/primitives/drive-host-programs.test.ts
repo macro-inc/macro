@@ -25,8 +25,10 @@ import {
   createFolderInline,
   driveHostLayer,
   moveWithUndo,
+  recordDialogMove,
   renameInline,
   trashWithUndo,
+  undoWithNotice,
 } from './drive-host-programs';
 import { createDriveRuntime } from './drive-runtime';
 import { RecordingSpan, spanName } from './drive-telemetry.test-helpers';
@@ -142,6 +144,7 @@ function fakeDrive(
   const layer = driveHostLayer(services);
   const runtime = ManagedRuntime.make(layer);
   return {
+    services,
     layer,
     run: <A, E>(
       program: Effect.Effect<
@@ -249,6 +252,56 @@ describe('moveWithUndo', () => {
     expect(drive.notices).toEqual([
       { kind: 'moved', count: 1, destination: 'Archive' },
     ]);
+  });
+});
+
+describe('undoWithNotice', () => {
+  it('says how an Undo went when Drive closes while it runs', async () => {
+    const started = Deferred.makeUnsafe<void>();
+    const release = Deferred.makeUnsafe<void>();
+    const drive = fakeDrive({
+      moveItem: () =>
+        Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(failed('move'))
+        ),
+    });
+    const { runtime, closeDrive } = createRoot((dispose) => ({
+      runtime: createDriveRuntime(drive.layer),
+      closeDrive: dispose,
+    }));
+    await runtime.run(moveWithUndo([doc('d1', 'f1')], 'f9', 'Archive'));
+
+    const undoing = runtime.runOr(
+      undoWithNotice((stack) => stack.undoLatest),
+      'closed'
+    );
+    await Effect.runPromise(Deferred.await(started));
+    closeDrive();
+    Deferred.doneUnsafe(release, Effect.void);
+
+    expect(await undoing).toBe('closed');
+    expect(drive.notices.at(-1)).toEqual({ kind: 'undo_failed' });
+  });
+});
+
+describe('recordDialogMove', () => {
+  it('offers Undo while Drive is open, and once it closed only says where items went', async () => {
+    const drive = fakeDrive();
+    const archive = { id: 'f9', name: 'Archive' };
+    await drive.run(recordDialogMove([doc('d1', 'f1')], archive));
+    expect(drive.undoButtons).toHaveLength(1);
+
+    await Effect.runPromise(
+      recordDialogMove([doc('d2')], archive).pipe(
+        Effect.provide(drive.services)
+      )
+    );
+    expect(drive.notices).toEqual([
+      { kind: 'moved', count: 1, destination: 'Archive' },
+      { kind: 'moved', count: 1, destination: 'Archive' },
+    ]);
+    expect(drive.undoButtons).toHaveLength(1);
   });
 });
 

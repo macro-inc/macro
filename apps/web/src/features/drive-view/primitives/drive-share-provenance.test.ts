@@ -15,6 +15,7 @@ type Request = {
   ids: string[];
   answer: (answer: DriveShareProvenanceAnswer) => void;
   fail: () => void;
+  breaks: () => void;
 };
 
 const databases = (count: number, from = 0) =>
@@ -60,6 +61,7 @@ function setup(initial: ReturnType<typeof databases>) {
             resume(
               Effect.fail(new DriveReadError({ read: 'share_provenance' }))
             ),
+          breaks: () => resume(Effect.die(new Error('malformed answer'))),
         });
         return Effect.sync(() => cancelled.push(ids));
       }),
@@ -77,6 +79,7 @@ function setup(initial: ReturnType<typeof databases>) {
       source,
       requests,
       cancelled,
+      readErrors: () => telemetry.spans.flatMap((span) => span.errors),
       spans: () =>
         telemetry.spans.map((span) => ({
           name: span.name,
@@ -133,6 +136,21 @@ describe('createDriveShareProvenanceSource', () => {
     view.requests[2].answer(page(view.requests[2].ids, []));
     view.requests[3].answer(page(view.requests[3].ids, []));
     expect(view.source.hasError()).toBe(false);
+    view.dispose();
+  });
+
+  it('fails a batch whose answer breaks, and keeps reading the queue', () => {
+    const view = setup(databases(250));
+    view.requests[0].breaks();
+    expect(view.source.hasError()).toBe(true);
+    expect(view.readErrors()).toHaveLength(1);
+
+    expect(view.requests).toHaveLength(2);
+    view.requests[1].answer(page(view.requests[1].ids, ['db-201']));
+    expect(view.source.get({ type: 'database', id: 'db-201' })?.teamName).toBe(
+      'Acme'
+    );
+    expect(view.source.isLoading()).toBe(false);
     view.dispose();
   });
 

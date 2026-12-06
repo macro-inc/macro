@@ -80,6 +80,8 @@ export function createDriveInlineEdit(options: {
         })
       );
       yield* Deferred.done(request.answer, exit);
+      // Drive closed meanwhile: the machine and `visit` went with it.
+      if (runtime.isDisposed()) return;
       machine.dispatch({
         t: 'commit-settled',
         saved: Exit.isSuccess(exit) && exit.value,

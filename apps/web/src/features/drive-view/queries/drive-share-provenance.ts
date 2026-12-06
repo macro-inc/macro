@@ -1,4 +1,5 @@
 import { NIL_UUID } from '@app/features/soup/filters';
+import type { Span } from '@macro-inc/observability';
 import {
   chainTrees,
   type GraphqlTargetTrees,
@@ -126,18 +127,48 @@ export function driveShareProvenanceFound(
   });
 }
 
+/** What the reader reads of one urql result. */
+type ProvenanceResult = Pick<
+  OperationResult<DriveSoupShareProvenanceQuery>,
+  'data' | 'error' | 'stale' | 'hasNext'
+>;
+
+/** A urql query: its request runs while something is subscribed. */
+type ProvenanceSource = {
+  subscribe: (onResult: (result: ProvenanceResult) => void) => {
+    unsubscribe: () => void;
+  };
+};
+
 /** The one query of Soup's GraphQL client the reader sends. */
 export type DriveShareProvenanceClient = {
   query: (
     document: typeof DriveSoupShareProvenanceDocument,
     variables: DriveSoupShareProvenanceQueryVariables,
     context: { requestPolicy: 'network-only' }
-  ) => {
-    toPromise: () => Promise<
-      Pick<OperationResult<DriveSoupShareProvenanceQuery>, 'data' | 'error'>
-    >;
-  };
+  ) => ProvenanceSource;
 };
+
+/**
+ * The query's first settled result. It stops listening once answered, and
+ * interrupting the read unsubscribes, which cancels the request.
+ */
+const firstResult = (source: ProvenanceSource, span: Span | undefined) =>
+  Effect.callback<ProvenanceResult>((resume) => {
+    let answered = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    const listen = () =>
+      source.subscribe((result) => {
+        if (answered || result.stale || result.hasNext) return;
+        answered = true;
+        subscription?.unsubscribe();
+        resume(Effect.succeed(result));
+      });
+    subscription = span ? span.run(listen) : listen();
+    // An answer that came while subscribing had nothing to unsubscribe yet.
+    if (answered) subscription.unsubscribe();
+    return Effect.sync(() => subscription?.unsubscribe());
+  });
 
 /**
  * The provenance reader over Soup's GraphQL client, which the feature root
@@ -150,21 +181,16 @@ export function graphqlDriveShareProvenanceReader(
   return Layer.succeed(DriveShareProvenanceReader, {
     read: (rows) =>
       Effect.flatMap(CurrentDriveSpan, (span) =>
-        Effect.tryPromise({
-          try: () => {
-            const query = () =>
-              client()
-                .query(
-                  DriveSoupShareProvenanceDocument,
-                  { input: { initial: driveShareProvenanceInput(rows) } },
-                  { requestPolicy: 'network-only' }
-                )
-                .toPromise();
-            return span ? span.run(query) : query();
-          },
+        Effect.try({
+          try: () =>
+            client().query(
+              DriveSoupShareProvenanceDocument,
+              { input: { initial: driveShareProvenanceInput(rows) } },
+              { requestPolicy: 'network-only' }
+            ),
           catch: (cause) =>
             new DriveReadError({ read: 'share_provenance', cause }),
-        })
+        }).pipe(Effect.flatMap((source) => firstResult(source, span)))
       ).pipe(
         Effect.map((result) => ({
           found: driveShareProvenanceFound(result.data),
