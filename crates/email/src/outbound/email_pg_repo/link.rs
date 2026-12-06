@@ -218,16 +218,17 @@ pub(super) async fn inbox_details_for_macro_id(
     use models_email::service::backfill::BackfillJobStatus;
     let details =
         email_db_client::links::get::fetch_inbox_details_for_macro_id(pool, macro_id).await?;
-    Ok(details
+    details
         .into_iter()
         .map(|inbox| {
             let link = inbox.link;
+            let sender_name = super::stored_sender_name(inbox.sender_name)?;
             let provider = match link.provider {
                 models_email::service::link::UserProvider::Gmail => UserProvider::Gmail,
                 models_email::service::link::UserProvider::Outlook => UserProvider::Outlook,
                 models_email::service::link::UserProvider::Imap => UserProvider::Imap,
             };
-            EmailInboxDetails {
+            Ok(EmailInboxDetails {
                 id: link.id,
                 macro_id: link.macro_id,
                 email_address: link.email_address,
@@ -240,6 +241,7 @@ pub(super) async fn inbox_details_for_macro_id(
                     signature_on_replies_forwards: inbox.settings.signature_on_replies_forwards,
                     signature: inbox.settings.signature,
                 },
+                sender_name,
                 is_primary: link.is_primary,
                 latest_backfill_status: inbox.latest_backfill_status.map(|status| match status {
                     BackfillJobStatus::Init => EmailBackfillStatus::Init,
@@ -257,7 +259,7 @@ pub(super) async fn inbox_details_for_macro_id(
                 has_calendar_data: inbox.has_calendar_data,
                 created_at: link.created_at,
                 updated_at: link.updated_at,
-            }
+            })
         })
-        .collect())
+        .collect()
 }

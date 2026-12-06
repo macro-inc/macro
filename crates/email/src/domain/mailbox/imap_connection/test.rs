@@ -219,6 +219,7 @@ fn request() -> ImapConnectRequest {
         imap: login.clone(),
         smtp: login,
         confirmed_hosts: vec!["mail.example.com".into()],
+        display_name: None,
     }
 }
 #[tokio::test]
