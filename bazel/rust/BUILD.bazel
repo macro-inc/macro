@@ -1,0 +1,34 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "rules_rust_relative_paths.patch",
+    "sqlx_cargo.sh",
+])
+
+# Which Cargo feature resolution first-party crates build with (.bazelrc).
+string_flag(
+    name = "profile",
+    build_setting_default = "local",
+    values = [
+        "local",
+        "workspace",
+        "test",
+    ],
+)
+
+config_setting(
+    name = "local",
+    flag_values = {":profile": "local"},
+)
+
+config_setting(
+    name = "workspace",
+    flag_values = {":profile": "workspace"},
+)
+
+config_setting(
+    name = "test",
+    flag_values = {":profile": "test"},
+)

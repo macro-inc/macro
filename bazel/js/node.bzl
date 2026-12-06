@@ -4,7 +4,7 @@ CI's web jobs and developers run Node from the Nix dev shell, which nixpkgs
 builds against the system ICU (76.1 for v24.18.0); the nodejs.org binary of the
 same version bundles ICU 78.3, which formats some locales differently (pt-PT
 12-hour times read "3:15 p.m." instead of "3:15 da tarde", failing
-clock-format.test.ts). tooling/bazel-experiment/write-bazelrc-user.sh passes the
+clock-format.test.ts). tooling/bazel-experiment/bazelrc_user.py passes the
 shell's binary as --repo_env=JS_NODE; without it, the download is used.
 """
 

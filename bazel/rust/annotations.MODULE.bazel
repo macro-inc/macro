@@ -1,0 +1,22 @@
+"""Per-crate settings for third-party crates: included by //:MODULE.bazel.
+
+Cargo gets these from Cargo.toml profiles or the Nix dev shell's environment.
+"""
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+
+# Cargo.toml [profile.dev.package.turso_*] opt-level = 2.
+crate.annotation(
+    crate = "turso_core",
+    rustc_flags = ["-Copt-level=2"],
+)
+
+crate.annotation(
+    crate = "turso_parser",
+    rustc_flags = ["-Copt-level=2"],
+)
+
+crate.annotation(
+    crate = "turso_ext",
+    rustc_flags = ["-Copt-level=2"],
+)

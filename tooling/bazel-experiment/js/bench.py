@@ -48,7 +48,9 @@ STATE = Path(os.environ.get("BAZEL_EXPERIMENT_STATE", Path.home() / ".local/stat
 LOGS = STATE / "js-bench" / "logs"
 RESULTS = HERE / "results.jsonl"
 JOBS = int(os.environ.get("BAZEL_EXPERIMENT_JOBS", "16"))
-BAZEL = os.environ.get("BAZEL", "bazel")
+# The launcher, relative to each run's working directory, so a fresh worktree
+# runs its own (it rewrites that worktree's .bazelrc.user).
+BAZEL = os.environ.get("BAZEL", "tooling/bazel-experiment/bazel")
 TS = "apps/web/src/lib/core/block.ts"
 COLD_DISK_CACHE = STATE / "scratch" / "js-cold-disk-cache"
 FRESH_WT = STATE / "scratch" / "js-fresh-wt"
@@ -98,7 +100,7 @@ COLD_BZ_SETUP = f"{BAZEL} clean && rm -rf {COLD_DISK_CACHE} {STATE}/vitest-modul
 # `fresh-cleanup` after the last.
 FRESH_SETUP = (
     f"{sys.executable} {Path(__file__).resolve()} fresh-cleanup; "
-    f"git worktree add --detach {FRESH_WT} HEAD && {FRESH_WT}/tooling/bazel-experiment/write-bazelrc-user.sh"
+    f"git worktree add --detach {FRESH_WT} HEAD"
 )
 FRESH_TARGETS = "//apps/web:typecheck //apps/web:biome //apps/web:oxlint"
 ALL_TARGETS = "//apps/web:typecheck //apps/web:vitest //apps/web:biome //apps/web:oxlint //apps/web:bundle_local_stack"

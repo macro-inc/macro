@@ -1,7 +1,7 @@
-# Directories Bazel never treats as packages or globs into. `node_modules` holds
-# 186k files per install; Cargo's `target` directories are build output.
+# Directories Bazel never loads packages from: package-manager and cargo output.
 ignore_directories([
     "**/node_modules",
-    "**/target",
     "**/.git",
+    "target",
+    "outputs",
 ])
