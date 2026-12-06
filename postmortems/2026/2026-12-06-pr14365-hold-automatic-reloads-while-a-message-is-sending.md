@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14365
 title: "fix(messages): hold automatic reloads while a message is sending"
 date: 2026-12-06
 area: "messages"
@@ -16,7 +16,7 @@ source: written
 
 # fix(messages): hold automatic reloads while a message is sending
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14365](https://github.com/macro-inc/macro/pull/14365).
 
 ## Symptom
 
