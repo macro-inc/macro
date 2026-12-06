@@ -115,11 +115,17 @@ function When(props: PartProps & { pinned?: boolean }) {
 
 /**
  * Opened by a press, the guest picker opens with the group; started open,
- * the group waits for a press on its search field.
+ * the group waits for a press on its search field. Closing the picker with
+ * no one invited returns to "Add guests".
  */
 function Guests(props: PartProps) {
   const model = useCalendarComposer();
   const [open, setOpen] = createSignal(props.defaultOpen ?? false);
+  let summary: HTMLButtonElement | undefined;
+  const rest = () => {
+    setOpen(false);
+    queueMicrotask(() => summary?.focus({ preventScroll: true }));
+  };
   const { guestDetail } = useComposerSummaryText();
   const count = () => model.guests.selected.length;
   return (
@@ -128,6 +134,7 @@ function Guests(props: PartProps) {
         when={open()}
         fallback={
           <ComposerSummary
+            ref={(element) => (summary = element)}
             name="guests"
             disabled={model.formIsDisabled()}
             title={
@@ -141,7 +148,10 @@ function Guests(props: PartProps) {
           />
         }
       >
-        <ComposerGuestsGroup pickerOpen={!props.defaultOpen} />
+        <ComposerGuestsGroup
+          pickerOpen={!props.defaultOpen}
+          onEmptyClose={rest}
+        />
       </Show>
     </ComposerRow>
   );

@@ -51,6 +51,7 @@ export function DesktopComposerFields(props: {
     calendar: false,
   });
   const groupRegions: Partial<Record<ComposerGroup, HTMLElement>> = {};
+  let guestSummary: HTMLButtonElement | undefined;
   const openGroup = (group: ComposerGroup) => {
     setOpenGroups(group, true);
     if (group !== 'guests')
@@ -121,6 +122,7 @@ export function DesktopComposerFields(props: {
                 when={openGroups.guests}
                 fallback={
                   <ComposerSummary
+                    ref={(element) => (guestSummary = element)}
                     name="guests"
                     disabled={model.formIsDisabled()}
                     title={
@@ -138,7 +140,14 @@ export function DesktopComposerFields(props: {
                   />
                 }
               >
-                <ComposerGuestsGroup />
+                <ComposerGuestsGroup
+                  onEmptyClose={() => {
+                    setOpenGroups('guests', false);
+                    queueMicrotask(() =>
+                      guestSummary?.focus({ preventScroll: true })
+                    );
+                  }}
+                />
               </Show>
             </ComposerRow>
             <div>

@@ -1503,7 +1503,6 @@ export default {
     guestListHidden: 'Gastenlijst verborgen',
     newGuests: 'Nieuwe gasten',
     invitedGuests: 'Uitgenodigde gasten',
-    removeGuest: '{{name}} verwijderen',
     add: 'Toevoegen',
     removeNotification: 'Herinnering {{offset}} verwijderen',
     otherNotificationsPreserved: {

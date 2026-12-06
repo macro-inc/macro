@@ -1449,7 +1449,6 @@ export default {
     guestListHidden: '게스트 목록 숨겨짐',
     newGuests: '새 게스트',
     invitedGuests: '초대된 게스트',
-    removeGuest: '{{name}} 제거',
     add: '추가',
     removeNotification: '{{offset}} 알림 제거',
     otherNotificationsPreserved: {

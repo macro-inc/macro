@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
+import UserGearIcon from '@icon/system/regular/user-gear.svg';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import { Dropdown } from '@ui';
 import { createUniqueId, For, Show } from 'solid-js';
@@ -41,6 +42,7 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
           disabled={props.disabled}
           field
           describedBy={props.disabledReason ? id : undefined}
+          leading={<UserGearIcon class="size-4 shrink-0 text-ink-muted" />}
         >
           {selected() || t('calendar.guestPermissions')}
         </ComposerMenuTrigger>

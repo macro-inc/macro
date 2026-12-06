@@ -1403,7 +1403,6 @@ export default {
     guestListHidden: '参与者列表已隐藏',
     newGuests: '新参与者',
     invitedGuests: '已邀请的参与者',
-    removeGuest: '移除{{name}}',
     add: '添加',
     removeNotification: '移除提醒：{{offset}}',
     otherNotificationsPreserved: {

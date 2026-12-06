@@ -1503,7 +1503,6 @@ export default {
     guestListHidden: 'Gæstelisten er skjult',
     newGuests: 'Nye gæster',
     invitedGuests: 'Inviterede gæster',
-    removeGuest: 'Fjern {{name}}',
     add: 'Tilføj',
     removeNotification: 'Fjern påmindelsen {{offset}}',
     otherNotificationsPreserved: {

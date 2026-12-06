@@ -504,7 +504,6 @@ export default {
   guestListHidden: 'Guest list hidden',
   newGuests: 'New guests',
   invitedGuests: 'Invited guests',
-  removeGuest: 'Remove {{name}}',
   addNotification: 'Add notification',
   add: 'Add',
   removeNotification: 'Remove {{offset}} notification',

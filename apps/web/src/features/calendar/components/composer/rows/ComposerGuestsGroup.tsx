@@ -4,7 +4,10 @@ import { EditorPopover } from '@property/editors/popover/EditorPopover';
 import { Dropdown, MenuLayer } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { organizerKeptGuests } from '../../../core/composer-guests';
+import {
+  hasComposerGuests,
+  organizerKeptGuests,
+} from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
 import { createGuestBusyMarks } from '../../../primitives/create-guest-busy-marks';
 import { EventGuestPicker } from '../EventGuestsEditor';
@@ -16,7 +19,13 @@ import { ComposerGuestRows } from '../parts/ComposerGuestRows';
  * The open guests group: the search field (its picker opens with the group),
  * one row per guest, then guest permissions.
  */
-export function ComposerGuestsGroup(props: { pickerOpen?: boolean } = {}) {
+export function ComposerGuestsGroup(
+  props: {
+    pickerOpen?: boolean;
+    /** The picker closed with no one invited: the group goes back to rest. */
+    onEmptyClose?: () => void;
+  } = {}
+) {
   const model = useCalendarComposer();
   const { current, added, disabled, selection } = createComposerGuestSelection(
     model.guests
@@ -38,9 +47,15 @@ export function ComposerGuestsGroup(props: { pickerOpen?: boolean } = {}) {
       selection.replace
     );
   const busyMarks = createGuestBusyMarks();
-  const close = () => {
+  const closed = () => {
     setOpen(false);
-    trigger?.focus({ preventScroll: true });
+    if (hasComposerGuests(model.guests.selected, model.guests.organizer?.email))
+      return false;
+    props.onEmptyClose?.();
+    return props.onEmptyClose !== undefined;
+  };
+  const close = () => {
+    if (!closed()) trigger?.focus({ preventScroll: true });
   };
   return (
     <div class="flex min-w-0 flex-col gap-2">
@@ -48,8 +63,10 @@ export function ComposerGuestsGroup(props: { pickerOpen?: boolean } = {}) {
         <Dropdown
           open={open()}
           onOpenChange={(next) => {
-            if (next) beginInteraction('calendar.composer.guests.search').end();
-            setOpen(next);
+            if (next) {
+              beginInteraction('calendar.composer.guests.search').end();
+              setOpen(true);
+            } else closed();
           }}
           placement="bottom-start"
         >
@@ -96,11 +113,7 @@ export function ComposerGuestsGroup(props: { pickerOpen?: boolean } = {}) {
           </Show>
         </Dropdown>
       </Show>
-      <ComposerGuestRows
-        selected={model.guests.selected}
-        canRemove={(guest) => !disabled() && selection.canRemove(guest)}
-        remove={selection.remove}
-      />
+      <ComposerGuestRows selected={model.guests.selected} />
       <Show when={model.guests.selected.length > 0 && model.showsGuestPolicy()}>
         <ComposerGuestPermissions {...model.guestPolicy} />
       </Show>

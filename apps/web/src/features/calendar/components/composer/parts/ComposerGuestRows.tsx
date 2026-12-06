@@ -1,17 +1,17 @@
 import { t } from '@app/lib/i18n';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { usePending } from '@app/observability/flow';
 import { UserIcon } from '@core/component/UserIcon';
 import CheckIcon from '@icon/system/regular/check.svg';
 import QuestionIcon from '@icon/system/regular/question-mark.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { useTeamAvailabilityQuery } from '@queries/calendar/team-availability';
-import { Button } from '@ui';
 import { createMemo, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   composerGuestAttendee,
   composerGuestKey,
   composerGuestName,
+  hasComposerGuests,
   orderedComposerGuests,
 } from '../../../core/composer-guests';
 import { composerAvailabilityRange } from '../../../primitives/composer-availability-range';
@@ -27,13 +27,15 @@ const RESPONSE_LABELS = {
   tentative: 'calendar.attendeeTentative',
   needs_action: 'calendar.attendeeNeedsAction',
 } as const;
+/** One row per guest; guests are removed by unchecking them in the picker. */
 export function ComposerGuestRows(props: {
   selected: SelectedEventEditorGuest[];
-  canRemove?: (guest: SelectedEventEditorGuest) => boolean;
-  remove?: (guest: SelectedEventEditorGuest) => void;
 }) {
   const model = useCalendarComposer();
+  // The organizer is listed only once someone else is invited.
   const guests = createMemo(() => {
+    if (!hasComposerGuests(props.selected, model.guests.organizer?.email))
+      return [];
     const ordered = orderedComposerGuests(
       props.selected,
       model.guests.organizer?.email
@@ -83,14 +85,10 @@ export function ComposerGuestRows(props: {
             return saved || composerGuestName(guest);
           };
           const response = () => attendee()?.responseStatus;
-          const removable = () =>
-            !organizer() &&
-            props.canRemove?.(guest) === true &&
-            props.remove !== undefined;
           return (
             <div
               role="listitem"
-              class="group/guest flex min-h-8 items-center gap-2 rounded-lg px-1"
+              class="flex min-h-8 items-center gap-2 rounded-lg px-1"
             >
               <span class="size-6 shrink-0">
                 <UserIcon
@@ -109,18 +107,13 @@ export function ComposerGuestRows(props: {
                 </span>
               </Show>
               <span class="min-w-4 flex-1" />
-              {/* Removing swaps the response mark for an X in the same spot. */}
-              <span class="relative grid size-6 shrink-0 place-items-center">
+              <span class="grid size-6 shrink-0 place-items-center">
                 <Show when={model.isEdit() && response()}>
                   <span
                     role="img"
                     aria-label={t(
                       RESPONSE_LABELS[response() ?? 'needs_action']
                     )}
-                    classList={{
-                      'touch:invisible not-touch:group-hover/guest:invisible not-touch:group-focus-within/guest:invisible':
-                        removable(),
-                    }}
                   >
                     <Show when={response() === 'accepted'}>
                       <CheckIcon class="size-3.5 text-success" />
@@ -135,26 +128,6 @@ export function ComposerGuestRows(props: {
                       <QuestionIcon class="size-3.5 text-ink-muted" />
                     </Show>
                   </span>
-                </Show>
-                <Show when={removable()}>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    class="absolute inset-0 opacity-0 touch:opacity-100 not-touch:group-hover/guest:opacity-100 focus-visible:opacity-100"
-                    aria-label={t('calendar.removeGuest', { name: name() })}
-                    onClick={() => {
-                      const interaction = beginInteraction(
-                        'calendar.composer.guest.remove'
-                      );
-                      try {
-                        props.remove?.(guest);
-                      } finally {
-                        interaction.end();
-                      }
-                    }}
-                  >
-                    <CloseIcon class="size-3.5" />
-                  </Button>
                 </Show>
               </span>
             </div>

@@ -21,6 +21,15 @@ export function composerGuestUser(guest: SelectedEventEditorGuest): IUser {
   };
 }
 
+/** Whether anyone besides the organizer is invited. */
+export function hasComposerGuests(
+  guests: SelectedEventEditorGuest[],
+  organizerEmail?: string
+): boolean {
+  const email = organizerEmail?.toLowerCase();
+  return guests.some((guest) => guestEmail(guest).toLowerCase() !== email);
+}
+
 /** Keep the organizer at the top without adding an unsaved organizer to the attendee list. */
 export function orderedComposerGuests(
   guests: SelectedEventEditorGuest[],
