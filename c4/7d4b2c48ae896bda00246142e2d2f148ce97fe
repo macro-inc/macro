@@ -1,0 +1,145 @@
+crates/connect_server/src/run.rs
+  s_be904517fa7b0a::t_d61615b6dd3693 121-122,124,171,173-177
+crates/connect_api_connectors/AGENTS.md
+  s_be904517fa7b0a::t_c42bb7e9a5c236 11-13,17,19-20,24-25,27-30
+crates/connect_api_connectors/Cargo.toml
+  s_be904517fa7b0a::t_fa9cb206956698 17,30,38-39,41-42,44-45,47,49,54-58
+crates/connect_api_connectors/src/domain.rs
+  s_be904517fa7b0a::t_44b0e66372387f 1-2,4-10,13-16,18,20
+crates/connect_api_connectors/src/domain/autodesk.rs
+  s_be904517fa7b0a::t_177cf78468e3ae 14-17,422,434,455,509,524,554,574,606
+crates/connect_api_connectors/src/domain/autodesk/test.rs
+  s_be904517fa7b0a::t_50931268207f75 15-16,18
+crates/connect_api_connectors/src/domain/connector.rs
+  s_be904517fa7b0a::t_921349738ffea4 1-136
+crates/connect_api_connectors/src/domain/connector/test.rs
+  s_be904517fa7b0a::t_e0463b62e57624 1-28
+crates/connect_api_connectors/src/domain/google_drive.rs
+  s_be904517fa7b0a::t_d8748818fd523a 13-16,453,492,510,514,587,591,613,634,690,747,793,832,902,977,994,1081-1083
+crates/connect_api_connectors/src/domain/google_drive/test.rs
+  s_be904517fa7b0a::t_177cc8ea4f68fc 2,13
+crates/connect_api_connectors/src/domain/google_forms.rs
+  s_be904517fa7b0a::t_639d718bf9c6a9 10,241-242
+crates/connect_api_connectors/src/domain/google_forms/test.rs
+  s_be904517fa7b0a::t_ba3597b511c889 12
+crates/connect_api_connectors/src/domain/google_meet.rs
+  s_be904517fa7b0a::t_eb571a440305aa 7,228
+crates/connect_api_connectors/src/domain/google_tasks.rs
+  s_be904517fa7b0a::t_85fff44335689f 8,309,389
+crates/connect_api_connectors/src/domain/google_tasks/test.rs
+  s_be904517fa7b0a::t_d7501e1e78e1e7 12
+crates/connect_api_connectors/src/domain/highlevel.rs
+  s_be904517fa7b0a::t_e1b3fe4755e1cc 11-13,16-19,532,539,542,565,582,590,609,645,688,715-719,756,758,769,808
+crates/connect_api_connectors/src/domain/highlevel/test.rs
+  s_be904517fa7b0a::t_108f89e1617b3e 12-13,15,222,233
+crates/connect_api_connectors/src/domain/highlevel/token.rs
+  s_be904517fa7b0a::t_4a7ea32805eebe 1-88
+crates/connect_api_connectors/src/domain/highlevel/token/test.rs
+  s_be904517fa7b0a::t_543562c690ce2c 1-91
+crates/connect_api_connectors/src/domain/models.rs
+  s_be904517fa7b0a::t_58e3c55623b163 1-2,5,16,18,20,27,29,31,33,42,44,46,49-189
+crates/connect_api_connectors/src/domain/ports.rs
+  s_be904517fa7b0a::t_9fe60de2c8c190 1-7,10-11,14-17,48-235
+crates/connect_api_connectors/src/domain/service.rs
+  s_be904517fa7b0a::t_7ba0cc2d3ba5d7 1-167
+crates/connect_api_connectors/src/domain/service/test.rs
+  s_be904517fa7b0a::t_1aec7e5cc47d5d 1-485
+crates/connect_api_connectors/src/domain/slack.rs
+  s_be904517fa7b0a::t_3ca5a7aa97d5b7 16,373,392,410
+crates/connect_api_connectors/src/domain/slack/test.rs
+  s_be904517fa7b0a::t_4685adc2e8249d 10-11
+crates/connect_api_connectors/src/domain/slack_home.rs
+  s_be904517fa7b0a::t_b6f916c8fce12a 15,20-23,35-37,45,90,99-100,103,107,110,113,121,142-170,172-173,199-215,217-233,236-262,266-285,304,319-320,324,327,332,335,341,351,357-366
+crates/connect_api_connectors/src/domain/slack_home/view.rs
+  s_be904517fa7b0a::t_9ff258073b03ea 9
+crates/connect_api_connectors/src/domain/youtube.rs
+  s_be904517fa7b0a::t_e704cf6eeb1a32 8,250,263-264,442
+crates/connect_api_connectors/src/domain/youtube/test.rs
+  s_be904517fa7b0a::t_57611075674249 11
+crates/connect_api_connectors/src/inbound.rs
+  s_be904517fa7b0a::t_fce48307a00b0e 1-2,5,8
+crates/connect_api_connectors/src/inbound/mcp_server.rs
+  s_be904517fa7b0a::t_9a28f8e14319dd 3-4,19-24,26-27,30,33-36,38-39,42-72,84,120,147-148,169,174,178-184
+crates/connect_api_connectors/src/inbound/slack_home.rs
+  s_be904517fa7b0a::t_ce78ba3535b564 1-114
+crates/connect_api_connectors/src/lib.rs
+  s_be904517fa7b0a::t_b083ce09c42deb 5-6
+crates/connect_api_connectors/src/outbound.rs
+  s_be904517fa7b0a::t_4a4a74253c9f97 7
+crates/connect_api_connectors/src/outbound/autodesk.rs
+  s_be904517fa7b0a::t_48090ec837fb9d 14,16-21,23-24,26-27,29-31,36,44,68-70,72,82,97-98,127-164
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  s_be904517fa7b0a::t_276fcf0f638945 7,9,13-14,16-20,28,37,69-71,80-82,113,123-129,132,145-154,157-172,174-189,191-232,234-250,252-297
+crates/connect_api_connectors/src/outbound/google_drive/test.rs
+  s_be904517fa7b0a::t_78f9554369e6fd 1-7,9,17-53
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  s_be904517fa7b0a::t_fb636e21d3412f 10,13-16,19,30,34-35,40,49-51,53,55-58,63-69,73-74,80-87,90-91,97-104,108-109,111-119,168,173-182,187,192,199-204,212-218,226,228,230,232,234,236
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  s_be904517fa7b0a::t_a5fb0982034c5b 22-28,44,55,57,69,101,113-118,128,164,173,198,203-206,209,212,217,224,232,255-315,317-319,330
+crates/connect_api_connectors/src/outbound/highlevel/test.rs
+  s_be904517fa7b0a::t_773532fb444f99 3,17,33,41,48
+crates/connect_api_connectors/src/outbound/rest.rs
+  s_be904517fa7b0a::t_8a097e1ba23fed 1-186
+crates/connect_api_connectors/src/outbound/slack.rs
+  s_be904517fa7b0a::t_c7b5c4d935339b 12-18,55,63,79-81,87,89,95,106,109,115-116,127,134,138,149-234,236-237,242
+crates/connect_api_connectors/src/test_support.rs
+  s_be904517fa7b0a::t_e2958cbcbec2f6 3
+crates/connect_gateway/AGENTS.md
+  s_be904517fa7b0a::t_248f9ce68777d0 11-15,17,19-20,24-26,28-35
+crates/connect_gateway/Cargo.toml
+  s_be904517fa7b0a::t_c19c3b72579c79 20,31,36,38-39,46,48-52
+crates/connect_gateway/src/domain.rs
+  s_be904517fa7b0a::t_f43c647f5874a8 1-14
+crates/connect_gateway/src/domain/models.rs
+  s_be904517fa7b0a::t_59037e7dbff850 1-93
+crates/connect_gateway/src/domain/negotiation.rs
+  s_be904517fa7b0a::t_28e6ae66362473 1-62
+crates/connect_gateway/src/domain/negotiation/test.rs
+  s_be904517fa7b0a::t_0320050914f50e 1-57
+crates/connect_gateway/src/domain/ports.rs
+  s_be904517fa7b0a::t_69bf8472ff19ee 1-30
+crates/connect_gateway/src/domain/service.rs
+  s_be904517fa7b0a::t_ae611536672d47 1-197
+crates/connect_gateway/src/domain/service/test.rs
+  s_be904517fa7b0a::t_e3af0477821390 1-464
+crates/connect_gateway/src/inbound/axum_router.rs
+  s_be904517fa7b0a::t_b82657f6f0deae 9-10,16,30,32,34,36,40-41,43-50
+crates/connect_gateway/src/inbound/proxy.rs
+  s_be904517fa7b0a::t_71144251367ca0 1-3,19-26,32-36,39,51-52,63-65,78,82-92,112,115,120-123,129,133-135,139-141,149,151-159,161-169,171-172,203-207
+crates/connect_gateway/src/lib.rs
+  s_be904517fa7b0a::t_c2c3a81a3ffed0 5-7
+crates/connect_gateway/src/outbound.rs
+  s_be904517fa7b0a::t_9cbfd3865e7f56 5
+crates/connect_gateway/src/outbound/vendor_mcp.rs
+  s_be904517fa7b0a::t_97bb4a4a237613 1-3,7-28,35,49-56,64,66-67,74-80,83-136
+crates/connect_gateway/src/outbound/vendor_mcp/test.rs
+  s_be904517fa7b0a::t_de134ed02e55fb 1-52
+crates/connect_gateway/src/test_support.rs
+  s_be904517fa7b0a::t_5cb9e7caa5cdbc 3
+crates/connect_server/src/api_connector_test.rs
+  s_be904517fa7b0a::t_939971f34aae01 49-57,137,556,560-565,569-570,609-669
+crates/connect_server/src/gateway_test.rs
+  s_be904517fa7b0a::t_5b09eb09961140 395-522
+crates/connect_server/src/router.rs
+  s_be904517fa7b0a::t_e95efbedfff96a 6,8,49-50,77,104-112,125,168
+crates/connect_server/src/slack_home_test.rs
+  s_be904517fa7b0a::t_dbce64a5636e46 27,115,337-340
+crates/connect_server/src/vendor_mocks/test.rs
+  s_be904517fa7b0a::t_055f1419d4f62a 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c47d4b2c48ae896bda00246142e2d2f148ce97fe",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
