@@ -1144,6 +1144,7 @@ async fn test_accept_team_invite(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let accepted_invite = team_repo
         .accept_team_invite(&team_invite_id, &user_id)
         .await?;
+    assert!(!accepted_invite.seat_included);
     let team_member = accepted_invite.member;
 
     assert_eq!(team_member.user_id.as_ref(), "macro|user3@user.com");
@@ -1157,6 +1158,71 @@ async fn test_accept_team_invite(pool: Pool<Postgres>) -> anyhow::Result<()> {
         .unwrap();
 
     assert!(err.to_string().contains("The team does not exist"));
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("teams"))
+)]
+async fn an_agent_account_accepting_an_invite_joins_on_an_included_seat(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let team_repo = TeamRepositoryImpl::new(pool.clone());
+
+    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
+    let team_invite_id = uuid::Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_0a12);
+    let user_id = MacroUserIdStr::parse_from_str("macro|agent@example.com")?;
+    let agent_macro_user_id = uuid::Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_0a11);
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user (id, username, email, stripe_customer_id)
+        VALUES ($1, 'agent@example.com', 'agent@example.com', 'cus_agent_test')
+        "#,
+        agent_macro_user_id,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id, "isAgent") VALUES ('macro|agent@example.com', 'agent@example.com', $1, TRUE)"#,
+        agent_macro_user_id,
+    )
+    .execute(&pool)
+    .await?;
+    // The account decides, not the invite: this one is a plain invite.
+    sqlx::query!(
+        r#"
+        INSERT INTO team_invite (id, team_id, email, team_role, invited_by, created_at, last_sent_at)
+        SELECT $1, id, 'agent@example.com', 'member', owner_id, NOW(), NOW()
+        FROM team
+        WHERE id = $2
+        "#,
+        team_invite_id,
+        team_id,
+    )
+    .execute(&pool)
+    .await?;
+
+    let accepted_invite = team_repo
+        .accept_team_invite(&team_invite_id, &user_id)
+        .await?;
+
+    assert!(accepted_invite.seat_included);
+    assert!(team_repo.is_seat_included(&team_id, &user_id).await?);
+    let billable = team_repo.get_billable_team_members(&team_id).await?;
+    assert!(
+        !billable
+            .iter()
+            .any(|member| member.user_id.as_ref() == user_id.as_ref())
+    );
+
+    // Undoing the join leaves no membership behind, whatever the seat.
+    team_repo
+        .rollback_accept_team_invite(&accepted_invite)
+        .await?;
+    assert!(!team_repo.is_seat_included(&team_id, &user_id).await?);
+    assert_eq!(team_repo.get_team_role(&team_id, &user_id).await?, None);
 
     Ok(())
 }
@@ -1873,10 +1939,12 @@ async fn test_add_user_to_team(pool: Pool<Postgres>) -> anyhow::Result<()> {
             .any(|invite| invite.team_id == team_id)
     );
 
-    let member = team_repo
+    let added = team_repo
         .add_user_to_team(&team_id, &user_id, false)
         .await?
         .expect("user should have been added");
+    assert!(!added.seat_included);
+    let member = added.member;
 
     assert_eq!(member.team_id, team_id);
     assert_eq!(member.user_id.as_ref(), user_id.as_ref());
@@ -1900,6 +1968,65 @@ async fn test_add_user_to_team(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
     let seat_count = team_repo.get_team_seat_count(&team_id).await?;
     assert_eq!(seat_count, seat_count_before + 1);
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("teams"))
+)]
+async fn an_agent_account_joining_directly_gets_an_included_seat(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let team_repo = TeamRepositoryImpl::new(pool.clone());
+
+    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
+    let user_id = MacroUserIdStr::parse_from_str("macro|agent@example.com")?;
+    let agent_macro_user_id = uuid::Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_0a11);
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user (id, username, email, stripe_customer_id)
+        VALUES ($1, 'agent@example.com', 'agent@example.com', 'cus_agent_test')
+        "#,
+        agent_macro_user_id,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id, "isAgent") VALUES ('macro|agent@example.com', 'agent@example.com', $1, TRUE)"#,
+        agent_macro_user_id,
+    )
+    .execute(&pool)
+    .await?;
+
+    // A domain or invite-link join asks for a billed seat.
+    let added = team_repo
+        .add_user_to_team(&team_id, &user_id, false)
+        .await?
+        .expect("agent account should have been added");
+
+    assert!(added.seat_included);
+    assert!(team_repo.is_seat_included(&team_id, &user_id).await?);
+    let billable = team_repo.get_billable_team_members(&team_id).await?;
+    assert!(
+        !billable
+            .iter()
+            .any(|member| member.user_id.as_ref() == user_id.as_ref())
+    );
+    // An agent account on an included seat is not an agent teammate.
+    assert!(!team_repo.is_team_agent(&team_id, &user_id).await?);
+
+    sqlx::query!(
+        r#"
+        INSERT INTO team_agents (user_id, team_id, persona_seed)
+        VALUES ('macro|agent@example.com', $1, '{}')
+        "#,
+        team_id,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(team_repo.is_team_agent(&team_id, &user_id).await?);
 
     Ok(())
 }
@@ -1935,11 +2062,12 @@ async fn test_included_seat_survives_remove_and_rollback(
 
     assert!(!team_repo.is_seat_included(&team_id, &agent_id).await?);
 
-    let member = team_repo
+    let added = team_repo
         .add_user_to_team(&team_id, &agent_id, true)
         .await?
         .expect("agent should have been added");
-    assert_eq!(member.role, TeamRole::Member);
+    assert!(added.seat_included);
+    assert_eq!(added.member.role, TeamRole::Member);
     assert!(team_repo.is_seat_included(&team_id, &agent_id).await?);
     assert!(
         !team_repo

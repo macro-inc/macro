@@ -97,11 +97,8 @@ test("the menu after the subject copies the thread's link and its id", async ({
   await titleMenu(page, 'Agenda', /^Copy Link/);
   did('AL-616');
   await expectClipboard(page, `${mailbox.front.origin}/app/mail/${ids.Agenda}`);
-  // A copy item keeps the menu open: Copy ID is picked from the same menu.
-  await page
-    .getByRole('menu')
-    .getByRole('menuitem', { name: /^Copy ID/ })
-    .click();
+  // A copy item closes the menu: Copy ID is picked from it opened again.
+  await titleMenu(page, 'Agenda', /^Copy ID/);
   did('AL-617');
   await expectClipboard(page, ids.Agenda);
 });

@@ -302,6 +302,7 @@ fn a_routine_token_signs_its_routine_and_scope() {
         SignedClaims::routine(
             None,
             routine,
+            None,
             Some(agent_correlation::scope::SessionScope::DryRun)
         ),
         SignedClaims {
@@ -311,8 +312,48 @@ fn a_routine_token_signs_its_routine_and_scope() {
             agent_correlation_id: None,
             agent_scope: Some(agent_correlation::scope::SessionScope::DryRun),
             routine_id: Some(routine),
+            routine_run: None,
         }
     );
+}
+
+/// A real run's token signs the run, so the AI its code spends is the run's.
+#[test]
+fn a_routine_run_token_signs_its_run() {
+    use base64::Engine;
+
+    let routine = macro_uuid::Uuid::from_u128(7);
+    let run = RoutineRun {
+        routine_id: routine,
+        run_id: macro_uuid::Uuid::from_u128(8),
+        root_id: macro_uuid::Uuid::from_u128(9),
+        step: Some(2),
+    };
+    let token = encode_macro_api_token(
+        SignedClaims::routine(None, routine, Some(run), None).token_args(
+            "fusion".into(),
+            "macro|owner@example.com".into(),
+            None,
+            "fixture".into(),
+            include_str!(
+                "../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
+            )
+            .into(),
+            60,
+        ),
+    )
+    .unwrap();
+    let payload = token.split('.').nth(1).unwrap();
+    let claims: serde_json::Value = serde_json::from_slice(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(payload)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(claims["routine_id"], routine.to_string());
+    assert_eq!(claims["routine_run_id"], run.run_id.to_string());
+    assert_eq!(claims["routine_root_id"], run.root_id.to_string());
+    assert_eq!(claims["routine_step"], 2);
 }
 
 #[tokio::test]

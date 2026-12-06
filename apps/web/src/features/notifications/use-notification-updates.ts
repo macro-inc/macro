@@ -10,7 +10,7 @@ import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
 import { teamKeys } from '@queries/team/keys';
 import { onCleanup } from 'solid-js';
 import { match, P } from 'ts-pattern';
-import { passwordKeys } from '../passwords/queries/keys';
+import { invalidateAgentAccessStates } from '../passwords/queries/agent-requests';
 import { scheduledActionKeys } from '../routines/queries/keys';
 import type { NotificationSource } from './notification-source';
 import type { UnifiedNotification } from './types';
@@ -91,11 +91,12 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
         queryKey: calendarKeys.joinRequests(content.eventId).queryKey,
       });
     })
-    // An open item's pane lists the new agent request.
+    // An open item's pane and the agent's teammate sidebar list the new request.
     .with({ tag: 'password_access_requested' }, () => {
-      queryClient.invalidateQueries({
-        queryKey: passwordKeys.agentRequests._def,
-      });
+      fireAndForget(
+        invalidateAgentAccessStates(queryClient),
+        'notifications.password-access-requested'
+      );
     })
     .with({ tag: 'crm_discussion' }, () => {
       const parent = {

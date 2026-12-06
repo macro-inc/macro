@@ -83,6 +83,21 @@ fn style_matrix_fill_and_font_ref() {
 }
 
 #[test]
+fn placeholder_styles_beat_font_ref() {
+    // A styled title with a white fill: PowerPoint keeps the master's title
+    // color, so the text stays readable (it would be white on white).
+    let sp = r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></p:spPr><p:style><a:lnRef idx="2"><a:schemeClr val="dk1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="dk1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="dk1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp>"#;
+    let (_, shapes) = shapes(sp);
+    let run = &shapes[0].text.as_ref().unwrap().paragraphs[0].runs[0];
+    assert_eq!(
+        run.props.fill,
+        Fill::Solid(Rgba::from_hex("000000").unwrap()),
+        "the master title style's tx1 beats fontRef's lt1"
+    );
+    assert_eq!(run.props.size, 44.0, "title style size");
+}
+
+#[test]
 fn groups_and_alternate_content() {
     let grp = format!(
         r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="5" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="1270000" y="0"/><a:ext cx="1270000" cy="1270000"/><a:chOff x="0" y="0"/><a:chExt cx="2540000" cy="2540000"/></a:xfrm></p:grpSpPr>{}</p:grpSp><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:v="urn:schemas-microsoft-com:vml" Requires="v">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>"#,

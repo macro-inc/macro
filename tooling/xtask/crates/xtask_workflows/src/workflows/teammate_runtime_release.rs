@@ -2,21 +2,19 @@
 //! `main` builds to the release catalog, numbering it itself.
 //!
 //! On a push to `main` that touches the runtime's inputs ([`PATHS`]), or a
-//! dispatch from `main` to retry one (`scripts/teammate_runtime_release.sh`),
-//! for a commit on `main` that descends from the newest release's: evaluate `.#macro-agent-runtime`'s derivation and
-//! stop, without a build, when the newest release of its `major.minor` has
-//! it. Otherwise build it and stop when that newest release has the same
-//! archive. Otherwise publish the bundle under `agent-runtime-bundles/<sha>/`
-//! (the same bundle the Agent runtime rollout publishes) and create
-//! `agent-runtime-bundles/releases/<version>.json` at the next patch:
-//! `packages/teammate`'s `version` owns major.minor, and the first release
-//! of one takes the version as written. A revert is released again, as the
-//! newest. The first release of a major pins its template contract
-//! (`contracts/<major>.json`); a later release of that major with another
-//! one fails. Every object is created once and never overwritten. The
-//! workflow commits nothing, writes no database and rolls nothing out.
+//! dispatch from `main` to retry one: build `teammates_admin`, evaluate
+//! `.#macro-agent-runtime`'s derivation and plan its release
+//! (`teammates_admin runtime publish`); when the newest release of its
+//! `major.minor` has that derivation, stop without a build. Otherwise build
+//! the bundle and hand it to `teammates_admin runtime publish`, which
+//! releases it at the next patch unless the newest release has the same
+//! archive. The versioning, `main`'s-history and template contract checks
+//! and every write are `hosted_runtimes::domain::runtime_publish`, straight
+//! to the bucket with this workflow's key: control planes only read the
+//! catalog. The workflow commits nothing, writes no database and rolls
+//! nothing out.
 
-use gh_workflow::expr::typed::github;
+use gh_workflow::expr::typed::{StepHandle, StepOutput, Str, github};
 use gh_workflow::{
     Concurrency, Event, Job, Level, Permissions, Push, Run, Step, Workflow, WorkflowDispatch,
 };
@@ -67,6 +65,22 @@ const PATHS: &[RepoGlob<'static>] = &[
 
 const ARTIFACT_DIR: xtask_paths::RuntimePath<'static> =
     xtask_paths::runtime_path!("target/teammate-runtime-release");
+const CLI_PATH: xtask_paths::RuntimePath<'static> =
+    xtask_paths::runtime_path!("target/teammate-runtime-release-cli");
+
+struct PlanOutputs {
+    build: StepOutput<Str>,
+    drv: StepOutput<Str>,
+    contract: StepOutput<Str>,
+}
+const PLAN: StepHandle<PlanOutputs> = StepHandle::new(
+    "plan",
+    PlanOutputs {
+        build: StepOutput::new("plan", "build"),
+        drv: StepOutput::new("plan", "drv"),
+        contract: StepOutput::new("plan", "contract"),
+    },
+);
 
 /// Build the workflow.
 pub fn teammate_runtime_release() -> Workflow {
@@ -84,8 +98,8 @@ pub fn teammate_runtime_release() -> Workflow {
             .push(push)
             .workflow_dispatch(WorkflowDispatch::default()))
         // One release at a time, none cancelled: a cancelled run could leave
-        // a bundle without its release record until the next push. The
-        // script still handles a patch another run took first.
+        // a bundle without its release record until the next push. A patch
+        // another run took first is still handled.
         .concurrency(Concurrency::new("teammate-runtime-release").cancel_in_progress(false))
         .add_job("release", release())
 }
@@ -103,6 +117,7 @@ fn release() -> Job {
         .runs_on(runners::Runner::Mid.with_cache_tag("firecracker-image"))
         .timeout_minutes(120u32)
         .add_env(("ARTIFACT_DIR", ARTIFACT_DIR.as_str()))
+        .add_env(("CLI_DIR", CLI_PATH.as_str()))
         .add_step(
             ActionsCheckout::new("Checkout")
                 .r#ref(github().sha())
@@ -111,16 +126,43 @@ fn release() -> Job {
         )
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix_with_cache())
+        .add_step(steps::setup_dev_shell_named("agent-daemon"))
+        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
+        .add_step(
+            Step::new("Build teammates_admin")
+                .run(include_str!("scripts/build_rollout_cli.sh"))
+                .add_env(("CLI_PACKAGE", "teammates_admin"))
+                .add_env(("CLI_BIN", "teammates_admin"))
+                // Without `mail`, which links Kafka's C library; with
+                // `release`, the only build that carries the AWS SDK.
+                .add_env(("CLI_DEFAULT_FEATURES", "false"))
+                .add_env(("CLI_FEATURE", "release"))
+                .shell("bash"),
+        )
         .add_step(with_bucket(
-            Step::new("Publish the release unless its runtime is released")
+            Step::new("Plan the release")
                 .run(concat!(
                     include_str!("scripts/agent_runtime_pack.sh"),
                     include_str!("scripts/agent_runtime_bundle.sh"),
-                    include_str!("scripts/teammate_runtime_release.sh")
+                    include_str!("scripts/teammate_runtime_release_plan.sh")
                 ))
+                .id(PLAN.id())
                 .shell("bash")
                 // Compares commits, so a re-run of an old run can't
                 // release older code as a newer patch.
+                .add_env(("GH_TOKEN", github().token())),
+        ))
+        .add_step(with_bucket(
+            Step::new("Build and publish the release")
+                .run(concat!(
+                    include_str!("scripts/agent_runtime_pack.sh"),
+                    include_str!("scripts/agent_runtime_bundle.sh"),
+                    include_str!("scripts/teammate_runtime_release_publish.sh")
+                ))
+                .if_condition(PLAN.outputs.build.read().eq("true"))
+                .shell("bash")
+                .add_env(("DRV", PLAN.outputs.drv.read()))
+                .add_env(("CONTRACT", PLAN.outputs.contract.read()))
                 .add_env(("GH_TOKEN", github().token())),
         ))
         .add_step(steps::teardown_nix())

@@ -120,6 +120,7 @@ fn context_with_resources(
         history: Arc::new(InitiativeHistory::new(
             PgActivityRepo::new(pool),
             access.clone(),
+            Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility),
         )),
         access,
         resources,

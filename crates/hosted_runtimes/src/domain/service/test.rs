@@ -73,10 +73,10 @@ pub(crate) fn computer(id: ComputerId, phase: Phase) -> Computer {
         state: ComputerState {
             phase,
             power: Power::On,
-            macrod_connected: false,
+            daemon_connected: false,
             provision_traceparent: None,
             setup: None,
-            macrod_misses: 0,
+            daemon_misses: 0,
             recent_crashes: vec![],
             power_on_requested: false,
             capacity_wait: None,
@@ -420,8 +420,8 @@ async fn retry_a_computer_that_gave_up_restarts_it() {
         vec![
             Effect::Restart { host: HOST },
             Effect::ScheduleTimer {
-                kind: TimerKind::MacrodMissing,
-                at: now() + crate::domain::lifecycle::MACROD_GRACE,
+                kind: TimerKind::DaemonMissing,
+                at: now() + crate::domain::lifecycle::DAEMON_GRACE,
             },
         ]
     );
