@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_id, mcp_url, secret_ciphertext, secret_nonce, secret_encrypted_data_key, secret_kms_key_id, secret_encryption_version FROM tenant_client_setups WHERE session_token = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "mcp_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "secret_encryption_version",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "95b5516f65d31b72bdb58e1d35cf255e22f42c8e20a85c438c3476d20091a5ad"
+}

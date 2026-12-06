@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.customer_id, c.external_user_id, c.app_id FROM grants g JOIN connections c ON c.id = g.connection_id WHERE g.refresh_by <= $1 AND c.status = 'active' ORDER BY g.refresh_by LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "app_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "20dc4b7c4981d7b8eefebe74ad131e47770550450b9a12c8bf8423249b60143c"
+}

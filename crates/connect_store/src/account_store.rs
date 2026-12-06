@@ -426,11 +426,6 @@ impl AccountRepository for PostgresRepository {
     }
 }
 
-/// Counts a user as active in the running UTC month, once. `$1` is the
-/// customer and `$2` the user. Runtime use in `oauth_store` until it moves to
-/// query macros; everything else reads the file with `query_file!`.
-pub(super) const ACTIVE_USER_SQL: &str = include_str!("../queries/record_active_user.sql");
-
 #[async_trait::async_trait]
 impl connect_connections::domain::Customers for PostgresRepository {
     async fn record_active_user(&self, customer_id: Uuid, user_id: &str) -> Result<(), Error> {

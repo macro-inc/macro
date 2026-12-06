@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO customer_clients (customer_id, app_id, client_id, secret_ciphertext, secret_nonce, secret_encrypted_data_key, secret_kms_key_id, secret_encryption_version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (customer_id, app_id, client_id) DO UPDATE SET secret_ciphertext = EXCLUDED.secret_ciphertext, secret_nonce = EXCLUDED.secret_nonce, secret_encrypted_data_key = EXCLUDED.secret_encrypted_data_key, secret_kms_key_id = EXCLUDED.secret_kms_key_id, secret_encryption_version = EXCLUDED.secret_encryption_version, replaced_at = NULL RETURNING created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8c58335f951343ff8a42ead0c0970a15d0b0cabad225f7aed48842d3a738221b"
+}

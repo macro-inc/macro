@@ -40,7 +40,8 @@ implement every context's storage port (`PostgresRepository`, `PgAdminStore`,
   into an `Option` still compiles, then fails on a NULL. Every column read into
   an `Option` carries `AS "name?"`; a non-null aggregate `AS "name!"`.
 - Test code (`test.rs` files, `test_support`, `PostgresRepository::grant`)
-  stays on runtime queries, so the cache holds production queries only;
-  `oauth_store.rs` is runtime-checked until its own conversion.
+  stays on runtime queries, so the cache holds production queries only.
+- SQL run from two call sites lives once in `queries/*.sql`, read with
+  `query_file!` / `query_file_as!`.
 - Migrations are frozen as applied: add a new one, never edit one.
 - `test-support` carries `TestDatabase` and seed rows for `connect_server`.
