@@ -5,6 +5,9 @@ Task templates store a name and typed task configuration. Personal templates are
 `crates/task_templates` owns task-template CRUD and persistence. Shared ownership,
 revision guards, calendar arithmetic, and reusable field configuration live in
 `crates/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
+Templates saved before the Agent field may hold agents in their Assignees
+default; reads move the first one to an Agent default and keep only people in
+Assignees, so the composer submits what the server accepts.
 
 ## Rollout
 

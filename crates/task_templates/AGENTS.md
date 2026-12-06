@@ -17,11 +17,13 @@ limit) come from `crates/entity_templates`.
   migration.
 - Accept a replayed creation id only for the same creator, ownership, name
   and configuration, and recheck current team membership.
+- Normalise legacy content when the domain service reads it (agents once sat
+  in the Assignees default); never rewrite stored JSON for it.
 - Fixed dates stay calendar labels and relative intervals stay bounded;
   template metadata never rewrites legacy absolute defaults.
 
 ## Checks
 
-- No retained tests: `cargo check -p task_templates` (migrated local MacroDB
-  or current SQLx metadata); after query changes,
-  `nix develop --command just prepare_db`.
+- `cargo test -p task_templates` (migrated local MacroDB or current SQLx
+  metadata); `src/domain/test.rs` covers reads with a fake repository. After
+  query changes, `nix develop --command just prepare_db`.
