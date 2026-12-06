@@ -14,7 +14,7 @@ import {
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { parseMacroAppLink } from '../../../utils/calendar-description';
 import { ComposerDescription } from '../parts/ComposerDescription';
-import { ComposerPlaceholder } from './ComposerSummary';
+import { ComposerPlaceholder, opened } from './ComposerSummary';
 
 type TextRowProps = {
   field: 'description' | 'location';
@@ -138,10 +138,11 @@ export function ComposerTextRow(props: TextRowProps) {
                   class="justify-start px-0 text-left"
                   aria-label={value() ? undefined : label()}
                   disabled={model.fieldIsDisabled(props.field)}
-                  onClick={() => {
-                    beginInteraction('calendar.composer.location.open').end();
-                    if (summary) reveal(summary);
-                  }}
+                  onClick={() =>
+                    opened('location', () => {
+                      if (summary) reveal(summary);
+                    })
+                  }
                 >
                   <span
                     class="min-w-0 truncate"

@@ -72,7 +72,9 @@ export function ComposerDescriptionEditor(
         // A 36px field like the location's: the editor's first and last blocks
         // add their 6px to this, so a line sits 8px in. No focus edge: the
         // caret shows focus.
-        'min-h-9 px-3 py-px keyboard:has-focus-visible:border-transparent not-touch:not-data-disabled:hover:overlay-button-tertiary-hover',
+        'min-h-9 px-3 py-px keyboard:has-focus-visible:border-transparent',
+        !props.sheet &&
+          'not-touch:not-data-disabled:hover:overlay-button-tertiary-hover',
         props.resting && 'bg-transparent',
         // 44px like the sheet's rows, the first line on the row's middle.
         props.sheet && 'min-h-11 bg-transparent px-0 py-1.5'

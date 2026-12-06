@@ -1,7 +1,6 @@
-import { beginInteraction } from '@app/observability/flow';
 import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
-import type { ComposerSummaryName } from './ComposerSummary';
+import { type ComposerSummaryName, opened } from './ComposerSummary';
 
 /**
  * A group's resting value in a phone sheet: the whole row, icon included, as
@@ -25,16 +24,7 @@ export function PhoneSummary(props: {
       fullWidth
       class="grid h-auto grid-cols-[18px_minmax(0,1fr)] content-center items-start gap-x-3 whitespace-normal px-3 text-left"
       disabled={props.disabled}
-      onClick={() => {
-        const interaction = beginInteraction(
-          `calendar.composer.${props.name}.open`
-        );
-        try {
-          props.onOpen();
-        } finally {
-          interaction.end();
-        }
-      }}
+      onClick={() => opened(props.name, props.onOpen)}
     >
       <span
         aria-hidden="true"

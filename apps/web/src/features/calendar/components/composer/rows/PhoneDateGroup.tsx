@@ -10,7 +10,6 @@ import {
   type Accessor,
   createEffect,
   createSignal,
-  createUniqueId,
   For,
   on,
   onCleanup,
@@ -39,8 +38,6 @@ export function PhoneDateGroup(props: {
   const summary = useComposerSummaryText();
   const when = model.when;
   const [open, setOpen] = createSignal(props.defaultOpen ?? false);
-  const startId = createUniqueId();
-  const endId = createUniqueId();
   const [startMount, setStartMount] = createSignal<HTMLDivElement>();
   const [endMount, setEndMount] = createSignal<HTMLDivElement>();
   let group: HTMLDivElement | undefined;
@@ -80,14 +77,11 @@ export function PhoneDateGroup(props: {
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || (!inlineStart() && !inlineEnd())) return;
     const endpoint = inlineStart() ? 'start' : 'end';
-    const control = when.state.active?.endsWith('-date')
-      ? 'data-composer-date'
-      : 'data-phone-time-control';
     event.preventDefault();
     event.stopPropagation();
     when.close();
     group
-      ?.querySelector<HTMLButtonElement>(`[${control}="${endpoint}"]`)
+      ?.querySelector<HTMLButtonElement>(`[data-composer-date="${endpoint}"]`)
       ?.focus({ preventScroll: true });
   };
   const openGroup = () => {
@@ -161,7 +155,6 @@ export function PhoneDateGroup(props: {
                   >
                     <div
                       ref={endpoint === 'start' ? setStartMount : setEndMount}
-                      id={endpoint === 'start' ? startId : endId}
                       data-when-inline={endpoint}
                     >
                       <div class="pb-2 pl-[42px] pr-3">

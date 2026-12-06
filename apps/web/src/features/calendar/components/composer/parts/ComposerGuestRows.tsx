@@ -82,8 +82,8 @@ export function ComposerGuestRows(props: {
             <div
               role="listitem"
               class={cn(
-                'flex items-center rounded-lg px-1',
-                props.sheet ? 'min-h-11 gap-3' : 'min-h-8 gap-2'
+                'flex items-center rounded-lg',
+                props.sheet ? 'min-h-11 gap-3' : 'min-h-8 gap-2 px-1'
               )}
             >
               <span class="size-6 shrink-0">

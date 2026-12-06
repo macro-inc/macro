@@ -36,11 +36,16 @@ export function PhoneGuestsGroup(props: { defaultOpen?: boolean } = {}) {
     onChange: model.guestPolicy.onChange,
   });
   let picker: HTMLDivElement | undefined;
+  let group: HTMLDivElement | undefined;
   const reveal = () => {
     setOpen(true);
-    queueMicrotask(() =>
-      picker?.querySelector<HTMLButtonElement>('button')?.click()
-    );
+    queueMicrotask(() => {
+      const add = picker?.querySelector<HTMLButtonElement>('button');
+      // Someone who can't add guests reads the list: focus stays in the
+      // group the summary opened rather than falling to the page.
+      if (add) add.click();
+      else group?.focus({ preventScroll: true });
+    });
   };
   const summary = useComposerSummaryText();
   const showsPermissions = () =>
@@ -70,40 +75,48 @@ export function PhoneGuestsGroup(props: { defaultOpen?: boolean } = {}) {
             />
           }
         >
-          <Show when={!disabled()}>
-            <div ref={picker}>
-              <PhoneMenuTrigger
-                menu="people"
-                title={t('calendar.addGuests')}
-                value={t('calendar.addGuests')}
-                icon={<UsersIcon class="size-4" />}
-                placeholder
-              />
-            </div>
-            <Show when={menus.when.state.active === 'people'}>
-              <TraceFlow name="calendar.composer.people">
-                <MobileComposerPeoplePage
-                  current={current}
-                  added={added}
-                  onAddedChange={selection.replace}
+          <div
+            ref={group}
+            role="group"
+            aria-label={t('calendar.guests')}
+            tabindex="-1"
+            class="outline-none"
+          >
+            <Show when={!disabled()}>
+              <div ref={picker}>
+                <PhoneMenuTrigger
+                  menu="people"
+                  title={t('calendar.addGuests')}
+                  value={t('calendar.addGuests')}
+                  icon={<UsersIcon class="size-4" />}
+                  placeholder
                 />
-              </TraceFlow>
+              </div>
+              <Show when={menus.when.state.active === 'people'}>
+                <TraceFlow name="calendar.composer.people">
+                  <MobileComposerPeoplePage
+                    current={current}
+                    added={added}
+                    onAddedChange={selection.replace}
+                  />
+                </TraceFlow>
+              </Show>
             </Show>
-          </Show>
-          {/* No height while no one but the organizer is listed. */}
-          <SheetRow class="min-h-0">
-            <ComposerGuestRows selected={model.guests.selected} sheet />
-          </SheetRow>
-          <Show when={model.guests.guestListHidden}>
-            <p class="px-3 pb-2 text-xs text-ink-muted">
-              {t('calendar.guestListHidden')}
-            </p>
-          </Show>
-          <Show when={model.guests.readOnlyReason}>
-            {(reason) => (
-              <p class="px-3 pb-2 text-xs text-ink-muted">{reason()}</p>
-            )}
-          </Show>
+            {/* No height while no one but the organizer is listed. */}
+            <SheetRow class="min-h-0">
+              <ComposerGuestRows selected={model.guests.selected} sheet />
+            </SheetRow>
+            <Show when={model.guests.guestListHidden}>
+              <p class="px-3 pb-2 text-xs text-ink-muted">
+                {t('calendar.guestListHidden')}
+              </p>
+            </Show>
+            <Show when={model.guests.readOnlyReason}>
+              {(reason) => (
+                <p class="px-3 pb-2 text-xs text-ink-muted">{reason()}</p>
+              )}
+            </Show>
+          </div>
         </Show>
       </SheetGroup>
       <Show when={showsPermissions()}>
