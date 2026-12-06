@@ -26,6 +26,9 @@ export function DesktopCalendarTime(props: {
   disabled?: boolean;
   open: boolean;
   compact?: boolean;
+  /** Draws the failure edge, as on the end of a range that ends too early. */
+  invalid?: boolean;
+  class?: string;
   onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
   onOpen: (reset: () => void) => void;
   onClose: () => void;
@@ -187,10 +190,13 @@ export function DesktopCalendarTime(props: {
     >
       <div
         ref={anchor}
+        data-slot="time-field"
         class={cn(
-          'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
+          'relative shrink-0 border border-transparent bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
           'h-8 touch:h-11 min-w-0 flex-1 rounded-lg text-sm',
-          props.compact && 'w-24.5 flex-none'
+          props.compact && 'w-24.5 flex-none',
+          props.invalid && 'border-failure',
+          props.class
         )}
       >
         <span class="relative block size-full">
@@ -205,6 +211,7 @@ export function DesktopCalendarTime(props: {
             aria-controls={id}
             aria-activedescendant={activeDescendant()}
             aria-autocomplete="both"
+            aria-invalid={props.invalid || undefined}
             disabled={props.disabled}
             value={display().time}
             onFocus={() => {

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { EventTransparency } from '@service-calendar/generated/schemas/eventTransparency';
 import type { EventVisibility } from '@service-calendar/generated/schemas/eventVisibility';
 import type { CalendarUpdateScope } from '@service-email/client';
@@ -11,7 +12,10 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { EventEditorDisabledFields } from '../components/composer/event-form-model';
-import { eventDateValidationError } from '../components/composer/event-form-model';
+import {
+  eventDateValidationError,
+  eventRangeErrorField,
+} from '../components/composer/event-form-model';
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
 import type { CalendarComposerOptions } from '../core/composer';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
@@ -85,6 +89,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const timeZoneRangeInvalid = () =>
     controller.canSave() && !preparedSubmission();
   const canSave = () => controller.canSave() && !timeZoneRangeInvalid();
+  // A time a daylight-saving change skips names no single control.
+  const rangeErrorField = () =>
+    eventRangeErrorField(
+      state(),
+      controller.dateRangeError() !== undefined &&
+        controller.dateRangeError() !== t('calendar.invalidTimeZoneRange')
+    );
   const metadataIsDisabled = () => {
     if (formIsDisabled() || detailsLocked()) return true;
     return fieldIsReadOnly('title');
@@ -289,6 +300,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     isDirty,
     canSave,
     timeZoneRangeInvalid,
+    rangeErrorField,
     metadataIsDisabled,
     visibilityIsDisabled,
     timeZoneIsDisabled,

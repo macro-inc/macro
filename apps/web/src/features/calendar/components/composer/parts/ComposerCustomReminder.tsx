@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
-import { Button, Dropdown, NumberUnitInput } from '@ui';
+import { Button, Dropdown, Input } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { customReminderMinutes } from '../../../utils/event-reminders';
 import {
@@ -16,19 +16,20 @@ export function ComposerCustomReminder(props: {
   disabled: boolean;
   onAdd: (minutes: number) => void;
 }) {
-  // NaN while empty: the number field's own empty value.
-  const [amount, setAmount] = createSignal(Number.NaN);
+  // The typed digits, never a number: an empty or invalid amount stays empty.
+  const [amount, setAmount] = createSignal('');
+  // The failure edge shows once the amount was edited or Enter was pressed.
+  const [touched, setTouched] = createSignal(false);
   const [unit, setUnit] = createSignal<ReminderUnit>('minutes');
   const units = () => [
     { value: 'minutes' as const, label: t('calendar.reminderUnitMinutes') },
     { value: 'hours' as const, label: t('calendar.reminderUnitHours') },
     { value: 'days' as const, label: t('calendar.reminderUnitDays') },
   ];
-  const minutes = () =>
-    Number.isNaN(amount())
-      ? undefined
-      : customReminderMinutes(String(amount()), unit());
+  const minutes = () => customReminderMinutes(amount(), unit());
+  const invalid = () => touched() && minutes() === undefined;
   const add = () => {
+    setTouched(true);
     const value = minutes();
     if (props.disabled || value === undefined) return;
     const interaction = beginInteraction('calendar.composer.reminder.custom');
@@ -40,38 +41,35 @@ export function ComposerCustomReminder(props: {
   };
   return (
     <div class="flex items-center gap-2 p-1">
-      <NumberUnitInput
-        minValue={0}
-        step={1}
-        formatOptions={{ maximumFractionDigits: 0, useGrouping: false }}
-        disabled={props.disabled}
-        rawValue={amount()}
-        validationState={
-          !Number.isNaN(amount()) && minutes() === undefined
-            ? 'invalid'
-            : 'valid'
+      <Input
+        ref={(element: HTMLInputElement) =>
+          queueMicrotask(() => {
+            if (element.isConnected) element.focus();
+          })
         }
-        onRawValueChange={setAmount}
+        variant="value"
+        type="text"
+        inputMode="numeric"
+        class="h-9 w-20 rounded-lg px-3 text-sm aria-invalid:ring-0"
+        aria-label={t('calendar.customReminderAmount')}
+        aria-invalid={invalid() || undefined}
+        disabled={props.disabled}
+        value={amount()}
+        onInput={(event) => {
+          const digits = event.currentTarget.value.replace(/\D/g, '');
+          event.currentTarget.value = digits;
+          setAmount(digits);
+          setTouched(true);
+        }}
         // The menu around this row reads typed keys as typeahead; Enter adds.
-        onKeyDown={(event: KeyboardEvent) => {
+        onKeyDown={(event) => {
           if (event.key !== 'Escape') event.stopPropagation();
           if (event.key === 'Enter') {
             event.preventDefault();
             add();
           }
         }}
-      >
-        <NumberUnitInput.Frame>
-          <NumberUnitInput.Input
-            ref={(element: HTMLInputElement) =>
-              queueMicrotask(() => {
-                if (element.isConnected) element.focus();
-              })
-            }
-            aria-label={t('calendar.customReminderAmount')}
-          />
-        </NumberUnitInput.Frame>
-      </NumberUnitInput>
+      />
       <Dropdown placement="bottom-start">
         <ComposerMenuTrigger
           label={t('calendar.customReminderUnit')}
@@ -98,7 +96,7 @@ export function ComposerCustomReminder(props: {
       <Button
         variant="secondary"
         size="md"
-        class="ml-auto"
+        class="ml-auto h-9"
         disabled={props.disabled || minutes() === undefined}
         onClick={add}
       >

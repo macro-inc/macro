@@ -91,6 +91,33 @@ export function eventDateValidationError(
   }
   return undefined;
 }
+/** A date or time control of the composer's range. */
+export type EventRangeField = `${'start' | 'end'}-${'date' | 'time'}`;
+
+/**
+ * The one control a range problem is about: an entry that is missing or not
+ * a date, else the end of a range that ends before it starts (its date when
+ * it falls on an earlier day or the event is all day).
+ */
+export function eventRangeErrorField(
+  state: Pick<EventEditorInitialValues, 'allDay' | 'start' | 'end'>,
+  endsTooEarly: boolean
+): EventRangeField | undefined {
+  const kind = state.allDay ? 'date' : 'time';
+  for (const endpoint of ['start', 'end'] as const) {
+    const value = state[endpoint];
+    const valid =
+      !!value &&
+      (state.allDay
+        ? parseLocalDate(value) !== undefined
+        : !Number.isNaN(new Date(value).getTime()));
+    if (!valid) return `${endpoint}-${kind}`;
+  }
+  if (!endsTooEarly) return undefined;
+  return state.allDay || state.end.slice(0, 10) < state.start.slice(0, 10)
+    ? 'end-date'
+    : 'end-time';
+}
 const isDateOnly = (value: string) => parseLocalDate(value) !== undefined;
 
 /** Option displayed by an event editor recurrence selector. */
