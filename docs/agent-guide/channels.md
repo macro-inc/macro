@@ -1221,10 +1221,13 @@ and `find-match-active` under `[data-find-highlights]`) over the same row
 text the index reads, redrawn when rows mount, without touching message DOM. Enter and Shift+Enter step through
 `goToMessage` (a reply opens its thread), as do `Cmd+G` and `Cmd+Shift+G`
 while the field has the focus; a step whose match isn't rendered shows a
-spinner in the count until it is. A held key's repeats are dropped while
-the match it moved to loads, and at the end of the known matches they only
-ask for the next page, so holding Enter never runs ahead and nothing moves on
-release; a new step stops the window load of the match it moved past. Escape closes the bar, stops a step's
+spinner in the count until it is: rendered and scrolled into view. The
+active match never gets ahead of what's on screen: a held key's repeats that
+arrive while a match is revealed or a page is read are dropped, never queued
+or deferred, so a held key moves as fast as the channel shows matches and
+nothing moves on release. At the end of the known matches a repeat only asks
+for the next page; a press waits for it once. A new press while a match loads
+stops the window load of the match it moved past. Escape closes the bar, stops a step's
 window load and the requests in flight, clears the highlights and gives the
 focus to the message list; reopening on the same text reuses the pages read.
 **Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in the channel,

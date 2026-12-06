@@ -825,9 +825,7 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
   const log = await openChannel(page, { search: 1500, timeline: 300 });
   await openFind(page);
   await typeTerm(page, 'alpha');
-  await expect
-    .poll(() => countText(page), { timeout: 10_000 })
-    .toMatch(/\+$/);
+  await expect.poll(() => countText(page), { timeout: 10_000 }).toMatch(/\+$/);
   /** The count, whether a match is still being revealed, and where the
    * active match is drawn: in the list's view or not. */
   const sample = () =>
@@ -837,9 +835,8 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
       const revealing = !!count?.querySelector('[aria-hidden]');
       const list = document.querySelector('[data-channel-message-list]');
       const active = [...(CSS.highlights.get('find-match-active') ?? [])];
-      const row = active[0]?.startContainer.parentElement?.closest(
-        '[data-message-id]'
-      );
+      const row =
+        active[0]?.startContainer.parentElement?.closest('[data-message-id]');
       let inView = false;
       if (row && list) {
         const r = row.getBoundingClientRect();
