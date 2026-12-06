@@ -232,3 +232,16 @@ fn morph_matches_its_definition() {
         }
     }
 }
+
+/// A radius past the image's longest side spans the whole image, so it
+/// matches the definition (and allocates no more than the image needs).
+#[test]
+fn morph_clamps_a_huge_radius() {
+    let (w, h) = (13, 11);
+    let a: Vec<u8> = (0..w * h).map(|i| (i * 37 % 256) as u8).collect();
+    for dilate in [true, false] {
+        let mut got = a.clone();
+        morph(&mut got, w, h, 1.0e9, dilate);
+        assert_eq!(got, naive_morph(&a, w, h, 13, dilate), "dilate={dilate}");
+    }
+}

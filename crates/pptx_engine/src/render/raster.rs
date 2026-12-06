@@ -764,7 +764,9 @@ fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
     if r <= 0 || w == 0 || h == 0 {
         return;
     }
-    let r = r as usize;
+    // Past the longest side every window already spans the whole line, so a
+    // larger radius changes nothing but the buffers' size.
+    let r = (r as usize).min(w.max(h));
     let mut window = Window::new(r, w.max(h), dilate);
     let mut line = vec![0u8; w.max(h)];
     for row in a.chunks_exact_mut(w) {
