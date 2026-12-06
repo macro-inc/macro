@@ -486,7 +486,7 @@ export const settings = {
       trigger:
         'dialog "Connect email", button "Gmail" or "Outlook / Microsoft 365"',
       source: [
-        'src/features/inbox/AddInboxDialog.tsx',
+        'src/features/inbox/AddInboxFlow.tsx',
         'src/lib/core/email-link/ProviderDialog.tsx',
       ],
     },
@@ -496,7 +496,7 @@ export const settings = {
       fn: ['F-006'],
       action: 'Cancel the Add inbox dialog',
       trigger: 'button "Cancel" / dismiss',
-      source: ['src/features/inbox/AddInboxDialog.tsx'],
+      source: ['src/features/inbox/AddInboxFlow.tsx'],
     },
     {
       id: 'AX-031',
@@ -748,10 +748,10 @@ export const settings = {
       id: 'STX-001',
       surface: 'SX-01',
       fn: ['F-189'],
-      state: '"Loading accounts…"',
+      state: '"Loading accounts"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
-      note: 'tested: the "Loading accounts…" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
+      note: 'tested: the "Loading accounts" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
     },
     {
       id: 'STX-002',
@@ -765,7 +765,7 @@ export const settings = {
       id: 'STX-003',
       surface: 'SX-01',
       fn: ['F-148'],
-      state: '"Loading signatures…" / "Loading signature…"',
+      state: '"Loading signatures"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
     },

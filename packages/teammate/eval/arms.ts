@@ -67,6 +67,8 @@ export type BrainInputs = {
   readonly runDirectory: string;
   /** Pi's model runtime, through Macro's gateways (`models.ts`). */
   readonly models: () => Promise<ModelRuntime>;
+  /** The owner's time zone as the world's Macro answers it; none when absent. */
+  readonly ownerTimeZone: string | undefined;
 };
 
 export type Arm = {
@@ -99,6 +101,11 @@ const pi =
           runtime: inputs.models,
           agentDirectory: join(inputs.runDirectory, 'pi', 'agent'),
           skills: [packagedSkills],
+          time: {
+            askOwner: true,
+            now: () => Temporal.Now.instant(),
+            ownerZone: async () => inputs.ownerTimeZone,
+          },
         }),
         sessions: sessionFiles({
           directory: join(inputs.runDirectory, 'pi', 'sessions'),

@@ -19,6 +19,8 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_invites;
+mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
 mod api;
@@ -103,8 +105,7 @@ use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter
 use agent_harness::outbound::containers::HarnessContainers;
 use agent_harness::outbound::cursor::{CursorContainerManager, PgCursorApiKeys, PostgresJournal};
 use agent_harness::outbound::daytona::{
-    AnthropicApiKey as AnthropicApiKeySecret, DaytonaApiKey as DaytonaApiKeySecret,
-    DaytonaContainerManager, DaytonaSettings, Snapshot,
+    DaytonaApiKey as DaytonaApiKeySecret, DaytonaContainerManager, DaytonaSettings, Snapshot,
 };
 use agent_harness::outbound::egress::EgressProvisioner;
 use agent_harness::outbound::forward::RedisCommandForwarder;
@@ -153,7 +154,7 @@ use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
 use containers::{InMemRuntime, RoutedContainers};
-use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
+use cursor_api_key::cipher::CursorApiKeyCipher;
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
@@ -509,16 +510,8 @@ pub async fn run() -> anyhow::Result<()> {
     // Containers: the sandbox provider (local Docker when a developer has
     // opted in, Daytona otherwise) plus Cursor cloud agents for the `@cursor`
     // bot, routed per session.
-    // The Anthropic key rides into every sandbox's environment; without it the
-    // runtime has no model provider at all (`container/opencode.json` enables
-    // only `anthropic`), so managed sessions would advertise no models and
-    // fail every prompt.
-    if config.anthropic_api_key.trim().is_empty() {
-        tracing::warn!(
-            "ANTHROPIC_API_KEY is unset: managed sandboxes have no model provider; external agent sessions are unaffected"
-        );
-    }
-    let anthropic_api_key = AnthropicApiKeySecret::new(config.anthropic_api_key.clone());
+    // A sandbox's model calls go through the egress's Anthropic gateway on
+    // its session token; no provider key enters a sandbox.
     let sandbox = if config.dev_dangerous_local_containers {
         if !matches!(config.environment, Environment::Local) {
             anyhow::bail!("DEV_DANGEROUS_LOCAL_CONTAINERS is only allowed when ENVIRONMENT=local");
@@ -533,7 +526,6 @@ pub async fn run() -> anyhow::Result<()> {
             docker_binary: config.local_container_docker_binary.clone(),
             image: config.local_container_image.clone(),
             network: network.to_owned(),
-            anthropic_api_key: anthropic_api_key.clone(),
         }))
     } else {
         // Credential-less boot is deliberate: external sessions need no
@@ -549,7 +541,6 @@ pub async fn run() -> anyhow::Result<()> {
                 api_url: config.daytona_api_url.clone(),
                 api_key: DaytonaApiKeySecret::new(config.daytona_api_key.clone()),
                 snapshot: Snapshot::new(config.daytona_snapshot.clone()),
-                anthropic_api_key,
             },
             pending_commands.clone(),
         ))
@@ -886,7 +877,7 @@ pub async fn run() -> anyhow::Result<()> {
         &secrets,
         tool_context.clone(),
         pool.clone(),
-        aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(macro_kms::AwsKms::new(&aws_config)),
         macro_auth::middleware::decode_jwt::JwtValidationArgs::new_with_secret_manager(
             config.environment,
             &secrets,
@@ -1157,8 +1148,8 @@ pub async fn run() -> anyhow::Result<()> {
     let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
-            agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
-                aws_sdk_kms::Client::new(&aws_config),
+            agent_api_keys::outbound::KmsAgentKeyCipher::reader(macro_kms::AwsKms::new(
+                &aws_config,
             )),
             agent_api_keys::outbound::EntitlementKeyPlans::new(
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
@@ -1203,9 +1194,7 @@ pub async fn run() -> anyhow::Result<()> {
     // harness whose IAM role grants more than it uses.
     let cursor_keys = PgCursorApiKeys::new(
         pool.clone(),
-        KmsCursorApiKeyCipher::new(AwsKmsCiphertexts::decrypting(aws_sdk_kms::Client::new(
-            &aws_config,
-        ))),
+        CursorApiKeyCipher::reader(macro_kms::AwsKms::new(&aws_config)),
     );
     // Which repositories a session may work on is the owner's question, not
     // the deployment's: the same App credentials the egress proxy mints tokens
@@ -1268,10 +1257,10 @@ pub async fn run() -> anyhow::Result<()> {
     let codex_connections: Option<Arc<dyn codex_connection::domain::ConnectionService>> = config
         .codex_oauth_kms_key_id()
         .map(|key| {
-            let cipher = codex_connection::outbound::cipher::EnvelopeCipher::new(
-                aws_sdk_kms::Client::new(&aws_config),
-                key,
-            )?;
+            let cipher = codex_connection::outbound::cipher::KmsStateCipher::writer(
+                macro_kms::AwsKms::new(&aws_config),
+                key.parse::<macro_kms::KmsKeyId>()?,
+            );
             let repository = codex_connection::outbound::postgres::PostgresRepository::new(
                 pool.clone(),
                 Arc::new(cipher),
@@ -1499,24 +1488,36 @@ pub async fn run() -> anyhow::Result<()> {
     // Each dial also reports which sessions its runtime still serves, which
     // the harness loads once it exists below.
     let (live_sessions, mut live_session_reports) = tokio::sync::mpsc::unbounded_channel();
+    // The commands agent computers' guest daemons are sent, and the outcomes
+    // they answer, whichever replica holds their socket.
+    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_commands = Arc::new(
+        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+            guest_store.clone(),
+            computers::guest::RedisGuestCommandBus::new(redis.clone()),
+        ),
+    );
     // Macro computers: the fleet operator (when this deployment drives a
     // fleet) and presence that turns macrod connects into lifecycle events.
     let computer_operator = computers::operator(
         &config,
         computer_fleet,
         &pool,
-        Arc::new(computers::harness_service(&pool)),
-        Arc::new(computers::default_agent::BotDefaultAgents::new(
-            bots::domain::service::BotServiceImpl::new(
+        computers::HostedHarnesses::new(
+            Arc::new(computers::harness_service(&pool)),
+            Arc::new(computers::default_agent::BotDefaultAgents::new(
+                bots::domain::service::BotServiceImpl::new(
+                    PgBotsRepo::new(pool.clone()),
+                    broker.clone(),
+                    computers::harness_service(&pool),
+                ),
                 PgBotsRepo::new(pool.clone()),
-                broker.clone(),
-                computers::harness_service(&pool),
-            ),
-            PgBotsRepo::new(pool.clone()),
-            pool.clone(),
-        )),
+                pool.clone(),
+            )),
+            redis.clone(),
+        ),
         Arc::clone(&notifications),
-        redis.clone(),
+        Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
     )
     .await?;
     // Agent teammates' computers, woken for messages, mentions and mail.
@@ -1525,19 +1526,30 @@ pub async fn run() -> anyhow::Result<()> {
         .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
     let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
+    // Agent teammates' event logs, read by their computers.
+    let teammate_events = Arc::new(teammate_events::domain::service::TeammateEventService::new(
+        teammate_events::outbound::pg::PgTeammateEventLog::new(pool.clone()),
+        teammate_events::outbound::pg::PgEventSignals::listen(
+            pool.clone(),
+            &computer_tasks,
+            service_shutdown.clone(),
+        )
+        .await,
+    ));
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
-    let guest_files = computers::screen::guest_files::GuestFiles::new(
-        computer_operator
-            .clone()
-            .map(|operator| computers::screen::guest_files::Guest { exec: operator }),
+    let guest_screen = computers::screen::guest_screen::GuestScreen::new(
+        computer_operator.as_ref().map(|_| {
+            Arc::clone(&guest_commands)
+                as hosted_runtimes::domain::guest::command::SharedGuestCommands
+        }),
         &computer_tasks,
         service_shutdown.clone(),
     );
     let screens: Arc<computers::screen::Screens> =
         Arc::new(computer_screen::domain::service::ScreenService::new(
             computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
-            guest_files,
+            guest_screen,
             computer_screen::outbound::lease_changes::PgLeaseChanges::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -1684,7 +1696,7 @@ pub async fn run() -> anyhow::Result<()> {
     // its round on every replica, drained at shutdown.
     let browser_proxies = Arc::new(browser_proxies::service(
         &pool,
-        aws_sdk_kms::Client::new(&aws_config),
+        macro_kms::AwsKms::new(&aws_config),
         &config,
     )?);
     let captcha = captcha_gateway::CaptchaGateway::new(
@@ -1764,10 +1776,9 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
-    // Agent computers' guest daemons: their credential claim and socket,
-    // dark until the harness sends them commands.
+    // Agent computers' guest daemons: their credential claim and socket.
     let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
-        hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
+        guest_store,
     ));
     let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
         hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
@@ -1778,12 +1789,38 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    let forward_guest_command: runtime_commands::ForwardGuestCommandTo = {
+        let sockets = Arc::clone(&guest_sockets);
+        let commands = Arc::clone(&guest_commands);
+        Arc::new(move |request| {
+            let sockets = Arc::clone(&sockets);
+            let commands = Arc::clone(&commands);
+            Box::pin(async move {
+                computers::guest::forward_command(&sockets, &commands, request).await;
+            })
+        })
+    };
+    // The runtime a guest with none installs, where this service drives a fleet.
+    let guest_desired_runtime = match &computer_operator {
+        Some(operator) => {
+            Some(computers::desired_runtime(&config, &pool, Arc::clone(operator)).await)
+        }
+        None => None,
+    };
     let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
         guests: guest_service,
-        sockets: guest_sockets,
+        commands: Arc::clone(&guest_commands),
+        sockets: Arc::clone(&guest_sockets),
         claims: Arc::default(),
         dials: Arc::default(),
         timings: computers::guest::GuestTimings::default(),
+        presence: computer_operator
+            .clone()
+            .map(|operator| operator as Arc<dyn computers::guest::GuestPresenceEvents>),
+        desired_runtime: guest_desired_runtime.clone(),
+        harness_of: computer_operator
+            .is_some()
+            .then(|| computers::harness_of(&pool)),
     });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
@@ -1862,13 +1899,17 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
-            computers::release_rollout(&config, &pool).await?,
+            computers::Rollouts {
+                release: computers::release_rollout(&config, &pool).await?,
+                images: computers::image_convergence(&config, &pool).await,
+            },
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
             )
             .await,
+            hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
             &computer_tasks,
             service_shutdown.clone(),
         );
@@ -2134,8 +2175,11 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_command_redis = redis.clone();
     let runtime_command_harness = harness.clone();
     let runtime_command_runtimes = Arc::clone(&runtimes);
-    // The replica holding an agent computer's socket issues its agent's
-    // environment; it never crosses the runtime bus. The authentication
+    let runtime_command_guest_sockets = Arc::clone(&guest_sockets);
+    let runtime_command_guest_commands = Arc::clone(&guest_commands);
+    let runtime_command_desired_runtime = guest_desired_runtime.clone();
+    // The replica holding an agent computer's guest socket issues its
+    // agent's environment; the hand-off on the runtime bus carries none. The authentication
     // service checks its own internal key, not ours. Only a deployment that
     // drives a fleet hands agents over, so nothing here can fail startup
     // without one.
@@ -2169,34 +2213,56 @@ pub async fn run() -> anyhow::Result<()> {
                     runtime_command_harness.clone(),
                     runtime_commands_ready.clone(),
                     runtime_command_models.clone(),
-                    {
-                        let runtimes = Arc::clone(&runtime_command_runtimes);
+                    runtime_commands::ComputerBusHandlers {
+                        deliver_agent: {
+                        let sockets = Arc::clone(&runtime_command_guest_sockets);
+                        let commands = Arc::clone(&runtime_command_guest_commands);
+                        let desired = runtime_command_desired_runtime.clone();
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
                         let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
-                                tracing::warn!(computer_id = %request.computer_id,
+                                tracing::warn!(computer_id = %request.deliver_agent_computer,
                                     "an agent hand-off reached a deployment without a fleet; ignoring it");
                                 return Box::pin(async {});
                             };
-                            let connection_of = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness| runtimes.connection_of(harness))
+                            let connection_of: runtime_commands::GuestConnectionOf = {
+                                let sockets = Arc::clone(&sockets);
+                                Arc::new(move |computer| sockets.connection_of(computer))
                             };
+                            // The guest installs its first runtime before its
+                            // agent's environment, so the agent starts on it.
                             let send: runtime_commands::SendAgent = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness, environment, traceparent| {
-                                    let runtimes = Arc::clone(&runtimes);
+                                let sockets = Arc::clone(&sockets);
+                                let commands = Arc::clone(&commands);
+                                let desired = desired.clone();
+                                Arc::new(move |computer, enrollment| {
+                                    let sockets = Arc::clone(&sockets);
+                                    let commands = Arc::clone(&commands);
+                                    let desired = desired.clone();
                                     Box::pin(async move {
-                                        runtimes
-                                            .apply_agent(harness, environment, traceparent)
+                                        let Some(runtime) = sockets.runtime_of(computer) else {
+                                            return false;
+                                        };
+                                        computers::guest::ensure_runtime(
+                                            &commands,
+                                            computer,
+                                            &runtime,
+                                            desired.as_ref(),
+                                        )
+                                        .await
+                                            && computers::guest::deliver_agent(
+                                                &commands,
+                                                computer,
+                                                &enrollment,
+                                            )
                                             .await
                                     })
                                 })
                             };
                             let redelivery = request.redelivery;
-                            let delivering = runtime_commands::deliver_agent_to_runtime(
+                            let delivering = runtime_commands::deliver_agent_to_guest(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
@@ -2218,6 +2284,8 @@ pub async fn run() -> anyhow::Result<()> {
                                 }
                             })
                         })
+                        },
+                        forward_guest_command: Arc::clone(&forward_guest_command),
                     },
                 )
             },
@@ -2401,6 +2469,7 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let proxy_admin = Arc::clone(&browser_proxies);
     let browser_network = browser_proxies::router(
         browser_proxies,
         entity_access.clone(),
@@ -2410,9 +2479,11 @@ pub async fn run() -> anyhow::Result<()> {
         &config,
         &pool,
         computer_operator.clone(),
+        proxy_admin,
+        entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
-    .await;
+    .await?;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2603,7 +2674,7 @@ pub async fn run() -> anyhow::Result<()> {
                 vnc: Arc::new(computers::screen::media::VncMedia {
                     clipboard: Arc::new(
                         computers::screen::clipboard_secrets::GuestClipboardSecrets::new(
-                            Arc::clone(operator) as _,
+                            Arc::clone(&guest_commands) as _,
                         ),
                     ),
                 }),
@@ -2666,20 +2737,16 @@ pub async fn run() -> anyhow::Result<()> {
                             authorization_service.clone(),
                         )),
                     }))
-                    .merge(computers::moves::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
-                    .merge(computers::agent_redelivery::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
                     .merge(computers::agent_wake::router(
                         Arc::clone(agent_waker),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(computers::next_wake::router(
                         Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::events::router(
+                        Arc::clone(&teammate_events),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
                     .merge(screen_router.unwrap_or_default())

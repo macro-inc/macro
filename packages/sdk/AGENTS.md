@@ -41,6 +41,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 - Sandboxes reach only Macro hosts: file bytes go through storage and the
   export host, never only a presigned S3 URL.
 - Program sends are refused with 403; programs use `*Confirmed` methods.
+- Live events: `src/events/subscribe.ts` (resume replays at most 2 minutes).
 - Password vault classes are `@mcp-exclude`: secrets never reach model context.
 - Carry the draft generation through every draft mutation and send draft
   writes with `X-Email-Link-Id`. Mock SDK mutation tests.

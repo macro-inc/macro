@@ -7,17 +7,19 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::models::ProviderMailbox;
 use crate::domain::models::{
     CancelQueued, DueSend, InjectionRisk, MailboxSetup, MessageDirection, ProviderMailboxId,
     ProvisionFailure, QueueUse, QueuedMessage, QueuedSend, Reconciled, SendFailure,
 };
+use crate::domain::ports::MailboxInventory;
 
 mod queued;
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
 #[derive(Default)]
-struct FakeProvider {
+pub(crate) struct FakeProvider {
     state: Mutex<ProviderState>,
 }
 
@@ -40,11 +42,31 @@ struct ProviderState {
     fail_lists: bool,
     /// Each send or reply takes the next of these, and fails with it, while any are left.
     send_errors: VecDeque<ProviderError>,
+    /// Every mailbox the account holds, as an inventory lists them.
+    inventory: Vec<ProviderMailbox>,
 }
 
 impl FakeProvider {
     fn lock(&self) -> std::sync::MutexGuard<'_, ProviderState> {
         self.state.lock().unwrap()
+    }
+
+    /// A provider whose account holds `inventory`.
+    pub(crate) fn holding(inventory: Vec<ProviderMailbox>) -> Self {
+        let provider = Self::default();
+        provider.lock().inventory = inventory;
+        provider
+    }
+
+    /// The mailboxes deleted so far.
+    pub(crate) fn deleted(&self) -> Vec<ProviderMailboxId> {
+        self.lock().deleted.clone()
+    }
+}
+
+impl MailboxInventory for FakeProvider {
+    async fn mailboxes(&self) -> Result<Vec<ProviderMailbox>, ProviderError> {
+        Ok(self.lock().inventory.clone())
     }
 }
 
@@ -194,6 +216,8 @@ struct RepositoryState {
     claimed: Vec<String>,
     /// Seated agent teammates, as the reconciler sees them.
     seated: Vec<String>,
+    /// Mail each agent expects.
+    expectations: HashMap<String, Vec<crate::domain::expectations::MailExpectation>>,
 }
 
 /// One row of the mailbox index.
@@ -762,6 +786,41 @@ impl AgentMailboxRepository for FakeRepository {
         }
     }
 
+    async fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &crate::domain::expectations::MailExpectation,
+        max_open: u32,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        let mut state = self.lock();
+        let held = state
+            .expectations
+            .entry(agent.as_ref().to_owned())
+            .or_default();
+        let now = Utc::now();
+        held.retain(|open| open.until > now);
+        let others = held
+            .iter()
+            .filter(|open| open.from_domain != expectation.from_domain)
+            .count();
+        if others >= usize::try_from(max_open).unwrap() {
+            return Ok(None);
+        }
+        match held
+            .iter_mut()
+            .find(|open| open.from_domain == expectation.from_domain)
+        {
+            Some(open) => {
+                open.until = open.until.max(expectation.until);
+                Ok(Some(open.until))
+            }
+            None => {
+                held.push(expectation.clone());
+                Ok(Some(expectation.until))
+            }
+        }
+    }
+
     async fn send_caps(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -1001,6 +1060,7 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let listed = service
@@ -1068,6 +1128,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         },
         MailMessage {
             id: ProviderMessageId("msg-2".to_owned()),
@@ -1083,6 +1144,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         },
     ]);
 
@@ -1120,6 +1182,7 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let SendOutcome::Sent(sent) = service
@@ -1234,6 +1297,7 @@ async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
 
     service.provider.lock().messages = vec![
@@ -1299,6 +1363,7 @@ async fn a_walked_message_gets_its_body_from_the_provider_on_first_open_and_keep
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
@@ -1344,6 +1409,7 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     }];
     service.walk_next().await.unwrap();
     service.provider.lock().fail_reads = true;
@@ -1371,6 +1437,7 @@ fn old_mail(count: usize) -> Vec<MailMessage> {
             created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         })
         .collect()
 }
@@ -1660,6 +1727,65 @@ async fn a_failed_release_is_retried_by_the_next_round() {
     assert_eq!(retried.released, 1);
 }
 
+#[tokio::test]
+async fn an_expectation_is_cut_to_an_hour_never_shortened_and_capped() {
+    use crate::domain::expectations::{MAX_EXPECTATION, MAX_OPEN_EXPECTATIONS};
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    let now = Utc::now();
+
+    let far = service
+        .expect(&ada, "www.Example.com", now + chrono::Duration::days(2))
+        .await
+        .unwrap();
+    let shorter = service
+        .expect(&ada, "example.com", now + chrono::Duration::minutes(5))
+        .await
+        .unwrap();
+    let past = service
+        .expect(&ada, "example.com", now - chrono::Duration::minutes(1))
+        .await;
+    let not_a_domain = service
+        .expect(&ada, "localhost", now + chrono::Duration::minutes(5))
+        .await;
+    for index in 1..MAX_OPEN_EXPECTATIONS {
+        service
+            .expect(
+                &ada,
+                &format!("site-{index}.example.org"),
+                now + chrono::Duration::minutes(5),
+            )
+            .await
+            .unwrap();
+    }
+    let one_too_many = service
+        .expect(
+            &ada,
+            "one-more.example.org",
+            now + chrono::Duration::minutes(5),
+        )
+        .await;
+    let human = service
+        .expect(
+            &user("macro|person@example.com"),
+            "example.com",
+            now + chrono::Duration::minutes(5),
+        )
+        .await;
+
+    assert_eq!(far.from_domain.as_str(), "example.com");
+    assert!(far.until <= Utc::now() + MAX_EXPECTATION);
+    assert!(far.until > now + MAX_EXPECTATION - chrono::Duration::minutes(1));
+    assert_eq!(shorter.until, far.until, "a repeat never shortens the wait");
+    assert!(matches!(past, Err(AgentMailboxError::Invalid(_))));
+    assert!(matches!(not_a_domain, Err(AgentMailboxError::Invalid(_))));
+    assert!(matches!(
+        one_too_many,
+        Err(AgentMailboxError::TooManyExpectations)
+    ));
+    assert!(matches!(human, Err(AgentMailboxError::NotAnAgent)));
+}
+
 /// Sign-up verification mail is often sent as HTML only, its text part
 /// missing or empty: the agent reads its HTML's text, code included, and
 /// never the HTML.
@@ -1685,6 +1811,7 @@ async fn an_html_only_verification_mail_reads_as_text_with_its_code() {
         created_at: Some("2026-12-04T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1721,6 +1848,7 @@ async fn a_mail_with_a_text_part_reads_as_that_text() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1751,6 +1879,7 @@ async fn a_walked_html_only_message_opens_with_its_text() {
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();

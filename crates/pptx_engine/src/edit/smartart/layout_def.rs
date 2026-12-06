@@ -225,7 +225,7 @@ pub(crate) fn xml(info: &LayoutInfo) -> String {
     let (samp, style_data, clr_data) = match kind {
         Kind::VerticalBullets => (sample(2, 1), sample(2, 0), sample(4, 0)),
         Kind::HorizontalBullets => (sample(3, 2), sample(2, 0), sample(4, 0)),
-        Kind::Radial | Kind::Hierarchy | Kind::OrgChart => {
+        Kind::Radial | Kind::Hierarchy | Kind::OrgChart | Kind::TableHierarchy => {
             (sample(1, 4), sample(1, 2), sample(1, 4))
         }
         Kind::BlockList | Kind::Cycle => (sample(5, 0), sample(2, 0), sample(6, 0)),
@@ -243,6 +243,7 @@ pub(crate) fn xml(info: &LayoutInfo) -> String {
         Kind::Pyramid => pyramid(),
         Kind::Hierarchy => hierarchy(false),
         Kind::OrgChart => hierarchy(true),
+        Kind::TableHierarchy => table_hierarchy(),
     };
     format!(
         "{STANDARD_DECLARATION}<dgm:layoutDef xmlns:dgm=\"{DGM_URI}\" xmlns:a=\"{A_URI}\" xmlns:r=\"{R_URI}\" uniqueId=\"{}\"><dgm:title val=\"\"/><dgm:desc val=\"\"/><dgm:catLst>{cats}</dgm:catLst><dgm:sampData>{samp}</dgm:sampData><dgm:styleData>{style_data}</dgm:styleData><dgm:clrData>{clr_data}</dgm:clrData>{body}</dgm:layoutDef>",
@@ -1010,6 +1011,175 @@ fn hierarchy(org: bool) -> String {
                 "type=\"sibSp\" for=\"des\" forName=\"hierChild4\" refType=\"sibSp\"",
             ]),
             rules(&[])
+        ),
+    )
+}
+
+/// Table Hierarchy (`hierarchy4`): each node a column (`vert…`) holding its
+/// box (`tx…`) over a row (`horz…`) of its children's columns, four levels
+/// deep, the fourth repeating for deeper nodes. Columns are as wide as the
+/// diagram before the root's linear algorithm scales them to fit; all
+/// boxes have one height.
+fn table_hierarchy() -> String {
+    const LEVELS: [&str; 4] = ["One", "Two", "Three", "Four"];
+    let lin = |name: &str, dir: &str| {
+        by_dir(
+            name,
+            &alg("lin", &[("linDir", dir), ("nodeVertAlign", "t")]),
+            &alg("lin", &[("linDir", "fromR"), ("nodeVertAlign", "t")]),
+        )
+    };
+    let plain = |name: &str, algorithm: &str, rules_: &str, body: &str| {
+        node(
+            name,
+            None,
+            &format!(
+                "{algorithm}{}{}{}{rules_}{body}",
+                shape(None, "", &[]),
+                pres_of(""),
+                constrs(&[]),
+            ),
+        )
+    };
+    let mut inner = String::new();
+    for (k, level) in LEVELS.iter().enumerate().rev() {
+        let text = text_node(
+            &format!("tx{level}"),
+            (k == 0).then_some("node0"),
+            "roundRect",
+            &[(1, "0.1")],
+            " axis=\"self\"",
+            "0.3",
+            if k == 0 {
+                &[]
+            } else {
+                &["type=\"userH\"", "type=\"h\" refType=\"userH\""]
+            },
+        );
+        let children = if k == LEVELS.len() - 1 {
+            for_each("Name4r", "ref=\"repeat\"", "")
+        } else {
+            inner.clone()
+        };
+        let gap = node(
+            &format!("parTrans{level}"),
+            None,
+            &format!(
+                "{}{}{}{}{}",
+                alg("sp", &[]),
+                shape(None, "", &[]),
+                pres_of(""),
+                constrs(&[]),
+                rules(&[])
+            ),
+        );
+        let below = format!(
+            "<dgm:choose name=\"Name{level}\"><dgm:if name=\"Name{level}a\" axis=\"des\" ptType=\"node\" func=\"cnt\" op=\"gt\" val=\"0\">{gap}</dgm:if><dgm:else name=\"Name{level}b\"/></dgm:choose>"
+        );
+        let row = node(
+            &format!("horz{level}"),
+            None,
+            &format!(
+                "{}{}{}{}{}{children}",
+                lin(&format!("Name{level}h"), "fromL"),
+                shape(None, "", &[]),
+                pres_of(""),
+                constrs(&[]),
+                rules(&["type=\"w\" val=\"INF\""]),
+            ),
+        );
+        let column = node(
+            &format!("vert{level}"),
+            None,
+            &format!(
+                "{}{}{}{}{}{text}{below}{row}",
+                alg("lin", &[("linDir", "fromT")]),
+                shape(None, "", &[]),
+                pres_of(""),
+                constrs(&[&format!(
+                    "type=\"w\" for=\"ch\" forName=\"tx{level}\" refType=\"w\" refFor=\"ch\" refForName=\"horz{level}\" op=\"gte\""
+                )]),
+                rules(&[]),
+            ),
+        );
+        let space = for_each(
+            &format!("Name{level}s"),
+            "axis=\"followSib\" ptType=\"sibTrans\" cnt=\"1\"",
+            &plain(
+                &format!("sibSpace{level}"),
+                &alg("sp", &[]),
+                &rules(&[]),
+                "",
+            ),
+        );
+        let each_name = if k == LEVELS.len() - 1 {
+            "repeat".to_owned()
+        } else {
+            format!("Name{level}e")
+        };
+        inner = for_each(
+            &each_name,
+            "axis=\"ch\" ptType=\"node\"",
+            &format!("{column}{space}"),
+        );
+    }
+    let mut root: Vec<String> = Vec::new();
+    for level in LEVELS {
+        for part in ["vert", "horz", "tx"] {
+            root.push(format!(
+                "type=\"w\" for=\"des\" forName=\"{part}{level}\" refType=\"w\""
+            ));
+        }
+    }
+    root.push("type=\"h\" for=\"des\" ptType=\"node\" op=\"equ\"".to_owned());
+    root.push("type=\"h\" for=\"des\" forName=\"txOne\" refType=\"h\"".to_owned());
+    root.push(
+        "type=\"userH\" for=\"des\" ptType=\"node\" refType=\"h\" refFor=\"des\" refForName=\"txOne\""
+            .to_owned(),
+    );
+    for (k, level) in LEVELS.iter().enumerate() {
+        root.push(format!(
+            "type=\"primFontSz\" for=\"des\" forName=\"tx{level}\" val=\"65\""
+        ));
+        for above in &LEVELS[..k] {
+            root.push(format!(
+                "type=\"primFontSz\" for=\"des\" forName=\"tx{level}\" refType=\"primFontSz\" refFor=\"des\" refForName=\"tx{above}\" op=\"lte\""
+            ));
+        }
+    }
+    root.push(
+        "type=\"w\" for=\"des\" forName=\"sibSpaceOne\" refType=\"w\" fact=\"0.168\"".to_owned(),
+    );
+    for pair in LEVELS.windows(2) {
+        root.push(format!(
+            "type=\"w\" for=\"des\" forName=\"sibSpace{}\" refType=\"w\" refFor=\"des\" refForName=\"sibSpace{}\" op=\"equ\" fact=\"0.5\"",
+            pair[1], pair[0]
+        ));
+    }
+    root.push(
+        "type=\"h\" for=\"des\" forName=\"parTransOne\" refType=\"w\" fact=\"0.056\"".to_owned(),
+    );
+    for pair in LEVELS.windows(2) {
+        root.push(format!(
+            "type=\"h\" for=\"des\" forName=\"parTrans{}\" refType=\"h\" refFor=\"des\" refForName=\"parTrans{}\" op=\"equ\"",
+            pair[1], pair[0]
+        ));
+    }
+    let root: Vec<&str> = root.iter().map(String::as_str).collect();
+    node(
+        "hierarchy",
+        None,
+        &format!(
+            "{}{}{}{}{}{}{inner}",
+            root_vars(&[
+                "<dgm:animOne val=\"branch\"/>",
+                "<dgm:animLvl val=\"lvl\"/>"
+            ]),
+            lin("Name0", "fromL"),
+            shape(None, "", &[]),
+            pres_of(""),
+            constrs(&root),
+            rules(&[]),
         ),
     )
 }

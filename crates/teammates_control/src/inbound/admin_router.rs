@@ -148,7 +148,7 @@ impl IntoResponse for AdminErrorResponse {
             AdminError::Unauthorized => StatusCode::UNAUTHORIZED,
             AdminError::Invalid { .. } => StatusCode::BAD_REQUEST,
             AdminError::NotFound { .. } => StatusCode::NOT_FOUND,
-            AdminError::Conflict { .. } => StatusCode::CONFLICT,
+            AdminError::Conflict { .. } | AdminError::Busy { .. } => StatusCode::CONFLICT,
             AdminError::Refused { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             AdminError::Unavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             AdminError::Upstream { .. } => StatusCode::BAD_GATEWAY,

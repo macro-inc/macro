@@ -21,6 +21,8 @@ fn fonts() -> FontDb {
     for file in files {
         db.register(std::fs::read(file).expect("a font file"));
     }
+    // As the bundled set does: Arial Narrow's synthetic stand-in.
+    db.register_synthetic();
     db
 }
 

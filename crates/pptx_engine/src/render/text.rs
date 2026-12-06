@@ -9,7 +9,8 @@
 //! vertical text, every letter of stacked text) are turned back a quarter
 //! turn about their own center (see [`PlacedGlyph::upright`]).
 
-use crate::font::{FaceId, FontChoice, FontDb, SymbolFont, remap_symbol};
+use crate::bidi;
+use crate::font::{FaceId, FaceMetrics, FontChoice, FontDb, SymbolFont, remap_symbol};
 use crate::model::color::Rgba;
 use crate::model::fill::{Effects, Fill, LineProps};
 use crate::model::text::{
@@ -21,6 +22,7 @@ use serde::Serialize;
 
 mod bullet;
 mod math;
+mod shaping;
 
 pub use math::{EquationBox, TextPath};
 
@@ -84,6 +86,7 @@ pub struct CaretStop {
 
 /// One laid-out line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineBox {
     /// Paragraph index.
     pub paragraph: usize,
@@ -93,6 +96,13 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
+    /// Top of the text itself: the line's fonts' tall letters plus the space
+    /// their descent leaves under the letters, so a selection's padding is
+    /// the same above and below. Selections and the caret span the text, as
+    /// in PowerPoint, not the line box (whose spacing sits above the text).
+    pub text_top: f32,
+    /// Bottom of the text itself: the deepest descent below the baseline.
+    pub text_bottom: f32,
     /// Caret stops from the first character to just after the last.
     pub stops: Vec<CaretStop>,
 }
@@ -163,6 +173,13 @@ struct Item {
     glyph_w: f32,
     /// The typeset equation an equation item draws.
     math: Option<std::sync::Arc<crate::math::MathBox>>,
+    /// Shaped glyphs this item draws instead of `glyph`: (glyph, x from the
+    /// item's pen, y up from the baseline), in points. The first character of
+    /// a cluster holds the cluster's glyphs; its other characters hold none.
+    parts: Option<Box<[(u16, f32, f32)]>>,
+    /// Embedding level (Unicode bidirectional algorithm): odd reads right
+    /// to left.
+    level: u8,
 }
 
 /// Which glyphs of vertical text stand upright.
@@ -265,6 +282,15 @@ fn is_cjk_closing(c: char) -> bool {
 
 fn is_cs_char(c: char) -> bool {
     matches!(c as u32, 0x0590..=0x08FF | 0x0E00..=0x0E7F | 0x0900..=0x0DFF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
+/// Whether `c` belongs to the letter before it (combining marks, zero-width
+/// joiners, variation selectors): drawn from that letter's face when it has
+/// a glyph, a syllable stays in one face and shapes as one cluster. The
+/// dandas, which every Indic script shares, end a sentence in its face too.
+fn continues_letter(c: char) -> bool {
+    use unicode_script::{Script, UnicodeScript};
+    c.script() == Script::Inherited || matches!(c, '\u{0964}' | '\u{0965}')
 }
 
 /// Single-spaced lines are 1.2× the font size, independent of the font's own
@@ -416,8 +442,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             Spacing::Points(p) => p,
             Spacing::Percent(f) => f * first_size,
         };
-        // Space before is not applied to the first paragraph of a body.
-        if pi > 0 {
+        // The body's first space before and last space after apply only
+        // with `spcFirstLastPara` (ECMA-376 Part 1, 21.1.2.1.1).
+        if pi > 0 || bp.spc_first_last {
             y += spacing(pp.space_before);
         }
 
@@ -449,7 +476,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             });
             y += height;
         }
-        y += spacing(pp.space_after);
+        if pi + 1 < body.paragraphs.len() || bp.spc_first_last {
+            y += spacing(pp.space_after);
+        }
         if let (Some(b), Some(first)) = (bullet, placed.first_mut()) {
             first.line.bullet = Some(b);
         }
@@ -508,12 +537,22 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             } else {
                 y0 + top
             };
+            let baseline = line_top + l.ascent;
+            let (text_top, text_bottom) = text_extent(
+                fonts,
+                para,
+                &items[l.line.start..l.line.end],
+                baseline,
+                params,
+            );
             let geo = LineGeometry {
                 x_base: li + col_off + block_off,
                 avail,
-                baseline: line_top + l.ascent,
+                baseline,
                 top: line_top,
                 bottom: line_top + l.height,
+                text_top,
+                text_bottom,
                 align: math::display_align(para).unwrap_or(para.props.align),
             };
             emit_line(&mut out, fonts, para, *pi, items, &l.line, &geo);
@@ -560,6 +599,8 @@ fn shape_paragraph(
                 upright: false,
                 glyph_w: 0.0,
                 math: None,
+                parts: None,
+                level: 0,
             });
             src += 1;
             continue;
@@ -571,6 +612,9 @@ fn shape_paragraph(
         }
         let kern_on = p.kern > 0.0 && p.size >= p.kern;
         let mut prev: Option<(FaceId, u16)> = None;
+        // The face of the run's previous letter, for a mark or joiner that
+        // continues it.
+        let mut prev_letter: Option<FontChoice> = None;
         for c in run.text.chars() {
             let (display, small) = match p.caps {
                 Caps::All => (c.to_uppercase().next().unwrap_or(c), false),
@@ -597,12 +641,25 @@ fn shape_paragraph(
                     let choice = fonts.select(family, p.bold, p.italic);
                     (' ', choice, choice.and_then(|c| fonts.glyph(c.face, ' ')))
                 }
-                ItemKind::Glyph => shaper.choose(family, p.bold, p.italic, display),
+                // Bidi formatting characters and marks direct the text
+                // around them and draw nothing.
+                ItemKind::Glyph if bidi::is_control(display) => {
+                    (display, fonts.select(family, p.bold, p.italic), None)
+                }
+                ItemKind::Glyph => prev_letter
+                    .filter(|_| continues_letter(display))
+                    .and_then(|ch| Some((display, Some(ch), Some(fonts.glyph(ch.face, display)?))))
+                    .unwrap_or_else(|| shaper.choose(family, p.bold, p.italic, display)),
+            };
+            prev_letter = if kind == ItemKind::Glyph {
+                choice
+            } else {
+                None
             };
             let mut adv = match (choice, glyph) {
                 (Some(ch), Some(g)) => fonts.advance(ch.face, g) * size,
                 _ if kind == ItemKind::Space => size * 0.25,
-                _ if kind == ItemKind::Glyph => size * 0.5,
+                _ if kind == ItemKind::Glyph && !bidi::is_control(display) => size * 0.5,
                 _ => 0.0,
             };
             let up = upright.applies(kind, shown);
@@ -655,10 +712,14 @@ fn shape_paragraph(
                 upright: up,
                 glyph_w,
                 math: None,
+                parts: None,
+                level: 0,
             });
             src += 1;
         }
     }
+    resolve_levels(para, &mut items);
+    shaping::shape_items(fonts, para, &mut items);
     // Closing punctuation may not start a line; Latin text may break before CJK.
     for i in 1..items.len() {
         if is_cjk_closing(items[i].ch) {
@@ -668,6 +729,29 @@ fn shape_paragraph(
         }
     }
     items
+}
+
+/// Gives each item its embedding level (Unicode bidirectional algorithm)
+/// when the paragraph is right to left or holds right-to-left text.
+fn resolve_levels(para: &Paragraph, items: &mut [Item]) {
+    let base = u8::from(para.props.rtl);
+    let classes: Vec<bidi::Class> = items
+        .iter()
+        .map(|it| match it.kind {
+            ItemKind::Tab => bidi::Class::S,
+            ItemKind::Break => bidi::Class::Ws,
+            // An equation reads left to right.
+            ItemKind::Glyph if it.math.is_some() => bidi::Class::L,
+            ItemKind::Glyph | ItemKind::Space => bidi::class(it.ch),
+        })
+        .collect();
+    if !bidi::needed(&classes, base == 1) {
+        return;
+    }
+    let levels = bidi::levels(&classes, &vec![false; classes.len()], base);
+    for (it, level) in items.iter_mut().zip(levels) {
+        it.level = level;
+    }
 }
 
 fn next_tab(x: f32, pp: &ParaProps) -> (f32, TabAlign) {
@@ -739,6 +823,14 @@ fn break_lines(
             }
             if it.kind == ItemKind::Tab {
                 let (stop, align) = next_tab(x_start + x, pp);
+                // A right-to-left line is laid out left to right and then
+                // mirrored, so its stops' sides swap: text after a left stop
+                // keeps its left edge on the stop, as LibreOffice draws it.
+                let align = match (pp.rtl, align) {
+                    (true, TabAlign::Left) => TabAlign::Right,
+                    (true, TabAlign::Right) => TabAlign::Left,
+                    (_, align) => align,
+                };
                 let target = (stop - x_start).max(x);
                 // A tab whose stop is past the edge starts the next line,
                 // where it still advances to a stop.
@@ -864,6 +956,61 @@ fn line_extent(
     (asc, desc)
 }
 
+/// The top and bottom of a line's text: its fonts' own ascent and descent
+/// around the baseline (raised or lowered for superscripts and subscripts),
+/// and its equations' boxes. An empty line takes them from the paragraph's
+/// end formatting.
+fn text_extent(
+    fonts: &FontDb,
+    para: &Paragraph,
+    items: &[Item],
+    baseline: f32,
+    params: LayoutParams,
+) -> (f32, f32) {
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for it in items {
+        let base = baseline - it.shift;
+        // An equation spans its own typeset box.
+        let (ascent, descent) = match (&it.math, it.choice) {
+            (Some(bx), _) => (bx.ascent, bx.descent),
+            (None, Some(choice)) => {
+                let m = fonts.metrics(choice.face);
+                (highlight_ascent(&m) * it.size, m.descent * it.size)
+            }
+            (None, None) => continue,
+        };
+        top = top.min(base - ascent);
+        bottom = bottom.max(base + descent);
+    }
+    if top.is_finite() && bottom.is_finite() {
+        return (top, bottom);
+    }
+    let p = &para.end_props;
+    let size = p.size * params.font_scale;
+    fonts.select(&p.latin, p.bold, p.italic).map_or(
+        (
+            baseline - size,
+            baseline + size * (LINE_HEIGHT_FACTOR - 1.0),
+        ),
+        |c| {
+            let m = fonts.metrics(c.face);
+            (
+                baseline - highlight_ascent(&m) * size,
+                baseline + m.descent * size,
+            )
+        },
+    )
+}
+
+/// How far a selection reaches above the baseline, in ems: the tall
+/// letters (b, d, l) plus as much room again as the descent leaves under
+/// the baseline, so the space over the text equals the space under it. A
+/// font's own ascent includes room for accents and sits visibly higher.
+fn highlight_ascent(m: &FaceMetrics) -> f32 {
+    m.ascender_top + m.descent
+}
+
 /// Where a line lands in the text rectangle.
 struct LineGeometry {
     x_base: f32,
@@ -871,6 +1018,8 @@ struct LineGeometry {
     baseline: f32,
     top: f32,
     bottom: f32,
+    text_top: f32,
+    text_bottom: f32,
     /// Horizontal alignment (the paragraph's, or its display equation's).
     align: Align,
 }
@@ -893,7 +1042,16 @@ fn emit_line(
         .rev()
         .find(|&i| !matches!(items[i].kind, ItemKind::Space | ItemKind::Break))
         .map_or(line.start, |i| i + 1);
-    let (offset, per_space, per_char) = match g.align {
+    // A right-to-left paragraph is laid out left to right and mirrored in
+    // the text area, so its indents, bullet and tabs land on the right; its
+    // alignment is mirrored first so the paragraph ends up where it says.
+    let rtl = para.props.rtl;
+    let align = match (rtl, g.align) {
+        (true, Align::Left) => Align::Right,
+        (true, Align::Right) => Align::Left,
+        (_, align) => align,
+    };
+    let (offset, per_space, per_char) = match align {
         Align::Center => (free / 2.0, 0.0, 0.0),
         Align::Right => (free, 0.0, 0.0),
         Align::Justify if !line.last && free > 0.0 => {
@@ -917,28 +1075,53 @@ fn emit_line(
         _ => (0.0, 0.0, 0.0),
     };
     let x0 = g.x_base + line.x_start + offset;
+    // Where a right-to-left line is mirrored: the text area, or the line
+    // itself when the area is unbounded.
+    let area = if !rtl {
+        None
+    } else if g.avail.is_finite() {
+        Some((g.x_base, g.x_base + g.avail))
+    } else {
+        Some((x0, x0 + line.width))
+    };
 
     // The bullet hangs at the indent and moves with centered/right-aligned text.
     if let Some(b) = &line.bullet {
-        let shift = if matches!(g.align, Align::Center | Align::Right) {
+        let shift = if matches!(align, Align::Center | Align::Right) {
             offset
         } else {
             0.0
         };
         let mut bx = g.x_base + line.bullet_x + shift;
-        for it in &b.items {
+        let mut xs: Vec<f32> = b
+            .items
+            .iter()
+            .map(|it| {
+                let x = bx;
+                bx += it.adv;
+                x
+            })
+            .collect();
+        if rtl && let Some((left, right)) = area {
+            // The bullet moves to the right, and its text reads right to
+            // left: "1." shows as ".1", as in PowerPoint.
+            let adv: Vec<f32> = b.items.iter().map(|it| it.adv).collect();
+            let classes: Vec<bidi::Class> = b.items.iter().map(|it| bidi::class(it.ch)).collect();
+            let levels = bidi::levels(&classes, &vec![false; classes.len()], 1);
+            bidi::reorder(&mut xs, &adv, &levels, 1, (left, right));
+        }
+        for (it, x) in b.items.iter().zip(xs) {
             if let (Some(ch), Some(gl)) = (it.choice, it.glyph) {
                 push_glyph(
                     out,
                     ch,
                     it.size,
-                    (gl, bx, g.baseline, false),
+                    (gl, x, g.baseline, false),
                     &b.fill,
                     &None,
                     &Effects::default(),
                 );
             }
-            bx += it.adv;
         }
     }
 
@@ -957,6 +1140,27 @@ fn emit_line(
         }
     }
 
+    // Right-to-left text in visual order: each run at or above each
+    // embedding level is mirrored within its extent.
+    // The line's trailing spaces are at the paragraph's level (rule L1).
+    let base = u8::from(rtl);
+    let line_items = &items[line.start..line.end];
+    if rtl || line_items.iter().any(|it| it.level > 0) {
+        let adv: Vec<f32> = line_items.iter().map(|it| it.adv).collect();
+        let levels: Vec<u8> = line_items
+            .iter()
+            .enumerate()
+            .map(|(k, it)| {
+                if line.start + k < content_end {
+                    it.level
+                } else {
+                    base
+                }
+            })
+            .collect();
+        bidi::reorder(&mut xs, &adv, &levels, base, area.unwrap_or((0.0, 0.0)));
+    }
+
     // Run segments (for highlights and decorations), excluding trailing spaces.
     let mut segments: Vec<(usize, usize)> = Vec::new();
     let mut k = line.start;
@@ -969,20 +1173,35 @@ fn emit_line(
         segments.push((k, j));
         k = j;
     }
-    let seg_x = |a: usize, b: usize| {
-        (
-            xs[a - line.start],
-            xs[b - 1 - line.start] + items[b - 1].adv,
-        )
+    // A segment's extents, left to right: in visual order its items need
+    // not be adjacent (another run's right-to-left text can sit between
+    // them), so each stretch of touching items is one extent.
+    let seg_spans = |a: usize, b: usize| {
+        let mut items_x: Vec<(f32, f32)> = (a..b)
+            .map(|k| {
+                let x = xs[k - line.start];
+                (x, x + items[k].adv)
+            })
+            .collect();
+        items_x.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        for (l, r) in items_x {
+            match spans.last_mut() {
+                Some(last) if l <= last.1 + 0.01 => last.1 = last.1.max(r),
+                _ => spans.push((l, r)),
+            }
+        }
+        spans
     };
     for &(a, b) in &segments {
         if let Some(h) = para.runs[items[a].run].props.highlight {
-            let (xa, xb) = seg_x(a, b);
-            out.decorations.push(Decoration {
-                rect: Rect::from_ltrb(xa, g.top, xb, g.bottom),
-                fill: Fill::Solid(h),
-                behind: true,
-            });
+            for (xa, xb) in seg_spans(a, b) {
+                out.decorations.push(Decoration {
+                    rect: Rect::from_ltrb(xa, g.top, xb, g.bottom),
+                    fill: Fill::Solid(h),
+                    behind: true,
+                });
+            }
         }
     }
 
@@ -995,12 +1214,26 @@ fn emit_line(
             math::emit_math(out, it, bx, para, pi, xs[k - line.start], g.baseline);
             continue;
         }
-        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
-            continue;
-        };
         let props = &para.runs[it.run].props;
         let x = xs[k - line.start];
         let baseline = g.baseline - it.shift;
+        if let (Some(ch), Some(parts)) = (it.choice, &it.parts) {
+            for &(gl, dx, dy) in parts.iter() {
+                push_glyph(
+                    out,
+                    ch,
+                    it.size,
+                    (gl, x + dx, baseline - dy, false),
+                    &props.fill,
+                    &props.outline,
+                    &props.effects,
+                );
+            }
+            continue;
+        }
+        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
+            continue;
+        };
         let placed = if it.upright {
             // The glyph's middle goes to the middle of its cell on the line;
             // turned back a quarter turn about its pen origin, that origin
@@ -1031,16 +1264,18 @@ fn emit_line(
         }
         let m = fonts.metrics(ch.face);
         let size = it.size;
-        let (xa, xb) = seg_x(a, b);
+        let spans = seg_spans(a, b);
         let color = Fill::Solid(props.fill.representative_color().unwrap_or(Rgba::BLACK));
         let base = g.baseline - it.shift;
         let thick = (m.underline_thickness * size).max(0.5);
         let mut push = |y: f32, t: f32| {
-            out.decorations.push(Decoration {
-                rect: Rect::from_ltrb(xa, y - t / 2.0, xb, y + t / 2.0),
-                fill: color.clone(),
-                behind: false,
-            });
+            for &(xa, xb) in &spans {
+                out.decorations.push(Decoration {
+                    rect: Rect::from_ltrb(xa, y - t / 2.0, xb, y + t / 2.0),
+                    fill: color.clone(),
+                    behind: false,
+                });
+            }
         };
         let uy = base + m.underline_pos * size;
         match props.underline {
@@ -1065,11 +1300,18 @@ fn emit_line(
     }
 
     let mut stops = Vec::with_capacity(line.end - line.start + 1);
+    // A caret before a character sits on its leading edge: the right one
+    // for right-to-left text.
     for k in line.start..line.end {
         if items[k].kind != ItemKind::Break {
+            let x = xs[k - line.start];
             stops.push(CaretStop {
                 index: items[k].src,
-                x: xs[k - line.start],
+                x: if items[k].level % 2 == 1 {
+                    x + items[k].adv.max(0.0)
+                } else {
+                    x
+                },
             });
         }
     }
@@ -1077,10 +1319,17 @@ fn emit_line(
         .rev()
         .find(|&k| items[k].kind != ItemKind::Break)
     {
-        Some(k) => stops.push(CaretStop {
-            index: items[k].src + 1,
-            x: xs[k - line.start] + items[k].adv.max(0.0),
-        }),
+        Some(k) => {
+            let x = xs[k - line.start];
+            stops.push(CaretStop {
+                index: items[k].src + 1,
+                x: if items[k].level % 2 == 1 {
+                    x
+                } else {
+                    x + items[k].adv.max(0.0)
+                },
+            });
+        }
         None => {
             let index = items
                 .get(line.start)
@@ -1093,6 +1342,8 @@ fn emit_line(
         top: g.top,
         baseline: g.baseline,
         bottom: g.bottom,
+        text_top: g.text_top,
+        text_bottom: g.text_bottom,
         stops,
     });
 }

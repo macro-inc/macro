@@ -643,10 +643,7 @@ async fn create_resolves_share_permission_from_team_default() {
 }
 
 #[tokio::test]
-async fn create_uses_chat_default_without_team() {
-    use models_permissions::share_permission::LinkShare;
-    use models_permissions::share_permission::access_level::AccessLevel;
-
+async fn create_disables_link_share_without_team() {
     let repo = StubChatRepo::default();
     let service = build_service(repo.clone(), RecordingEventBroker::default());
 
@@ -667,8 +664,8 @@ async fn create_uses_chat_default_without_team() {
         .unwrap()
         .clone()
         .unwrap();
-    assert_eq!(permission.link_share, Some(LinkShare::Public));
-    assert_eq!(permission.link_share_access_level, Some(AccessLevel::View));
+    assert_eq!(permission.link_share, None);
+    assert_eq!(permission.link_share_access_level, None);
 }
 
 #[tokio::test]
@@ -1190,4 +1187,42 @@ async fn patch_repo_conflict_does_not_publish_event() {
 
     assert!(matches!(result, Err(ChatErr::Conflict(_))));
     assert!(broker.events().is_empty());
+}
+
+#[tokio::test]
+async fn unified_entity_mutations_publish_one_lifecycle_event_each() {
+    use entity_mutation::{DeleteEntityPermanently, RestoreEntity, TrashEntity};
+
+    let broker = RecordingEventBroker::default();
+    let service = build_service(StubChatRepo::with_project(), broker.clone());
+    let chat = EntityType::Chat.with_entity_string(CHAT_ID.to_string());
+
+    service
+        .trash_entity(chat.clone(), owner_receipt(CHAT_ID))
+        .await
+        .unwrap();
+    service
+        .restore_entity(chat.clone(), owner_receipt(CHAT_ID))
+        .await
+        .unwrap();
+    service
+        .delete_entity_permanently(chat, owner_receipt(CHAT_ID))
+        .await
+        .unwrap();
+
+    let events = broker.events();
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| (event.key.as_str(), event.envelope["event_type"].as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (CHAT_ID, Some("chat.deleted")),
+            (CHAT_ID, Some("chat.restored")),
+            (CHAT_ID, Some("chat.permanently_deleted")),
+        ]
+    );
+    for event in &events {
+        assert_eq!(event.envelope["metadata"]["actor_user_id"], OWNER);
+    }
 }

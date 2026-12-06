@@ -1,16 +1,21 @@
 //! The enrollment as the guest daemon reads it: from MMDS v2, which only root
 //! reaches on a Firecracker computer, or from a file on a Docker computer.
 //!
-//! It reads only the fields it uses from `hosted_runtimes`' `Enrollment`, as
-//! that type doesn't carry the guest's one-time secret yet; once it does,
-//! this reads that type instead.
+//! It reads only the fields it uses from `hosted_runtimes`' `Enrollment`,
+//! which the daemon's build can't depend on (it pulls sqlx and AWS).
+//!
+//! Beside its credential it records only the runtime bucket's origin, for
+//! the runtime transaction ([`GuestEnrollment::record_bundle_origin`]). It
+//! writes no `telemetry.env` as `macrod enroll` did: nothing on an agent
+//! computer reads one, since the daemon exports to the intake its stored
+//! deployment names and the agent reads its own from `agent.env`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
 
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use firecracker_host_api::mmds;
 use nom::Parser;
 use nom::branch::alt;
@@ -95,11 +100,16 @@ impl std::fmt::Debug for GuestSecret {
 /// The deployment fields the guest uses.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct GuestDeployment {
+    /// Which deployment this is, for the daemon's spans.
+    pub environment: DeploymentEnvironment,
     /// agent_harness_service: the claim and the socket.
     pub agent_harness_url: Url,
     /// OTLP/HTTP intake for the computer's own spans, when it has one.
     #[serde(default)]
     pub telemetry_url: Option<Url>,
+    /// The only origin runtime bundles download from, when it names one.
+    #[serde(default)]
+    pub runtime_bucket_url: Option<Url>,
 }
 
 /// An enrollment the guest can claim with.
@@ -136,12 +146,42 @@ impl GuestEnrollment {
         }))
     }
 
+    /// Record the runtime bucket's origin at `path` (the transaction's
+    /// `bundleOrigin`): one line without a trailing slash, world-readable
+    /// (not a secret), or no file when the enrollment names none, so no
+    /// bundle downloads. Written before the claimed credential is stored,
+    /// so a daemon that dies between the two claims and writes it again.
+    pub fn record_bundle_origin(&self, path: &Path) -> Result<(), rootcause::Report> {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let Some(url) = &self.deployment.runtime_bucket_url else {
+            return match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(
+                    rootcause::report!("could not remove {}: {error}", path.display()),
+                ),
+                _ => Ok(()),
+            };
+        };
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .context(format!("could not create {}", parent.display()))?;
+        }
+        let staged = path.with_extension("guest-staged");
+        std::fs::write(&staged, format!("{}\n", url.as_str().trim_end_matches('/')))
+            .context(format!("could not write {}", staged.display()))?;
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o644))
+            .context(format!("could not set the mode of {}", staged.display()))?;
+        std::fs::rename(&staged, path).context(format!("could not write {}", path.display()))?;
+        Ok(())
+    }
+
     /// What the state keeps of it beside the credential: the enrollment is
     /// removed from MMDS once the computer has connected, and the daemon
     /// still dials after a restart.
     pub fn stored_deployment(&self) -> StoredDeployment {
         StoredDeployment {
             computer_id: self.computer_id,
+            environment: self.deployment.environment,
             agent_harness_url: self.deployment.agent_harness_url.clone(),
             telemetry_url: self.deployment.telemetry_url.clone(),
         }

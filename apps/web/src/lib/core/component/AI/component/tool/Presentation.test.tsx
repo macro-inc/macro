@@ -1,7 +1,6 @@
 import { watchPresentationChanges } from '@core/pptx-engine/changes';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  describedSlideCount,
   editPresentationHandler,
   readPresentationHandler,
 } from './Presentation';
@@ -41,12 +40,7 @@ describe('presentation tools', () => {
     stopOther();
   });
 
-  it('reads the slide count from a description', () => {
-    expect(
-      describedSlideCount('Presentation: 12 slides, 960 × 540 pt (x grows…')
-    ).toBe(12);
-    expect(describedSlideCount('Presentation: 1 slide, 720 × 540 pt')).toBe(1);
-    expect(describedSlideCount('something else')).toBeUndefined();
+  it('reads presentations without a response hook', () => {
     expect(readPresentationHandler.handleResponse).toBeUndefined();
   });
 });

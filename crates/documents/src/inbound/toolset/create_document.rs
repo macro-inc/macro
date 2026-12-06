@@ -3,11 +3,12 @@
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use std::str::FromStr;
 
-use crate::domain::create::{NewDocumentMetadata, NewPlainTextDocument};
+use crate::domain::create::{NewDocumentMetadata, NewPlainTextDocument, NonMarkdownFileType};
 use crate::domain::models::DocumentError;
 use crate::domain::ports::DocumentService;
 use crate::domain::ports::create::DocumentCreationService;
 use crate::domain::ports::editing::EditingWorkerService;
+use crate::domain::presentation::blank_deck;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use anyhow::Context;
 use async_trait::async_trait;
@@ -50,19 +51,19 @@ pub struct CreateDocumentResponse {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "CreateDocument",
-    description = "Create a plaintext document or a native Macro spreadsheet or canvas. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and decks from EditPresentation, not from this tool."
+    description = "Create a plaintext document, a native Macro spreadsheet or canvas, or a PowerPoint presentation. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. For a new deck use fileExtension pptx, empty fileContent, and isTask false: it starts as one empty Title Slide (16:9, Office theme, the standard layouts such as Title and Content, Section Header, Two Content, Title Only and Blank); then ReadPresentation for its ids, EditPresentation to fill the title slide and add slides, and check the slide images EditPresentation returns (or RenderPresentation). Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and new decks based on an existing one from EditPresentation with saveAs, not from this tool."
 )]
 pub struct CreateDocument {
     #[schemars(description = "The name of the document without the file extension")]
     pub document_name: String,
 
     #[schemars(
-        description = "The string content of a text document. Must be empty for a native spreadsheet or canvas."
+        description = "The string content of a text document. Must be empty for a native spreadsheet or canvas, or a pptx presentation."
     )]
     pub file_content: String,
 
     #[schemars(
-        description = "The extension of a plaintext file, or spreadsheet or canvas for a native collaborative document."
+        description = "The extension of a plaintext file, spreadsheet or canvas for a native collaborative document, or pptx for a PowerPoint presentation."
     )]
     pub file_extension: String,
 
@@ -116,6 +117,11 @@ where
                 "Create canvases with empty fileContent and isTask false, then use ReadCanvas and EditCanvas to populate the scene".to_string(),
             )));
         }
+        if parsed_file_type == FileType::Pptx && (!self.file_content.is_empty() || self.is_task) {
+            return Err(failed_to_create_document(DocumentError::BadRequest(
+                "Create presentations with empty fileContent and isTask false, then use ReadPresentation and EditPresentation to fill them".to_string(),
+            )));
+        }
         let user_id: MacroUserIdStr<'static> = request_context.user_id.clone();
 
         // Mirrors the axum create route's project body extractor: creating
@@ -158,7 +164,14 @@ where
             metadata_builder = metadata_builder.project_id(project_id);
         }
 
-        let response = if parsed_file_type == FileType::Spreadsheet {
+        let response = if parsed_file_type == FileType::Pptx {
+            let deck = blank_deck().map_err(DocumentError::Internal).map_err(failed_to_create_document)?;
+            let file_type = NonMarkdownFileType::new(FileType::Pptx).map_err(failed_to_create_document)?;
+            service_context
+                .creator
+                .create_file(&principal, metadata_builder.build(), file_type, deck)
+                .await
+        } else if parsed_file_type == FileType::Spreadsheet {
             if !self.file_content.is_empty() || self.is_task {
                 return Err(failed_to_create_document(DocumentError::BadRequest(
                     "Create spreadsheets with empty fileContent and isTask false, then use ReadSpreadsheet and EditSpreadsheet to populate the workbook".to_string(),

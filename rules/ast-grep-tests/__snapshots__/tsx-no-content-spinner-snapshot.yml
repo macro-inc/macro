@@ -1,0 +1,72 @@
+id: tsx-no-content-spinner
+snapshots:
+  "import Notch from '@icon/system/regular/circle-notch.svg';\n":
+    labels:
+    - source: import Notch from '@icon/system/regular/circle-notch.svg';
+      style: primary
+      start: 0
+      end: 58
+    - source: "'@icon/system/regular/circle-notch.svg'"
+      style: secondary
+      start: 18
+      end: 57
+  "import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';\n":
+    labels:
+    - source: import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
+      style: primary
+      start: 0
+      end: 77
+    - source: "'@icon/system/bold/spinner-gap-bold.svg?component-solid'"
+      style: secondary
+      start: 20
+      end: 76
+  "import SpinnerIcon from '@icon/system/regular/spinner.svg';\n":
+    labels:
+    - source: import SpinnerIcon from '@icon/system/regular/spinner.svg';
+      style: primary
+      start: 0
+      end: 59
+    - source: "'@icon/system/regular/spinner.svg'"
+      style: secondary
+      start: 24
+      end: 58
+  "import { DebugSuspense } from '@channel/DebugSuspense';\n":
+    labels:
+    - source: import { DebugSuspense } from '@channel/DebugSuspense';
+      style: primary
+      start: 0
+      end: 55
+    - source: "'@channel/DebugSuspense'"
+      style: secondary
+      start: 30
+      end: 54
+  "import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';\n":
+    labels:
+    - source: import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+      style: primary
+      start: 0
+      end: 71
+    - source: "'@app/components/view-shell/ListSkeleton'"
+      style: secondary
+      start: 29
+      end: 70
+  "import { LoadingBlock } from '@core/component/LoadingBlock';\n":
+    labels:
+    - source: import { LoadingBlock } from '@core/component/LoadingBlock';
+      style: primary
+      start: 0
+      end: 60
+    - source: "'@core/component/LoadingBlock'"
+      style: secondary
+      start: 29
+      end: 59
+  "import { LoadingPanel } from '@core/component/LoadingSpinner';\n":
+    labels:
+    - source: import { LoadingPanel } from '@core/component/LoadingSpinner';
+      style: primary
+      start: 0
+      end: 62
+    - source: "'@core/component/LoadingSpinner'"
+      style: secondary
+      start: 29
+      end: 61

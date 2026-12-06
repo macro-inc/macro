@@ -36,6 +36,27 @@ The oldest message in a work queue is old.
 - Levers: scale the consumer if the database has headroom; otherwise throttle
   the producer or pause the backfill until the database recovers.
 
+## Gmail operations
+
+Grafana rule `sqs-gmail-ops-age`: the oldest message in
+`email-service-gmail-ops-queue-prod` or `email-service-gmail-ops-retry-queue-prod`
+has been at least 300 seconds old for five minutes. These queues carry archive,
+read, star and label changes to Gmail, so users see their changes reach Gmail
+late. It notifies, never pages, and resolves once five minutes stay under 120
+seconds.
+
+- Check whether operations are retrying and why: the processing span
+  `inner_process_message` records `queue` (`primary` or `retry`) and
+  `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
+  `unavailable`, `credentials_unavailable`).
+- `local_quota` is Macro's own quota refusing before any Gmail call. `provider_rate_limited` is a Gmail 429 or quota error and alone does
+  not tell a per-user limit from a project-wide one; check the error bodies in
+  the operation's logs.
+- Check that the email-service workers are running and not crash-looping (see
+  [Email pub/sub workers](email-pubsub-workers.md)).
+- Levers: fix and deploy the consumer; ask the email owners before changing
+  quotas or purging messages, since each one is a user's change.
+
 ## Kafka consumer lag
 
 A consumer group is far behind on a topic (`aws.kafka.sum_offset_lag`, the

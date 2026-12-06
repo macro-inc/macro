@@ -2957,6 +2957,7 @@ impl ChannelRepo for PgChannelsRepo {
             auto_join_team,
             participants,
         } = req;
+        let channel_type = ChannelType::from(channel_type);
         let channel_id = macro_uuid::generate_uuid_v7();
         let mut transaction = self.pool.begin().await?;
         sqlx::query!(
@@ -3383,6 +3384,17 @@ impl ChannelRepo for PgChannelsRepo {
 
     async fn touch_channel_updated_at(&self, channel_id: Uuid) -> Result<(), Self::Err> {
         touch_channel_updated_at(&self.pool, channel_id).await
+    }
+
+    async fn is_agent_account(&self, user: MacroUserIdStr<'static>) -> Result<bool, Self::Err> {
+        let is_agent = sqlx::query_scalar!(
+            r#"SELECT "isAgent" FROM "User" WHERE id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to read whether a user is an agent account")?;
+        Ok(is_agent.unwrap_or(false))
     }
 
     async fn create_entity_mention(

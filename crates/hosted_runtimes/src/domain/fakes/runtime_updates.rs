@@ -9,8 +9,9 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
-    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeRefusal, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateDowntime, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// One stored request and its timing stamps.
@@ -28,6 +29,8 @@ pub struct StoredRuntimeUpdate {
     pub lease_holder: Option<Uuid>,
     /// The terminal outcome.
     pub outcome: Option<RuntimeUpdateOutcome>,
+    /// Why the guest refused it.
+    pub refusal: Option<RuntimeRefusal>,
     /// The runtime it replaced.
     pub from_version: Option<String>,
     /// When the fence went up.
@@ -42,13 +45,15 @@ pub struct StoredRuntimeUpdate {
     pub finished_at: Option<DateTime<Utc>>,
     /// Refused because its computer was not running at the claim.
     pub deferred: bool,
-    /// A `needs_operator` hold an image upgrade cleared.
+    /// A `needs_operator` hold an image upgrade or an operator cleared.
     pub cleared: bool,
     /// Its rollout's channel paused or moved on since it was queued, as
     /// storage reports it at the claim.
     pub halted: bool,
     /// An earlier lease may have run it on the guest: the claim says so.
     pub attempted: bool,
+    /// It had finished when its computer's image last changed.
+    pub before_image: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -61,6 +66,7 @@ impl StoredRuntimeUpdate {
             deadline: now() + Duration::minutes(65),
             lease_holder: None,
             outcome: None,
+            refusal: None,
             from_version: None,
             fenced_at: None,
             restarted_at: None,
@@ -71,6 +77,7 @@ impl StoredRuntimeUpdate {
             cleared: false,
             halted: false,
             attempted: false,
+            before_image: false,
         }
     }
 }
@@ -214,6 +221,7 @@ impl RuntimeUpdates for FakeRepo {
                         back_online_at: update.back_online_at,
                         deferred: update.deferred,
                         superseded: superseded(update),
+                        before_image: update.before_image,
                     },
                 )
             })
@@ -236,13 +244,16 @@ impl RuntimeUpdates for FakeRepo {
     async fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> Result<Option<RuntimeUpdateOutcome>, FakeError> {
+    ) -> Result<Option<RuntimeUpdateResult>, FakeError> {
         let updates = self.runtime_updates.lock().unwrap();
         let update = updates
             .iter()
             .find(|update| update.id == id)
             .ok_or(FakeError::Storage)?;
-        Ok(update.outcome)
+        Ok(update.outcome.map(|outcome| RuntimeUpdateResult {
+            outcome,
+            refusal: update.refusal,
+        }))
     }
 
     async fn claim_runtime_update(
@@ -366,15 +377,63 @@ impl RuntimeUpdates for FakeRepo {
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> Result<bool, FakeError> {
         Ok(self
             .leased_runtime_update(holder, id, |update| {
-                update.outcome = Some(outcome);
+                update.outcome = Some(result.outcome);
+                update.refusal = result.refusal;
                 update.lease_holder = None;
                 update.finished_at = Some(now());
             })
             .is_some())
+    }
+
+    async fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateHoldCleared, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(update) = updates.iter_mut().find(|update| update.id == id) else {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        };
+        if update.outcome != Some(RuntimeUpdateOutcome::NeedsOperator) {
+            return Ok(RuntimeUpdateHoldCleared::NotHeld(update.outcome));
+        }
+        update.cleared = true;
+        Ok(RuntimeUpdateHoldCleared::Cleared)
+    }
+
+    async fn abandon_runtime_update(&self, id: Uuid) -> Result<RuntimeUpdateAbandoned, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(update) = updates.iter_mut().find(|update| update.id == id) else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        match update.outcome {
+            Some(RuntimeUpdateOutcome::Abandoned) => return Ok(RuntimeUpdateAbandoned::Abandoned),
+            Some(outcome) => return Ok(RuntimeUpdateAbandoned::Settled(outcome)),
+            None => {}
+        }
+        let started = update.fenced_at.is_some()
+            || update.restarted_at.is_some()
+            || update.back_online_at.is_some()
+            || update.from_version.is_some();
+        if started {
+            return Ok(RuntimeUpdateAbandoned::Started);
+        }
+        let leased = update.lease_holder.is_some() || update.attempted;
+        update.outcome = Some(RuntimeUpdateOutcome::Abandoned);
+        update.lease_holder = None;
+        update.finished_at = Some(now());
+        let computer = update.computer;
+        drop(updates);
+        if leased {
+            self.runtime_versions_forgotten
+                .lock()
+                .unwrap()
+                .push(computer);
+        }
+        Ok(RuntimeUpdateAbandoned::Abandoned)
     }
 
     async fn forget_runtime_version(&self, holder: Uuid, id: Uuid) -> Result<bool, FakeError> {

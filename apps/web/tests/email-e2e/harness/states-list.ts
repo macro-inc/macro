@@ -154,6 +154,8 @@ export async function refuseOperation(
 export type Held = {
   /** How many are held now. */
   count: () => number;
+  /** Settles when the first request is held. */
+  arrived: Promise<void>;
   /** Lets the held ones and every later one through. */
   release: () => Promise<void>;
   /** Answers the held ones with a server error and stops holding. */
@@ -168,12 +170,18 @@ export async function holdRequests(
 ): Promise<Held> {
   const held: Route[] = [];
   let holding = true;
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
   await page.route(url, (route) => {
     if (!holding || !select(route)) return route.fallback();
     held.push(route);
+    arrive();
   });
   return {
     count: () => held.length,
+    arrived,
     release: async () => {
       holding = false;
       for (const route of held.splice(0)) await route.fallback();

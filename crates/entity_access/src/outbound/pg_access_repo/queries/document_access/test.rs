@@ -870,3 +870,106 @@ async fn batch_of_owned_documents_is_all_owner(pool: PgPool) -> anyhow::Result<(
     assert_eq!(answers, vec![Some(AccessLevel::Owner); 3]);
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Relationship access never counts an anyone-with-the-link share
+// ---------------------------------------------------------------------------
+
+const STRANGER: &str = "macro|stranger@elsewhere.test";
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn relationship_access_never_counts_a_public_link(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER_WITH_TEAM).await?;
+    add_owner_to_team(&pool, OWNER_WITH_TEAM, Uuid::new_v4()).await?;
+    let stranger = user(STRANGER);
+    let sources = SourceIds(vec![STRANGER.to_string()]);
+
+    let public =
+        insert_link_shared_document(&pool, OWNER_WITH_TEAM, Some("PUBLIC"), Some("edit")).await?;
+    let attachment = insert_discussion_attachment_document(&pool, OWNER_WITH_TEAM, public).await?;
+    for (document_id, link_level) in [(public, AccessLevel::Edit), (attachment, AccessLevel::View)]
+    {
+        // The link opens the document, or its discussion's attachment, for anyone...
+        assert_eq!(
+            get_document_access(&pool, &document_id, &sources, Some(&stranger)).await?,
+            Some(link_level)
+        );
+        // ...but is no relationship with it.
+        assert_eq!(
+            get_document_relationship_access(&pool, &document_id, &sources, &stranger).await?,
+            None
+        );
+        assert_eq!(
+            get_document_relationship_access(&pool, &document_id, &SourceIds(vec![]), &stranger)
+                .await?,
+            None
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn relationship_access_keeps_owners_shares_team_grants_and_team_links(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let owner_team_id = Uuid::new_v4();
+    insert_user(&pool, OWNER_WITH_TEAM).await?;
+    add_owner_to_team(&pool, OWNER_WITH_TEAM, owner_team_id).await?;
+    let requester = user(REQUESTER);
+    let own = SourceIds(vec![REQUESTER.to_string()]);
+    let teammate = SourceIds(vec![REQUESTER.to_string(), owner_team_id.to_string()]);
+    let relationship = |document_id: Uuid, sources: SourceIds| {
+        let pool = pool.clone();
+        let requester = requester.clone();
+        async move { get_document_relationship_access(&pool, &document_id, &sources, &requester).await }
+    };
+
+    let owned =
+        insert_link_shared_document(&pool, OWNER_WITH_TEAM, Some("PUBLIC"), Some("view")).await?;
+    insert_document_entity_access(&pool, owned, REQUESTER, AccessLevel::Owner).await?;
+    assert_eq!(
+        relationship(owned, own.clone()).await?,
+        Some(AccessLevel::Owner)
+    );
+
+    // A direct share counts at its own level, not the public link's.
+    let shared =
+        insert_link_shared_document(&pool, OWNER_WITH_TEAM, Some("PUBLIC"), Some("edit")).await?;
+    insert_document_entity_access(&pool, shared, REQUESTER, AccessLevel::Comment).await?;
+    assert_eq!(
+        relationship(shared, own.clone()).await?,
+        Some(AccessLevel::Comment)
+    );
+
+    let team_granted = insert_link_shared_document(&pool, OWNER_WITH_TEAM, None, None).await?;
+    insert_document_entity_access(
+        &pool,
+        team_granted,
+        &owner_team_id.to_string(),
+        AccessLevel::View,
+    )
+    .await?;
+    assert_eq!(
+        relationship(team_granted, teammate.clone()).await?,
+        Some(AccessLevel::View)
+    );
+    assert_eq!(relationship(team_granted, own.clone()).await?, None);
+
+    let team_linked =
+        insert_link_shared_document(&pool, OWNER_WITH_TEAM, Some("TEAM"), Some("comment")).await?;
+    assert_eq!(
+        relationship(team_linked, teammate).await?,
+        Some(AccessLevel::Comment)
+    );
+    assert_eq!(relationship(team_linked, own.clone()).await?, None);
+
+    // An attachment in the discussion of a document shared with the requester.
+    let parent = insert_link_shared_document(&pool, OWNER_WITH_TEAM, None, None).await?;
+    insert_document_entity_access(&pool, parent, REQUESTER, AccessLevel::View).await?;
+    let attachment = insert_discussion_attachment_document(&pool, OWNER_WITH_TEAM, parent).await?;
+    assert_eq!(
+        relationship(attachment, own).await?,
+        Some(AccessLevel::View)
+    );
+    Ok(())
+}

@@ -7,7 +7,7 @@ mod control_plane;
 mod error;
 mod ports;
 
-pub use audit::{Actor, AuditRecord};
+pub use audit::{Actor, AuditRecord, AuditedRequest};
 pub use command::{AdminCommand, AdminCommandKind, AdminOutcome};
 pub use control_plane::{ControlPlane, Unbuilt};
 pub use error::AdminError;

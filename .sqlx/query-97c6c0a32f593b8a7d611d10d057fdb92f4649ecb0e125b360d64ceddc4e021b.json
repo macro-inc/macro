@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'fleet', jsonb_build_object('effect', 'restart_macrod', 'host', $2::uuid), $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97c6c0a32f593b8a7d611d10d057fdb92f4649ecb0e125b360d64ceddc4e021b"
+}

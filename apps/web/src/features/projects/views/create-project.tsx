@@ -14,6 +14,7 @@ import {
   withStartDateBeforeDue,
 } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
@@ -368,9 +369,15 @@ export function CreateProject(props: {
               </For>
             </EntityComposer.Properties>
             <Show when={definitions.loading()}>
-              <p role="status" class="text-xs text-ink-muted">
-                Loading properties…
-              </p>
+              <Skeleton.Root
+                label="Loading properties"
+                class="flex flex-wrap gap-2"
+              >
+                <Skeleton.Box radius="full" class="h-6 w-24" />
+                <Skeleton.Box radius="full" class="h-6 w-24" />
+                <Skeleton.Box radius="full" class="h-6 w-20" />
+                <Skeleton.Box radius="full" class="h-6 w-28" />
+              </Skeleton.Root>
             </Show>
             <Show when={definitions.error()}>
               <p role="status" class="text-xs text-ink-muted">

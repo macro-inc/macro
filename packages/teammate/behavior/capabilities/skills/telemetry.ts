@@ -75,6 +75,9 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
     },
     mailbox: {
       address: grant('mailbox.address', kit.mailbox.address),
+      expect: grant('mailbox.expect', kit.mailbox.expect, ({ fromDomain }) => ({
+        host: fromDomain,
+      })),
       code: grant('mailbox.code', kit.mailbox.code),
       link: grant('mailbox.link', kit.mailbox.link),
     },

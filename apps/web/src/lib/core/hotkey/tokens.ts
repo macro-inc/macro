@@ -318,6 +318,8 @@ export const TOKENS = {
     designNewSplit: 'create.designNewSplit',
     illustration: 'create.illustration',
     illustrationNewSplit: 'create.illustrationNewSplit',
+    presentation: 'create.presentation',
+    presentationNewSplit: 'create.presentationNewSplit',
     spreadsheet: 'create.spreadsheet',
     spreadsheetNewSplit: 'create.spreadsheetNewSplit',
     project: 'create.project',

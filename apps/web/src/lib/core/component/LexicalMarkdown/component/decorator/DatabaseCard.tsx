@@ -66,7 +66,10 @@ export function DatabaseCard(props: DocumentCardDecoratorProps) {
     <Show when={!wrapper?.skipPreviewFetch} fallback={placeholder()}>
       <Suspense
         fallback={
-          <DatabaseCardSkeleton name={props.documentName || 'Database'} />
+          <DatabaseCardSkeleton
+            name={props.documentName || 'Database'}
+            collapsed={collapsed()}
+          />
         }
       >
         <LexicalInteractiveBoundary>

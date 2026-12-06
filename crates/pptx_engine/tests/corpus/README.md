@@ -14,11 +14,35 @@ scripts/
   update_manifest.py     recomputes derived manifest fields; registers new wild files
   inspect_pptx.py        JSON feature inventory of a deck (used for manifest `features`)
   render_references.py   LibreOffice reference PNGs for pixel diffs
+  with_libreoffice.sh    runs a command with the pinned LibreOffice 24.2.7.2 and poppler (Nix)
+  scoreboard.py          appends a fidelity run's summary row to a Markdown scoreboard
 ```
 
 Requirements: Python 3.11 with `python-pptx` 1.0.2, `lxml`, `Pillow`, `XlsxWriter`; LibreOffice
 24.2 **with Impress** (`libreoffice-impress`; `libreoffice-core` alone cannot open PPTX) and
 poppler (`pdftoppm`, `pdfinfo`) for rendering.
+
+`scripts/with_libreoffice.sh CMD…` gets both from Nix (`nixpkgs/d98abf5…#libreoffice`, exactly
+24.2.7.2, and `#poppler_utils`) and runs CMD with `LD_LIBRARY_PATH` unset: the dev shell's newer
+glib makes `soffice.bin` fail to load (`GLIBC_ABI_GNU2_TLS not found`) on every deck. The `just
+pptx-*` recipes below use it.
+
+## Fidelity loop
+
+```sh
+just pptx-loop        # pptx-refs, then score, round-trip and the M4 benchmark, then a scoreboard row
+just pptx-refs        # build the CLI, write fonts.conf, render references (unchanged decks skipped)
+just pptx-score       # score against the references; extra args go to `pptx_corpus score` (--update…)
+just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited deck
+```
+
+Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
+`report/report.html` (renders, references, diffs), `roundtrip/`, `bench.json`, and `scoreboard.md`,
+which `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM,
+slides below 0.7 and 0.8, mean ΔE, score and round-trip results, and metric M4: the corpus totals of first
+paint, thumbnail strip and text edit in milliseconds, from `pptx_corpus bench`, native). `PPTX_JOBS` sets LibreOffice workers (4).
+`pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
+scoreboard row) when a reference render fails.
 
 ## manifest.json
 
@@ -69,13 +93,13 @@ and refreshes the manifest. Useful flags: `--only NAME…`, `--list`, `--no-libr
 
 | Area | Decks |
 | --- | --- |
-| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode` |
+| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode`, `text-rtl-layout` (right-to-left paragraph mirroring and explicit bidi controls), `embedded-fonts` (EOT with XOR, plain TrueType, and a restricted-license font, from `scripts/corpus_fonts/`) |
 | Placeholders, theme | `placeholders-all-layouts` (all 11 default layouts), `inheritance-master-layout` (lstStyle overrides, layout override, clrMapOvr), `theme-custom-colors-fonts` (custom clrScheme/fontScheme, style matrix, bgRef) |
 | Shapes | `shapes-presets-all` (all 187 presets), `shapes-adjust-values`, `shapes-rotation-flip`, `shapes-custom-geometry` |
 | Fills, lines, effects | `fills-solid-gradient`, `fills-pattern-picture` (all 54 patterns, picture/tile fills, grpFill), `backgrounds` (master/layout/slide, bgRef 1001–1003), `lines-widths-dashes`, `lines-arrows-connectors`, `effects-shadow-glow-reflection` (incl. 3D, effectRef) |
 | Pictures, OLE | `pictures-raster-formats` (PNG alpha, JPEG, GIF, BMP, TIFF), `pictures-vector-emf-wmf-svg` (hand-built EMF/WMF, SVG + PNG fallback), `pictures-crop-effects` (srcRect incl. negative, blip effects), `ole-embedded-objects` (embedded xlsx with EMF preview / icon) |
 | Tables | `tables-merge-borders`, `tables-builtin-styles` (12 built-in style GUIDs, flags, custom `tableStyles.xml` style), `tables-financial-statement` |
-| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall) |
+| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall), `charts-office-2016` (chartEx waterfall, histogram, pareto, funnel, box & whisker, treemap and sunburst behind text fallbacks, so the engine draws them all natively) |
 | Structure | `groups-nested-transforms`, `slide-features` (hidden slide, notes, sections, hyperlinks, footers, fields, comments), `size-a4-portrait`, `kitchen-sink-financial` (16:9 earnings deck) |
 | LibreOffice-written | `lo-roundtrip-text-bullets`, `lo-roundtrip-shapes-fills`, `lo-roundtrip-kitchen-sink` (pptx → odp → pptx with LibreOffice 24.2) |
 
@@ -127,12 +151,19 @@ python3 crates/pptx_engine/scripts/update_manifest.py --add wild/<name>.pptx \
 
 ## Reference renders
 
+`just pptx-refs` does this, writing to `PPTX_WORK`; by hand:
+
 ```sh
 cargo run --release -p pptx_engine --features cli --bin pptx_corpus -- \
   fontconfig --out /tmp/pptx-fonts.conf
-python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
+crates/pptx_engine/scripts/with_libreoffice.sh \
+  python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
   crates/pptx_engine/tests/corpus/*/*.pptx --jobs 6 --fontconfig /tmp/pptx-fonts.conf
 ```
+
+LibreOffice does not draw the fonts a deck embeds, so `render_references.py`
+unwraps each deck's embedded fonts that their license allows and adds them to
+LibreOffice's fonts for that deck (`generated/embedded-fonts` depends on it).
 
 `--fontconfig` makes LibreOffice use the engine's bundled fonts and its font
 substitutions (generated from `font::SUBSTITUTES`), so references differ from
@@ -140,13 +171,15 @@ the engine in *rendering*, not in which fallback font each picked. Without it,
 LibreOffice substitutes DejaVu Sans for any family it does not know (Tahoma,
 Corbel, Century Gothic…), which is much wider than those fonts and wraps text
 that PowerPoint fit; the baseline records which reference set it was scored
-against (`reference`).
+against (`reference`). The file does not include the host's `/etc/fonts`, so
+LibreOffice sees only the engine's fonts and its own: glyphs neither has fall
+back the same way on every machine, and references do not depend on the host.
 
 This writes `/tmp/pptx-refs/<stem>/slide-NNN.png` and `meta.json` (`slides`, `width`,
-`height`, `libreoffice_version`, `source_sha256`, `pdf_pages`, `expected_slides`). Hidden slides
-are exported. A deck is skipped while its `meta.json` matches the source hash and width. Each
-worker uses a private LibreOffice profile. The script warns when the PDF page count differs from the
-slide count. Write renders outside the repository.
+`height`, `libreoffice_version`, `source_sha256`, `pdf_pages`, `expected_slides`,
+`fontconfig_sha256`). Hidden slides are exported. A deck is skipped while its `meta.json` matches
+the source hash, width and fontconfig. Each worker uses a private LibreOffice profile. The script
+warns when the PDF page count differs from the slide count. Write renders outside the repository.
 
 LibreOffice is a *reference* renderer, not ground truth. Gaps seen in this corpus with 24.2:
 reflection, inner shadow, 3D bevel/extrusion, compound (`dbl`, `thickThin`…) and
@@ -171,6 +204,12 @@ Segoe UI…) still differ from what PowerPoint shows.
 (a 32-column grid of 4-bit luminance cells at 320 px) and, when references
 were available, the SSIM and mismatched-pixel fraction against them.
 
+SSIM compares luminance only, so `score` also reports each slide's mean
+CIEDE2000 colour difference (ΔE, at half resolution; about 2.3 is just
+noticeable) in `scores.json` and the report. It catches colour-only changes,
+such as a label turning red, and is informational: the baseline doesn't
+record it and nothing fails on it.
+
 - `cargo test -p pptx_engine --test corpus` (part of the normal test run, about
   30 s in a debug build) opens every deck, renders every slide, compares the
   fingerprints with the baseline (cross-platform rounding is tolerated), and
@@ -178,7 +217,10 @@ were available, the SSIM and mismatched-pixel fraction against them.
   LibreOffice; decks still stored as Git LFS pointers are skipped.
 - `pptx_corpus score --refs /tmp/pptx-refs [--out /tmp/pptx-report]` renders
   the corpus, scores it against the references, and fails on any SSIM drop
-  beyond `--tolerance` (0.005) or changed fingerprint. `--out` writes our
+  beyond `--tolerance` (0.005) or changed fingerprint. It also fails when
+  `--refs` is not a directory, a slide has no reference PNG, or nothing was
+  scored, so a broken LibreOffice run cannot pass. Without `--refs` it checks
+  fingerprints only. `--out` writes our
   renders, the references, red-on-gray diffs, and `report.html`.
 - After a deliberate rendering change, record it with `--update`. The baseline
   is a ratchet: `--update` refuses to lower a slide's SSIM unless you pass
@@ -189,6 +231,15 @@ were available, the SSIM and mismatched-pixel fraction against them.
   and slide edits to every deck and checks that untouched slides render the
   same, the package stays consistent, undo restores the original bytes, and
   (with `--libreoffice`) LibreOffice opens every edited deck.
+- `pptx_corpus bench [--runs 5 --stage 1920 --thumbnail 300 --slides --extra
+  FILE… --out FILE.json]` times, per deck: open, outline, the first slide at
+  stage size, the thumbnail strip, a typed character with its re-renders, and
+  save. It reports the median of the runs from a fresh open, natively. Use a
+  release build. `--slides` also lists the slowest slides. The same steps run
+  in the browser (wasm, through the editor's worker), from `apps/web`:
+  `bunx playwright test -c src/features/block-pptx/browser-test/bench.config.ts`
+  (`PPTX_BENCH_ONLY`, `PPTX_BENCH_RUNS`, `PPTX_BENCH_OUT`; build the wasm with
+  `just build-pptx-engine-wasm` first).
 
 Adding a deck: put it under `generated/` or `wild/` (see above), render
 references for it, and run `pptx_corpus score --refs … --update` so the test

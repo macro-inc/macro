@@ -151,19 +151,125 @@ pub enum RuntimeUpdateProgress {
 /// How the guest's runtime transaction ended. The harness's own outcomes
 /// (`hosted_runtimes`' `RuntimeUpdateOutcome`) add what only it decides,
 /// such as an update that ran out of time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumIter)]
-#[serde(rename_all = "camelCase")]
+/// Variants without fields are empty struct ones, so a stray field is
+/// refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
+#[serde(
+    tag = "outcome",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+#[strum_discriminants(
+    name(GuestRuntimeOutcomeKind),
+    doc = "A [`GuestRuntimeOutcome`] without its fields.",
+    derive(strum::EnumIter)
+)]
 pub enum GuestRuntimeOutcome {
     /// The requested digest is running and the agent is ready.
-    Applied,
+    Applied {},
     /// Refused before anything was replaced.
-    Refused,
+    Refused {
+        /// Why.
+        reason: RuntimeRefusal,
+    },
     /// The previous runtime came back ready.
-    RolledBack,
+    RolledBack {},
     /// The previous runtime was selected but failed readiness.
-    RollbackFailed,
+    RollbackFailed {},
     /// The agent could not be drained or fenced in time: nothing changed.
-    Busy,
+    Busy {},
     /// The repository's head failed the bundle's revision checks: nothing changed.
-    Incompatible,
+    Incompatible {},
+}
+
+/// Why the guest refused a runtime install or update. Nothing was replaced:
+/// the computer runs what it ran, and the same request may succeed once the
+/// cause is gone. Its string form is what spans and storage record.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::AsRefStr,
+    strum::IntoStaticStr,
+    strum::EnumIter,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum RuntimeRefusal {
+    /// The request is not [`RuntimeBundle::well_formed`].
+    MalformedRequest,
+    /// The computer has no usable record of the bundle origin its
+    /// enrollment named, so it downloads from none.
+    NoBundleOrigin,
+    /// The URL is not the requested version's bundle in this computer's
+    /// runtime bucket ([`RuntimeBundle::valid`]).
+    NotFromBundleOrigin,
+    /// The runtime lock could not be taken (an error, not another
+    /// transaction holding it: that is busy).
+    LockUnavailable,
+    /// An update, but no runtime is installed: install one instead.
+    NotInstalled,
+    /// The selection names no bundle version.
+    UnreadableSelection,
+    /// An install, but another runtime is installed: update it instead.
+    AlreadyInstalled,
+    /// An install, but the agent is running: update its runtime instead.
+    AgentRunning,
+    /// The version is already staged or selected with another digest.
+    StagedWithAnotherDigest,
+    /// No staging directory could be made for the bundle.
+    StageUnavailable,
+    /// The bundle could not be downloaded.
+    DownloadFailed,
+    /// The download's SHA-256 is not the requested digest.
+    DigestMismatch,
+    /// The archive could not be decompressed or unpacked.
+    ArchiveUnreadable,
+    /// The archive unpacks past the size limit.
+    ArchiveTooLarge,
+    /// The archive has an entry a runtime may not have.
+    ArchiveEntryRefused,
+    /// The extraction did not run to its end.
+    ExtractFailed,
+    /// The unpacked bundle could not be moved into place.
+    BundleNotInstalled,
+    /// The selected runtime has no identity to check receipts against.
+    SelectedRuntimeUnidentified,
+    /// The agent is not running.
+    AgentInactive,
+    /// The agent's `HEAD` names no commit the guest can resolve.
+    LiveRevisionUnresolved,
+    /// The revision the agent booted could not be read.
+    BootRevisionInvalid,
+    /// The agent's work tree differs from the revision it booted, or that
+    /// revision is not a commit.
+    LiveBehaviorDiffersFromHead,
+    /// The running agent has no readiness receipt for its invocation,
+    /// runtime and revision.
+    NoReadinessReceipt,
+    /// The agent's last good revision could not be read.
+    LastGoodRevisionUnreadable,
+    /// The transaction's journal could not be written.
+    JournalNotWritten,
+    /// The fence could not be raised.
+    FenceNotRaised,
+    /// The agent's behavior changed while it drained.
+    BehaviorChangedWhileDraining,
+    /// The agent's invocation or readiness changed while it drained.
+    BaselineChangedWhileDraining,
+    /// The new runtime could not be selected.
+    NotSelected,
+    /// The new runtime did not become ready. Reported only when the guest
+    /// can't tell the switch happened; otherwise the update rolls back.
+    CandidateNotReady,
+    /// The journal could not be cleared once the new runtime was ready.
+    /// Reported only as [`Self::CandidateNotReady`] is.
+    JournalNotCleared,
 }

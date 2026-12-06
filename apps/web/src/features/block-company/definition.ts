@@ -1,8 +1,10 @@
+import { CompanyBlockSkeleton } from '@app/features/crm/crm-record-skeleton';
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: CompanyBlockSkeleton,
   name: 'company',
   description: 'View a CRM company',
   component: lazy(async () => ({
