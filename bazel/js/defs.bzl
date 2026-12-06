@@ -24,6 +24,9 @@ def _cpu16(_os, _n):
 
 _RESOURCES = {1: _cpu1, 4: _cpu4, 8: _cpu8, 16: _cpu16}
 
+def _short_path(f):
+    return f.short_path
+
 def _pair(f):
     # External files (the npm stamp, Node, Bun) are not part of the work tree.
     if f.short_path.startswith("../"):
@@ -71,7 +74,10 @@ def _js_run_impl(ctx):
     inputs_list = ctx.actions.declare_file(name + ".inputs")
     listing = ctx.actions.args()
     listing.set_param_file_format("multiline")
-    listing.add_all(srcs, map_each = _pair)
+    # Sorted: the manifest is an input, and a depset's order follows which
+    # packages own the files, so moving a file to another package (a crate's
+    # new BUILD file) would change its bytes, and every action's key.
+    listing.add_all(sorted(srcs.to_list(), key = _short_path), map_each = _pair)
     ctx.actions.write(inputs_list, listing)
 
     spec = ctx.actions.declare_file(name + ".spec.json")
