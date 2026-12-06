@@ -7,6 +7,7 @@ import {
   SplitHeaderScope,
   useSplitHeaderScope,
 } from '@components/app/SplitHeaderScope';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
@@ -46,7 +47,7 @@ import {
 } from './routine-navigation';
 import { RoutineNew } from './routine-new';
 import { useRoutineRowMenuActions } from './routine-row-menu-actions';
-import { MobileRoutinesListHeader } from './views/mobile/routines-list-header';
+import { MobileRoutinesListLeading } from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
 /** Start a draft here, with progress and review in the existing creator. */
@@ -147,6 +148,7 @@ function RoutinesContent() {
   const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
+  const mobileSearch = useEntryState('routines.search', { default: '' });
   const [listSearch, setListSearch] = createSearchParams(routineListSearch);
   let creator: ReturnType<typeof layout.popoverSplit>;
   /** New routine: describe it, pick a template, or start fresh. */
@@ -174,18 +176,17 @@ function RoutinesContent() {
       keyed
       fallback={
         <RoutinesListView
-          mobileHeader={(focusSearch) => (
-            <MobileRoutinesListHeader
+          mobileLeading={
+            <MobileRoutinesListLeading
               fromDrawer={fromWorkspaceDrawer()}
               onBack={() =>
                 panel.handle.canGoBack()
                   ? panel.handle.goBack()
                   : openAgentsPage(layout, 'new')
               }
-              onSearch={focusSearch}
-              onCreate={create}
             />
-          )}
+          }
+          search={isTouchDevice() ? mobileSearch : undefined}
           source={source}
           userId={userId}
           registerSearchFocus={(focus) => (focusSearch = focus)}
@@ -212,36 +213,39 @@ function RoutinesContent() {
       }
     >
       {(id) => (
-        <Show
-          when={id !== 'new'}
-          fallback={
-            <RoutineNew
-              onCreated={(id) =>
-                layout.openWithSplit(routineContent(id), {
-                  handle: panel.handle,
-                  activate: true,
-                  search: {},
-                  mergeHistory: isTouchDevice(),
-                })
-              }
-              onCancel={() =>
+        <>
+          <RoutinesTopBar />
+          <Show
+            when={id !== 'new'}
+            fallback={
+              <RoutineNew
+                onCreated={(id) =>
+                  layout.openWithSplit(routineContent(id), {
+                    handle: panel.handle,
+                    activate: true,
+                    search: {},
+                    mergeHistory: isTouchDevice(),
+                  })
+                }
+                onCancel={() =>
+                  isTouchDevice() && panel.handle.canGoBack()
+                    ? panel.handle.goBack()
+                    : open()
+                }
+              />
+            }
+          >
+            <RoutineDetail
+              scheduleId={id}
+              onBack={() =>
                 isTouchDevice() && panel.handle.canGoBack()
                   ? panel.handle.goBack()
                   : open()
               }
+              onOpen={(id) => open(id)}
             />
-          }
-        >
-          <RoutineDetail
-            scheduleId={id}
-            onBack={() =>
-              isTouchDevice() && panel.handle.canGoBack()
-                ? panel.handle.goBack()
-                : open()
-            }
-            onOpen={(id) => open(id)}
-          />
-        </Show>
+          </Show>
+        </>
       )}
     </Show>
   );
@@ -260,8 +264,13 @@ function RoutinesTopBar() {
 export function RoutinesPage() {
   return (
     <SplitHeaderScope.Root when={isTouchDevice()}>
-      <RoutinesTopBar />
-      <Suspense fallback={<RoutineCardsSkeleton />}>
+      <Suspense
+        fallback={
+          <div class="touch:px-3 touch:pt-(--mobile-content-inset-top)">
+            <RoutineCardsSkeleton />
+          </div>
+        }
+      >
         <RoutinesContent />
       </Suspense>
     </SplitHeaderScope.Root>

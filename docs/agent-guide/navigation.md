@@ -1472,7 +1472,7 @@ is refused with a note to start follow-up routines with
 `macro.routines.create` instead. A routine that already defines sub-routines
 saves its edits either way.
 
-The list's top bar has **Routines** on the left, with **All** and **Discover**
+On desktop, the list's top bar has **Routines** on the left, with **All** and **Discover**
 when suggestions are enabled. **Create routine** and search are on the right.
 **Cmd/Ctrl+F** focuses search, which matches name, Trigger and Steps.
 
@@ -1511,10 +1511,9 @@ decides in deployed environments), **Templates** above the routines shows the
 catalog's first four available template cards (icon, name, one line and its
 trigger → first step, such as **New email → Label with AI**) with **All
 templates** at the right, which opens New routine's start screen. A card opens
-New routine already filled in from that template. The strip hides while
-searching. On phones the cards scroll sideways. With
-`enable-routine-suggestions` on (not on touch devices), suggestions take the
-strip's place: **Suggested for you** (**Start with one of these** for someone
+New routine already filled in from that template. The desktop strip hides
+while searching. With `enable-routine-suggestions` on, suggestions take the
+desktop strip's place: **Suggested for you** (**Start with one of these** for someone
 with no routines) above the routines on **All** previews up to three
 suggestions. Each card has a short description and a labeled action.
 **Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
@@ -1523,16 +1522,24 @@ suggestions. Each card has a short description and a labeled action.
 centered column and compact cards as **All**, with up to three cards per row.
 It shows every suggestion (AI's first, then Macro's), then the templates no
 suggestion already offers. **All** and the area tabs (`Suggestion area`) filter
-the library alongside the list's search. Discover's tab carries a violet dot
-while it has AI picks this browser hasn't shown there. Opening or leaving it
+the library alongside the list's search. On desktop, Discover's tab carries a
+violet dot while it has AI picks this browser hasn't shown there. Opening or leaving it
 marks them seen. The [sidebar dialog cards](setup-cards.md#suggested-routines)
 show more details and support edits inside the cards.
 
-On touch devices, **Your routines** shows one card per row, grouped under
-**When something happens** and **On a schedule**. Tap the card to open the
-routine or use its switch to turn it on or off. The routine draft has its own
-**Create routine** action at the bottom. The floating **New** button is hidden
-while the draft is open.
+On touch devices, **All** and **Discover** use the same pill row as Inbox.
+**All** shows the saved cards in one column, grouped under **When something
+happens** and **On a schedule**. Tap a card to open it or use its switch to
+turn it on or off. **Discover** holds the template library and suggestions.
+It is available when starter templates or routine suggestions are enabled.
+**Browse Discover** in **New routine** opens the same tab.
+
+Tap **Search routines** to replace the pills with a focused search field.
+It filters the current tab as you type. **Cancel** clears the query.
+Android Back or Escape returns to the pills and keeps the query for the next
+search. Opening a routine and going back restores the search results.
+In a draft, the floating **New** button hides so **Create routine** is
+available at the bottom.
 
 Right-clicking a row (a long press on a tablet) opens its menu, and the row
 stays highlighted while it is open: **Open in new split** (disabled without

@@ -195,7 +195,7 @@ function CompactSuggestionGrid(props: {
 }) {
   return (
     <ul
-      class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
+      class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3 touch:grid-cols-1"
       aria-label={t('routineSuggestions.listLabel')}
     >
       <For each={props.items}>
@@ -232,7 +232,7 @@ export function SuggestionDiscoverGrid(props: {
         <SkeletonCards
           count={6}
           compact
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
+          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3 touch:grid-cols-1"
         />
       }
     >

@@ -1,48 +1,200 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { createMobileListSearch } from '@app/components/view-shell/create-mobile-list-search';
+import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { t } from '@app/lib/i18n';
+import {
+  MobileListSearchField,
+  useMobileListSearchEscape,
+} from '@components/app/mobile/MobileListSearchField';
+import { PillTabs } from '@components/app/mobile/PillTabs';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { triggerFocusInput } from '@core/directive/focusInput';
+import { useAndroidBackNavigation } from '@core/mobile/androidBack';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button } from '@ui';
+import XIcon from '@icon/system/regular/x.svg';
+import { Button, CommandMenuSearchInput } from '@ui';
+import {
+  type JSX,
+  type ParentProps,
+  Show,
+  type Signal,
+  untrack,
+} from 'solid-js';
+import type { RoutineListTab } from '../../routine-navigation';
 
-export function MobileRoutinesListHeader(props: {
-  onBack(): void;
-  fromDrawer: boolean;
-  onSearch(): void;
-  onCreate(): void;
+function RoutineSearchField(props: {
+  search: Signal<string>;
+  restored: boolean;
+  ref(input: HTMLInputElement): void;
+  onCancel(): void;
+  onLeave(): void;
 }) {
+  const [search, setSearch] = props.search;
+  let input: HTMLInputElement | undefined;
+  let selectOnFocus = untrack(() => props.restored);
+  useMobileListSearchEscape({ input: () => input, onLeave: props.onLeave });
+  const keepFocus = (event: Event) => event.preventDefault();
+
   return (
-    <MobileHeader
+    <MobileListSearchField
+      onCancel={props.onCancel}
       trailing={
-        <>
-          <MobileHeader.Island class="size-10 justify-center !px-0">
-            <Button
-              variant="ghost"
-              size="icon-md"
-              aria-label={t('agentWork.searchRoutines')}
-              onClick={props.onSearch}
-            >
-              <SearchIcon class="size-5" />
-            </Button>
-          </MobileHeader.Island>
-          <MobileHeader.Island class="size-10 justify-center !px-0">
-            <Button
-              variant="ghost"
-              size="icon-md"
-              aria-label={t('agentWork.createRoutine')}
-              onClick={props.onCreate}
-            >
-              <PlusIcon class="size-5" />
-            </Button>
-          </MobileHeader.Island>
-        </>
+        <Show when={search()}>
+          <Button
+            aria-label={t('searchResults.clearSearch')}
+            variant="ghost"
+            size="icon-sm"
+            onPointerDown={keepFocus}
+            onMouseDown={keepFocus}
+            onClick={() => setSearch('')}
+          >
+            <XIcon class="size-4" />
+          </Button>
+        </Show>
       }
     >
-      {props.fromDrawer ? (
-        <ViewSidebar.Toggle action="expand" presentation="pill" />
-      ) : (
-        <MobileHeader.Back onBack={props.onBack} />
-      )}
-    </MobileHeader>
+      <CommandMenuSearchInput
+        ref={(element: HTMLInputElement) => {
+          input = element;
+          props.ref(element);
+        }}
+        type="search"
+        enterkeyhint="search"
+        autocomplete="off"
+        aria-label={t('routinesList.search')}
+        placeholder={t('routinesList.search')}
+        class="min-w-0 flex-1 text-base [&::-webkit-search-cancel-button]:hidden"
+        value={search()}
+        onInput={(event) => setSearch(event.currentTarget.value)}
+        onFocus={(event) => {
+          if (!selectOnFocus) return;
+          selectOnFocus = false;
+          event.currentTarget.select();
+        }}
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Enter' &&
+            !event.isComposing &&
+            event.keyCode !== 229
+          )
+            input?.blur();
+        }}
+      />
+    </MobileListSearchField>
+  );
+}
+
+/** Return to the previous page or reopen the workspace drawer. */
+export function MobileRoutinesListLeading(props: {
+  fromDrawer: boolean;
+  onBack(): void;
+}) {
+  return (
+    <Show
+      when={props.fromDrawer}
+      fallback={<MobileHeader.Back onBack={props.onBack} />}
+    >
+      <ViewSidebar.Toggle action="expand" presentation="pill" />
+    </Show>
+  );
+}
+
+/** The collection header follows Inbox: pills give way to search in place. */
+export function MobileRoutinesListLayout(
+  props: ParentProps<{
+    leading?: JSX.Element;
+    discover: boolean;
+    tab: RoutineListTab;
+    search: Signal<string>;
+    onTabChange(tab: RoutineListTab): void;
+    onCreate(): void;
+    registerSearchFocus?: (focus: () => void) => void;
+  }>
+) {
+  const panel = useSplitPanel();
+  const [search, setSearch] = props.search;
+  const searchPage = createMobileListSearch({
+    available: () => true,
+    search,
+    setSearch,
+  });
+  let input: HTMLInputElement | undefined;
+  const openSearch = () => {
+    searchPage.open();
+    triggerFocusInput(() => input);
+  };
+  props.registerSearchFocus?.(openSearch);
+  useAndroidBackNavigation(() => {
+    if (!searchPage.searching() || panel?.isPanelActive() === false)
+      return false;
+    searchPage.leave();
+    return true;
+  });
+
+  return (
+    <MobileListLayout
+      header={
+        <Show
+          when={searchPage.searching()}
+          fallback={
+            <div class="flex min-w-0 items-center gap-2">
+              <PillTabs<RoutineListTab>
+                scrollable
+                class="-ml-(--mobile-chrome-gutter) min-w-0 flex-1"
+                contentClass="px-(--mobile-chrome-gutter)"
+                leading={props.leading}
+                items={
+                  props.discover
+                    ? [
+                        { value: 'all', label: t('routinesList.all') },
+                        {
+                          value: 'discover',
+                          label: t('routineSuggestions.discover'),
+                        },
+                      ]
+                    : []
+                }
+                value={props.tab}
+                onChange={props.onTabChange}
+              />
+              <Button
+                aria-label={t('routinesList.search')}
+                variant="ghost"
+                size="icon-md"
+                finish="island"
+                class="shrink-0"
+                onPointerDown={(event) => event.preventDefault()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={openSearch}
+              >
+                <SearchIcon class="size-6 shrink-0" />
+              </Button>
+              <Button
+                aria-label={t('routinesList.create')}
+                variant="ghost"
+                size="icon-md"
+                finish="island"
+                class="shrink-0"
+                onClick={props.onCreate}
+              >
+                <PlusIcon class="size-6 shrink-0" />
+              </Button>
+            </div>
+          }
+        >
+          <RoutineSearchField
+            ref={(element) => (input = element)}
+            search={props.search}
+            restored={searchPage.restored()}
+            onCancel={searchPage.close}
+            onLeave={searchPage.leave}
+          />
+        </Show>
+      }
+    >
+      {props.children}
+    </MobileListLayout>
   );
 }

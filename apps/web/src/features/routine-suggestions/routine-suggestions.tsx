@@ -74,6 +74,7 @@ import {
  */
 function useSuggestionItems() {
   const source = useRoutineSuggestions();
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   const catalog = useLoadedRoutineCatalog();
   const hasPaidAccess = useHasPaidAccess();
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
@@ -96,6 +97,7 @@ function useSuggestionItems() {
     return new WeakMap<RoutineSuggestion, SuggestionItem | null>();
   });
   const items = createMemo((): SuggestionItem[] | undefined => {
+    if (!suggestionsEnabled()) return [];
     const suggestions = source.suggestions();
     const entries = catalog();
     if (!suggestions || !entries) return undefined;
@@ -461,12 +463,16 @@ function matchesSearch(item: SuggestionItem, search: string) {
 }
 
 /** Discover: every suggestion and template, filtered by part of the app. */
-function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
+function RoutinesDiscoverPage(props: {
+  search: Accessor<string>;
+  onLeave?: () => void;
+}) {
   const list = useSuggestionList(
     () => ({ kind: 'routines' }),
-    () => {}
+    () => props.onLeave?.()
   );
-  const all = useDiscoverItems(list);
+  const loaded = useDiscoverItems(list);
+  const all = () => (list.source.failed() ? list.templates() : loaded());
   const [area, setArea] = createSignal<AreaFilter>('all');
   const areas = createMemo(() => {
     const present = new Set(all()?.flatMap((item) => item.surfaces));
@@ -486,7 +492,7 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
     suggestionListView({
       suggestions: visible(),
       generating: list.source.generating(),
-      failed: list.source.failed(),
+      failed: list.source.failed() && !list.templates()?.length,
     });
   usePending('routine_suggestions.load', () => view().kind === 'loading');
   return (
@@ -522,10 +528,13 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
 /**
  * What the Routines page shows of suggestions: one row above the list, and
  * the Discover tab with a violet dot while it has AI picks the person hasn't
- * seen there. Undefined where suggestions are off, and on touch.
+ * seen there. Touch also offers the library when only templates are enabled.
  */
-export function useRoutinesDiscover(): Accessor<RoutinesDiscover | undefined> {
+export function useRoutinesDiscover(
+  options: { onLeave?: () => void } = {}
+): Accessor<RoutinesDiscover | undefined> {
   const enabled = useRoutineSuggestionsEnabled();
+  const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
   const source = useRoutineSuggestions();
   const seen = createDiscoverSeen(useUserId());
   const picks = () =>
@@ -549,11 +558,14 @@ export function useRoutinesDiscover(): Accessor<RoutinesDiscover | undefined> {
         name="routine_suggestions.list"
         attributes={{ 'routine.suggestion.placement': 'discover' }}
       >
-        <RoutinesDiscoverPage search={search} />
+        <RoutinesDiscoverPage search={search} onLeave={options.onLeave} />
       </TraceFlow>
     ),
     unseen: () => hasUnseenPicks(picks(), seen.seen()),
     onSeen: () => seen.markSeen(picks()),
   };
-  return () => (enabled() && !isTouchDevice() ? discover : undefined);
+  return () =>
+    enabled() || (isTouchDevice() && starterTemplates().enabled)
+      ? discover
+      : undefined;
 }

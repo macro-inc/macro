@@ -64,7 +64,9 @@ export function RoutineCreator(
       renderComposer={slots.renderComposer}
       drafting={slots.drafting}
       onBrowseDiscover={
-        suggestionsEnabled() && !isTouchDevice() ? browseDiscover : undefined
+        suggestionsEnabled() || (isTouchDevice() && templates().enabled)
+          ? browseDiscover
+          : undefined
       }
       onClose={() => panel.handle.close()}
       onStart={(draft) => {
