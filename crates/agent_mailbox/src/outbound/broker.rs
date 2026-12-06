@@ -41,6 +41,7 @@ impl<Broker: MacroEventBroker> MailEvents for BrokerMailEvents<Broker> {
                 message_id: mail.message.0.clone(),
                 received_at: mail.received_at,
                 injection_risk: mail.injection_risk,
+                expected_from_domain: mail.expected_from_domain.clone().map(String::from),
                 traceparent: crate::trace_context::current(),
             },
         );

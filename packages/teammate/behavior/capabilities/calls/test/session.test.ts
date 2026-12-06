@@ -309,6 +309,35 @@ test('talking over the agent cancels the reply, nothing more is spoken, and the 
   expect(events).toContain('brain.text:{"turn":7,"text":"One."}');
 });
 
+test('a finished reply hands on its whole text before it has played; one cut off never does', async () => {
+  const finished: string[] = [];
+  const chunks = await read(
+    replyStream({
+      replies: from('Checking.', { tool: 'Bash' }, ' Thursday works.'),
+      turn: 1,
+      brain: noBrain,
+      emit: () => undefined,
+      flush,
+      finished: (text) => finished.push(text),
+    })
+  );
+  expect(chunks).toEqual(['Checking.', flush, '', ' Thursday works.']);
+  expect(finished).toEqual(['Checking. Thursday works.']);
+
+  const cut: string[] = [];
+  const reader = replyStream({
+    replies: from('One. ', 'Two.'),
+    turn: 2,
+    brain: noBrain,
+    emit: () => undefined,
+    flush,
+    finished: (text) => cut.push(text),
+  }).getReader();
+  await reader.read();
+  await reader.cancel();
+  expect(cut).toEqual([]);
+});
+
 test('a tool flushes what it said and opens a segment for the working sound', async () => {
   const working: (number | null)[] = [];
   const chunks = await read(

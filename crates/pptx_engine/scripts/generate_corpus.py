@@ -321,6 +321,73 @@ def deck_text_fonts() -> Deck:
     return d
 
 
+CHARTEX_FIXTURES = Path(__file__).resolve().parent.parent / "src" / "chart" / "chartex" / "fixtures"
+RT_CHARTEX = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
+CT_CHARTEX = "application/vnd.ms-office.chartex+xml"
+
+
+def add_chartex(deck: Deck, s: Slide, fixture: str, x, y, w, h) -> None:
+    """An Office 2016 chart (chartEx part) with the text box Excel writes as its fallback."""
+    index = sorted(p.stem for p in CHARTEX_FIXTURES.glob("*.xml")).index(fixture) + 1
+    part = Part(PackURI(f"/ppt/charts/chartEx{index}.xml"), CT_CHARTEX, deck.prs.part.package,
+                (CHARTEX_FIXTURES / f"{fixture}.xml").read_bytes())
+    rid = s.s.part.relate_to(part, RT_CHARTEX)
+    fid, tid = s.nid(), s.nid()
+    off = f'<a:off x="{inch(x)}" y="{inch(y)}"/><a:ext cx="{inch(w)}" cy="{inch(h)}"/>'
+    s.add(
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        'xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"><mc:Choice Requires="cx1">'
+        f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{fid}" name="{fixture} chart"/><p:cNvGraphicFramePr/><p:nvPr/>'
+        f'</p:nvGraphicFramePr><p:xfrm>{off}</p:xfrm><a:graphic>'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex">'
+        f'<cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="{rid}"/>'
+        '</a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback>'
+        f'<p:sp><p:nvSpPr><p:cNvPr id="{tid}" name="{fixture} chart"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr><a:xfrm>{off}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+        '<p:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="1100"/>'
+        "<a:t>This chart isn't available in your version of PowerPoint.</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</mc:Fallback></mc:AlternateContent>")
+
+
+def deck_charts_office_2016() -> Deck:
+    d = Deck("charts-office-2016", "Charts: Office 2016 kinds (waterfall, histogram, pareto, funnel, box & whisker, "
+             "treemap, sunburst)",
+             "Office 2016 charts (chartEx parts) with the text box Excel writes as their fallback, so the engine "
+             "draws them natively; the data comes from the spreadsheet engine's Office 2016 fixtures.",
+             ["chart", "chartex", "waterfall-chart", "histogram-chart", "pareto-chart", "funnel-chart",
+              "box-whisker-chart", "treemap-chart", "sunburst-chart"])
+    s = d.slide(title="Waterfall, histogram, pareto and funnel")
+    for (fixture, x, y) in (("waterfall", 0.3, 1.3), ("clusteredColumn", 5.1, 1.3),
+                            ("clusteredColumn_pareto", 0.3, 4.3), ("funnel", 5.1, 4.3)):
+        add_chartex(d, s, fixture, x, y, 4.6, 2.9)
+    s = d.slide(title="Box & whisker, treemap and sunburst")
+    for (fixture, x) in (("boxWhisker", 0.2), ("treemap", 3.4), ("sunburst", 6.6)):
+        add_chartex(d, s, fixture, x, 1.6, 3.2, 4.5)
+    return d
+
+
+def deck_text_substitute_fonts() -> Deck:
+    d = Deck("text-fonts-substitutes", "Text: Georgia and Arial Narrow, drawn with their stand-ins",
+             "Georgia (drawn with Gelasio) and Arial Narrow (Liberation Sans condensed to Arial Narrow's widths) "
+             "in four styles, and paragraphs wrapping in fixed-width boxes, so line breaks show the widths.",
+             ["text", "fonts", "font-substitution"])
+    s = d.slide(title="Georgia and Arial Narrow: regular, bold, italic, bold italic")
+    paras = []
+    for face in ["Georgia", "Arial Narrow", "Arial"]:
+        paras.append(p(
+            r(f"{face}:  ", sz=11, b=True, fill="7F7F7F", latin="Arial"),
+            r("Quick fox 0123 ", sz=20, latin=face), r("Bold ", sz=20, b=True, latin=face),
+            r("Italic ", sz=20, i=True, latin=face), r("Bold Italic", sz=20, b=True, i=True, latin=face),
+            spc_aft=("pts", 10)))
+    s.textbox(0.4, 1.5, 9.2, 3.0, *paras)
+    text = ("The budget funds 1,240 positions across 18 departments, with capital spending of "
+            "$412 million over the five-year plan and reserves held at 16 percent of revenue.")
+    for k, face in enumerate(["Georgia", "Arial Narrow", "Arial"]):
+        s.textbox(0.4 + k * 3.1, 4.6, 2.9, 2.6, p(r(text, sz=14, latin=face)),
+                  line=ln(0.75, "BFBFBF", dash="dash"))
+    return d
+
+
 def deck_text_runs() -> Deck:
     d = Deck("text-run-formatting", "Text: colors, highlight, spacing, baseline, caps, mixed runs",
              "Run-level formatting: srgb/scheme/preset/system/HSL colors with lumMod/lumOff/tint/shade/alpha, "
@@ -588,6 +655,93 @@ def deck_text_unicode() -> Deck:
             "Box drawing: ┌─┬─┐ │ ├─┼─┤ └─┴─┘",
             "Fractions: ½ ¼ ¾ ⅓ ⅔ ⅛  Superscripts: x² y³ 10⁻⁶"]
     s.textbox(0.4, 1.4, 9.2, 5.8, *[p(r(t, sz=22, sym="Segoe UI Emoji" if "Emoji" in t else None)) for t in rows])
+    return d
+
+
+FONT_DIR = SCRIPT_DIR / "corpus_fonts"
+RT_FONT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font"
+
+
+def sfnt_table(font: bytes, tag: bytes) -> int:
+    """Offset of a table in a TrueType file."""
+    count = int.from_bytes(font[4:6], "big")
+    for i in range(count):
+        rec = 12 + 16 * i
+        if font[rec:rec + 4] == tag:
+            return int.from_bytes(font[rec + 8:rec + 12], "big")
+    raise KeyError(tag)
+
+
+def with_fs_type(font: bytes, fs_type: int) -> bytes:
+    """The font with its OS/2 embedding permissions set to `fs_type`."""
+    os2 = sfnt_table(font, b"OS/2")
+    return font[:os2 + 8] + fs_type.to_bytes(2, "big") + font[os2 + 10:]
+
+
+def eot(font: bytes, family: str, xor: bool) -> bytes:
+    """An Embedded OpenType 2.1 file around `font`, as PowerPoint writes .fntdata
+    (https://www.w3.org/submissions/EOT/): uncompressed, optionally XOR-encrypted with 0x50."""
+    import struct
+
+    os2 = sfnt_table(font, b"OS/2")
+    head = sfnt_table(font, b"head")
+    weight = int.from_bytes(font[os2 + 4:os2 + 6], "big")
+    fs_type = int.from_bytes(font[os2 + 8:os2 + 10], "big")
+    panose = font[os2 + 32:os2 + 42]
+    unicode_range = [int.from_bytes(font[os2 + 42 + 4 * i:os2 + 46 + 4 * i], "big") for i in range(4)]
+    code_pages = [int.from_bytes(font[os2 + 78 + 4 * i:os2 + 82 + 4 * i], "big") for i in range(2)]
+    checksum = int.from_bytes(font[head + 8:head + 12], "big")
+    data = bytes(b ^ 0x50 for b in font) if xor else font
+    names = b""
+    for name in (family, "Regular", "Version 1.000", family):
+        encoded = name.encode("utf-16-le")
+        names += struct.pack("<HH", 0, len(encoded)) + encoded
+    names += struct.pack("<HH", 0, 0)  # empty root string
+    fixed_size = 82
+    total = fixed_size - 2 + len(names) + len(data)
+    header = struct.pack(
+        "<IIII10sBBIHH4I2II4I",
+        total, len(data), 0x00020001, 0x10000000 if xor else 0, panose, 1, 0, weight, fs_type, 0x504C,
+        *unicode_range, *code_pages, checksum, 0, 0, 0, 0,
+    )
+    assert len(header) == fixed_size - 2, len(header)
+    return header + names + data
+
+
+def embed_fonts(d: Deck, fonts: list[tuple[str, bytes]]) -> None:
+    """Embed regular faces as `p:embeddedFontLst` entries pointing at .fntdata parts."""
+    pres = d.prs.part
+    entries = ""
+    for n, (typeface, blob) in enumerate(fonts, 1):
+        part = Part(PackURI(f"/ppt/fonts/font{n}.fntdata"), "application/x-fontdata", pres.package, blob)
+        rid = pres.relate_to(part, RT_FONT)
+        entries += f'<p:embeddedFont><p:font typeface="{typeface}" pitchFamily="2" charset="0"/><p:regular r:id="{rid}"/></p:embeddedFont>'
+    root = pres._element
+    root.set("embedTrueTypeFonts", "1")
+    root.set("saveSubsetFonts", "1")
+    root.find(qn("p:notesSz")).addnext(parse(f"<p:embeddedFontLst>{entries}</p:embeddedFontLst>"))
+
+
+def deck_embedded_fonts() -> Deck:
+    d = Deck("embedded-fonts", "Text: fonts embedded in the presentation",
+             "Three fonts the renderer does not bundle, embedded in p:embeddedFontLst: Lobster as XOR-encrypted "
+             "Embedded OpenType (what PowerPoint writes), Pacifico as a plain TrueType file (what Google Slides "
+             "and most generators write), and Bungee with a restricted-license fsType, which must not be used.",
+             ["text", "fonts", "embedded-font", "eot"])
+    lobster = (FONT_DIR / "Lobster-Regular.ttf").read_bytes()
+    pacifico = (FONT_DIR / "Pacifico-Regular.ttf").read_bytes()
+    bungee = (FONT_DIR / "Bungee-Regular.ttf").read_bytes()
+    embed_fonts(d, [("Lobster", eot(lobster, "Lobster", xor=True)),
+                    ("Pacifico", pacifico),
+                    ("Bungee", with_fs_type(bungee, 0x0002))])
+    sample = ["The quick brown fox jumps over the lazy dog", "Sphinx of black quartz, judge my vow!",
+              "0123456789 & (?) $12.50 @ 30%"]
+    for face, how in [("Lobster", "Embedded OpenType, XOR-encrypted (PowerPoint)"),
+                      ("Pacifico", "plain TrueType (Google Slides)"),
+                      ("Bungee", "restricted license: falls back")]:
+        s = d.slide(title=f"Embedded {face}: {how}", title_size=24)
+        s.textbox(0.5, 1.6, 9.0, 1.4, p(r(face, sz=54, latin=face)))
+        s.textbox(0.5, 3.1, 9.0, 3.8, *[p(r(t, sz=28, latin=face), spc_aft=("pts", 10)) for t in sample])
     return d
 
 
@@ -2328,11 +2482,14 @@ def validate_xsd(path: Path, xsd_dir: Path) -> list[str]:
 
 DECKS = {
     "text-fonts-sizes": deck_text_fonts,
+    "charts-office-2016": deck_charts_office_2016,
+    "text-fonts-substitutes": deck_text_substitute_fonts,
     "text-run-formatting": deck_text_runs,
     "text-paragraphs": deck_text_paragraphs,
     "text-bullets-numbering": deck_text_bullets,
     "text-autofit-vertical-columns": deck_text_autofit,
     "text-unicode": deck_text_unicode,
+    "embedded-fonts": deck_embedded_fonts,
     "placeholders-all-layouts": deck_placeholders,
     "inheritance-master-layout": deck_inheritance,
     "theme-custom-colors-fonts": deck_theme_custom,

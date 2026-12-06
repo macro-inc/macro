@@ -10,6 +10,7 @@ import {
   withDatabaseLinkParams,
 } from '@app/features/block-database/database-route';
 import { SPREADSHEET_COMMENT_PARAMS } from '@app/features/block-spreadsheet/core/spreadsheet-comments';
+import { wordDetailSearch } from '@app/features/block-write/word-route';
 import {
   CALENDAR_ROUTE_ID,
   CALENDAR_SEARCH_NAMESPACE,
@@ -335,6 +336,7 @@ export const driveRootDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -355,6 +357,7 @@ export const driveFolderDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -375,6 +378,7 @@ export const driveTabDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',

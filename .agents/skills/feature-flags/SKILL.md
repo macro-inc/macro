@@ -91,6 +91,10 @@ These are the mistakes past flagged launches had to fix:
   dev server) answers at once, as an unreachable PostHog does: every flag
   without a `default` or env override reads off, not loading (on for a reader
   that passes `enabledWhenUnreachable`).
+- **Headless browsers get no flags.** PostHog answers a `HeadlessChrome`
+  user agent with an empty flag list (not an error), so a Playwright or QA
+  rig sees every flag off. Give the browser context a normal Chrome
+  `userAgent` before checking flagged UI.
 - **Read reactively** (FE-52): call `isFeatureEnabled` / `useFeatureFlag` inside
   a reactive scope, never snapshot it at mount or module load.
 - **Gate every entry point**: routes, deep links, previews, copy-link,

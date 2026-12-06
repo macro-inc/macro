@@ -1,16 +1,46 @@
 //! Rasterizes a display list with tiny-skia.
 
+use super::image::cache::{ImageCache, ImageKey};
 use super::scene::{Effect, Group, LineCap, LineJoin, Node, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
 use crate::path::{Affine, Path, PathEl, Point, Rect};
+use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use tiny_skia as sk;
 
 /// Renders `nodes` (points) into a `width`×`height` image at `scale` pixels per point.
 pub fn rasterize(nodes: &[Node], width: u32, height: u32, scale: f32) -> Raster {
+    rasterize_with(nodes, width, height, scale, None)
+}
+
+/// [`rasterize`], keeping each group's effect layer (shadows, glows,
+/// reflections, soft edges) in `layers` and reusing it while the group,
+/// the scale, and its pixel placement are unchanged.
+pub(crate) fn rasterize_cached(
+    nodes: &[Node],
+    width: u32,
+    height: u32,
+    scale: f32,
+    layers: &mut ImageCache,
+) -> Raster {
+    rasterize_with(nodes, width, height, scale, Some(layers))
+}
+
+fn rasterize_with(
+    nodes: &[Node],
+    width: u32,
+    height: u32,
+    scale: f32,
+    layers: Option<&mut ImageCache>,
+) -> Raster {
     let Some(mut pm) = sk::Pixmap::new(width.max(1), height.max(1)) else {
         return Raster::new(width, height);
     };
-    let r = Rasterizer { scale };
+    let r = Rasterizer {
+        scale,
+        layers: layers.map(RefCell::new),
+    };
     r.draw_nodes(&mut pm, nodes, (0, 0));
     Raster {
         width: pm.width(),
@@ -120,8 +150,9 @@ fn stops(s: &[(f32, Rgba)]) -> Vec<sk::GradientStop> {
         .collect()
 }
 
-struct Rasterizer {
+struct Rasterizer<'c> {
     scale: f32,
+    layers: Option<RefCell<&'c mut ImageCache>>,
 }
 
 /// A rectangle in device pixels.
@@ -133,7 +164,7 @@ struct PxRect {
     y1: i32,
 }
 
-impl Rasterizer {
+impl Rasterizer<'_> {
     /// Scene → device transform for a layer whose origin is at `origin` (device px).
     fn base(&self, origin: (i32, i32)) -> sk::Transform {
         sk::Transform::from_row(
@@ -324,21 +355,10 @@ impl Rasterizer {
             return;
         }
         let (lw, lh) = ((lx1 - lx0) as u32, (ly1 - ly0) as u32);
-        let Some(mut layer) = sk::Pixmap::new(lw, lh) else {
+        let lorigin = (lx0, ly0);
+        let Some(layer) = self.group_layer(g, lorigin, (lw, lh)) else {
             return;
         };
-        let lorigin = (lx0, ly0);
-        self.draw_nodes(&mut layer, &g.children, lorigin);
-
-        if !g.effects.is_empty() {
-            layer = self.apply_effects(layer, &g.effects, lorigin);
-        }
-        if let Some(clip) = &g.clip
-            && let (Some(p), Some(mut mask)) = (to_sk_path(clip), sk::Mask::new(lw, lh))
-        {
-            mask.fill_path(&p, sk::FillRule::Winding, true, self.base(lorigin));
-            layer.apply_mask(&mask);
-        }
         let paint = sk::PixmapPaint {
             opacity: g.opacity.clamp(0.0, 1.0),
             ..Default::default()
@@ -351,6 +371,65 @@ impl Rasterizer {
             sk::Transform::identity(),
             None,
         );
+    }
+
+    /// A group's layer at `lorigin`, `size` pixels: its children, effects
+    /// and clip. Layers with effects come from (and go to) the effect cache.
+    fn group_layer(&self, g: &Group, lorigin: (i32, i32), size: (u32, u32)) -> Option<sk::Pixmap> {
+        let (lw, lh) = size;
+        let key = match (&self.layers, g.effects.is_empty()) {
+            (Some(_), false) => Some(self.layer_key(g, lorigin, size)),
+            _ => None,
+        };
+        if let (Some(layers), Some((key, _))) = (&self.layers, &key)
+            && let Some(Some(cached)) = layers.borrow_mut().get(key)
+        {
+            return sk::Pixmap::from_vec(cached.pixels.clone(), sk::IntSize::from_wh(lw, lh)?);
+        }
+        let mut layer = sk::Pixmap::new(lw, lh)?;
+        self.draw_nodes(&mut layer, &g.children, lorigin);
+        if !g.effects.is_empty() {
+            layer = self.apply_effects(layer, &g.effects, lorigin);
+        }
+        if let Some(clip) = &g.clip
+            && let (Some(p), Some(mut mask)) = (to_sk_path(clip), sk::Mask::new(lw, lh))
+        {
+            mask.fill_path(&p, sk::FillRule::Winding, true, self.base(lorigin));
+            layer.apply_mask(&mask);
+        }
+        if let (Some(layers), Some((key, pins))) = (&self.layers, key) {
+            let raster = Raster {
+                width: lw,
+                height: lh,
+                pixels: layer.data().to_vec(),
+            };
+            layers
+                .borrow_mut()
+                .insert_pinned(key, Some(Arc::new(raster)), pins);
+        }
+        Some(layer)
+    }
+
+    /// The cache key of a group's layer: everything that determines its
+    /// pixels, and the pictures it draws (pinned, as they are keyed by
+    /// address).
+    fn layer_key(
+        &self,
+        g: &Group,
+        lorigin: (i32, i32),
+        size: (u32, u32),
+    ) -> (ImageKey, Vec<Arc<Raster>>) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut pins = Vec::new();
+        self.scale.to_bits().hash(&mut h);
+        lorigin.hash(&mut h);
+        size.hash(&mut h);
+        hash_group(&mut h, g, &mut pins);
+        let key = ImageKey {
+            part: format!("effect layer {:016x}", h.finish()),
+            variant: String::new(),
+        };
+        (key, pins)
     }
 
     /// Applies a group's effects the way PowerPoint composes them: soft
@@ -703,64 +782,359 @@ pub fn blur_alpha(a: &mut [u8], w: usize, h: usize, radius: f32) {
 }
 
 fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horizontal: bool) {
-    let (outer, inner) = if horizontal { (h, w) } else { (w, h) };
-    let idx = |o: usize, i: usize| if horizontal { o * w + i } else { i * w + o };
     let win = (2 * r + 1) as f32;
-    for o in 0..outer {
-        let mut sum = 0.0f32;
-        // Window over [i - r, i + r] with zero padding.
-        for i in 0..=r.min(inner - 1) {
-            sum += src[idx(o, i)];
+    if horizontal {
+        for (s, d) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)) {
+            box_line(s, d, r, win);
         }
-        for i in 0..inner {
-            dst[idx(o, i)] = sum / win;
-            let add = i + r + 1;
-            if add < inner {
-                sum += src[idx(o, add)];
+        return;
+    }
+    // Down the columns, all columns at once a row at a time, so memory is
+    // read in order; each column sums in the same order as `box_line`.
+    let mut sums = vec![0.0f32; w];
+    for i in 0..=r.min(h - 1) {
+        for (sum, v) in sums.iter_mut().zip(&src[i * w..(i + 1) * w]) {
+            *sum += v;
+        }
+    }
+    for i in 0..h {
+        for (d, sum) in dst[i * w..(i + 1) * w].iter_mut().zip(&sums) {
+            *d = sum / win;
+        }
+        let add = i + r + 1;
+        if add < h {
+            for (sum, v) in sums.iter_mut().zip(&src[add * w..(add + 1) * w]) {
+                *sum += v;
             }
-            if i >= r {
-                sum -= src[idx(o, i - r)];
+        }
+        if i >= r {
+            let sub = i - r;
+            for (sum, v) in sums.iter_mut().zip(&src[sub * w..(sub + 1) * w]) {
+                *sum -= v;
             }
         }
     }
 }
 
-fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
-    let r = radius.round() as i32;
-    if r <= 0 {
-        return;
+/// One line of a box blur: the mean over `[i - r, i + r]`, zero outside.
+fn box_line(src: &[f32], dst: &mut [f32], r: usize, win: f32) {
+    let n = src.len();
+    let mut sum = 0.0f32;
+    for v in &src[..=r.min(n - 1)] {
+        sum += v;
     }
-    let src = a.to_vec();
-    let mut tmp = vec![0u8; src.len()];
-    let pick = |x: u8, y: u8| if dilate { x.max(y) } else { x.min(y) };
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let xx = x + k;
-                let s = if xx < 0 || xx >= w as i32 {
-                    0
-                } else {
-                    src[(y * w as i32 + xx) as usize]
-                };
-                v = pick(v, s);
-            }
-            tmp[(y * w as i32 + x) as usize] = v;
+    for i in 0..n {
+        dst[i] = sum / win;
+        let add = i + r + 1;
+        if add < n {
+            sum += src[add];
+        }
+        if i >= r {
+            sum -= src[i - r];
         }
     }
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let yy = y + k;
-                let s = if yy < 0 || yy >= h as i32 {
-                    0
-                } else {
-                    tmp[(yy * w as i32 + x) as usize]
-                };
-                v = pick(v, s);
+}
+
+/// Dilates (max) or erodes (min) alpha over a square of half-width
+/// `radius`, treating pixels outside the image as transparent: two
+/// separable passes of a running max/min.
+fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
+    let r = radius.round() as i32;
+    if r <= 0 || w == 0 || h == 0 {
+        return;
+    }
+    // Past the longest side every window already spans the whole line, so a
+    // larger radius changes nothing but the buffers' size.
+    let r = (r as usize).min(w.max(h));
+    let mut window = Window::new(r, w.max(h), dilate);
+    let mut line = vec![0u8; w.max(h)];
+    for row in a.chunks_exact_mut(w) {
+        line[..w].copy_from_slice(row);
+        window.run(&line[..w], row);
+    }
+    let mut column = vec![0u8; h];
+    for x in 0..w {
+        for (y, v) in line[..h].iter_mut().enumerate() {
+            *v = a[y * w + x];
+        }
+        window.run(&line[..h], &mut column);
+        for (y, v) in column.iter().enumerate() {
+            a[y * w + x] = *v;
+        }
+    }
+}
+
+/// A running max (or min) over `2r + 1` samples, with zeros past both ends
+/// (van Herk / Gil-Werman: three comparisons per sample, whatever `r`).
+struct Window {
+    r: usize,
+    dilate: bool,
+    padded: Vec<u8>,
+    prefix: Vec<u8>,
+    suffix: Vec<u8>,
+}
+
+impl Window {
+    fn new(r: usize, longest: usize, dilate: bool) -> Self {
+        let n = longest + 2 * r;
+        Self {
+            r,
+            dilate,
+            padded: vec![0; n],
+            prefix: vec![0; n],
+            suffix: vec![0; n],
+        }
+    }
+
+    fn pick(&self, x: u8, y: u8) -> u8 {
+        if self.dilate { x.max(y) } else { x.min(y) }
+    }
+
+    /// `out[i]` = max/min of `src[i - r ..= i + r]`, zero outside `src`.
+    fn run(&mut self, src: &[u8], out: &mut [u8]) {
+        let (r, n) = (self.r, src.len());
+        let size = 2 * r + 1;
+        let len = n + 2 * r;
+        self.padded[..len].fill(0);
+        self.padded[r..r + n].copy_from_slice(src);
+        // Running picks from each block's start (prefix) and to its end (suffix).
+        for i in 0..len {
+            let v = self.padded[i];
+            self.prefix[i] = if i % size == 0 {
+                v
+            } else {
+                self.pick(self.prefix[i - 1], v)
+            };
+        }
+        for i in (0..len).rev() {
+            let v = self.padded[i];
+            self.suffix[i] = if i + 1 == len || (i + 1) % size == 0 {
+                v
+            } else {
+                self.pick(self.suffix[i + 1], v)
+            };
+        }
+        for (i, o) in out.iter_mut().enumerate().take(n) {
+            *o = self.pick(self.suffix[i], self.prefix[i + size - 1]);
+        }
+    }
+}
+
+/// Feeds everything that determines a group's pixels to `h`; pictures are
+/// fed by address and collected in `pins`.
+fn hash_group(h: &mut impl Hasher, g: &Group, pins: &mut Vec<Arc<Raster>>) {
+    g.opacity.to_bits().hash(h);
+    hash_optional_path(h, g.clip.as_ref());
+    g.effects.len().hash(h);
+    for e in &g.effects {
+        hash_effect(h, e);
+    }
+    hash_nodes(h, &g.children, pins);
+}
+
+fn hash_nodes(h: &mut impl Hasher, nodes: &[Node], pins: &mut Vec<Arc<Raster>>) {
+    nodes.len().hash(h);
+    for n in nodes {
+        match n {
+            Node::Fill {
+                path,
+                paint,
+                even_odd,
+            } => {
+                0u8.hash(h);
+                hash_path(h, path);
+                hash_paint(h, paint, pins);
+                even_odd.hash(h);
             }
-            a[(y * w as i32 + x) as usize] = v;
+            Node::Stroke {
+                path,
+                paint,
+                stroke,
+            } => {
+                1u8.hash(h);
+                hash_path(h, path);
+                hash_paint(h, paint, pins);
+                hash_floats(h, &[stroke.width, stroke.miter_limit]);
+                (stroke.cap as u8).hash(h);
+                (stroke.join as u8).hash(h);
+                match &stroke.dash {
+                    Some(d) => {
+                        1u8.hash(h);
+                        hash_floats(h, d);
+                    }
+                    None => 0u8.hash(h),
+                }
+            }
+            Node::Group(g) => {
+                2u8.hash(h);
+                hash_group(h, g, pins);
+            }
+        }
+    }
+}
+
+fn hash_floats(h: &mut impl Hasher, values: &[f32]) {
+    values.len().hash(h);
+    for v in values {
+        v.to_bits().hash(h);
+    }
+}
+
+fn hash_point(h: &mut impl Hasher, p: Point) {
+    hash_floats(h, &[p.x, p.y]);
+}
+
+fn hash_affine(h: &mut impl Hasher, a: &Affine) {
+    for v in [a.a, a.b, a.c, a.d, a.e, a.f] {
+        v.to_bits().hash(h);
+    }
+}
+
+fn hash_color(h: &mut impl Hasher, c: Rgba) {
+    hash_floats(h, &[c.r, c.g, c.b, c.a]);
+}
+
+fn hash_path(h: &mut impl Hasher, p: &Path) {
+    p.els.len().hash(h);
+    for el in &p.els {
+        match *el {
+            PathEl::MoveTo(a) => {
+                0u8.hash(h);
+                hash_point(h, a);
+            }
+            PathEl::LineTo(a) => {
+                1u8.hash(h);
+                hash_point(h, a);
+            }
+            PathEl::QuadTo(c, a) => {
+                2u8.hash(h);
+                hash_point(h, c);
+                hash_point(h, a);
+            }
+            PathEl::CubicTo(c1, c2, a) => {
+                3u8.hash(h);
+                hash_point(h, c1);
+                hash_point(h, c2);
+                hash_point(h, a);
+            }
+            PathEl::Close => 4u8.hash(h),
+        }
+    }
+}
+
+fn hash_optional_path(h: &mut impl Hasher, p: Option<&Path>) {
+    match p {
+        Some(p) => {
+            1u8.hash(h);
+            hash_path(h, p);
+        }
+        None => 0u8.hash(h),
+    }
+}
+
+fn hash_stops(h: &mut impl Hasher, stops: &[(f32, Rgba)]) {
+    stops.len().hash(h);
+    for (at, c) in stops {
+        at.to_bits().hash(h);
+        hash_color(h, *c);
+    }
+}
+
+fn hash_paint(h: &mut impl Hasher, p: &Paint, pins: &mut Vec<Arc<Raster>>) {
+    match p {
+        Paint::Solid(c) => {
+            0u8.hash(h);
+            hash_color(h, *c);
+        }
+        Paint::Linear {
+            start,
+            end,
+            stops,
+            transform,
+        } => {
+            1u8.hash(h);
+            hash_point(h, *start);
+            hash_point(h, *end);
+            hash_stops(h, stops);
+            hash_affine(h, transform);
+        }
+        Paint::Radial { stops, transform } => {
+            2u8.hash(h);
+            hash_stops(h, stops);
+            hash_affine(h, transform);
+        }
+        Paint::Image {
+            image,
+            transform,
+            repeat,
+            opacity,
+        } => {
+            3u8.hash(h);
+            (Arc::as_ptr(image) as usize).hash(h);
+            (image.width, image.height).hash(h);
+            hash_affine(h, transform);
+            repeat.hash(h);
+            opacity.to_bits().hash(h);
+            pins.push(Arc::clone(image));
+        }
+    }
+}
+
+fn hash_effect(h: &mut impl Hasher, e: &Effect) {
+    match e {
+        Effect::OuterShadow {
+            color,
+            blur,
+            offset,
+            transform,
+        } => {
+            0u8.hash(h);
+            hash_color(h, *color);
+            blur.to_bits().hash(h);
+            hash_point(h, *offset);
+            hash_affine(h, transform);
+        }
+        Effect::InnerShadow {
+            color,
+            blur,
+            offset,
+        } => {
+            1u8.hash(h);
+            hash_color(h, *color);
+            blur.to_bits().hash(h);
+            hash_point(h, *offset);
+        }
+        Effect::Glow { color, radius } => {
+            2u8.hash(h);
+            hash_color(h, *color);
+            radius.to_bits().hash(h);
+        }
+        Effect::SoftEdge { radius } => {
+            3u8.hash(h);
+            radius.to_bits().hash(h);
+        }
+        Effect::Reflection {
+            axis,
+            dist,
+            start_alpha,
+            end_alpha,
+            end_pos,
+            height,
+            blur,
+        } => {
+            4u8.hash(h);
+            hash_floats(
+                h,
+                &[
+                    *axis,
+                    *dist,
+                    *start_alpha,
+                    *end_alpha,
+                    *end_pos,
+                    *height,
+                    *blur,
+                ],
+            );
         }
     }
 }

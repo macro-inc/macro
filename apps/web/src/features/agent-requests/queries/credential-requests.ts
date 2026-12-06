@@ -1,18 +1,15 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
-import { fetchWithToken } from '@core/util/fetchWithToken';
-import { createQueryKeys } from '@lukemorales/query-key-factory';
-import { Telemetry } from '@macro-inc/observability';
 import { queryOptions } from '@tanstack/solid-query';
-import { err, ok, type Result } from 'neverthrow';
-import { match } from 'ts-pattern';
+import type { Result } from 'neverthrow';
 import type { RequestFailure } from '../context/agent-requests-context';
 import type { CredentialRequestState } from '../core/request';
 import { decodeCredentialRequestState } from './decode';
-
-/** Keyed by the viewer's account, sign-in session and team, as the vault is. */
-export const agentRequestKeys = createQueryKeys('agentRequests', {
-  state: (scope: string, requestId: string) => [scope, requestId],
-});
+import { agentRequestKeys } from './keys';
+import {
+  createStateRoutes,
+  type RequestScope,
+  requestPath,
+} from './state-routes';
 
 /** One team's credential requests, as the viewer sees them. */
 export type CredentialRequestClient = {
@@ -28,84 +25,43 @@ export type CredentialRequestClient = {
   ): Promise<Result<CredentialRequestState, RequestFailure>>;
 };
 
-/** The viewer the client serves; `signal` aborts when that viewer changes. */
-export type CredentialRequestScope = {
-  isCurrent: () => boolean;
-  signal: AbortSignal;
-};
-
 /**
  * The passwords service's credential request routes, under the same auth and
  * request header as the vault's other routes. Bodies carry item ids only.
  */
 export function createCredentialRequestClient(
   teamId: string,
-  scope: CredentialRequestScope
+  scope: RequestScope
 ): CredentialRequestClient {
-  const isCurrent = () => !scope.signal.aborted && scope.isCurrent();
-  const root = `${SERVER_HOSTS['document-storage-service']}/passwords/teams/${encodeURIComponent(teamId)}/credential-requests`;
-  async function request(
-    path: string,
-    method: 'GET' | 'POST',
-    body?: object
-  ): Promise<Result<CredentialRequestState, RequestFailure>> {
-    if (!isCurrent()) return err('failed');
-    const response = await fetchWithToken<Record<string, unknown>>(
-      `${root}${path}`,
-      {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Macro-Passwords': '1',
-        },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: scope.signal,
-        retry: { maxTries: 1 },
-      }
-    );
-    if (!isCurrent()) return err('failed');
-    if (response.isErr())
-      return err(
-        match(response.error[0]?.code)
-          .returnType<RequestFailure>()
-          .with('FORBIDDEN', () => 'forbidden')
-          .with('NOT_FOUND', 'GONE', () => 'gone')
-          .with('CONFLICT', () => 'conflict')
-          .otherwise(() => 'failed')
-      );
-    const state = decodeCredentialRequestState(response.value);
-    return state ? ok(state) : err('failed');
-  }
-  function spanned(
-    name: string,
-    requestId: string,
-    work: () => Promise<Result<CredentialRequestState, RequestFailure>>
-  ) {
-    return Telemetry.span(name, async (span) => {
-      span.setAttr('agent_requests.request_id', requestId);
-      const result = await work();
-      if (result.isErr()) {
-        span.setAttr('agent_requests.failure', result.error);
-        span.error(`${name} failed`);
-      } else {
-        span.setAttr('agent_requests.status', result.value.status);
-      }
-      return result;
-    });
-  }
-  const id = (requestId: string) => `/${encodeURIComponent(requestId)}`;
+  const routes = createStateRoutes({
+    root: `${SERVER_HOSTS['document-storage-service']}/passwords/teams/${encodeURIComponent(teamId)}/credential-requests`,
+    headers: { 'X-Macro-Passwords': '1' },
+    scope,
+    decode: decodeCredentialRequestState,
+  });
   return {
     state: (requestId) =>
-      spanned('agent_requests.state', requestId, () =>
-        request(id(requestId), 'GET')
+      routes.call(
+        'agent_requests.state',
+        requestId,
+        requestPath(requestId),
+        'GET'
       ),
     answer: (requestId, itemId) =>
-      spanned('agent_requests.answer', requestId, () =>
-        request(`${id(requestId)}/answer`, 'POST', { itemId })
+      routes.call(
+        'agent_requests.answer',
+        requestId,
+        `${requestPath(requestId)}/answer`,
+        'POST',
+        { itemId }
       ),
     decline: (requestId) =>
-      spanned('agent_requests.decline', requestId, () =>
-        request(`${id(requestId)}/decline`, 'POST', {})
+      routes.call(
+        'agent_requests.decline',
+        requestId,
+        `${requestPath(requestId)}/decline`,
+        'POST',
+        {}
       ),
   };
 }

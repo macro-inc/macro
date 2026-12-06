@@ -8,11 +8,7 @@
  * and Exit Edit Points. Esc or a click away from the outline leaves.
  */
 
-import {
-  ContextMenuContent,
-  MenuItem,
-  MenuSeparator,
-} from '@core/component/ContextMenu';
+import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import {
@@ -58,6 +54,7 @@ import {
   type Point,
 } from '../core/geometry';
 import type { EditPoints } from '../primitives/create-edit-points';
+import { MenuContent } from './menu';
 
 /** Vertex and handle squares, and hit radii (CSS pixels). */
 const VERTEX = 7;
@@ -446,7 +443,7 @@ export function EditPointsOverlay(props: {
         </Show>
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenuContent class="w-56">
+        <MenuContent>
           <Switch>
             <Match
               when={(() => {
@@ -531,7 +528,7 @@ export function EditPointsOverlay(props: {
             <MenuSeparator />
           </Show>
           <MenuItem text="Exit Edit Points" onClick={() => ep.exit()} />
-        </ContextMenuContent>
+        </MenuContent>
       </ContextMenu.Portal>
     </ContextMenu>
   );

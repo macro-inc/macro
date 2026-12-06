@@ -27,6 +27,10 @@ indexing fence, rollout, backfills): read it before changing this.
   entity; `changes_search_index` drops no-op events before any reread claim.
 - Freshness metric names and closed tag sets (never ids) are the Search
   dashboard's contract; the scaling metric is the infra stack's.
+- A Word document with a live copy (DSS `live-word-blocks`, owner flag
+  `docx-live-export`) is indexed from its paragraphs, `node_id`
+  `block:<id>` (`DocxNodeId`); without one, from its converted PDF by page.
+  The web reads both through `decodeDocxSearchNode`; change them together.
 - Index channel messages and agent prompts through
   `with_pastes_as_content`, or `<m-paste>` text is lost.
 - Every `emails` write goes through `EmailIndexService` with an `external_gte`
