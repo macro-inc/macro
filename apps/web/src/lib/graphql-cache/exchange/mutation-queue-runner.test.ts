@@ -1151,3 +1151,48 @@ it('reads every list again when a kept response without its rows commits later',
   const [, reread] = revalidate.mock.lastCall ?? [];
   expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });
+
+const REJECTED = new CombinedError({
+  graphQLErrors: [{ message: 'Unknown operation' }],
+});
+
+it('says when the server rejects a replayed write it rolls back', async () => {
+  const onQueuedMutationRolledBack = vi.fn();
+  const { runner, forwarded, host } = fixture({ onQueuedMutationRolledBack });
+  const queued = enqueue(moveOperation(), '5');
+  if (queued.initialClaim.kind !== 'claimed') throw new Error('Missing claim');
+  vi.spyOn(host, 'claimNextMutation').mockResolvedValueOnce(
+    queued.initialClaim.mutation
+  );
+  runner.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(forwarded).toHaveLength(1);
+  // The caller took the write as queued while offline; none waits for this.
+  await runner.settle(
+    {
+      operation: withQueueRequestTimeout(forwarded[0]),
+      error: REJECTED,
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(host.rollbackOptimisticWrite).toHaveBeenCalledOnce();
+  expect(onQueuedMutationRolledBack).toHaveBeenCalledExactlyOnceWith(
+    queued.initialClaim.mutation
+  );
+});
+
+it('leaves a rejected live write to its caller', async () => {
+  const onQueuedMutationRolledBack = vi.fn();
+  const { runner, forwarded, host } = fixture({ onQueuedMutationRolledBack });
+  const op = moveOperation();
+  await runner.admit(op, enqueue(op, '1'), runner.epoch());
+  const settled = await runner.settle(
+    { operation: forwarded[0], error: REJECTED, stale: false, hasNext: false },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(host.rollbackOptimisticWrite).toHaveBeenCalledOnce();
+  expect(settled.error).toBe(REJECTED);
+  expect(onQueuedMutationRolledBack).not.toHaveBeenCalled();
+});
