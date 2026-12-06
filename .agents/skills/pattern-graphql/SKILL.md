@@ -20,7 +20,8 @@ types, view-dependent values) is
 `crates/graphql_calendar`: user-scoped reads (`src/user_query.rs`) and
 mutations with typed errors (`src/mutation.rs`, `src/writes.rs`) in a
 per-domain adapter crate that only calls the domain service. For a
-cross-domain field, copy `crates/graphql_crm/src/loaders.rs`.
+cross-domain field, copy `crates/graphql_crm/src/loaders.rs`. The crate has no
+`AGENTS.md`: keep it exemplary, and change this skill when you change its shape.
 
 ## How we do it
 

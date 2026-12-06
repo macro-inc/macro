@@ -31,9 +31,10 @@ carries the role-model line.
      deletes its line, so the allowlist is the remaining work and new copies
      fail at once.
 - **Role model.** Exactly one crate or file that is the best current example,
-  named by crate (crate paths move; see PR #10111). Its `AGENTS.md` gets one
-  line: "Role model for `pattern-<name>`; keep it exemplary, change the skill
-  when you change the shape." If no existing crate is good enough, build or
+  named by crate (crate paths move; see PR #10111). If it has an `AGENTS.md`,
+  that gets one line: "Role model for `pattern-<name>`; keep it exemplary,
+  change the skill when you change the shape." Don't add an `AGENTS.md` just
+  for that line; the skill naming the crate is enough. If no existing crate is good enough, build or
   fix one first. A skill that only lists counter-examples isn't done.
 - **Template.** Frontmatter `name` (the directory name) and `description`
   ("How X is done here … Load before …"). About 60–100 lines:
