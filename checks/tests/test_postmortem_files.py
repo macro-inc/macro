@@ -118,6 +118,12 @@ class PostmortemFiles(unittest.TestCase):
     def test_a_list_written_as_a_scalar_fails(self) -> None:
         self.assert_fails(NAME, POSTMORTEM.replace('crates:\n  - "web"', 'crates: "web"'), "`crates` is a list")
 
+    def test_a_crate_that_is_a_number_fails(self) -> None:
+        self.assert_fails(NAME, POSTMORTEM.replace('  - "web"', "  - 123"), "`crates` items")
+
+    def test_a_path_that_is_a_number_fails(self) -> None:
+        self.assert_fails(NAME, POSTMORTEM.replace('  - "apps/web/src/team.ts"', "  - 123"), "`paths` items")
+
     def test_a_pr_that_is_not_a_number_fails(self) -> None:
         self.assert_fails(NAME, POSTMORTEM.replace("pr: 123", 'pr: "123"'), "`pr` is not a number")
 

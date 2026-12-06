@@ -120,6 +120,9 @@ def problems(path: Path) -> list[str]:
     for key in INTEGERS & fields.keys():
         if not isinstance(fields[key], int):
             found.append(f"`{key}` is not a number")
+    for key in LISTS & fields.keys():
+        if not all(isinstance(item, str) for item in fields[key]):
+            found.append(f"`{key}` items must be double-quoted strings")
     for key in ("title", "date", "area", "severity", "source"):
         if key in fields and not isinstance(fields[key], str):
             found.append(f"`{key}` is not a string")
