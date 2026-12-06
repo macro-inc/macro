@@ -1,0 +1,19 @@
+{
+  "mcp_url": null,
+  "note": "API connector: HighLevel's REST API v2 on Connect's own Marketplace app, no MCP server in the path. HighLevel publishes no authorization-server metadata for Marketplace apps: the endpoints are the registry's [api], from HighLevel's OAuth 2.0 docs, in RFC 8414's shape so the mock can serve them, with the token endpoint's origin as issuer. HighLevel's MCP server's recorded metadata (2026-11-12), whose scopes_supported the registry checks the app's scopes against, is mcp_metadata.json.",
+  "authorization_server": {
+    "issuer": "https://services.leadconnectorhq.com",
+    "authorization_endpoint": "https://marketplace.leadconnectorhq.com/oauth/chooselocation",
+    "token_endpoint": "https://services.leadconnectorhq.com/oauth/token",
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ]
+  }
+}

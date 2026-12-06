@@ -1,0 +1,7 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "facts": {
+    "vendor": "Acme (Drive)",
+    "refresh_token": "static"
+  }
+}

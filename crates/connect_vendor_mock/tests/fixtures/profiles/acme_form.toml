@@ -1,0 +1,31 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_form"
+sources = [
+  "https://docs.acme-form.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_form/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_form/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "form_unless_accept_json"
+refresh = "none"
+scope_in_response = "comma_separated"
+error_style = "error_with_200"
+
+[token.errors.bad_verification_code]
+status = 200
+body = { error = "bad_verification_code", error_description = "The code passed is incorrect or expired." }
+
+[scopes]
+granted = "as_requested"
+
+[api.expired_token]
+status = 401
+body = { message = "Bad credentials" }

@@ -1,0 +1,60 @@
+# Quo, formerly OpenPhone: MCP and OAuth at mcp.quo.com.
+app = "quo"
+sources = [
+  "crates/connect_vendor_mock/observations/quo/metadata.json",
+  "crates/connect_vendor_mock/observations/quo/token_error.json",
+  "crates/connect_vendor_mock/observations/quo/docs.json",
+  "https://www.quo.com/docs/mcp/connect.md",
+  "https://www.quo.com/docs/2026-03-30/rate-limits.md",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/quo/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+# dcr_required_fields, dcr_clients_expire: undocumented. A registration takes
+# at most 5 redirect URIs and a client_name of at most 120 characters.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# Each refresh returns a new refresh token, to be saved atomically.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented.
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The docs' example body. They state no status: RFC 6749's 400, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# Access is limited to what the authorizing account can see.
+granted = "as_requested"
+
+# From the REST docs, for an API key: 10 requests a second per key. The MCP
+# server's own limits are not numeric (caps on Sona calls and conversations).
+[api.rate_limit]
+requests = 10
+window_seconds = 1
+status = 429
+# No headers are documented.
+headers = {}
+# body: the docs name the error envelope's fields (title, message, docs,
+# trace, errors) and give no values.
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

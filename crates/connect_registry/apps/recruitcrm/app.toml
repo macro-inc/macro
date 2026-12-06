@@ -1,0 +1,15 @@
+id = "recruitcrm"
+name = "Recruit CRM"
+description = "Search and update candidates, jobs, companies, contacts, and hiring pipelines."
+access = ["mcp"]
+mcp_url = "https://agent.recruitcrm.io/mcp"
+client_registration = "dcr"
+scopes = ["openid", "profile", "mcp:tools", "offline_access"]
+revocation_url = "https://agent.recruitcrm.io/oauth2/revoke"
+revocation = "rfc7009"
+# Recruit CRM: RFC 7009 endpoint in its authorization-server metadata; what it
+# revokes beyond the token sent is undocumented, so per-token is assumed.
+revokes = "token"
+pipedream_app_slugs = ["recruit_crm"]
+status = "pending"
+probed = 2026-12-02

@@ -1,0 +1,45 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_dcr"
+sources = [
+  "https://docs.acme-dcr.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_dcr/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_dcr/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+dcr_required_fields = ["client_name", "redirect_uris"]
+dcr_clients_expire = true
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+refresh = "rotating"
+rotation_grace_seconds = 60
+refresh_token_lifetime_seconds = 2592000
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "Acme says the grant is invalid" }
+
+[scopes]
+granted = "as_requested"
+always_added = ["openid"]
+
+[api.rate_limit]
+requests = 3
+window_seconds = 60
+status = 429
+headers = { Retry-After = "{seconds}", X-RateLimit-Limit = "3" }
+body = { errors = [{ code = "RATELIMITED" }] }
+
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer error="invalid_token", resource_metadata="https://mcp.acme-dcr.example/.well-known/oauth-protected-resource/v1/mcp"'
+body = { error = "invalid_token" }

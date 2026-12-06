@@ -5520,6 +5520,129 @@ dependencies = [
 ]
 
 [[package]]
+name = "connect_integration"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "connect_client",
+ "connect_registry",
+ "connect_vendor_mock",
+ "reqwest 0.13.4",
+ "rmcp",
+ "serde_json",
+ "tokio",
+ "url",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_platform"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "hmac 0.12.1",
+ "http 1.4.0",
+ "opentelemetry",
+ "opentelemetry-http",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.9.4",
+ "serde_json",
+ "sha1 0.10.6",
+ "subtle",
+ "thiserror 2.0.18",
+ "tower-http",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_registry"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "toml 0.8.23",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connect_service"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-stream",
+ "async-trait",
+ "aws-sdk-kms",
+ "aws-sdk-sesv2",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "clap",
+ "connect_client",
+ "connect_platform",
+ "connect_registry",
+ "connect_vendor_mock",
+ "email_address",
+ "futures",
+ "html-escape",
+ "http 1.4.0",
+ "http-body-util",
+ "opentelemetry",
+ "opentelemetry-http",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
+ "rmcp",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "subtle",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_vendor_mock"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "clap",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "toml 0.8.23",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "connection"
 version = "0.1.0"
 dependencies = [
@@ -18696,9 +18819,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.9.0"
+version = "3.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d24a7e92f4bcaa36b97fa93c4fa7ca8f3e669eced949345b3462dba333c7f909"
+checksum = "b5949e504d5ab9944a168259afc0c39ac0230627b6ec5367ace194c59bcbe163"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -18733,9 +18856,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp-macros"
-version = "3.9.0"
+version = "3.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3140f24a766f80f9ec1607bde85680959a69b83d46fa9ce87dadab7e67ab029"
+checksum = "b98a686693ee91b665c6f89f182fca6e141c8a63dc113b11b38c1bf3491606b7"
 dependencies = [
  "darling 0.24.1",
  "proc-macro2",

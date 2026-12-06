@@ -1,0 +1,38 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_drive"
+sources = [
+  "https://docs.acme-drive.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_drive/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_drive/metadata.json"
+challenge_on = "initialize"
+api_only = true
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3599
+refresh = "static"
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+[token.errors]
+
+[scopes]
+granted = "user_may_narrow"
+
+[api.rate_limit]
+requests = 50
+window_seconds = 60
+status = 429
+headers = {}
+body = { error = { code = 429, message = "User Rate Limit Exceeded" } }
+
+[api.expired_token]
+status = 401
+body = { error = { code = 401, message = "Invalid Credentials" } }

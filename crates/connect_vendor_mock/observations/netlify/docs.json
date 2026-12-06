@@ -1,0 +1,45 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Netlify",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown; refresh token issued when offline_access requested",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "request offline_access to receive refresh_token"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "only offline_access documented"
+    ],
+    "dcr_quirks": [
+      "DCR (RFC 7591) at registration_endpoint from AS metadata; public clients use token_endpoint_auth_method none",
+      "PKCE code_challenge_method=S256 required",
+      "consent on app.netlify.com"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset"
+      ],
+      "body_example": null,
+      "notes": "REST API: 500 req/min most requests; deploys 3/min, 100/day; Reset is Unix timestamp. 429 not described; MCP-specific limits undocumented."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "Bearer realm=\"MCP Server\", resource_metadata=\"…\", error=\"invalid_token\"",
+      "body_example": null
+    },
+    "revocation": "app.netlify.com/user/applications > Authorized applications > Revoke access; password reset invalidates all OAuth tokens and PATs created before it",
+    "sources": [
+      "https://netlify.com/auth.md",
+      "https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/"
+    ]
+  }
+}

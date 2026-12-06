@@ -1,0 +1,56 @@
+# Datadog (US1): MCP at mcp.datadoghq.com, OAuth at app.datadoghq.com.
+app = "datadog"
+sources = [
+  "crates/connect_vendor_mock/observations/datadog/metadata.json",
+  "crates/connect_vendor_mock/observations/datadog/token_error.json",
+  "crates/connect_vendor_mock/observations/datadog/docs.json",
+  "https://docs.datadoghq.com/mcp_server/setup/",
+  "https://docs.datadoghq.com/developers/authorization/oauth2_endpoints/",
+  "https://docs.datadoghq.com/developers/authorization/oauth2_in_datadog/",
+  "https://docs.datadoghq.com/api/latest/rate-limits/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/datadog/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["none"]
+# dcr_required_fields, dcr_clients_expire: undocumented. Sign-in is refused
+# until the organization allowlists the redirect URL.
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+# The docs name a refresh token and the metadata advertises the grant; whether
+# it rotates is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented for MCP; Marketplace OAuth
+# clients' refresh tokens last until the user revokes.
+# The docs name only access_token and refresh_token in a token response.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method)." }
+
+# From the docs.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# Access follows the user's mcp_read and mcp_write role permissions.
+granted = "as_requested"
+
+# api.rate_limit: undocumented for MCP. Datadog's API answers 429 with
+# X-RateLimit-Limit, -Period, -Remaining, -Reset (seconds) and -Name, with
+# limits that differ by endpoint.
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

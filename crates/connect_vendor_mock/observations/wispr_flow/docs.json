@@ -1,0 +1,44 @@
+{
+  "note": "Vendor documentation facts gathered 2026-12-04 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Wispr Flow",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown (the authorization server's metadata advertises the refresh_token grant; the docs say nothing about tokens)",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "the docs describe browser sign-in only: no API key or token for the user to handle"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null,
+      "notes": "Undocumented; the observation in token_error.json wins"
+    },
+    "scope_quirks": [
+      "Requires Notetaker and MCP access on the Wispr Flow account; MCP is on by default for organizations, which can turn it off",
+      "Free plans after the trial, and Limited seats, reach 30 days of history; older meetings show only metadata",
+      "A BAA can block MCP; a personal BAA blocks every MCP feature",
+      "Dictations are not exposed"
+    ],
+    "dcr_quirks": [
+      "No allowlist of clients documented: any MCP client can add the server URL",
+      "Flow keeps at most 20 connected clients and drops the least recently connected one",
+      "Flow has no disconnect control of its own; disconnecting happens in the client"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "Undocumented"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "undocumented; the authorization server's metadata lists revocation_endpoint https://mcp-auth.wisprflow.com/oauth2/revoke",
+    "sources": [
+      "https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server"
+    ]
+  }
+}

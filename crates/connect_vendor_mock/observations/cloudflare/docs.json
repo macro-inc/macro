@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Cloudflare (mcp.cloudflare.com)",
+  "access_token_lifetime_seconds": null,
+  "refresh_token": "unknown",
+  "refresh_token_lifetime": "unknown for mcp.cloudflare.com; Cloudflare's workers-oauth-provider library defaults refreshTokenTTL to 2592000s (30 days from code exchange); accessTokenTTL default 3600s. Not confirmed that mcp.cloudflare.com uses these defaults.",
+  "rotation_reuse_grace": "unknown for mcp.cloudflare.com; workers-oauth-provider: 'Refresh tokens rotate on use' and 'The immediately previous token remains valid until its replacement is first used'",
+  "token_response_quirks": [],
+  "token_error_shape": {"http_status": null, "body_example": null},
+  "scope_quirks": ["user selects permissions at authorization; no scope list published", "missing scope: MCP-spec clients get a '403 insufficient_scope' challenge naming the missing scope and re-authorize with it added; Codex/ChatGPT get it in the tool result", "GET /zones returns an empty list when the scope is missing; the server refuses such empty reads the same way", "whoami id stays the same across token refresh, reconnection and permission changes"],
+  "dcr_quirks": ["MCP server pages do not describe DCR; workers-oauth-provider supports DCR (RFC 7591) and CIMD, DCR clients expire after 90 days by default"],
+  "rate_limits": {"status": 429, "headers": ["Ratelimit", "Ratelimit-Policy", "retry-after"], "body_example": null, "notes": "Cloudflare API global limit 1,200 requests per 5 minutes per user; exceeding blocks all calls for 5 minutes. MCP-specific limits not documented."},
+  "expired_token_response": {"http_status": 401, "www_authenticate": "unknown for mcp.cloudflare.com; workers-oauth-provider 401 challenge carries the resource baseline scope and points at RFC 9728 metadata", "body_example": null},
+  "revocation": "unknown for mcp.cloudflare.com; workers-oauth-provider handles RFC 7009 revocation at the token endpoint",
+  "sources": ["https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/", "https://github.com/cloudflare/mcp", "https://github.com/cloudflare/workers-oauth-provider", "https://raw.githubusercontent.com/cloudflare/workers-oauth-provider/main/docs/authorization-server.md", "https://raw.githubusercontent.com/cloudflare/workers-oauth-provider/main/docs/advanced-configuration.md", "https://developers.cloudflare.com/fundamentals/api/reference/limits/"]
+}}

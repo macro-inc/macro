@@ -1,0 +1,55 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Trello",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "OAuth 2.0 (3LO): 90 days by default. Legacy API key+token: expiration 1hour|1day|30days|never, no refresh",
+    "rotation_reuse_grace": "refresh tokens may only be used once; reuse interval not specified",
+    "token_response_quirks": [
+      "OAuth 2.0 token endpoint https://auth.atlassian.com/oauth/token (page text also says /authorize/oauth/token)",
+      "fields access_token, refresh_token, expires_in (default 3600), scope",
+      "API: Authorization: Bearer on https://trello.com/1/...",
+      "POST https://api.trello.com/1/token/exchange swaps legacy token (legacy token revoked); 400/401/403"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "...",
+        "error_description": "..."
+      }
+    },
+    "scope_quirks": [
+      "legacy scopes read, write, account (comma-separated)",
+      "OAuth 2.0 scopes set in client configuration; Power-Up clients workspace-restricted"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "x-rate-limit-api-token-interval-ms",
+        "x-rate-limit-api-token-max",
+        "x-rate-limit-api-token-remaining",
+        "x-rate-limit-api-key-interval-ms",
+        "x-rate-limit-api-key-max",
+        "x-rate-limit-api-key-remaining"
+      ],
+      "body_example": {
+        "error": "API_TOKEN_LIMIT_EXCEEDED",
+        "message": "Rate limit exceeded"
+      },
+      "notes": "300/10s per API key, 100/10s per token, 100/900s for /1/members/. API_KEY_LIMIT_EXCEEDED for key. No Retry-After documented."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": "invalid token"
+    },
+    "revocation": "legacy: DELETE via /1/tokens resource or user account settings",
+    "sources": [
+      "https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/",
+      "https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/",
+      "https://developer.atlassian.com/cloud/trello/guides/rest-api/oauth-2-for-existing-apps/",
+      "https://developer.atlassian.com/cloud/trello/guides/rest-api/oauth-2-confidential-client-usage/"
+    ]
+  }
+}

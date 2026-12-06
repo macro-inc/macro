@@ -1,0 +1,47 @@
+{
+  "note": "Vendor documentation facts gathered 2026-12-02 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Autodesk (Autodesk Platform Services, OAuth v2)",
+    "access_token_lifetime_seconds": 3600,
+    "authorization_code_lifetime_seconds": 300,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "15 days",
+    "rotation_reuse_grace": "none documented: each refresh returns a new refresh token and the one used is invalidated",
+    "token_response_quirks": [
+      "JSON with access_token, token_type Bearer, expires_in (3599 or 3600 in the reference's examples) and refresh_token",
+      "no scope field documented in the token response"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant"
+      },
+      "notes": "The docs give the RFC 6749 error shape for an invalid grant. A refresh from an unknown client is answered 403 with errorCode AUTH-001 (token_error.json)."
+    },
+    "scope_quirks": [
+      "a refresh may request only the same scopes or narrower ones than the original grant",
+      "no per-scope choice at consent documented"
+    ],
+    "rate_limits": {
+      "status": "unknown",
+      "headers": [],
+      "body_example": null,
+      "notes": "Per-user limits for the Data Management hubs, projects, folders and items endpoints are undocumented."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": null,
+      "notes": "Data Management's error handling guide: 401 for a missing, invalid or expired token."
+    },
+    "revocation": "POST https://developer.api.autodesk.com/authentication/v2/revoke with token and token_type_hint (access_token or refresh_token), client credentials by Basic auth; invalidates that token",
+    "sources": [
+      "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/gettoken-POST/",
+      "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/authorize-GET/",
+      "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/revoke-POST/",
+      "https://aps.autodesk.com/blog/about-refresh-token",
+      "https://aps.autodesk.com/blog/more-about-refresh-token",
+      "https://aps.autodesk.com/en/docs/data/v2/developers_guide/error_handling/"
+    ]
+  }
+}

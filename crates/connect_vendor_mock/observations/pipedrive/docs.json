@@ -1,0 +1,56 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Pipedrive",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "static",
+    "refresh_token_lifetime": "60 days of inactivity; each use resets the expiry back to 60 days",
+    "rotation_reuse_grace": "not applicable: 'The same refresh token will be issued in the response with the expiry window extended by 60 days'",
+    "token_response_quirks": [
+      "MCP server mcp.pipedrive.ai uses Pipedrive's Marketplace OAuth: https://oauth.pipedrive.com/oauth/authorize and /oauth/token",
+      "fields access_token, token_type (always 'bearer'), refresh_token, scope, expires_in, api_domain (company-specific API base URL)",
+      "refresh response: 'access_token expires after 60 minutes'",
+      "no example JSON in docs"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "success": false,
+        "message": "Invalid grant: refresh token is invalid"
+      },
+      "notes": "not in the official OAuth doc; from a 2017 reply on Pipedrive's developer forum (devcommunity.pipedrive.com/t/access-and-refresh-token/208). Another forum thread reports {error: invalid_grant, message: 'Invalid grant: refresh token is invalid', success: false}. Forum, not docs; prefer a recorded observation"
+    },
+    "scope_quirks": [
+      "scope in token response is the 'list of scopes to which users have agreed'; separator not documented",
+      "authorize callback error user_denied when the user declines installation"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "x-ratelimit-limit",
+        "x-ratelimit-remaining",
+        "x-ratelimit-reset"
+      ],
+      "body_example": null,
+      "notes": "token-based: daily budget 30,000 base tokens x plan multiplier (Lite 1, Growth 2, Premium 5, Ultimate 7) x seats, reset at midnight server time; call costs e.g. get 2, list 20, update 10, search 40. Burst per token, rolling 2 s window: OAuth apps Lite 80, Growth 160, Premium 400, Ultimate 480 (API tokens 20/40/100/120); Search API 10 per 2 s on every plan. Lowest OAuth tier: 80 per 2 s. x-ratelimit-reset is time left until burst reset; x-daily-requests-left applies only to api_token requests. Exhausted daily budget -> 429 until reset"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "success": false,
+        "error": "Invalid token: access token has expired"
+      },
+      "notes": "status 401 'Invalid API token' is in the official HTTP status codes page; body from the 2017 developer-forum reply, not official docs"
+    },
+    "revocation": "unknown (not documented on the OAuth authorization page)",
+    "sources": [
+      "https://pipedrive.readme.io/docs/marketplace-oauth-authorization",
+      "https://pipedrive.readme.io/docs/core-api-concepts-rate-limiting",
+      "https://pipedrive.readme.io/docs/core-api-concepts-http-status-codes",
+      "https://devcommunity.pipedrive.com/t/access-and-refresh-token/208",
+      "https://devcommunity.pipedrive.com/t/example-payload-of-oauth-failure/2397",
+      "https://www.pipedrive.com/en/features/mcp-server"
+    ]
+  }
+}

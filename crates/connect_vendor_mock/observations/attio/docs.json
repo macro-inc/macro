@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Attio (mcp.attio.com)",
+  "access_token_lifetime_seconds": null,
+  "refresh_token": "unknown",
+  "refresh_token_lifetime": "unknown",
+  "rotation_reuse_grace": "unknown",
+  "token_response_quirks": ["REST app OAuth token endpoint (not the MCP server) documents only access_token and token_type (always \"Bearer\"); no expires_in or refresh_token documented"],
+  "token_error_shape": {"http_status": null, "body_example": null},
+  "scope_quirks": ["MCP doc: 'You have the same permissions as your Attio user account'; no scopes listed"],
+  "dcr_quirks": ["MCP doc does not describe DCR, CIMD or redirect URIs"],
+  "rate_limits": {"status": 429, "headers": ["Retry-After (HTTP date, usually the following second)", "Content-Type: application/json"], "body_example": {"status_code": 429, "type": "rate_limit_error", "code": "rate_limit_exceeded", "message": "Rate limit exceeded, please try again later"}, "notes": "MCP applies per-workspace limits to tool calls: read 100/s, write 25/s, merge 5/s, search 300/min, semantic search/reporting/SQL 2/s each; read/write tiers match REST limits. Status/headers/body above are from the REST rate-limiting guide."},
+  "expired_token_response": {"http_status": null, "www_authenticate": "unknown", "body_example": null},
+  "revocation": "MCP doc: 'Sessions can be revoked from your Attio account settings.' No endpoint or timing documented.",
+  "sources": ["https://docs.attio.com/mcp/overview", "https://docs.attio.com/rest-api/guides/rate-limiting.md", "https://docs.attio.com/docs/oauth/token"]
+}}

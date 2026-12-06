@@ -1,0 +1,58 @@
+id = "highlevel"
+name = "HighLevel"
+description = "Search, read, create, and update contacts, conversations and messages, calendar appointments, and opportunities."
+# HighLevel's own MCP server takes only ChatGPT, Claude, Cursor and Muse
+# (submissions/highlevel.md), so Connect serves HighLevel's MCP itself over
+# HighLevel's REST API, as an API connector (2026-12-04).
+connector = "api"
+access = ["mcp", "api"]
+client_registration = "own_app"
+scopes = [
+  "contacts.readonly",
+  "contacts.write",
+  "conversations.readonly",
+  "conversations.write",
+  "conversations/message.readonly",
+  "conversations/message.write",
+  "calendars.readonly",
+  "calendars/events.readonly",
+  "calendars/events.write",
+  "opportunities.readonly",
+  "opportunities.write",
+  "locations.readonly",
+  "users.readonly",
+  "oauth.readonly",
+  "oauth.write",
+]
+pipedream_app_slugs = ["highlevel_oauth"]
+# Pending until a real consent and a real read through dev's gateway.
+status = "pending"
+probed = 2026-12-04
+
+# Connect's own HighLevel Marketplace app "Macro Connect"
+# (6b12754fea221a6c31153fc1): public, Sub-Account target, anyone can install.
+# An agency user's install answers with a Company token, a sub-account user's
+# with a Location token; the connector mints a Location token from a Company
+# one per sub-account (oauth.write). Refresh tokens are single use and rotate.
+[api]
+authorization_url = "https://marketplace.leadconnectorhq.com/oauth/chooselocation"
+token_url = "https://services.leadconnectorhq.com/oauth/token"
+scopes = [
+  "contacts.readonly",
+  "contacts.write",
+  "conversations.readonly",
+  "conversations.write",
+  "conversations/message.readonly",
+  "conversations/message.write",
+  "calendars.readonly",
+  "calendars/events.readonly",
+  "calendars/events.write",
+  "opportunities.readonly",
+  "opportunities.write",
+  "locations.readonly",
+  "users.readonly",
+  "oauth.readonly",
+  "oauth.write",
+]
+token_request = "form_post"
+serves_mcp = true

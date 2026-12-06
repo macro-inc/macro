@@ -1,0 +1,23 @@
+<h1>Macro Connect for Slack</h1>
+<p>Macro Connect gives the AI agents and apps you use access to your Slack, through Macro Connect's own Slack app and Slack's own OAuth. Your agent can search messages, read channels and threads, look up people, and post, react, and send DMs as you, with only the access you approve. Macro Connect calls Slack's Web API for it: this is Macro Connect's own MCP server, not Slack's.</p>
+<h2>Install</h2>
+<ol>
+<li>In a product built on Macro Connect, open its integrations and pick Slack.</li>
+<li>Choose your workspace on Slack's own consent screen and click Allow. That adds the Macro Connect app to your workspace.</li>
+<li>Ask your agent to search, read, or post in Slack.</li>
+</ol>
+<p>Building an agent? Get a Macro Connect key, create a connect link for Slack, and point your MCP client at the endpoint it gives you. The <a href="/llms.txt">API guide</a> has the details.</p>
+<p>Until Slack approves the app for the Slack Marketplace, its consent screen says "App not approved by Slack". Everything works the same.</p>
+<h2>In Slack</h2>
+<p>Open the Macro Connect app in Slack to see its Home tab: which product your Slack is connected to, since when, the last things an agent did with it, and a Disconnect button. Macro Connect never stores message contents, only which tool an agent used, whether it worked, and when.</p>
+<h2>Screens</h2>
+<p>Slack's consent screen for Macro Connect:</p>
+<img src="/slack/consent.png" alt="Slack's consent screen for Macro Connect" width="1600" height="1000">
+<p>Macro Connect's page after you allow it:</p>
+<img src="/slack/connected.png" alt="Macro Connect's page saying Slack is connected" width="1600" height="1000">
+<p>The Macro Connect app's Home tab in Slack:</p>
+<img src="/slack/home.png" alt="The Macro Connect Home tab in Slack, with recent agent activity and a Disconnect button" width="1600" height="1000">
+<h2>Disconnect</h2>
+<p>Click Disconnect on the app's Home tab in Slack, or disconnect in the product you use. Either one deletes the stored tokens and revokes them at Slack. You can also remove the app from your workspace in Slack's settings.</p>
+<h2>Help</h2>
+<p>See <a href="/support">support</a>, or email support@macro.com. No account needed. Read the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of service</a>.</p>

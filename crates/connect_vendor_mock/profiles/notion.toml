@@ -1,0 +1,70 @@
+# Notion: MCP and OAuth at mcp.notion.com.
+app = "notion"
+sources = [
+  "crates/connect_vendor_mock/observations/notion/metadata.json",
+  "crates/connect_vendor_mock/observations/notion/token_error.json",
+  "crates/connect_vendor_mock/observations/notion/docs.json",
+  "https://developers.notion.com/docs/authorization",
+  "https://developers.notion.com/reference/request-limits",
+  "https://developers.notion.com/reference/status-codes",
+  "https://developers.notion.com/docs/get-started-with-mcp",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/notion/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented; the documented token response
+# has no expires_in.
+# A refresh returns a new access token and a new refresh token.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented.
+# refresh_token_lifetime_seconds: undocumented.
+# The documented token response has no scope: Notion has no OAuth scopes, the
+# user picks pages at consent.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The docs say only that errors carry an OAuth 2.0 code: the RFC 6749 shape,
+# not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+# Documented for api.notion.com's token endpoint, along with workspace_icon,
+# owner and duplicated_template_id; the MCP server's response is undocumented.
+# These are synthetic.
+[token.extra_fields]
+bot_id = "00000000-0000-4000-8000-00000000b071"
+workspace_id = "00000000-0000-4000-8000-0000000000a1"
+workspace_name = "Mock Workspace"
+
+[scopes]
+granted = "as_requested"
+
+# Notion's API limit: 180 requests a minute per connection (600 on Business
+# and Enterprise). Retry-After is whole seconds.
+[api.rate_limit]
+requests = 180
+window_seconds = 60
+status = 429
+headers = { Retry-After = "{seconds}" }
+# The docs' example also has additional_data, with rate_limit_reason and a
+# retry_after in seconds that a fixed body cannot carry.
+body = { object = "error", status = 429, code = "rate_limited", message = "You have been rate limited. Please try again later." }
+
+[api.expired_token]
+status = 401
+# www_authenticate: undocumented.
+body = { code = "unauthorized", message = "API token is invalid." }

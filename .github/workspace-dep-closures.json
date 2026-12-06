@@ -5317,6 +5317,35 @@
       "crates/macro_tower_layers",
       "crates/workspace-hack"
     ],
+    "connect_integration": [
+      "crates/connect_client",
+      "crates/connect_integration",
+      "crates/connect_registry",
+      "crates/connect_vendor_mock",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack"
+    ],
+    "connect_platform": [
+      "crates/connect_platform",
+      "crates/workspace-hack"
+    ],
+    "connect_registry": [
+      "crates/connect_registry",
+      "crates/workspace-hack"
+    ],
+    "connect_service": [
+      "crates/connect_client",
+      "crates/connect_platform",
+      "crates/connect_registry",
+      "crates/connect_vendor_mock",
+      "crates/macro_tower_layers",
+      "crates/workspace-hack",
+      "services/connect_service"
+    ],
+    "connect_vendor_mock": [
+      "crates/connect_vendor_mock",
+      "crates/workspace-hack"
+    ],
     "connection": [
       "crates/agent",
       "crates/agent_correlation",

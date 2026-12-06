@@ -1,0 +1,42 @@
+{
+  "mcp_url": "https://macro-10283.zendesk.com/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "",
+  "protected_resource": {
+    "resource": "https://macro-10283.zendesk.com/mcp",
+    "authorization_servers": [
+      "https://macro-10283.zendesk.com/mcp/oauth"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "scopes_supported": [
+      "read",
+      "write"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://macro-10283.zendesk.com/mcp/oauth",
+    "authorization_endpoint": "https://macro-10283.zendesk.com/oauth/authorizations/new",
+    "token_endpoint": "https://macro-10283.zendesk.com/oauth/tokens",
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none"
+    ],
+    "scopes_supported": [
+      "read",
+      "write"
+    ],
+    "client_id_metadata_document_supported": true,
+    "authorization_response_iss_parameter_supported": true
+  }
+}

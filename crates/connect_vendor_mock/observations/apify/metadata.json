@@ -1,0 +1,71 @@
+{
+  "mcp_url": "https://mcp.apify.com",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer realm=\"OAuth\", error=\"invalid_token\", error_description=\"Missing or invalid access token. Pass an Apify API token in the Authorization: Bearer <token> header. Manage tokens at https://console.apify.com/account/integrations\"",
+  "protected_resource": {
+    "resource": "https://mcp.apify.com",
+    "authorization_servers": [
+      "https://console-backend.apify.com"
+    ],
+    "scopes_supported": [
+      "full_api_access"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://console-backend.apify.com",
+    "authorization_endpoint": "https://console.apify.com/authorize/oauth",
+    "device_authorization_endpoint": "https://console-backend.apify.com/oauth/apps/devices",
+    "token_endpoint": "https://console-backend.apify.com/oauth/apps/token",
+    "registration_endpoint": "https://console-backend.apify.com/oauth/apps",
+    "scopes_supported": [
+      "openid",
+      "profile",
+      "email",
+      "full_api_access"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token",
+      "urn:ietf:params:oauth:grant-type:device_code"
+    ],
+    "response_types_supported": [
+      "code"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "none",
+      "private_key_jwt"
+    ],
+    "token_endpoint_auth_signing_alg_values_supported": [
+      "RS256",
+      "RS384",
+      "RS512"
+    ],
+    "client_id_metadata_document_supported": true,
+    "authorization_response_iss_parameter_supported": true,
+    "userinfo_endpoint": "https://console-backend.apify.com/oauth/userinfo",
+    "jwks_uri": "https://console-backend.apify.com/oauth/jwks",
+    "subject_types_supported": [
+      "public"
+    ],
+    "id_token_signing_alg_values_supported": [
+      "RS256"
+    ],
+    "claims_supported": [
+      "iss",
+      "sub",
+      "aud",
+      "exp",
+      "iat",
+      "auth_time",
+      "nonce",
+      "email",
+      "email_verified",
+      "name"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+id = "notion"
+name = "Notion"
+description = "Search, read, and edit pages and databases."
+access = ["mcp", "api"]
+mcp_url = "https://mcp.notion.com/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://mcp.notion.com/token"
+revocation = "rfc7009"
+# workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only
+revokes = "token"
+# No consent_revokes: workers-oauth-provider fingerprint, but live on dev 2026-11-18 three consents of one Notion user to one client (customers WOP Check A and B) all kept working
+pipedream_app_slugs = ["notion"]
+status = "live"
+probed = 2026-10-31
+
+[api]
+authorization_url = "https://api.notion.com/v1/oauth/authorize"
+token_url = "https://api.notion.com/v1/oauth/token"
+token_request = "json_basic"
+authorize_params = { owner = "user" }
+# Notion's public integration revokes at its own API, not the MCP server's.
+revocation_url = "https://api.notion.com/v1/oauth/revoke"
+revocation = "json_basic"
+# Notion API: undocumented beyond "Revoke an access token"; per-token assumed
+revokes = "token"

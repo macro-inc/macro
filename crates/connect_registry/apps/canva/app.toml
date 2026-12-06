@@ -1,0 +1,12 @@
+id = "canva"
+name = "Canva"
+description = "Search, create, and export designs."
+access = ["mcp"]
+mcp_url = "https://mcp.canva.com/mcp"
+client_registration = "dcr"
+scopes = []
+# workers-oauth-provider fingerprint (token URL = revocation URL, "Client not found", 2026-11-18); closed source, so whether a new consent revokes the same user's older grants to the same client (the library default) is unknown; Notion has the same fingerprint and doesn't
+consent_revokes = "unverified_client_grants"
+pipedream_app_slugs = ["canva"]
+status = "pending"
+probed = 2026-11-11

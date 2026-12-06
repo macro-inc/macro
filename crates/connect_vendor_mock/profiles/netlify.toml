@@ -1,0 +1,53 @@
+# Netlify: MCP and OAuth at netlify-mcp.netlify.app.
+app = "netlify"
+sources = [
+  "crates/connect_vendor_mock/observations/netlify/metadata.json",
+  "crates/connect_vendor_mock/observations/netlify/token_error.json",
+  "crates/connect_vendor_mock/observations/netlify/docs.json",
+  "https://netlify.com/auth.md",
+  "https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/netlify/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["none", "client_secret_post", "client_secret_basic"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# Issued when offline_access is requested; whether it rotates is undocumented,
+# so no rotation is claimed.
+refresh = "static"
+# Observed 2026-11-10 too: Connect asked for no scope, got no refresh token,
+# and the grant died at expiry (live check, Netlify FAIL).
+refresh_requires_scope = "offline_access"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "Invalid or expired refresh token" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: undocumented for MCP, and the docs do not describe the
+# limited response. Netlify's API allows 500 requests a minute and sends
+# X-RateLimit-Limit, -Remaining and -Reset (a Unix timestamp).
+
+# From the docs, which elide the resource_metadata URL; it is the one in the
+# recorded challenge.
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer realm="MCP Server", resource_metadata="https://netlify-mcp.netlify.app/.well-known/oauth-protected-resource/mcp", error="invalid_token"'

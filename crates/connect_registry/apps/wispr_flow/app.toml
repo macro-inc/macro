@@ -1,0 +1,16 @@
+id = "wispr_flow"
+name = "Wispr Flow"
+description = "Search meetings, notes, transcripts, and calendar events, add to meeting notes, and file meetings in folders."
+access = ["mcp"]
+mcp_url = "https://api.wisprflow.ai/connect/mcp"
+client_registration = "cimd"
+# The server's challenge and its protected-resource metadata name exactly these.
+scopes = ["openid", "offline_access"]
+revocation_url = "https://mcp-auth.wisprflow.com/oauth2/revoke"
+revocation = "rfc7009"
+# Wispr Flow: undocumented; RFC 7009 per-token assumed. Probe 2026-12-04: revoking
+# the refresh token answers 200; an access token gets 400 unsupported_token_type.
+revokes = "token"
+pipedream_app_slugs = []
+status = "live"
+probed = 2026-12-04

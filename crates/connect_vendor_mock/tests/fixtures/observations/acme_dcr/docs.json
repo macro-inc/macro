@@ -1,0 +1,8 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "facts": {
+    "vendor": "Acme (DCR)",
+    "refresh_token": "rotating",
+    "rotation_reuse_grace": "60 s"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "mcp_url": "https://api.acme-form.example/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer error=\"invalid_request\", error_description=\"No access token was provided in this request\", resource_metadata=\"https://api.acme-form.example/.well-known/oauth-protected-resource/mcp\"",
+  "protected_resource": {
+    "resource": "https://api.acme-form.example/mcp",
+    "authorization_servers": [
+      "https://acme-form.example/login/oauth"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://acme-form.example/login/oauth",
+    "authorization_endpoint": "https://acme-form.example/login/oauth/authorize",
+    "token_endpoint": "https://acme-form.example/login/oauth/access_token",
+    "response_types_supported": [
+      "code"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "authorization_response_iss_parameter_supported": true
+  }
+}

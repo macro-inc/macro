@@ -1,0 +1,57 @@
+# Apollo: MCP and OAuth at mcp.apollo.io.
+app = "apollo"
+sources = [
+  "crates/connect_vendor_mock/observations/apollo/metadata.json",
+  "crates/connect_vendor_mock/observations/apollo/token_error.json",
+  "crates/connect_vendor_mock/observations/apollo/docs.json",
+  "https://docs.apollo.io/docs/apollo-mcp",
+  "https://docs.apollo.io/docs/use-oauth-20-authorization-flow-to-access-apollo-user-information-partners",
+  "https://docs.apollo.io/reference/rate-limits",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/apollo/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+# The MCP doc describes no token. Everything documented here is from the
+# partner OAuth doc, whose token endpoint is app.apollo.io's, not
+# mcp.apollo.io's.
+[token]
+response_format = "json"
+# 30 days, the partner doc's sample expires_in.
+access_token_lifetime_seconds = 2592000
+# On a refresh "the existing tokens are automatically revoked and are no
+# longer valid": a new pair each time, and no grace.
+refresh = "rotating"
+# refresh_token_lifetime_seconds: undocumented.
+# The partner doc's sample scope is space-delimited.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the grant, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "The provided authorization grant is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client." }
+
+# token.extra_fields: the partner doc's sample also has created_at, a Unix
+# timestamp that a fixed field cannot carry.
+
+[scopes]
+# Leaving scope out applies the scopes chosen when the app was registered.
+granted = "as_requested"
+
+# api.rate_limit: undocumented for MCP. Apollo's REST API limits each team and
+# endpoint by the minute, hour and day, by plan, with no numbers given; its
+# limited response is 429 with retry-after and the x-rate-limit-* headers.
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

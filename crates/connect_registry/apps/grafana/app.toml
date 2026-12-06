@@ -1,0 +1,10 @@
+id = "grafana"
+name = "Grafana"
+description = "Search dashboards and query Grafana Cloud data sources."
+access = ["mcp"]
+mcp_url = "https://mcp.grafana.com/mcp"
+client_registration = "cimd"
+scopes = ["grafana:read", "grafana:query"]
+pipedream_app_slugs = ["grafana"]
+status = "live"
+probed = 2026-11-10

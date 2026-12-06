@@ -1,0 +1,26 @@
+[package]
+name = "connect_vendor_mock"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "connect-vendor-mocks"
+path = "src/main.rs"
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+clap = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net", "signal", "sync", "time"] }
+toml = { workspace = true }
+url = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+reqwest = { workspace = true }

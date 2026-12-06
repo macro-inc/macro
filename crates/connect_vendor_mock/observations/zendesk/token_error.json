@@ -1,0 +1,9 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 401,
+  "content_type": "application/json",
+  "body": {
+    "error": "invalid_client",
+    "error_description": "The client identifier provided is invalid, the client failed to authenticate, the client did not include its credentials, provided multiple client credentials, or used unsupported credentials type."
+  }
+}

@@ -1,0 +1,66 @@
+# Cloudflare: MCP and OAuth at mcp.cloudflare.com.
+app = "cloudflare"
+sources = [
+  "crates/connect_vendor_mock/observations/cloudflare/metadata.json",
+  "crates/connect_vendor_mock/observations/cloudflare/token_error.json",
+  "crates/connect_vendor_mock/observations/cloudflare/docs.json",
+  "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+  "https://github.com/cloudflare/workers-oauth-provider",
+  "https://developers.cloudflare.com/fundamentals/api/reference/limits/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/cloudflare/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none", "private_key_jwt"]
+
+# Undocumented for mcp.cloudflare.com. Cloudflare's workers-oauth-provider
+# library has defaults (access tokens of an hour, refresh tokens of 30 days
+# that rotate on use), and nothing confirms this server keeps them, so none is
+# claimed here.
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# crates/connect_registry/apps/cloudflare/app.toml consent_revokes = "client_grants": its server code
+# calls workers-oauth-provider with the default revokeExistingGrants.
+workers_oauth_provider = true
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The user selects permissions at authorization. A call that needs a scope the
+# grant lacks gets a 403 insufficient_scope challenge naming it.
+granted = "user_may_narrow"
+
+# Cloudflare's API limit, from its REST docs: 1,200 requests in 5 minutes per
+# user, then every call is blocked for 5 minutes. Undocumented for MCP.
+[api.rate_limit]
+requests = 1200
+window_seconds = 300
+status = 429
+# Ratelimit and Ratelimit-Policy are documented too; their values are not
+# recorded.
+headers = { retry-after = "{seconds}" }
+# body: undocumented.
+
+[api.expired_token]
+status = 401
+# www_authenticate, body: undocumented for mcp.cloudflare.com.

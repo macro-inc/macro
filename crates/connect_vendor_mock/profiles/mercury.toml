@@ -1,0 +1,52 @@
+# Mercury: MCP and OAuth at mcp.mercury.com.
+app = "mercury"
+sources = [
+  "crates/connect_vendor_mock/observations/mercury/metadata.json",
+  "crates/connect_vendor_mock/observations/mercury/token_error.json",
+  "crates/connect_vendor_mock/observations/mercury/docs.json",
+  "https://docs.mercury.com/docs/connecting-mercury-mcp",
+  "https://mercury.com/auth.md",
+  "https://docs.mercury.com/docs/what-is-mercury-mcp",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/mercury/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "none"]
+# dcr_required_fields, dcr_clients_expire: undocumented. A client_name that
+# begins with "Mercury" is rejected.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# Issued only when offline_access is requested, as the registry does; whether
+# it rotates is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded: 400, not 401.
+[token.errors.invalid_client]
+status = 400
+body = { error = "invalid_client", error_description = "Invalid client_id" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# A read-only grant never gains write scopes; the user must authorize again.
+granted = "as_requested"
+
+# api.rate_limit: undocumented.
+
+# 401 is documented, with no resource_metadata pointer; the rest of its
+# WWW-Authenticate and its body are undocumented.
+[api.expired_token]
+status = 401

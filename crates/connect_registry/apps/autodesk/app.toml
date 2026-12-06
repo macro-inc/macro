@@ -1,0 +1,32 @@
+id = "autodesk"
+name = "Autodesk"
+description = "Browse Autodesk hubs, projects, and folders, read files' latest versions, and download them."
+connector = "api"
+access = ["mcp", "api"]
+client_registration = "own_app"
+scopes = ["data:read"]
+revocation_url = "https://developer.api.autodesk.com/authentication/v2/revoke"
+revocation = "rfc7009"
+# APS's revoke takes one token with token_type_hint and the app's Basic auth,
+# and invalidates that token; Connect sends the refresh token, which ends its
+# own consent's chain (aps.autodesk.com/en/docs/oauth/v2/reference/http/revoke-POST).
+# Undocumented whether it ends the same user's other consents to the app:
+# assumed not.
+revokes = "token"
+pipedream_app_slugs = []
+status = "pending"
+probed = 2026-12-02
+
+# Autodesk Platform Services (APS) three-legged OAuth on Connect's own APS app,
+# for the Data Management API (hubs, projects, folders, items, versions) and
+# OSS signed downloads. Fusion's own MCP is `autodesk_fusion`: a different
+# authorization server, so a different app id. Access tokens last 60 minutes;
+# refresh tokens last 15 days and are single-use, a new one on every refresh.
+# The token endpoint takes HTTP Basic or client_secret_post; Connect sends the
+# secret in the form (`form_post`).
+[api]
+authorization_url = "https://developer.api.autodesk.com/authentication/v2/authorize"
+token_url = "https://developer.api.autodesk.com/authentication/v2/token"
+scopes = ["data:read"]
+token_request = "form_post"
+serves_mcp = true

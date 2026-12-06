@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Apollo (mcp.apollo.io)",
+  "access_token_lifetime_seconds": 2592000,
+  "refresh_token": "rotating",
+  "refresh_token_lifetime": "unknown (partner OAuth doc gives none)",
+  "rotation_reuse_grace": "none documented: on refresh 'the existing tokens are automatically revoked and are no longer valid' (partner OAuth doc, app.apollo.io token endpoint; not stated separately for mcp.apollo.io)",
+  "token_response_quirks": ["partner OAuth sample response has access_token, token_type Bearer, expires_in 2592000 (30 days), refresh_token, space-delimited scope, and created_at (unix timestamp)"],
+  "token_error_shape": {"http_status": null, "body_example": null},
+  "scope_quirks": ["partner OAuth: scopes space-separated; omitting scope applies the scopes chosen at registration; at refresh a subset of scopes narrows the token", "MCP doc: access is scoped to the Apollo user who authorizes; no scope list published"],
+  "dcr_quirks": ["MCP doc does not describe DCR or CIMD; partners must register an OAuth app before connecting"],
+  "rate_limits": {"status": 429, "headers": ["retry-after", "x-rate-limit-minute", "x-rate-limit-hourly", "x-rate-limit-24-hour", "x-minute-usage", "x-hourly-usage", "x-24-hour-usage", "x-minute-requests-left", "x-hourly-requests-left", "x-24-hour-requests-left"], "body_example": {"error_details": {"code": "USAGE.RATE_LIMIT.API_RATE_LIMIT_EXCEEDED", "message": "You have made more API requests than your plan allows in this time window.", "context": {"window": {"value": "minute"}}}}, "notes": "REST API limits per team/endpoint per minute/hour/day by plan; USAGE.RATE_LIMIT.PLATFORM_RATE_LIMIT has no retry-after. MCP doc does not state MCP-specific limits."},
+  "expired_token_response": {"http_status": null, "www_authenticate": "unknown", "body_example": null},
+  "revocation": "MCP doc: 'You can revoke OAuth access from your connected app or account settings.' No revocation endpoint documented.",
+  "sources": ["https://docs.apollo.io/docs/apollo-mcp", "https://docs.apollo.io/docs/use-oauth-20-authorization-flow-to-access-apollo-user-information-partners", "https://docs.apollo.io/reference/rate-limits"]
+}}

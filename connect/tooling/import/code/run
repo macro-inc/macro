@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The `code` import mode, retired. Connect's code was imported once from
+# macro-connect, at the commit in UPSTREAM beside this file, and has since
+# been split into crates and refactored here, so a re-import would undo that
+# work. Port upstream code changes by hand instead (connect/docs/monorepo.md).
+set -euo pipefail
+
+echo "the code import is retired: Connect's code was imported once from macro-connect at $(cut -c1-7 "$(dirname "${BASH_SOURCE[0]}")/UPSTREAM") and has since been split and refactored here; port upstream code changes by hand (connect/docs/monorepo.md)." >&2
+exit 1

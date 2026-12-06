@@ -1,0 +1,38 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_static"
+sources = [
+  "https://docs.acme-static.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_static/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_static/metadata.json"
+challenge_on = "tools_call"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3599
+refresh = "static"
+refresh_token_lifetime_seconds = 604800
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "The OAuth client was not found." }
+
+[token.extra_fields]
+id_token = "mock-id-token"
+refresh_token_expires_in = 604799
+
+[scopes]
+granted = "user_may_narrow"
+always_added = ["openid"]
+
+[api.expired_token]
+status = 401
+body = { error = { code = 401, message = "Invalid Credentials", status = "UNAUTHENTICATED" } }

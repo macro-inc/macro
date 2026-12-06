@@ -1,0 +1,46 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Mercury",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown; refresh token issued only when offline_access requested; Claude connector session lasts about 3 days",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "no refresh_token unless offline_access scope requested"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "read required for read tools",
+      "offline_access for refresh",
+      "write scopes: transactions:request, transfers:request, categories:create, categories:edit, transactions:update",
+      "existing read-only grants do not gain write scopes; must reauthorize"
+    ],
+    "dcr_quirks": [
+      "DCR at https://mcp.mercury.com/register; register once and reuse client_id",
+      "client_name must not begin with \"Mercury\" (error: client_name must not begin with \"Mercury\"); stored as \"Mercury MCP for {name}\"",
+      "token_endpoint_auth_method none (no secret) or client_secret_basic (https redirect, secret returned)",
+      "PKCE S256 required, plain rejected; authorize takes resource=https://mcp.mercury.com/mcp"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "not documented"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "no resource_metadata pointer on 401; protected resource metadata only at root path",
+      "body_example": null
+    },
+    "revocation": "no revocation endpoint or procedure documented",
+    "sources": [
+      "https://docs.mercury.com/docs/connecting-mercury-mcp",
+      "https://mercury.com/auth.md",
+      "https://docs.mercury.com/docs/what-is-mercury-mcp"
+    ]
+  }
+}

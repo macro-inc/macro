@@ -1,0 +1,70 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Google",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "static",
+    "refresh_token_lifetime": "No fixed lifetime. Expires after 7 days if consent screen is External+Testing (unless only name/email/profile scopes); after 6 months unused; on password change if Gmail scopes; oldest dropped silently past 100 per account per client ID; refresh_token_expires_in only for time-based access",
+    "rotation_reuse_grace": "n/a: refresh response has no refresh_token",
+    "token_response_quirks": [
+      "fields access_token, expires_in (sample 3920), scope (space-delimited), token_type always Bearer",
+      "refresh_token only on first authorization with access_type=offline; again only via prompt=consent or after revoke",
+      "clients must ignore unrecognized fields"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant",
+        "error_subtype": "invalid_rapt"
+      }
+    },
+    "scope_quirks": [
+      "granular consent: user may grant a subset; check scope in response",
+      "include_granted_scopes=true: new token also covers earlier grants, even across clients of the project; revoking a combined token revokes all its scopes"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [],
+      "body_example": {
+        "error": {
+          "code": 403,
+          "message": "User Rate Limit Exceeded",
+          "errors": [
+            {
+              "domain": "usageLimits",
+              "reason": "userRateLimitExceeded",
+              "message": "User Rate Limit Exceeded"
+            }
+          ]
+        }
+      },
+      "notes": "Drive v3: 403 userRateLimitExceeded, 403 rateLimitExceeded, or 429 rateLimitExceeded (domain usageLimits). 325,000 units/min/user, 1,000,000/min/project. No Retry-After documented; truncated exponential backoff."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "error": {
+          "code": 401,
+          "message": "Invalid Credentials",
+          "errors": [
+            {
+              "domain": "global",
+              "reason": "authError",
+              "message": "Invalid Credentials",
+              "locationType": "header",
+              "location": "Authorization"
+            }
+          ]
+        }
+      }
+    },
+    "revocation": "POST https://oauth2.googleapis.com/revoke; 200 on success, 400 + error code otherwise; old credentials then give invalid_grant",
+    "sources": [
+      "https://developers.google.com/identity/protocols/oauth2",
+      "https://developers.google.com/identity/protocols/oauth2/web-server",
+      "https://developers.google.com/workspace/drive/api/guides/limits",
+      "https://developers.google.com/workspace/drive/api/guides/handle-errors"
+    ]
+  }
+}

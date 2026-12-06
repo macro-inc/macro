@@ -1,0 +1,49 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Atlassian/Confluence (same auth.atlassian.com OAuth server as Jira)",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "90 days inactivity, reset on each new refresh token; absolute lifetime not stated. Needs offline_access scope",
+    "rotation_reuse_grace": "10-minute reuse interval: repeated exchanges of the same refresh token skip breach detection; otherwise the used token is disabled",
+    "token_response_quirks": [
+      "{access_token, refresh_token, expires_in, scope}",
+      "resources via GET https://api.atlassian.com/oauth/token/accessible-resources (id=cloudid, name, url, scopes)"
+    ],
+    "token_error_shape": {
+      "http_status": 403,
+      "body_example": {
+        "error": "invalid_grant",
+        "error_description": "Unknown or invalid refresh token."
+      }
+    },
+    "scope_quirks": [
+      "offline_access required for refresh token",
+      "invalid_grant also after password change or not storing the rotated token"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "RateLimit-Reason",
+        "X-RateLimit-NearLimit",
+        "Beta-Retry-After"
+      ],
+      "body_example": "unknown",
+      "notes": "X-RateLimit-Reset is ISO 8601; RateLimit-Reason jira-quota-global-based|jira-quota-tenant-based|jira-burst-based|jira-per-issue-on-write. 3LO points enforcement from 2026-03-02: global pool 65,000 points/h, reset top of UTC hour."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": "unknown"
+    },
+    "revocation": "user revoking consent stops the app everywhere; admins can only uninstall",
+    "sources": [
+      "https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/",
+      "https://developer.atlassian.com/cloud/jira/platform/rate-limiting/"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 404,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "error": "Not Found"
+  }
+}

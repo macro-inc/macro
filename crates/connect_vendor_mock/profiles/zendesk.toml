@@ -1,0 +1,50 @@
+# Zendesk: each account has its own MCP and OAuth server. The mock uses a
+# synthetic tenant and the observed External AI connection id.
+app = "zendesk"
+sources = [
+  "crates/connect_vendor_mock/observations/zendesk/metadata.json",
+  "crates/connect_vendor_mock/observations/zendesk/token_error.json",
+  "crates/connect_vendor_mock/observations/zendesk/docs.json",
+  "submissions/zendesk.md",
+  "https://developer.zendesk.com/documentation/authentication/refresh-token/",
+  "https://support.zendesk.com/hc/en-us/articles/9182123625370",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/zendesk/metadata.json"
+challenge_on = "initialize"
+tenant_addressed = true
+connection_id = "01M76TVG5Z88BAPP8TJFE9XEKM"
+
+[registration]
+kind = "cimd"
+# Published metadata lists none; the account-made confidential client accepts
+# HTTP Basic and client_secret in the form, as Connect observed.
+token_endpoint_auth_methods = ["none"]
+confidential_client_auth_methods = ["client_secret_basic", "client_secret_post"]
+reject_unlisted_cimd = true
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 1800
+refresh = "rotating"
+# The docs: a successful refresh deletes the previous tokens, so no grace.
+# refresh_token_lifetime_seconds: client chosen, no fixed lifetime observed.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client" }
+
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "The provided access grant is invalid, expired, or revoked (e.g. invalid assertion, expired authorization token, bad end-user password credentials, or mismatching authorization code and redirection URI)." }
+
+[scopes]
+granted = "as_requested"
+
+# MCP rate limit undocumented.
+[api.expired_token]
+status = 401
+# www_authenticate and body: undocumented for an expired token.
