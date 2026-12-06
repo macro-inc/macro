@@ -29,11 +29,18 @@ const TAGS = [
 ];
 
 /** Findings owned elsewhere: a rule and the elements it may flag. */
-const KNOWN: { rule: string; selector: string; why: string }[] = [
+const KNOWN: {
+  rule: string;
+  selector: string;
+  why: string;
+  /** Only in this theme; else in both. */
+  theme?: string;
+}[] = [
   {
     rule: 'color-contrast',
     selector: '.text-accent, .bg-accent-bg',
     why: "Macro Light's accent is 2.6:1 as text: a design-token item.",
+    theme: 'Macro Light',
   },
   {
     rule: 'label-content-name-mismatch',
@@ -45,7 +52,7 @@ const KNOWN: { rule: string; selector: string; why: string }[] = [
 
 type Found = { state: string; rule: string; target: string; html: string };
 
-async function audit(page: Page, state: string, found: Found[]) {
+async function audit(page: Page, theme: string, state: string, found: Found[]) {
   // The editor, and the dialogs and menus it portals out of itself.
   const include: string[] = [];
   for (const scope of [
@@ -74,7 +81,9 @@ async function audit(page: Page, state: string, found: Found[]) {
     { include, options }
   );
   for (const v of results.violations) {
-    const known = KNOWN.filter((k) => k.rule === v.id);
+    const known = KNOWN.filter(
+      (k) => k.rule === v.id && (k.theme === undefined || k.theme === theme)
+    );
     for (const node of v.nodes) {
       const target = node.target.join(' ');
       const allowed =
@@ -106,7 +115,7 @@ for (const theme of ['Macro Light', 'Macro Dark']) {
     );
     await expect(page.getByTestId('pptx-editor')).toBeVisible();
     await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
-    await audit(page, 'editor', found);
+    await audit(page, theme, 'editor', found);
 
     const tabs = await page
       .locator('[data-testid="pptx-toolbar"] [role="tab"]')
@@ -115,7 +124,7 @@ for (const theme of ['Macro Light', 'Macro Dark']) {
       );
     for (const tab of tabs) {
       await page.getByTestId(tab).click();
-      await audit(page, tab, found);
+      await audit(page, theme, tab, found);
     }
 
     // A selected shape brings its contextual tab.
@@ -123,34 +132,34 @@ for (const theme of ['Macro Light', 'Macro Dark']) {
     await page.getByTestId('pptx-stage').focus();
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('pptx-selection')).toBeVisible();
-    await audit(page, 'shape selected', found);
+    await audit(page, theme, 'shape selected', found);
     await page.keyboard.press('Escape');
 
     await page.getByTestId('pptx-tab-animations').click();
     await page.getByTestId('pptx-animation-pane-toggle').click();
-    await audit(page, 'animation pane', found);
+    await audit(page, theme, 'animation pane', found);
     await page.getByTestId('pptx-animation-pane-toggle').click();
 
     await page.getByTestId('pptx-tab-home').click();
     await page.getByTestId('pptx-arrange').click();
     await page.getByTestId('pptx-selection-pane-toggle').click();
-    await audit(page, 'selection pane', found);
+    await audit(page, theme, 'selection pane', found);
     await page.keyboard.press('Escape');
 
     await page.getByTestId('pptx-tab-design').click();
     await page.getByTestId('pptx-slide-size').click();
-    await audit(page, 'slide size menu', found);
+    await audit(page, theme, 'slide size menu', found);
     await page.keyboard.press('Escape');
 
     await page.getByTestId('pptx-tab-insert').click();
     await page.getByTestId('pptx-insert-smartart').click();
     await expect(page.getByTestId('pptx-smartart-dialog')).toBeVisible();
-    await audit(page, 'SmartArt dialog', found);
+    await audit(page, theme, 'SmartArt dialog', found);
     await page.keyboard.press('Escape');
 
     await page.getByTestId('pptx-present').click();
     await expect(page.getByTestId('pptx-slideshow')).toBeVisible();
-    await audit(page, 'slide show', found);
+    await audit(page, theme, 'slide show', found);
     await page.keyboard.press('Escape');
 
     expect(found, JSON.stringify(found, null, 2)).toEqual([]);
