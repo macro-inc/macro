@@ -22,6 +22,7 @@ import type {
 import { LoroDoc } from 'loro-crdt';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
   type PptxEditorContext,
@@ -34,6 +35,7 @@ import {
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../queries/presentation-engine';
+import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
@@ -318,9 +320,13 @@ function Fixture() {
           }
         >
           {(e) => (
-            <PptxEditorProvider context={context(e)}>
-              <PptxEditor />
-            </PptxEditorProvider>
+            <PaneFrameContext.Provider
+              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+            >
+              <PptxEditorProvider context={context(e)}>
+                <PptxEditor />
+              </PptxEditorProvider>
+            </PaneFrameContext.Provider>
           )}
         </Show>
       </main>

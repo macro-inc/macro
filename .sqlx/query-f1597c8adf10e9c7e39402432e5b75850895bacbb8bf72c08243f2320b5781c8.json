@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    UPDATE desired_image\n                    SET version = $3, set_by = $4, set_at = $5\n                    WHERE family = $1 AND version = $2\n                    RETURNING family AS \"family: ImageFamily\", version, set_by, set_at\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "family: ImageFamily",
+        "type_info": {
+          "Custom": {
+            "name": "image_family",
+            "kind": {
+              "Enum": [
+                "regular",
+                "agent"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "set_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "image_family",
+            "kind": {
+              "Enum": [
+                "regular",
+                "agent"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f1597c8adf10e9c7e39402432e5b75850895bacbb8bf72c08243f2320b5781c8"
+}

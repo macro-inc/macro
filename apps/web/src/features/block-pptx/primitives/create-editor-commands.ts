@@ -8,6 +8,7 @@
 import type {
   AnimationClass,
   AnimationSpec,
+  BackgroundOutline,
   BorderEdges,
   BulletSpec,
   CellRef,
@@ -35,6 +36,7 @@ import { createSignal } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
+import { backgroundFill } from '../core/fill';
 import { formatState, stepFontSize } from '../core/formatting';
 import { linkSpan } from '../core/links';
 import { mediaBox, mediaType } from '../core/media';
@@ -65,8 +67,12 @@ export interface EditorCommandsOptions {
   editor: SlideEditor;
   context: PptxEditorContext;
   slideSize: () => { w: number; h: number };
-  /** Returns keyboard focus to the text being edited, or the stage. */
-  refocus: () => void;
+  /**
+   * Marks the start of a command that gives keyboard focus back to the text
+   * being edited, or the stage, once it is done: the returned function does
+   * so, unless a menu opened in the meantime.
+   */
+  refocusLater: () => () => void;
   /** Starts typing into a shape (after inserting a text box). */
   startEditing: (shape: number) => void;
   /** Keys typed until `start` begins editing go into that text, in order. */
@@ -155,10 +161,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
   const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
+    const refocus = options.refocusLater();
     const applied = editor.formatWith((t, range) =>
       formatCommand(t, range, props)
     );
-    return keepFocus ? applied : applied.then(options.refocus);
+    return keepFocus ? applied : applied.then(refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -171,9 +178,10 @@ export function createEditorCommands(options: EditorCommandsOptions) {
           props,
         }))
       );
+    const refocus = options.refocusLater();
     return editor
       .formatWith((t, range) => paragraphCommand(t, range, props))
-      .then(options.refocus);
+      .then(refocus);
   };
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
@@ -254,12 +262,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     tip?: string,
     text?: string
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     const linkTip = link ? (tip ?? '') : undefined;
     if (target.kind === 'text' && target.start && target.end) {
       await editor.linkText(target.start, target.end, link, tip, text);
-      options.refocus();
+      refocus();
     } else if (target.kind === 'cells') {
       await formatCells({ link, linkTip });
     } else if (target.kind === 'shapes' && target.shapes)
@@ -305,6 +314,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   const body = async (
     props: Extract<EditOp, { op: 'formatBody' }>['props']
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     if (cellRange()) {
@@ -331,7 +341,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         },
       ]);
       await editor.refreshEditing();
-      options.refocus();
+      refocus();
       return;
     }
     await apply(
@@ -437,6 +447,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
     each((s, shape) => ({ op: 'setLine', slide: s, shape: shape.id, line }));
+  /** Sets each selected shape's outline to its own `build(shape)`, as one edit. */
+  const setLineEach = (build: (shape: ShapeOutline) => LinePatch) =>
+    each((s, shape) => ({
+      op: 'setLine',
+      slide: s,
+      shape: shape.id,
+      line: build(shape),
+    }));
   const setGeometry = (preset: string) =>
     each((s, shape) => ({
       op: 'setGeometry',
@@ -619,12 +637,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     },
   };
   const insertShape = async (preset: string, box = centered(200, 120)) => {
+    const refocus = options.refocusLater();
     const id =
       preset === 'line' || preset === 'arrow'
         ? await insert({ kind: 'line', arrow: preset === 'arrow' }, box)
         : await insert({ kind: 'shape', preset }, box);
     if (id !== undefined) editor.select(id);
-    options.refocus();
+    refocus();
     return id;
   };
   const insertImage = async (file: Blob, name = 'Picture') => {
@@ -650,6 +669,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   };
   /** Insert ▸ Video or Audio: embeds the clip with a poster, centered. */
   const insertMedia = async (file: File, kind: 'video' | 'audio') => {
+    const refocus = options.refocusLater();
     const checked = mediaType(file, kind, options.collaborative?.() ?? false);
     if ('error' in checked) {
       context.notifyError(checked.error);
@@ -674,7 +694,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         box
       );
       if (id !== undefined) editor.select(id);
-      options.refocus();
+      refocus();
     } catch {
       context.notifyError(`That ${kind} could not be inserted.`);
     }
@@ -846,19 +866,47 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     );
     if (current !== undefined) goToSlideId(current);
   };
-  let lastBackground: FillSpec | null = null;
+  /**
+   * The current slide's background as every slide can take it: `null` to
+   * follow the layout, `undefined` for a picture or pattern, which
+   * `setBackground` cannot express.
+   */
+  const currentBackground = () => {
+    const bg = slide()?.background;
+    return bg ? backgroundFill(bg) : undefined;
+  };
+  /** Gives every slide the background the current slide shows. */
   const applyBackgroundToAll = () => {
     const deck = session.outline();
-    if (!deck) return;
+    const fill = currentBackground();
+    if (!deck || fill === undefined) return;
     fireAndForget(
       apply(
         deck.slides.map((x) => ({
           op: 'setBackground' as const,
           slide: x.id,
-          fill: lastBackground ?? undefined,
+          fill: fill ?? undefined,
         }))
       ),
       'pptx-editor'
+    );
+  };
+  /**
+   * Sets each selected slide's background to its own `build(background)`,
+   * as one edit (one undo step with others sharing `group`).
+   */
+  const setBackgroundEach = (
+    build: (background: BackgroundOutline | undefined) => FillSpec | null,
+    group?: string
+  ) => {
+    if (!session.outline() || !slide()) return Promise.resolve(null);
+    return apply(
+      selectedSlides().map((x) => ({
+        op: 'setBackground' as const,
+        slide: x.id,
+        fill: build(x.background) ?? undefined,
+      })),
+      group
     );
   };
   const setBackground = (
@@ -868,7 +916,6 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   ) => {
     const deck = session.outline();
     const s = slide();
-    lastBackground = fill;
     if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
@@ -1631,6 +1678,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setFillEach,
     fillColor,
     setLine,
+    setLineEach,
     setGeometry,
     arrange,
     alignShapes,
@@ -1670,6 +1718,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     moveSlide,
     moveSlides,
     setBackground,
+    setBackgroundEach,
+    canApplyBackgroundToAll: () => currentBackground() !== undefined,
     applyBackgroundToAll,
     paragraphs,
     apply,
