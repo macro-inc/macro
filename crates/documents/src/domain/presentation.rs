@@ -6,9 +6,15 @@
 
 mod describe;
 mod render;
+mod structure;
 
 pub use describe::describe;
 pub use render::{MAX_IMAGES, MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_images};
+pub use structure::{
+    ChartSeriesStructure, ChartStructure, HeaderFooterStructure, LayoutStructure,
+    MAX_STRUCTURE_BYTES, ParagraphStructure, PlaceholderStructure, PresentationStructure,
+    ShapeKind, ShapeStructure, SlideStructure, TableStructure, ThemeColor, ThemeStructure,
+};
 
 use super::rendered_images::{NoRenderedImages, RenderedImageStore};
 use anyhow::Context;
@@ -143,6 +149,25 @@ pub enum PresentationError {
         /// Slides in the deck.
         slide_count: usize,
     },
+    /// The structure of the slides asked for is too large to return at once.
+    #[error(
+        "the presentation's structure is too large to read at once; read these slides in separate calls: {}",
+        ranges.join(", ")
+    )]
+    StructureTooLarge {
+        /// Runs of slides (`1-12`, `13`) that each fit in one read.
+        ranges: Vec<String>,
+    },
+    /// The deck was saved after the version an edit required; nothing was saved.
+    #[error(
+        "the presentation changed since version {expected} (now {latest}); read it again and rebuild the edit (no changes were saved)"
+    )]
+    Changed {
+        /// The version the edit required.
+        expected: i64,
+        /// The latest version.
+        latest: i64,
+    },
     /// An image of these slides is too large to show even at reduced size.
     #[error("the image of slides {slides:?} is too large to show; render fewer slides at a time")]
     ImageTooLarge {
@@ -210,6 +235,17 @@ pub struct SavedEdit {
     pub outcome: PresentationEditOutcome,
     /// 1-based numbers of the slides the operations changed, in deck order.
     pub changed: Vec<usize>,
+}
+
+/// One read → apply → conditional write.
+enum Attempt {
+    /// Saved as the new latest version.
+    Saved(Box<SavedEdit>),
+    /// Another version was saved after the one read; nothing was written.
+    Raced {
+        /// The latest version.
+        latest: i64,
+    },
 }
 
 /// Reads and edits presentations after the caller obtained an access receipt.
@@ -363,10 +399,89 @@ impl PresentationService {
         receipt: EntityAccessReceipt<EditAccessLevel>,
         ops: &[EditOp],
     ) -> anyhow::Result<PresentationEditOutcome> {
-        Ok(self
-            .edit_with_preview(receipt, ops, EditPreview::None)
-            .await?
-            .outcome)
+        Ok(self.edit_versioned(receipt, ops, None).await?.0)
+    }
+
+    /// The deck (or the given 1-based slides) as structured data, with the
+    /// version read.
+    #[tracing::instrument(
+        name = "presentation.structure",
+        skip_all,
+        err,
+        fields(
+            document_id = %receipt.entity().entity_id,
+            slides_requested = slides.map(<[usize]>::len),
+            slide_count = tracing::field::Empty,
+            shapes = tracing::field::Empty,
+        )
+    )]
+    pub async fn structure(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        slides: Option<&[usize]>,
+    ) -> anyhow::Result<PresentationStructure> {
+        let stored = self
+            .files
+            .read(&receipt.entity().entity_id)
+            .await
+            .context("reading the presentation file")?;
+        let slides = slides.map(<[usize]>::to_vec);
+        let span = tracing::Span::current();
+        // Parsing and outlining a large deck is CPU work.
+        let read = tokio::task::spawn_blocking(move || {
+            let _entered = span.enter();
+            let deck = open(stored.bytes)?
+                .outline()
+                .map_err(|e| PresentationError::Unreadable(e.to_string()))?;
+            anyhow::Ok(structure::structure(
+                &deck,
+                stored.version,
+                slides.as_deref(),
+            )?)
+        })
+        .await
+        .context("reading the presentation's structure")??;
+        let span = tracing::Span::current();
+        span.record("slide_count", read.slide_count);
+        span.record(
+            "shapes",
+            read.slides.iter().map(|s| s.shapes.len()).sum::<usize>(),
+        );
+        Ok(read)
+    }
+
+    /// Applies `ops` atomically and saves the result as a new version,
+    /// returning what they did and that version. With `expected`, the edit
+    /// applies only to that version and fails with
+    /// [`PresentationError::Changed`] once another was saved; without it, an
+    /// edit raced by another save is applied again to the newer version.
+    #[tracing::instrument(
+        name = "presentation.edit_versioned",
+        skip_all,
+        err,
+        fields(
+            document_id = %receipt.entity().entity_id,
+            operations = ops.len(),
+            expected,
+            version = tracing::field::Empty,
+        )
+    )]
+    pub async fn edit_versioned(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        ops: &[EditOp],
+        expected: Option<i64>,
+    ) -> anyhow::Result<(PresentationEditOutcome, i64)> {
+        if ops.is_empty() || ops.len() > MAX_OPERATIONS {
+            return Err(PresentationError::BatchSize.into());
+        }
+        let document_id = &receipt.entity().entity_id;
+        let saved = match expected {
+            None => self.apply_and_save(document_id, ops).await?,
+            Some(expected) => self.apply_at(document_id, ops, expected).await?,
+        };
+        tracing::Span::current().record("version", saved.version);
+        Ok((saved.outcome, saved.version))
     }
 
     /// Applies `ops` atomically and saves the result as a new version; with
@@ -451,26 +566,57 @@ impl PresentationService {
                 break None;
             }
             attempts += 1;
-            if let Some(saved) = self.attempt_edit(document_id, ops).await? {
-                break Some(saved);
+            if let Attempt::Saved(saved) = self.attempt_edit(document_id, ops, None).await? {
+                break Some(*saved);
             }
         };
         tracing::Span::current().record("attempts", attempts);
         saved.ok_or_else(|| PresentationError::Busy.into())
     }
 
-    /// One read → apply → conditional write; `None` when another version
-    /// was saved after the read, so nothing was written.
+    /// Applies `ops` to version `expected` and saves the result only if it
+    /// is still the latest version.
+    #[tracing::instrument(
+        name = "presentation.apply_at",
+        skip_all,
+        fields(document_id = %document_id, operations = ops.len(), expected),
+        err
+    )]
+    async fn apply_at(
+        &self,
+        document_id: &str,
+        ops: &[EditOp],
+        expected: i64,
+    ) -> anyhow::Result<SavedEdit> {
+        match self.attempt_edit(document_id, ops, Some(expected)).await? {
+            Attempt::Saved(saved) => Ok(*saved),
+            Attempt::Raced { latest } => {
+                Err(PresentationError::Changed { expected, latest }.into())
+            }
+        }
+    }
+
+    /// One read → apply → conditional write. With `expected`, a read of
+    /// another version writes nothing. [`Attempt::Raced`] when another
+    /// version was saved, so nothing was written.
     async fn attempt_edit(
         &self,
         document_id: &str,
         ops: &[EditOp],
-    ) -> anyhow::Result<Option<SavedEdit>> {
+        expected: Option<i64>,
+    ) -> anyhow::Result<Attempt> {
         let stored = self
             .files
             .read(document_id)
             .await
             .context("reading the presentation file")?;
+        if let Some(expected) = expected
+            && stored.version != expected
+        {
+            return Ok(Attempt::Raced {
+                latest: stored.version,
+            });
+        }
         let batch = ops.to_vec();
         let id = document_id.to_owned();
         let applied = tokio::task::spawn_blocking(move || apply(id, stored.bytes, &batch))
@@ -487,19 +633,15 @@ impl PresentationService {
             .context("saving the presentation")?
             .context("saving the presentation")?;
         Ok(match written {
-            PresentationWrite::Saved { version } => Some(SavedEdit {
+            PresentationWrite::Saved { version } => Attempt::Saved(Box::new(SavedEdit {
                 presentation: applied.presentation,
                 version,
                 outcome: applied.outcome,
                 changed: applied.changed,
-            }),
+            })),
             PresentationWrite::Conflict { latest } => {
-                tracing::info!(
-                    expected,
-                    latest,
-                    "presentation saved elsewhere meanwhile; applying the edit again"
-                );
-                None
+                tracing::info!(expected, latest, "presentation saved elsewhere meanwhile");
+                Attempt::Raced { latest }
             }
         })
     }

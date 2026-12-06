@@ -36768,6 +36768,12 @@ export const editPresentationBodyOperationsItemSlideMinSixfive = 0;
 
 export const editPresentationBody = zod
   .object({
+    expectedVersion: zod
+      .number()
+      .nullish()
+      .describe(
+        "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion (409 otherwise, nothing saved); omitted, an edit raced by\nanother save is applied again to the newer version."
+      ),
     operations: zod
       .array(
         zod
@@ -40443,7 +40449,17 @@ export const editPresentationResponse = zod
         'Whether slides were added, removed, or reordered, or the slide size\nor sections changed.'
       ),
   })
-  .describe('What an edit did.');
+  .describe('What an edit did.')
+  .and(
+    zod.object({
+      version: zod
+        .number()
+        .describe(
+          "The new version; pass it as the next edit's `expectedVersion`."
+        ),
+    })
+  )
+  .describe('What an edit did, and the version it was saved as.');
 
 /**
  * @summary Store a whole `.pptx` (the request body) as the deck's newest version, as
@@ -40551,6 +40567,314 @@ export const getPresentationRenderParams = zod.object({
   document_id: zod.string().describe('Document identity'),
   file_id: zod.string().describe('Static file id of the render'),
 });
+
+/**
+ * @summary Read a PowerPoint deck as structured data with the caller's view access:
+the version, layouts and their placeholders, theme, and each slide's
+shapes with the ids edit operations take, their positions, text, tables
+and charts. A read too large to return names the slide ranges to read
+separately (400).
+ */
+export const readPresentationStructureParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const readPresentationStructureQuerySlideItemMin = 0;
+
+export const readPresentationStructureQueryParams = zod.object({
+  slide: zod
+    .array(zod.number().min(readPresentationStructureQuerySlideItemMin))
+    .optional()
+    .describe('1-based slide numbers to read; omit for the whole deck.'),
+});
+
+export const readPresentationStructureResponseLayoutsItemIdMin = 0;
+
+export const readPresentationStructureResponseLayoutsItemSlideIdsItemMin = 0;
+
+export const readPresentationStructureResponseSlideCountMin = 0;
+
+export const readPresentationStructureResponseSlidesItemIdMin = 0;
+
+export const readPresentationStructureResponseSlidesItemLayoutIdMin = 0;
+
+export const readPresentationStructureResponseSlidesItemNumberMin = 0;
+
+export const readPresentationStructureResponseSlidesItemShapesItemIdMin = 0;
+
+export const readPresentationStructureResponseSlidesItemShapesItemParagraphsItemLevelMin = 0;
+
+export const readPresentationStructureResponseSlidesItemShapesItemPlaceholderIndexMin = 0;
+
+export const readPresentationStructureResponse = zod
+  .object({
+    height: zod.number().describe('Slide height, in points.'),
+    layouts: zod
+      .array(
+        zod
+          .object({
+            id: zod
+              .number()
+              .min(readPresentationStructureResponseLayoutsItemIdMin)
+              .describe(
+                'Layout id; edit operations take it as a slide id to edit the layout.'
+              ),
+            kind: zod
+              .string()
+              .describe(
+                'Layout type (`title`, `obj`, `twoObj`, `titleOnly`, `blank`, `cust`...).'
+              ),
+            name: zod
+              .string()
+              .describe('Name, as `addSlide` and `setSlideLayout` take it.'),
+            placeholders: zod
+              .array(zod.string())
+              .describe(
+                'Placeholder types it provides, in z-order (`title`, `body`, `obj`,\n`pic`, `chart`, `tbl`, `dt`, `ftr`, `sldNum`...).'
+              ),
+            slideIds: zod
+              .array(
+                zod
+                  .number()
+                  .min(
+                    readPresentationStructureResponseLayoutsItemSlideIdsItemMin
+                  )
+              )
+              .describe('Ids of the slides that use it.'),
+          })
+          .describe('A slide layout.')
+      )
+      .describe(
+        'Layouts new slides can use, with the placeholders each provides.'
+      ),
+    slideCount: zod
+      .number()
+      .min(readPresentationStructureResponseSlideCountMin)
+      .describe('Slides in the deck (`slides` holds only those asked for).'),
+    slides: zod
+      .array(
+        zod
+          .object({
+            headerFooter: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    date: zod.boolean().describe('Shows a date.'),
+                    footer: zod.boolean().describe('Shows a footer.'),
+                    footerText: zod
+                      .string()
+                      .nullish()
+                      .describe("The footer's text."),
+                    slideNumber: zod
+                      .boolean()
+                      .describe('Shows the slide number.'),
+                  })
+                  .describe('What a slide shows of Header & Footer.'),
+              ])
+              .optional(),
+            hidden: zod.boolean().describe('Hidden from slideshows.'),
+            id: zod
+              .number()
+              .min(readPresentationStructureResponseSlidesItemIdMin)
+              .describe(
+                'Stable slide id: what edit operations take as `slide`.'
+              ),
+            layout: zod.string().describe('Layout name.'),
+            layoutId: zod
+              .number()
+              .min(readPresentationStructureResponseSlidesItemLayoutIdMin)
+              .nullish()
+              .describe('Layout id.'),
+            notes: zod.string().nullish().describe('Speaker notes.'),
+            number: zod
+              .number()
+              .min(readPresentationStructureResponseSlidesItemNumberMin)
+              .describe('1-based position in the deck.'),
+            shapes: zod
+              .array(
+                zod
+                  .object({
+                    altText: zod
+                      .string()
+                      .optional()
+                      .describe('Alternative text, when set.'),
+                    chart: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            categories: zod
+                              .array(zod.string())
+                              .describe('Category labels.'),
+                            editable: zod
+                              .boolean()
+                              .describe(
+                                'Whether `setChartData` can rewrite it.'
+                              ),
+                            kind: zod
+                              .string()
+                              .describe(
+                                '`bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,\n`radar`, `bubble`, `stock`, `surface` or `other`.'
+                              ),
+                            series: zod
+                              .array(
+                                zod
+                                  .object({
+                                    name: zod.string().describe('Series name.'),
+                                    values: zod
+                                      .array(zod.number().nullable())
+                                      .describe(
+                                        'One value per category; `null` for a blank.'
+                                      ),
+                                  })
+                                  .describe('One chart series.')
+                              )
+                              .describe('Series in plot order.'),
+                            title: zod
+                              .string()
+                              .nullish()
+                              .describe('Title, when one is shown.'),
+                          })
+                          .describe("A chart's type and cached data."),
+                      ])
+                      .optional(),
+                    children: zod
+                      .array(zod.unknown())
+                      .optional()
+                      .describe('The shapes of a group.'),
+                    h: zod.number().describe('Height, in points.'),
+                    hidden: zod.boolean().describe('Hidden on the slide.'),
+                    id: zod
+                      .number()
+                      .min(
+                        readPresentationStructureResponseSlidesItemShapesItemIdMin
+                      )
+                      .describe(
+                        'Shape id, unique within the slide: what edit operations take as `shape`.'
+                      ),
+                    kind: zod
+                      .enum([
+                        'text',
+                        'shape',
+                        'connector',
+                        'picture',
+                        'table',
+                        'chart',
+                        'diagram',
+                        'object',
+                        'group',
+                        'other',
+                      ])
+                      .describe('What kind of object a shape is.'),
+                    name: zod.string().describe('Shape name.'),
+                    paragraphs: zod
+                      .array(
+                        zod
+                          .object({
+                            level: zod
+                              .number()
+                              .min(
+                                readPresentationStructureResponseSlidesItemShapesItemParagraphsItemLevelMin
+                              )
+                              .describe('Outline level, 0 to 8.'),
+                            text: zod
+                              .string()
+                              .describe(
+                                'The text; `\\u000b` marks a line break.'
+                              ),
+                          })
+                          .describe('One paragraph of text.')
+                      )
+                      .optional()
+                      .describe(
+                        'Its text, by paragraph (empty when it has none).'
+                      ),
+                    placeholder: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            index: zod
+                              .number()
+                              .min(
+                                readPresentationStructureResponseSlidesItemShapesItemPlaceholderIndexMin
+                              )
+                              .describe(
+                                "Placeholder index, which matches it to its layout's placeholder."
+                              ),
+                            kind: zod
+                              .string()
+                              .describe(
+                                'Placeholder type (`title`, `ctrTitle`, `subTitle`, `body`, `obj`...).'
+                              ),
+                          })
+                          .describe('The layout placeholder a shape fills.'),
+                      ])
+                      .optional(),
+                    rotation: zod
+                      .number()
+                      .describe('Clockwise rotation, in degrees.'),
+                    table: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            rows: zod
+                              .array(zod.array(zod.string()))
+                              .describe(
+                                'Cell text by row; cells covered by a merged cell are empty.'
+                              ),
+                          })
+                          .describe("A table's cell text."),
+                      ])
+                      .optional(),
+                    w: zod.number().describe('Width, in points.'),
+                    x: zod.number().describe('Left edge, in points.'),
+                    y: zod.number().describe('Top edge, in points.'),
+                  })
+                  .describe('A shape on a slide.')
+              )
+              .describe('Shapes in z-order (back to front).'),
+            title: zod.string().nullish().describe('Title placeholder text.'),
+          })
+          .describe('One slide.')
+      )
+      .describe(
+        'The slides asked for (every slide by default), in deck order.'
+      ),
+    theme: zod
+      .object({
+        bodyFont: zod.string().nullish().describe('Body typeface.'),
+        colors: zod
+          .array(
+            zod
+              .object({
+                color: zod.string().describe('`RRGGBB`.'),
+                slot: zod
+                  .string()
+                  .describe(
+                    '`dk1`, `lt1`, `dk2`, `lt2`, `accent1`-`accent6`, `hlink`, or `folHlink`.'
+                  ),
+              })
+              .describe(
+                'One theme color for [`EditOp::SetThemeColors`](super::EditOp::SetThemeColors).'
+              )
+          )
+          .describe(
+            'Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values.'
+          ),
+        headingFont: zod.string().nullish().describe('Heading typeface.'),
+      })
+      .describe("A theme's colors and fonts."),
+    version: zod
+      .number()
+      .describe(
+        'The document version read; edits planned on this read can require it.'
+      ),
+    width: zod.number().describe('Slide width, in points.'),
+  })
+  .describe("A presentation's layouts, theme and slides.");
 
 /**
  * @summary Fetches the document pdf processing result for a given document id
