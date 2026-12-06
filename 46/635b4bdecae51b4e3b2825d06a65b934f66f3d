@@ -1,0 +1,19 @@
+apps/web/src/features/project-templates/queries/templates.ts
+  s_be904517fa7b0a::t_40f7bfbb3a4cc4 157,375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "46635b4bdecae51b4e3b2825d06a65b934f66f3d",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
