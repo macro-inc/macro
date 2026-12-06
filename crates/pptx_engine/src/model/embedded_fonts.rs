@@ -162,11 +162,12 @@ impl Presentation {
     /// the family's name in it.
     pub fn embedded_font_data(&mut self, family: &str) -> Option<Arc<Vec<u8>>> {
         let fonts = self.embedded_fonts().ok()?;
-        let wanted = family.trim();
+        // Compared as the font database compares families.
+        let wanted = family.trim().to_lowercase();
         let drawn = || {
             fonts
                 .iter()
-                .filter(|f| f.status.is_used() && f.typeface.eq_ignore_ascii_case(wanted))
+                .filter(|f| f.status.is_used() && f.typeface.trim().to_lowercase() == wanted)
         };
         drawn()
             .find(|f| f.slot == FontSlot::Regular)

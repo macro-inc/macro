@@ -179,11 +179,27 @@ describe('the presentation font source', () => {
     engine.embedded.push('Lobster');
     await source.loadDeckFonts();
     google.stylesheets.length = 0;
-    expect(await source.preview?.('Lobster')).toBe('pptx-embedded Lobster');
-    expect(faces).toEqual([['pptx-embedded Lobster', 'Lobster bytes']]);
+    const name = await source.preview?.('Lobster');
+    expect(name).toMatch(/^pptx-embedded \d+ Lobster$/);
+    expect(faces).toEqual([[name, 'Lobster bytes']]);
     expect(google.stylesheets).toEqual([]);
     // Loaded once.
     await source.preview?.('Lobster');
     expect(faces).toHaveLength(1);
+    // Another open deck's Lobster may be another face: it gets its own name.
+    const other = setup(['Lobster']);
+    other.engine.embedded.push('Lobster');
+    await other.source.loadDeckFonts();
+    expect(await other.source.preview?.('Lobster')).not.toBe(name);
+  });
+
+  it('previews an embedded font asked for while the deck fonts still resolve', async () => {
+    const { source, engine, google } = setup(['Lobster']);
+    engine.embedded.push('Lobster');
+    const loading = source.loadDeckFonts();
+    const preview = source.preview?.('Lobster');
+    await loading;
+    expect(await preview).toMatch(/^pptx-embedded \d+ Lobster$/);
+    expect(google.stylesheets).toEqual([]);
   });
 });

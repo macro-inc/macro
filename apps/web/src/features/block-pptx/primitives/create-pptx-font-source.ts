@@ -42,6 +42,21 @@ export interface PptxFontSourceOptions {
   loadFace?: (cssName: string, bytes: Uint8Array) => Promise<boolean>;
 }
 
+/**
+ * Font sources made so far: each names its embedded previews apart, since
+ * two open decks can embed different faces under one family name.
+ */
+let sourceCount = 0;
+
+/** Waits for `run` without its failure, which its caller handles. */
+async function settled(run: Promise<unknown>): Promise<void> {
+  try {
+    await run;
+  } catch {
+    // Handled where `run` is awaited.
+  }
+}
+
 /** Adds a font to the document's font set. */
 async function addToDocument(
   cssName: string,
@@ -103,7 +118,14 @@ export function createPptxFontSource(
   const [loading, setLoading] = createSignal<string[]>([]);
 
   /** Re-reads the deck's families and how they, and the listed ones, draw. */
-  const refresh = async () => {
+  /** The deck's latest font resolution, settled either way. */
+  let resolving: Promise<void> = Promise.resolve();
+  const refresh = () => {
+    const run = resolveDeck();
+    resolving = settled(run);
+    return run;
+  };
+  const resolveDeck = async () => {
     if (!fonts) return;
     const [families, text] = await Promise.all([
       fonts.families(),
@@ -181,6 +203,7 @@ export function createPptxFontSource(
 
   /** Embedded fonts' preview CSS families, by family (loaded once). */
   const embeddedPreviews = new Map<string, Promise<string | undefined>>();
+  const embeddedPrefix = `pptx-embedded ${++sourceCount}`;
   const embeddedPreview = (family: string): Promise<string | undefined> => {
     const k = key(family);
     let known = embeddedPreviews.get(k);
@@ -190,7 +213,7 @@ export function createPptxFontSource(
         try {
           const bytes = await fonts.embeddedData(family);
           if (!bytes) return undefined;
-          const cssName = `pptx-embedded ${family}`;
+          const cssName = `${embeddedPrefix} ${family}`;
           return (await loadFace(cssName, bytes)) ? cssName : undefined;
         } catch {
           return undefined;
@@ -268,8 +291,10 @@ export function createPptxFontSource(
       }
     },
     preview: async (family) => {
-      // A font the deck embeds is shown in its own bytes, from the engine
-      // (Google's same-named family would show a face the deck doesn't use).
+      // Decided once the deck's fonts resolve: a font the deck embeds is
+      // shown in its own bytes, from the engine (Google's same-named family
+      // would show a face the deck doesn't use).
+      await resolving;
       if (entry(family).status === 'embedded') return embeddedPreview(family);
       if (!canDownload) return undefined;
       await google.loadCatalog();
