@@ -340,3 +340,65 @@ fn a_highlight_covers_only_its_own_run_after_reordering() {
         );
     }
 }
+
+#[test]
+fn right_to_left_paragraphs_indent_and_bullet_from_the_right() {
+    // A 4-inch box (288 pt, 7.2 pt insets), half-inch left margin, hanging
+    // bullet, right aligned.
+    let l = lay(
+        "<a:p><a:pPr marL=\"457200\" indent=\"-228600\" algn=\"r\" rtl=\"1\"><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr><a:r><a:rPr lang=\"he-IL\"/><a:t>\u{05D0}\u{05D1}</a:t></a:r></a:p>",
+        3_657_600,
+    );
+    let xs = caret_xs(&l);
+    // The paragraph starts half an inch in from the right edge (the margin
+    // is on the right), with the bullet in the hanging indent beside it.
+    let right = 288.0 - 7.2;
+    let start = x_of(&xs, 0);
+    assert!((right - 36.0 - start).abs() < 0.5, "start {start}");
+    let bullet = l
+        .runs
+        .iter()
+        .flat_map(|r| r.glyphs.iter())
+        .map(|g| g.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert!(bullet > start, "bullet {bullet} right of the text {start}");
+    assert!(bullet < right - 18.0 + 0.5, "bullet {bullet} in the indent");
+}
+
+#[test]
+fn right_to_left_paragraphs_aligned_left_sit_on_the_left() {
+    let l = lay(
+        "<a:p><a:pPr algn=\"l\" rtl=\"1\"/><a:r><a:rPr lang=\"en-US\"/><a:t>ab</a:t></a:r></a:p>",
+        3_657_600,
+    );
+    let xs = caret_xs(&l);
+    assert!((x_of(&xs, 0) - 7.2).abs() < 0.5, "{xs:?}");
+    assert!(x_of(&xs, 0) < x_of(&xs, 1));
+}
+
+#[test]
+fn overrides_reverse_latin_text() {
+    // a, RLO, b, c, PDF, d.
+    let l = lay(
+        "<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>a\u{202E}bc\u{202C}d</a:t></a:r></a:p>",
+        3_657_600,
+    );
+    let xs = caret_xs(&l);
+    assert!(x_of(&xs, 2) > x_of(&xs, 3), "c is drawn left of b");
+    assert!(x_of(&xs, 0) < x_of(&xs, 3) && x_of(&xs, 2) <= x_of(&xs, 5) + 0.01);
+}
+
+#[test]
+fn right_to_left_tab_stops_count_from_the_right() {
+    // A left stop two inches in: in a right-to-left paragraph the text after
+    // the tab keeps its left edge two inches from the right edge.
+    let l = lay(
+        "<a:p><a:pPr algn=\"r\" rtl=\"1\"><a:tabLst><a:tab pos=\"1828800\" algn=\"l\"/></a:tabLst></a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>a\tb</a:t></a:r></a:p>",
+        3_657_600,
+    );
+    let xs = caret_xs(&l);
+    let right = 288.0 - 7.2;
+    assert!((x_of(&xs, 2) - (right - 144.0)).abs() < 0.5, "{xs:?}");
+    // The text before the tab starts at the right edge.
+    assert!(x_of(&xs, 1) > right - 10.0, "{xs:?}");
+}

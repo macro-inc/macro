@@ -33,6 +33,7 @@ impl ImapLab {
         json!(
         {
             "requestId": uuid::Uuid::now_v7(),
+            "emailAddress": email,
             "imap": {
                 "endpoint": {
                     "host": "maillab.example.net",

@@ -5,12 +5,13 @@
 //! A paragraph's direction comes from its properties (`a:pPr/@rtl`,
 //! `w:bidi`). Word also marks runs typed right to left (`w:rtl`), and their
 //! spaces and punctuation then read right to left where the algorithm would
-//! otherwise fall back to the paragraph's direction. Explicit embedding and
-//! isolate characters are not interpreted (both formats express direction
-//! through properties).
+//! otherwise fall back to the paragraph's direction. Explicit embeddings,
+//! overrides and isolates (U+202A–U+202E, U+2066–U+2069) are honoured
+//! (rules X1–X10), with each isolate's content resolved as its own level
+//! run rather than joined into one isolating run sequence with the text
+//! around it.
 
-/// Bidirectional character types (UAX #9 Table 4), without the explicit
-/// formatting types.
+/// Bidirectional character types (UAX #9 Table 4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
     /// Left to right.
@@ -41,6 +42,43 @@ pub enum Class {
     Ws,
     /// Other neutral.
     On,
+    /// Left-to-right embedding (U+202A).
+    Lre,
+    /// Right-to-left embedding (U+202B).
+    Rle,
+    /// Pop directional formatting (U+202C).
+    Pdf,
+    /// Left-to-right override (U+202D).
+    Lro,
+    /// Right-to-left override (U+202E).
+    Rlo,
+    /// Left-to-right isolate (U+2066).
+    Lri,
+    /// Right-to-left isolate (U+2067).
+    Rli,
+    /// First strong isolate (U+2068).
+    Fsi,
+    /// Pop directional isolate (U+2069).
+    Pdi,
+}
+
+impl Class {
+    /// Whether this is an explicit embedding, override or isolate
+    /// formatting character.
+    pub fn is_explicit(self) -> bool {
+        matches!(
+            self,
+            Class::Lre
+                | Class::Rle
+                | Class::Pdf
+                | Class::Lro
+                | Class::Rlo
+                | Class::Lri
+                | Class::Rli
+                | Class::Fsi
+                | Class::Pdi
+        )
+    }
 }
 
 /// The bidirectional type of a character.
@@ -98,10 +136,18 @@ pub fn class(c: char) -> Class {
         | 0x00AD
         | 0x180E
         | 0x200B..=0x200D
-        | 0x202A..=0x202E
-        | 0x2060..=0x2069
+        | 0x2060..=0x2065
         | 0x206A..=0x206F
         | 0xFEFF => Bn,
+        0x202A => Lre,
+        0x202B => Rle,
+        0x202C => Pdf,
+        0x202D => Lro,
+        0x202E => Rlo,
+        0x2066 => Lri,
+        0x2067 => Rli,
+        0x2068 => Fsi,
+        0x2069 => Pdi,
         0x200E => L,
         0x200F => R,
         0x061C => Al,
@@ -250,13 +296,20 @@ pub fn mirror(c: char) -> Option<char> {
     })
 }
 
+/// Whether `c` is a bidi formatting character (embedding, override,
+/// isolate) or a directional mark (LRM, RLM, ALM): it directs the text
+/// around it and draws nothing.
+pub fn is_control(c: char) -> bool {
+    class(c).is_explicit() || matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}')
+}
+
 /// Whether text of these types needs bidirectional processing in a
 /// paragraph of the given direction.
 pub fn needed(classes: &[Class], rtl_paragraph: bool) -> bool {
     rtl_paragraph
         || classes
             .iter()
-            .any(|c| matches!(c, Class::R | Class::Al | Class::An))
+            .any(|c| matches!(c, Class::R | Class::Al | Class::An) || c.is_explicit())
 }
 
 /// Strong direction for neutral resolution: L, R (numbers count as R).
@@ -268,15 +321,19 @@ fn strong(c: Class) -> Option<bool> {
     }
 }
 
-/// Resolves the embedding level of each character of a paragraph:
-/// `classes` from [`class`], `rtl_runs[i]` when the character's run is
-/// marked right to left, `base` the paragraph level (0 or 1). As in Word,
-/// a separator in a right-to-left run does not join the numbers around
-/// it: `78/265` reads as two numbers, right to left.
-pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
+/// Resolves the weak and neutral types of one level run (rules W1–I2):
+/// `base` is the run's embedding level, `sos_rtl` and `eos_rtl` the
+/// direction at its start and end.
+fn resolve_run(
+    classes: &[Class],
+    rtl_runs: &[bool],
+    base: u8,
+    sos_rtl: bool,
+    eos_rtl: bool,
+) -> Vec<u8> {
     use Class::*;
     let n = classes.len();
-    let sos = if base % 2 == 1 { R } else { L };
+    let sos = if sos_rtl { R } else { L };
     let mut t: Vec<Class> = classes.to_vec();
     // W1: marks (and boundary neutrals) take the type before them.
     let mut prev = sos;
@@ -362,8 +419,8 @@ pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
         let before = (0..start)
             .rev()
             .find_map(|k| strong(t[k]))
-            .unwrap_or(base % 2 == 1);
-        let after = (i..n).find_map(|k| strong(t[k])).unwrap_or(base % 2 == 1);
+            .unwrap_or(sos_rtl);
+        let after = (i..n).find_map(|k| strong(t[k])).unwrap_or(eos_rtl);
         for (k, c) in t.iter_mut().enumerate().take(i).skip(start) {
             let rtl = if before == after {
                 before
@@ -374,7 +431,7 @@ pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
         }
     }
     // I1, I2.
-    let mut out: Vec<u8> = t
+    let out: Vec<u8> = t
         .iter()
         .map(|c| match (base % 2 == 1, c) {
             (false, R) => base + 1,
@@ -383,6 +440,53 @@ pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
             _ => base,
         })
         .collect();
+    out
+}
+
+/// Resolves the embedding level of each character of a paragraph:
+/// `classes` from [`class`], `rtl_runs[i]` when the character's run is
+/// marked right to left, `base` the paragraph level (0 or 1). As in Word,
+/// a separator in a right-to-left run does not join the numbers around
+/// it: `78/265` reads as two numbers, right to left.
+pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
+    use Class::*;
+    let n = classes.len();
+    let rtl = base % 2 == 1;
+    let mut out = match explicit(classes, base) {
+        None => resolve_run(classes, rtl_runs, base, rtl, rtl),
+        Some((embedding, types)) => {
+            // Each run of one embedding level is resolved on its own, its
+            // start and end taking the higher level beside them (X10).
+            let mut out = vec![base; n];
+            let mut i = 0;
+            while i < n {
+                let level = embedding[i];
+                let mut j = i;
+                while j < n && embedding[j] == level {
+                    j += 1;
+                }
+                let before = if i == 0 { base } else { embedding[i - 1] };
+                let after = if j == n { base } else { embedding[j] };
+                let run = resolve_run(
+                    &types[i..j],
+                    rtl_runs.get(i..j).unwrap_or(&[]),
+                    level,
+                    level.max(before) % 2 == 1,
+                    level.max(after) % 2 == 1,
+                );
+                out[i..j].copy_from_slice(&run);
+                i = j;
+            }
+            // Removed formatting characters take the level of the character
+            // before them, so they never split a run when reordering.
+            for k in 0..n {
+                if matches!(classes[k], Lre | Rle | Lro | Rlo | Pdf) {
+                    out[k] = if k == 0 { embedding[k] } else { out[k - 1] };
+                }
+            }
+            out
+        }
+    };
     // L1: tabs and the whitespace before them (and at the paragraph's end)
     // are at the paragraph's level.
     let mut reset = true;
@@ -392,11 +496,137 @@ pub fn levels(classes: &[Class], rtl_runs: &[bool], base: u8) -> Vec<u8> {
                 out[k] = base;
                 reset = true;
             }
-            Ws | Bn if reset => out[k] = base,
+            c if reset && (matches!(c, Ws | Bn) || c.is_explicit()) => out[k] = base,
             _ => reset = false,
         }
     }
     out
+}
+
+/// Deepest embedding level (UAX #9 `max_depth`).
+const MAX_DEPTH: u8 = 125;
+
+/// One entry of the directional status stack (rules X1–X8).
+#[derive(Clone, Copy)]
+struct Status {
+    level: u8,
+    /// The type an override gives the characters it covers.
+    override_type: Option<Class>,
+    /// Pushed by an isolate initiator.
+    isolate: bool,
+}
+
+/// Applies explicit embeddings, overrides and isolates (rules X1–X9):
+/// each character's embedding level, and its type with overrides applied
+/// and the formatting characters removed (as boundary neutrals; isolate
+/// initiators and terminators stay as neutrals). `None` when the
+/// paragraph has no explicit formatting.
+fn explicit(classes: &[Class], base: u8) -> Option<(Vec<u8>, Vec<Class>)> {
+    use Class::*;
+    if !classes.iter().any(|c| c.is_explicit()) {
+        return None;
+    }
+    let mut stack = vec![Status {
+        level: base,
+        override_type: None,
+        isolate: false,
+    }];
+    let mut levels = Vec::with_capacity(classes.len());
+    let mut types = Vec::with_capacity(classes.len());
+    for (i, &c) in classes.iter().enumerate() {
+        let top = *stack.last().unwrap_or(&Status {
+            level: base,
+            override_type: None,
+            isolate: false,
+        });
+        let next = |rtl: bool| {
+            let up = if rtl {
+                (top.level + 1) | 1
+            } else {
+                (top.level + 2) & !1
+            };
+            (up <= MAX_DEPTH).then_some(up)
+        };
+        match c {
+            Lre | Rle | Lro | Rlo => {
+                levels.push(top.level);
+                types.push(Bn);
+                if let Some(level) = next(matches!(c, Rle | Rlo)) {
+                    stack.push(Status {
+                        level,
+                        override_type: match c {
+                            Lro => Some(L),
+                            Rlo => Some(R),
+                            _ => None,
+                        },
+                        isolate: false,
+                    });
+                }
+            }
+            Lri | Rli | Fsi => {
+                levels.push(top.level);
+                types.push(top.override_type.unwrap_or(On));
+                let rtl = match c {
+                    Rli => true,
+                    Lri => false,
+                    _ => first_strong_is_rtl(&classes[i + 1..]),
+                };
+                if let Some(level) = next(rtl) {
+                    stack.push(Status {
+                        level,
+                        override_type: None,
+                        isolate: true,
+                    });
+                }
+            }
+            Pdi => {
+                if let Some(k) = stack.iter().rposition(|s| s.isolate) {
+                    stack.truncate(k.max(1));
+                }
+                let top = *stack.last().unwrap_or(&top);
+                levels.push(top.level);
+                types.push(top.override_type.unwrap_or(On));
+            }
+            Pdf => {
+                if stack.len() > 1 && stack.last().is_some_and(|s| !s.isolate) {
+                    stack.pop();
+                }
+                levels.push(stack.last().map_or(base, |s| s.level));
+                types.push(Bn);
+            }
+            B => {
+                levels.push(base);
+                types.push(B);
+            }
+            Bn => {
+                levels.push(top.level);
+                types.push(Bn);
+            }
+            other => {
+                levels.push(top.level);
+                types.push(top.override_type.unwrap_or(other));
+            }
+        }
+    }
+    Some((levels, types))
+}
+
+/// Whether the text up to the matching isolate terminator starts with a
+/// right-to-left strong character (rules P2, P3 for a first strong
+/// isolate); nested isolates are skipped.
+fn first_strong_is_rtl(classes: &[Class]) -> bool {
+    let mut depth = 0usize;
+    for &c in classes {
+        match c {
+            Class::Lri | Class::Rli | Class::Fsi => depth += 1,
+            Class::Pdi if depth == 0 => return false,
+            Class::Pdi => depth -= 1,
+            Class::L if depth == 0 => return false,
+            Class::R | Class::Al if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Puts one line in visual order. `x` and `adv` give the line's clusters

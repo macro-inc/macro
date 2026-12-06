@@ -422,6 +422,16 @@ impl PptxDocument {
         to_json(&resolved)
     }
 
+    /// The OpenType bytes of the font the document embeds for `family` (its
+    /// regular face when it has one), or `undefined` when it embeds no drawn
+    /// font for it.
+    #[wasm_bindgen(js_name = embeddedFontData)]
+    pub fn embedded_font_data(&mut self, family: &str) -> Option<Vec<u8>> {
+        self.pres()
+            .embedded_font_data(family)
+            .map(|data| data.as_ref().clone())
+    }
+
     /// The fonts the document embeds, with whether each is drawn (JSON
     /// array of `{typeface, slot, part, status}`).
     #[wasm_bindgen(js_name = embeddedFonts)]

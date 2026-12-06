@@ -91,6 +91,79 @@ test('viewers get no edit toolbar on a phone', async ({ page }) => {
   expect(await onScreen(page, 'pptx-present')).toBe(true);
 });
 
+async function screen(page: Page, x: number, y: number) {
+  const box = await page.getByTestId('pptx-stage').boundingBox();
+  if (!box) throw new Error('The stage is not visible.');
+  const width = await page.evaluate(
+    async () => (await window.pptxFixture.engine()?.outline())?.width ?? 0
+  );
+  const scale = box.width / width;
+  return { x: box.x + x * scale, y: box.y + y * scale };
+}
+
+/** The text of slide 1's title (shape 2). */
+function titleText(page: Page) {
+  return page.evaluate(async () => {
+    const deck = await window.pptxFixture.engine()?.outline();
+    return deck?.slides[0].shapes.find((s) => s.id === 2)?.paragraphs?.[0]
+      ?.text;
+  });
+}
+
+test('on a phone a tap selects, Format opens a sheet, and a double tap types into the shape', async ({
+  page,
+}) => {
+  await open(page);
+  const at = await screen(page, 480, 226);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+
+  // Format opens the format pane as a sheet below the slide.
+  const format = page.getByTestId('pptx-phone-format');
+  await expect(format).toBeEnabled();
+  await format.tap();
+  const pane = page.getByTestId('pptx-format-pane');
+  await expect(pane).toBeVisible();
+  const stage = (await page.getByTestId('pptx-stage').boundingBox())!;
+  const sheet = (await pane.boundingBox())!;
+  expect(sheet.width).toBeGreaterThan(350);
+  expect(stage.y).toBeLessThan(sheet.y);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+
+  // The shape stays selected; a double tap edits it.
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  // A double tap starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect.poll(() => titleText(page)).toBe('Q3 FY2024 Earnings Review!');
+});
+
+test('on a phone the filmstrip adds a slide and Present starts the show', async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.getByTestId('pptx-thumbnail')).toHaveCount(8);
+  await page.getByTestId('pptx-phone-new-slide').tap();
+  await expect(page.getByTestId('pptx-thumbnail')).toHaveCount(9);
+  await expect(page.getByTestId('pptx-status-slide')).toHaveText(/^2 \/ 9/);
+
+  await page.getByTestId('pptx-thumbnail').first().tap();
+  await page.getByTestId('pptx-present').tap();
+  await expect(page.getByTestId('pptx-slideshow')).toBeVisible();
+  const counter = page.getByTestId('pptx-slideshow-counter');
+  await expect(counter).toHaveText('1 / 9');
+  // The show starts with its controls up; their Next turns the slide.
+  await expect(page.getByTestId('pptx-slideshow-controls')).toHaveAttribute(
+    'data-shown'
+  );
+  await page.getByRole('button', { name: 'Next slide' }).tap();
+  await expect(counter).toHaveText('2 / 9');
+});
+
 test('a held finger on a filmstrip slide moves it', async ({
   page,
   context,

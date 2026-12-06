@@ -78,10 +78,16 @@ with, and, for a chart whose formulas name one sheet's rows or columns,
 `data`: the embedded workbook, its data sheet and the ranges the chart reads.
 `setChartCells` writes cells of that sheet (formulas with the results the
 editor calculated) and can move those ranges, adding or removing series,
-through the same binding. Data and type edits apply to single-plot bar, column, line, pie,
-doughnut, and area charts with cached data (the outline's
-`chart.editable`); new charts are built through the same code and come with
-a generated workbook.
+through the same binding. Data and type edits apply to charts with cached
+data whose every plot is a type the editor makes (the outline's
+`chart.editable`): bar, column, line, pie, doughnut, area, scatter, bubble,
+radar, stock, and surface, combinations included. `setChartType`
+(`edit/chart_type.rs`) rebuilds every plot as one, mapping roles
+(categories and values become scatter and bubble x and y values and back;
+new bubbles get size cells holding 1) and fitting axes and data labels to
+the new type; `setSeriesChartType` moves one series into a bar, column,
+line, or area plot on the primary or secondary axes. New charts are built
+through the same code and come with a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
@@ -272,17 +278,17 @@ sources changed).
   `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
   benchmark there (`bench.config.ts`).
 
-Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
+Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: right-to-left paragraphs keep left-to-right indents, tabs and
-  bullet positions (only the line's text is reordered); explicit bidi
-  embedding characters are ignored; vertical (upright) text is not shaped;
-  no hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: text inside a bidi isolate is resolved apart from the text around
+  it rather than as one isolating run sequence; vertical (upright) text is
+  not shaped; no hyphenation, no font-based fallback for CJK beyond the
+  bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.
@@ -297,8 +303,8 @@ one that differs from PowerPoint (pattern fills, for example).
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
 - Combination, scatter, bubble, stock, surface, and radar charts take data
-  edits only through their workbook cells, and no type edits. A stock
-  chart keeps its series.
+  edits only through their workbook cells. A stock chart keeps its series;
+  only bar, column, line, and area series combine (`setSeriesChartType`).
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and
