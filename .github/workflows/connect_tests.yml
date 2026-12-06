@@ -13,14 +13,30 @@ on:
     branches:
       - main
     paths:
+      - crates/connect_accounts/**
+      - crates/connect_admin/**
+      - crates/connect_api_connectors/**
       - crates/connect_client/**
+      - crates/connect_connections/**
+      - crates/connect_core/**
+      - crates/connect_gateway/**
       - crates/connect_integration/**
-      - crates/connect_platform/**
       - crates/connect_registry/**
+      - crates/connect_server/**
+      - crates/connect_site/**
+      - crates/connect_store/**
       - crates/connect_vendor_mock/**
+      - crates/macro_aws_config/**
+      - crates/macro_config/**
+      - crates/macro_config_derive/**
+      - crates/macro_entrypoint/**
+      - crates/macro_env/**
+      - crates/macro_env_var/**
       - crates/macro_tower_layers/**
+      - crates/remote_env_var/**
       - services/connect_service/**
       - connect/tooling/**
+      - connect/docs/catalog.md
       - connect/docker-compose.yml
       - tooling/just/connect.just
       - .github/workflows/connect_tests.yml

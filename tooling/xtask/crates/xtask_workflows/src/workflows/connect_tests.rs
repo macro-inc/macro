@@ -52,8 +52,9 @@ const WORKSPACE_HACK: &str = "crates/workspace-hack";
 /// workflow and the toolchain. (The m6 test also reads
 /// `connect/docs/catalog.md`; a path filter must match a file that exists, so
 /// it joins this list in the change that has both.)
-const OTHER_PATHS: [&str; 5] = [
+const OTHER_PATHS: [&str; 6] = [
     "connect/tooling/**",
+    "connect/docs/catalog.md",
     "connect/docker-compose.yml",
     "tooling/just/connect.just",
     ".github/workflows/connect_tests.yml",
