@@ -104,6 +104,12 @@ pub trait EmailUserRepo: Send + Sync + 'static {
 }
 
 pub trait EmailRepo: Send + Sync + 'static {
+    /// The From name an IMAP inbox's owner saved, if any. Other providers have none.
+    fn imap_sender_name(
+        &self,
+        link_id: Uuid,
+    ) -> impl Future<Output = Result<Option<super::models::SenderDisplayName>, EmailErr>> + Send;
+
     /// Latest durable command per organization attribute in an authorized thread.
     fn thread_mailbox_operations(
         &self,

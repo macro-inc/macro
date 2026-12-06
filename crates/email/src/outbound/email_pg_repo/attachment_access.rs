@@ -58,14 +58,34 @@ impl AttachmentReadRepository for EmailPgRepo {
 }
 
 impl crate::domain::mailbox::drafts::content::DraftContentRepository for EmailPgRepo {
-    async fn sender_address(
+    async fn sender(
         &self,
         link: Uuid,
-    ) -> Result<String, crate::domain::mailbox::MailboxError> {
-        sqlx::query_scalar!("SELECT email_address FROM email_links WHERE id = $1", link)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|_| crate::domain::mailbox::MailboxError::Persistence)
+    ) -> Result<
+        crate::domain::mailbox::drafts::content::DraftSender,
+        crate::domain::mailbox::MailboxError,
+    > {
+        let row = sqlx::query!(
+            r#"
+            SELECT
+                l.email_address,
+                s.sender_name AS "sender_name?"
+            FROM
+                email_links l
+                LEFT JOIN email_imap_link_state s ON s.link_id = l.id
+            WHERE
+                l.id = $1
+            "#,
+            link
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|_| crate::domain::mailbox::MailboxError::Persistence)?;
+        Ok(crate::domain::mailbox::drafts::content::DraftSender {
+            email: row.email_address,
+            name: super::stored_sender_name(row.sender_name)
+                .map_err(|_| crate::domain::mailbox::MailboxError::Persistence)?,
+        })
     }
     async fn reply_context(
         &self,
