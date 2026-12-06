@@ -1,19 +1,19 @@
 export default {
-  // Fold control beside a document heading.
-  collapseSection: 'Collapse section',
-  expandSection: 'Expand section',
   // Insert toolbar and text styles.
   insertIntoDocument: 'Insert into document',
   textStyle: 'Text style',
   changeBlockFormatting: 'Change block formatting',
   searchMentions: 'Search for people or items to mention',
   browseInsertCommands: 'Browse all insert commands',
-  normalText: 'Normal Text',
-  headingOne: 'Heading 1',
-  headingTwo: 'Heading 2',
-  headingThree: 'Heading 3',
-  bulletList: 'Bullet List',
-  numberedList: 'Numbered List',
+  textStyleNormal: 'Normal Text',
+  textStyleHeading1: 'Heading 1',
+  textStyleHeading2: 'Heading 2',
+  textStyleHeading3: 'Heading 3',
+  textStyleBulletList: 'Bullet List',
+  textStyleNumberedList: 'Numbered List',
+  // Fold control beside a document heading.
+  collapseSection: 'Collapse section',
+  expandSection: 'Expand section',
   // A placeholder for an item someone has to pick, by the item's kind.
   missingItem: 'Missing item',
   missingDocument: 'Missing document',

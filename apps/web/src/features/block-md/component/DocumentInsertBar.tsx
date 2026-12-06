@@ -55,12 +55,12 @@ import { FloatingToolbarSurface } from './FloatingToolbar';
 import { useMarkdownName } from './MarkdownNameProvider';
 
 const ACTION_LABELS = {
-  paragraph: 'markdownEditor.normalText',
-  heading1: 'markdownEditor.headingOne',
-  heading2: 'markdownEditor.headingTwo',
-  heading3: 'markdownEditor.headingThree',
-  'list-bullet': 'markdownEditor.bulletList',
-  'list-number': 'markdownEditor.numberedList',
+  paragraph: 'markdownEditor.textStyleNormal',
+  heading1: 'markdownEditor.textStyleHeading1',
+  heading2: 'markdownEditor.textStyleHeading2',
+  heading3: 'markdownEditor.textStyleHeading3',
+  'list-bullet': 'markdownEditor.textStyleBulletList',
+  'list-number': 'markdownEditor.textStyleNumberedList',
   'list-check': 'entityIcons.icon_check-square',
   code: 'entityIcons.icon_code',
   quote: 'entityIcons.icon_quotes',
