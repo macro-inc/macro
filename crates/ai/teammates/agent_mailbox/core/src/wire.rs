@@ -153,8 +153,7 @@ pub struct SendAgentMessageRequest {
 
 /// Mail the agent expects: automated mail from `fromDomain` or a subdomain
 /// of it wakes the agent until `until`.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpectMailRequest {
     /// The sender's domain, such as `example.com`; a leading `www.` is dropped.

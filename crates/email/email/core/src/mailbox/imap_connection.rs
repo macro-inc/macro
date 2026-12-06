@@ -21,7 +21,7 @@ pub struct ImapConnectRequest {
     /// Required by a reconnect surface to reject stale settings dialogs.
     pub link_id: Option<Uuid>,
     /// Mailbox address; a reconnect must repeat its link's address.
-    #[cfg_attr(feature = "axum", schema(value_type = String, format = Email))]
+    #[schema(value_type = String, format = Email)]
     pub email_address: EmailStr<'static>,
     /// IMAP login.
     pub imap: Login,
@@ -32,11 +32,10 @@ pub struct ImapConnectRequest {
 }
 
 /// Discovery for a typed address; it is never stored.
-#[derive(serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImapDiscoverRequest {
-    #[cfg_attr(feature = "axum", schema(value_type = String, format = Email))]
+    #[schema(value_type = String, format = Email)]
     pub email_address: EmailStr<'static>,
 }
 

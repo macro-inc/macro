@@ -1,9 +1,7 @@
 //! What approvals need from other domains: agent teammate admission from
 //! `team_agents`, and current channel participants, both read fresh on every
 //! call.
-use agent_approvals_core::ports::{
-    ApprovalAgent, ApprovalAgents, ApprovalChannels, ApprovalError,
-};
+use agent_approvals_core::ports::{ApprovalAgent, ApprovalAgents, ApprovalChannels, ApprovalError};
 use agent_credentials::AgentCreators;
 use hosted_runtimes_core::agent::ComputerAgents;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};

@@ -802,7 +802,7 @@ pub struct WakeArrival {
         feature = "wire",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub expected_from_domain: Option<ExpectedDomain>,
     /// When the mailbox received it.
     pub received_at: DateTime<Utc>,

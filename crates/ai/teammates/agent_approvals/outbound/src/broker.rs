@@ -1,11 +1,11 @@
 //! Committed approval facts on the `macro.agent_approvals` Kafka topic.
-use agent_approvals_core::{
-    models::ApprovalStatus,
-    ports::{ApprovalError, ApprovalEvent, ApprovalEventKind, ApprovalEventSink},
-};
 use agent_approval_events::{
     AgentApprovalAnsweredMetadata, AgentApprovalMacroEvent, AgentApprovalOutcome,
     AgentApprovalRequestedMetadata,
+};
+use agent_approvals_core::{
+    models::ApprovalStatus,
+    ports::{ApprovalError, ApprovalEvent, ApprovalEventKind, ApprovalEventSink},
 };
 use macro_event_broker_core::MacroEventBroker;
 

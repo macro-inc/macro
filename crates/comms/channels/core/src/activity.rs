@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod test;
 
-use ::activity::{
+use ::activity_core::{
     AccessRequest, Action, Activity, ActivitySource, Actor, AgentApprovalDanger,
     AgentCredentialNeed, AgentRequest, AgentRequestKind, AgentRequestScreenshot, CommonAction,
     DomainActivity, EntityType, Ingest, ParticipantChange, event_time,

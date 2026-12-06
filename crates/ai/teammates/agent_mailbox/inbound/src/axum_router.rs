@@ -35,12 +35,12 @@ use serde::Deserialize;
 
 use chrono::{DateTime, Utc};
 
-use agent_mailbox_core::expectations::MailExpectation;
 use crate::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
     ExistingAgentMailboxResponse, ExpectMailRequest, MailSnapshotCreated, ReplyAgentMessageRequest,
     SendAgentMessageRequest,
 };
+use agent_mailbox_core::expectations::MailExpectation;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::InternalOnly;
 use macro_authorization_inbound::MacroAuthorizationExtractor;

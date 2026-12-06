@@ -159,11 +159,11 @@ use {
     components(
         schemas(
             EmptyResponse,
-            agent_mailbox::wire::AgentMailboxResponse,
-            agent_mailbox::wire::AgentMailboxErrorBody,
-            agent_mailbox::wire::SendAgentMessageRequest,
-            agent_mailbox::wire::ReplyAgentMessageRequest,
-            agent_mailbox::wire::ExpectMailRequest,
+            agent_mailbox_core::wire::AgentMailboxResponse,
+            agent_mailbox_core::wire::AgentMailboxErrorBody,
+            agent_mailbox_core::wire::SendAgentMessageRequest,
+            agent_mailbox_core::wire::ReplyAgentMessageRequest,
+            agent_mailbox_core::wire::ExpectMailRequest,
             agent_mailbox_core::expectations::MailExpectation,
             agent_mailbox_core::models::MessageList,
             agent_mailbox_core::models::MailMessage,
@@ -176,8 +176,8 @@ use {
             agent_mailbox_core::models::QueueUse,
             agent_mailbox_core::models::WakeArrivals,
             agent_mailbox_core::models::WakeArrival,
-            agent_mailbox::wire::CreateMailSnapshotRequest,
-            agent_mailbox::wire::MailSnapshotCreated,
+            agent_mailbox_core::wire::CreateMailSnapshotRequest,
+            agent_mailbox_core::wire::MailSnapshotCreated,
             agent_mailbox_core::snapshots::MailSnapshot,
             agent_mailbox_core::snapshots::MailSnapshotId,
             // Backfill types

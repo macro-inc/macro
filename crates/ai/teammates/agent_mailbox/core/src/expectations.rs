@@ -86,11 +86,11 @@ impl From<ExpectedDomain> for String {
 /// Mail an agent expects from a domain until a time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize))]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 #[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
 pub struct MailExpectation {
     /// The domain the mail comes from; its subdomains count too.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub from_domain: ExpectedDomain,
     /// When the expectation closes.
     pub until: DateTime<Utc>,

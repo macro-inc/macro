@@ -1231,11 +1231,9 @@ async fn run_server() -> anyhow::Result<()> {
             channels: Arc::new(crate::outbound::agent_approvals::PgApprovalChannels {
                 pool: db.clone(),
             }),
-            events: Arc::new(
-                agent_approvals_outbound::broker::BrokerApprovalEvents::new(
-                    macro_event_broker.clone(),
-                ),
-            ),
+            events: Arc::new(agent_approvals_outbound::broker::BrokerApprovalEvents::new(
+                macro_event_broker.clone(),
+            )),
             clock: Arc::new(chrono::Utc::now),
         }),
         authorization: authorization_state.clone(),

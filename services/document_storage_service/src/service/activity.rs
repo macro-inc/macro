@@ -5,20 +5,21 @@
 //! owning domain's mapping. All semantics live in the domain crates; all
 //! machinery lives in the `activity` crate. These arms are pure wiring.
 
-use activity::Ingest;
+use activity_core::Ingest;
 use agent_approval_events::AgentApprovalMacroEvent;
 use agent_session_core::events::AgentSessionLifecycleMacroEvent;
+use ai_chat_core::events::ChatMacroEvent;
 use call_core::events::CallMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
-use ai_chat_core::events::ChatMacroEvent;
 use databases_core::events::DatabaseMacroEvent;
-use documents_hex::domain::events::DocumentMacroEvent;
+use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
+use folder_core::events::ProjectMacroEvent;
 use forms_core::events::FormMacroEvent;
-use project_core::events::InitiativeMacroEvent;
 use macro_event_broker_core::MacroEvent as _;
-use messages_outbound::broker::MessageMacroEvent;
+use messages_core::events::MessageMacroEvent;
 use password_events::PasswordMacroEvent;
+use project_core::events::InitiativeMacroEvent;
 use properties_core::events::PropertyMacroEvent;
 use time_tracking_core::events::TimeEntryMacroEvent;
 
@@ -107,4 +108,3 @@ pub(crate) async fn ingest(
 }
 
 pub(crate) use activity_outbound::entity_access_audience::EntityAccessActivityAudience;
-use folder_core::events::ProjectMacroEvent;

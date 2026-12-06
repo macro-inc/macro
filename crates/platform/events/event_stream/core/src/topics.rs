@@ -10,7 +10,7 @@
 mod test;
 
 use crate::webhook_lifecycle::WebhookMacroEvent;
-use activity::ActivityMacroEvent;
+use activity_core::ActivityMacroEvent;
 use agent_approval_events::AgentApprovalMacroEvent;
 use agent_mail_events::AgentMailMacroEvent;
 use agent_session_core::events::AgentSessionLifecycleMacroEvent;

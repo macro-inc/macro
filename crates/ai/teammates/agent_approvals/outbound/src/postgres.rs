@@ -1,5 +1,6 @@
 //! Approval request persistence. A request, its answer and its outbox events
 //! commit together.
+use agent_approval_events::{AgentApprovalDanger, AgentApprovalScreenshot};
 use agent_approvals_core::{
     models::{Answer, ApprovalStatus, StoredApprovalRequest},
     ports::{
@@ -7,7 +8,6 @@ use agent_approvals_core::{
         NewApprovalRequest,
     },
 };
-use agent_approval_events::{AgentApprovalDanger, AgentApprovalScreenshot};
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};

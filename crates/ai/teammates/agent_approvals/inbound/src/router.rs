@@ -17,8 +17,8 @@ use axum::{
     routing::{get, post},
 };
 use macro_authorization_core::models::CredentialOrigin;
-use macro_authorization_inbound::MacroAuthorizationExtractor;
 use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
 use macro_authorization_inbound::MacroAuthorizationState;
 use macro_authorization_inbound::UserOnly;
 use macro_user_id::user_id::MacroUserIdStr;
