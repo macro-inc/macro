@@ -940,7 +940,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
-                fills() && 'min-h-0 flex-1'
+                // With Agents after it, a short people list keeps its own
+                // height so the Agents section sits right below it.
+                fills() && (agentSection() ? 'min-h-0' : 'min-h-0 flex-1')
               )}
             >
               <Virtualizer
