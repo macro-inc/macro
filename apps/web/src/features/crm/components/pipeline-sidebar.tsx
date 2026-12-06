@@ -4,6 +4,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TableIcon from '@icon/system/regular/table.svg';
 import { createSignal, For, Show } from 'solid-js';
 import type { Pipeline } from '../core/pipeline';
+import { CrmListSkeleton } from './list-state';
 
 export function PipelineSidebar(props: {
   pipelines: Pipeline[];
@@ -51,9 +52,11 @@ export function PipelineSidebar(props: {
             )}
           </For>
           <Show when={props.loading}>
-            <p class="px-3 py-2 text-xs text-ink-muted">
-              {t('crm.loadingPipelines')}
-            </p>
+            <CrmListSkeleton
+              label={t('crm.loadingPipelines')}
+              count={2}
+              panel
+            />
           </Show>
           <Show when={props.error}>
             <ViewSidebar.Item onClick={props.onRetry}>

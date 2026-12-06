@@ -15,7 +15,6 @@ import ArrowUp from '@icon/system/regular/arrow-up.svg';
 import Clock from '@icon/system/regular/clock.svg';
 import Play from '@icon/system/regular/play.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
@@ -25,6 +24,7 @@ import {
   clickSteps,
   groupLength,
 } from '../core/animation-timeline';
+import { PaneShell } from './pane-controls';
 import { AnimationIcon } from './ribbon/animations-tab';
 import type { RibbonEnv } from './ribbon/ribbon';
 import { ShowCanvas } from './show-canvas';
@@ -63,23 +63,11 @@ export function AnimationPane(props: {
   const animations = () => env.slide()?.animations ?? [];
   const numbers = () => clickNumbers(animations());
   return (
-    <aside
-      class="flex w-72 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid="pptx-animation-pane"
-      aria-label="Animation pane"
+    <PaneShell
+      title="Animation Pane"
+      testId="pptx-animation-pane"
+      onClose={props.onClose}
     >
-      <div class="flex h-9 items-center justify-between border-edge-muted border-b px-3">
-        <span class="font-semibold text-ink text-sm">Animation Pane</span>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-sm"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
       <div class="flex items-center gap-1 border-edge-muted border-b px-2 py-1.5">
         <Button
           size="sm"
@@ -198,7 +186,7 @@ export function AnimationPane(props: {
           </For>
         </Show>
       </div>
-    </aside>
+    </PaneShell>
   );
 }
 

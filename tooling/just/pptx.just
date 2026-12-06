@@ -25,7 +25,7 @@ pptx-score *args: pptx-cli
 pptx-roundtrip: pptx-cli
     {{ pptx_scripts }}/with_libreoffice.sh {{ pptx_corpus }} roundtrip --out "{{ pptx_work }}/roundtrip" --libreoffice
 
-# References, score, round-trip, then a row in PPTX_WORK/scoreboard.md. Fails if score or round-trip fails.
+# References, score, round-trip, the M4 benchmark, then a row in PPTX_WORK/scoreboard.md. Fails if score or round-trip fails.
 pptx-loop: pptx-refs
     #!/usr/bin/env bash
     set -uo pipefail
@@ -35,6 +35,8 @@ pptx-loop: pptx-refs
     score=${PIPESTATUS[0]}
     {{ pptx_scripts }}/with_libreoffice.sh {{ pptx_corpus }} roundtrip --out "$work/roundtrip" --libreoffice | tee "$work/roundtrip.log"
     roundtrip=${PIPESTATUS[0]}
-    python3 {{ pptx_scripts }}/scoreboard.py "$work/scoreboard.md" --scores "$work/report/scores.json" --score-exit "$score" --roundtrip-log "$work/roundtrip.log" --roundtrip-exit "$roundtrip"
+    rm -f "$work/bench.json"
+    {{ pptx_corpus }} bench --runs 3 --out "$work/bench.json" | tee "$work/bench.log"
+    python3 {{ pptx_scripts }}/scoreboard.py "$work/scoreboard.md" --scores "$work/report/scores.json" --score-exit "$score" --roundtrip-log "$work/roundtrip.log" --roundtrip-exit "$roundtrip" --bench "$work/bench.json"
     echo "scoreboard: $work/scoreboard.md, report: $work/report/report.html"
     [ "$score" -eq 0 ] && [ "$roundtrip" -eq 0 ]
