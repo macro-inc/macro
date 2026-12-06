@@ -5,9 +5,13 @@ date: 2026-12-04
 area: "ci"
 crates:
   - "agent_code_mode"
+  - "ai_tools"
+  - "graphql_time_tracking"
   - "agent_harness_service"
   - "soup_filter_cache_adapter"
   - "soup_sync_stream"
+  - "xtask_local"
+  - "xtask_workflows"
   - "web"
 paths:
   - ".config/nextest.toml"
@@ -27,6 +31,13 @@ paths:
   - "crates/agent_code_mode/src/domain/documentation/test.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
+  - "apps/web/src/lib/i18n/browser-test/menus.tsx"
+  - "crates/ai_tools/src/tool_context/test/import_link_access.rs"
+  - "crates/graphql_time_tracking/src/objects.rs"
+  - "static_assets/schema.graphql"
+  - "tooling/xtask/crates/xtask_local/src/local/resources.rs"
+  - "tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout/test.rs"
+  - "tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs"
 severity: ci
 source: written
 ---
@@ -68,11 +79,27 @@ merged with their tests stale:
 - #13632 added `StartTimerWithoutSession` and `StopTimerWithoutSession`, the
   timer writes sent again to a server from before planned sessions, also
   without a policy (from Dec 4, 05:15 UTC).
+- #13635 added the `ReplacedPlannedSession` object without a description,
+  which every type in the schema needs (from Dec 4, 06:43 UTC).
+- #13644 added the Word editor's "still processing" toast text to the entity
+  actions messages, which the translated menus browser test reads as a menu
+  label, so it reported the sentence as clipped in every language (from
+  Dec 4, 06:53 UTC).
+- #13393 and #12863 both added the teammate runtime bucket to the local
+  stack, so the local stack resource tests found it twice (from Dec 4,
+  19:44 UTC).
 - #13808 made the New button measure its label with `createElementSize`,
   which the Agents sidebar test's resize-observer mock lacks, so all 24 of its
   tests failed to render (from Dec 4, 18:18 UTC).
+- #14034 and #14152 added tests that run a workflow script with stand-ins
+  first on `PATH`. On CI the dev shell's `BASH_ENV` re-sources its
+  environment in the script's shell and puts the real `realpath` and `curl`
+  back in front (from Dec 5, 00:22 UTC).
 - #14117 keeps one date preset per moment, so the due date picker lists one
   more suggestion than its test expected (from Dec 5, 04:43 UTC).
+- #14031 starts items without a team with link sharing off; the import test
+  still expected a shared import by a teamless owner to open to a teammate
+  (from Dec 5, 18:08 UTC).
 - #14053 grew the channels SDK index, and routines, tasks and channels no
   longer fit the routed prompt's 48 KiB cap together, which the attached skill
   budget test relied on (from Dec 5, 19:06 UTC).
@@ -96,7 +123,9 @@ browser job skipped its later suites once the sign-up suite failed.
 
 ## Fix
 
-Each test follows its PR's intended behaviour. The `ci` nextest profile sets
+Each test follows its PR's intended behaviour; the two workflow script tests
+run their script without `BASH_ENV`, and the local stack lists the bucket
+once. The `ci` nextest profile sets
 `fail-fast = false`, the Deno and OpenSearch runs go on after a failed
 workspace run, and each browser suite after the first runs once the job's
 setup succeeded, so a run reports every failing test.
@@ -124,6 +153,7 @@ second break can't hide behind one already being fixed.
 - [#13371](https://github.com/macro-inc/macro/pull/13371) `postmortems/2026/2026-12-03-pr13371-let-connect-calendar-on-invites-and-drafts-grant.md`: a component test mounted a new query hook under a `QueryClientProvider`.
 - [#13293](https://github.com/macro-inc/macro/pull/13293): #13165 left another browser test stale, fixed by following the new flow.
 - [#11536](https://github.com/macro-inc/macro/pull/11536) and [#11547](https://github.com/macro-inc/macro/pull/11547): the attached skill budget test's fixture drifted with the SDK's size twice before; each picked entities that fit the cap again.
+- [#7338](https://github.com/macro-inc/macro/pull/7338) `postmortems/2026/2026-10-01-pr7338-keep-bash-env-from-restoring-ld-library-path-in.md`: `BASH_ENV` re-sourced the dev shell in a nested script and undid what the step had set; the sync service deploy test (#9709) already removes it for its stand-ins.
 - [#11893](https://github.com/macro-inc/macro/pull/11893) `postmortems/2026/2026-11-23-pr11893-repair-main-s-web-type-check-test-selection-and.md`: a fixture merged against a provider replaced while it was in review.
 
 Pattern: independently reviewed changes leave test doubles, fixtures and
