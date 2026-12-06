@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14284
 title: "fix(agent-egress): run Macro's ExecuteCode when it carries the turn_id"
 date: 2026-12-06
 area: "agent-egress"
@@ -16,7 +16,7 @@ source: written
 
 # fix(agent-egress): run Macro's ExecuteCode when it carries the turn_id
 
-[#0](https://github.com/macro-inc/macro/pull/0), written 2026-12-06.
+[#14284](https://github.com/macro-inc/macro/pull/14284), written 2026-12-06.
 
 ## Symptom
 
