@@ -318,7 +318,7 @@ fn the_rust_seeded_fixture_is_current() {
 }
 
 /// Rewrites the Rust-seeded fixture the TypeScript codec reads. Run by hand:
-/// `cargo test -p forms_core --features ports write_rust_seeded_fixture -- --ignored`.
+/// `cargo test -p forms_core write_rust_seeded_fixture -- --ignored`.
 #[test]
 #[ignore = "rewrites a checked-in fixture"]
 fn write_rust_seeded_fixture() {

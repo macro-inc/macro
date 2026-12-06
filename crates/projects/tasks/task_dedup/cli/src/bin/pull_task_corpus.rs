@@ -25,7 +25,7 @@
 //!
 //! Usage:
 //! ```text
-//! cargo run -p task_dedup_cli --features backfill --bin pull_task_corpus -- prod \
+//! cargo run -p task_dedup_cli --bin pull_task_corpus -- prod \
 //!   --limit-per-set 100 \
 //!   --out-title-only crates/projects/tasks/task_dedup/outbound/fixtures/eval/prod_title_only.json \
 //!   --out-with-body  crates/projects/tasks/task_dedup/outbound/fixtures/eval/prod_with_body.json

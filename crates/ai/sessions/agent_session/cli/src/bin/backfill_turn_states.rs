@@ -1,6 +1,6 @@
 //! Initialize list activity for sessions created before the turn projection.
 //!
-//! Apply migrations, build with `--features cli`, then run bounded passes until
+//! Apply migrations, build it, then run bounded passes until
 //! `examined` is zero: `backfill_turn_states --database-url "$DATABASE_URL" --limit 100`.
 //! See the crate README for deployment instructions.
 

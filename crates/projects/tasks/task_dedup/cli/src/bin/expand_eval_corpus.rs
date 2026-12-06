@@ -20,9 +20,9 @@
 //!
 //! Both run entirely on model calls + local files. Usage:
 //! ```text
-//! cargo run -p task_dedup_cli --features backfill --bin expand_eval_corpus -- generate \
+//! cargo run -p task_dedup_cli --bin expand_eval_corpus -- generate \
 //!   --per-scenario 8 --out crates/projects/tasks/task_dedup/outbound/fixtures/eval/synthetic_generated.json
-//! cargo run -p task_dedup_cli --features backfill --bin expand_eval_corpus -- mine \
+//! cargo run -p task_dedup_cli --bin expand_eval_corpus -- mine \
 //!   --prod crates/projects/tasks/task_dedup/outbound/fixtures/eval/prod_title_only.json \
 //!   --prod crates/projects/tasks/task_dedup/outbound/fixtures/eval/prod_with_body.json \
 //!   --out  crates/projects/tasks/task_dedup/outbound/fixtures/eval/prod_mined_pairs.json
