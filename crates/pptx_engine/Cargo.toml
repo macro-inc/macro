@@ -43,6 +43,7 @@ skrifa = { workspace = true }
 harfrust = { workspace = true }
 thiserror = { workspace = true }
 tiny-skia = { workspace = true }
+unicode-script = { workspace = true }
 utoipa = { workspace = true, optional = true }
 zune-core = { workspace = true }
 zune-jpeg = { workspace = true }

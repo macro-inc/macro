@@ -3,6 +3,10 @@
 //! positioning, Arabic joining, Indic reordering) instead of one glyph per
 //! character.
 //!
+//! A face without Arabic joining lookups still joins: harfrust then builds
+//! them from the presentation forms (Arabic Presentation Forms-A and -B)
+//! the face's cmap maps, lam-alef ligatures included.
+//!
 //! harfrust reads the face with `read-fonts`, the parser `skrifa` already
 //! brings, so shaping adds no second font parser to the wasm module.
 
@@ -58,6 +62,39 @@ pub struct ShapeFeatures {
     pub ligatures: bool,
 }
 
+/// The script `c` is shaped in, or `None` for a character that takes the
+/// script of the text around it (Unicode `Common` and `Inherited`: spaces,
+/// digits, punctuation, combining marks).
+pub fn shaping_script(c: char) -> Option<unicode_script::Script> {
+    use unicode_script::{Script, UnicodeScript};
+    match c.script() {
+        Script::Common | Script::Inherited | Script::Unknown => None,
+        script => Some(script),
+    }
+}
+
+/// The script of a segment being gathered for [`FontDb::shape`], which
+/// shapes a segment with one script's plan. A segment ends where one script
+/// meets another; characters without a script ([`shaping_script`]) join the
+/// segment they fall in: the one before them, or the one they start.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScriptRun(Option<unicode_script::Script>);
+
+impl ScriptRun {
+    /// Whether `c` can join the segment; when it can, the segment takes its
+    /// script if it had none yet.
+    pub fn admits(&mut self, c: char) -> bool {
+        match (self.0, shaping_script(c)) {
+            (Some(a), Some(b)) => a == b,
+            (None, b) => {
+                self.0 = b;
+                true
+            }
+            (Some(_), None) => true,
+        }
+    }
+}
+
 /// A plan depends on the face, the run's script and direction, and the
 /// features asked for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,8 +136,9 @@ impl FontDb {
         Some(font)
     }
 
-    /// Shapes `text` with `face`'s OpenType layout tables, guessing its
-    /// script and direction.
+    /// Shapes `text` with `face`'s OpenType layout tables, taking its script
+    /// and direction from its first character with a script: `text` should
+    /// hold one script ([`shaping_script`]).
     pub fn shape(&self, id: FaceId, text: &str, wanted: ShapeFeatures) -> Option<Shaped> {
         let font = self.shaping_font(id)?;
         let mut buffer = Buffer::new();
@@ -146,6 +184,11 @@ impl FontDb {
             ShapeOptions::new().plan(Some(&plan)).features(features),
         )
         .ok()?;
+        // Past its operation or memory limit harfrust stops early and
+        // reports it only on the buffer.
+        if !buffer.allocation_successful() {
+            return None;
+        }
         let upem = f32::from(font.units_per_em().max(1));
         let glyphs = buffer
             .glyph_infos()

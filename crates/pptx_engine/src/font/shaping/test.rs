@@ -81,16 +81,88 @@ fn arabic_shapes_right_to_left_and_joins() {
         .map(|g| g.glyph)
         .collect();
     let alone: Vec<u16> = lam_alone.glyphs.iter().map(|g| g.glyph).collect();
+    assert!(!lam.is_empty(), "the pair draws something at the lam");
     assert_ne!(lam, alone);
 }
 
+/// `data` without the font table `tag` (an sfnt with one face).
+fn without_table(data: &[u8], tag: &[u8; 4]) -> Vec<u8> {
+    let be16 = |at: usize| u16::from_be_bytes([data[at], data[at + 1]]);
+    let be32 = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+    let tables: Vec<([u8; 4], u32, &[u8])> = (0..usize::from(be16(4)))
+        .map(|i| 12 + 16 * i)
+        .filter(|&at| &data[at..at + 4] != tag)
+        .map(|at| {
+            let (offset, len) = (be32(at + 8) as usize, be32(at + 12) as usize);
+            (
+                data[at..at + 4].try_into().unwrap(),
+                be32(at + 4),
+                &data[offset..offset + len],
+            )
+        })
+        .collect();
+    let mut out = data[..12].to_vec();
+    out[4..6].copy_from_slice(&(tables.len() as u16).to_be_bytes());
+    let mut offset = 12 + 16 * tables.len();
+    for (tag, checksum, body) in &tables {
+        out.extend_from_slice(tag);
+        out.extend_from_slice(&checksum.to_be_bytes());
+        out.extend_from_slice(&(offset as u32).to_be_bytes());
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        offset += body.len().next_multiple_of(4);
+    }
+    for (_, _, body) in &tables {
+        out.extend_from_slice(body);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    out
+}
+
 #[test]
-fn hebrew_runs_right_to_left_in_visual_order() {
-    let db = fonts();
-    let hebrew = face("Noto Sans Hebrew");
-    // shin, lamed: two bytes each.
-    let shaped = db.shape(hebrew, "\u{05E9}\u{05DC}", ALL).unwrap();
-    assert!(shaped.rtl);
-    let clusters: Vec<u32> = shaped.glyphs.iter().map(|g| g.cluster).collect();
-    assert_eq!(clusters, vec![2, 0]);
+fn a_face_without_joining_lookups_joins_through_its_presentation_forms() {
+    let naskh = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts/NotoNaskhArabic-Regular.ttf"),
+    )
+    .unwrap();
+    let mut db = FontDb::new();
+    let face = db.register(without_table(&naskh, b"GSUB"))[0];
+    let glyphs = |text: &str| -> Vec<(u32, u16)> {
+        db.shape(face, text, ALL)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|g| (g.cluster, g.glyph))
+            .collect()
+    };
+    let form = |c: char| {
+        db.glyph(face, c)
+            .expect("the face maps the presentation form")
+    };
+    // beh beh: final beh (byte 2) drawn first, then initial beh.
+    assert_eq!(
+        glyphs("\u{0628}\u{0628}"),
+        vec![(2, form('\u{FE90}')), (0, form('\u{FE91}'))]
+    );
+    // Lam alef: the isolated lam-alef ligature, at the lam.
+    assert_eq!(glyphs("\u{0644}\u{0627}"), vec![(0, form('\u{FEFB}'))]);
+}
+
+#[test]
+fn a_segment_ends_where_one_script_meets_another() {
+    let admitted = |text: &str| {
+        let mut run = ScriptRun::default();
+        text.chars()
+            .take_while(|&c| run.admits(c))
+            .collect::<String>()
+    };
+    // Spaces, digits and punctuation join the Latin letters before them;
+    // the Arabic letter starts the next segment.
+    assert_eq!(admitted("AB 2024, \u{0628}\u{0628}"), "AB 2024, ");
+    // Leading digits and a space take the script of the letters after them.
+    assert_eq!(
+        admitted("2024 \u{0628}\u{0628} A"),
+        "2024 \u{0628}\u{0628} "
+    );
+    // A combining mark stays with its letter.
+    assert_eq!(admitted("e\u{0301}\u{05E9}"), "e\u{0301}");
 }

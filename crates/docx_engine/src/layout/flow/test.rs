@@ -776,6 +776,21 @@ fn hebrew_and_arabic_take_the_weight_of_their_run() {
 }
 
 #[test]
+fn a_bracket_read_right_to_left_draws_its_mirror() {
+    // A lone bracket shapes left to right (it has no script); in a right to
+    // left paragraph it reads right to left and draws the closing glyph.
+    let body = format!("{}{LETTER}", rtl_para(true, "", "("));
+    let l = layout(&body, &arial_10());
+    let ls = lines(&l, &StoryRef::Body);
+    let inline = &ls[0].para.inline;
+    let face = inline.clusters[0].font.unwrap().face;
+    let closing = fonts().glyph(face, ')').unwrap();
+    assert_eq!(inline.clusters[0].glyph, closing);
+    let drawn: Vec<u16> = inline.glyph_parts[&0].iter().map(|p| p.0).collect();
+    assert_eq!(drawn, vec![closing]);
+}
+
+#[test]
 fn arabic_letters_join() {
     // beh seen meem, then lam alef.
     let body = format!(
@@ -818,7 +833,24 @@ fn arabic_letters_join() {
         assert!(!drawn(k).is_empty(), "letter {k} draws glyphs");
         assert_ne!(drawn(k), isolated(c), "letter {k} is joined");
     }
-    assert_ne!(drawn(5), isolated('\u{0627}'), "alef after lam");
+    // The alef is drawn: in the lam's glyphs when the face makes one
+    // lam-alef ligature, else as its own joined form.
+    if drawn(5).is_empty() {
+        let pair = fonts()
+            .shape(
+                face,
+                "\u{0644}\u{0627}",
+                pptx_engine::font::shaping::ShapeFeatures {
+                    kern: false,
+                    ligatures: false,
+                },
+            )
+            .unwrap();
+        let pair: Vec<u16> = pair.glyphs.iter().map(|g| g.glyph).collect();
+        assert_eq!(drawn(4), pair, "the lam draws the lam-alef ligature");
+    } else {
+        assert_ne!(drawn(5), isolated('\u{0627}'), "alef after lam is joined");
+    }
 }
 
 /// A paragraph with 12pt space before (and `ppr` besides, and `spacing`
