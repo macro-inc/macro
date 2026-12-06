@@ -1,0 +1,74 @@
+---
+pr: 0
+title: "fix(routines): fail a run on an offline machine at once instead of a 504"
+date: 2026-12-06
+area: "routines"
+crates:
+  - "agent_session"
+  - "harnesses"
+  - "scheduled_action"
+  - "agent_harness_service"
+paths:
+  - "crates/agent_session/src/domain/ports.rs"
+  - "crates/agent_session/src/domain/routines.rs"
+  - "crates/agent_session/src/domain/routines/models.rs"
+  - "crates/agent_session/src/domain/routines/service.rs"
+  - "crates/agent_session/src/inbound/axum_router.rs"
+  - "crates/agent_session/src/inbound/routine_sessions.rs"
+  - "crates/harnesses/src/outbound/pg_harness_repo.rs"
+  - "crates/scheduled_action/src/domain/target_runner.rs"
+  - "crates/scheduled_action/src/inbound/axum_router.rs"
+  - "services/agent_harness_service/src/external_session_requests.rs"
+severity: user-facing
+source: written
+---
+
+# fix(routines): fail a run on an offline machine at once instead of a 504
+
+[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+
+## Symptom
+
+Every run of a routine whose agent runs on its owner's own machine failed
+while that machine was offline. Preparing the run's session answered 504 after
+30 s, then the scheduler's status and stop calls answered 500, and the run
+failed with "routine session operation failed".
+
+## Root cause
+
+Preparing a session on an agent's own runtime publishes a request and polls
+for the session the runtime creates, for up to 180 s: the wait made for a
+person in the composer. The routine route cuts every request at 30 s, so a
+runtime that never answered was always cut off by the route, never refused by
+the wait. Nothing looked at whether the machine was connected first. The
+session was then never created, and status and stop mapped "no such session"
+to the catch-all 500.
+
+## Fix
+
+The request reads the bot's harness presence by the same rule as the harness
+list and refuses at once, without publishing, when the harness is offline. A
+connected but silent runtime is waited on for the caller's own deadline: 25 s
+for a routine, under the route's 30 s (checked at compile time), and still
+180 s for the composer. Status and stop answer 404 `session_not_found` for a
+session that was never made, and the runner treats stopping one as done. The
+wait has its own span with the session, bot, presence and outcome.
+
+## How it was found
+
+Production alerts on the routine prepare route's 504s and the status and stop
+500s that followed them, traced to the session request's wait.
+
+## Prevention
+
+Broker tests cover an offline harness (refused at once, nothing published), a
+connected one, a silent one (refused at the caller's deadline) and an unbound
+bot. Route, client and runner tests pin the 404 and the runner's stop. A
+compile-time assertion keeps the routine deadline under the route's timeout.
+
+## Prior art
+
+- #10510 fix(agent-harness): warn when a runtime never opens a requested session — added the 180 s wait's warning this change keeps.
+- #10597 fix(webhook): deliver composer session requests to team-shared runtimes — added the runtime-user lookup this change extends with presence.
+- #9872, #11543 fix(harnesses) / fix(agent_harness_service): the lease-based presence rule this change reuses.
+- #14170 fix(hosted_runtimes): skip a computer whose daemon is disconnected in the rollout — the same check-presence-first pattern elsewhere.
