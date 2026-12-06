@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                l.macro_id,\n                l.provider = 'IMAP' AS \"uses_imap!\",\n                l.is_sync_active\n                AND l.disconnect_requested_at IS NULL\n                AND l.deleting_at IS NULL AS \"active!\",\n                l.sync_generation,\n                l.grant_generation,\n                s.sender_name AS \"sender_name?\"\n            FROM\n                email_links l\n                LEFT JOIN email_imap_link_state s ON s.link_id = l.id\n            WHERE\n                l.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "macro_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uses_imap!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "active!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "sync_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "grant_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "sender_name?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5cf66966ffdd53a1baf97df75eb77ba918d56a6a150a2f047c7629737b1730f8"
+}

@@ -13,7 +13,8 @@ use crate::model::content::Attrs;
 use crate::model::numbering::{Label, NumFmt, Suffix, format_number};
 use crate::model::props::{RunProps, VertAlign};
 use crate::xml::parse_int;
-use pptx_engine::font::arabic::{self, JoinForm, Joining};
+use pptx_engine::font::arabic::{self, Joining};
+use pptx_engine::font::shaping::{ScriptRun, ShapeFeatures, ShapedGlyph};
 use pptx_engine::model::color::Rgba;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,6 +22,10 @@ use std::sync::Arc;
 mod script;
 
 use script::{breaks_after, is_cjk, is_complex};
+
+/// The glyphs a shaped cluster draws: (glyph, x from the cluster's pen, y up
+/// from the baseline), in points.
+pub type GlyphParts = Box<[(u16, f32, f32)]>;
 
 /// Superscript and subscript size relative to the run (LibreOffice's
 /// Word-compatible defaults).
@@ -220,6 +225,10 @@ pub struct Inline {
     /// Embedding level of each cluster (Unicode bidirectional algorithm);
     /// empty when the paragraph is all left to right.
     pub levels: Vec<u8>,
+    /// Shaped glyphs a text cluster draws instead of its `glyph`, by cluster
+    /// index: (glyph, x from the cluster's pen, y up from the baseline), in
+    /// points. Empty for a character a ligature before it draws.
+    pub glyph_parts: HashMap<usize, GlyphParts>,
     /// The paragraph's mark is a tracked insertion or deletion shown with
     /// markup.
     pub mark_changed: bool,
@@ -301,6 +310,13 @@ struct Builder<'a, 'b> {
     run_index: crate::hash::FxMap<(usize, Revision, bool, bool), u16>,
     /// Each style's properties as given (before condensing).
     run_props: Vec<Arc<RunProps>>,
+    /// Clusters measured to a fixed width (form check boxes), which shaping
+    /// leaves as they are. In cluster order, so sorted.
+    fixed: Vec<usize>,
+    /// Clusters of an Arabic family drawn by a substitute, with the scale
+    /// that gives them the family's own widths (shaping keeps it). In
+    /// cluster order, so sorted by cluster.
+    widened: Vec<(usize, f32)>,
 }
 
 impl Builder<'_, '_> {
@@ -470,6 +486,7 @@ impl Builder<'_, '_> {
                 advance = space * size * props.scale + props.spacing;
             } else if g.font.face != font.face || arabic::joining(ch) != Joining::None {
                 advance = g.advance * letters * size * props.scale + props.spacing;
+                self.widened.push((self.out.clusters.len(), letters));
             }
         }
         // Pair kerning only when the run asks for it.
@@ -530,73 +547,166 @@ impl Builder<'_, '_> {
             && c.kind == Kind::Text
         {
             c.advance = c.size.max(1.0);
+            self.fixed.push(self.out.clusters.len() - 1);
         }
     }
 
-    /// Joins Arabic letters: each takes its initial, medial, final or
-    /// isolated presentation form, and lam with a following alef becomes
-    /// one ligature (the alef's cluster then draws nothing).
-    fn shape_arabic(&mut self) {
-        let clusters = &mut self.out.clusters;
-        if !clusters
-            .iter()
-            .any(|c| c.kind == Kind::Text && arabic::joining(c.ch) != Joining::None)
-        {
-            return;
-        }
-        let types: Vec<Joining> = clusters
-            .iter()
-            .map(|c| match c.kind {
-                Kind::Text => arabic::joining(c.ch),
-                // Bookmarks and other hidden markers do not break a word.
-                Kind::Zero => Joining::Transparent,
-                _ => Joining::None,
-            })
-            .collect();
-        let forms = arabic::forms_of(&types);
-        let fonts = self.ctx.fonts;
-        let db = fonts.db();
-        let runs = &self.out.runs;
-        let measure = |c: &Cluster, glyph: u16, face| {
-            let props = &runs[c.run as usize].props;
-            let letters = fonts.arabic_widths(&props.cs).map_or(1.0, |w| w.0);
-            db.advance(face, glyph) * letters * c.size * props.scale + props.spacing
-        };
+    /// Shapes each stretch of text clusters that share a face, run, size and
+    /// script ([`ScriptRun`]) with the face's OpenType tables ([`pptx_engine::font::FontDb::shape`]):
+    /// ligatures, contextual forms, mark positioning and Arabic joining.
+    /// Clusters stay in logical order (bidi reorders lines later). The first
+    /// character of each shaped cluster draws its glyphs (`glyph_parts`);
+    /// the others draw nothing. Left to right, the cluster's advance is
+    /// shared out over its characters so a caret can stop inside a ligature;
+    /// right to left, the first character takes it all, so the glyphs are
+    /// drawn from the cluster's left edge once the line is reordered.
+    fn shape_text(&mut self) {
+        let n = self.out.clusters.len();
+        let fixed_clusters = std::mem::take(&mut self.fixed);
+        let fixed = |k: usize| fixed_clusters.binary_search(&k).is_ok();
         let mut i = 0;
-        while i < clusters.len() {
-            let (Some(form), Some(font)) = (forms[i], clusters[i].font) else {
+        while i < n {
+            let c = &self.out.clusters[i];
+            let Some(font) = c
+                .font
+                .filter(|f| c.kind == Kind::Text && shapeable(c, f) && !fixed(i))
+            else {
                 i += 1;
                 continue;
             };
-            let face = font.face;
-            let joined = matches!(form, JoinForm::Medial | JoinForm::Final);
-            let lam_alef = (clusters[i].ch == '\u{0644}')
-                .then(|| clusters.get(i + 1))
-                .flatten()
-                .filter(|next| next.kind == Kind::Text && next.font.map(|f| f.face) == Some(face))
-                .and_then(|next| arabic::lam_alef(next.ch, joined))
-                .and_then(|lig| db.glyph(face, lig));
-            if let Some(glyph) = lam_alef {
-                let advance = measure(&clusters[i], glyph, face);
-                let c = &mut clusters[i];
-                c.glyph = glyph;
-                c.advance = advance;
-                let tail = &mut clusters[i + 1];
-                tail.kind = Kind::Zero;
-                tail.glyph = 0;
-                tail.advance = 0.0;
-                i += 2;
-                continue;
+            let (run, size) = (c.run, c.size);
+            let mut script = ScriptRun::default();
+            script.admits(c.ch);
+            // Hidden markers (bookmarks) inside a word don't split it.
+            let mut j = i + 1;
+            while j < n {
+                let d = &self.out.clusters[j];
+                let joins = match d.kind {
+                    Kind::Text | Kind::Space => {
+                        d.run == run
+                            && d.size == size
+                            && !fixed(j)
+                            && d.font
+                                .is_some_and(|f| f.face == font.face && shapeable(d, &f))
+                            && script.admits(d.ch)
+                    }
+                    Kind::Zero => true,
+                    _ => false,
+                };
+                if !joins {
+                    break;
+                }
+                j += 1;
             }
-            if let Some(glyph) =
-                arabic::presentation_form(clusters[i].ch, form).and_then(|p| db.glyph(face, p))
-            {
-                let advance = measure(&clusters[i], glyph, face);
-                let c = &mut clusters[i];
-                c.glyph = glyph;
-                c.advance = advance;
+            self.shape_segment(i, j, font);
+            i = j;
+        }
+        self.fixed = fixed_clusters;
+    }
+
+    fn shape_segment(&mut self, start: usize, end: usize, font: Font) {
+        let fonts = self.ctx.fonts;
+        let db = fonts.db();
+        let clusters = &self.out.clusters;
+        // Text clusters of the segment and each one's byte offset in `text`.
+        let mut text = String::new();
+        let mut members: Vec<(usize, u32)> = Vec::new();
+        for (k, c) in clusters.iter().enumerate().take(end).skip(start) {
+            if matches!(c.kind, Kind::Text | Kind::Space) {
+                members.push((k, text.len() as u32));
+                text.push(c.ch);
             }
-            i += 1;
+        }
+        let Some(&(first, _)) = members.first() else {
+            return;
+        };
+        let props = Arc::clone(&self.out.runs[clusters[first].run as usize].props);
+        let size = clusters[first].size;
+        let kern = props.kern > 0.0 && size >= props.kern;
+        // Word leaves ligatures and contextual alternates off unless a run
+        // asks for them (`w14:ligatures`, not read yet).
+        let features = ShapeFeatures {
+            kern,
+            ligatures: false,
+        };
+        let Some(shaped) = db.shape(font.face, &text, features) else {
+            return;
+        };
+        let member_at = |cluster: u32| {
+            members
+                .partition_point(|&(_, o)| o <= cluster)
+                .saturating_sub(1)
+        };
+        // Glyphs grouped by the member they start at, in visual order.
+        let mut groups: Vec<(usize, Vec<ShapedGlyph>)> = Vec::new();
+        for g in &shaped.glyphs {
+            let m = member_at(g.cluster);
+            let entry = *g;
+            match groups.last_mut() {
+                Some((last, gs)) if *last == m => gs.push(entry),
+                _ => groups.push((m, vec![entry])),
+            }
+        }
+        let mut starts: Vec<usize> = groups.iter().map(|(m, _)| *m).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        if starts.len() != groups.len() || starts.first() != Some(&0) {
+            // A cluster split across non-adjacent glyphs: keep the
+            // character-by-character measure.
+            return;
+        }
+        let scale = size * props.scale;
+        for (m, glyphs) in &groups {
+            let k = starts.partition_point(|&s| s <= *m);
+            let next = starts.get(k).copied().unwrap_or(members.len());
+            let count = (next - m) as f32;
+            let mut pen = 0.0;
+            let mut parts = Vec::with_capacity(glyphs.len());
+            for g in glyphs {
+                parts.push((g.glyph, (pen + g.x_offset) * scale, g.y_offset * size));
+                pen += g.advance;
+            }
+            // An Arabic family drawn by a substitute keeps its own widths.
+            let lead = members[*m].0;
+            let widen = self
+                .widened
+                .binary_search_by_key(&lead, |&(k, _)| k)
+                .map_or(1.0, |i| self.widened[i].1);
+            let total = pen * scale * widen;
+            for (n, &(k, _)) in members[*m..next].iter().enumerate() {
+                let c = &mut self.out.clusters[k];
+                if c.kind == Kind::Space || c.ch.is_whitespace() {
+                    // Spaces (no-break ones too) keep their measured width:
+                    // justification and an Arabic family's own space width
+                    // already apply to it.
+                    if n == 0 {
+                        self.out
+                            .glyph_parts
+                            .insert(k, parts.clone().into_boxed_slice());
+                    }
+                    continue;
+                }
+                let share = if shaped.rtl {
+                    if n == 0 { total } else { 0.0 }
+                } else {
+                    total / count
+                };
+                // A letter the original font's width table covers keeps
+                // that width (measured with any kerning already).
+                let table_width =
+                    next - m == 1 && font.widths.is_some_and(|w| w.advance(c.ch).is_some());
+                if !table_width {
+                    c.advance = share + props.spacing;
+                }
+                if n == 0 {
+                    c.glyph = glyphs.first().map_or(0, |g| g.glyph);
+                    self.out
+                        .glyph_parts
+                        .insert(k, std::mem::take(&mut parts).into_boxed_slice());
+                } else {
+                    self.out.glyph_parts.insert(k, Box::new([]));
+                }
+            }
         }
     }
 
@@ -627,14 +737,28 @@ impl Builder<'_, '_> {
             .collect();
         let levels = bidi::levels(&classes, &rtl, base);
         let db = self.ctx.fonts.db();
-        for (c, &level) in self.out.clusters.iter_mut().zip(&levels) {
-            if level % 2 == 0 || c.kind != Kind::Text {
+        for (k, (c, &level)) in self.out.clusters.iter_mut().zip(&levels).enumerate() {
+            if c.kind != Kind::Text {
                 continue;
             }
-            if let (Some(m), Some(font)) = (bidi::mirror(c.ch), c.font)
-                && let Some(glyph) = db.glyph(font.face, m)
-            {
+            let (Some(m), Some(font)) = (bidi::mirror(c.ch), c.font) else {
+                continue;
+            };
+            let (Some(plain), Some(mirrored)) = (db.glyph(font.face, c.ch), db.glyph(font.face, m))
+            else {
+                continue;
+            };
+            let glyph = if level % 2 == 1 { mirrored } else { plain };
+            if level % 2 == 1 {
                 c.glyph = glyph;
+            }
+            // Shaping drew the bracket in the direction it guessed for its
+            // segment; the drawn glyph follows the resolved level.
+            if let Some(parts) = self.out.glyph_parts.get_mut(&k)
+                && let [(g, ..)] = &mut parts[..]
+                && (*g == plain || *g == mirrored)
+            {
+                *g = glyph;
             }
         }
         self.out.levels = levels;
@@ -717,6 +841,8 @@ pub fn build(
         out: Inline::default(),
         run_index: crate::hash::FxMap::default(),
         run_props: Vec::new(),
+        fixed: Vec::new(),
+        widened: Vec::new(),
     };
     let mark_run = {
         let mark = Arc::clone(&para.mark);
@@ -891,9 +1017,17 @@ pub fn build(
         ptab: None,
         size: 0.0,
     });
-    b.shape_arabic();
+    b.shape_text();
     b.resolve_bidi();
     b.out
+}
+
+/// Whether a cluster can be shaped: a character the font has, in a font
+/// measured by its own advances. A symbol font's remapped characters and a
+/// font with the original's width table (`Font::widths`, so lines break where
+/// Word breaks them) keep the character-by-character measure.
+fn shapeable(c: &Cluster, font: &Font) -> bool {
+    font.symbol.is_none() && (c.glyph != 0 || c.kind == Kind::Space)
 }
 
 fn dynamic_value(kind: Dynamic, instr: &str, f: &FieldValues) -> String {

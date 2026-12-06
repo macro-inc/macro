@@ -672,7 +672,7 @@ fn comments_travel_between_collaborators() {
     use crate::collab::Entries;
     let mut seeding = two_slides();
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     let mut a = Presentation::from_entries(entries.clone(), 2).unwrap();
     let mut b = Presentation::from_entries(entries, 3).unwrap();
     apply(&mut a, vec![add(256, "From Ann", "Ann Lee")]);

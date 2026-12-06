@@ -1136,7 +1136,9 @@ Layout and test hooks:
   clips up to 50 MB, or 2 MB in a shared presentation because the sync
   service keeps presentations under 4 MB, are embedded with a poster frame
   or speaker icon), Comment (`pptx-insert-comment`), Text
-  box (`pptx-insert-textbox`), and Link (`pptx-insert-link`). A selected
+  box (`pptx-insert-textbox`, pressed while armed: a click on the slide places
+  a 300 pt box there, a drag sets its width, the box opens for editing, and
+  Escape or the button again disarms it), and Link (`pptx-insert-link`). A selected
   video or audio shape shows Play (`pptx-media-play`), which plays it over
   the shape (`pptx-media-player`, with `pptx-media-video` or
   `pptx-media-audio`) until the slide is clicked; in a slide show a click on
@@ -1244,7 +1246,8 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
@@ -1252,13 +1255,18 @@ Layout and test hooks:
   handles resize (several shapes scale together) and rotate. The rotation
   handle shows a curved-arrow rotate cursor and each resize handle the
   two-headed arrow along its on-screen direction (turned with the shape); the
-  stage keeps that cursor while the handle is dragged. Right-click opens
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection.
+  Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
   typing) starts editing; a double-click starts it with the word under the
-  pointer selected. Keystrokes go to a hidden textarea
+  pointer selected, on its second press, so a drag from there selects by
+  words. Presses made while the text's first layout loads (a Shift-click, a
+  third press, a drag) apply once it lands. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
   zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
   text is drawn as `pptx-text-selection` polygons, one per line. While
@@ -1267,7 +1275,12 @@ Layout and test hooks:
   words or paragraphs; Shift+click and Shift+arrows extend the selection, and
   Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
   (`core/click-count.ts`): pointer events carry no click count. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Keys typed while editing is
+  still starting (right after a double-click, Insert ▸ Text box, or a click
+  into a table cell) land in that text in order, so tests need not wait for
+  the caret before typing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
@@ -1283,9 +1296,19 @@ Layout and test hooks:
   vertical cell's row grows to its text). Drag a column or row border of a
   selected table to resize it. To move a table that is already selected,
   drag near the frame's edge, or click outside it first.
-- **Charts**: double-click a chart, or **Edit data** (`pptx-chart-edit-data`)
-  on Chart Design, opens the data grid (`pptx-chart-data`, cells
-  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`); Chart Design
+- **Charts**: double-click a chart, **Edit data** (`pptx-chart-edit-data`)
+  on Chart Design, or **Edit data…** in its context menu opens its data. A
+  chart whose data lives in its embedded workbook (every inserted chart, and
+  most PowerPoint ones; the outline's `chart.data`) opens that workbook in a
+  spreadsheet grid docked under the slide (`pptx-chart-data`, the grid is
+  `role="grid"`, cells `[data-address="B2"]`, close `pptx-chart-data-close`,
+  errors `pptx-chart-data-error`): cells show their Excel formats, formulas
+  recalculate, the cells the chart reads are outlined (names red, categories
+  purple, values blue), and the chart redraws as each cell is committed, all
+  one undo step per opening. Typing just past the data adds a category or a
+  series; inserting or deleting rows and columns from the headers moves the
+  chart's ranges. Other charts open a simple dialog (cells
+  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`). Chart Design
   also changes the type (`pptx-chart-type`), title, legend, data labels, and
   colors.
 - **Equations** (Office Math, typeset by the engine): Insert ▸ **Equation**
@@ -1413,8 +1436,8 @@ Layout and test hooks:
   stays a picture with its image in place), replaces the shapes, and is
   selected (Fragment selects every piece); curves stay curves. Engine and
   AI spelling: `mergeShapes` with `shapes` in selection order.
-- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it;
-  Format background… opens the slide background. Icon tabs (a radio group
+- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it.
+  Icon tabs (a radio group
   named Format: Fill & line, Effects, Size & position, Picture for pictures,
   Text box) switch sections. Every control shows the effective value,
   inherited from the layout, master or theme or not. **Fill & line**: fill
@@ -1429,13 +1452,17 @@ Layout and test hooks:
   `pptx-pane-recolor`, `pptx-pane-transparency`, crop edges in percent
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
   **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
-  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings. The
-  background's `pptx-background-reset` follows the layout's background.
+  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings.
   Sliders apply while dragged, one undo step per drag. A fill edit changes
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell.
+  Comments and Spelling panes share the same 320px shell; on phones every
+  pane opens as a bottom sheet (the fixture's `?phone`).
+- **Format background** (right-click the slide or a thumbnail, or Design ▸
+  Format Background): a dialog (`pptx-background-dialog`) with the slide's
+  fill, `pptx-background-reset` to follow the layout's background,
+  `pptx-background-apply-all` and `pptx-background-done`.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
@@ -1577,6 +1604,10 @@ Layout and test hooks:
   to where the same word sits on the next slide (`data-units` = words
   matched; sprites carry `data-shape`, `data-unit`, and `data-morph` =
   `from`/`to`). A click finishes it.
+  On touch, a swipe turns the slide, and a tap shows or hides the controls
+  (`pptx-slideshow-controls`, `data-shown` while up). The controls hide by
+  themselves after 2.5 s, and their buttons turn the slide
+  (`pptx-present-touch.browser.e2e.ts`).
 - **Presenter View** (Slide Show ▸ Presenter view `pptx-present-presenter`,
   Alt+F5): opens the audience show in a pop-up window (`pptx-audience-canvas`;
   double-click it for full screen) and turns the tab into the speaker
@@ -1699,7 +1730,7 @@ stay.
 | **Without modifiers** | | |
 | Nudge 1 point | Arrow keys | Arrow keys |
 | Select the next or previous object (past the last or first, leave the stage) | Tab, Shift+Tab | Tab, Shift+Tab |
-| Move between the ribbon, slide rail, stage, notes and status bar (`data-pptx-region`) | F6, Shift+F6 | F6, Shift+F6 |
+| Move between the ribbon, slide rail, stage, notes and status bar (`data-pptx-region`; the rail's tab stop is the current slide's thumbnail, which the arrows move) | F6, Shift+F6 | F6, Shift+F6 |
 | Edit the selected object's text | Enter, F2 | Return, F2 |
 | Back to the object, then clear the selection | Esc | Esc |
 | Delete the selected objects | Delete, Backspace | Delete |
@@ -3470,8 +3501,12 @@ updates live and shows each collaborator's caret with their name
   including headers, footers and tracked changes. Macro comment threads are
   not written into the file; Word comments (including the agent's
   `addComment` ones) are.
-- The stored upload is not rewritten yet. Search, the PDF export and AI
-  `ReadContent` still see the original file.
+- The stored upload is never rewritten. With the document owner's
+  `docx-live-export` flag on, the server reads the live copy instead:
+  `/export` downloads, copies, text (`ReadContent`, `/text-content`, chat
+  attachments), email attachments (as a PDF) and search, whose hits open
+  here at their paragraph. With the flag off they see the original file, and
+  the converted PDF view always does.
 - **Ask Macro**, in the header beside **Share**, opens the agent composer in
   a split with the document mentioned (nothing sends automatically).
 - AI `ReadWordDocument` and `EditWordDocument` read and edit the live copy, so

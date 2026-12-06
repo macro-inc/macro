@@ -361,6 +361,7 @@ export function ViewTab() {
               max={400}
               step={10}
               precision={0}
+              commitUnchanged
               onCommit={(v) => env.setZoom(v / 100)}
             />
             <RibbonButton
@@ -961,7 +962,7 @@ export function TransitionsTab() {
         </RibbonStack>
         <RibbonStack>
           <span class="px-1 text-ink-muted text-xs">Advance Slide</span>
-          <label class="flex items-center gap-1 px-1 text-xs">
+          <label class="flex min-h-6 items-center gap-1 px-1 text-xs">
             <input
               type="checkbox"
               class="accent-accent"
@@ -980,7 +981,7 @@ export function TransitionsTab() {
             On Mouse Click
           </label>
           <div class="flex items-center gap-1">
-            <label class="flex items-center gap-1 px-1 text-xs">
+            <label class="flex min-h-6 items-center gap-1 px-1 text-xs">
               <input
                 type="checkbox"
                 class="accent-accent"

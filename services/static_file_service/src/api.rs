@@ -17,8 +17,10 @@ use macro_authorization::{
     PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
 };
 use macro_service_urls::StaticFilePublicUrl;
+use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -130,6 +132,9 @@ fn app(state: AppState, jwt_validation_args: JwtValidationArgs) -> Router {
         .layer(macro_cors::cors_layer())
         .layer(DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_SIZE)) // 1GB
+        // Outermost: each request's span adopts the caller's traceparent, so
+        // an upload (the agent runtime's, the web's) joins the caller's trace.
+        .layer(MacroRequestIdAndTracingLayer::new(Duration::from_millis(200)).into_inner())
 }
 
 #[cfg(test)]
