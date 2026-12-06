@@ -28,6 +28,7 @@ import { createAssertedContextProvider } from '@core/context/createContext';
 import type { HotkeyGroup } from '@core/hotkey/types';
 import { type MutationOptions, useMutation } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
+import { QueryAccountChangedError } from './auth/account-scope';
 
 type UndoHandler<TVariables, TContext> = (
   variables: TVariables,
@@ -117,6 +118,7 @@ export const [MutationUndoProvider, useMutationUndoContext] =
           callbacks?.onSuccess?.();
         } catch (err) {
           if (disposed.has(entry) || generation !== startedGeneration) return;
+          if (err instanceof QueryAccountChangedError) return;
           // Restore at original position so a non-top undo that fails doesn't
           // reorder the stack.
           setUndoStack((prev) => {
@@ -165,6 +167,7 @@ export const [MutationUndoProvider, useMutationUndoContext] =
           const undoing = applied && !undoStack().includes(entry);
           if (applied) setUndoStack((prev) => prev.filter((e) => e !== entry));
           if (isRetired()) return;
+          if (err instanceof QueryAccountChangedError) return;
           if (!undoing) setRedoStack((prev) => [...prev, entry]);
           callbacks?.onError?.(
             err instanceof Error ? err : new Error(String(err))

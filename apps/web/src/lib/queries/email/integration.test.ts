@@ -29,6 +29,10 @@ import {
   SetEmailThreadsArchivedDocument,
   SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
+import {
+  QueryAccountChangedError,
+  resetQueryAccountSession,
+} from '../auth/account-scope';
 import { soupOptimisticResolvers } from '../optimistic-resolvers';
 import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
 import { archiveEmailThread, archiveEmailThreads } from './integration';
@@ -95,6 +99,24 @@ describe('GraphQL email archive writes', () => {
       expect(mocks.revalidations).toHaveBeenCalledOnce();
     }
   );
+
+  it('retires archive Undo when its initial request rejects after sign-in changes', async () => {
+    const response = Promise.withResolvers<never>();
+    mocks.mutation.mockReturnValue({ toPromise: () => response.promise });
+    const undo = archiveEmailThread({
+      id: 'thread',
+      value: true,
+      awaitQueuedSettlement: true,
+    });
+    const result = expect(undo).rejects.toBeInstanceOf(
+      QueryAccountChangedError
+    );
+
+    await resetQueryAccountSession();
+    response.reject(new Error('Archive request refused'));
+
+    await result;
+  });
 
   it('reads a mounted list once after the write without the normalized cache', async () => {
     const server = createRevalidatingClient(() => ({

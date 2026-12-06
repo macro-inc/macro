@@ -30,14 +30,15 @@ export async function setGraphqlEmailThreadArchived(
   client: Client,
   threadId: string,
   archived: boolean,
-  revalidations: readonly QueryRevalidation[] = []
+  revalidations: readonly QueryRevalidation[] = [],
+  uuid?: string
 ): Promise<'committed' | 'queued'> {
   const generation = cacheSessionGeneration.capture();
   const result = await client
     .mutation(
       SetEmailThreadArchivedDocument,
       { input: { threadId, archived } },
-      { optimisticMutation: { revalidations } }
+      { optimisticMutation: { revalidations, uuid } }
     )
     .toPromise();
   const disposition = optimisticMutationDispositionOf(result);
