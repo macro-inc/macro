@@ -91,13 +91,20 @@ export function MobileProjectRow(props: ProjectRowProps) {
                       </Show>
                     </PropertyControl.Pill>
                     {/* The phone's Assignees menu is the touch sheet, and
-                      it asks before giving the project a new agent. */}
-                    <PropertyControl.SheetEditor
-                      entitySelfFilter={{
-                        entityType: 'INITIATIVE',
-                        blockId: props.row.project.id,
-                      }}
-                    />
+                      it asks before giving the project a new agent. Taps in
+                      the sheet reach the row through its portal, so they
+                      stop here instead of opening the project. */}
+                    <span
+                      class="contents"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <PropertyControl.SheetEditor
+                        entitySelfFilter={{
+                          entityType: 'INITIATIVE',
+                          blockId: props.row.project.id,
+                        }}
+                      />
+                    </span>
                   </>
                 )}
               </PropertyControl.Root>
