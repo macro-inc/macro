@@ -18,3 +18,6 @@ gaps) before `src/lib.rs`.
   `EditPresentation` AI tool. New op types derive `schemars::JsonSchema` under
   `schema` and `utoipa::ToSchema` under `openapi`: the storage routes and SDK
   types use both.
+- Font files are unpacked by `font_db` (WOFF/WOFF2), the shared font crate;
+  the font database in `src/font.rs` is meant to move there, so add shared
+  font code to `font_db` rather than here.

@@ -1288,9 +1288,19 @@ Layout and test hooks:
   vertical cell's row grows to its text). Drag a column or row border of a
   selected table to resize it. To move a table that is already selected,
   drag near the frame's edge, or click outside it first.
-- **Charts**: double-click a chart, or **Edit data** (`pptx-chart-edit-data`)
-  on Chart Design, opens the data grid (`pptx-chart-data`, cells
-  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`); Chart Design
+- **Charts**: double-click a chart, **Edit data** (`pptx-chart-edit-data`)
+  on Chart Design, or **Edit data…** in its context menu opens its data. A
+  chart whose data lives in its embedded workbook (every inserted chart, and
+  most PowerPoint ones; the outline's `chart.data`) opens that workbook in a
+  spreadsheet grid docked under the slide (`pptx-chart-data`, the grid is
+  `role="grid"`, cells `[data-address="B2"]`, close `pptx-chart-data-close`,
+  errors `pptx-chart-data-error`): cells show their Excel formats, formulas
+  recalculate, the cells the chart reads are outlined (names red, categories
+  purple, values blue), and the chart redraws as each cell is committed, all
+  one undo step per opening. Typing just past the data adds a category or a
+  series; inserting or deleting rows and columns from the headers moves the
+  chart's ranges. Other charts open a simple dialog (cells
+  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`). Chart Design
   also changes the type (`pptx-chart-type`), title, legend, data labels, and
   colors.
 - **Equations** (Office Math, typeset by the engine): Insert ▸ **Equation**

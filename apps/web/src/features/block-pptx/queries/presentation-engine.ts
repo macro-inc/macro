@@ -12,6 +12,7 @@ import {
   copySlides,
   enableCollab,
   findText,
+  getEmbeddedBytes,
   getGeometryPaths,
   getLinkRegions,
   getMediaBytes,
@@ -100,6 +101,7 @@ function readers(key: string) {
     geometryPaths: (index: number, shape: number) =>
       getGeometryPaths(key, index, shape),
     mediaBytes: (part: string) => getMediaBytes(key, part),
+    embeddedBytes: (part: string) => getEmbeddedBytes(key, part),
     presetPaths: getPresetPaths,
     renderEquation,
     smartArtPreviews: getSmartArtPreviews,

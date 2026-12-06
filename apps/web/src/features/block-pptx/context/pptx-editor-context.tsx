@@ -94,6 +94,8 @@ export interface PresentationEngine {
   ) => Promise<ImageBitmap>;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes?: (part: string) => Promise<Uint8Array>;
+  /** The bytes of an embedded package, such as a chart's workbook. */
+  embeddedBytes?: (part: string) => Promise<Uint8Array>;
   /** A slide's clickable link areas (slide shows follow them). */
   linkRegions?: (index: number) => Promise<LinkRegion[]>;
   /**

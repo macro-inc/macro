@@ -66,6 +66,7 @@ export type PptxRequest =
     })
   /** The bytes of a video or audio clip. */
   | (Base & { kind: 'mediaBytes'; part: string })
+  | (Base & { kind: 'embeddedBytes'; part: string })
   /** The clickable areas of a slide. */
   | (Base & { kind: 'linkRegions'; index: number })
   /** A shape's outline as editable paths (Edit Points). */
@@ -155,6 +156,7 @@ type PptxAnswer =
       geometry: ShapeGeometryInfo | null;
     }
   | { id: number; ok: true; kind: 'mediaBytes'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'embeddedBytes'; bytes: Uint8Array }
   | {
       id: number;
       ok: true;
