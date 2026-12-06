@@ -65,6 +65,11 @@ export type FindBarController = {
   resultsCountIsExact?: Accessor<boolean>;
   /** A step is bringing its match into view, loading what it needs. */
   isRevealing?: Accessor<boolean>;
+  /**
+   * The position of the match on screen, when it lags the active one while
+   * a view reveals the next; the active index when omitted.
+   */
+  shownIndex?: Accessor<number>;
 };
 
 type FindBarControllerOptions = {

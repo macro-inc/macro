@@ -94,6 +94,9 @@ function mount(
     loaded?: boolean;
     prefetchAround?: (id: string) => Promise<void>;
     cancelAround?: (id: string) => void;
+    /** Which messages are loaded, when it changes as the timeline grows. */
+    isLoaded?: (id: string) => boolean;
+    extendTimeline?: (direction: 'older' | 'newer') => Promise<boolean>;
   } = {}
 ) {
   const goToMessage = vi.fn();
@@ -182,7 +185,11 @@ function mount(
         loadedMessages: () =>
           client.getQueryData<FindableTimelineMessage[]>(timelineKey) ?? [],
         goToMessage,
-        isMessageLoaded: () => windows.loaded ?? true,
+        isMessageLoaded: (messageId) =>
+          windows.isLoaded?.(messageId) ?? windows.loaded ?? true,
+        ...(windows.extendTimeline
+          ? { extendTimeline: windows.extendTimeline }
+          : {}),
         root: () => root,
         focusMessageList,
         cancelReveal,
@@ -560,6 +567,50 @@ describe('a step to a match outside the loaded window', () => {
     await harness.settle();
     find.next({ repeat: true });
     expect(find.activeIndex()).toBe(2);
+    harness.dispose();
+    vi.useRealTimers();
+  });
+
+  it('reaches a near match by growing the timeline, not by loading a window, and names it only once it is shown', async () => {
+    vi.useFakeTimers();
+    const loaded = new Set<string>();
+    const extendTimeline = vi.fn(async (_direction: 'older' | 'newer') => {
+      loaded.add(id(5));
+      return true;
+    });
+    const prefetchAround = vi.fn(async (_id: string) => {});
+    const harness = mount(
+      client,
+      timelineKey,
+      { words: { budget: [hit(5)] } },
+      [],
+      {
+        isLoaded: (messageId) => loaded.has(messageId),
+        extendTimeline,
+        prefetchAround,
+      }
+    );
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    await harness.settle();
+    // In thread order: the reply in thread 11, message 10, then message 5.
+    const older = 3;
+    for (let step = 1; step < older; step++) {
+      find.next();
+      harness.root.innerHTML = `<div data-message-id="${find.activeResult()?.messageId}"></div>`;
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const before = find.activeIndex();
+    find.next();
+    expect(find.shownIndex?.()).toBe(before);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(extendTimeline).toHaveBeenCalledWith('older');
+    expect(prefetchAround).not.toHaveBeenCalledWith(id(5));
+    expect(harness.goToMessage).toHaveBeenLastCalledWith(id(5));
+    harness.root.innerHTML = `<div data-message-id="${id(5)}"></div>`;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(find.shownIndex?.()).toBe(older);
     harness.dispose();
     vi.useRealTimers();
   });

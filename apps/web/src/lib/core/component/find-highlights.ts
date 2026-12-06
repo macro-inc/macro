@@ -79,24 +79,43 @@ const BLOCK_TAGS = new Set([
 
 type Segment = { node: Text; start: number };
 
+/** Display classes that make an element a box of its own. */
+const BOX_CLASSES = [
+  'block',
+  'flex',
+  'grid',
+  'table',
+  'flow-root',
+  'list-item',
+];
+/** Display classes whose children are laid out as boxes (flex or grid items). */
+const ROW_CLASSES = ['flex', 'inline-flex', 'grid', 'inline-grid'];
+const INLINE_CLASSES = ['inline', 'inline-block', 'inline-flex', 'contents'];
+
 /**
  * How an element lays out its text: in line with what's around it, as a box
  * of its own (a block, or an item of a flex or grid row, such as a sender's
  * name beside the time), or not at all. A box's text never runs into its
  * neighbours', so "Ada" and "Yesterday" side by side read as two words.
- * Detached elements have no style, so their tag decides.
+ * It goes by tags and display classes, not computed styles: reading styles
+ * from a list that keeps rendering forces a style pass on every read.
  */
 function layoutOf(element: Element): 'inline' | 'block' | 'none' {
   if (element.tagName === 'BR') return 'block';
+  const classes = element.classList;
   // Hidden, or there only for screen readers.
-  if (element.hasAttribute('hidden') || element.classList.contains('sr-only'))
+  if (
+    element.hasAttribute('hidden') ||
+    classes.contains('sr-only') ||
+    classes.contains('hidden')
+  )
     return 'none';
-  const display = element.isConnected ? getComputedStyle(element).display : '';
-  if (!display) return BLOCK_TAGS.has(element.tagName) ? 'block' : 'inline';
-  if (display === 'none') return 'none';
-  return display.startsWith('inline') || display === 'contents'
-    ? 'inline'
-    : 'block';
+  const parent = element.parentElement?.classList;
+  if (parent && ROW_CLASSES.some((name) => parent.contains(name)))
+    return 'block';
+  if (INLINE_CLASSES.some((name) => classes.contains(name))) return 'inline';
+  if (BOX_CLASSES.some((name) => classes.contains(name))) return 'block';
+  return BLOCK_TAGS.has(element.tagName) ? 'block' : 'inline';
 }
 
 /** Elements whose text is never shown, or belongs to another row. */

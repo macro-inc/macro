@@ -29,11 +29,11 @@ export function FindBarMatchCount() {
   };
   const label = () => {
     if (controller.resultsCount() === 0) return t('findBar.noMatches');
-    if (controller.activeIndex() === 0) return total();
-    return t('findBar.matchPosition', {
-      index: controller.activeIndex(),
-      count: total(),
-    });
+    // The match on screen: a view still revealing the next one names the
+    // one it shows until it gets there.
+    const index = controller.shownIndex?.() ?? controller.activeIndex();
+    if (index === 0) return total();
+    return t('findBar.matchPosition', { index, count: total() });
   };
   return (
     <span
@@ -42,9 +42,10 @@ export function FindBarMatchCount() {
       aria-live="polite"
       data-find-count
     >
-      <Show when={controller.isRevealing?.()}>
+      {/* Its room is kept, so the count never moves as it shows. */}
+      <span classList={{ invisible: !controller.isRevealing?.() }}>
         <Spinner decorative size="sm" />
-      </Show>
+      </span>
       {hidden() ? '' : label()}
     </span>
   );

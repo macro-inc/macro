@@ -111,8 +111,8 @@ describe('createRenderedTextIndex', () => {
     const element = row(
       'm1',
       'r1',
-      '<div style="display:flex"><div>Ada</div><div>Yesterday</div></div>' +
-        '<span style="display:none">hidden words</span>' +
+      '<div class="flex"><span>Ada</span><span>Yesterday</span></div>' +
+        '<span class="hidden">hidden words</span>' +
         '<span class="sr-only">Unread</span>' +
         '<div contenteditable="true">a draft</div>'
     );

@@ -813,6 +813,50 @@ export function Channel(props: ChannelProps) {
     // Back to the window on screen, which the step had not left yet.
     cancelReveal: () => targetMessageController.reset(),
     readsRenderedText: findInViewEnabled,
+    // A loaded match is shown by scrolling the list straight to it, centred,
+    // with no target flash or settling passes, so a held key can move as
+    // fast as rows render. A reply shown under its thread's root is scrolled
+    // to the same way; one that isn't opens its thread.
+    showMessage: (messageId, rootId) => {
+      const navigation = threadListNavigation();
+      if (!navigation) return false;
+      const rowOf = (id: string) =>
+        messageListEl()?.querySelector<HTMLElement>(
+          `[data-message-id="${id}"]`
+        );
+      const anchor = rootId ?? messageId;
+      const rendered = rowOf(messageId);
+      if (!rendered && !messageIndex.keys.includes(anchor)) return false;
+      cancelLatestNavigation();
+      if (rootId) clearSelection();
+      else selectMessage(messageId);
+      // A row already rendered is centred by its own height, in one move.
+      if (rendered) return navigation.scrollToElement(rendered);
+      if (!navigation.scrollToMessage(anchor, { align: 'center' }))
+        return false;
+      // Otherwise the first scroll goes by estimated row heights; once the
+      // row has rendered, centre it by its own.
+      requestAnimationFrame(() => {
+        const row = rowOf(messageId);
+        if (row) navigation.scrollToElement(row);
+        else if (rootId) goToMessage(rootId, messageId);
+      });
+      return true;
+    },
+    // The timeline's next page, joined to the one in flight if the list is
+    // already reading it, so a near match is reached by growing the list.
+    extendTimeline: async (direction) => {
+      const older = direction === 'older';
+      const hasMore = older
+        ? messagesQuery.hasNextPage
+        : messagesQuery.hasPreviousPage;
+      if (!hasMore) return false;
+      const read = older
+        ? messagesQuery.fetchNextPage({ cancelRefetch: false })
+        : messagesQuery.fetchPreviousPage({ cancelRefetch: false });
+      const result = await read;
+      return !result.isError;
+    },
   });
   const find = () => (findInViewEnabled() ? liveFind : findBar);
   // Once opened, the bar stays mounted while closed, so opening it again
@@ -1188,6 +1232,13 @@ export function Channel(props: ChannelProps) {
                                 }
                                 insets={threadListInsets()}
                                 followOnAppend={!messagesQuery.hasPreviousPage}
+                                // A held find key jumps match to match:
+                                // render only the rows around each one.
+                                overscan={
+                                  find().isOpen() && liveFind.isHolding()
+                                    ? 1
+                                    : undefined
+                                }
                                 onScrollNearTop={threadPaginator.shiftPaginate}
                                 onScrollNearBottom={
                                   threadPaginator.prependPaginate

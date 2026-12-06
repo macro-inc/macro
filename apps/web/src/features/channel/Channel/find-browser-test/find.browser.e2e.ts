@@ -122,6 +122,7 @@ async function openChannel(page: Page, latency: Partial<Latency> = {}) {
         {
           kind: 'timeline',
           around: selection.around ?? null,
+          cursor: selection.cursor?.id ?? null,
           startedAt: Date.now(),
         },
         delays.timeline,
@@ -895,4 +896,186 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
   expect(after.at).toBe(atRelease);
   expect(after.inView).toBe(true);
   expect(atRelease).toBeGreaterThan(5);
+});
+
+test('S17 holding Enter scrolls steadily through a dense term at realistic latency', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // About 150 ms for every timeline page and search page; `beta` sits in
+  // every 33rd message, so a few matches fall in each 100-message page.
+  const log = await openChannel(page, { search: 150, timeline: 150 });
+  await openFind(page);
+  await typeTerm(page, 'beta');
+  // The search's first page is in: the hold starts from 50 matches known.
+  await expect
+    .poll(async () => Number.parseInt(await countText(page), 10) || 0, {
+      timeout: 10_000,
+    })
+    .toBeGreaterThanOrEqual(50);
+  // In the page: every change of the count, and every frame, with where the
+  // active match is drawn.
+  await page.evaluate(() => {
+    const count = document.querySelector('[data-find-count]');
+    const list = document.querySelector('[data-channel-message-list]');
+    const probe = () => {
+      const text = count?.textContent ?? '';
+      const active = [...(CSS.highlights.get('find-match-active') ?? [])];
+      const row =
+        active[0]?.startContainer.parentElement?.closest('[data-find-row]');
+      const rect = row?.getBoundingClientRect();
+      const view = list?.getBoundingClientRect();
+      return {
+        t: performance.now(),
+        text,
+        at: Number(text.split(' of ')[0]) || 0,
+        revealing:
+          !!count?.querySelector('[aria-hidden]') &&
+          !count?.querySelector('.invisible [aria-hidden]'),
+        row: row?.getAttribute('data-find-row') ?? null,
+        top: rect ? Math.round(rect.top) : null,
+        inView:
+          !!rect &&
+          !!view &&
+          rect.bottom > Math.max(view.top, 0) &&
+          rect.top < Math.min(view.bottom, window.innerHeight),
+      };
+    };
+    type Sample = ReturnType<typeof probe>;
+    const record: { changes: Sample[]; frames: Sample[]; on: boolean } = {
+      changes: [probe()],
+      frames: [],
+      on: true,
+    };
+    (window as unknown as { findHold: typeof record }).findHold = record;
+    if (count?.parentElement)
+      new MutationObserver(() => {
+        if (record.on) record.changes.push(probe());
+      }).observe(count.parentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+      });
+    const tick = () => {
+      if (!record.on) return;
+      record.frames.push(probe());
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const tasks: { start: number; duration: number }[] = [];
+    (window as unknown as { findTasks: typeof tasks }).findTasks = tasks;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        tasks.push({ start: entry.startTime, duration: entry.duration });
+    }).observe({ entryTypes: ['longtask'] });
+    const keys: number[] = [];
+    (window as unknown as { findKeys: typeof keys }).findKeys = keys;
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Enter') keys.push(performance.now());
+      },
+      true
+    );
+  });
+  const holdStart = log.length;
+  const holdMs = 5000;
+  const started = Date.now();
+  await page.keyboard.down('Enter');
+  while (Date.now() - started < holdMs) {
+    await page.waitForTimeout(30);
+    await page.keyboard.down('Enter');
+  }
+  await page.keyboard.up('Enter');
+  const releasedAt = await page.evaluate(() => performance.now());
+  await page.waitForTimeout(2000);
+  const { changes, frames } = await page.evaluate(() => {
+    const record = (
+      window as unknown as {
+        findHold: { changes: unknown[]; frames: unknown[]; on: boolean };
+      }
+    ).findHold;
+    record.on = false;
+    return record;
+  });
+  type Sample = {
+    t: number;
+    text: string;
+    at: number;
+    revealing: boolean;
+    row: string | null;
+    top: number | null;
+    inView: boolean;
+  };
+  const held = (changes as Sample[]).filter((c) => c.t <= releasedAt + 30);
+  const later = (changes as Sample[]).filter((c) => c.t > releasedAt + 30);
+  // Steps, and the time between them while the key was held.
+  const gaps: number[] = [];
+  let lastAt = held[0].at;
+  let lastT = held[0].t;
+  let steps = 0;
+  for (const c of held)
+    if (c.at !== lastAt) {
+      gaps.push(c.t - lastT);
+      lastAt = c.at;
+      lastT = c.t;
+      steps++;
+    }
+  gaps.push(releasedAt - lastT);
+  // The count changed while the match on screen stayed: the index, or the
+  // total alone.
+  let indexWithoutView = 0;
+  let totalOnly = 0;
+  const allFrames = frames as Sample[];
+  for (let i = 1; i < held.length; i++) {
+    const before = held[i - 1];
+    const now = held[i];
+    if (now.text === before.text) continue;
+    if (now.at === before.at) totalOnly++;
+    else if (!now.inView || now.revealing) indexWithoutView++;
+  }
+  // A shown match that moved on screen after it was shown: a jump.
+  let maxShiftPx = 0;
+  for (let i = 2; i < allFrames.length; i++) {
+    const [a, b, c] = [allFrames[i - 2], allFrames[i - 1], allFrames[i]];
+    if (c.t > releasedAt) break;
+    if (!c.row || c.row !== b.row || b.row !== a.row) continue;
+    if (!a.inView || a.revealing || b.revealing || c.revealing) continue;
+    if (b.top === null || c.top === null) continue;
+    maxShiftPx = Math.max(maxShiftPx, Math.abs(c.top - b.top));
+  }
+  const timelineWhileHeld = timelines(log, holdStart);
+  const { tasks, keys } = await page.evaluate(() => ({
+    tasks: (
+      window as unknown as { findTasks: { start: number; duration: number }[] }
+    ).findTasks,
+    keys: (window as unknown as { findKeys: number[] }).findKeys,
+  }));
+  const heldTasks = tasks.filter(
+    (t) => t.start >= held[0].t && t.start <= releasedAt
+  );
+  record('S17', {
+    holdMs,
+    latencyMs: 150,
+    matchesStepped: steps,
+    matchesPerSecond: Math.round((steps / (holdMs / 1000)) * 10) / 10,
+    longestStallMs: Math.round(Math.max(...gaps)),
+    stallsOver150Ms: gaps.filter((g) => g > 150).length,
+    windowReplacements: timelineWhileHeld.filter((t) => t.around).length,
+    contiguousPages: timelineWhileHeld.filter((t) => t.cursor).length,
+    countIndexChangedWithoutView: indexWithoutView,
+    countTotalOnlyChanges: totalOnly,
+    shownMatchMovedPx: maxShiftPx,
+    movedAfterRelease: later.filter((c) => c.at !== held.at(-1)?.at).length,
+    keysDelivered: keys.filter((k) => k >= held[0].t && k <= releasedAt).length,
+    mainThreadBusyMs: Math.round(
+      heldTasks.reduce((total, task) => total + task.duration, 0)
+    ),
+  });
+  expect(steps / (holdMs / 1000)).toBeGreaterThanOrEqual(8);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(150);
+  expect(timelineWhileHeld.filter((t) => t.around)).toHaveLength(0);
+  expect(indexWithoutView).toBe(0);
+  expect(later.filter((c) => c.at !== held.at(-1)?.at)).toHaveLength(0);
 });

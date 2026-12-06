@@ -28,6 +28,7 @@ import { ChannelSortTimestamp } from '@service-search/generated/models/channelSo
 import type { Message, MessageThread } from '@service-storage/messages';
 import {
   type Accessor,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -63,6 +64,21 @@ const SEARCH_DEBOUNCE_MS = 250;
  */
 const STEP_PAGE_THRESHOLD = 5;
 const REPLY_PREFETCH_LOOKAHEAD = 2;
+/**
+ * A match this many messages or fewer past the loaded ones is reached by
+ * reading the timeline's next pages (100 messages each), so the list grows
+ * toward it and scrolls there; one further away loads a window around it.
+ */
+const CONTIGUOUS_MESSAGES = 300;
+const CONTIGUOUS_PAGES = 4;
+/** How many matches ahead of the active one a step keeps ready. */
+const MATCH_LOOKAHEAD = 6;
+
+/** The time in a UUIDv7, in milliseconds; undefined for other ids. */
+function uuidTime(id: string): number | undefined {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-7/i.test(id)) return undefined;
+  return Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+}
 /** How long found pages are kept fresh, so reopening find reuses them. */
 const SEARCH_STALE_MS = 5 * 60 * 1000;
 /** How long a step waits for its match to render before it stops showing it. */
@@ -172,12 +188,32 @@ export type ChannelLiveFindOptions = {
    * as rows show it; on when omitted.
    */
   readsRenderedText?: Accessor<boolean>;
+  /**
+   * Reads the next page of the timeline on screen toward older or newer
+   * messages, which the list adds above or below what it shows; false when
+   * there is none or it failed. Without it, every match outside the loaded
+   * messages loads a window of its own.
+   */
+  extendTimeline?: (direction: TimelineDirection) => Promise<boolean>;
+  /**
+   * Scrolls straight to a loaded message, centred (a reply under its
+   * thread's root, `rootId`); false when it can't, and `goToMessage` shows
+   * it instead.
+   */
+  showMessage?: (messageId: string, rootId?: string) => boolean;
 };
+
+export type TimelineDirection = 'older' | 'newer';
 
 export type ChannelLiveFind = LiveFindBarController<ChannelFindHit> & {
   /** How many of the matches only the loaded messages show. */
   loadedOnly: Accessor<number>;
+  /** Whether a held key is stepping through the matches. */
+  isHolding: Accessor<boolean>;
 };
+
+/** How long after a held key's last repeat it still counts as held. */
+const HOLD_REST_MS = 250;
 
 /** At most this many people and items are asked for by mention. */
 const MAX_MENTIONS_ASKED = 50;
@@ -223,21 +259,40 @@ export function createChannelLiveFindWith(
   });
   // A message's text is read once per content.
   const plainText = new Map<string, { content: string; text: string }>();
+  // A message's candidate is built once per content and rendered text: the
+  // loaded messages are walked again whenever rows render or pages load.
+  const candidateCache = new WeakMap<
+    FindableMessage,
+    {
+      key: string;
+      rendered: string | undefined;
+      candidate: ChannelFindCandidate;
+    }
+  >();
   const candidateOf = (
     message: FindableMessage,
     threadId?: string
-  ): ChannelFindCandidate => ({
-    messageId: message.id,
-    ...(threadId ? { threadId } : {}),
-    senderId: message.sender_id,
-    senderName: capabilities.senderName(message),
-    text: textOf(message),
-    mentionIds: mentionIdsOf(message),
-    attachmentIds: (message.attachments ?? []).map(
-      (attachment) => attachment.entity_id
-    ),
-    rendered: rendered.textOf(message.id, message.updated_at),
-  });
+  ): ChannelFindCandidate => {
+    const renderedText = rendered.textOf(message.id, message.updated_at);
+    const key = `${threadId ?? ''}\u0000${message.updated_at ?? ''}\u0000${message.content}`;
+    const cached = candidateCache.get(message);
+    if (cached && cached.key === key && cached.rendered === renderedText)
+      return cached.candidate;
+    const candidate: ChannelFindCandidate = {
+      messageId: message.id,
+      ...(threadId ? { threadId } : {}),
+      senderId: message.sender_id,
+      senderName: capabilities.senderName(message),
+      text: textOf(message),
+      mentionIds: mentionIdsOf(message),
+      attachmentIds: (message.attachments ?? []).map(
+        (attachment) => attachment.entity_id
+      ),
+      rendered: renderedText,
+    };
+    candidateCache.set(message, { key, rendered: renderedText, candidate });
+    return candidate;
+  };
   const textOf = (message: FindableMessage) => {
     const cached = plainText.get(message.id);
     if (cached?.content === message.content) return cached.text;
@@ -254,15 +309,71 @@ export function createChannelLiveFindWith(
   let loadedOnly: Accessor<number> = () => 0;
   let afterStep = () => {};
   /** Moves to a match whose window is loaded, waiting for it to render. */
+  /** Whether a reply is one its thread shows under the root. */
+  const shownUnderRoot = (hit: ChannelFindHit) =>
+    !!hit.threadId &&
+    !!untrack(options.loadedMessages)
+      .find((message) => message.id === hit.threadId)
+      ?.thread?.preview.some((reply) => reply.id === hit.messageId);
   const goTo = (hit: ChannelFindHit) => {
+    if (
+      (!hit.threadId || shownUnderRoot(hit)) &&
+      options.showMessage?.(hit.messageId, hit.threadId)
+    ) {
+      waitForRender(hit.messageId);
+      return;
+    }
     if (hit.threadId) options.goToMessage(hit.threadId, hit.messageId);
     else options.goToMessage(hit.messageId);
     waitForRender(hit.messageId);
   };
+  /**
+   * Which way the loaded timeline grows to reach `id`, when it is near
+   * enough to read page by page: its distance in messages is estimated
+   * from the time in the ids and how densely the loaded messages sit.
+   */
+  const contiguousDirection = (id: string): TimelineDirection | undefined => {
+    if (!options.extendTimeline) return undefined;
+    const loaded = untrack(options.loadedMessages);
+    const oldest = loaded[0]?.id;
+    const newest = loaded.at(-1)?.id;
+    if (!oldest || !newest) return undefined;
+    let direction: TimelineDirection | undefined;
+    if (id < oldest) direction = 'older';
+    else if (id > newest) direction = 'newer';
+    if (!direction) return undefined;
+    const at = uuidTime(id);
+    const from = uuidTime(oldest);
+    const to = uuidTime(newest);
+    // Without times to go by, try the pages; they are bounded.
+    if (
+      at === undefined ||
+      from === undefined ||
+      to === undefined ||
+      to <= from
+    )
+      return direction;
+    const perMs = loaded.length / (to - from);
+    const gap = direction === 'older' ? from - at : at - to;
+    return gap * perMs <= CONTIGUOUS_MESSAGES ? direction : undefined;
+  };
+  /** Reads the timeline's next pages until `id` is loaded, if it is near. */
+  const extendToward = async (id: string): Promise<boolean> => {
+    for (let page = 0; page < CONTIGUOUS_PAGES; page++) {
+      if (options.isMessageLoaded(id)) return true;
+      const direction = contiguousDirection(id);
+      if (!direction || !options.extendTimeline) return false;
+      if (!(await options.extendTimeline(direction))) return false;
+    }
+    return options.isMessageLoaded(id);
+  };
+
   let revealToken = 0;
   /** The window a step is loading before it moves, while it is. */
   let loadingAround: string | undefined;
   let atKnownEnd = () => false;
+  /** Readies the matches after the active one: threads, pages or a window. */
+  let warmNext = () => {};
   let pendingStep = false;
   /** Whether a page of matches is being read. */
   let pageInFlight = () => false;
@@ -444,10 +555,12 @@ export function createChannelLiveFindWith(
         for (const message of options.loadedMessages()) {
           if (message.deleted_at) continue;
           list.push(candidateOf(message));
-          const replies =
-            capabilities.cachedReplies(message.id) ??
-            message.thread?.preview ??
-            [];
+          // Only a thread has replies to look up.
+          const replies = message.thread
+            ? (capabilities.cachedReplies(message.id) ??
+              message.thread.preview ??
+              [])
+            : [];
           for (const reply of replies) {
             if (reply.deleted_at) continue;
             list.push(candidateOf(reply, message.id));
@@ -593,42 +706,57 @@ export function createChannelLiveFindWith(
         binding?.fetchMore();
       };
 
-      // Warm the threads and the message window of the next hits a step will
-      // open, one window at a time, so stepping through older matches doesn't
-      // wait on them.
+      // Keep the next matches ready before the steps reach them, one load
+      // at a time: their threads, the timeline's next pages while a match a
+      // few steps ahead is near but not loaded (each page read checks again,
+      // so the list stays a page or two ahead of a held key), or the window
+      // of the next match when it is far.
       let aroundInFlight = false;
-      const warmAround = async (messageId: string) => {
+      const warmAhead = () => {
+        const index = untrack(activeIndex);
+        const rs = untrack(results);
+        if (index === 0 || aroundInFlight || !untrack(isOpen)) return;
+        const ahead = rs
+          .slice(index, index + MATCH_LOOKAHEAD)
+          .map((hit) => hit.threadId ?? hit.messageId);
+        const missing = ahead.find((id) => !options.isMessageLoaded(id));
+        if (!missing) return;
+        const direction = contiguousDirection(missing);
+        const extend = options.extendTimeline;
+        let load: (() => Promise<unknown>) | undefined;
+        if (direction && extend) load = () => extend(direction);
+        else if (missing === ahead[0])
+          load = () => capabilities.prefetchAround(missing);
+        if (!load) return;
+        const read = load;
         aroundInFlight = true;
-        try {
-          await capabilities.prefetchAround(messageId);
-        } finally {
-          aroundInFlight = false;
-        }
-      };
-      createEffect(
-        on(
-          () => results()[activeIndex() - 1]?.messageId,
-          () => {
-            const index = untrack(activeIndex);
-            const rs = untrack(results);
-            if (index === 0 || rs.length === 0) return;
-            for (
-              let i = index;
-              i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
-              i++
-            ) {
-              const threadId = rs[i].threadId;
-              if (threadId) capabilities.prefetchThread(threadId);
+        fireAndForget(
+          (async () => {
+            let grew = false;
+            try {
+              await read();
+              grew = !!direction;
+            } finally {
+              aroundInFlight = false;
             }
-            const nextHit = rs[index];
-            if (!nextHit || aroundInFlight) return;
-            const aroundId = nextHit.threadId ?? nextHit.messageId;
-            if (!options.isMessageLoaded(aroundId))
-              fireAndForget(warmAround(aroundId), 'channel-find');
-          },
-          { defer: true }
-        )
-      );
+            if (grew) warmAhead();
+          })(),
+          'channel-find'
+        );
+      };
+      warmNext = () => {
+        const index = untrack(activeIndex);
+        const rs = untrack(results);
+        for (
+          let i = index;
+          i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
+          i++
+        ) {
+          const threadId = rs[i].threadId;
+          if (threadId) capabilities.prefetchThread(threadId);
+        }
+        warmAhead();
+      };
 
       // Exact once every search has listed all it has, or when the words
       // alone are searched, whose total the search gives; until then, the
@@ -687,15 +815,27 @@ export function createChannelLiveFindWith(
             }
             return;
           }
-          // A match outside the loaded window: its window loads first, with
-          // the bar showing it, so the channel moves once, to a window that
-          // is ready, and Escape can stop it before anything moves.
+          // A match outside the loaded messages. Near ones are reached by
+          // reading the timeline's next pages, so the list grows toward the
+          // match and scrolls to it; a far one loads a window around it
+          // first. Either way the bar shows it until the match is on screen,
+          // the channel moves once, and Escape can stop it before it does.
           setRevealing(true);
-          loadingAround = aroundId;
           fireAndForget(
             (async () => {
               try {
-                await capabilities.prefetchAround(aroundId);
+                const extended =
+                  !!contiguousDirection(aroundId) &&
+                  (await extendToward(aroundId));
+                interaction.span.setAttr(
+                  'reveal.kind',
+                  extended ? 'contiguous' : 'window'
+                );
+                if (reveal !== revealToken || !controller.isOpen()) return;
+                if (!extended) {
+                  loadingAround = aroundId;
+                  await capabilities.prefetchAround(aroundId);
+                }
               } finally {
                 interaction.end();
               }
@@ -712,6 +852,25 @@ export function createChannelLiveFindWith(
       focusOnClose: options.focusMessageList,
       onClose: () => stopFinding(),
     }
+  );
+
+  // Each move to another match readies the ones after it.
+  createEffect(
+    on(
+      () => controller.activeResult()?.messageId,
+      (messageId) => {
+        // The active match, for the large-channel suite and browser checks.
+        const root = options.root();
+        if (import.meta.env.DEV && root) {
+          const hit = controller.activeResult();
+          root.dataset.findActive = hit
+            ? `${hit.threadId ? 'reply' : 'message'}:${hit.messageId}:${options.isMessageLoaded(hit.threadId ?? hit.messageId) ? 'loaded' : 'far'}`
+            : '';
+        }
+        if (messageId) warmNext();
+      },
+      { defer: true }
+    )
   );
 
   createFindHighlights({
@@ -736,17 +895,40 @@ export function createChannelLiveFindWith(
   // queued. So a held key moves as fast as the channel can show matches,
   // and nothing moves once it is let go.
   const busy = () => revealing() || pageInFlight();
+  // The count names the match on screen: while the next is revealed it
+  // stays on the one shown before the step.
+  const [shownBefore, setShownBefore] = createSignal(0);
+  const shownIndex = () =>
+    revealing() ? shownBefore() : controller.activeIndex();
+  /** Takes a step at once, so the count never shows its index early. */
+  const takeStep = (move: () => void) =>
+    batch(() => {
+      if (!revealing()) setShownBefore(controller.activeIndex());
+      move();
+    });
   // Older matches page in on the steps toward them (the bar's next). At the
   // end of the known matches a repeat only asks for the next page; a press
   // there waits for it, once, and moves one match when it lands.
+  // A held key's steps, which a view may answer by rendering less around
+  // each match while they last.
+  const [holding, setHolding] = createSignal(false);
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const noteHold = (step?: FindBarStep) => {
+    if (!step?.repeat) return;
+    setHolding(true);
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => setHolding(false), HOLD_REST_MS);
+  };
+  onCleanup(() => clearTimeout(holdTimer));
   function stepOlder(step?: FindBarStep) {
+    noteHold(step);
     if (step?.repeat && busy()) return;
     if (atKnownEnd()) {
       if (!step?.repeat) pendingStep = true;
       afterStep();
       return;
     }
-    stepFromStart(controller.next)();
+    takeStep(stepFromStart(controller.next));
     afterStep();
   }
   /** Stops what a step started: its page, its window load, its spinner. */
@@ -770,6 +952,8 @@ export function createChannelLiveFindWith(
     ...controller,
     loadedOnly: () => loadedOnly(),
     isRevealing: revealing,
+    shownIndex,
+    isHolding: holding,
     setQuery: (value) => {
       // New text is a new find: a step on the old text goes nowhere.
       pendingStep = false;
@@ -783,9 +967,10 @@ export function createChannelLiveFindWith(
     open,
     next: stepOlder,
     previous: (step?: FindBarStep) => {
+      noteHold(step);
       if (step?.repeat && busy()) return;
       pendingStep = false;
-      stepFromStart(controller.previous)();
+      takeStep(stepFromStart(controller.previous));
     },
     submit: stepOlder,
   };

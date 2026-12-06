@@ -125,6 +125,11 @@ type ThreadListProps = {
   /** Keep a tall thread's reading gap through responsive width changes. */
   preserveReflowGap?: boolean;
   /**
+   * Rows rendered past each edge of the view; fewer while something moves
+   * the list in jumps faster than rows can render (a held find key).
+   */
+  overscan?: number;
+  /**
    * Rows a restore can find again; a snapshot anchors on the first visible
    * one, or the nearest when none is visible. Defaults to every row.
    */
@@ -353,7 +358,9 @@ export function ThreadList(props: ThreadListProps) {
       return getItemKey();
     },
     estimateSize: () => BASE_ITEM_SIZE,
-    overscan: OVERSCAN,
+    get overscan() {
+      return props.overscan ?? OVERSCAN;
+    },
     // A restored snapshot or a newly remounted message can have a different
     // height. The default sync path returns cached sizes, exposing the old
     // layout until ResizeObserver fires. Read mounted rows before first paint.
