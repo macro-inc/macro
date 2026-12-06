@@ -259,14 +259,14 @@ export function DesktopComposerFields(props: {
           >
             <Show when={model.showsCalendarChoice()}>
               <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
-                <ComposerCalendar size="md" />
+                <ComposerCalendar />
               </ComposerRow>
             </Show>
             <ComposerRow icon={<BellIcon class="size-4.5" />}>
               <ComposerReminderSelect />
             </ComposerRow>
             <ComposerRow icon={<EyeIcon class="size-4.5" />}>
-              <ComposerVisibility size="md" />
+              <ComposerVisibility />
             </ComposerRow>
             <ComposerRow icon={<BriefcaseIcon class="size-4.5" />}>
               <ComposerBusy />

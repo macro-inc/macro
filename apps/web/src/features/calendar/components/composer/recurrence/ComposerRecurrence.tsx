@@ -1,16 +1,18 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
 import { createWritableMemo } from '@solid-primitives/memo';
-import { Dropdown, MenuLayer } from '@ui';
+import { Dropdown } from '@ui';
 import { batch, For, on, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { recurrencePresetsFor } from '../../../utils/recurrence';
+import {
+  ComposerMenuCheck,
+  ComposerMenuContent,
+  ComposerMenuTrigger,
+} from '../parts/ComposerMenu';
 import { CustomRecurrenceDialog } from './CustomRecurrenceDialog';
 
-export function ComposerRecurrence(props: { size?: 'sm' | 'md' } = {}) {
+export function ComposerRecurrence() {
   const model = useCalendarComposer();
   const when = model.when;
   const disabled = () => model.fieldIsDisabled('recurrence');
@@ -39,63 +41,43 @@ export function ComposerRecurrence(props: { size?: 'sm' | 'md' } = {}) {
           }
         }}
       >
-        <Dropdown.Trigger
-          variant="value"
-          finish="flat"
-          size={props.size ?? 'sm'}
-          aria-label={t('calendar.composerRepeats')}
+        <ComposerMenuTrigger
+          label={t('calendar.composerRepeats')}
           disabled={model.fieldIsDisabled('recurrence')}
         >
           <span>{model.controller.selectedRecurrenceOption().label}</span>
-          <CaretDownIcon class="size-3.5" />
-        </Dropdown.Trigger>
-        <MenuLayer>
-          <Dropdown.Content
-            portalScope="local"
-            class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
-            onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        </ComposerMenuTrigger>
+        <ComposerMenuContent>
+          <Dropdown.RadioGroup
+            value={model.controller.recurrenceChoice()}
+            onChange={(value) => {
+              if (!disabled()) model.controller.changeRecurrenceChoice(value);
+            }}
           >
-            <Dropdown.Group>
-              <Dropdown.RadioGroup
-                value={model.controller.recurrenceChoice()}
-                onChange={(value) => {
-                  if (!disabled())
-                    model.controller.changeRecurrenceChoice(value);
-                }}
-              >
-                <For
-                  each={model.controller
-                    .recurrenceOptions()
-                    .filter((option) => option.value !== 'custom')}
+            <For
+              each={model.controller
+                .recurrenceOptions()
+                .filter((option) => option.value !== 'custom')}
+            >
+              {(option) => (
+                <Dropdown.RadioItem
+                  value={option.value}
+                  disabled={disabled()}
+                  closeOnSelect
                 >
-                  {(option) => (
-                    <Dropdown.RadioItem
-                      value={option.value}
-                      disabled={disabled()}
-                      closeOnSelect
-                      class={
-                        model.controller.recurrenceChoice() === option.value
-                          ? 'bg-ink/6'
-                          : undefined
-                      }
-                    >
-                      <span class="flex-1">{option.label}</span>
-                      <Dropdown.ItemIndicator>
-                        <CheckIcon class="size-4 text-ink-muted" />
-                      </Dropdown.ItemIndicator>
-                    </Dropdown.RadioItem>
-                  )}
-                </For>
-              </Dropdown.RadioGroup>
-              <Dropdown.Item
-                disabled={disabled()}
-                onSelect={() => setCustomOpen(true)}
-              >
-                {t('calendar.customRepeat')}
-              </Dropdown.Item>
-            </Dropdown.Group>
-          </Dropdown.Content>
-        </MenuLayer>
+                  <span class="flex-1">{option.label}</span>
+                  <ComposerMenuCheck />
+                </Dropdown.RadioItem>
+              )}
+            </For>
+          </Dropdown.RadioGroup>
+          <Dropdown.Item
+            disabled={disabled()}
+            onSelect={() => setCustomOpen(true)}
+          >
+            {t('calendar.customRepeat')}
+          </Dropdown.Item>
+        </ComposerMenuContent>
       </Dropdown>
       <Show when={customOpen() && !disabled()}>
         <CustomRecurrenceDialog

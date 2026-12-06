@@ -1,15 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
-import { Dropdown, MenuLayer } from '@ui';
+import { Dropdown } from '@ui';
 import { createUniqueId, For, Show } from 'solid-js';
 import {
   createComposerGuestPermissions,
   GUEST_PERMISSIONS,
 } from '../../../primitives/create-composer-guest-permissions';
-import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
+import { ComposerMenuContent, ComposerMenuTrigger } from './ComposerMenu';
 
 export interface ComposerGuestPermissionsProps {
   value: GuestPolicy;
@@ -38,59 +36,37 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
             beginInteraction('calendar.composer.permissions.open').end();
         }}
       >
-        <Dropdown.Trigger
-          variant="value"
-          finish="flat"
-          size="select"
-          fullWidth
+        <ComposerMenuTrigger
+          label={t('calendar.guestPermissions')}
           disabled={props.disabled}
-          aria-label={t('calendar.guestPermissions')}
-          aria-describedby={props.disabledReason ? id : undefined}
+          field
+          describedBy={props.disabledReason ? id : undefined}
         >
-          <span class="min-w-0 flex-1 truncate text-left">
-            {selected() || t('calendar.guestPermissions')}
-          </span>
-          <CaretDownIcon class="size-3.5" />
-        </Dropdown.Trigger>
-        <MenuLayer>
-          <Dropdown.Content
-            portalScope="local"
-            class="min-w-[max(16rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
-            onPointerDownOutside={closeMenuWithoutCreatingEvent}
-          >
-            <Dropdown.Group>
-              <For each={GUEST_PERMISSIONS}>
-                {(permission) => (
-                  <Dropdown.CheckboxItem
-                    closeOnSelect={false}
-                    class={props.value[permission.key] ? 'bg-ink/6' : undefined}
-                    indicator={
-                      <span class="size-4 shrink-0">
-                        <Show when={props.value[permission.key]}>
-                          <CheckIcon class="size-4 text-ink-muted" />
-                        </Show>
-                      </span>
-                    }
-                    checked={props.value[permission.key]}
-                    disabled={permissions.isDisabled(permission.key)}
-                    onChange={(checked) => {
-                      const interaction = beginInteraction(
-                        'calendar.composer.permissions.change'
-                      );
-                      try {
-                        permissions.change(permission.key, checked);
-                      } finally {
-                        interaction.end();
-                      }
-                    }}
-                  >
-                    {t(permission.label)}
-                  </Dropdown.CheckboxItem>
-                )}
-              </For>
-            </Dropdown.Group>
-          </Dropdown.Content>
-        </MenuLayer>
+          {selected() || t('calendar.guestPermissions')}
+        </ComposerMenuTrigger>
+        <ComposerMenuContent>
+          <For each={GUEST_PERMISSIONS}>
+            {(permission) => (
+              <Dropdown.CheckboxItem
+                closeOnSelect={false}
+                checked={props.value[permission.key]}
+                disabled={permissions.isDisabled(permission.key)}
+                onChange={(checked) => {
+                  const interaction = beginInteraction(
+                    'calendar.composer.permissions.change'
+                  );
+                  try {
+                    permissions.change(permission.key, checked);
+                  } finally {
+                    interaction.end();
+                  }
+                }}
+              >
+                {t(permission.label)}
+              </Dropdown.CheckboxItem>
+            )}
+          </For>
+        </ComposerMenuContent>
       </Dropdown>
       <Show when={props.disabledReason}>
         {(reason) => (

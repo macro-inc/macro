@@ -97,7 +97,9 @@ export function ComposerDateGroup(props: { pinned?: boolean }) {
         />
         <ComposerTimeZone size="md" />
       </div>
-      <ComposerRecurrence size="md" />
+      <div class="flex">
+        <ComposerRecurrence />
+      </div>
       <ComposerRangeFeedback />
     </div>
   );
