@@ -1,0 +1,49 @@
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 45-47
+  s_fa942fa452ccd8::t_d4942d15bec4bc 1-4,6,20-22,37-38,41,43-44,48-49,53,55,61-64,66-71,121
+crates/connect_accounts/src/domain/service/signup.rs
+  s_fa942fa452ccd8::t_92ce67553fca2c 81-82
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 157-158
+  s_fa942fa452ccd8::t_3ce45f5e05781d 1-80,83-156,159-198
+crates/connect_accounts/src/domain/service.rs
+  s_fa942fa452ccd8::t_3ce45f5e05781d 20,24-28
+crates/connect_accounts/src/inbound/signup.rs
+  s_fa942fa452ccd8::t_94779a0729dc89 6,9,18-20,48-49,52-55,58-60,63-70,120-121,125,130,135-136,139,143-144,147,161,167-169
+crates/connect_accounts/src/domain/service/verification.rs
+  s_fa942fa452ccd8::t_3ce45f5e05781d 17-18,21-41,115-176,178-180
+crates/connect_accounts/src/domain/service/signup/test.rs
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 1-214
+crates/connect_accounts/src/domain/service/verification/test.rs
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 1-94
+crates/connect_accounts/src/inbound/card.rs
+  s_fa942fa452ccd8::t_94779a0729dc89 27
+crates/connect_accounts/src/lib.rs
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 11-12
+crates/connect_accounts/src/test_logs.rs
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 1-48
+crates/connect_accounts/src/inbound/axum_router.rs
+  s_fa942fa452ccd8::t_94779a0729dc89 11,29-30,34-41,47-56,78-80,82-83,129-130
+crates/connect_accounts/Cargo.toml
+  s_fa942fa452ccd8::t_d6516eb7a4eac5 56
+  s_fa942fa452ccd8::t_3ce45f5e05781d 44
+crates/connect_accounts/src/domain.rs
+  s_fa942fa452ccd8::t_3ce45f5e05781d 13-16
+Cargo.lock
+  s_fa942fa452ccd8::t_4c77b3dbe45c8a 5521,5524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b6b158e3e85dc67f5e60d4e44692303cfbe11fed",
+  "prompts": {},
+  "sessions": {
+    "s_fa942fa452ccd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5353c1b7-25cf-4cbe-970f-ea06ac287132",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
