@@ -1,4 +1,4 @@
-//! Connect's customers outside Macro: a customer's own account, keys and
+//! Connect for customers outside Macro: a customer's own account, keys and
 //! usage (`/v1/account*`), the operator API that provisions customers
 //! (`/v1/operator/*`), and the metering both read from.
 
@@ -18,17 +18,19 @@ use uuid::Uuid;
 
 use crate::{
     domain as accounts,
-    domain::{Customer, CustomerChanges, NewCustomer, Period, UsageRow},
-    inbound::email_verification,
+    domain::{AccountsService, Customer, CustomerChanges, NewCustomer, Period, UsageRow},
 };
-use connect_core::{domain::Error, inbound::api_error};
+use connect_core::{
+    domain::{CustomerApiKey, Error},
+    inbound::api_error,
+};
 
-use super::{AccountsState, ApiKeyId};
+use super::{ApiKeyId, axum_router::ApiState};
 
 type ApiResult<T> = Result<Json<T>, (StatusCode, Json<ErrorResponse>)>;
 
 #[derive(Deserialize)]
-pub struct PeriodQuery {
+pub(crate) struct PeriodQuery {
     period: Option<String>,
 }
 
@@ -43,7 +45,7 @@ fn path_id(text: &str) -> Result<Uuid, Error> {
     Uuid::parse_str(text).map_err(|_| Error::NotFound)
 }
 
-fn account(customer: &Customer) -> Account {
+pub(crate) fn account(customer: &Customer) -> Account {
     Account {
         id: customer.id.to_string(),
         name: customer.name.clone(),
@@ -60,7 +62,7 @@ fn account(customer: &Customer) -> Account {
     }
 }
 
-pub fn api_key(key: accounts::ApiKey, current: Option<Uuid>) -> ApiKey {
+pub(crate) fn api_key(key: accounts::ApiKey, current: Option<Uuid>) -> ApiKey {
     ApiKey {
         current: current == Some(key.id),
         id: key.id.to_string(),
@@ -124,36 +126,6 @@ fn usage(period: Period, active_users: u64, rows: Vec<UsageRow>) -> Usage {
     }
 }
 
-async fn customer(state: &AccountsState, id: Uuid, period: Period) -> Result<Customer, Error> {
-    state
-        .accounts
-        .customers(Some(id), period)
-        .await?
-        .pop()
-        .ok_or(Error::NotFound)
-}
-
-async fn customer_detail(state: &AccountsState, id: Uuid) -> Result<OperatorCustomerDetail, Error> {
-    let period = Period::containing(Utc::now());
-    let customer = customer(state, id, period).await?;
-    let keys = state.accounts.keys(id).await?;
-    Ok(OperatorCustomerDetail {
-        customer: operator_customer(&customer, period),
-        keys: keys.into_iter().map(|key| api_key(key, None)).collect(),
-    })
-}
-
-async fn customer_usage(
-    state: &AccountsState,
-    id: Uuid,
-    query: &PeriodQuery,
-) -> Result<Usage, Error> {
-    let period = query.period(Utc::now())?;
-    let customer = customer(state, id, period).await?;
-    let rows = state.accounts.usage(id, period).await?;
-    Ok(usage(period, customer.active_users, rows))
-}
-
 /// Validates the fields a customer and the operator can both change.
 fn shared_changes(
     name: Option<&str>,
@@ -178,48 +150,52 @@ fn shared_changes(
     })
 }
 
-async fn apply_changes(
-    state: &AccountsState,
-    id: Uuid,
-    changes: &CustomerChanges,
-) -> Result<(), Error> {
-    if state.accounts.update_customer(id, changes).await? {
-        Ok(())
-    } else {
-        Err(Error::NotFound)
+fn created_key((key, secret): (accounts::ApiKey, CustomerApiKey)) -> CreatedApiKey {
+    CreatedApiKey {
+        key: api_key(key, None),
+        secret: secret.as_str().to_owned(),
     }
 }
 
-async fn new_key(
-    state: &AccountsState,
-    customer_id: Uuid,
-    request: &CreateKeyRequest,
-) -> Result<CreatedApiKey, Error> {
-    let name = accounts::valid_key_name(request.name.as_deref())?;
-    let (key, secret) = state
-        .accounts
-        .create_key(customer_id, name.as_deref())
-        .await?;
-    Ok(CreatedApiKey {
-        key: api_key(key, None),
-        secret: secret.as_str().to_owned(),
+/// The operator's view of one customer: this month's counts and its keys.
+async fn customer_detail(
+    service: &AccountsService,
+    id: Uuid,
+) -> Result<OperatorCustomerDetail, Error> {
+    let period = Period::containing(Utc::now());
+    let customer = service.customer(id, period).await?;
+    let keys = service.keys(id).await?;
+    Ok(OperatorCustomerDetail {
+        customer: operator_customer(&customer, period),
+        keys: keys.into_iter().map(|key| api_key(key, None)).collect(),
     })
 }
 
+async fn customer_usage(
+    service: &AccountsService,
+    id: Uuid,
+    query: &PeriodQuery,
+) -> Result<Usage, Error> {
+    let period = query.period(Utc::now())?;
+    let (customer, rows) = service.usage(id, period).await?;
+    Ok(usage(period, customer.active_users, rows))
+}
+
 #[utoipa::path(tag = "accounts", get, path = "/v1/account", responses((status = 200, body = Account), (status = 401), (status = 403, body = ErrorResponse, description = "customer_suspended")), security(("customer_key" = [])))]
-pub async fn get_account(
-    State(state): State<AccountsState>,
+pub(crate) async fn get_account(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
 ) -> ApiResult<Account> {
-    customer(&state, customer_id, Period::containing(Utc::now()))
+    api.service
+        .customer(customer_id, Period::containing(Utc::now()))
         .await
         .map(|customer| Json(account(&customer)))
         .map_err(api_error)
 }
 
 #[utoipa::path(tag = "accounts", patch, path = "/v1/account", request_body = UpdateAccountRequest, responses((status = 200, body = Account), (status = 400, body = ErrorResponse, description = "invalid_name, redirect_origin_required, invalid_redirect_origin, or invalid_billing_email"), (status = 401)), security(("customer_key" = [])))]
-pub async fn update_account(
-    State(state): State<AccountsState>,
+pub(crate) async fn update_account(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
     Json(request): Json<UpdateAccountRequest>,
 ) -> ApiResult<Account> {
@@ -229,17 +205,7 @@ pub async fn update_account(
             request.redirect_origins,
             request.billing_email,
         )?;
-        let period = Period::containing(Utc::now());
-        let previous_email = match changes.billing_email {
-            Some(_) => Some(customer(&state, customer_id, period).await?.billing_email),
-            None => None,
-        };
-        apply_changes(&state, customer_id, &changes).await?;
-        let updated = customer(&state, customer_id, period).await?;
-        if let Some(previous) = previous_email {
-            email_verification::email_changed(&state, &updated, previous.as_deref()).await;
-        }
-        Ok(updated)
+        api.service.update_account(customer_id, &changes).await
     };
     updated
         .await
@@ -248,13 +214,12 @@ pub async fn update_account(
 }
 
 #[utoipa::path(tag = "accounts", get, path = "/v1/account/keys", responses((status = 200, body = [ApiKey], description = "Newest first, revoked ones included"), (status = 401)), security(("customer_key" = [])))]
-pub async fn list_keys(
-    State(state): State<AccountsState>,
+pub(crate) async fn list_keys(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
     Extension(ApiKeyId(current)): Extension<ApiKeyId>,
 ) -> ApiResult<Vec<ApiKey>> {
-    state
-        .accounts
+    api.service
         .keys(customer_id)
         .await
         .map(|keys| {
@@ -268,27 +233,27 @@ pub async fn list_keys(
 }
 
 #[utoipa::path(tag = "accounts", post, path = "/v1/account/keys", request_body = CreateKeyRequest, responses((status = 201, body = CreatedApiKey, description = "The secret is shown this once"), (status = 400, body = ErrorResponse, description = "invalid_key_name"), (status = 401)), security(("customer_key" = [])))]
-pub async fn create_key(
-    State(state): State<AccountsState>,
+pub(crate) async fn create_key(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
     Json(request): Json<CreateKeyRequest>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), (StatusCode, Json<ErrorResponse>)> {
-    new_key(&state, customer_id, &request)
+    api.service
+        .create_key(customer_id, request.name.as_deref())
         .await
-        .map(|created| (StatusCode::CREATED, Json(created)))
+        .map(|created| (StatusCode::CREATED, Json(created_key(created))))
         .map_err(api_error)
 }
 
 #[utoipa::path(tag = "accounts", delete, path = "/v1/account/keys/{key_id}", params(("key_id" = String, Path)), responses((status = 200, body = ApiKey, description = "The revoked key"), (status = 401), (status = 404, body = ErrorResponse, description = "not_found"), (status = 409, body = ErrorResponse, description = "last_key: it is the only active key")), security(("customer_key" = [])))]
-pub async fn revoke_key(
-    State(state): State<AccountsState>,
+pub(crate) async fn revoke_key(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
     Extension(ApiKeyId(current)): Extension<ApiKeyId>,
     Path(key_id): Path<String>,
 ) -> ApiResult<ApiKey> {
     let revoked = async {
-        state
-            .accounts
+        api.service
             .revoke_key(customer_id, path_id(&key_id)?, true)
             .await
     };
@@ -299,36 +264,20 @@ pub async fn revoke_key(
 }
 
 #[utoipa::path(tag = "accounts", get, path = "/v1/account/usage", params(("period" = Option<String>, Query, description = "UTC month, YYYY-MM; the current month by default")), responses((status = 200, body = Usage), (status = 400, body = ErrorResponse, description = "invalid_period"), (status = 401)), security(("customer_key" = [])))]
-pub async fn get_usage(
-    State(state): State<AccountsState>,
+pub(crate) async fn get_usage(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
     Query(query): Query<PeriodQuery>,
 ) -> ApiResult<Usage> {
-    customer_usage(&state, customer_id, &query)
+    customer_usage(&api.service, customer_id, &query)
         .await
         .map(Json)
         .map_err(api_error)
 }
 
-/// Creates the customer with its first key. The fields are taken as already
-/// validated.
-pub async fn provision(
-    state: &AccountsState,
-    customer: &NewCustomer,
-) -> Result<(Uuid, connect_core::domain::CustomerApiKey), Error> {
-    state.accounts.create_account(customer).await
-}
-
-/// The account as its customer sees it.
-pub async fn account_of(state: &AccountsState, id: Uuid) -> Result<Account, Error> {
-    customer(state, id, Period::containing(Utc::now()))
-        .await
-        .map(|customer| account(&customer))
-}
-
 #[utoipa::path(tag = "accounts", post, path = "/v1/operator/customers", request_body = CreateCustomerRequest, responses((status = 201, body = CreatedCustomer, description = "The secret is shown this once"), (status = 400, body = ErrorResponse, description = "invalid_name, redirect_origin_required, invalid_redirect_origin, or invalid_billing_email"), (status = 401), (status = 404, description = "No operator keys are configured")), security(("operator_key" = [])))]
-pub async fn operator_create_customer(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_create_customer(
+    State(api): State<ApiState>,
     Json(request): Json<CreateCustomerRequest>,
 ) -> Result<(StatusCode, Json<CreatedCustomer>), (StatusCode, Json<ErrorResponse>)> {
     let created = async {
@@ -343,9 +292,9 @@ pub async fn operator_create_customer(
                 .transpose()?,
             self_serve: false,
         };
-        let (id, secret) = provision(&state, &customer).await?;
+        let (id, secret) = api.service.provision(&customer).await?;
         Ok(CreatedCustomer {
-            customer: customer_detail(&state, id).await?,
+            customer: customer_detail(&api.service, id).await?,
             secret: secret.as_str().to_owned(),
         })
     };
@@ -356,13 +305,12 @@ pub async fn operator_create_customer(
 }
 
 #[utoipa::path(tag = "accounts", get, path = "/v1/operator/customers", responses((status = 200, body = [OperatorCustomer], description = "By creation time"), (status = 401), (status = 404, description = "No operator keys are configured")), security(("operator_key" = [])))]
-pub async fn operator_list_customers(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_list_customers(
+    State(api): State<ApiState>,
 ) -> ApiResult<Vec<OperatorCustomer>> {
     let period = Period::containing(Utc::now());
-    state
-        .accounts
-        .customers(None, period)
+    api.service
+        .customers(period)
         .await
         .map(|customers| {
             Json(
@@ -376,17 +324,17 @@ pub async fn operator_list_customers(
 }
 
 #[utoipa::path(tag = "accounts", get, path = "/v1/operator/customers/{id}", params(("id" = String, Path)), responses((status = 200, body = OperatorCustomerDetail), (status = 401), (status = 404, body = ErrorResponse, description = "not_found")), security(("operator_key" = [])))]
-pub async fn operator_get_customer(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_get_customer(
+    State(api): State<ApiState>,
     Path(id): Path<String>,
 ) -> ApiResult<OperatorCustomerDetail> {
-    let detail = async { customer_detail(&state, path_id(&id)?).await };
+    let detail = async { customer_detail(&api.service, path_id(&id)?).await };
     detail.await.map(Json).map_err(api_error)
 }
 
 #[utoipa::path(tag = "accounts", patch, path = "/v1/operator/customers/{id}", params(("id" = String, Path)), request_body = UpdateCustomerRequest, responses((status = 200, body = OperatorCustomerDetail), (status = 400, body = ErrorResponse, description = "invalid_name, redirect_origin_required, invalid_redirect_origin, or invalid_billing_email"), (status = 401), (status = 404, body = ErrorResponse, description = "not_found")), security(("operator_key" = [])))]
-pub async fn operator_update_customer(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_update_customer(
+    State(api): State<ApiState>,
     Path(id): Path<String>,
     Json(request): Json<UpdateCustomerRequest>,
 ) -> ApiResult<OperatorCustomerDetail> {
@@ -403,37 +351,36 @@ pub async fn operator_update_customer(
                 request.billing_email,
             )?
         };
-        apply_changes(&state, id, &changes).await?;
-        customer_detail(&state, id).await
+        api.service.update_customer(id, &changes).await?;
+        customer_detail(&api.service, id).await
     };
     updated.await.map(Json).map_err(api_error)
 }
 
 #[utoipa::path(tag = "accounts", post, path = "/v1/operator/customers/{id}/keys", params(("id" = String, Path)), request_body = CreateKeyRequest, responses((status = 201, body = CreatedApiKey, description = "The secret is shown this once"), (status = 400, body = ErrorResponse, description = "invalid_key_name"), (status = 401), (status = 404, body = ErrorResponse, description = "not_found")), security(("operator_key" = [])))]
-pub async fn operator_create_key(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_create_key(
+    State(api): State<ApiState>,
     Path(id): Path<String>,
     Json(request): Json<CreateKeyRequest>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), (StatusCode, Json<ErrorResponse>)> {
     let created = async {
-        let id = path_id(&id)?;
-        customer(&state, id, Period::containing(Utc::now())).await?;
-        new_key(&state, id, &request).await
+        api.service
+            .create_key_for(path_id(&id)?, request.name.as_deref())
+            .await
     };
     created
         .await
-        .map(|created| (StatusCode::CREATED, Json(created)))
+        .map(|created| (StatusCode::CREATED, Json(created_key(created))))
         .map_err(api_error)
 }
 
 #[utoipa::path(tag = "accounts", delete, path = "/v1/operator/customers/{id}/keys/{key_id}", params(("id" = String, Path), ("key_id" = String, Path)), responses((status = 200, body = ApiKey, description = "The revoked key; the operator may revoke a customer's last one"), (status = 401), (status = 404, body = ErrorResponse, description = "not_found")), security(("operator_key" = [])))]
-pub async fn operator_revoke_key(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_revoke_key(
+    State(api): State<ApiState>,
     Path((id, key_id)): Path<(String, String)>,
 ) -> ApiResult<ApiKey> {
     let revoked = async {
-        state
-            .accounts
+        api.service
             .revoke_key(path_id(&id)?, path_id(&key_id)?, false)
             .await
     };
@@ -444,11 +391,11 @@ pub async fn operator_revoke_key(
 }
 
 #[utoipa::path(tag = "accounts", get, path = "/v1/operator/customers/{id}/usage", params(("id" = String, Path), ("period" = Option<String>, Query, description = "UTC month, YYYY-MM; the current month by default")), responses((status = 200, body = Usage), (status = 400, body = ErrorResponse, description = "invalid_period"), (status = 401), (status = 404, body = ErrorResponse, description = "not_found")), security(("operator_key" = [])))]
-pub async fn operator_get_usage(
-    State(state): State<AccountsState>,
+pub(crate) async fn operator_get_usage(
+    State(api): State<ApiState>,
     Path(id): Path<String>,
     Query(query): Query<PeriodQuery>,
 ) -> ApiResult<Usage> {
-    let usage = async { customer_usage(&state, path_id(&id)?, &query).await };
+    let usage = async { customer_usage(&api.service, path_id(&id)?, &query).await };
     usage.await.map(Json).map_err(api_error)
 }
