@@ -74,6 +74,20 @@ function cancelRequestStateReads(entity: ShareEntity) {
   return queryClient.cancelQueries({ queryKey: requestStateKey(entity) });
 }
 
+/**
+ * A session's status poll stops on a refusal. With nothing cached, a refetch
+ * joins a read still in flight, whose refusal predates the grant and would
+ * stop the poll again, so that read is cancelled first.
+ */
+async function readAgentSessionAgain(sessionId: string) {
+  const filters = {
+    queryKey: agentSessionKeys.detail(sessionId).queryKey,
+    exact: true,
+  };
+  await queryClient.cancelQueries(filters);
+  return queryClient.invalidateQueries(filters);
+}
+
 /** Reads `entity`'s access-request state again. */
 export async function invalidateAccessRequests(entity: ShareEntity) {
   await cancelRequestStateReads(entity);
@@ -161,9 +175,7 @@ function refreshAccessDependentReads(entity: ShareEntity) {
       'access-requests'
     );
   if (entity.entityType === 'agent_session')
-    queryClient.invalidateQueries({
-      queryKey: agentSessionKeys.detail(entity.entityId).queryKey,
-    });
+    fireAndForget(readAgentSessionAgain(entity.entityId), 'access-requests');
   if (entity.entityType === 'project') {
     // A folder grant changes effective access on its descendants too.
     queryClient.invalidateQueries({ queryKey: accessRequestKeys._def });

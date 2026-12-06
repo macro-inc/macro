@@ -6,6 +6,8 @@ area: "agent-session"
 crates:
   - "web"
 paths:
+  - "apps/web/src/lib/queries/access-requests/requests.test.ts"
+  - "apps/web/src/lib/queries/access-requests/requests.ts"
   - "apps/web/src/lib/queries/agent-session/session.test.ts"
   - "apps/web/src/lib/queries/agent-session/session.ts"
 severity: user-facing
@@ -34,9 +36,10 @@ replays the request, so every poll was two requests.
 ## Fix
 
 `refetchInterval` returns false once the query fails with `UNAUTHORIZED` or
-`FORBIDDEN`. An approved access request invalidates the session's query, which
-reads it again and resumes the poll; a remount or gateway reconnect reads it
-again too. A 404 (a session read before its create commits) and transient
+`FORBIDDEN`. An approved access request reads the session again and resumes
+the poll, first cancelling a read still in flight: with nothing cached, the
+refetch would join it, and its refusal from before the grant would stop the
+poll again. A remount or gateway reconnect reads it again too. A 404 (a session read before its create commits) and transient
 failures keep polling, so a session that is starting is still followed until
 it is ready.
 
@@ -50,6 +53,8 @@ tab re-reading the same session in a fixed cycle after opening a channel.
 `queries/agent-session/session.test.ts` reads a refused session once and again
 after a grant, and polls a not-yet-created or briefly failing session until it
 is ready. It fails without the guard (13 reads in a minute instead of 1).
+`queries/access-requests/requests.test.ts` checks that a grant cancels the
+session read before reading it again.
 
 ## Prior art
 
