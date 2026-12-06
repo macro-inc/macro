@@ -103,9 +103,9 @@ Edited files, picked from the workspace graph with `pick_crates.py`
   `services/*/.wrangler`, Caddy data), which `destroy_local` keeps and a plain
   `rm -rf` can't delete. The fresh-worktree cleanup hands them back with an
   `alpine:3` container before removing the worktree.
-- The kache store is shared, ~99 GiB of a 100 GiB limit and evicting, and other
-  sessions build at the same time. "Warm kache" therefore means "as warm as it
-  was". The `kache stats --last-build` report is stored on cold cached runs.
+- The kache store is shared and over its size limit (about 152 GB against
+  107 GB) and evicting, and other sessions build at the same time. "Warm kache"
+  therefore means "as warm as it was".
 - solaris has 96 threads and runs other agents' builds, so load stays high
   (often 80–110 on the 1-minute average). Each line records load and CPU
   pressure. Compare medians at similar load, and read single runs with care.
@@ -136,9 +136,11 @@ Found while measuring; each changes what a number means.
   code is in the second case.
 - **kache under load.** With the store over its size limit and evicting, and
   the machine loaded, a hit costs about a second (hash, look up, restore) and
-  a store tens of seconds. The first cached cold build was slower than the
-  uncached one despite a 94% hit rate. `results/kache-runs.jsonl` has the
-  breakdown per run.
+  a store tens of seconds. A miss stores inline, before rustc's caller sees
+  it finish: a linked service binary of ~250 MB took about 3 minutes to store
+  here, against under 10 s to build. The first cached cold build was slower
+  than the uncached one despite a 94% hit rate. `results/kache-runs.jsonl` has
+  the breakdown per run.
 - **The full Vitest suite doesn't run unsharded.** `bun run test` in
   `apps/web` aborts: Vitest's main process reaches Node's ~4 GB heap limit
   partway through. CI splits the suite into 3 shards
