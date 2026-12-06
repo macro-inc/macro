@@ -227,7 +227,9 @@ where
             queue,
             state_machine_driver,
             channel_sections: NoChannelSections,
-            service_name: std::env!("CARGO_PKG_NAME"),
+            // The value stored as `service_sender`; the crate was `notification`
+            // before the layer split, and stored rows and API clients see it.
+            service_name: "notification",
         }
     }
 
