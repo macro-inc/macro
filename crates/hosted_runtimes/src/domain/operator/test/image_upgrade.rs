@@ -1306,6 +1306,7 @@ fn the_prune_keeps_each_familys_desired_previous_and_newer_images_and_deletes_ol
             desired(ImageFamily::Agent, "macro-box-agent/2026-12-05a"),
         ],
         &releases,
+        true,
         Some(&ImageVersion::try_new("macro-box-agent/2026-12-03a").unwrap()),
     );
 
@@ -1356,6 +1357,7 @@ fn the_prune_keeps_an_old_golden_anything_on_its_host_uses() {
     let kept = KeptImages::new(
         &[desired(ImageFamily::Regular, "macro-box/2026-12-05a")],
         &[published("macro-box/2026-12-05a")],
+        true,
         None,
     );
 
@@ -1402,6 +1404,7 @@ fn a_family_whose_desired_image_is_unset_or_older_than_the_releases_read_keeps_e
             published("macro-box/2026-12-05a"),
             published("macro-box-agent/2026-12-05a"),
         ],
+        false,
         None,
     );
 
@@ -1425,6 +1428,29 @@ fn a_family_whose_desired_image_is_unset_or_older_than_the_releases_read_keeps_e
     ] {
         assert_eq!(kept.verdict(&unused_golden(image)), verdict, "{image}");
     }
+}
+
+#[test]
+fn a_family_whose_previous_release_may_be_past_the_releases_read_keeps_every_golden() {
+    use crate::domain::image_admin::ImageFamily;
+    use crate::domain::operator::{GoldenVerdict, KeptImages, KeptReason};
+
+    let desired = [desired(ImageFamily::Regular, "macro-box/2026-12-05a")];
+    let releases = [published("macro-box/2026-12-05a")];
+
+    // Only some releases were read: the previous one may be older.
+    let partly_read = KeptImages::new(&desired, &releases, false, None);
+    assert_eq!(
+        partly_read.verdict(&unused_golden("macro-box/2026-11-20a")),
+        GoldenVerdict::Keep(KeptReason::UnknownFamily)
+    );
+
+    // Every release was read: the family never had a previous one.
+    let all_read = KeptImages::new(&desired, &releases, true, None);
+    assert_eq!(
+        all_read.verdict(&unused_golden("macro-box/2026-11-20a")),
+        GoldenVerdict::Delete
+    );
 }
 
 #[tokio::test]

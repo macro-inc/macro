@@ -144,8 +144,8 @@ image is not a family's desired image, the release published before it, a
 release published after it or the open image upgrade's, and the host reports
 no clones (spare disk sets don't count; they go with the golden), no
 computers on its image and shape and no build under way. A family with no
-desired image, or one older than the newest 50 releases, keeps every golden
-of its image directory. The host checks again on every delete and answers
+desired image, or whose desired or previous release is older than the newest
+50 releases, keeps every golden of its image directory. The host checks again on every delete and answers
 `goldenInUse` instead (`zfs destroy` without `-R`), so a refusal in the logs
 (`the host kept a golden still in use`) is harmless. To see what holds a
 golden, or to delete one by hand once nothing does:

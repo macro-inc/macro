@@ -19,8 +19,9 @@
 //! host uses (no dataset cloned from it, no computer on its image and
 //! shape, no build under way). [`KeptImages::verdict`] decides; the host
 //! checks again and refuses a golden in use, whatever the prune believed.
-//! A family whose desired image is unset or older than the releases read
-//! keeps every golden of its image directory.
+//! A family whose desired image is unset, or whose desired or previous
+//! release is past the releases read, keeps every golden of its image
+//! directory.
 
 use std::collections::{HashMap, HashSet};
 
@@ -96,7 +97,7 @@ pub enum KeptReason {
     /// The image upgrade under way rolls it out.
     Upgrading,
     /// No desired image says where its family stands: none is set, or the
-    /// desired one is older than the releases read.
+    /// desired or previous release is past the releases read.
     UnknownFamily,
     /// Being built.
     Building,
@@ -121,7 +122,7 @@ pub enum GoldenVerdict {
 pub struct KeptImages {
     images: HashMap<GuestImage, KeptReason>,
     /// Image directories (`macro-box` of `macro-box/2026-12-04a`) of the
-    /// families whose desired image is among the releases read.
+    /// families whose desired and previous releases are among those read.
     known_families: HashSet<String>,
 }
 
@@ -136,10 +137,12 @@ fn image_directory(image: &GuestImage) -> Option<&str> {
 
 impl KeptImages {
     /// From each family's desired image, the newest releases (newest
-    /// first) and the image upgrade under way.
+    /// first; `every_release` when that is all of them) and the image
+    /// upgrade under way.
     pub fn new(
         desired: &[DesiredImage],
         releases: &[ImageRelease],
+        every_release: bool,
         upgrading: Option<&ImageVersion>,
     ) -> Self {
         let mut kept = Self::default();
@@ -155,7 +158,6 @@ impl KeptImages {
             else {
                 continue;
             };
-            kept.known_families.insert(family.to_owned());
 
             // Releases are newest first: those before the desired one are
             // newer, the first of the family after it is the previous one.
@@ -166,11 +168,17 @@ impl KeptImages {
                     .entry(newer.version.image().clone())
                     .or_insert(KeptReason::Newer);
             }
-            if let Some(previous) = releases[position + 1..].iter().find(of_family) {
-                kept.images
-                    .entry(previous.version.image().clone())
-                    .or_insert(KeptReason::Previous);
+            match releases[position + 1..].iter().find(of_family) {
+                Some(previous) => {
+                    kept.images
+                        .entry(previous.version.image().clone())
+                        .or_insert(KeptReason::Previous);
+                }
+                // The previous release may lie past the releases read.
+                None if !every_release => continue,
+                None => {}
             }
+            kept.known_families.insert(family.to_owned());
         }
         if let Some(upgrading) = upgrading {
             kept.images
@@ -350,6 +358,7 @@ where
         let kept = KeptImages::new(
             &desired,
             &releases,
+            releases.len() < usize::from(MAX_LISTED),
             upgrade.as_ref().map(|upgrade| &upgrade.image),
         );
         let hosts = self.firecracker_hosts().await?;

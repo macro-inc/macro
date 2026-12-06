@@ -219,8 +219,12 @@ impl<D: Disks + Clone> Goldens for GoldenBuilds<D> {
             return Ok(GoldenDeletion::BuildUnderWay);
         }
         let deletion = self.disks.delete_golden(key).await?;
+        // A build asked for meanwhile waits for the slot; its state stays.
         if deletion == GoldenDeletion::Deleted {
-            self.builds().remove(key);
+            let mut builds = self.builds();
+            if !matches!(builds.get(key), Some(GoldenState::Building)) {
+                builds.remove(key);
+            }
         }
         Ok(deletion)
     }
