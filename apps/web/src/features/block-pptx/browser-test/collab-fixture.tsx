@@ -145,8 +145,7 @@ export function CollabFixture(props: {
     }
   }
 
-  // `reads=1`: stands in for a version that reads format 1 only (and shares
-  // presence as versions did before presence said what they read).
+  // `reads=1`: stands in for a version that reads format 1 only.
   const reads = props.params.get('reads');
   const upgrade = props.params.get('upgrade');
   const session = createPresentationCollabSession({
@@ -269,9 +268,9 @@ export function CollabFixture(props: {
                       setErrors((list) => [...list, String(e)]),
                     // `upgrade=1`: as the app does with the flag on;
                     // `upgrade=force`: whoever else is in the room.
-                    upgrade: () =>
+                    upgrade: async () =>
                       upgrade === 'force' ||
-                      (upgrade === '1' && session.othersRead(2)),
+                      (upgrade === '1' && (await session.mayRewrite())),
                   });
                 })
                 .then(

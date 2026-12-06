@@ -235,11 +235,13 @@ export interface CollaborativeEngineOptions {
   /** Reports a failure to bring in changes made elsewhere while opening. */
   onCatchUpFailed?: (error: unknown) => void;
   /**
-   * Whether to move a format-1 room to format 2 now, asked once at open.
-   * Only when everyone who may be in the room reads format 2: a version that
-   * reads format 1 only refuses the room once it moves.
+   * Resolves with whether to move a format-1 room to format 2, asked once
+   * after open (the editor works meanwhile): only by an editor alone in the
+   * room, so nobody is writing format 1 into it as it moves, and nobody
+   * else upgrades at once. A version that reads format 1 only and arrives
+   * later refuses the room.
    */
-  upgrade?: () => boolean;
+  upgrade?: () => Promise<boolean>;
   /** The span the engine's open is traced under. */
   parent?: Span;
 }
@@ -464,6 +466,18 @@ export async function openCollaborativePresentation(
     }
   }
 
+  /** Upgrades once `turn` says this editor is the one to. */
+  async function upgradeWhenTurn(turn: () => Promise<boolean>) {
+    if (!(await turn()) || closed || roomFormat(doc) !== 1) return;
+    try {
+      await serial(upgrade);
+    } catch (error) {
+      // The engine catches up with what the document holds.
+      flushSoon();
+      throw error;
+    }
+  }
+
   /** Marks a change's entry or text as owed to the engine. */
   function markPending(change: CollabChange) {
     if (isTextChange(change)) pending.texts.add(change.text);
@@ -489,18 +503,8 @@ export async function openCollaborativePresentation(
   await serial(() => catchUp(options.stored)).catch((error: unknown) => {
     options.onCatchUpFailed?.(error);
   });
-  if (roomFormat(doc) === 1 && options.upgrade?.()) {
-    try {
-      await serial(upgrade);
-    } catch (error) {
-      // The engine catches up with what the document holds.
-      flushSoon();
-      console.error(
-        '[pptx] the presentation could not move to format 2',
-        error
-      );
-    }
-  }
+  if (roomFormat(doc) === 1 && options.upgrade)
+    fireAndForget(upgradeWhenTurn(options.upgrade), 'pptx-collab');
 
   return {
     ...readers(key),

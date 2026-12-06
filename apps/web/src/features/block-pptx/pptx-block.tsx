@@ -296,10 +296,10 @@ function CollaborativePresentationHost(props: {
                 },
                 parent: span,
                 // Existing format-1 presentations move to format 2 with the
-                // flag on, once nobody in them is on a version that can't
-                // read it.
-                upgrade: () =>
-                  isFeatureEnabled(officeCrdtPptxText) && session.othersRead(2),
+                // flag on, by an editor alone in them.
+                upgrade: async () =>
+                  isFeatureEnabled(officeCrdtPptxText) &&
+                  (await session.mayRewrite()),
               })
             }
             collaboration={session.collaboration}
