@@ -2,12 +2,17 @@
 resolver = "2"
 # Not workspace members: patched third-party crates ([patch.crates-io]), the
 # nightly-only cargo-fuzz crate, and the ACP sidecar, a standalone workspace
-# built into the agent containers.
+# built into the agent containers. Also git worktrees made inside this checkout
+# (.worktrees/, .claude/worktrees/): without this, cargo resolving a crate in a
+# nested worktree's vendor/ climbs to this manifest and fails, and
+# `cargo fmt --all` prints its help text instead of formatting.
 exclude = [
   "vendor",
   "crates/passwords/import/password_import/fuzz",
   "crates/ai/sessions/agent_harness/container/sidecar",
   "services/coding_agent_service/container/sidecar",
+  ".worktrees",
+  ".claude/worktrees",
 ]
 
 members = [
