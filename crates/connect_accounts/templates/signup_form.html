@@ -1,0 +1,16 @@
+<div class="wrap"><div class="card">
+<span class="label">Sign up</span>
+<h1>Get a key</h1>
+<p>An email address, and you have an account and an API key. Follow the link we email you, and the key reaches your users' tools.</p>
+{% if let Some(message) = message %}<p role="alert">{{ message|text }}</p>{% endif %}<form method="post" action="/signup">
+<label>Email<input name="email" type="email" value="{{ email|attr }}" placeholder="you@example.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
+<div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit">Create account</button>
+</form>
+<p class="fine">By signing up you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>. Account notices go to this address.</p>
+<div class="or"><span class="label dim">Or from a terminal</span></div>
+<div class="term"><header><span class="label dim">Same thing, one call</span><button class="ghost small" type="button" data-copy="call">Copy</button></header>
+<pre><span class="p">$ </span><span id="call">curl -d email=you@example.com \
+    {{ base|text }}/v1/signup</span></pre></div>
+<p class="fine gap">Agents: the rest is at <a href="/llms.txt">/llms.txt</a>.</p>
+</div></div>

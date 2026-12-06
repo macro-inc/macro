@@ -1,0 +1,32 @@
+---
+source: crates/connect_accounts/src/test_snapshot.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your key | Macro Connect</title><meta name="description" content="First-party access to your users' tools: each vendor's own MCP server, over the vendor's own OAuth."><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)"><link rel="alternate" type="text/plain" href="/llms.txt" title="Instructions for agents"><link rel="stylesheet" href="/assets/site.css?v=3d79f839c8c9"></head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/">Macro Connect</a><nav><a href="/catalog">Catalog</a><a href="/#agents">Agents</a><a href="/openapi.json">API</a><a class="btn small" href="/signup">Get a key</a></nav></div></header>
+<main>
+<div class="wrap"><div class="card wide">
+<span class="label">Account created</span>
+<h1>Here's your key</h1>
+<p>Copy it now. This is the only time it's shown: Connect keeps a hash of it, not the key.</p>
+<div class="key"><code id="key">ck_3fQ9xW7Lr2mVtB8nKj5HdYc1ZsEa6GuP0oNiTqMvRy4</code><button type="button" data-copy="key">Copy</button></div>
+<p class="fine">Account <code>01a1d07c-2f5e-7c41-9a0e-3b1f4c8d2e10</code> for you@example.com.</p>
+<div class="or"><span class="label dim">First: confirm your email</span></div>
+<p>We mailed a link to <strong>you@example.com</strong>. It works once, for 24 hours. Until you follow it, the key manages the account but connect sessions and the MCP gateway answer 403 <code>email_unverified</code>. No mail? <code>POST https://a.example/?x=1&amp;y=&lt;2&gt;/v1/account/email/verification</code> with the key sends another.</p>
+<div class="or"><span class="label dim">Next: connect a user</span></div>
+<div class="term"><header><span class="label dim">Ask for a connect link</span><button class="ghost small" type="button" data-copy="next">Copy</button></header>
+<pre id="next">export KEY=ck_3fQ9xW7Lr2mVtB8nKj5HdYc1ZsEa6GuP0oNiTqMvRy4
+curl https://a.example/?x=1&amp;y=&lt;2&gt;/v1/connect-sessions \
+  -H "Authorization: Bearer $KEY" \
+  --json '{"external_user_id":"u1","app_id":"todoist"}'</pre></div>
+<p class="gap-l">Open the <code>connect_url</code> it returns and approve on the vendor's screen. Then point an MCP client at <code>https://a.example/?x=1&amp;y=&lt;2&gt;/v1/users/u1/mcp/todoist</code> with the same key.</p>
+<p>Pick any app from the <a href="/catalog">catalog</a>. Some, Notion and GitHub among them, need your own OAuth client first; <a href="/llms.txt">/llms.txt</a> has that and the rest of the API in one page.</p>
+</div></div>
+</main>
+<footer class="foot"><div class="wrap"><span>Macro Connect is operated by Coparse, Inc. dba Macro. Questions: support@macro.com</span><nav><a href="/catalog">Catalog</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+<script src="/assets/copy.js?v=d18248038a3b"></script>
+</body>
+</html>

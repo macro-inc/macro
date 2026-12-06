@@ -1,11 +1,12 @@
-//! A self-serve customer proves its billing email: Connect mails a single-use
-//! link at signup (and on request, and after the email changes), and following
-//! it marks the email proven. Until then the gateway routes answer 403
-//! `email_unverified` (see `require_verified_email` in `main.rs`).
+//! A self-serve customer proves its account email (the rules are in
+//! `domain::service::verification`): asking for a new link, and the page the
+//! mailed link opens. Until the email is proven the gateway routes answer
+//! 403 `email_unverified` (see `require_verified_email`).
 //!
-//! Links are stored only as the SHA-256 of their token, and neither the token
+//! The token is read from the query and handed to the service; neither it
 //! nor the link is ever logged.
 
+use askama::Template;
 use axum::{
     Extension, Json, Router,
     extract::{RawQuery, State},
@@ -13,84 +14,17 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{Duration, Utc};
 use connect_client::wire::ErrorResponse;
-use rand::RngCore as _;
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
-use crate::{
-    domain::{Customer, EMAIL_VERIFICATION_HOURS, Period},
-    inbound::AccountsState,
+use super::{
+    axum_router::ApiState,
+    filters::{self, render},
 };
-use connect_core::{domain::Error, inbound::api_error};
-use connect_site::render;
-
-/// Links one customer may be sent in an hour.
-const LINKS_PER_HOUR: u64 = 3;
-
-/// Mails the customer a new verification link for `email`. Without a mailer
-/// this is `Conflict("mail_not_configured")`; a delivery that fails is logged
-/// and is `Conflict("mail_failed")`, which `resend` answers as a 502. The link
-/// is stored before it's sent, so a failed delivery still counts against the
-/// hourly limit.
-pub async fn send(state: &AccountsState, customer_id: Uuid, email: &str) -> Result<(), Error> {
-    let mailer = state
-        .mailer
-        .as_ref()
-        .ok_or(Error::Conflict("mail_not_configured"))?;
-    let mut bytes = zeroize::Zeroizing::new([0_u8; 32]);
-    rand::rng().fill_bytes(&mut *bytes);
-    let token = zeroize::Zeroizing::new(URL_SAFE_NO_PAD.encode(*bytes));
-    let expires_at = Utc::now() + Duration::hours(EMAIL_VERIFICATION_HOURS);
-    state
-        .accounts
-        .create_email_verification(customer_id, email, &token_hash(&token), expires_at)
-        .await?;
-    let link = zeroize::Zeroizing::new(format!(
-        "{}/verify?token={}",
-        state.public_base.as_str(),
-        token.as_str()
-    ));
-    if let Err(error) = mailer.deliver_verification(email, &link).await {
-        tracing::warn!(%error, %customer_id, "verification link was not delivered");
-        return Err(Error::Conflict("mail_failed"));
-    }
-    Ok(())
-}
-
-/// After a billing email change: mails the new address a link when the change
-/// left a self-serve customer unproven, within the hourly limit. A link that
-/// isn't sent is logged; the change stands, and the customer can ask again.
-pub async fn email_changed(state: &AccountsState, customer: &Customer, previous: Option<&str>) {
-    let Some(email) = customer.billing_email.as_deref() else {
-        return;
-    };
-    if !customer.email_unverified()
-        || previous.is_some_and(|previous| previous.eq_ignore_ascii_case(email))
-    {
-        return;
-    }
-    let since = Utc::now() - Duration::hours(1);
-    let result = match state
-        .accounts
-        .email_verifications_since(customer.id, since)
-        .await
-    {
-        Ok(sent) if sent >= LINKS_PER_HOUR => Err(Error::Conflict("verification_limit")),
-        Ok(_) => send(state, customer.id, email).await,
-        Err(error) => Err(error),
-    };
-    if let Err(error) = result {
-        tracing::warn!(%error, customer_id = %customer.id, "verification link for a changed email was not sent");
-    }
-}
-
-fn token_hash(token: &str) -> [u8; 32] {
-    Sha256::digest(token.as_bytes()).into()
-}
+use crate::domain::{ResendError, service::error_kind};
+use connect_core::inbound::api_error;
+use connect_site::render::bare;
 
 type Failure = (StatusCode, Json<ErrorResponse>);
 
@@ -103,66 +37,42 @@ fn failure(status: StatusCode, code: &str) -> Failure {
     )
 }
 
-#[utoipa::path(post, path = "/v1/account/email/verification", responses((status = 202, description = "`{\"status\": \"sent\"}`: a new link is on its way to the billing email; it works for 24 hours and once"), (status = 401), (status = 409, body = ErrorResponse, description = "email_verified: already proven; billing_email_required: no email to prove; mail_not_configured"), (status = 429, body = ErrorResponse, description = "verification_limit: three links an hour"), (status = 502, body = ErrorResponse, description = "mail_failed: the mail could not be sent; try again later")), security(("customer_key" = [])))]
-pub async fn resend(
-    State(state): State<AccountsState>,
+#[utoipa::path(post, path = "/v1/account/email/verification", responses((status = 202, description = "`{\"status\": \"sent\"}`: a new link is on its way to the account email; it works for 24 hours and once"), (status = 401), (status = 409, body = ErrorResponse, description = "email_verified: already proven; billing_email_required: no email to prove; mail_not_configured"), (status = 429, body = ErrorResponse, description = "verification_limit: three links an hour"), (status = 502, body = ErrorResponse, description = "mail_failed: the mail could not be sent; try again later")), security(("customer_key" = [])))]
+pub(crate) async fn resend(
+    State(api): State<ApiState>,
     Extension(customer_id): Extension<Uuid>,
 ) -> Result<(StatusCode, Json<Value>), Failure> {
-    let accounts = &state.accounts;
-    let customer = accounts
-        .customers(Some(customer_id), Period::containing(Utc::now()))
-        .await
-        .map_err(api_error)?
-        .pop()
-        .ok_or_else(|| api_error(Error::NotFound))?;
-    if !customer.email_unverified() {
-        return Err(failure(StatusCode::CONFLICT, "email_verified"));
-    }
-    let Some(email) = customer.billing_email else {
-        return Err(failure(StatusCode::CONFLICT, "billing_email_required"));
-    };
-    let since = Utc::now() - Duration::hours(1);
-    if accounts
-        .email_verifications_since(customer_id, since)
-        .await
-        .map_err(api_error)?
-        >= LINKS_PER_HOUR
-    {
-        return Err(failure(StatusCode::TOO_MANY_REQUESTS, "verification_limit"));
-    }
-    match send(&state, customer_id, &email).await {
+    match api.service.resend_verification(customer_id).await {
         Ok(()) => Ok((StatusCode::ACCEPTED, Json(json!({"status": "sent"})))),
-        Err(Error::Conflict("mail_failed")) => Err(failure(StatusCode::BAD_GATEWAY, "mail_failed")),
-        Err(error) => Err(api_error(error)),
+        Err(ResendError::EmailVerified) => Err(failure(StatusCode::CONFLICT, "email_verified")),
+        Err(ResendError::NoEmail) => Err(failure(StatusCode::CONFLICT, "billing_email_required")),
+        Err(ResendError::Limited) => {
+            Err(failure(StatusCode::TOO_MANY_REQUESTS, "verification_limit"))
+        }
+        Err(ResendError::MailFailed) => Err(failure(StatusCode::BAD_GATEWAY, "mail_failed")),
+        Err(ResendError::Other(error)) => Err(api_error(error)),
     }
 }
 
-/// The page the mailed link opens. Whatever is wrong with the token (missing,
-/// unknown, used, expired, or for an email the account no longer has), the
+/// The page the mailed link opens. Whatever is wrong with the token, the
 /// answer is the same 400 page.
-async fn verify(State(state): State<AccountsState>, RawQuery(query): RawQuery) -> Response {
+async fn verify(State(api): State<ApiState>, RawQuery(query): RawQuery) -> Response {
     let token = query.as_deref().and_then(|query| {
         url::form_urlencoded::parse(query.as_bytes())
             .find(|(key, _)| key == "token")
             .map(|(_, value)| zeroize::Zeroizing::new(value.into_owned()))
     });
-    let verified = match token.filter(|token| !token.is_empty()) {
-        Some(token) => match state.accounts.verify_email(&token_hash(&token)).await {
-            Ok(verified) => verified.is_some(),
-            Err(error) => {
-                tracing::error!(%error, "email verification failed");
-                return no_store(StatusCode::INTERNAL_SERVER_ERROR, failed_page());
-            }
-        },
-        None => false,
-    };
-    if verified {
-        no_store(StatusCode::OK, confirmed_page())
-    } else {
-        no_store(
+    let token = token.as_deref().map_or("", String::as_str);
+    match api.service.verify_email(token).await {
+        Ok(true) => no_store(StatusCode::OK, confirmed_page()),
+        Ok(false) => no_store(
             StatusCode::BAD_REQUEST,
-            expired_page(state.public_base.as_str()),
-        )
+            expired_page(api.public_base.as_str()),
+        ),
+        Err(error) => {
+            tracing::error!(error.kind = error_kind(&error), "email verification failed");
+            no_store(StatusCode::INTERNAL_SERVER_ERROR, failed_page())
+        }
     }
 }
 
@@ -179,39 +89,36 @@ fn no_store(status: StatusCode, page: String) -> Response {
         .into_response()
 }
 
+#[derive(Template)]
+#[template(path = "verification_confirmed.html")]
+struct Confirmed;
+
 fn confirmed_page() -> String {
-    render::bare(
-        "Email confirmed",
-        r#"<span class="label">Macro Connect</span>
-<h1>Email confirmed</h1>
-<p>Your API key now reaches connect sessions and the MCP gateway. You can close this window.</p>"#,
-    )
+    bare("Email confirmed", &render(&Confirmed))
+}
+
+#[derive(Template)]
+#[template(path = "verification_expired.html")]
+struct Expired<'a> {
+    base: &'a str,
 }
 
 fn expired_page(base: &str) -> String {
-    render::bare(
-        "This link expired",
-        &format!(
-            r#"<span class="label">Macro Connect</span>
-<h1>This link is used or expired</h1>
-<p>Confirmation links work once, for 24 hours, and only for the account's current email.</p>
-<p>For a new one, ask with your API key; it goes to the account's email:</p>
-<pre>curl -X POST {base}/v1/account/email/verification \
-  -H "Authorization: Bearer $KEY"</pre>"#,
-            base = html_escape::encode_text(base),
-        ),
-    )
+    bare("This link expired", &render(&Expired { base }))
 }
 
+#[derive(Template)]
+#[template(path = "verification_failed.html")]
+struct Failed;
+
 fn failed_page() -> String {
-    render::bare(
-        "Couldn't confirm",
-        r#"<h1>Couldn't confirm</h1>
-<p>Something went wrong on our side. Open the link again in a minute.</p>"#,
-    )
+    bare("Couldn't confirm", &render(&Failed))
 }
 
 /// The page the mailed link opens.
-pub fn routes() -> Router<AccountsState> {
+pub(crate) fn routes() -> Router<ApiState> {
     Router::new().route("/verify", get(verify))
 }
+
+#[cfg(test)]
+mod test;

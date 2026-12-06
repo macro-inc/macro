@@ -2,25 +2,40 @@
 
 ## What it is
 
-Customer accounts: keys and usage, the operator API that provisions customers
-(`/v1/operator/customers*`), self-serve signup, email verification, and the
-customer-key middleware (`customer_auth`, `meter`, `require_verified_email`)
-every protected route runs.
+Customer accounts: keys, usage, the operator API, signup, email
+verification, and the customer-key middleware (`customer_auth`, `meter`,
+`require_verified_email`).
 
 ## Scope
 
-- Owns: `domain` (`AccountRepository`, `Mailer` ports) and `inbound`.
-- Not here: operator authentication → `connect_admin`; storage →
-  `connect_store`; the router's composition → `connect_server`.
+- `domain::service::AccountsService` holds every rule; handlers parse, call it
+  once, and map its outcome. Ports: `AccountRepository` (`connect_store`),
+  `Mailer` (`connect_server`'s `SesMailer`). Operator auth → `connect_admin`; composition → `connect_server`.
 
-## Boundaries
+## Frozen
 
-- Depends on `connect_core`, `connect_site`, `connect_client`. The domain has no
-  transport (`--no-default-features` builds without axum).
+- Routes, statuses, error codes, `connect_client::wire` JSON, port signatures,
+  page bytes (`snapshots/`), the `/verify?token=` link.
+
+## Deliberate exceptions
+
+- Ports use `#[async_trait]`: they are `Arc<dyn ...>`.
+
+## Logs
+
+- Fields are opaque ids (UUIDs) and codes only: never an
+  address, name, token, link, client secret, IP, or a provider's message.
+  `test_logs::Logs` captures the log in tests to prove it.
+
+## Checks
+
+- `cargo nextest run -p connect_accounts`; `cargo check -p connect_accounts
+  --no-default-features` (the domain has no axum or askama).
+- Pages are askama `templates/` with the `text`/`attr` filters. A change to
+  one: `INSTA_UPDATE=always cargo nextest run -p connect_accounts`, then read
+  every changed `.snap`.
 
 ## Gotchas
 
-- `meter` classifies routes by `connect_core::domain::routes`; a route added to
-  the customer-key router is metered as `api_request` without more work.
 - Whole-app tests of these routes live in `connect_server` (`accounts_test`,
-  `signup_test`).
+  `signup_test`); `meter` counts unknown routes as `api_request`.

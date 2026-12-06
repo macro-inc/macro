@@ -1,0 +1,6 @@
+<span class="label">Macro Connect</span>
+<h1>This link is used or expired</h1>
+<p>Confirmation links work once, for 24 hours, and only for the account's current email.</p>
+<p>For a new one, ask with your API key; it goes to the account email:</p>
+<pre>curl -X POST {{ base|text }}/v1/account/email/verification \
+  -H "Authorization: Bearer $KEY"</pre>
