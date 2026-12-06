@@ -33,6 +33,7 @@ required-features = ["cli"]
 base64 = { workspace = true }
 clap = { workspace = true, optional = true }
 crc32fast = { workspace = true }
+font_db = { path = "../font_db" }
 gif = { workspace = true }
 miniz_oxide = { workspace = true }
 nom = { workspace = true }

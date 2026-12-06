@@ -45,7 +45,15 @@ fn to_json(v: &impl serde::Serialize) -> Result<String, JsError> {
     serde_json::to_string(v).map_err(js_err)
 }
 
-/// Registers an extra font file (TTF, OTF, or TTC) for every document.
+/// The replacements the engine draws a family with when it is not
+/// registered, best first (JSON array), so a host can load them on demand.
+#[wasm_bindgen(js_name = fontSubstitutes)]
+pub fn font_substitutes(family: &str) -> Result<String, JsError> {
+    to_json(&crate::font::substitutes_for(family))
+}
+
+/// Registers an extra font file (TTF, OTF, TTC, WOFF or WOFF2) for every
+/// document; a variable font adds a face per style it can draw.
 #[wasm_bindgen(js_name = registerFont)]
 pub fn register_font(bytes: Vec<u8>) -> usize {
     FONTS.with(|f| f.borrow_mut().register(bytes).len())
@@ -380,6 +388,23 @@ impl PptxDocument {
     #[wasm_bindgen(js_name = missingFonts)]
     pub fn missing_fonts(&self) -> Result<String, JsError> {
         FONTS.with(|f| to_json(&self.editor.presentation().missing_fonts(&f.borrow())))
+    }
+
+    /// The Latin font families the document's text names, most used first
+    /// (JSON array).
+    #[wasm_bindgen(js_name = fontFamilies)]
+    pub fn font_families(&mut self) -> Result<String, JsError> {
+        to_json(&self.pres().font_families())
+    }
+
+    /// How each family (JSON array of names) is drawn: JSON array of
+    /// `{family, kind: "exact" | "embedded" | "substitute" | "fallback",
+    /// drawnWith?}`, where substitutes and fallbacks name the family drawn.
+    #[wasm_bindgen(js_name = fontResolution)]
+    pub fn font_resolution(&mut self, families: &str) -> Result<String, JsError> {
+        let families: Vec<String> = serde_json::from_str(families).map_err(js_err)?;
+        let resolved = FONTS.with(|f| self.pres().resolve_fonts(&f.borrow(), &families));
+        to_json(&resolved)
     }
 
     /// The fonts the document embeds, with whether each is drawn (JSON

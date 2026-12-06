@@ -14,10 +14,13 @@ const LOCA: u32 = u32::from_be_bytes(*b"loca");
 const HMTX: u32 = u32::from_be_bytes(*b"hmtx");
 const HHEA: u32 = u32::from_be_bytes(*b"hhea");
 const HEAD: u32 = u32::from_be_bytes(*b"head");
+/// The largest decompressed WOFF2 table data accepted: well above any real
+/// font, and below what a 32-bit (wasm) address space can hold.
+const MAX_FONT_BYTES: usize = 256 * 1024 * 1024;
 
 /// The font as `sfnt` bytes: unpacked when `bytes` is WOFF or WOFF2,
 /// borrowed otherwise. `None` for a damaged container.
-pub(crate) fn to_sfnt(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
+pub fn to_sfnt(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
     match be32(bytes, 0)? {
         WOFF => woff1(bytes).map(Cow::Owned),
         WOFF2 => woff2(bytes).map(Cow::Owned),
@@ -216,7 +219,12 @@ fn woff2(b: &[u8]) -> Option<Vec<u8>> {
         // Collections are not served for the web; not supported.
         return None;
     }
-    let total: usize = entries.iter().map(|e| e.length).sum();
+    let total = entries
+        .iter()
+        .try_fold(0usize, |sum, e| sum.checked_add(e.length))?;
+    if total > MAX_FONT_BYTES {
+        return None;
+    }
     let compressed = c.bytes(compressed_len)?;
     let mut data = Vec::with_capacity(total);
     brotli_decompressor::Decompressor::new(compressed, 4096)
@@ -226,10 +234,14 @@ fn woff2(b: &[u8]) -> Option<Vec<u8>> {
     if data.len() != total {
         return None;
     }
-    let mut at = 0;
+    let mut at: usize = 0;
     let mut raw: Vec<(u32, &[u8], bool)> = Vec::with_capacity(count);
     for e in &entries {
-        raw.push((e.tag, &data[at..at + e.length], e.transformed));
+        raw.push((
+            e.tag,
+            data.get(at..at.checked_add(e.length)?)?,
+            e.transformed,
+        ));
         at += e.length;
     }
     let find = |tag: u32| raw.iter().find(|t| t.0 == tag);

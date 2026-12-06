@@ -197,8 +197,15 @@ Arial/Times New Roman/Courier New, Carlito for Calibri, Caladea for Cambria,
 DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
-those (`font::SUBSTITUTES`), and hosts can register more font files.
-`Presentation::missing_fonts` reports what a deck asked for but did not get.
+those (`font::SUBSTITUTES`), and hosts can register more font files:
+TrueType, OpenType, collections, and WOFF/WOFF2 (unpacked by `font_db`). A
+variable font is entered once per style it can draw (regular and bold
+weights, upright and italic), each at its place on the font's axes, so its
+bold is real rather than synthetic. `Presentation::missing_fonts` reports what
+a deck asked for but did not get, `FontDb::resolve` (wasm `fontResolution`)
+says how each family is drawn (exact, embedded, substitute, fallback), and
+`font::substitutes_for` (wasm `fontSubstitutes`) names the replacements a
+host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
 `font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType

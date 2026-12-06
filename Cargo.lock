@@ -9216,9 +9216,9 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 name = "fig_engine"
 version = "0.1.0"
 dependencies = [
- "brotli-decompressor",
  "clap",
  "console_error_panic_hook",
+ "font_db",
  "gif",
  "image-webp",
  "miniz_oxide",
@@ -9409,6 +9409,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c92d9081c7ab3bd83ef1eecdfad090f3d966e3ce74106779664114cfe1a6274"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "font_db"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+ "miniz_oxide",
+ "skrifa",
 ]
 
 [[package]]
@@ -17281,6 +17290,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "crc32fast",
+ "font_db",
  "gif",
  "js-sys",
  "miniz_oxide",
