@@ -316,9 +316,13 @@ export function createTagPickerSession(props: {
     );
   };
 
+  // One add at a time: a second Enter or click while one is on its way would
+  // add the tag twice.
+  let creating = false;
   const createTag = async (scope: TagScope) => {
     const value = createDraftLabel().trim();
-    if (!value) return;
+    if (!value || creating) return;
+    creating = true;
 
     // The add is dropped if another login takes over before it is sent.
     const session = queryAccountSession();
@@ -346,6 +350,8 @@ export function createTagPickerSession(props: {
       props.onClose();
     } catch (error) {
       console.error('Failed to create tag', error);
+    } finally {
+      creating = false;
     }
   };
 

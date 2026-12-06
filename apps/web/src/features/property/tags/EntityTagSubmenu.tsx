@@ -95,8 +95,9 @@ function EntityTagSubmenuOwner(props: {
   const docTags = useDocTags(props.entity.id, entityType);
   let content: HTMLDivElement | undefined;
 
-  // A picker closes synchronously after starting its save. Keep the mutation
-  // owner mounted until that write settles, including a failed write.
+  // A picker closes synchronously after starting its save, and the closed
+  // submenu unmounts it while the write it started settles. Until then,
+  // `saving` keeps Add tag from opening another picker over that write.
   const trackedDocTags: DocTags = {
     ...docTags,
     setTagSelection: async (selection) => {
