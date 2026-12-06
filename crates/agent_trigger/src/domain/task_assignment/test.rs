@@ -708,3 +708,90 @@ async fn an_agent_s_assignment_too_deep_in_a_teammate_s_chain_is_declined_in_the
 
     assert!(broker.0.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_brief_names_only_the_agent_in_its_agent_field() {
+    let codex = bot_id::CODEX_BOT_ID;
+    let named = TaskBrief {
+        agent_id: Some(codex.into_storage_id().as_ref().to_owned()),
+        ..brief()
+    };
+    assert!(named.names_agent(codex));
+    assert!(!named.names_agent(BotId::TEST_A));
+    assert!(!brief().names_agent(codex));
+    let unreadable = TaskBrief {
+        agent_id: Some("macro|person@example.com".to_owned()),
+        ..brief()
+    };
+    assert!(!unreadable.names_agent(codex));
+}
+
+/// The task's Agent was cleared or replaced after the assignment was written
+/// and before it was read: the agent it no longer names starts nothing, and
+/// says nothing in the task's discussion.
+#[tokio::test]
+async fn an_agent_the_task_no_longer_names_is_not_started() {
+    use crate::domain::service::*;
+    use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
+    use messages::domain::api::MockMessageCommands;
+
+    for now in [None, Some(BotId::TEST_A)] {
+        let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
+        assignment.bots = vec![bot_id::CODEX_BOT_ID];
+        let mut bots = MockAgentBotLookup::new();
+        bots.expect_get_agent()
+            .returning(|_| Box::pin(async { Ok(None) }));
+        bots.expect_get_bot().returning(|id| {
+            Box::pin(async move {
+                Ok(Some(bots::domain::models::Bot::system(
+                    bot_id::system_bot(id).unwrap(),
+                )))
+            })
+        });
+        let mut history = MockThreadHistory::new();
+        let receipt = access(&assignment);
+        history
+            .expect_authorize_invocation()
+            .returning(move |_, _, root| {
+                let invocation = AuthorizedInvocation::new(receipt.clone(), root);
+                Box::pin(async { Ok(Some(invocation)) })
+            });
+        let mut sessions = MockAgentSessionRepo::new();
+        sessions
+            .expect_find_for_thread()
+            .returning(|_, _| Box::pin(async { Ok(ThreadSession::None) }));
+        let trigger = AgentTriggerService::new(
+            sessions,
+            bots,
+            MockTeamMembershipLookup::new(),
+            MockChannelParticipationLookup::new(),
+            MockExplicitReplyExtractor::new(),
+            MockImplicitTriggerJudge::new(),
+            history,
+        );
+        let mut context = MockTaskAssignmentContext::new();
+        context.expect_task_brief().once().returning(move |_| {
+            Box::pin(async move {
+                Ok(Some(TaskBrief {
+                    agent_id: now.map(|bot| bot.into_storage_id().as_ref().to_owned()),
+                    ..brief()
+                }))
+            })
+        });
+        // No discussion post and no people lookup are expected: either
+        // would fail the test.
+        let broker = RecordedEvents::default();
+        process_task_assignment(
+            &trigger,
+            &broker,
+            &MockMessageCommands::new(),
+            &context,
+            &crate::domain::context::MockPeopleDirectory::new(),
+            &guard(not_a_teammate()),
+            &assignment,
+        )
+        .await
+        .unwrap();
+        assert!(broker.0.lock().unwrap().is_empty(), "started with {now:?}");
+    }
+}

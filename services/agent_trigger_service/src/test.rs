@@ -1,5 +1,6 @@
 //! Moving agents from Assignees to the Agent field (migration
-//! `20261206064645_move_agents_from_assignees_to_agent`) starts no agent.
+//! `20261206064645_move_agents_from_assignees_to_agent`) starts no agent;
+//! clearing a task's Agent stops its agent, or keeps it from starting.
 //!
 //! How the test stands where production stands: `sqlx::test` applies every
 //! migration to an empty database, this one included, where it moves
@@ -266,6 +267,10 @@ struct Worker {
     harness: Arc<RecordingHarness>,
     /// Records already handed to the worker.
     consumed: usize,
+    /// Where the document service and the Markdown renderer answer:
+    /// [`CLOSED`] unless a test stands them up.
+    documents_url: String,
+    lexical_url: String,
 }
 
 impl Worker {
@@ -276,6 +281,8 @@ impl Worker {
             spawner: TrackedSpawner::default(),
             harness: Arc::new(RecordingHarness::default()),
             consumed: 0,
+            documents_url: CLOSED.to_owned(),
+            lexical_url: CLOSED.to_owned(),
         }
     }
 
@@ -297,8 +304,9 @@ impl Worker {
     async fn drain(&mut self) -> anyhow::Result<Vec<DecodedTrigger>> {
         let pool = self.pool.clone();
         let publisher = self.broker();
-        let lexical = LexicalClient::new("test".to_owned(), CLOSED.to_owned());
-        let documents = DocumentStorageServiceClient::new("test".to_owned(), CLOSED.to_owned());
+        let lexical = LexicalClient::new("test".to_owned(), self.lexical_url.clone());
+        let documents =
+            DocumentStorageServiceClient::new("test".to_owned(), self.documents_url.clone());
         let pricing = ai_billing::AiPricing::new(
             ai_billing::PlanAllowances {
                 free: ai_billing::IncludedAllowanceCents::new(0)?,
@@ -787,5 +795,241 @@ async fn moving_agents_to_the_agent_field_starts_nothing(
         "the control assigns agent A"
     );
 
+    Ok(())
+}
+
+/// Tasks whose Agent the clearing tests change. Agent A works on the first
+/// two: A in their Agent, and A's session running, rooted in the discussion
+/// its assignment opened. The other two start with no agent.
+const TASK_CLEARED: &str = "00000000-0000-4000-8000-0000000000f1";
+const TASK_REMOVED: &str = "00000000-0000-4000-8000-0000000000f2";
+const TASK_SET: &str = "00000000-0000-4000-8000-0000000000f3";
+const TASK_SET_THEN_CLEARED: &str = "00000000-0000-4000-8000-0000000000f4";
+/// Agent A's running sessions on the first two tasks.
+const SESSION_CLEARED: &str = "00000000-0000-7000-8000-0000000000e1";
+const SESSION_REMOVED: &str = "00000000-0000-7000-8000-0000000000e2";
+/// The second task's Agent row, which the test removes.
+const AGENT_ROW_REMOVED: &str = "00000000-0000-7000-8000-0000000000f2";
+
+const CLEAR_SEED: &str = r#"
+INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES
+    ('c1111111-1111-4111-8111-111111111111', 'person@agent-field.test', 'person@agent-field.test', 'cus_person');
+INSERT INTO "User" (id, email, name, "stripeCustomerId", macro_user_id) VALUES
+    ('macro|person@agent-field.test', 'person@agent-field.test', 'Person', 'cus_person', 'c1111111-1111-4111-8111-111111111111');
+INSERT INTO bots (id, kind, owner_user_id, name, handle, has_agent) VALUES
+    ('0000000a-0000-4000-8000-00000000000a', 'owned', 'macro|person@agent-field.test', 'Agent A', 'agent-a', true);
+INSERT INTO "Document" (id, name, owner) VALUES
+    ('00000000-0000-4000-8000-0000000000f1', 'Cleared', 'macro|person@agent-field.test'),
+    ('00000000-0000-4000-8000-0000000000f2', 'Removed', 'macro|person@agent-field.test'),
+    ('00000000-0000-4000-8000-0000000000f3', 'Set', 'macro|person@agent-field.test'),
+    ('00000000-0000-4000-8000-0000000000f4', 'Set then cleared', 'macro|person@agent-field.test');
+INSERT INTO document_sub_type (document_id, sub_type)
+SELECT id, 'task' FROM "Document" WHERE id LIKE '00000000-0000-4000-8000-0000000000f%';
+INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+SELECT id::uuid, 'document', 'macro|person@agent-field.test', 'user', 'owner'
+FROM "Document" WHERE id LIKE '00000000-0000-4000-8000-0000000000f%';
+
+INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES
+    ('00000000-0000-7000-8000-0000000000f1', '00000000-0000-4000-8000-0000000000f1', 'TASK', '00000001-0000-0000-0000-000000000017',
+     '{"type": "EntityReference", "value": [{"entity_id": "bot|0000000a-0000-4000-8000-00000000000a", "entity_type": "USER"}]}'),
+    ('00000000-0000-7000-8000-0000000000f2', '00000000-0000-4000-8000-0000000000f2', 'TASK', '00000001-0000-0000-0000-000000000017',
+     '{"type": "EntityReference", "value": [{"entity_id": "bot|0000000a-0000-4000-8000-00000000000a", "entity_type": "USER"}]}');
+
+INSERT INTO comms_messages (id, sender_id, content, parent_entity_type, parent_entity_id) VALUES
+    ('00000000-0000-7000-8000-0000000000d1', 'bot|0000000a-0000-4000-8000-00000000000a', 'Working on this task…',
+     'document', '00000000-0000-4000-8000-0000000000f1'),
+    ('00000000-0000-7000-8000-0000000000d2', 'bot|0000000a-0000-4000-8000-00000000000a', 'Working on this task…',
+     'document', '00000000-0000-4000-8000-0000000000f2');
+INSERT INTO agent_session_source (id, kind, actor_user_id, task_id) VALUES
+    ('00000000-0000-7000-8000-0000000000c1', 'task_assigned', 'macro|person@agent-field.test', '00000000-0000-4000-8000-0000000000f1'),
+    ('00000000-0000-7000-8000-0000000000c2', 'task_assigned', 'macro|person@agent-field.test', '00000000-0000-4000-8000-0000000000f2');
+INSERT INTO agent_session (id, owner_id, bot_id, model, harness, workspace, for_warming, thread_id, source_id, turn_state) VALUES
+    ('00000000-0000-7000-8000-0000000000e1', 'macro|person@agent-field.test', '0000000a-0000-4000-8000-00000000000a',
+     'model', 'harness', 'workspace', false, '00000000-0000-7000-8000-0000000000d1', '00000000-0000-7000-8000-0000000000c1', 'running'),
+    ('00000000-0000-7000-8000-0000000000e2', 'macro|person@agent-field.test', '0000000a-0000-4000-8000-00000000000a',
+     'model', 'harness', 'workspace', false, '00000000-0000-7000-8000-0000000000d2', '00000000-0000-7000-8000-0000000000c2', 'running');
+"#;
+
+/// The stops the harness was asked for since the last look: who asked, and
+/// which session. It is asked for nothing else.
+fn stops(worker: &Worker) -> Vec<(String, Uuid)> {
+    std::mem::take(&mut *worker.harness.0.lock().expect("harness lock"))
+        .into_iter()
+        .map(|(user, session, action)| {
+            assert!(matches!(action, SessionAction::Stop), "{action:?}");
+            (user, session)
+        })
+        .collect()
+}
+
+/// The stop of `session`, asked as the person whose assignment started it.
+fn stop_of(session: &str) -> (String, Uuid) {
+    (
+        PERSON.to_owned(),
+        Uuid::parse_str(session).expect("a session id"),
+    )
+}
+
+/// Agent A in a task's Agent, written as the app writes it.
+async fn set_agent_a(properties: &impl PropertiesService, task: &str) -> anyhow::Result<()> {
+    properties
+        .set_entity_property(
+            &edit_task(task),
+            SystemPropertyKey::AGENT_UUID,
+            Some(SetPropertyValue::EntityReference {
+                reference: EntityReference::new(AGENT_A, EntityType::User),
+            }),
+        )
+        .await?;
+    Ok(())
+}
+
+/// The agents an assignment asked the harness to start, from what the
+/// worker published.
+fn started(worker: &Worker) -> Vec<(String, String)> {
+    worker
+        .recorded
+        .records()
+        .iter()
+        .filter_map(|record| serde_json::from_slice::<Value>(&record.payload).ok())
+        .filter(|event| event["metadata"]["source"] == "assigned_to_task")
+        .map(|event| {
+            (
+                event["metadata"]["parent"]["id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                event["metadata"]["bot_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The document service and Markdown renderer, answering for every seeded
+/// task, so an assignment can read the task it starts an agent on.
+async fn task_services() -> wiremock::MockServer {
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path_regex(r"^/internal/documents/[^/]+/basic$"))
+        .respond_with(|request: &Request| {
+            let id = request.url.path().split('/').nth(3).unwrap_or_default();
+            ResponseTemplate::new(200).set_body_json(json!({
+                "documentId": id,
+                "documentName": "A task",
+                "owner": PERSON,
+                "subType": "task",
+                "deletedAt": null,
+            }))
+        })
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(r"^/markdown/[^/]+$"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": "Do the task." })))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// Clearing a task's Agent, the way the app clears it (a write of no value
+/// through the properties service), or removing the property row, stops the
+/// session the agent's assignment started.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn clearing_a_tasks_agent_stops_its_running_session(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::raw_sql(CLEAR_SEED).execute(&pool).await?;
+    let mut worker = Worker::new(pool.clone());
+    let properties = properties_service(&worker, RecordingNotifications::default());
+
+    properties
+        .set_entity_property(
+            &edit_task(TASK_CLEARED),
+            SystemPropertyKey::AGENT_UUID,
+            None,
+        )
+        .await?;
+    let decoded = worker.drain().await?;
+    assert_eq!(decoded.len(), 1, "the worker read the clear");
+    let change = decoded[0]
+        .agent_change
+        .as_ref()
+        .expect("a clear is a change");
+    assert_eq!(
+        (change.task_id.as_str(), change.agent),
+        (TASK_CLEARED, None)
+    );
+    assert_eq!(stops(&worker), [stop_of(SESSION_CLEARED)]);
+
+    properties
+        .delete_entity_property(
+            &edit_task(TASK_REMOVED),
+            Uuid::parse_str(AGENT_ROW_REMOVED)?,
+        )
+        .await?;
+    let decoded = worker.drain().await?;
+    assert_eq!(decoded.len(), 1, "the worker read the removal");
+    assert_eq!(decoded[0].event_type, "entity_property.deleted");
+    assert_eq!(stops(&worker), [stop_of(SESSION_REMOVED)]);
+    assert!(started(&worker).is_empty());
+    Ok(())
+}
+
+/// An agent set and then cleared before the worker reads the setting never
+/// starts: its session would open after the clear's stop looked for one, and
+/// run to the end (seen on a local stack as a set and a clear 4 ms apart, the
+/// session opening 180 ms after the clear).
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_cleared_before_its_assignment_is_read_never_starts(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::raw_sql(CLEAR_SEED).execute(&pool).await?;
+    let services = task_services().await;
+    let mut worker = Worker::new(pool.clone());
+    worker.documents_url = services.uri();
+    worker.lexical_url = services.uri();
+    let properties = properties_service(&worker, RecordingNotifications::default());
+    let agent_a = "0000000a-0000-4000-8000-00000000000a".to_owned();
+
+    // Control: an agent that stays set starts.
+    set_agent_a(&properties, TASK_SET).await?;
+    worker.drain().await?;
+    assert_eq!(started(&worker), [(TASK_SET.to_owned(), agent_a.clone())]);
+
+    // Set, then cleared before the worker reads either write.
+    set_agent_a(&properties, TASK_SET_THEN_CLEARED).await?;
+    properties
+        .set_entity_property(
+            &edit_task(TASK_SET_THEN_CLEARED),
+            SystemPropertyKey::AGENT_UUID,
+            None,
+        )
+        .await?;
+    let decoded = worker.drain().await?;
+    assert!(
+        decoded[0].assignment.is_some(),
+        "the setting still reads as an assignment"
+    );
+    assert_eq!(
+        started(&worker),
+        [(TASK_SET.to_owned(), agent_a)],
+        "the cleared agent started"
+    );
+    let posted = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM comms_messages WHERE parent_entity_id = $1"#,
+        TASK_SET_THEN_CLEARED,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(
+        posted, 0,
+        "the cleared agent posted in the task's discussion"
+    );
     Ok(())
 }

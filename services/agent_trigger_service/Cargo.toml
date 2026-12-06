@@ -52,3 +52,4 @@ models_properties = { path = "../../crates/models_properties" }
 serde_json = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 uuid = { workspace = true }
+wiremock = { workspace = true }
