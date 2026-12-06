@@ -233,17 +233,21 @@ attempt, so a busy database never fails a computer or abandons an effect.
   An agent teammate's computer also wakes for what the teammate must hear
   about: a message that mentions it, a direct message to it, or a reply in a
   thread it posted in (the harness's `agent-teammate-wake` consumer of
-  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
-  internal `POST /internal/computers/agents/{user_id}/wake`
-  (`computer_wake_client`); and its own schedules, which the pass wakes
-  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
-  it missed once its streams reopen, and a one-off reminder that came due
-  while it slept fires late instead of being dropped.
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail; and its own
+  schedules, which the pass wakes within `SCHEDULE_LEAD` of `next_wake_at`.
+  The teammate catches up on what it missed once its streams reopen, and a
+  one-off reminder that came due while it slept fires late instead of being
+  dropped.
   These sources are moving, one per change, to one per-agent event log
-  (`crates/teammate_events`, nothing emits into it yet): a producer emits a
+  (`crates/teammate_events`; mail is on it): a producer emits a
   `TeammateEvent` in the transaction that changes its own state, and a kind
   that wakes asks for the wake in that same transaction (`hosted_runtimes`'
-  `AgentWakeRequests`). The computer pulls the log by cursor with `GET
+  `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
+  records it, which wakes the computer (the teammate still hears of the mail
+  on its SSE stream until it reads the event). DMs and
+  mentions still wake through the consumer above, and the internal
+  `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
+  stays until they move. The computer pulls the log by cursor with `GET
   /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
   the log's commit `LISTEN`) and acks it with `POST
   /computers/agents/me/events/ack`. A wake request keeps its first asker's

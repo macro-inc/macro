@@ -1079,6 +1079,17 @@ export const officeCrdtPptxText = defineFlag({
 });
 
 /**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
+});
+
+/**
  * The in-browser Photoshop editor (`block-psd`). Off shows uploaded `.psd`
  * and `.psb` files for download only, and hides creating them. On in dev;
  * deployed environments follow PostHog.

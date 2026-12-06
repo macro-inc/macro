@@ -76,7 +76,9 @@ On `main` the suites use caches no pull request job writes, so a pull
 request cannot leave files there that `main`'s verdict reads: runner volumes
 and remote sccaches of their own (`main-tests` and `main-tests-web`),
 code-mode assets built on that volume, and a nextest package selector built
-from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+from the tested tree. Namespace keeps only what a passing job writes to a
+volume, so a failing Vitest shard also saves its module cache to the Actions
+cache, and every shard restores the newest such copy over the volume's. They skip the Nix seed and wasm package HTTP cache.
 Only a run of `main` itself uses them: the base job compares the ref
 case-sensitively, since an expression's `==` would also match a branch
 named `Main`. This keeps pull request builds out by name, not by

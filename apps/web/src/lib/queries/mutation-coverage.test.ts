@@ -146,18 +146,16 @@ const policies = {
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
   CreateTask:
     'custom: client task id, grouped bin links, and a complete Soup record',
-  PlanTime:
-    "custom: client session id and links into the cached windows and the task's sessions",
-  UpdatePlannedSession:
-    'custom: whole-session move queued per session, and the window links',
-  DeletePlannedSession:
-    "custom: session removal from the cached windows and the task's sessions",
-  LogPlannedSession:
-    'custom: the session becomes an entry under its id; session and entry list links',
   StartTimerWithoutSession:
-    'authoritative: StartTimer for a server that cannot report the session it replaced',
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
   StopTimerWithoutSession:
-    'authoritative: StopTimer for a server from before planned sessions',
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
+  PlanTime: 'custom: client-minted session id in the planned session lists',
+  UpdatePlannedSession:
+    "custom: the session's new span in the planned session lists",
+  DeletePlannedSession: 'custom: the session leaves the planned session lists',
+  LogPlannedSession:
+    "custom: an entry under the session's id, its logged look, and Time logged on the task",
 } satisfies Record<
   string,
   | 'resolver'
