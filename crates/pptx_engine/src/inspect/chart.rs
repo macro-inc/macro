@@ -55,6 +55,8 @@ fn plot_kind(g: &GroupModel) -> &'static str {
         Kind::Radar => "radar",
         Kind::Bubble => "bubble",
         Kind::Stock => "stock",
+        // Office 2016 kinds the outline's ChartKind doesn't name.
+        Kind::Treemap | Kind::Sunburst => "other",
     }
 }
 

@@ -165,6 +165,7 @@ for (const mode of MODES) {
       await open(page);
       await selectTitle(page);
       await page.keyboard.press('Enter');
+      await expect(page.getByTestId('pptx-text-input')).toBeFocused();
       await page.keyboard.press('Control+Home');
       await page.keyboard.type('A');
       await expect.poll(async () => (await titleText(page)).text).toMatch(/^A/);
@@ -185,6 +186,7 @@ for (const mode of MODES) {
       if (!next) throw new Error('Slide 1 has no placeholder after its title.');
       await selectTitle(page);
       await page.keyboard.press('Enter');
+      await expect(page.getByTestId('pptx-text-input')).toBeFocused();
       await page.keyboard.press('ControlOrMeta+Enter');
       await page.keyboard.press('ControlOrMeta+Home');
       await page.keyboard.type('Q');
