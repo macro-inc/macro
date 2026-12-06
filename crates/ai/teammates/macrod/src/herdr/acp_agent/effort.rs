@@ -119,7 +119,7 @@ impl Adapter {
             .as_ref()
             .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
-        if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
+        if !same_session(session, &info) || !info.status.is_idle() {
             return Err(invalid_params(
                 "finish the current native turn or dialog before changing effort",
             ));

@@ -7,7 +7,7 @@ use entity_access_core::models::{
 };
 use feature_flags_core::FeatureFlags;
 use hosted_runtimes_core::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey, AgentSecret},
+    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
     enrollment::EnrollmentGeneration,
 };
 use macro_user_id::cowlike::CowLike;
@@ -16,7 +16,6 @@ use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::browser_network::BrowserCountry;
-use super::browser_network::key::BrowserNetworkKey;
 use super::models::{
     AgentApiKey, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
@@ -392,10 +391,6 @@ where
     ) -> Result<(), TeamAgentError> {
         if undo.credentials {
             self.api_keys.revoke_all(agent).await?;
-            self.repository
-                .set_browser_network_key(agent, None)
-                .await
-                .map_err(TeamAgentError::internal)?;
             self.release_mailbox(agent).await;
         }
         if undo.repo {

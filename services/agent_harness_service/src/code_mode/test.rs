@@ -418,9 +418,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // which of its own server events it has handled.
         "agent-harness.setAgentNextWake",
         "agent-harness.ackTeammateEvents",
-        // Only the computer's dedicated browser-network key authorizes these routes.
-        "agent-harness.renewOwnTeamAgentBrowserProxy",
-        "agent-harness.reportOwnTeamAgentBrowserProxyFailed",
         // The person's own call recording settings, which the route refuses
         // to every program anyway.
         "storage.setCallRecordingSettings",

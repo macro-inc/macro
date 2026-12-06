@@ -43,7 +43,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 - Live event resume replays at most 2 minutes (`src/events/subscribe.ts`).
 - Password vault classes are `@mcp-exclude`: secrets stay out of model context.
 - Carry the draft generation through every draft mutation and send draft
-  writes with `X-Email-Link-Id`. Mock SDK mutation tests.
-- Root Bun workspace member: dependency changes refresh
-  `nix-support/node_modules-hashes.json` via
-  `tooling/scripts/update-node-modules-hash.sh`. Harness port: 8101.
+  and label writes with `X-Email-Link-Id`. Mock SDK mutation tests.
+- Root Bun workspace member: refresh `nix-support/node_modules-hashes.json`
+  after dependency changes (`tooling/scripts/update-node-modules-hash.sh`).
+  Local harness port: 8101.

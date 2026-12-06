@@ -1,2 +1,2 @@
-An email to my mailbox (message `{{messageId}}`) came in and I didn't reply.
+An email came in to my mailbox and I didn't reply.
 {{said}}
