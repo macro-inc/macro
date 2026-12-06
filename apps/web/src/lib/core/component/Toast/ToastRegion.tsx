@@ -125,7 +125,7 @@ export function ToastRegion() {
         <Show when={!isMobile()}>
           {/* A tray that fails to load leaves toasts and uploads alone. */}
           <ErrorBoundary fallback={null}>
-            <Suspense>
+            <Suspense fallback={null}>
               <ImportJobsTray />
             </Suspense>
           </ErrorBoundary>

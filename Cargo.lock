@@ -307,6 +307,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_approval_events"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_approvals"
+version = "0.1.0"
+dependencies = [
+ "agent_approval_events",
+ "async-trait",
+ "axum",
+ "chrono",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_changes"
 version = "0.1.0"
 dependencies = [
@@ -1007,6 +1048,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
@@ -1330,9 +1372,11 @@ dependencies = [
  "ai_usage",
  "anyhow",
  "async-stripe",
+ "async-trait",
  "authentication_service_client",
  "axum",
  "chrono",
+ "futures",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
@@ -1526,6 +1570,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-macros",
+ "base64 0.22.1",
  "bot_id",
  "genai_telemetry",
  "macro_user_id",
@@ -1556,6 +1601,7 @@ dependencies = [
  "macro_env_var",
  "macro_user_id",
  "macro_uuid",
+ "opentelemetry",
  "rootcause",
  "serde",
  "serde_json",
@@ -1564,6 +1610,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "utoipa",
  "workspace-hack",
 ]
@@ -4737,6 +4784,7 @@ name = "channels"
 version = "0.1.0"
 dependencies = [
  "activity",
+ "agent_approval_events",
  "agent_correlation",
  "ai_toolset",
  "anyhow",
@@ -5125,6 +5173,7 @@ dependencies = [
  "claude_fold",
  "codex_fold",
  "crossterm 0.28.1",
+ "event_stream",
  "eventsource-stream",
  "firecracker_host_api",
  "flate2",
@@ -5175,7 +5224,6 @@ dependencies = [
  "tui-input",
  "uuid",
  "webbrowser",
- "webhook",
  "windows-sys 0.61.2",
  "wiremock",
  "workspace-hack",
@@ -5329,6 +5377,7 @@ dependencies = [
  "favorites",
  "filter_ast",
  "graphql_activity",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_channel",
  "graphql_common",
@@ -7251,6 +7300,8 @@ dependencies = [
  "access_requests",
  "account_manager",
  "activity",
+ "agent_approval_events",
+ "agent_approvals",
  "agent_changes",
  "agent_correlation",
  "agent_credentials",
@@ -7312,6 +7363,7 @@ dependencies = [
  "entity_registry",
  "entity_registry_db_utils",
  "entity_templates",
+ "event_stream",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -7323,6 +7375,7 @@ dependencies = [
  "github",
  "github_pull_requests",
  "gmail_client",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_contacts",
  "graphql_crm",
@@ -7578,6 +7631,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "feature_flags",
  "fig_engine",
  "foreign_entity",
  "futures",
@@ -7628,6 +7682,7 @@ dependencies = [
  "shared_entity_registry",
  "sqlx",
  "sqs_client",
+ "static_file_service_client",
  "sync_service_client",
  "system_skills",
  "task_dedup",
@@ -7652,6 +7707,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "js-sys",
+ "loro",
  "pptx_engine",
  "serde",
  "serde_json",
@@ -8603,6 +8659,7 @@ dependencies = [
  "cached",
  "clap",
  "database_env_vars",
+ "entity_access_db_utils",
  "futures",
  "harness_id",
  "macro_authorization",
@@ -8851,6 +8908,89 @@ dependencies = [
 ]
 
 [[package]]
+name = "event_access"
+version = "0.1.0"
+dependencies = [
+ "macro_user_id",
+ "model-entity",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "event_stream"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "agent_approval_events",
+ "agent_mail_events",
+ "agent_session",
+ "agent_trigger",
+ "axum",
+ "bot_id",
+ "bots",
+ "calendar_events",
+ "call",
+ "channels",
+ "chat",
+ "chrono",
+ "databases",
+ "documents",
+ "email",
+ "entity_access",
+ "event_access",
+ "feature_flags",
+ "forms",
+ "futures",
+ "github",
+ "github_pull_requests",
+ "harness_id",
+ "hex",
+ "http-body-util",
+ "initiative",
+ "kafka_util",
+ "macro_authorization",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "messages",
+ "model-error-response",
+ "model_owner",
+ "model_user",
+ "notification",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "password_events",
+ "projects",
+ "properties",
+ "rate_limit",
+ "rdkafka",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "teams",
+ "thiserror 2.0.18",
+ "time_tracking",
+ "tokio",
+ "tokio-stream",
+ "tower 0.5.3",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "trigger_context",
+ "user_events",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "eventsource-stream"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9084,9 +9224,9 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 name = "fig_engine"
 version = "0.1.0"
 dependencies = [
- "brotli-decompressor",
  "clap",
  "console_error_panic_hook",
+ "font_db",
  "gif",
  "image-webp",
  "miniz_oxide",
@@ -9277,6 +9417,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c92d9081c7ab3bd83ef1eecdfad090f3d966e3ce74106779664114cfe1a6274"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "font_db"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+ "miniz_oxide",
+ "skrifa",
 ]
 
 [[package]]
@@ -10111,6 +10260,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_ai_usage"
+version = "0.1.0"
+dependencies = [
+ "ai_billing",
+ "ai_usage",
+ "async-graphql",
+ "chrono",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "graphql_calendar"
 version = "0.1.0"
 dependencies = [
@@ -10777,6 +10942,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "harfrust"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86aa776d6d32b072119e1f1650f4db843ff4382a4aaa6a2c9c4e35703cd377cb"
+dependencies = [
+ "bitflags 2.11.1",
+ "bytemuck",
+ "read-fonts",
+ "smallvec",
 ]
 
 [[package]]
@@ -13846,6 +14023,7 @@ name = "macro_event_broker"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "event_access",
  "kafka_util",
  "macro_event_topics",
  "opentelemetry",
@@ -17147,16 +17325,22 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "console_error_panic_hook",
+ "crc32fast",
+ "font_db",
  "gif",
+ "harfrust",
  "js-sys",
  "miniz_oxide",
+ "nom 8.0.0",
  "png",
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "skrifa",
  "thiserror 2.0.18",
  "tiny-skia",
+ "unicode-script",
  "utoipa",
  "wasm-bindgen",
  "zune-core",
@@ -18037,6 +18221,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "hex",
+ "macro_env_var",
  "redis",
  "rootcause",
  "serde",
@@ -19438,6 +19623,7 @@ dependencies = [
  "macro_middleware",
  "macro_queues",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "mention_utils",
  "messages",
@@ -19457,6 +19643,7 @@ dependencies = [
  "psd_engine",
  "rand 0.9.4",
  "rdkafka",
+ "reqwest 0.13.4",
  "rootcause",
  "rust-embed",
  "s3_client",
@@ -21248,6 +21435,7 @@ dependencies = [
  "macro_env_var",
  "macro_queues",
  "macro_service_urls",
+ "macro_tower_layers",
  "model",
  "models_sfs",
  "s3_key",
@@ -22181,6 +22369,7 @@ dependencies = [
  "futures",
  "hosted_runtimes",
  "http 1.4.0",
+ "libc",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
@@ -22224,6 +22413,7 @@ version = "0.1.0"
 dependencies = [
  "agent_mailbox",
  "axum",
+ "chrono",
  "constant_time_eq 0.3.1",
  "hosted_runtimes",
  "macro_authorization",
@@ -23407,6 +23597,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7df058c713841ad818f1dc5d3fd88063241cc61f49f5fbea4b951e8cf5a8d71d"
 
 [[package]]
+name = "unicode-script"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -24282,20 +24478,18 @@ dependencies = [
  "documents",
  "egress_guard",
  "entity_access",
+ "event_stream",
  "futures",
  "kafka_util",
  "macro_authorization",
  "macro_db_migrator",
  "macro_event_broker",
- "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
  "messages",
  "model-error-response",
  "model_owner",
  "model_user",
- "opentelemetry",
- "opentelemetry_sdk",
  "password_events",
  "rate_limit",
  "rdkafka",
@@ -24305,14 +24499,11 @@ dependencies = [
  "serde_json",
  "sqlx",
  "sqs_client",
- "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
  "trigger_context",
  "url",
  "user_events",

@@ -268,7 +268,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
     );
     assert!(
         !repo
-            .finish_runtime_update(Uuid::now_v7(), id, RuntimeUpdateOutcome::Applied)
+            .finish_runtime_update(Uuid::now_v7(), id, RuntimeUpdateOutcome::Applied.into())
             .await
             .unwrap()
     );
@@ -312,7 +312,7 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
     }
     assert_eq!(
         repo.runtime_update_outcome(id).await.unwrap(),
-        Some(RuntimeUpdateOutcome::NeedsOperator)
+        Some(RuntimeUpdateOutcome::NeedsOperator.into())
     );
     assert!(repo.held(computer.id).await.unwrap());
     assert!(!repo.held_for_image(computer.id).await.unwrap());

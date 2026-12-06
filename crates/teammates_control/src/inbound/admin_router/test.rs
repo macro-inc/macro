@@ -12,6 +12,7 @@ use hosted_runtimes::domain::image_upgrade::{ImageFile, ImageFileName, ImageVers
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
+use hosted_runtimes::domain::runtime_update::AbandonReason;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use semver::Version;
@@ -25,7 +26,7 @@ use crate::domain::areas::agents::{
     ExpectedAgent, RemovalReason,
 };
 use crate::domain::areas::computers::{
-    ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
+    ComputerCommand, ComputerCommandKind, ComputerOutcome, ComputerSearch, Teammate, WakeFound,
 };
 use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
@@ -50,6 +51,15 @@ impl AdminAudit for Arc<RecordingAudit> {
     async fn record(&self, record: AuditRecord) -> Result<(), Self::Err> {
         self.0.lock().unwrap().push(record);
         Ok(())
+    }
+
+    async fn first_done(
+        &self,
+        _area: &'static str,
+        _command: &'static str,
+        _target: &str,
+    ) -> Result<Option<crate::domain::AuditedRequest>, Self::Err> {
+        Ok(None)
     }
 }
 
@@ -243,6 +253,15 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
         RuntimeCommandKind::Status => RuntimeCommand::Status {
             id: Uuid::from_u128(7),
         },
+        RuntimeCommandKind::Abandon => RuntimeCommand::Abandon {
+            id: Uuid::from_u128(7),
+            reason: AbandonReason::Recreate,
+            confirm: Uuid::from_u128(7),
+        },
+        RuntimeCommandKind::ClearHold => RuntimeCommand::ClearHold {
+            id: Uuid::from_u128(7),
+            confirm: Uuid::from_u128(7),
+        },
     }
 }
 
@@ -326,6 +345,9 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
 fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
     let agent = "macro|agent@agents.example.com".to_owned();
     match kind {
+        ComputerCommandKind::List => ComputerCommand::List {
+            search: ComputerSearch::default(),
+        },
         ComputerCommandKind::Show => ComputerCommand::Show {
             computer: computer(),
         },
@@ -693,6 +715,28 @@ async fn an_area_error_keeps_its_kind_and_status() {
             message: "the desired runtime changed since it was read: it is now 3.0.148".to_owned(),
         }
     );
+}
+
+#[tokio::test]
+async fn a_busy_area_is_a_conflict_of_its_own_kind() {
+    let busy = AdminError::Busy {
+        message: "a runtime update or recovery is holding the agent's computer; try again shortly"
+            .to_owned(),
+    };
+    let Recording { router, .. } = recording(Err(busy.clone()));
+
+    let (status, body) = send(
+        &router,
+        post(
+            serde_json::json!({ "area": "runtime", "command": "desired" }).to_string(),
+            OPERATOR_KEY,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "busy");
+    assert_eq!(serde_json::from_value::<AdminError>(body).unwrap(), busy);
 }
 
 #[test]

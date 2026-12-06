@@ -16,6 +16,7 @@ import { useCrmWorkspace } from '../context/workspace-context';
 import { CRM_ACTIVITY_TABS, CRM_RECORDS } from '../core/navigation';
 import { COMPANIES_TOUR } from '../tour';
 import { CrmCreateMenu } from './crm-create-menu';
+import { CrmListSkeleton } from './list-state';
 
 const RECORD_ICONS = {
   active: BuildingsIcon,
@@ -150,13 +151,14 @@ export function CrmSidebar(props: {
                     </ViewSidebar.Item>
                   )}
                 </For>
-                <Show when={!props.lists.length}>
+                <Show when={!props.lists.length && props.listsLoading}>
+                  <CrmListSkeleton label="Loading lists" count={2} panel />
+                </Show>
+                <Show when={!props.lists.length && !props.listsLoading}>
                   <p class="px-3 pb-2 text-xs leading-5 text-ink-extra-muted">
-                    {props.listsLoading
-                      ? 'Loading lists…'
-                      : props.listsError
-                        ? 'Could not load lists.'
-                        : 'Your own collections of companies.'}
+                    {props.listsError
+                      ? 'Could not load lists.'
+                      : 'Your own collections of companies.'}
                   </p>
                 </Show>
                 <ViewSidebar.Item

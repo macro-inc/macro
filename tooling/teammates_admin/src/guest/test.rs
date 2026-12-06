@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{
     GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
@@ -19,7 +19,9 @@ use url::Url;
 use uuid::Uuid;
 
 use super::agent::test::{FakeUnit, agent_environment};
+use super::agent_home::test::{FakeHomeManager, agent_home};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
+use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
 
@@ -46,6 +48,7 @@ fn enrollment_json(generation: u32, harness: &str) -> String {
         "device_secret": "mhds_device",
         "name": "Ada's computer",
         "deployment": {
+            "environment": "dev",
             "agent_harness_url": harness,
             "document_storage_url": "https://storage.example.com",
             "app_url": "https://app.example.com",
@@ -71,10 +74,41 @@ fn stored(generation: u32) -> Stored {
         credential: Credential::parse(CREDENTIAL).unwrap(),
         deployment: StoredDeployment {
             computer_id: computer(),
+            environment: DeploymentEnvironment::Develop,
             agent_harness_url: Url::parse("https://harness.example.com").unwrap(),
             telemetry_url: None,
         },
     }
+}
+
+#[test]
+fn the_daemons_spans_carry_its_deployment_environment() {
+    let resource = super::telemetry::resource(&enrollment(7).stored_deployment());
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str(
+            "deployment.environment"
+        )),
+        Some(opentelemetry::Value::from("dev"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("service.name")),
+        Some(opentelemetry::Value::from("teammate-guest"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("computer_id")),
+        Some(opentelemetry::Value::from(COMPUTER))
+    );
+}
+
+#[test]
+fn an_enrollment_without_its_environment_is_refused() {
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&enrollment_json(7, "https://harness.example.com")).unwrap();
+    raw["deployment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("environment");
+    assert!(GuestEnrollment::parse(&raw.to_string()).is_err());
 }
 
 #[test]
@@ -307,7 +341,13 @@ fn the_hello_reports_the_machine() {
                 Capability::RuntimeInstall,
                 Capability::RuntimeUpdate,
                 Capability::RuntimeStatus,
-            ],
+                Capability::HomeRebuild,
+                Capability::ScreenTake,
+                Capability::ScreenRelease,
+                Capability::ScreenIdentify,
+                Capability::ClipboardCheck,
+            ]
+            .into(),
             image: None,
             generation: 9,
             runtime: None,
@@ -556,13 +596,18 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         },
     };
     let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let commands = Commands::new(
+        transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
+        agent_home(directory.path(), FakeHomeManager::default()),
+        StateDirectory::new(state.clone()),
+    );
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         bundle_origin.clone(),
         machine,
-        transaction,
-        agent_environment(directory.path(), FakeUnit::default()),
+        commands,
         timing,
     )
     .unwrap();
@@ -611,16 +656,7 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     assert_eq!(hello.build, build());
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
-    assert_eq!(
-        hello.capabilities,
-        [
-            Capability::AgentDeliver,
-            Capability::AgentRemove,
-            Capability::RuntimeInstall,
-            Capability::RuntimeUpdate,
-            Capability::RuntimeStatus,
-        ]
-    );
+    assert_eq!(hello.capabilities, CAPABILITIES.to_vec().into());
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
     let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
     assert_eq!(mode(&state.join("credential")) & 0o777, 0o600);

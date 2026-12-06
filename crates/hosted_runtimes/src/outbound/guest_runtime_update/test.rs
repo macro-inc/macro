@@ -1,6 +1,8 @@
 use std::sync::Mutex;
 
-use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
+use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeRefusal};
+
+use crate::domain::runtime_update::RuntimeUpdateResult;
 
 use super::*;
 
@@ -75,7 +77,7 @@ async fn an_update_sends_runtime_update_under_its_id_and_reports_steps_and_the_r
             Progress::Runtime(RuntimeUpdateProgress::Restarted {}),
         ],
         Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished {
-            result: GuestRuntimeOutcome::RolledBack,
+            result: GuestRuntimeOutcome::RolledBack {},
             from: Some("image".to_owned()),
         })),
     );
@@ -88,7 +90,7 @@ async fn an_update_sends_runtime_update_under_its_id_and_reports_steps_and_the_r
     assert_eq!(
         report,
         GuestRuntimeUpdateReport {
-            outcome: RuntimeUpdateOutcome::RolledBack,
+            result: RuntimeUpdateOutcome::RolledBack.into(),
             from_version: Some("image".to_owned()),
         }
     );
@@ -122,11 +124,24 @@ async fn busy_and_unsupported_guests_change_nothing_and_a_lost_outcome_is_unknow
     for (outcome, expected) in [
         (
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Busy {})),
-            RuntimeUpdateOutcome::Busy,
+            RuntimeUpdateOutcome::Busy.into(),
         ),
         (
             Err(GuestCommandError::Unsupported(Capability::RuntimeUpdate)),
-            RuntimeUpdateOutcome::Refused,
+            RuntimeUpdateOutcome::Refused.into(),
+        ),
+        // The guest's refusal keeps its reason.
+        (
+            Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished {
+                result: GuestRuntimeOutcome::Refused {
+                    reason: RuntimeRefusal::AgentInactive,
+                },
+                from: None,
+            })),
+            RuntimeUpdateResult {
+                outcome: RuntimeUpdateOutcome::Refused,
+                refusal: Some(RuntimeRefusal::AgentInactive),
+            },
         ),
     ] {
         let (progress, _reported) = tokio::sync::mpsc::unbounded_channel();
@@ -137,7 +152,7 @@ async fn busy_and_unsupported_guests_change_nothing_and_a_lost_outcome_is_unknow
         assert_eq!(
             report,
             GuestRuntimeUpdateReport {
-                outcome: expected,
+                result: expected,
                 from_version: None,
             }
         );

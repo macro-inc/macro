@@ -10,9 +10,12 @@ use std::time::Duration;
 
 use sha2::Digest as _;
 use teammate_guest_protocol::command::RuntimeOutcome;
-use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeUpdateProgress};
+use teammate_guest_protocol::runtime::{
+    GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal, RuntimeUpdateProgress,
+};
 use tokio::sync::mpsc;
 
+use super::agent::ProcessScan;
 use super::archive::{self, ArchiveError};
 use super::bundles::{Journal, JournalPhase, Selection};
 use super::{
@@ -195,6 +198,43 @@ impl AgentView for Fake {
     async fn lock_land(&self) -> Option<()> {
         (!self.agent().land_held).then_some(())
     }
+
+    /// The sandbox's scan (`PROCESS_SCAN`), over the computer's fake
+    /// `/proc`. Not by running it: a fork while another test's lock file is
+    /// open would hold that lock past its close.
+    async fn scan_processes(&self, bundles: &Path, pids: &[u32]) -> Option<ProcessScan> {
+        let proc = bundles.parent()?.join("proc");
+        let mut scan = ProcessScan::default();
+        for pid in pids {
+            let process = proc.join(pid.to_string());
+            let read = std::fs::read_link(process.join("exe")).and_then(|exe| {
+                let cwd = std::fs::read_link(process.join("cwd"))?;
+                let maps = std::fs::read_to_string(process.join("maps"))?;
+                Ok((exe, cwd, maps))
+            });
+            let Ok((exe, cwd, maps)) = read else {
+                if process.exists() {
+                    scan.unreadable.push(*pid);
+                } else {
+                    scan.missing.push(*pid);
+                }
+                continue;
+            };
+            let mapped = maps
+                .lines()
+                .filter_map(|line| line.find('/').map(|start| PathBuf::from(&line[start..])));
+            for path in [exe, cwd].into_iter().chain(mapped) {
+                let version = path
+                    .strip_prefix(bundles)
+                    .ok()
+                    .and_then(|inside| inside.components().next())
+                    .and_then(|first| first.as_os_str().to_str())
+                    .and_then(Commit::parse);
+                scan.bundles.extend(version);
+            }
+        }
+        Some(scan)
+    }
 }
 
 impl BundleDownload for Fake {
@@ -332,7 +372,7 @@ impl Computer {
         };
         agent.start();
         let fake = Fake(Arc::new(Mutex::new(agent)));
-        let transaction = RustTransaction::new(
+        let mut transaction = RustTransaction::new(
             fake.clone(),
             fake.clone(),
             fake.clone(),
@@ -343,6 +383,7 @@ impl Computer {
                 poll: Duration::from_millis(5),
             },
         );
+        transaction.proc = root.join("proc");
         Self {
             directory,
             fake,
@@ -363,6 +404,24 @@ impl Computer {
 
     fn path(&self, name: &str) -> PathBuf {
         self.directory.path().join(name)
+    }
+
+    /// A process of the agent's, `pid` in `cgroup` (under the agent's),
+    /// whose executable, working directory and maps name these paths.
+    fn process(&self, cgroup: &str, pid: u32, exe: &Path, cwd: &Path, maps: &str) {
+        let cgroup = self.path("cgroup").join(cgroup);
+        std::fs::create_dir_all(&cgroup).unwrap();
+        let mut procs = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(cgroup.join("cgroup.procs"))
+            .unwrap();
+        writeln!(procs, "{pid}").unwrap();
+        let process = self.path(&format!("proc/{pid}"));
+        std::fs::create_dir_all(&process).unwrap();
+        std::os::unix::fs::symlink(exe, process.join("exe")).unwrap();
+        std::os::unix::fs::symlink(cwd, process.join("cwd")).unwrap();
+        std::fs::write(process.join("maps"), maps).unwrap();
     }
 
     fn agent(&self) -> MutexGuard<'_, Agent> {
@@ -390,6 +449,7 @@ impl Computer {
     async fn boot(&self) {
         let _ = std::fs::remove_file(self.path("control/guest-recovered"));
         self.agent().active = false;
+        self.transaction.recover_before_start().await;
         self.transaction.recover().await;
     }
 
@@ -444,7 +504,10 @@ async fn an_update_downloads_checks_drains_switches_and_restarts_ready() {
     let computer = Computer::new();
     let (outcome, steps) = computer.update(&request(VERSION, &computer.digest)).await;
 
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
     assert_eq!(
         steps,
         [
@@ -480,12 +543,15 @@ async fn an_update_downloads_checks_drains_switches_and_restarts_ready() {
     assert_eq!(mode("template.json"), 0o444);
     assert_eq!(mode("node_modules/.bin/tool"), 0o555);
     assert_eq!(mode("node_modules"), 0o555);
+    // The downloaded archive went with its staging directory, and with no
+    // process of the agent's left on it, the retired runtime went too.
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
 
     // Asked again: already ready, no download, no restart.
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::Applied, Some(VERSION))
+        finished(GuestRuntimeOutcome::Applied {}, Some(VERSION))
     );
     let agent = computer.agent();
     assert_eq!((agent.restarts, agent.downloads), (1, 1));
@@ -511,14 +577,30 @@ async fn bundles_download_only_from_the_recorded_origin() {
             ..request(VERSION, &computer.digest)
         };
         let (outcome, steps) = computer.update(&bundle).await;
-        assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, None));
+        assert_eq!(
+            outcome,
+            finished(
+                GuestRuntimeOutcome::Refused {
+                    reason: RuntimeRefusal::NotFromBundleOrigin
+                },
+                None
+            )
+        );
         assert!(steps.is_empty());
     }
 
     // A computer whose enrollment named no origin downloads from none.
     std::fs::remove_file(computer.path("runtime-bucket-url")).unwrap();
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, None));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::NoBundleOrigin
+            },
+            None
+        )
+    );
 
     // A local stack's plain-http origin, exactly.
     std::fs::write(
@@ -533,7 +615,10 @@ async fn bundles_download_only_from_the_recorded_origin() {
         ..request(VERSION, &computer.digest)
     };
     let (outcome, _) = computer.update(&local).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
 
     let agent = computer.agent();
     assert_eq!((agent.downloads, agent.restarts), (1, 1));
@@ -544,12 +629,28 @@ async fn a_digest_mismatch_or_failed_download_changes_nothing() {
     let computer = Computer::new();
     let zeros = "0".repeat(64);
     let (outcome, _) = computer.update(&request(VERSION, &zeros)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::DigestMismatch
+            },
+            Some(BASE)
+        )
+    );
     assert!(!computer.path(&format!("bundles/{VERSION}")).exists());
 
     computer.agent().bundle = None;
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::DownloadFailed
+            },
+            Some(BASE)
+        )
+    );
 
     computer.assert_settled();
     assert_eq!(computer.selection().as_deref(), Some(BASE));
@@ -560,12 +661,20 @@ async fn a_digest_mismatch_or_failed_download_changes_nothing() {
 async fn a_version_staged_with_another_digest_is_refused() {
     let computer = Computer::new();
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
 
     let (outcome, _) = computer.update(&request(VERSION, &"0".repeat(64))).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::Refused, Some(VERSION))
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::StagedWithAnotherDigest
+            },
+            Some(VERSION)
+        )
     );
     assert_eq!(computer.agent().restarts, 1);
 }
@@ -575,7 +684,15 @@ async fn an_update_needs_an_installed_runtime() {
     let computer = Computer::without_runtime();
     computer.agent().start();
     let (outcome, steps) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, None));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::NotInstalled
+            },
+            None
+        )
+    );
     assert!(steps.is_empty());
     assert_eq!(computer.selection(), None);
     let agent = computer.agent();
@@ -591,7 +708,7 @@ async fn an_incompatible_behavior_refuses_before_fencing() {
     let (outcome, steps) = computer.update(&request(VERSION, &digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::Incompatible, Some(BASE))
+        finished(GuestRuntimeOutcome::Incompatible {}, Some(BASE))
     );
     assert!(!steps.contains(&RuntimeUpdateProgress::Fenced {}));
 
@@ -605,7 +722,7 @@ async fn an_incompatible_behavior_refuses_before_fencing() {
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::Incompatible, Some(BASE))
+        finished(GuestRuntimeOutcome::Incompatible {}, Some(BASE))
     );
 
     computer.assert_settled();
@@ -619,19 +736,43 @@ async fn an_agent_without_a_ready_baseline_is_refused() {
     let computer = Computer::new();
     computer.agent().active = false;
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::AgentInactive
+            },
+            Some(BASE)
+        )
+    );
 
     // Running, but its receipt is another invocation's.
     let computer = Computer::new();
     computer.agent().invocations += 1;
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::NoReadinessReceipt
+            },
+            Some(BASE)
+        )
+    );
 
     // Its work tree differs from the revision it booted.
     let computer = Computer::new();
     computer.agent().behavior_matches = false;
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::LiveBehaviorDiffersFromHead
+            },
+            Some(BASE)
+        )
+    );
 
     computer.assert_settled();
     assert_eq!(computer.agent().restarts, 0);
@@ -642,7 +783,7 @@ async fn work_that_does_not_drain_is_busy_and_releases_the_fence() {
     let computer = Computer::new();
     computer.agent().drains = false;
     let (outcome, steps) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Busy, Some(BASE)));
+    assert_eq!(outcome, finished(GuestRuntimeOutcome::Busy {}, Some(BASE)));
     assert!(steps.contains(&RuntimeUpdateProgress::Fenced {}));
     computer.assert_settled();
     assert_eq!(computer.selection().as_deref(), Some(BASE));
@@ -652,9 +793,17 @@ async fn work_that_does_not_drain_is_busy_and_releases_the_fence() {
 #[tokio::test]
 async fn what_changes_while_draining_stops_the_switch() {
     for (change, result) in [
-        (WhileDraining::BehaviorChanges, GuestRuntimeOutcome::Refused),
-        (WhileDraining::RestartRequested, GuestRuntimeOutcome::Busy),
-        (WhileDraining::LandStarts, GuestRuntimeOutcome::Busy),
+        (
+            WhileDraining::BehaviorChanges,
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::BehaviorChangedWhileDraining,
+            },
+        ),
+        (
+            WhileDraining::RestartRequested,
+            GuestRuntimeOutcome::Busy {},
+        ),
+        (WhileDraining::LandStarts, GuestRuntimeOutcome::Busy {}),
     ] {
         let computer = Computer::new();
         computer.agent().while_draining = change;
@@ -670,7 +819,7 @@ async fn what_changes_while_draining_stops_the_switch() {
     let restart = std::fs::File::create(computer.path("restart.lock")).unwrap();
     restart.lock().unwrap();
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Busy, Some(BASE)));
+    assert_eq!(outcome, finished(GuestRuntimeOutcome::Busy {}, Some(BASE)));
     computer.assert_settled();
 }
 
@@ -682,7 +831,7 @@ async fn a_candidate_that_is_not_ready_rolls_back() {
     let (outcome, steps) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::RolledBack, Some(BASE))
+        finished(GuestRuntimeOutcome::RolledBack {}, Some(BASE))
     );
     assert!(steps.contains(&RuntimeUpdateProgress::Restarted {}));
     assert_eq!(computer.selection().as_deref(), Some(BASE));
@@ -699,7 +848,7 @@ async fn a_previous_runtime_that_is_not_ready_either_is_a_failed_rollback() {
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::RollbackFailed, Some(BASE))
+        finished(GuestRuntimeOutcome::RollbackFailed {}, Some(BASE))
     );
     // The previous runtime is selected all the same.
     assert_eq!(computer.selection().as_deref(), Some(BASE));
@@ -712,7 +861,7 @@ async fn a_previous_runtime_that_is_not_ready_either_is_a_failed_rollback() {
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
     assert_eq!(
         outcome,
-        finished(GuestRuntimeOutcome::RollbackFailed, Some(BASE))
+        finished(GuestRuntimeOutcome::RollbackFailed {}, Some(BASE))
     );
     assert!(computer.path("bundles/transaction.json").exists());
     assert!(!computer.path("control/fence").exists());
@@ -796,6 +945,27 @@ async fn an_interrupted_update_is_rolled_back_when_the_daemon_starts() {
 }
 
 #[tokio::test]
+async fn a_restarted_daemon_leaves_the_rollback_to_its_serve_never_its_start() {
+    // The daemon died mid-update after this boot's first recovery. Its
+    // unit's ExecStartPre must not restart the agent (whose unit is ordered
+    // after the daemon's: the restart would wait on the daemon's own start);
+    // `serve` rolls back once the unit has started.
+    let computer = Computer::new();
+    computer.boot().await;
+    let invocation = computer.agent().invocation();
+    interrupted(&computer, &invocation);
+
+    computer.transaction.recover_before_start().await;
+    assert!(computer.path("bundles/transaction.json").exists());
+    assert_eq!(computer.agent().restarts, 0);
+
+    computer.transaction.recover().await;
+    assert_eq!(computer.selection().as_deref(), Some(BASE));
+    computer.assert_settled();
+    assert_eq!(computer.agent().restarts, 1);
+}
+
+#[tokio::test]
 async fn after_boot_a_stopped_agent_is_restarted_on_the_restored_runtime() {
     // The daemon restarts after this boot's first recovery, with the agent
     // failed on the candidate: not a boot, so the agent is started again.
@@ -818,7 +988,7 @@ async fn at_boot_an_interrupted_update_restores_the_selection_the_agent_starts_o
     interrupted(&computer, &invocation);
     computer.agent().active = false;
 
-    computer.transaction.recover().await;
+    computer.transaction.recover_before_start().await;
     assert_eq!(computer.selection().as_deref(), Some(BASE));
     computer.assert_settled();
     assert_eq!(computer.agent().restarts, 0);
@@ -860,7 +1030,10 @@ async fn an_image_change_resets_the_selection_at_boot() {
     computer.boot().await;
     computer.agent().start();
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, Some(BASE)));
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
     // The same image keeps the selection, at boot and on a daemon restart.
     computer.boot().await;
     assert_eq!(computer.selection().as_deref(), Some(VERSION));
@@ -874,12 +1047,14 @@ async fn an_image_change_resets_the_selection_at_boot() {
     computer.transaction.recover().await;
     assert_eq!(computer.selection().as_deref(), Some(VERSION));
 
-    // A process still in the agent's cgroup keeps the cached bundles.
-    std::fs::write(
-        computer.path("cgroup/cgroup.events"),
-        "populated 1\nfrozen 0\n",
-    )
-    .unwrap();
+    // A process still in the agent's cgroup keeps the bundle it runs from.
+    computer.process(
+        "",
+        4242,
+        &computer.path(&format!("bundles/{VERSION}/node_modules/.bin/tool")),
+        &computer.path("workspace"),
+        "",
+    );
     computer.boot().await;
     assert_eq!(computer.selection(), None);
     assert_eq!(computer.transaction.selected(), None);
@@ -889,15 +1064,116 @@ async fn an_image_change_resets_the_selection_at_boot() {
         format!("{}\n", computer.path("next-image").display())
     );
 
-    // Once it is empty, they go.
-    std::fs::write(
-        computer.path("cgroup/cgroup.events"),
-        "populated 0\nfrozen 0\n",
-    )
-    .unwrap();
+    // Once it has exited, it goes.
+    std::fs::remove_file(computer.path("cgroup/cgroup.procs")).unwrap();
+    std::fs::remove_dir_all(computer.path("proc/4242")).unwrap();
     writable(&computer.path("bundles"));
     computer.boot().await;
     assert!(!computer.path(&format!("bundles/{VERSION}")).exists());
+}
+
+#[tokio::test]
+async fn an_update_keeps_a_retired_bundle_an_agent_process_still_runs_from() {
+    // Children of earlier runtimes outlive the agent's restart: one runs
+    // the base runtime's executable, one in a cgroup below the agent's maps
+    // a file of another retired bundle, and one listed has already exited.
+    let computer = Computer::new();
+    let other = computer.path(&format!("bundles/{OTHER_VERSION}"));
+    write_runtime(&other, MUPPET);
+    let unused = computer.path(&format!("bundles/{GOOD}"));
+    write_runtime(&unused, MUPPET);
+    computer.process(
+        "",
+        4242,
+        &computer.path(&format!("bundles/{BASE}/bin/bun")),
+        &computer.path("workspace"),
+        "",
+    );
+    computer.process(
+        "browser",
+        4343,
+        Path::new("/usr/bin/node"),
+        Path::new("/"),
+        &format!(
+            "55d0c3a00000-55d0c3a21000 r--p 00000000 fd:01 1234     /usr/bin/node\n\
+             7f1c2b400000-7f1c2b600000 r-xp 00000000 fd:01 5678     {}/node_modules/addon.node\n\
+             7ffd4e3f0000-7ffd4e411000 rw-p 00000000 00:00 0        [stack]\n",
+            other.display()
+        ),
+    );
+    writeln!(
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(computer.path("cgroup/cgroup.procs"))
+            .unwrap(),
+        "4444"
+    )
+    .unwrap();
+
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
+    assert!(computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(other.exists());
+    assert!(!unused.exists());
+
+    // Once they exit, the next transaction prunes what they kept.
+    std::fs::remove_dir_all(computer.path("cgroup/browser")).unwrap();
+    std::fs::remove_file(computer.path("cgroup/cgroup.procs")).unwrap();
+    std::fs::remove_dir_all(computer.path("proc")).unwrap();
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(VERSION))
+    );
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(!other.exists());
+    assert!(computer.path(&format!("bundles/{VERSION}")).exists());
+}
+
+#[tokio::test]
+async fn a_process_the_agent_cannot_read_keeps_every_retired_bundle() {
+    // A non-dumpable process refuses its exe and maps even to its own user.
+    let computer = Computer::new();
+    let unused = computer.path(&format!("bundles/{GOOD}"));
+    write_runtime(&unused, MUPPET);
+    std::fs::write(computer.path("cgroup/cgroup.procs"), "5151\n").unwrap();
+    std::fs::create_dir_all(computer.path("proc/5151")).unwrap();
+    std::fs::write(computer.path("proc/5151/exe"), "").unwrap();
+
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
+    assert!(computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(unused.exists());
+
+    // Exited (gone from `/proc` too), it keeps nothing.
+    std::fs::remove_dir_all(computer.path("proc/5151")).unwrap();
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(VERSION))
+    );
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(!unused.exists());
+}
+
+#[test]
+fn a_process_scan_is_parsed_strictly() {
+    let scan = ProcessScan::parse(
+        format!("used {BASE}\nused .stage.x\nunreadable 12\nmissing 13\n").as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(scan.bundles, HashSet::from([commit(BASE)]));
+    assert_eq!(scan.unreadable, [12]);
+    assert_eq!(scan.missing, [13]);
+    assert_eq!(ProcessScan::parse(b"used\n"), None);
+    assert_eq!(ProcessScan::parse(b"unreadable twelve\n"), None);
+    assert_eq!(ProcessScan::parse(b"error 1\n"), None);
 }
 
 #[tokio::test]
@@ -909,14 +1185,22 @@ async fn install_selects_a_first_runtime_and_starts_the_agent() {
         .transaction
         .install(&request(VERSION, &computer.digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, None));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::AgentRunning
+            },
+            None
+        )
+    );
 
     computer.agent().active = false;
     let outcome = computer
         .transaction
         .install(&request(VERSION, &computer.digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, None));
+    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied {}, None));
     assert_eq!(computer.selection().as_deref(), Some(VERSION));
     computer.assert_settled();
     // The agent waited for a selection: it starts on it.
@@ -928,7 +1212,7 @@ async fn install_selects_a_first_runtime_and_starts_the_agent() {
         .transaction
         .install(&request(VERSION, &computer.digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, None));
+    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied {}, None));
     assert_eq!(computer.agent().restarts, 1);
 
     // Another, even with the agent stopped, is an update's job.
@@ -937,7 +1221,15 @@ async fn install_selects_a_first_runtime_and_starts_the_agent() {
         .transaction
         .install(&request(OTHER_VERSION, &computer.digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Refused, None));
+    assert_eq!(
+        outcome,
+        finished(
+            GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::AlreadyInstalled
+            },
+            None
+        )
+    );
     assert_eq!(computer.agent().downloads, 1);
 }
 
@@ -950,7 +1242,10 @@ async fn install_checks_a_brain_that_survived_on_the_data_disk() {
         .transaction
         .install(&request(VERSION, &digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Incompatible, None));
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Incompatible {}, None)
+    );
     assert_eq!(computer.selection(), None);
 
     // With no checkout yet there is nothing to check.
@@ -960,7 +1255,7 @@ async fn install_checks_a_brain_that_survived_on_the_data_disk() {
         .transaction
         .install(&request(VERSION, &digest))
         .await;
-    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied, None));
+    assert_eq!(outcome, finished(GuestRuntimeOutcome::Applied {}, None));
 }
 
 #[test]
@@ -1116,4 +1411,23 @@ fn archives_extract_only_what_stays_inside_them() {
             );
         }
     }
+}
+
+#[test]
+fn an_extracted_bundle_is_dropped_from_the_page_cache_file_by_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("archive");
+    std::fs::write(&archive, bundle_archive(MUPPET).0).unwrap();
+    let runtime = directory.path().join("runtime");
+    archive::extract(&archive, &runtime).unwrap();
+    std::os::unix::fs::symlink("template.json", runtime.join("link")).unwrap();
+    archive::seal_contents(&runtime).unwrap();
+
+    // Its three files, sealed read-only, not the symlink or directories.
+    assert_eq!(archive::drop_from_cache(&runtime).unwrap(), 3);
+    assert_eq!(
+        std::fs::read_to_string(runtime.join("template.json")).unwrap(),
+        TEMPLATE
+    );
+    writable(&runtime);
 }

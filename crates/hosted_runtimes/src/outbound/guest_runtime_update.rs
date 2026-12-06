@@ -72,6 +72,7 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
             to_version = %bundle.version,
             from_version = tracing::field::Empty,
             outcome = tracing::field::Empty,
+            refusal = tracing::field::Empty,
         ),
         err
     )]
@@ -108,12 +109,12 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
         let report = match outcome {
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished { result, from })) => {
                 GuestRuntimeUpdateReport {
-                    outcome: result.into(),
+                    result: result.into(),
                     from_version: from,
                 }
             }
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Busy {})) => GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Busy,
+                result: RuntimeUpdateOutcome::Busy.into(),
                 from_version: None,
             },
             Ok(other) => {
@@ -123,7 +124,7 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
             }
             // Nothing was sent: an image whose guest can't update refuses.
             Err(GuestCommandError::Unsupported(_)) => GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Refused,
+                result: RuntimeUpdateOutcome::Refused.into(),
                 from_version: None,
             },
             Err(error) => return Err(error.into()),
@@ -132,7 +133,10 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
         if let Some(from) = &report.from_version {
             span.record("from_version", from.as_str());
         }
-        span.record("outcome", report.outcome.as_ref());
+        span.record("outcome", report.result.outcome.as_ref());
+        if let Some(refusal) = report.result.refusal {
+            span.record("refusal", <&str>::from(refusal));
+        }
         Ok(report)
     }
 

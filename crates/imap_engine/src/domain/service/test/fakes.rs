@@ -33,7 +33,12 @@ pub(crate) struct MemoryRepository {
     pub(crate) stale: std::sync::Mutex<BTreeSet<(FolderId, u32, u32)>>,
     /// Health saves that a concurrent preference write fences.
     pub(crate) fenced_health_saves: std::sync::atomic::AtomicU32,
+    /// Verification admissions, as (attempt scopes, failure scopes).
+    pub(crate) admissions: std::sync::Mutex<Vec<VerificationScopes>>,
+    /// Failure scopes counted for rejected logins.
+    pub(crate) verification_failures: std::sync::Mutex<Vec<Vec<(String, i32)>>>,
 }
+pub(crate) type VerificationScopes = (Vec<(String, i32)>, Vec<(String, i32)>);
 impl Default for MemoryRepository {
     fn default() -> Self {
         Self {
@@ -56,6 +61,8 @@ impl Default for MemoryRepository {
             largest_range: Default::default(),
             stale: Default::default(),
             fenced_health_saves: Default::default(),
+            admissions: Default::default(),
+            verification_failures: Default::default(),
         }
     }
 }
@@ -113,7 +120,22 @@ impl Repository for MemoryRepository {
     async fn release_owner(&self, _: Binding, _: Uuid) -> Result<(), Error> {
         Ok(())
     }
-    async fn admit_verification(&self, _: &[(String, i32)]) -> Result<(), Error> {
+    async fn admit_verification(
+        &self,
+        attempts: &[(String, i32)],
+        failures: &[(String, i32)],
+    ) -> Result<(), Error> {
+        self.admissions
+            .lock()
+            .unwrap()
+            .push((attempts.to_vec(), failures.to_vec()));
+        Ok(())
+    }
+    async fn record_verification_failure(&self, failures: &[(String, i32)]) -> Result<(), Error> {
+        self.verification_failures
+            .lock()
+            .unwrap()
+            .push(failures.to_vec());
         Ok(())
     }
     async fn put_verification(&self, _: VerifiedAccount) -> Result<(), Error> {

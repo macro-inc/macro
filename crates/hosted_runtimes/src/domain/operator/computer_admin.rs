@@ -6,7 +6,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::{AgentWake, ComputerOperator, internal};
 use crate::domain::agent::ComputerAgents;
 use crate::domain::computer_admin::{
-    ComputerFacts, ComputerOperations, ComputerRuntimeVersions, WakeFound,
+    ComputerFacts, ComputerOperations, ComputerQuery, ComputerRuntimeVersions, ComputerSearches,
+    WakeFound,
 };
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::models::ComputerRecord;
@@ -25,7 +26,8 @@ where
         + OvercommitRepo
         + UsageHistory
         + ComputerMoves
-        + ComputerRuntimeVersions,
+        + ComputerRuntimeVersions
+        + ComputerSearches,
     Machines: Fleets,
     Machines::Fleet: HostMoves,
     Registry: Harnesses,
@@ -33,16 +35,33 @@ where
     SetupNotifier: SetupNotices,
     Self: Send + Sync + 'static,
 {
+    async fn list(&self, query: &ComputerQuery) -> Result<Vec<ComputerFacts>, ComputerError> {
+        let found = self.repo.search(query).await.map_err(internal)?;
+        let mut computers = Vec::with_capacity(found.len());
+        // One at a time: a list is at most a hundred, and each reads what its
+        // computer runs as `show` does.
+        for computer in found {
+            if let Some(facts) = self.show(computer).await? {
+                computers.push(facts);
+            }
+        }
+        Ok(computers)
+    }
+
     async fn show(&self, computer: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
         let Some(record) = self.repo.get(computer).await.map_err(internal)? else {
             return Ok(None);
         };
-        let runtime_version = self
+        let running = self
             .repo
-            .runtime_version(computer)
+            .running_runtime(computer)
             .await
-            .map_err(internal)?
-            .map(|version| version.to_string());
+            .map_err(internal)?;
+        let runtime_version = running
+            .as_ref()
+            .and_then(|running| running.release.as_ref())
+            .map(ToString::to_string);
+        let runtime_bundle = running.map(|running| running.bundle.commit);
         Ok(Some(match record {
             ComputerRecord::Healthy(found) => {
                 let counts = self
@@ -63,9 +82,12 @@ where
                     status,
                     image: found.image.as_ref().map(ToString::to_string),
                     runtime_version,
+                    runtime_bundle,
                     enrollment_generation: Some(found.enrollment_generation),
                     hibernated: found.hibernated_at.is_some(),
                     enrolled_at: found.enrolled_at,
+                    created_at: Some(found.created_at),
+                    setup: found.state.setup.clone(),
                 }
             }
             ComputerRecord::NeedsAttention {
@@ -80,9 +102,12 @@ where
                 status: ComputerStatusKind::NeedsAttention,
                 image: None,
                 runtime_version,
+                runtime_bundle,
                 enrollment_generation: None,
                 hibernated: false,
                 enrolled_at: None,
+                created_at: None,
+                setup: None,
             },
         }))
     }

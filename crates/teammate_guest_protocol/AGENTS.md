@@ -16,5 +16,11 @@ sides share (`runtime.rs`; `hosted_runtimes` re-exports them). Design:
   `deny_unknown_fields` refuses a stray field.
 - A new command needs a `Capability` and a case in `test.rs`'s `command`, which
   the round trip enumerates; the harness sends only what a guest's hello lists.
-- Credentials (`Environment`) and the bundle's presigned URL never appear in
-  `Debug`; spans carry ids, versions and outcome kinds only.
+- A refusal is a typed reason (`AgentRefusal`, `RuntimeRefusal`), never text.
+- Only removing or changing a shape bumps `PROTOCOL_VERSION` (the harness
+  closes a guest it would misread). A new capability, with its commands and
+  outcomes, does not: an unknown name decodes into `Capabilities::unknown`,
+  which the harness records and never sends to.
+- Credentials (`Environment`), the bundle's presigned URL and a driver's name
+  or note never appear in `Debug`; spans carry ids, versions and outcome
+  kinds only.
