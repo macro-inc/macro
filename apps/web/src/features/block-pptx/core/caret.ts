@@ -52,7 +52,10 @@ function stopX(line: LineBox, offset: number): number {
   return best?.x ?? 0;
 }
 
-/** The caret as a segment in slide space (top → bottom of the line). */
+/**
+ * The caret as a segment in slide space, spanning the line's text (its
+ * fonts' ascent to descent) as in PowerPoint, not its line spacing.
+ */
 export function caretSegment(
   layout: TextLayoutInfo,
   pos: TextPos
@@ -62,19 +65,22 @@ export function caretSegment(
   if (!line) return null;
   const x = stopX(line, pos.offset);
   return [
-    applyAffine(layout.transform, { x, y: line.top }),
-    applyAffine(layout.transform, { x, y: line.bottom }),
+    applyAffine(layout.transform, { x, y: line.textTop }),
+    applyAffine(layout.transform, { x, y: line.textBottom }),
   ];
 }
 
-/** Selection highlight quads in slide space, one per line touched. */
+/**
+ * Selection highlight quads in slide space, one per line touched, spanning
+ * each line's text like the caret.
+ */
 export function selectionQuads(
   layout: TextLayoutInfo,
   a: TextPos,
   b: TextPos
 ): Point[][] {
   const [start, end] = orderRange(a, b);
-  const quads: Point[][] = [];
+  const spans: { i: number; x0: number; x1: number }[] = [];
   layout.lines.forEach((line, i) => {
     if (line.paragraph < start.paragraph || line.paragraph > end.paragraph)
       return;
@@ -91,18 +97,104 @@ export function selectionQuads(
     const lastOfParagraph = layout.lines[i + 1]?.paragraph !== line.paragraph;
     const breakSelected = lastOfParagraph && line.paragraph < end.paragraph;
     if (from === to && !breakSelected) return;
-    const x0 = stopX(line, from);
-    const x1 = stopX(line, to) + (breakSelected ? 4 : 0);
-    quads.push(
-      [
-        { x: x0, y: line.top },
-        { x: x1, y: line.top },
-        { x: x1, y: line.bottom },
-        { x: x0, y: line.bottom },
-      ].map((p) => applyAffine(layout.transform, p))
-    );
+    spans.push({
+      i,
+      x0: stopX(line, from),
+      x1: stopX(line, to) + (breakSelected ? 4 : 0),
+    });
   });
-  return quads;
+  const bands = textBands(layout, spans);
+  return spans.map(({ i, x0, x1 }) => {
+    const line = layout.lines[i];
+    const [top, bottom] = bands.get(i) ?? [line.textTop, line.textBottom];
+    return [
+      { x: x0, y: top },
+      { x: x1, y: top },
+      { x: x1, y: bottom },
+      { x: x0, y: bottom },
+    ].map((p) => applyAffine(layout.transform, p));
+  });
+}
+
+const lineMiddle = (line: LineBox) => (line.top + line.bottom) / 2;
+
+/**
+ * Where the highlight covers each highlighted line (`spans`, in line
+ * order, with the x range each highlights). A font's ascent and descent can
+ * reach past tightly spaced lines into their neighbours, whichever way lines
+ * stack. Within a run of consecutive lines stacking one way whose highlights
+ * share some x (one column), the text extents are cut into ordered bands
+ * that never overlap, so no strip is drawn twice; a line next to
+ * unhighlighted ones keeps its whole extent.
+ */
+function textBands(
+  layout: TextLayoutInfo,
+  spans: { i: number; x0: number; x1: number }[]
+): Map<number, [number, number]> {
+  const bands = new Map<number, [number, number]>();
+  let run: number[] = [];
+  let direction = 0;
+  const flush = () => {
+    for (const [i, band] of partition(layout, run)) bands.set(i, band);
+    run = [];
+    direction = 0;
+  };
+  let last: { i: number; x0: number; x1: number } | undefined;
+  for (const span of spans) {
+    const { i } = span;
+    if (last) {
+      const step = Math.sign(
+        lineMiddle(layout.lines[i]) - lineMiddle(layout.lines[last.i])
+      );
+      // A gap in the selection, highlights side by side (the next column),
+      // or a turn back ends a run.
+      const apart = span.x1 < last.x0 || span.x0 > last.x1;
+      if (
+        i !== last.i + 1 ||
+        apart ||
+        step === 0 ||
+        (direction && step !== direction)
+      )
+        flush();
+      else direction = step;
+    }
+    run.push(i);
+    last = span;
+  }
+  flush();
+  return bands;
+}
+
+/** Cuts one run's text extents into ordered bands that never overlap. */
+function partition(
+  layout: TextLayoutInfo,
+  run: number[]
+): [number, [number, number]][] {
+  const order = [...run].sort(
+    (a, b) => lineMiddle(layout.lines[a]) - lineMiddle(layout.lines[b])
+  );
+  const bands = order.map((i): [number, number] => [
+    layout.lines[i].textTop,
+    layout.lines[i].textBottom,
+  ]);
+  // Neighbours whose text overlaps meet halfway.
+  for (let k = 1; k < order.length; k++) {
+    const above = layout.lines[order[k - 1]];
+    const below = layout.lines[order[k]];
+    if (above.textBottom <= below.textTop) continue;
+    const middle = (above.textBottom + below.textTop) / 2;
+    bands[k - 1][1] = Math.min(bands[k - 1][1], middle);
+    bands[k][0] = Math.max(bands[k][0], middle);
+  }
+  // Text reaching past its neighbour (a small line between two tall ones)
+  // stays with the band above it.
+  let floor = Number.NEGATIVE_INFINITY;
+  for (const band of bands) {
+    band[0] = Math.max(band[0], floor);
+    band[1] = Math.max(band[1], band[0]);
+    floor = band[1];
+  }
+  return order.map((i, k) => [i, bands[k]]);
 }
 
 /** The text position nearest to a slide-space point. */
