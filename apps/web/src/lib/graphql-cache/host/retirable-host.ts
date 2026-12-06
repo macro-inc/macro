@@ -161,6 +161,11 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
     calendarRange: (args) => current.calendarRange(args),
     calendarCommit: (args, generation) =>
       current.calendarCommit(args, generation),
+    channelTimeline: (args) => current.channelTimeline(args),
+    channelTimelineCommit: (args, generation) =>
+      current.channelTimelineCommit(args, generation),
+    channelTimelineEvict: (args) => current.channelTimelineEvict(args),
+    channelTimelineStats: () => current.channelTimelineStats(),
     writeQuery: (args) => current.writeQuery(args),
     hydrateQuery: (args) => current.hydrateQuery(args),
     async enqueueOptimisticMutation(args, claim) {
@@ -230,6 +235,10 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
       }) ?? (() => undefined),
     onMutationSettled: (cb) =>
       current.onMutationSettled((...args) => {
+        if (current === inner) cb(...args);
+      }),
+    onChannelChanged: (cb) =>
+      current.onChannelChanged((...args) => {
         if (current === inner) cb(...args);
       }),
     dispose() {

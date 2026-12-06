@@ -94,6 +94,8 @@ import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
   type CacheRevision,
+  type ChannelCommitArgs,
+  type ChannelCommitOutcome,
   type ClaimedMutation,
   type EnqueueOptimisticMutationResult,
   isAdmittedEnqueueUncertainError,
@@ -216,6 +218,12 @@ declare module '@urql/core' {
      * rereads rank as ordinary reads, behind those of mounted views.
      */
     backgroundReader?: true;
+    /**
+     * What a network result proves about a channel, stored in the transaction
+     * that stores the result. Not read from mutations: the queue replays those
+     * without a context.
+     */
+    channelCommit?: (data: unknown) => ChannelCommitArgs | undefined;
   }
 }
 
@@ -232,6 +240,12 @@ export {
 export const HYDRATE_ONLY_CONTEXT_KEY = 'normalizedCacheHydrateOnly';
 /** Retains the client-annotated document while the transport uses a stripped copy. */
 const HYDRATION_DOCUMENT_CONTEXT_KEY = 'normalizedCacheHydrationDocument';
+
+/** What storing a query's network result answered. */
+type StoredQueryResult = {
+  revision: CacheRevision;
+  channel: ChannelCommitOutcome | undefined;
+};
 
 const queryTextCache = new WeakMap<object, string>();
 
@@ -1455,6 +1469,21 @@ export function normalizedCacheExchange(
         return await mutationQueue.admit(op, enqueue, epoch);
       }
 
+      /** A result's channel commit; a failing caller only loses the commit. */
+      function channelCommitOf(
+        result: OperationResult
+      ): ChannelCommitArgs | undefined {
+        const op = result.operation;
+        if (op.kind === 'mutation' || result.data == null || result.error)
+          return undefined;
+        try {
+          return op.context.channelCommit?.(result.data);
+        } catch (error) {
+          options.onCacheError?.(error, op);
+          return undefined;
+        }
+      }
+
       /**
        * Applies operation cache effects serially and isolates every failure.
        * With a span, each effect is a child span named for `phase`, and the
@@ -1465,9 +1494,16 @@ export function normalizedCacheExchange(
         effects: CacheEffect[],
         isCurrent: () => boolean = () => true,
         span?: Span,
-        phase: 'subscription' | 'mutation' = 'subscription'
+        phase: 'subscription' | 'mutation' = 'subscription',
+        channel?: {
+          commit: ChannelCommitArgs;
+          stored: (outcome: ChannelCommitOutcome | undefined) => void;
+        }
       ): Promise<boolean> {
         let applied = true;
+        // The commit goes with the frame's last write, and only once everything
+        // before it is stored: it says the device holds the whole frame.
+        const lastWrite = effects.findLast((effect) => effect.kind === 'write');
         const generation =
           typeof op.context.cacheSessionGeneration === 'string'
             ? op.context.cacheSessionGeneration
@@ -1482,18 +1518,22 @@ export function normalizedCacheExchange(
               ? `graphql.${phase}.cache_write`
               : `graphql.${phase}.cache_delete`
           );
-          const send = () =>
-            effect.kind === 'write'
-              ? host.writeQuery({
-                  generation,
-                  query: queryText(op),
-                  operationName: operationName(op),
-                  variables: op.variables as
-                    | Record<string, unknown>
-                    | undefined,
-                  data: effect.data,
-                })
-              : host.deleteRecords([effect.key], generation);
+          const send = async () => {
+            if (effect.kind === 'delete') {
+              await host.deleteRecords([effect.key], generation);
+              return;
+            }
+            const write = await host.writeQuery({
+              generation,
+              query: queryText(op),
+              operationName: operationName(op),
+              variables: op.variables as Record<string, unknown> | undefined,
+              data: effect.data,
+              channelCommit:
+                effect === lastWrite && applied ? channel?.commit : undefined,
+            });
+            if (effect === lastWrite) channel?.stored(write.channel);
+          };
           const failure =
             phase === 'mutation'
               ? 'Mutation cache effect failed'
@@ -1522,8 +1562,9 @@ export function normalizedCacheExchange(
       async function persistQueryResult(
         result: OperationResult,
         state: QueryState,
-        resultVersion: number
-      ): Promise<CacheRevision | undefined> {
+        resultVersion: number,
+        channelCommit: ChannelCommitArgs | undefined
+      ): Promise<StoredQueryResult | undefined> {
         const op = result.operation;
         const releaseTurn = await acquireQueryResultTurn(op.key);
         const reportError = (error: unknown): void => {
@@ -1567,9 +1608,12 @@ export function normalizedCacheExchange(
             data: result.data,
             identity: options.extractIdentity?.(result.data),
             registerDependencies: isActive(),
+            channelCommit,
             // Nobody awaits it; a native host refuses it once a newer commit
-            // changed its records.
-            background: true,
+            // changed its records. A channel commit is written in the
+            // foreground: its per-record sequences, not arrival order, decide
+            // what it may replace, and its coverage must land with its rows.
+            background: channelCommit === undefined,
           };
           const retained: RetainedReplacementFallback | undefined =
             result.error === undefined && result.hasNext !== true && isActive()
@@ -1621,7 +1665,10 @@ export function normalizedCacheExchange(
             if (state.retainedReplacementFallback === retained) {
               state.retainedReplacementFallback = undefined;
             }
-            return deletion?.revision ?? write.revision;
+            return {
+              revision: deletion?.revision ?? write.revision,
+              channel: write.channel,
+            };
           } catch (error) {
             if (error instanceof CacheWriteSupersededError) {
               // A mutation committed after this response was sent changed its
@@ -1868,6 +1915,7 @@ export function normalizedCacheExchange(
           };
         }
 
+        const channelCommit = channelCommitOf(result);
         const output =
           op.kind === 'query'
             ? withResultMetadata(result, { source: 'live-network' })
@@ -1884,6 +1932,7 @@ export function normalizedCacheExchange(
           const previousEffects =
             subscriptionEffectChains.get(op.key) ?? Promise.resolve(true);
           const generation = subscriptionGenerations.get(op.key);
+          let outcome: ChannelCommitOutcome | undefined;
           const effects = runSubscriptionCacheEffects(
             result,
             previousEffects,
@@ -1894,7 +1943,14 @@ export function normalizedCacheExchange(
                 () =>
                   generation !== undefined &&
                   subscriptionGenerations.get(op.key) === generation,
-                span
+                span,
+                'subscription',
+                channelCommit && {
+                  commit: channelCommit,
+                  stored: (stored) => {
+                    outcome = stored;
+                  },
+                }
               )
           );
           subscriptionEffectChains.set(op.key, effects);
@@ -1903,6 +1959,9 @@ export function normalizedCacheExchange(
             return withResultMetadata(result, {
               source: 'live-network',
               cacheEffectsApplied,
+              ...(channelCommit
+                ? { channelCommit: Promise.resolve(outcome) }
+                : {}),
             });
           } finally {
             if (subscriptionEffectChains.get(op.key) === effects) {
@@ -1939,6 +1998,7 @@ export function normalizedCacheExchange(
               data: result.data,
               identity: options.extractIdentity?.(result.data),
               entityResolvers,
+              channelCommit,
             });
             const deletion = await deleteReportedRecords(result);
             return withResultMetadata(
@@ -1949,11 +2009,14 @@ export function normalizedCacheExchange(
               {
                 source: 'live-network',
                 revision: deletion?.revision ?? hydration.revision,
+                ...(channelCommit
+                  ? { channelCommit: Promise.resolve(hydration.channel) }
+                  : {}),
               }
             );
           } catch (error) {
             options.onCacheError?.(error, op);
-            return {
+            const failed = {
               ...result,
               data: undefined,
               error: new CombinedError({
@@ -1961,6 +2024,12 @@ export function normalizedCacheExchange(
                   error instanceof Error ? error : new Error(String(error)),
               }),
             };
+            return channelCommit
+              ? withResultMetadata(failed, {
+                  source: 'live-network',
+                  channelCommit: Promise.resolve(undefined),
+                })
+              : failed;
           }
         } else if (op.kind === 'query') {
           const state = queryState(op.key);
@@ -1994,15 +2063,18 @@ export function normalizedCacheExchange(
           // Publication, not persistence, supersedes an older cache snapshot.
           // A failed network request still permits a slower offline cache hit.
           if (result.data != null && !result.error) state.cacheReadVersion += 1;
-          const persistence =
+          const stored =
             op.context.persistResult === false
               ? Promise.resolve(undefined)
-              : persistQueryResult(result, state, version);
+              : persistQueryResult(result, state, version, channelCommit);
           const requestedAt: unknown =
             op.context[QUERY_FORWARDED_AT_CONTEXT_KEY];
           return withResultMetadata(result, {
             source: 'live-network',
-            persistence,
+            persistence: stored.then((answer) => answer?.revision),
+            ...(channelCommit
+              ? { channelCommit: stored.then((answer) => answer?.channel) }
+              : {}),
             ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
           });
         } else if (op.kind === 'mutation') {

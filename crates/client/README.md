@@ -99,6 +99,36 @@ name embeds the format version, so a browser upgrade starts a new file instead
 of migrating; the previous file is left for any tab still running the older
 bundle.
 
+## Channel timelines
+
+The server numbers each channel's changes, and every `seq` it sends is a floor:
+the answer is at least that new. The engine keeps three things by it. Each
+message and activity row has the `seq` of the response that stored it; a removed
+one leaves a tombstone at the `seq` of its removal and a deleted record, pruned
+once they are 1,000 changes behind; and the channel's watermark says up to where its changes were
+applied to everything held. Content older than its row, its tombstone or (for an
+entry not held) the watermark is dropped, so answers may arrive in any order.
+
+A page, a run of changes or a push is one write: its `channelCommit` names what
+the response proves (coverage, how the watermark moves, removed ids, a reset),
+and records, rows, coverage and watermark are stored in one transaction. A page
+lowers the watermark and a reset sets it, so what is held is never older than it
+says; changes advance it only when they continue it, and the outcome (`applied`,
+`stale`, `gap`, `unheld`) tells the host what to ask next. A bound of a covered
+stretch counts only when the page lists it or the device's coverage already
+reaches it, and none counts of a list whose entry the response also carries at an
+older `seq` and the device refuses. A response without a `seq` never adds a row. A row has one `seq`
+for the whole record, so every selection of a message under a `seq` uses the same
+fragment, and one response selects a message under a `seq` or not. The removal of
+an entry a queued write changes is kept until the write settles, and eviction
+leaves its channel alone.
+`onChannelChanged` names the channels each transaction changed, in every tab.
+
+No write keeps the viewer's `channelTimeline`, `channelThread`, `channelMessage`
+and `channelChanges` fields, so a channel document read again goes to the network;
+its messages are read by key, in the order the index answers. An eviction pass
+stops before the channel that takes it past 200 entries and answers `hasMore`.
+
 ## Storage upgrades
 
 A native database written at an older `STORAGE_SCHEMA_VERSION` is upgraded in
@@ -495,6 +525,13 @@ membership, exclusions, ranking and DM dedup before limiting. Exact schema
 validation protects the predicate/collation; a pre-release local schema-12 shape
 without it is incompatible, since it already records version 12 and no step
 runs. No contacts store was introduced.
+
+Storage schema 15 adds the channel timeline tables (`channel_timeline`,
+`channel_removed`, `channel_coverage`, `channel_sync`), created empty by the 14 to
+15 step (`upgrade_14_to_15` in `storage/migration.rs`): an upgraded native database
+keeps its records, sync lanes and queued mutations and holds no channel until a
+page is fetched, and a browser opens a new database (`s4.v4.t15`). Native binaries
+must be rebuilt to gain the tables and the commands that read them.
 
 `cargo test -p cache-turso --test search` checks matching/ranking parity, including
 Unicode, escapes, NUL, and late high-ranking matches. Run the ignored 100k-row

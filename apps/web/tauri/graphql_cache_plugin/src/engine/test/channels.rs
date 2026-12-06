@@ -181,6 +181,7 @@ async fn write(
             variables: op.variables.clone(),
             data: op.data.clone(),
             identity: Some(identity.to_owned()),
+            channel_commit: None,
         })
         .await
         .unwrap()

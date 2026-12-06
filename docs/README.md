@@ -18,6 +18,7 @@ provider ([linked devices](architecture/whatsapp-linked-devices.md)) and the
 Document sync: [DSS sync router](architecture/sync-router.md).
 
 Channel live updates: [channel timeline updates](architecture/channel-timeline-updates.md).
+Channel timelines on the device: [channel timeline cache](architecture/channel-timeline-cache.md).
 
 Email: [frontend architecture](architecture/email.md) and
 [backend composition and boundaries](architecture/email-backend.md), including

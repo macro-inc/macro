@@ -2,6 +2,7 @@ use crate::driver::{self, Db, WalCheckpoint, WalPosition};
 use crate::key::RecordKey;
 use crate::sql::{Ordinals, Sql, SqlPart, UnreportedSql};
 use crate::{PhysicalResetReason, TursoStorageError};
+use cache_core::channel_timeline::{ChannelEntries, ChannelGuard, ChannelGuardQuery, ChannelWrite};
 use cache_core::codec::{
     CACHE_FORMAT_VERSION, MIGRATABLE_CACHE_FORMAT_VERSIONS, cache_namespace,
     decode_format_3_record, decode_record, decode_record_updates, encode_record,
@@ -60,7 +61,7 @@ pub use queue_salvage::read_queue;
 pub use queue_salvage::{QueueImport, QueueLoss, QueueRead, SalvageFile, SalvagedQueue};
 
 /// Frozen storage schema version, independent of cache postcard versions.
-pub const STORAGE_SCHEMA_VERSION: u32 = 14;
+pub const STORAGE_SCHEMA_VERSION: u32 = 15;
 
 const QUICK_ACCESS_PROJECTION_VERSION_KEY: &str = "quick_access_projection_version";
 const SEARCH_REBUILD_BATCH_SIZE: i64 = 256;
@@ -1509,7 +1510,7 @@ impl Storage for TursoStorage {
         entries: Vec<(EntityKey<'static>, Record)>,
         projections: Vec<ProjectionMutation>,
     ) -> Result<(), Self::Error> {
-        self.put_encoded_with_projections(|| prepare_records(entries), projections)
+        self.put_encoded_with_projections(|| prepare_records(entries), projections, None)
     }
 
     async fn put_records_with_projections(
@@ -1520,6 +1521,35 @@ impl Storage for TursoStorage {
         self.put_encoded_with_projections(
             || prepare_records(entries.iter().map(|(key, record)| (key, record))),
             projections,
+            None,
+        )
+    }
+
+    async fn load_channel_guard(
+        &self,
+        query: &ChannelGuardQuery,
+    ) -> Result<ChannelGuard, Self::Error> {
+        self.channel_guard(query)
+    }
+
+    async fn load_channel_entries(
+        &self,
+        channel_id: &str,
+        entries: ChannelEntries<'_>,
+    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
+        self.channel_entries(channel_id, entries)
+    }
+
+    async fn put_channel_records(
+        &mut self,
+        entries: &[(EntityKey<'static>, Record)],
+        projections: Vec<ProjectionMutation>,
+        channel: &ChannelWrite,
+    ) -> Result<(), Self::Error> {
+        self.put_encoded_with_projections(
+            || prepare_records(entries.iter().map(|(key, record)| (key, record))),
+            projections,
+            Some(channel),
         )
     }
 
@@ -1556,6 +1586,7 @@ impl Storage for TursoStorage {
                 }
                 calendar::delete_ranges(&connection, &keys)?;
                 sync::delete_members(&connection, &keys)?;
+                channel_timeline::delete_rows(&connection, &keys)?;
                 people_sql::delete(&connection, &keys)
             })
         })();
@@ -1974,6 +2005,7 @@ impl Storage for TursoStorage {
         entries: Vec<(EntityKey<'static>, Record)>,
         projections: Vec<ProjectionMutation>,
         reconciliation: OptimisticShadowReconciliation,
+        channel: &ChannelWrite,
     ) -> Result<bool, Self::Error> {
         self.require_healthy()?;
         let result = (|| {
@@ -1989,6 +2021,7 @@ impl Storage for TursoStorage {
                     return Ok(false);
                 }
                 require_layer(&connection, sql_id)?;
+                channel_timeline::apply(&connection, channel)?;
                 {
                     let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
                     for (index, entry) in entries.iter().enumerate() {
@@ -2120,6 +2153,7 @@ impl Storage for TursoStorage {
                 driver::execute(&connection, "DELETE FROM records", Vec::new())?;
                 calendar::clear(&connection)?;
                 sync::clear(&connection)?;
+                channel_timeline::clear(&connection)?;
                 self.fault_after(TestFaultSite::Clear, 2)?;
                 let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
                 for (index, entry) in entries.iter().enumerate() {
@@ -2284,6 +2318,7 @@ impl PredicateIndexStorage for TursoStorage {
                 }
                 calendar::delete_ranges(&connection, &keys)?;
                 sync::delete_members(&connection, &keys)?;
+                channel_timeline::delete_rows(&connection, &keys)?;
                 people_sql::delete(&connection, &keys)?;
                 write_projection_mutations(&connection, projections)
             })
@@ -4112,6 +4147,7 @@ fn initialize(
             )?;
             save_search_projection_version(connection)?;
             calendar::save_projection_version(connection)?;
+            channel_timeline::save_projection_version(connection)?;
             page_retention::save_version(connection)?;
             derived_sorts::save_version(connection)?;
             Ok(())
@@ -4197,6 +4233,7 @@ fn initialize(
     let attachment_facts = mail_attachments::open(connection)?;
     ensure_search_projection_version(connection)?;
     calendar::ensure_projection_version(connection)?;
+    channel_timeline::ensure_projection_version(connection)?;
     people_sql::open(connection)?;
     Ok(Initialized {
         format_migrated,
@@ -4208,7 +4245,7 @@ fn initialize(
 /// The digest of `sqlite_schema` in a database this build creates; see
 /// [`schema_digest`]. `fresh_database_has_the_pinned_schema_digest` fails with
 /// the new value whenever the schema or how turso records it changes.
-const FRESH_SCHEMA_DIGEST: u128 = 0x885b20420be20565ddd572d8899b5946;
+const FRESH_SCHEMA_DIGEST: u128 = 0xb0fecd08886c56456766bacf931ca68a;
 
 /// Whether the database holds exactly the schema this build creates.
 /// Every statement that creates a fresh file's schema, in order.
@@ -4216,6 +4253,7 @@ fn fresh_schema_statements() -> impl Iterator<Item = &'static str> {
     CREATE_SCHEMA
         .into_iter()
         .chain(calendar::CREATE_SCHEMA)
+        .chain(channel_timeline::CREATE_SCHEMA)
         .chain([schema_store::CREATE_TABLE])
         .chain(sync::CREATE_SCHEMA)
 }
@@ -4306,6 +4344,7 @@ fn validate_statements(connection: &Db) -> Result<(), TursoStorageError> {
         .into_iter()
         .chain(calendar::VALIDATED_SQL)
         .chain(sync::VALIDATED_SQL)
+        .chain(channel_timeline::VALIDATED_SQL)
     {
         driver::validate(connection, sql).map_err(TursoStorageError::initialization)?;
     }
@@ -4887,7 +4926,8 @@ fn validate_frozen_schema(connection: &Db) -> Result<(), TursoStorageError> {
         "optimistic_index_documents",
     )?;
     calendar::validate_schema(connection)?;
-    sync::validate_schema(connection)
+    sync::validate_schema(connection)?;
+    channel_timeline::validate_schema(connection)
 }
 
 const SQLITE_SEQUENCE_TABLE: &str = "sqlite_sequence";
@@ -4937,6 +4977,7 @@ fn validate_allowed_schema_objects(connection: &Db) -> Result<(), TursoStorageEr
     let expected = expected
         .into_iter()
         .chain(calendar::TABLES)
+        .chain(channel_timeline::TABLES)
         .chain([schema_store::TABLE])
         .chain(sync::TABLES)
         .collect::<Vec<_>>();
@@ -4944,6 +4985,7 @@ fn validate_allowed_schema_objects(connection: &Db) -> Result<(), TursoStorageEr
         .into_iter()
         .chain(calendar::NAMED_INDEXES)
         .chain(sync::NAMED_INDEXES)
+        .chain(channel_timeline::NAMED_INDEXES)
         .collect::<Vec<_>>();
     let support = [SQLITE_SEQUENCE_TABLE, TURSO_AUTOINCREMENT_TABLE];
     let mut seen = vec![false; expected.len()];
@@ -5281,6 +5323,101 @@ fn validate_mutation_index_columns(
         || required_i64(rowid, 5).ok() != Some(0)
     {
         return Err(compatibility());
+    }
+    Ok(())
+}
+
+/// Visits every stored record of one typename in bounded batches.
+fn for_each_record(
+    connection: &Db,
+    typename: &str,
+    mut visit: impl FnMut(&EntityKey<'static>, &Record) -> Result<(), TursoStorageError>,
+) -> Result<(), TursoStorageError> {
+    let mut last_id: Option<String> = None;
+    loop {
+        let (sql, parameters) = match last_id.as_ref() {
+            Some(id) => (
+                SEARCH_REBUILD_RECORDS_AFTER,
+                vec![
+                    text(typename),
+                    text(id),
+                    Value::from_i64(SEARCH_REBUILD_BATCH_SIZE),
+                ],
+            ),
+            None => (
+                SEARCH_REBUILD_RECORDS,
+                vec![text(typename), Value::from_i64(SEARCH_REBUILD_BATCH_SIZE)],
+            ),
+        };
+        let rows = driver::query(connection, sql, parameters)?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        for row in rows {
+            let key = RecordKey {
+                typename: typename.to_owned(),
+                id: required_text(&row, 0)?,
+            };
+            let record = decode_record(&required_blob(&row, 1)?)
+                .map_err(|_| TursoStorageError::reset(PhysicalResetReason::Codec))?;
+            last_id = Some(key.id.clone());
+            visit(&key.into_entity()?, &record)?;
+        }
+    }
+}
+
+/// Validates that `table` has its primary-key index plus exactly the named
+/// secondary indexes, each over the expected columns in order.
+fn validate_named_indexes(
+    connection: &Db,
+    table: &'static str,
+    expected: &[(&'static str, &[&str])],
+) -> Result<(), TursoStorageError> {
+    let indexes = driver::query(
+        connection,
+        &crate::sql!("PRAGMA index_list('{table}')", table),
+        Vec::new(),
+    )
+    .map_err(TursoStorageError::initialization)?;
+    if indexes.len() != expected.len() + 1
+        || !indexes.iter().any(|row| {
+            row.len() == 5
+                && required_i64(row, 2).ok() == Some(1)
+                && required_text(row, 3).ok().as_deref() == Some("pk")
+        })
+    {
+        return Err(compatibility());
+    }
+    for (index, expected_columns) in expected {
+        let Some(row) = indexes
+            .iter()
+            .find(|row| required_text(row, 1).ok().as_deref() == Some(*index))
+        else {
+            return Err(compatibility());
+        };
+        if row.len() != 5
+            || required_i64(row, 2).ok() != Some(0)
+            || required_text(row, 3).ok().as_deref() != Some("c")
+        {
+            return Err(compatibility());
+        }
+        let columns = driver::query(
+            connection,
+            &crate::sql!("PRAGMA index_info('{index}')", index = *index),
+            Vec::new(),
+        )
+        .map_err(TursoStorageError::initialization)?;
+        if columns.len() != expected_columns.len()
+            || columns.iter().zip(*expected_columns).enumerate().any(
+                |(position, (row, expected))| {
+                    row.len() != 3
+                        || required_i64(row, 0).ok() != i64::try_from(position).ok()
+                        || required_text(row, 2).ok().as_deref() != Some(*expected)
+                },
+            )
+        {
+            return Err(compatibility());
+        }
     }
     Ok(())
 }
@@ -5843,6 +5980,7 @@ struct EncodedRecord {
     value: Vec<u8>,
     search_documents: Vec<SearchDocument>,
     calendar_range: Option<cache_core::calendar::CalendarRangeRow>,
+    channel_timeline: Option<channel_timeline::Entry>,
     contact: Option<Record>,
 }
 
@@ -5853,12 +5991,16 @@ impl TursoStorage {
         &mut self,
         prepare: impl FnOnce() -> Result<Vec<EncodedRecord>, TursoStorageError>,
         projections: Vec<ProjectionMutation>,
+        channel: Option<&ChannelWrite>,
     ) -> Result<(), TursoStorageError> {
         self.require_healthy()?;
         let result = (|| {
             let mut entries = prepare()?;
             let connection = self.connection();
             driver::write_transaction(&connection, driver::Durability::Cache, || {
+                if let Some(channel) = channel {
+                    channel_timeline::apply(&connection, channel)?;
+                }
                 self.insert_records(&connection, &mut entries)?;
                 write_derived_rows(&connection, &entries)?;
                 write_projection_mutations(&connection, projections)
@@ -5922,6 +6064,7 @@ where
                 search_documents: project_encoded_search_documents(key, record, &value),
                 value,
                 calendar_range: cache_core::calendar::project_calendar_range(key, record),
+                channel_timeline: channel_timeline::Entry::project(key, record),
                 contact: key.as_ref().starts_with("GraphqlContact:").then(|| Record {
                     fields: record
                         .fields
@@ -6034,6 +6177,7 @@ fn upsert_search_documents_batch(
 fn write_derived_rows(connection: &Db, entries: &[EncodedRecord]) -> Result<(), TursoStorageError> {
     write_search_documents(connection, entries)?;
     calendar::write_ranges(connection, entries)?;
+    channel_timeline::write_rows(connection, entries)?;
     people_sql::write(connection, entries)
 }
 
@@ -6411,6 +6555,7 @@ impl TursoStorage {
 mod alternatives;
 mod bounded_selection;
 mod calendar;
+mod channel_timeline;
 mod conjunction;
 mod contact_search;
 mod derived_sorts;

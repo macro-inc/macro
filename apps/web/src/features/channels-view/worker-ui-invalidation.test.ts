@@ -260,6 +260,8 @@ function createChannelCacheEngine(initial: WireChannel[]) {
     evictChannel: (id: string) => {
       channels.delete(`GraphqlSoupChannel:${id}`);
     },
+    // The engine reports channel timeline changes; this one keeps none.
+    onChannelsChanged: async () => undefined,
     currentAuthority: async (identity: string) => testAuthority(identity),
     currentRevision: async () => parseCacheRevision(String(revision)),
     currentStorageGeneration: async () =>

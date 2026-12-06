@@ -45,5 +45,6 @@ policy → `crates/soup_filter_cache_adapter`.
 - Nix builds see only Rust and Cargo files: a new embedded non-Rust file goes in
   `extraFileset` in `nix/tauri-desktop.nix` and `assetFilter` in `nix/cloud-storage.nix`,
   or the release build fails.
+- Channel timeline (`src/channel_timeline*`, `src/engine/channel_*`): per-record `seq` admission, coverage and tombstones; a sync page holding a channel entry takes the general write. See [channel timeline cache](../../../docs/architecture/channel-timeline-cache.md); after changing admission, raise `PROPTEST_CASES` for `tests/channel_model.rs`.
 
 Plan: [normalized cache](../../../apps/web/docs/graphql-normalized-cache-plan.md).

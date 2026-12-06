@@ -350,8 +350,9 @@ Lane kinds:
   records merged with what is cached, the hosts' Soup projections, and the lane
   state in one storage transaction. It skips what only foreground writes need
   (response projection, field changes, dependency fan-out, new hot-tier
-  entries); pending optimistic layers make it fall back to the general
-  hydration write. When the lane is declared with `members`, every item's
+  entries); pending optimistic layers, or a channel message in the page, make
+  it fall back to the general hydration write, which admits a channel entry
+  only when its read is at least as new as the one stored. When the lane is declared with `members`, every item's
   record key is recorded as a member of the lane. Lane state saves `resume`, page and item counts and
   `passStartedAt` with each page; a lane declared with another
   `passStartedAt` starts counting a new pass. On `laneDone` the lane is marked

@@ -11,7 +11,9 @@
 //! engine without collisions; they're interned to the engine's `u64` ids
 //! internally — the same scheme as the `cache-wasm` shell.
 
+use cache_core::channel_timeline::{ChannelCommitOutcome, ChannelTimelineCommit};
 use cache_core::deps::OpId;
+use cache_core::engine::channel_changes::ChannelListener;
 use cache_core::engine::{
     BeginOptimisticWrite, CommitOptimisticWriteResult, DeferOptimisticWriteResult, Engine,
     HydrationScope, HydrationWriteResult, InitialClaimOutcome, NetworkWrite, NormalizedResponse,
@@ -45,10 +47,12 @@ mod idle;
 pub use authority::AuthorityTransitionWire;
 
 mod calendar;
+mod channel_timeline;
 mod people;
 mod soup;
 mod sync;
 pub use calendar::CalendarRangeResultWire;
+pub use channel_timeline::{ChannelEvictionResultWire, ChannelTimelineResultWire};
 pub use soup::{
     EntityFilterRequest, EntityFilterResult, LiveQueryResult, PredicateBaselineEntry,
     PredicateFilterResult,
@@ -108,6 +112,10 @@ pub struct WriteResultWire {
     /// Stable caller identity on settlement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mutation_uuid: Option<String>,
+    /// What the write's channel commit did; absent without one, or when the
+    /// response reset the account it belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ChannelCommitOutcome>,
     /// The engine wait and hold of a queued mutation's enqueue or commit,
     /// recorded on its `graphql.mutation_queue.*` span.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -413,6 +421,8 @@ pub struct WriteRequest {
     pub data: serde_json::Value,
     /// Opaque identity witness.
     pub identity: Option<String>,
+    /// What the response proves about a channel, committed with it.
+    pub channel_commit: Option<ChannelTimelineCommit>,
 }
 
 struct EngineState {
@@ -549,6 +559,7 @@ fn wire_write_result(ops: &OpInterner, result: WriteResult) -> WriteResultWire {
         reset: result.reset,
         revalidations: result.revalidations,
         mutation_uuid: result.mutation_uuid,
+        channel: result.channel,
         engine: None,
     }
 }
@@ -579,14 +590,36 @@ impl EngineHandle {
         hot_capacity: Option<u32>,
         schema: Arc<cache_core::meta::Schema>,
     ) -> Self {
-        let engine = Engine::with_schema(
+        Self::over(Self::engine(storage, hot_capacity, schema))
+    }
+
+    /// [`Self::with_schema`], telling `listener` of every channel a
+    /// transaction changes.
+    pub fn with_channel_listener(
+        storage: TursoStorage,
+        hot_capacity: Option<u32>,
+        schema: Arc<cache_core::meta::Schema>,
+        listener: impl ChannelListener + 'static,
+    ) -> Self {
+        Self::over(Self::engine(storage, hot_capacity, schema).with_channel_listener(listener))
+    }
+
+    fn engine(
+        storage: TursoStorage,
+        hot_capacity: Option<u32>,
+        schema: Arc<cache_core::meta::Schema>,
+    ) -> Engine<TursoStorage> {
+        Engine::with_schema(
             storage,
             hot_capacity
                 .filter(|c| *c > 0)
                 .map_or(cache_core::engine::DEFAULT_HOT_CAPACITY, |c| c as usize),
             schema,
         )
-        .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+        .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners)
+    }
+
+    fn over(engine: Engine<TursoStorage>) -> Self {
         let inner = Arc::new(EngineAccess::new(EngineState {
             engine,
             ops: OpInterner::default(),
@@ -858,6 +891,7 @@ impl EngineHandle {
             variables,
             data,
             identity,
+            channel_commit,
         } = request;
         let mut state = self.snapshot_write().await?;
         let EngineState {
@@ -877,6 +911,7 @@ impl EngineHandle {
             variables: &variables,
             data: &data,
             identity: identity.as_deref(),
+            channel: channel_commit.as_ref(),
         };
         let registration =
             registration
@@ -980,6 +1015,12 @@ impl EngineHandle {
         &self,
         request: WriteRequest,
     ) -> Result<WriteResultWire, String> {
+        // A channel commit is written in the foreground: its per-record
+        // sequences, not arrival order, decide what it may replace, and its
+        // coverage must land with its rows rather than be refused.
+        if request.channel_commit.is_some() {
+            return self.write(request).await;
+        }
         let arrival = self.commits.arrive();
         let WriteRequest {
             origin_op_id,
@@ -989,6 +1030,7 @@ impl EngineHandle {
             variables,
             data,
             identity,
+            channel_commit: _,
         } = request;
         let input = NetworkWrite {
             query: &query,
@@ -996,6 +1038,7 @@ impl EngineHandle {
             variables: &variables,
             data: &data,
             identity: identity.as_deref(),
+            channel: None,
         };
         let mut steps = Steps::default();
         let mut state = self.snapshot_background_write().await?;
@@ -1160,6 +1203,10 @@ impl EngineHandle {
 
     /// Stores a query response and returns only fields not marked
     /// `@cacheOnly`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the hydrate commands' fields, which have no other owner"
+    )]
     #[tracing::instrument(name = "graphql_cache.native.hydrate_query", skip_all, err)]
     pub async fn hydrate_query(
         &self,
@@ -1169,6 +1216,7 @@ impl EngineHandle {
         data: serde_json::Value,
         identity: Option<String>,
         hydration_scope: Option<HydrationScope>,
+        channel_commit: Option<ChannelTimelineCommit>,
     ) -> Result<HydrationWriteResultWire, String> {
         let write = NetworkWrite {
             query: &query,
@@ -1176,6 +1224,7 @@ impl EngineHandle {
             variables: &variables,
             data: &data,
             identity: identity.as_deref(),
+            channel: channel_commit.as_ref(),
         };
         let epoch = self.inner.write_epoch();
         let mut state = self.snapshot_hydration(epoch, false).await?;
@@ -1312,14 +1361,7 @@ impl EngineHandle {
             }
             (None, None) => {
                 engine
-                    .hydrate_query_with_projections(
-                        &query,
-                        operation_name.as_deref(),
-                        &variables,
-                        &data,
-                        identity.as_deref(),
-                        projections,
-                    )
+                    .hydrate_query_with_projections(write, projections)
                     .await
             }
         }
@@ -1622,6 +1664,7 @@ impl EngineHandle {
                     variables: &variables,
                     data: &data,
                     identity: None,
+                    channel: None,
                 },
                 projections,
                 self.generation,
@@ -1649,6 +1692,7 @@ impl EngineHandle {
                             variables: &variables,
                             data: &data,
                             identity: None,
+                            channel: None,
                         },
                     )
                 }) {

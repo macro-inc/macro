@@ -208,6 +208,7 @@ async fn stored_without_facts(
                 variables: &vars,
                 data: &data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             projections,
         )
@@ -387,6 +388,7 @@ fn a_kind_list_reads_the_server_while_a_shadow_lacks_its_kinds() {
                     variables: &vars,
                     data: &data,
                     identity: Some(VIEWER),
+                    channel: None,
                 },
                 projections,
             )
@@ -542,6 +544,7 @@ async fn push_thread(
                 variables: &vars,
                 data: &data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             vec![ProjectionMutation::Replace(document)],
         )
@@ -722,6 +725,7 @@ fn a_first_page_decides_a_doubted_thread_a_push_composed() {
                     variables: &vars,
                     data: &data,
                     identity: Some(VIEWER),
+                    channel: None,
                 },
                 projections,
             )
@@ -862,6 +866,7 @@ fn doubted_first_page_cost_at_n_and_2n() {
                             variables: &vars,
                             data: &data,
                             identity: Some(VIEWER),
+                            channel: None,
                         },
                         projections,
                     )
@@ -970,6 +975,7 @@ async fn write_first_page(
                 variables: vars,
                 data: &data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             projections,
         )

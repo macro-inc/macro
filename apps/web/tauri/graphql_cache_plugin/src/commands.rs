@@ -10,11 +10,12 @@
 //! worker's `{ok: false, error}` responses.
 
 use crate::engine::{
-    AffectedOperationsResultWire, CalendarRangeResultWire, ClaimedMutationWire,
-    CommitOptimisticWriteResultWire, DeferOptimisticWriteResultWire, EngineHandle,
-    EnqueueOptimisticMutationResultWire, EntityFilterRequest, EntityFilterResult,
-    MutationUpsertKindWire, ReadResultWire, RecordSelectionResultWire,
-    RollbackOptimisticWriteResultWire, WriteRegistration, WriteRequest, WriteResultWire,
+    AffectedOperationsResultWire, CalendarRangeResultWire, ChannelEvictionResultWire,
+    ChannelTimelineResultWire, ClaimedMutationWire, CommitOptimisticWriteResultWire,
+    DeferOptimisticWriteResultWire, EngineHandle, EnqueueOptimisticMutationResultWire,
+    EntityFilterRequest, EntityFilterResult, MutationUpsertKindWire, ReadResultWire,
+    RecordSelectionResultWire, RollbackOptimisticWriteResultWire, WriteRegistration, WriteRequest,
+    WriteResultWire,
 };
 use crate::sync::SyncRunOutcome;
 use crate::{
@@ -22,6 +23,11 @@ use crate::{
     emit_mutation_settled, emit_ops_affected, emit_sync_publication,
 };
 use cache_core::calendar::{CalendarCommit, CalendarRangeRequest};
+use cache_core::channel_timeline::{
+    ChannelCommitOutcome, ChannelEviction, ChannelTimelineCommit, ChannelTimelineRequest,
+    ChannelTimelineStats,
+};
+use cache_core::engine::channel_changes::ChannelChange;
 use cache_core::entity_resolver::EntityResolver;
 use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
@@ -165,14 +171,22 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let (storage, adoption, report) = open_cache(&dir, &scope, &incoming)?;
             let events = app.clone();
-            let handle = EngineHandle::with_schema(storage, hot_capacity, adoption.schema)
-                .with_authority_listener(scope.clone(), move |authority| {
+            let channel_events = app.clone();
+            let handle = EngineHandle::with_channel_listener(
+                storage,
+                hot_capacity,
+                adoption.schema,
+                move |changes: &[ChannelChange]| {
                     crate::emit_cache_event(
-                        &events,
-                        "graphql-cache://authority-changed",
-                        authority,
+                        &channel_events,
+                        crate::CHANNELS_CHANGED_EVENT,
+                        changes,
                     );
-                });
+                },
+            )
+            .with_authority_listener(scope.clone(), move |authority| {
+                crate::emit_cache_event(&events, "graphql-cache://authority-changed", authority);
+            });
             *guard = Some(InitializedCache {
                 scope,
                 handle: handle.clone(),
@@ -783,6 +797,79 @@ pub async fn graphql_cache_calendar_commit<R: Runtime>(
     Ok(result)
 }
 
+/// Answers one channel or thread page from the native timeline index.
+#[tauri::command]
+pub async fn graphql_cache_channel_timeline(
+    state: State<'_, CacheState>,
+    request: ChannelTimelineRequest,
+) -> Result<ChannelTimelineResultWire, String> {
+    engine_handle(&state)?.channel_timeline(request).await
+}
+
+fn emit_channel_write<R: Runtime>(
+    app: &AppHandle<R>,
+    result: &WriteResultWire,
+    generation: Option<uuid::Uuid>,
+) {
+    let generation = generation_tag(generation);
+    emit_ops_affected(
+        app,
+        &result.affected_ops,
+        result.field_changes.as_ref(),
+        generation.as_deref(),
+    );
+    if result.revision_advanced {
+        emit_cache_changed_with_hints(
+            app,
+            &result.revision,
+            result.reset,
+            result.search_changed_buckets.as_ref(),
+            result.unchanged_views.as_ref(),
+            generation.as_deref(),
+        );
+    }
+}
+
+/// Commits what is known of a channel without a response (a touch, a reset or
+/// dropped threads), then broadcasts the deleted records like a write.
+#[tauri::command]
+pub async fn graphql_cache_channel_timeline_commit<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, CacheState>,
+    generation: Option<uuid::Uuid>,
+    commit: ChannelTimelineCommit,
+) -> Result<WriteResultWire, String> {
+    let result = engine_handle(&state)?
+        .with_generation(generation)
+        .channel_timeline_commit(commit)
+        .await?;
+    emit_channel_write(&app, &result, generation);
+    Ok(result)
+}
+
+/// Removes the channels touched longest ago, then broadcasts the deleted
+/// records like a write.
+#[tauri::command]
+pub async fn graphql_cache_channel_timeline_evict<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, CacheState>,
+    eviction: ChannelEviction,
+) -> Result<ChannelEvictionResultWire, String> {
+    let result = engine_handle(&state)?
+        .channel_timeline_evict(eviction)
+        .await?;
+    emit_channel_write(&app, &result.write, None);
+    Ok(result)
+}
+
+/// Counts the channels and entries the native timeline index holds.
+#[tauri::command]
+pub async fn graphql_cache_channel_timeline_stats(
+    state: State<'_, CacheState>,
+) -> Result<ChannelTimelineStats, String> {
+    engine_handle(&state)?.channel_timeline_stats().await
+}
+
 /// Active-query registration installed by a network write.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -814,6 +901,7 @@ pub async fn graphql_cache_write<R: Runtime>(
     variables: Option<Variables>,
     data: serde_json::Value,
     identity: Option<String>,
+    channel_commit: Option<ChannelTimelineCommit>,
     background: Option<bool>,
     traceparent: Option<String>,
 ) -> Result<WriteResultWire, String> {
@@ -829,8 +917,10 @@ pub async fn graphql_cache_write<R: Runtime>(
         variables: variables.unwrap_or_default(),
         data,
         identity,
+        channel_commit,
     };
-    // Older bundles leave it out and keep today's order.
+    // Older bundles leave it out and keep today's order. A channel commit
+    // is never stored in the background (`write_in_background`).
     let result = if background.unwrap_or(false) {
         handle.write_in_background(request).await?
     } else {
@@ -874,6 +964,9 @@ pub enum HydrationResultWire {
         /// Whether this hydration changed the effective cache view.
         #[serde(rename = "revisionAdvanced")]
         revision_advanced: bool,
+        /// What the response's channel commit did.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        channel: Option<ChannelCommitOutcome>,
     },
     /// Every response field was cache-only.
     Void {
@@ -888,6 +981,9 @@ pub enum HydrationResultWire {
         /// Whether this hydration changed the effective cache view.
         #[serde(rename = "revisionAdvanced")]
         revision_advanced: bool,
+        /// What the response's channel commit did.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        channel: Option<ChannelCommitOutcome>,
     },
 }
 
@@ -914,6 +1010,7 @@ pub async fn graphql_cache_hydrate<R: Runtime>(
     variables: Option<Variables>,
     data: serde_json::Value,
     identity: Option<String>,
+    channel_commit: Option<ChannelTimelineCommit>,
     traceparent: Option<String>,
 ) -> Result<HydrationResultWire, String> {
     let result = engine_handle(&state)?
@@ -925,6 +1022,7 @@ pub async fn graphql_cache_hydrate<R: Runtime>(
             data,
             identity,
             None,
+            channel_commit,
         )
         .await?;
     if result.write_result.reset {
@@ -957,6 +1055,7 @@ pub struct ScopedHydrationRequest {
     data: serde_json::Value,
     identity: Option<String>,
     hydration_scope: cache_core::engine::HydrationScope,
+    channel_commit: Option<ChannelTimelineCommit>,
 }
 
 /// Admits a background response without switching account or data generation.
@@ -982,6 +1081,7 @@ pub async fn graphql_cache_hydrate_scoped(
             request.data,
             request.identity,
             Some(request.hydration_scope),
+            request.channel_commit,
         )
         .await?;
     Ok(hydration_result(result))
@@ -995,12 +1095,14 @@ fn hydration_result(result: crate::engine::HydrationWriteResultWire) -> Hydratio
             data,
             revision: result.write_result.revision,
             revision_advanced: result.write_result.revision_advanced,
+            channel: result.write_result.channel,
         },
         None => HydrationResultWire::Void {
             unchanged_views: result.unchanged_views,
             search_changed_buckets: result.search_changed_buckets,
             revision: result.write_result.revision,
             revision_advanced: result.write_result.revision_advanced,
+            channel: result.write_result.channel,
         },
     }
 }

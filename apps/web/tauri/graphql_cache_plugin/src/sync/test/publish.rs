@@ -164,6 +164,7 @@ fn a_page_for_another_account_ends_the_run_without_switching_the_cache() {
         variables: serde_json::Map::new(),
         data: json!({"user": {"id": "viewer"}}),
         identity: Some("viewer".to_owned()),
+        channel_commit: None,
     }))
     .unwrap();
     let before = block_on(handle.current_authority("profile")).unwrap();

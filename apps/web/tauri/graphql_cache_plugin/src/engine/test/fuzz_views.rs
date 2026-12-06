@@ -75,6 +75,7 @@ fn write_query(handle: &EngineHandle, query: &str, items: Vec<Value>) -> WriteRe
         variables: Variables::new(),
         data: json!({"user": {"id": VIEWER, "soup": {"items": items}}}),
         identity: Some(VIEWER.into()),
+        channel_commit: None,
     }))
     .unwrap()
 }

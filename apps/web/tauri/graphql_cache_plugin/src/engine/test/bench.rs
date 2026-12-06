@@ -299,6 +299,7 @@ pub(super) async fn apply(
                 variables: op.variables.clone(),
                 data: op.data.clone(),
                 identity: Some(identity.to_owned()),
+                channel_commit: None,
             })
             .await
             .map(|_| ())
@@ -337,6 +338,7 @@ pub(super) async fn apply(
                 op.data.clone(),
                 Some(identity.to_owned()),
                 scope,
+                None,
             )
             .await
             .map(|_| ())

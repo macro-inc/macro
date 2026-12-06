@@ -112,6 +112,7 @@ async fn write<S: PredicateIndexStorage>(engine: &mut Engine<S>, query: &str, da
                 variables: &Map::new(),
                 data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             projections,
         )
@@ -589,6 +590,7 @@ async fn write_first_page<S: PredicateIndexStorage>(
                 variables: &variables,
                 data: &data,
                 identity: Some(VIEWER),
+                channel: None,
             },
             projections,
         )

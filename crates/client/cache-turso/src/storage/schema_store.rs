@@ -29,6 +29,7 @@
 use super::*;
 use crate::sql::{Sql, UnreportedSql};
 use cache_core::calendar::{CALENDAR_TYPENAME, EVENT_TYPENAME, OCCURRENCE_TYPENAME};
+use cache_core::channel_timeline::{ACTIVITY_TYPENAME, MESSAGE_TYPENAME};
 use cache_core::identity::{self, IdentityMap};
 use cache_core::meta::Schema;
 use cache_core::normalize::RecordUpdates;
@@ -150,15 +151,20 @@ pub(super) struct DerivedStore {
 }
 
 /// Every [`DerivedStore`]. The calendar's range rows, coverage and sync
-/// state describe its three types together. The streamed sync's lane state
-/// and members say which records any lane delivered and how far, so dropping
-/// the records of any type drops them, and the next run fetches every lane
-/// whole.
-pub(super) const DERIVED_STORES: [DerivedStore; 2] = [
+/// state describe its three types together, and the channel timeline's its
+/// two. The streamed sync's lane state and members say which records any
+/// lane delivered and how far, so dropping the records of any type drops
+/// them, and the next run fetches every lane whole.
+pub(super) const DERIVED_STORES: [DerivedStore; 3] = [
     DerivedStore {
         typenames: Some(&[OCCURRENCE_TYPENAME, EVENT_TYPENAME, CALENDAR_TYPENAME]),
         tables: &calendar::TABLES,
         clear: calendar::clear,
+    },
+    DerivedStore {
+        typenames: Some(&[MESSAGE_TYPENAME, ACTIVITY_TYPENAME]),
+        tables: &channel_timeline::TABLES,
+        clear: channel_timeline::clear,
     },
     DerivedStore {
         typenames: None,
@@ -370,16 +376,17 @@ fn apply(
             changed,
             every_document,
         } => {
+            let dropping = with_channel_entries(changed);
             let aliases = queue_aliases(connection, decode_record)?;
-            let kept = dropped_identity(connection, Some(changed))?;
+            let kept = dropped_identity(connection, Some(&dropping))?;
             // Facts go before the documents, which would otherwise cascade
             // to them one document at a time.
             if *every_document {
                 keep_only_facts(connection, &Sql::from(DOCUMENTS_KEEPING_FACTS), Vec::new())?;
             } else {
-                drop_facts(connection, changed)?;
+                drop_facts(connection, &dropping)?;
             }
-            adoption.dropped_records = drop_types(connection, changed)?;
+            adoption.dropped_records = drop_types(connection, &dropping)?;
             restore_identity(connection, &kept)?;
             if *every_document {
                 let marked = driver::execute(connection, EVERY_DOCUMENT_DIRTY, Vec::new())?;
@@ -389,7 +396,7 @@ fn apply(
             // projection may hold facts it fed, as the build before derived
             // them.
             let dropped = |key: &PredicateRecordKey| {
-                *every_document || changed.contains(key_typename(key.as_str()))
+                *every_document || dropping.contains(key_typename(key.as_str()))
             };
             let mut queue = conform_queue(
                 connection,
@@ -535,6 +542,18 @@ fn drop_facts(connection: &Db, changed: &BTreeSet<String>) -> Result<(), TursoSt
         &crate::sql!("NOT ({dropped})", dropped),
         ranges.into_iter().flatten().collect(),
     )
+}
+
+/// `changed`, with both types of channel entry when it has one. Their shared
+/// tables also say which copies are out of date, so one outliving them would
+/// stay readable for good.
+fn with_channel_entries(changed: &BTreeSet<String>) -> BTreeSet<String> {
+    let entries = [MESSAGE_TYPENAME, ACTIVITY_TYPENAME];
+    let mut dropping = changed.clone();
+    if entries.iter().any(|typename| changed.contains(*typename)) {
+        dropping.extend(entries.map(str::to_owned));
+    }
+    dropping
 }
 
 /// Drops the records of `changed` record types with every row derived from

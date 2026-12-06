@@ -27,6 +27,7 @@ The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
   cache or its mutation queue.
 - Keep successful hydration and write replies when optional window-proof
   computation fails; empty proofs keep broad invalidation.
+- `src/shell/channel_timeline.rs`: channel pages, commits, eviction and `onChannelsChanged`; install the listener again after a physical reset.
 
 ## Checks
 

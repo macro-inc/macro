@@ -186,6 +186,105 @@ fn storage_11_cache_is_upgraded_in_place_keeping_records_queue_and_generation() 
     });
 }
 
+fn channel_message(id: &str) -> (EntityKey<'static>, Record) {
+    let mut record = Record::default();
+    for (field, value) in [
+        ("__typename", "GraphqlChannelMessage"),
+        ("id", id),
+        ("channelId", "c1"),
+        ("sortKey", "10"),
+    ] {
+        record.fields.insert(
+            field.into(),
+            cache_core::value::CacheValue::String(value.into()),
+        );
+    }
+    for field in ["threadId", "deletedAt"] {
+        record
+            .fields
+            .insert(field.into(), cache_core::value::CacheValue::Null);
+    }
+    (EntityKey::entity("GraphqlChannelMessage", &[id]), record)
+}
+
+/// The channel timeline tables arrive empty, beside a channel message an
+/// older build had stored: it has no stamp, so it is no timeline entry. The
+/// sync lanes, their members and the queued mutations stay as they were.
+#[test]
+fn storage_14_cache_gains_empty_channel_tables_and_keeps_its_messages() {
+    use cache_core::channel_timeline::ChannelTimelineStorage;
+    use cache_core::store::SyncStorage;
+    block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let database = TursoFileDatabase::new(directory.path().join("cache.turso")).unwrap();
+        let mut storage = database.open("scope").unwrap();
+        populate(&mut storage).await;
+        let message = channel_message("m1");
+        storage.put_batch(vec![message.clone()]).await.unwrap();
+        let lane = cache_core::sync::SyncLaneRow {
+            id: "tasks".to_owned(),
+            state: "{\"pages\":2}".to_owned(),
+        };
+        let members = vec![key("Thing:3"), key("Thing:4")];
+        storage
+            .save_sync_lane(lane.clone(), members.clone())
+            .await
+            .unwrap();
+        let pending = storage.load_mutation_queue().await.unwrap();
+        assert_eq!(pending.len(), 3);
+        let fresh_schema = schema_rows(&storage.connection());
+        test_hooks::rewrite_as_storage_14(&mut storage).unwrap();
+        assert_ne!(schema_rows(&storage.connection()), fresh_schema);
+        assert_eq!(stored_storage_version(&storage.connection()), 14);
+        storage.try_close().unwrap();
+
+        let mut storage = database.open("scope").unwrap();
+        let connection = storage.connection();
+        assert_eq!(
+            stored_storage_version(&connection),
+            i64::from(STORAGE_SCHEMA_VERSION)
+        );
+        assert_eq!(schema_rows(&connection), fresh_schema);
+        assert!(has_fresh_schema(&connection).unwrap());
+        drop(connection);
+        assert_eq!(storage.load_sync_lanes().await.unwrap(), vec![lane]);
+        assert_eq!(
+            storage
+                .load_sync_members(&["tasks".to_owned()])
+                .await
+                .unwrap(),
+            members
+        );
+        assert_eq!(storage.load_mutation_queue().await.unwrap(), pending);
+        assert_eq!(
+            storage.channel_timeline_stats().await.unwrap(),
+            cache_core::channel_timeline::ChannelTimelineStats::default()
+        );
+        assert_eq!(
+            storage
+                .get_batch(&[key("Thing:7"), message.0.clone()])
+                .await
+                .unwrap(),
+            vec![Some(record("value 7")), Some(message.1.clone())]
+        );
+        let write = cache_core::channel_timeline::ChannelWrite {
+            rows: vec![cache_core::channel_timeline::ChannelRowWrite {
+                row: cache_core::channel_timeline::project_channel_timeline(&message.0, &message.1)
+                    .unwrap(),
+                seq: 3,
+            }],
+            ..Default::default()
+        };
+        storage
+            .put_channel_records(&[message], Vec::new(), &write)
+            .await
+            .unwrap();
+        let stats = storage.channel_timeline_stats().await.unwrap();
+        assert_eq!((stats.channels, stats.entries), (1, 1));
+        storage.try_close().unwrap();
+    });
+}
+
 #[test]
 fn upgrade_reports_the_previous_version_once() {
     let database = TursoMemoryDatabase::new("reports-upgrade.db");
@@ -353,7 +452,7 @@ fn a_rejected_upgrade_leaves_the_older_file_untouched() {
         test_hooks::add_unknown_table(&mut storage).unwrap();
         // The last step's transaction runs the checks, so the file stays as
         // the version before it left it.
-        test_hooks::rewrite_as_storage_13(&mut storage).unwrap();
+        test_hooks::rewrite_as_storage_14(&mut storage).unwrap();
         let schema = schema_rows(&storage.connection());
         let rows = table_rows(&storage.connection());
         storage.try_close().unwrap();
@@ -369,7 +468,7 @@ fn a_rejected_upgrade_leaves_the_older_file_untouched() {
         let connection = Db::uncached(raw.connect().unwrap());
         assert_eq!(
             crate::storage::migration::stored_storage_version(&connection),
-            Some(13)
+            Some(14)
         );
         assert_eq!(schema_rows(&connection), schema);
         assert_eq!(table_rows(&connection), rows);

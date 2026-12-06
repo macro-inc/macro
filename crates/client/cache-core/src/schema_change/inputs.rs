@@ -116,7 +116,7 @@ impl ProjectionInputs {
 }
 
 /// The fields the rows storage derives from records read, by record type:
-/// Quick Access search rows, calendar ranges and people rows. Dropping a
+/// Quick Access search rows, calendar ranges, people rows and channel timelines. Dropping a
 /// type's records drops its rows, so they make no document incomplete. A new
 /// store of derived rows lists what its rows read here, and itself in
 /// cache-turso's `DERIVED_STORES`, which empties it when its types change.
@@ -132,6 +132,18 @@ fn derived<'a>() -> impl Iterator<Item = (&'a str, &'a str)> {
             (
                 crate::people::sql::projection::TYPENAME,
                 crate::people::sql::projection::INPUT_FIELDS,
+            ),
+            (
+                crate::channel_timeline::MESSAGE_TYPENAME,
+                crate::channel_timeline::MESSAGE_INPUTS,
+            ),
+            (
+                crate::channel_timeline::THREAD_TYPENAME,
+                crate::channel_timeline::THREAD_INPUTS,
+            ),
+            (
+                crate::channel_timeline::ACTIVITY_TYPENAME,
+                crate::channel_timeline::ACTIVITY_INPUTS,
             ),
         ])
         .flat_map(|(typename, fields)| fields.iter().map(move |field| (typename, *field)))

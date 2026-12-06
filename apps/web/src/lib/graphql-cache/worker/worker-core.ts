@@ -21,6 +21,10 @@ import type {
   CacheRevisionResult,
   CalendarCommitCacheResult,
   CalendarRangeCacheResult,
+  ChannelTimelineCacheResult,
+  ChannelTimelineCommitCacheResult,
+  ChannelTimelineEvictCacheResult,
+  ChannelTimelineStatsCacheResult,
   EnqueueOptimisticMutationResult,
   EntityFilterCacheResult,
   HydrationResult,
@@ -269,7 +273,9 @@ function isAuthoritativeWrite(request: QueuedWork): boolean {
     request.kind === 'people-update' ||
     request.kind === 'commit-optimistic-write' ||
     request.kind === 'delete-records' ||
-    request.kind === 'calendar-commit'
+    request.kind === 'calendar-commit' ||
+    request.kind === 'channel-timeline-commit' ||
+    request.kind === 'channel-timeline-evict'
   );
 }
 
@@ -290,13 +296,14 @@ function revisionAdvancementCategory(
       'hydrate',
       'people-update',
       'calendar-commit',
+      'channel-timeline-commit',
       () => 'authoritative-write' as const
     )
     .with('enqueue-optimistic-mutation', () => 'optimistic-enqueue' as const)
     .with('commit-optimistic-write', () => 'optimistic-commit' as const)
     .with('rollback-optimistic-write', () => 'optimistic-rollback' as const)
     .with('invalidate', () => 'external-invalidation' as const)
-    .with('delete-records', () => 'deletion' as const)
+    .with('delete-records', 'channel-timeline-evict', () => 'deletion' as const)
     .with('clear', () => 'clear' as const)
     .otherwise(() => undefined);
 }
@@ -308,9 +315,12 @@ function requestPriority(request: QueuedWork): number {
     request.kind === 'sync-task' ||
     request.kind === 'sync-lanes' ||
     request.kind === 'hydrate' ||
-    request.kind === 'people-update'
+    request.kind === 'people-update' ||
+    request.kind === 'channel-timeline-evict'
   )
     return BACKGROUND_HYDRATION_PRIORITY;
+  // A channel page is only read to paint an open channel or thread.
+  if (request.kind === 'channel-timeline') return USER_VISIBLE_READ_PRIORITY;
   if (isTypedSearch(request)) return TYPED_SEARCH_PRIORITY;
   if (request.kind === 'read') {
     return request.priority === 'user-visible'
@@ -320,6 +330,7 @@ function requestPriority(request: QueuedWork): number {
   if (
     request.kind === 'write' ||
     request.kind === 'calendar-commit' ||
+    request.kind === 'channel-timeline-commit' ||
     request.kind === 'enqueue-optimistic-mutation' ||
     request.kind === 'claim-next-mutation' ||
     request.kind === 'commit-optimistic-write' ||
@@ -1387,7 +1398,8 @@ export class CacheWorkerCore {
         request.variables,
         request.data,
         request.identity,
-        request.hydrationScope
+        request.hydrationScope,
+        request.channelCommit
       );
     }
     await prepare(
@@ -1396,7 +1408,8 @@ export class CacheWorkerCore {
       request.variables,
       request.data,
       request.identity,
-      request.hydrationScope
+      request.hydrationScope,
+      request.channelCommit
     );
     await this.runReadsBeforeHydrateCommit();
     const step = engine.stepHydrate?.bind(engine);
@@ -1547,6 +1560,8 @@ export class CacheWorkerCore {
         this.executingAuthority = before;
       }
       const storesContent = cacheRequestStamp(request.kind) === 'captured';
+      // A channel eviction removes by age, not by what a response named, so it
+      // runs under any session.
       const removes =
         request.kind === 'invalidate' || request.kind === 'delete-records';
       // A queued command settles under its own stamp even once that is stale.
@@ -1738,12 +1753,54 @@ export class CacheWorkerCore {
         };
         return committed;
       })
+      .with({ kind: 'channel-timeline' }, async (request) => {
+        const result: ChannelTimelineCacheResult =
+          await this.requireEngine().channelTimeline(request.request);
+        return result.kind === 'unsupported'
+          ? result
+          : { ...result, revision: parseCacheRevision(result.revision) };
+      })
+      .with({ kind: 'channel-timeline-commit' }, async (request) => {
+        const { channel, ...result } =
+          await this.requireEngine().channelTimelineCommit(request.commit);
+        result.revision = parseCacheRevision(result.revision);
+        this.fanOut(result, true);
+        const committed: ChannelTimelineCommitCacheResult = {
+          kind: 'committed',
+          revision: result.revision,
+          changed: result.changed,
+          channel,
+        };
+        return committed;
+      })
+      .with({ kind: 'channel-timeline-evict' }, async (request) => {
+        const { channelIds, hasMore, ...result } =
+          await this.requireEngine().channelTimelineEvict(request.eviction);
+        result.revision = parseCacheRevision(result.revision);
+        this.fanOut(result, true);
+        const evicted: ChannelTimelineEvictCacheResult = {
+          kind: 'evicted',
+          revision: result.revision,
+          changed: result.changed,
+          channelIds,
+          hasMore,
+        };
+        return evicted;
+      })
+      .with({ kind: 'channel-timeline-stats' }, async () => {
+        const stats: ChannelTimelineStatsCacheResult = {
+          kind: 'stats',
+          ...(await this.requireEngine().channelTimelineStats()),
+        };
+        return stats;
+      })
       .with({ kind: 'write' }, async (request) => {
         const engine = this.requireEngine();
         const result = await engine.writeQuery(
           {
             originOpId: request.originOpId,
             registration: request.registration,
+            channelCommit: request.channelCommit,
           },
           request.query,
           request.operationName,
@@ -1757,15 +1814,26 @@ export class CacheWorkerCore {
       })
       .with({ kind: 'hydrate' }, async (request) => {
         const result = await this.hydrate(request);
+        // Only cache-only consumers opt into hydration. Do not invalidate
+        // foreground Soup queries or switch their authority mid-backfill.
+        // Identity changes remain ordinary cache resets for every subscriber.
         this.publishHydration(result);
+        const channel =
+          result.channel === undefined ? {} : { channel: result.channel };
         const hydration: HydrationResult & Pick<WriteResult, 'reset'> =
           result.data === null
-            ? { kind: 'void', revision: result.revision, reset: result.reset }
+            ? {
+                kind: 'void',
+                revision: result.revision,
+                reset: result.reset,
+                ...channel,
+              }
             : {
                 kind: 'data',
                 data: result.data,
                 revision: result.revision,
                 reset: result.reset,
+                ...channel,
               };
         return hydration;
       })
@@ -2234,6 +2302,9 @@ export class CacheWorkerCore {
           // A stale artifact opened storage without asking the coordinator.
           throw new Error('cache WASM does not support the owner-lock grant');
         }
+        await this.engine.onChannelsChanged((changes) =>
+          this.push({ kind: 'channels-changed', changes })
+        );
         this.options.onInitializationOutcome?.(
           openOutcome,
           queueAfterOpen(openOutcome, queue)

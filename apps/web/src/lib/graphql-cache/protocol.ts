@@ -351,6 +351,139 @@ export type CalendarCommitCacheResult =
     }
   | { kind: 'unsupported' };
 
+/** Sort key bound meaning "before the first entry" in channel coverage. */
+export const CHANNEL_TIMELINE_START = '';
+/** Sort key bound meaning "up to the live end" in channel coverage. */
+export const CHANNEL_TIMELINE_HEAD = '\u{10FFFF}';
+export const MAX_CHANNEL_TIMELINE_PAGE = 100;
+export const MAX_EVICTED_CHANNELS = 200;
+
+/**
+ * One page of a channel's timeline, or of one thread's replies, read from the
+ * local index. At most one of `before`, `after` and `around`; none reads the
+ * latest page.
+ */
+export type ChannelTimelineCacheArgs = {
+  channelId: string;
+  /** Reads the replies of this root instead of the channel's roots. */
+  threadRootId?: string;
+  limit: number;
+  /** Server sort key; entries strictly older. */
+  before?: string;
+  /** Server sort key; entries strictly newer. */
+  after?: string;
+  /** `GraphqlChannelMessage:{id}`; in a channel read a reply resolves to its root. */
+  around?: string;
+};
+
+export type ChannelTimelineCacheResult =
+  | {
+      kind: 'page';
+      revision: CacheRevision;
+      /** False when the window was never fully fetched: read it from the server. */
+      covered: boolean;
+      /** Entry keys of the page, newest first. */
+      keys: string[];
+      /** Null at the first entry of the list. */
+      olderCursor: string | null;
+      /** Null at the live end. */
+      newerCursor: string | null;
+      /** Applied change sequence (decimal), null before the first fetched page. */
+      seq: string | null;
+      /** Whether a pending optimistic mutation shaped this result. */
+      optimistic: boolean;
+    }
+  /** The native host predates channel timelines; read channels over REST. */
+  | { kind: 'unsupported' };
+
+/**
+ * How a commit moves the channel's watermark, the sequence up to which its
+ * changes have been applied to what the device holds. `lower` is for a fetched
+ * page: what is held is only known current to the lower of the two. `advance`
+ * applies the changes after `from`, and only when the watermark is not below
+ * it, so a gap is never skipped.
+ */
+export type ChannelWatermarkWire =
+  | { kind: 'lower' }
+  | { kind: 'advance'; from: string };
+
+/** Inclusive stretch of sort keys that was fully fetched and written. */
+export type ChannelCoverageWire = {
+  /** Thread whose replies were fetched; absent for the channel's roots. */
+  threadRootId?: string;
+  start: string;
+  end: string;
+};
+
+/**
+ * What a response proves about a channel, stored in the transaction that
+ * stores the response. Entries need nothing here: the engine stamps every
+ * message and activity row with the `seq` of the response object above it.
+ */
+export type ChannelCommitArgs = {
+  channelId: string;
+  /**
+   * The response's sequence (decimal). Required with everything but
+   * `touchedAtMs` and `droppedThreadRootIds`.
+   */
+  seq?: string;
+  watermark?: ChannelWatermarkWire;
+  /** Stretches the response lists in full; needs `lower` or `reset`. */
+  coverage?: ChannelCoverageWire[];
+  /** Ids of entries that no longer exist on the server, as of `seq`. */
+  removedIds?: string[];
+  /** Threads whose cached replies and coverage are dropped. */
+  droppedThreadRootIds?: string[];
+  /** Drops everything held for the channel first. */
+  reset?: boolean;
+  /** When the channel was last opened or prewarmed; eviction orders by it. */
+  touchedAtMs?: number;
+};
+
+export type ChannelCommitOutcome = {
+  channelId: string;
+  /** The watermark after the commit (decimal), null when none is set. */
+  seq: string | null;
+  /**
+   * `stale`: the watermark already covered the changes, which were taken where
+   * newer than what is held. `gap`: changes before these are missing; they
+   * were taken the same way and the watermark stayed. `unheld`: the device
+   * holds no state of the channel they continue, so nothing of it was stored.
+   */
+  outcome: 'applied' | 'stale' | 'gap' | 'unheld';
+};
+
+export type ChannelTimelineCommitCacheResult =
+  | {
+      kind: 'committed';
+      revision: CacheRevision;
+      /** Records the commit deleted. */
+      changed: string[];
+      channel: ChannelCommitOutcome;
+    }
+  | { kind: 'unsupported' };
+
+/** Removes the channels last touched before `touchedBeforeMs`, oldest first. */
+export type ChannelTimelineEvictArgs = {
+  touchedBeforeMs: number;
+  maxChannels: number;
+};
+
+export type ChannelTimelineEvictCacheResult =
+  | {
+      kind: 'evicted';
+      revision: CacheRevision;
+      changed: string[];
+      channelIds: string[];
+      /** More channels older than the bound remain; run another pass. */
+      hasMore: boolean;
+    }
+  | { kind: 'unsupported' };
+
+export type ChannelTimelineStatsCacheResult =
+  | { kind: 'stats'; channels: number; entries: number }
+  | { kind: 'unsupported' };
+
 export type ReadRecordsByKeysArgs = {
   /** Serialized generated fragment document. */
   document: string;
@@ -562,6 +695,107 @@ export function isValidCalendarCommitArgs(
   );
 }
 
+const isChannelId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 128;
+
+// The engine's rule: non-empty printable ASCII, at most 128 bytes.
+const isChannelSortKey = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\x21-\x7e]{1,128}$/.test(value);
+
+const isChannelSeq = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9]{1,19}$/.test(value);
+
+const isChannelCoverageWire = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasOnlyCalendarKeys(value, ['threadRootId', 'start', 'end']) &&
+  (value.threadRootId === undefined || isChannelId(value.threadRootId)) &&
+  (value.start === CHANNEL_TIMELINE_START || isChannelSortKey(value.start)) &&
+  (value.end === CHANNEL_TIMELINE_HEAD || isChannelSortKey(value.end));
+
+const isChannelWatermarkWire = (value: unknown): boolean =>
+  isRecord(value) &&
+  ((value.kind === 'lower' && hasOnlyCalendarKeys(value, ['kind'])) ||
+    (value.kind === 'advance' &&
+      hasOnlyCalendarKeys(value, ['kind', 'from']) &&
+      isChannelSeq(value.from)));
+
+/** Non-throwing channel page validation for wire ingress. */
+export function isValidChannelTimelineArgs(
+  value: unknown
+): value is ChannelTimelineCacheArgs {
+  if (
+    !isRecord(value) ||
+    !hasOnlyCalendarKeys(value, [
+      'channelId',
+      'threadRootId',
+      'limit',
+      'before',
+      'after',
+      'around',
+    ])
+  )
+    return false;
+  const anchors = [value.before, value.after, value.around].filter(
+    (anchor) => anchor !== undefined
+  );
+  return (
+    isChannelId(value.channelId) &&
+    (value.threadRootId === undefined || isChannelId(value.threadRootId)) &&
+    Number.isSafeInteger(value.limit) &&
+    (value.limit as number) >= 1 &&
+    (value.limit as number) <= MAX_CHANNEL_TIMELINE_PAGE &&
+    anchors.length <= 1 &&
+    (value.before === undefined || isChannelSortKey(value.before)) &&
+    (value.after === undefined || isChannelSortKey(value.after)) &&
+    (value.around === undefined || isValidNormalizedRecordKey(value.around))
+  );
+}
+
+/**
+ * Non-throwing channel commit shape validation for wire ingress. The engine
+ * still validates span order, size bounds and which parts need a sequence.
+ */
+export function isValidChannelCommitArgs(
+  value: unknown
+): value is ChannelCommitArgs {
+  return (
+    isRecord(value) &&
+    hasOnlyCalendarKeys(value, [
+      'channelId',
+      'seq',
+      'watermark',
+      'coverage',
+      'removedIds',
+      'droppedThreadRootIds',
+      'reset',
+      'touchedAtMs',
+    ]) &&
+    isChannelId(value.channelId) &&
+    (value.seq === undefined || isChannelSeq(value.seq)) &&
+    (value.watermark === undefined ||
+      isChannelWatermarkWire(value.watermark)) &&
+    isOptionalWireArray(value.coverage, isChannelCoverageWire) &&
+    isOptionalWireArray(value.removedIds, isChannelId) &&
+    isOptionalWireArray(value.droppedThreadRootIds, isChannelId) &&
+    (value.reset === undefined || typeof value.reset === 'boolean') &&
+    (value.touchedAtMs === undefined || Number.isSafeInteger(value.touchedAtMs))
+  );
+}
+
+/** Non-throwing channel eviction validation for wire ingress. */
+export function isValidChannelTimelineEvictArgs(
+  value: unknown
+): value is ChannelTimelineEvictArgs {
+  return (
+    isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['touchedBeforeMs', 'maxChannels']) &&
+    Number.isSafeInteger(value.touchedBeforeMs) &&
+    Number.isSafeInteger(value.maxChannels) &&
+    (value.maxChannels as number) >= 1 &&
+    (value.maxChannels as number) <= MAX_EVICTED_CHANNELS
+  );
+}
+
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
@@ -745,8 +979,9 @@ export type CacheChangeHints = {
 /** Previous name, kept until the cache worker adopts CacheChangeHints. */
 export type HydrationSearchChanges = CacheChangeHints;
 
-export type HydrationResult = CacheChangeHints &
-  (
+export type HydrationResult = CacheChangeHints & {
+  channel?: ChannelCommitOutcome;
+} & (
     | { kind: 'data'; data: unknown; revision: CacheRevision }
     | { kind: 'void'; revision: CacheRevision }
   );
@@ -791,6 +1026,11 @@ export type WriteResult = CacheChangeHints & {
   reset: boolean;
   /** Recovery queries for terminal settlement; skip superseded outcomes. */
   revalidations?: QueryRevalidationWire[];
+  /**
+   * What the write's channel commit did. Absent without one, when the write
+   * reset the cache, and from a host without channel commits.
+   */
+  channel?: ChannelCommitOutcome;
   /**
    * How long a queued mutation's enqueue or commit waited for the native
    * engine and then held it. Absent from the browser engine and older binaries.
@@ -974,6 +1214,8 @@ export type CacheRequest = {
        * wipes and rebinds the cache atomically (silent restart).
        */
       identity?: string;
+      /** Stored in the response's transaction. */
+      channelCommit?: ChannelCommitArgs;
     }
   | {
       /** Background cache warming; ordinary writes do not publish pushes. */
@@ -984,6 +1226,8 @@ export type CacheRequest = {
       variables?: Record<string, unknown>;
       data: unknown;
       identity?: string;
+      /** Stored in the response's transaction. */
+      channelCommit?: ChannelCommitArgs;
     }
   /** Durably enqueue an optimistic mutation and claim the strict head. */
   | {
@@ -1067,6 +1311,20 @@ export type CacheRequest = {
       kind: 'calendar-commit';
       commit: CalendarCommitArgs;
     }
+  | {
+      kind: 'channel-timeline';
+      request: ChannelTimelineCacheArgs;
+    }
+  /** A channel commit that comes with no response. */
+  | {
+      kind: 'channel-timeline-commit';
+      commit: ChannelCommitArgs;
+    }
+  | {
+      kind: 'channel-timeline-evict';
+      eviction: ChannelTimelineEvictArgs;
+    }
+  | { kind: 'channel-timeline-stats' }
   | {
       kind: 'inspect-query';
       query: string;
@@ -1182,6 +1440,24 @@ export type CacheResponse =
       errorCode?: CacheResponseErrorCode;
     };
 
+/** What one stored transaction did to a channel's timeline: something in it
+ * changed, everything held was replaced, or everything held was dropped. */
+export type ChannelChange = {
+  channelId: string;
+  kind: 'changed' | 'reset' | 'evicted';
+};
+
+function isChannelChange(value: unknown): value is ChannelChange {
+  return (
+    isWireRecord(value) &&
+    hasOnlyWireKeys(value, ['channelId', 'kind']) &&
+    typeof value.channelId === 'string' &&
+    (value.kind === 'changed' ||
+      value.kind === 'reset' ||
+      value.kind === 'evicted')
+  );
+}
+
 /**
  * Pushed (not request/response) messages from worker to its client(s):
  * operations whose underlying records changed. The host filters by its own
@@ -1209,6 +1485,7 @@ export type CachePush = { authorityGeneration?: string } & (
       revision: CacheRevision;
     } & CacheChangeHints)
   | { kind: 'mutation-settled'; settlement: MutationSettlement }
+  | { kind: 'channels-changed'; changes: ChannelChange[] }
 );
 
 export type WorkerMessage = CacheResponse | CachePush;
@@ -1411,6 +1688,12 @@ export function isCachePush(value: unknown): value is CachePush {
           isWireStringArray(value.unchangedViews)) &&
         (value.searchChangedBuckets === undefined ||
           isWireStringArray(value.searchChangedBuckets))
+      );
+    case 'channels-changed':
+      return (
+        hasOnlyWireKeys(value, ['kind', 'changes']) &&
+        Array.isArray(value.changes) &&
+        value.changes.every(isChannelChange)
       );
     case 'mutation-settled': {
       const settlement = value.settlement;
