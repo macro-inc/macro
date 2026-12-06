@@ -8,8 +8,10 @@ seed of the shared Office chart crate (MACRO-8007).
 
 ## Scope
 
-- Owns: parsing (`parse.rs`), the model, layout (title, legend, plot area,
-  axes, ticks, number formats, data labels), and drawing per chart family.
+- Owns: parsing (`parse.rs`; Office 2016 `cx:` charts in `chartex.rs`,
+  their math in `statistics.rs`), the model, layout (title, legend, plot
+  area, axes, ticks, number formats, data labels), and drawing per chart
+  family.
 - Not here: graphic frames, user shapes, and clipping → `render/chart.rs`,
   `render/chart_user_shapes.rs`; the chart outline → `inspect/chart.rs`;
   chart edits and the embedded workbook → `edit/chart*.rs`.
@@ -30,6 +32,11 @@ seed of the shared Office chart crate (MACRO-8007).
   fingerprint unchanged (`cargo test -p pptx_engine --test corpus`).
 
 ## Gotchas
+
+- An Office 2016 chart with a picture fallback shows that picture
+  (PowerPoint's own render); native drawing is for text fallbacks and,
+  later, charts we edit. `chartex/test.rs` scores the native render
+  against the fallback pictures: that score is the hill-climb target.
 
 - Chart auto-layout constants (`PAD`, `GAP` in `chart.rs`) are heuristics:
   don't tune them against LibreOffice, whose chart layout is its own

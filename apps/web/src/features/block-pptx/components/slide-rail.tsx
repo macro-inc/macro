@@ -14,7 +14,14 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
 import { createTouchReorder } from '../primitives/create-touch-reorder';
 import { BitmapCanvas } from './bitmap-canvas';
@@ -139,6 +146,19 @@ export function SlideRail(props: SlideRailProps) {
   const [menuSection, setMenuSection] = createSignal<string>();
   const [dropAt, setDropAt] = createSignal<number | null>(null);
   const isSelected = (id: number) => props.selectedIds.includes(id);
+  const shown = (i: number) => {
+    const slide = props.slides[i];
+    return !!slide && !props.slideHidden?.(slide.id);
+  };
+  /**
+   * The thumbnail Tab and F6 land on: the current slide's, or the first one
+   * shown when a collapsed section hides it (none: a section header takes
+   * the keyboard).
+   */
+  const entry = createMemo(() => {
+    if (shown(props.current)) return props.current;
+    return props.slides.findIndex((_, i) => shown(i));
+  });
 
   createTouchReorder({
     list: () => list,
@@ -171,6 +191,19 @@ export function SlideRail(props: SlideRailProps) {
     return Math.max(1, items.filter((el) => el.offsetTop === top).length);
   };
 
+  /**
+   * Keeps the keyboard on the current slide's thumbnail (the rail's one tab
+   * stop) as the arrow keys and Home/End move through the slides.
+   */
+  const followCurrent = () =>
+    queueMicrotask(() =>
+      list
+        .querySelector<HTMLElement>(
+          '[data-testid="pptx-thumbnail"][aria-current="true"]'
+        )
+        ?.focus({ preventScroll: false })
+    );
+
   const onKeyDown = (event: KeyboardEvent) => {
     const step: Record<string, number> = props.grid
       ? {
@@ -183,19 +216,28 @@ export function SlideRail(props: SlideRailProps) {
         ? { ArrowLeft: -1, ArrowRight: 1 }
         : { ArrowUp: -1, ArrowDown: 1 };
     const mod = event.metaKey || event.ctrlKey;
-    if (event.key in step) {
+    if (
+      event.key === 'ContextMenu' ||
+      (event.shiftKey && event.key === 'F10')
+    ) {
+      // The menu key opens the current slide's menu (Hide, Duplicate, ...).
+      setMenuSection(undefined);
+      setMenuSlide(props.slides[props.current]);
+    } else if (event.key in step) {
       event.preventDefault();
       const to = Math.min(
         props.slides.length - 1,
         Math.max(0, props.current + step[event.key])
       );
       props.onSelect(to, { shift: event.shiftKey, toggle: false });
+      followCurrent();
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       props.onSelect(event.key === 'Home' ? 0 : props.slides.length - 1, {
         shift: event.shiftKey,
         toggle: false,
       });
+      followCurrent();
     } else if (mod && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       props.onSelectAll();
@@ -242,7 +284,7 @@ export function SlideRail(props: SlideRailProps) {
             'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] content-start gap-x-6 gap-y-4 p-6':
               !!props.grid,
           }}
-          tabIndex={0}
+          tabIndex={-1}
           data-testid="pptx-slide-list"
           data-pptx-region="slides"
           data-owns-arrow-keys
@@ -345,9 +387,10 @@ export function SlideRail(props: SlideRailProps) {
                   ref={(el) => watchThumbnail(el, slide.id)}
                   type="button"
                   data-testid="pptx-thumbnail"
-                  aria-label={`Slide ${i() + 1}${slide.title ? `: ${slide.title}` : ''}`}
+                  aria-label={`Slide ${i() + 1}${slide.title ? `: ${slide.title}` : ''}${slide.hidden ? ', hidden' : ''}${props.selectedIds.length > 1 && isSelected(slide.id) ? ', selected' : ''}`}
                   aria-current={i() === props.current ? 'true' : undefined}
-                  aria-selected={isSelected(slide.id)}
+                  tabIndex={i() === entry() ? 0 : -1}
+                  data-pptx-region-focus={i() === entry() || undefined}
                   class="relative min-w-0 flex-1 overflow-hidden rounded-sm border-2 bg-page outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
                   classList={{
                     'h-14 flex-none': !!props.strip,
@@ -398,6 +441,7 @@ export function SlideRail(props: SlideRailProps) {
                   <div class="absolute top-1 right-1 hidden flex-col gap-0.5 rounded-md bg-surface/90 p-0.5 shadow group-hover:flex group-focus-within:flex">
                     <Button
                       aria-label="Duplicate slide"
+                      tabIndex={-1}
                       size="icon-xs"
                       variant="ghost"
                       tooltip="Duplicate slide"
@@ -407,6 +451,7 @@ export function SlideRail(props: SlideRailProps) {
                     </Button>
                     <Button
                       aria-label={slide.hidden ? 'Show slide' : 'Hide slide'}
+                      tabIndex={-1}
                       size="icon-xs"
                       variant="ghost"
                       tooltip={slide.hidden ? 'Show slide' : 'Hide slide'}
@@ -421,6 +466,7 @@ export function SlideRail(props: SlideRailProps) {
                     <Show when={props.slides.length > 1}>
                       <Button
                         aria-label="Delete slide"
+                        tabIndex={-1}
                         size="icon-xs"
                         variant="ghost"
                         tooltip="Delete slide"

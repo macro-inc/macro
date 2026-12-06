@@ -46,6 +46,7 @@ export interface WasmPptxDocument {
   ) => string;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes: (part: string) => Uint8Array;
+  embeddedBytes: (part: string) => Uint8Array;
   /** `LinkRegion[]` JSON: a slide's clickable areas. */
   linkRegions: (index: number) => string;
   /** `ShapeGeometryInfo` JSON (or `null`): a shape's outline as paths. */
@@ -57,6 +58,10 @@ export interface WasmPptxDocument {
   redo: () => string | undefined;
   canUndo: () => boolean;
   canRedo: () => boolean;
+  /** The id of the step undo would revert (wasm-bindgen gives `undefined` for none). */
+  undoStep: () => number | undefined;
+  /** The id of the step redo would re-apply. */
+  redoStep: () => number | undefined;
   save: () => Uint8Array;
   /** JSON array of requested font families that are not available. */
   missingFonts: () => string;
