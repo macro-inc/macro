@@ -21,6 +21,7 @@ use serde::Serialize;
 
 mod bullet;
 mod math;
+mod shaping;
 
 pub use math::{EquationBox, TextPath};
 
@@ -170,6 +171,10 @@ struct Item {
     glyph_w: f32,
     /// The typeset equation an equation item draws.
     math: Option<std::sync::Arc<crate::math::MathBox>>,
+    /// Shaped glyphs this item draws instead of `glyph`: (glyph, x from the
+    /// item's pen, y up from the baseline), in points. The first character of
+    /// a cluster holds the cluster's glyphs; its other characters hold none.
+    parts: Option<Box<[(u16, f32, f32)]>>,
 }
 
 /// Which glyphs of vertical text stand upright.
@@ -580,6 +585,7 @@ fn shape_paragraph(
                 upright: false,
                 glyph_w: 0.0,
                 math: None,
+                parts: None,
             });
             src += 1;
             continue;
@@ -675,10 +681,12 @@ fn shape_paragraph(
                 upright: up,
                 glyph_w,
                 math: None,
+                parts: None,
             });
             src += 1;
         }
     }
+    shaping::shape_items(fonts, para, &mut items);
     // Closing punctuation may not start a line; Latin text may break before CJK.
     for i in 1..items.len() {
         if is_cjk_closing(items[i].ch) {
@@ -1061,12 +1069,26 @@ fn emit_line(
             math::emit_math(out, it, bx, para, pi, xs[k - line.start], g.baseline);
             continue;
         }
-        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
-            continue;
-        };
         let props = &para.runs[it.run].props;
         let x = xs[k - line.start];
         let baseline = g.baseline - it.shift;
+        if let (Some(ch), Some(parts)) = (it.choice, &it.parts) {
+            for &(gl, dx, dy) in parts.iter() {
+                push_glyph(
+                    out,
+                    ch,
+                    it.size,
+                    (gl, x + dx, baseline - dy, false),
+                    &props.fill,
+                    &props.outline,
+                    &props.effects,
+                );
+            }
+            continue;
+        }
+        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
+            continue;
+        };
         let placed = if it.upright {
             // The glyph's middle goes to the middle of its cell on the line;
             // turned back a quarter turn about its pen origin, that origin
