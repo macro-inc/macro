@@ -254,7 +254,9 @@ function PipelineRecords(props: {
             onOpenProjectMention={openProjectMention}
             onProjectReferencesChanged={refreshReferencedProjects}
             onOpenTitleMention={
-              isTrackedPipeline(props.pipeline) ? openTitleMention : undefined
+              isTrackedPipeline(props.pipeline) && props.onOpenRecord
+                ? openTitleMention
+                : undefined
             }
             renderToolbar={(actions) => (
               <PipelineToolbar
