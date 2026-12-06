@@ -45,6 +45,8 @@ export interface EditorLayoutProps {
   stage: JSX.Element;
   /** The right-side pane, when one is open. */
   panes: JSX.Element;
+  /** A chart's data editor, when one is open (both layouts show it). */
+  dataPanel: JSX.Element;
   notes: JSX.Element;
   status: JSX.Element;
 }
@@ -65,6 +67,7 @@ export function DesktopEditorLayout(props: EditorLayoutProps) {
             {props.stage}
             {props.panes}
           </div>
+          {props.dataPanel}
           {props.notes}
           {props.status}
         </div>
