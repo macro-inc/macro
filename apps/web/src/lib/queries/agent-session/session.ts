@@ -10,7 +10,7 @@
  * follow-up, which no amount of polling can repair.
  */
 
-import { throwOnErr } from '@core/util/result';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -65,6 +65,19 @@ function agentSessionExternalUrlQueryOptions(id: string | undefined) {
 const STATUS_POLL_INTERVAL_MS = 5_000;
 const MAX_STATUS_POLLS = 120;
 
+/**
+ * The harness answers a session the viewer holds no grant on with a 401 (a
+ * 403 where a grant falls short). Waiting does not change that, and a grant
+ * re-reads the query (`access-requests`), so a refused session is not polled.
+ * A 404 is a session whose create has not landed yet, so it still is.
+ */
+function sessionRefused(error: unknown) {
+  return (
+    thrownResultErrorHasCode(error, 'UNAUTHORIZED') ||
+    thrownResultErrorHasCode(error, 'FORBIDDEN')
+  );
+}
+
 export function agentSessionQueryOptions(id: string) {
   return queryOptions({
     queryKey: agentSessionKeys.detail(id).queryKey,
@@ -72,6 +85,8 @@ export function agentSessionQueryOptions(id: string) {
     staleTime: 0,
     retry: false,
     refetchInterval: (query) => {
+      // Without this, a refusal leaves no data, which reads as "starting".
+      if (sessionRefused(query.state.error)) return false;
       const attempts =
         query.state.dataUpdateCount + query.state.errorUpdateCount;
       if (attempts >= MAX_STATUS_POLLS) return false;
