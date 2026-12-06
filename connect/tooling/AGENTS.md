@@ -12,6 +12,7 @@ Macro Connect's scripts, run from the repository root in `nix develop`
   under nextest; `known-bugs.sh` runs each `connect bug:` test through it.
 - `local.sh` (`just connect-local`): service, mock vendors, Postgres 17;
   `up`, `check`; `integration.sh` wraps its no-mock modes.
+  `just connect-for-stack` runs `up` for a `CONNECT_LOCAL=true` Macro stack.
 - `prepare-db.sh` (`just connect-prepare-db`): `connect_store`'s `.sqlx`.
 - Bun tools (`*.ts`, `just connect-tooling-test`): deployment checks.
 - `import-from-macro-connect.sh`, `import/`: imports from macro-connect; the

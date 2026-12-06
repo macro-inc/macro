@@ -42,7 +42,8 @@ it is not in the hand-copied table.
 Doppler. Its name derives from the type name (`CalendarServiceUrl` →
 `OVERRIDE_CALENDAR_SERVICE_URL`), so renaming a type changes the override.
 `local` defaults are host ports and do not work inside Docker; in-network
-overrides live in `xtask_local`'s `local_env.rs`.
+overrides live in `xtask_local`'s `local_env.rs`, or, for a stand-in a switch
+turns on (the emulators, a local Connect), in that stand-in's module there.
 
 ## The hand-copied table
 
