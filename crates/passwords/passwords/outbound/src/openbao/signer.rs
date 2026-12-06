@@ -2,11 +2,11 @@
 //! provisioner roles all trust one key and issuer. The private key never leaves
 //! its signer: deployed and local services sign through KMS, and only tests
 //! hold a key in memory.
-use passwords_core::models::TeamId;
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::Utc;
 use p256::pkcs8::{DecodePublicKey, EncodePublicKey, LineEnding};
+use passwords_core::models::TeamId;
 use serde::Serialize;
 use std::sync::Arc;
 use tokio::sync::OnceCell;
