@@ -112,6 +112,7 @@ impl FakeEntityAccessService {
             call_info: call_exists.then(|| CallChannelInfo {
                 channel_id: Some(Uuid::parse_str(CHANNEL_ID).expect("channel id should be valid")),
                 share_permission_id: SHARE_PERMISSION_ID.to_string(),
+                imported: false,
             }),
             call_lookup_fails: false,
             permission,

@@ -158,10 +158,10 @@ export function EmbeddedSearchResults(props: {
       <Show when={props.hasMore}>
         <Button
           variant="ghost"
-          disabled={props.loadingMore}
+          loading={props.loadingMore}
           onClick={() => fireAndForget(props.loadMore(), 'universal-input')}
         >
-          {props.loadingMore ? 'Loading…' : 'Load more'}
+          Load more
         </Button>
       </Show>
     </div>

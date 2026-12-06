@@ -49,4 +49,15 @@ describe('collab entries', () => {
   it('reports no format before seeding', () => {
     expect(presentationFormat(new LoroDoc())).toBeUndefined();
   });
+
+  it('reads a format that is not a whole number as newer than any', () => {
+    const format = (value: string) => {
+      const doc = new LoroDoc();
+      doc.getMap('pptxMeta').set('format', value);
+      return presentationFormat(doc);
+    };
+    expect(format('2')).toBe(2);
+    expect(format('1.0')).toBe(Number.POSITIVE_INFINITY);
+    expect(format('two')).toBe(Number.POSITIVE_INFINITY);
+  });
 });

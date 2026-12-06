@@ -9006,6 +9006,106 @@ export const EditPresentation = z.object({
             .object({
               slide: z.number().int().gte(0),
               shape: z.number().int().gte(0),
+              cells: z.array(
+                z
+                  .object({
+                    cell: z.string(),
+                    value: z.any().superRefine((x, ctx) => {
+                      const schemas = [
+                        z.object({ type: z.literal('empty') }),
+                        z.object({
+                          value: z.number(),
+                          type: z.literal('number'),
+                        }),
+                        z.object({ text: z.string(), type: z.literal('text') }),
+                        z.object({
+                          formula: z.string(),
+                          result: z.any().superRefine((x, ctx) => {
+                            const schemas = [
+                              z.object({ type: z.literal('empty') }),
+                              z.object({
+                                value: z.number(),
+                                type: z.literal('number'),
+                              }),
+                              z.object({
+                                text: z.string(),
+                                type: z.literal('text'),
+                              }),
+                              z.object({
+                                value: z.boolean(),
+                                type: z.literal('bool'),
+                              }),
+                              z.object({
+                                code: z.string(),
+                                type: z.literal('error'),
+                              }),
+                            ];
+                            const errors = schemas.reduce<z.ZodError[]>(
+                              (errors, schema) =>
+                                ((result) =>
+                                  result.error
+                                    ? [...errors, result.error]
+                                    : errors)(schema.safeParse(x)),
+                              []
+                            );
+                            if (schemas.length - errors.length !== 1) {
+                              ctx.addIssue({
+                                path: ctx.path,
+                                code: 'invalid_union',
+                                unionErrors: errors,
+                                message:
+                                  'Invalid input: Should pass single schema',
+                              });
+                            }
+                          }),
+                          type: z.literal('formula'),
+                        }),
+                      ];
+                      const errors = schemas.reduce<z.ZodError[]>(
+                        (errors, schema) =>
+                          ((result) =>
+                            result.error ? [...errors, result.error] : errors)(
+                            schema.safeParse(x)
+                          ),
+                        []
+                      );
+                      if (schemas.length - errors.length !== 1) {
+                        ctx.addIssue({
+                          path: ctx.path,
+                          code: 'invalid_union',
+                          unionErrors: errors,
+                          message: 'Invalid input: Should pass single schema',
+                        });
+                      }
+                    }),
+                  })
+                  .strict()
+              ),
+              ranges: z
+                .union([
+                  z
+                    .object({
+                      categories: z.union([z.string(), z.null()]).optional(),
+                      series: z.array(
+                        z
+                          .object({
+                            name: z.union([z.string(), z.null()]).optional(),
+                            values: z.string(),
+                          })
+                          .strict()
+                      ),
+                    })
+                    .strict(),
+                  z.null(),
+                ])
+                .optional(),
+              op: z.literal('setChartCells'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
               kind: z.string(),
               grouping: z.union([z.string(), z.null()]).optional(),
               op: z.literal('setChartType'),
@@ -11028,14 +11128,6 @@ export const GetCompanyResponse = z.object({
   emailSync: z.boolean(),
   firstInteraction: z.string().datetime({ offset: true }),
   lastInteraction: z.string().datetime({ offset: true }),
-  stage: z
-    .union([
-      z.object({ optionId: z.string().uuid(), label: z.string() }),
-      z.null(),
-    ])
-    .optional(),
-  ownerUserId: z.union([z.string(), z.null()]).optional(),
-  revenue: z.union([z.number(), z.null()]).optional(),
   contacts: z.array(
     z.object({
       id: z.string().uuid(),
@@ -15445,8 +15537,6 @@ export const ListCodingAgentsResponse = z.object({
 
 export const ListCompanies = z.object({
   search: z.union([z.string(), z.null()]).optional(),
-  stage: z.union([z.string(), z.null()]).optional(),
-  owner_user_id: z.union([z.string(), z.null()]).optional(),
   include_hidden: z.union([z.boolean(), z.null()]).optional(),
   limit: z.union([z.number().int().gte(0).lte(65535), z.null()]).optional(),
 });
@@ -15459,14 +15549,6 @@ export const ListCompaniesResponse = z.object({
       domains: z.array(z.string()),
       hidden: z.boolean(),
       lastInteraction: z.string().datetime({ offset: true }),
-      stage: z
-        .union([
-          z.object({ optionId: z.string().uuid(), label: z.string() }),
-          z.null(),
-        ])
-        .optional(),
-      ownerUserId: z.union([z.string(), z.null()]).optional(),
-      revenue: z.union([z.number(), z.null()]).optional(),
     })
   ),
   summary: z.string(),
@@ -24105,7 +24187,20 @@ export const ExecuteCode = z
     execution_id: z.union([z.string(), z.null()]).optional(),
     acting_as: z.enum(['requester', 'owner']),
     turn_id: z.string().uuid(),
-    source: z.string(),
+    source: z.union([z.string(), z.null()]).optional(),
+    revise: z
+      .union([
+        z
+          .object({
+            execution_id: z.string(),
+            edits: z.array(
+              z.object({ old_text: z.string(), new_text: z.string() }).strict()
+            ),
+          })
+          .strict(),
+        z.null(),
+      ])
+      .optional(),
     timeout_ms: z.number().int().gte(0).optional(),
   })
   .strict();

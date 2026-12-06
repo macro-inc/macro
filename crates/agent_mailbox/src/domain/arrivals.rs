@@ -12,14 +12,18 @@
 mod test;
 
 use chrono::{Duration, Utc};
+use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::domain::expectations::ExpectedDomain;
 use crate::domain::models::{
     AgentMailboxError, Arrival, Disposition, IndexedMessage, InjectionRisk, MailMessage,
     MailNotice, MessageDirection, ReceivedMail,
 };
-use crate::domain::ports::{AgentWakes, ArrivalOutbox, MailEvents, MailProvider, ProviderError};
+use crate::domain::ports::{
+    AgentWakes, ArrivalOutbox, MailChanges, MailEvents, MailProvider, ProviderError,
+};
 
 /// How many received messages one relay round takes.
 pub const RELAY_BATCH: u16 = 10;
@@ -54,31 +58,41 @@ const NO_REPLY_SENDERS: &[&str] = &[
 const BULK_PRECEDENCE: &[&str] = &["bulk", "junk", "list"];
 
 /// The arrivals use cases.
-pub struct MailArrivals<Outbox, Provider, Events, Wakes> {
+pub struct MailArrivals<Outbox, Provider, Events, Wakes, Changes> {
     outbox: Outbox,
     provider: Provider,
     events: Events,
     wakes: Wakes,
+    changes: Changes,
 }
 
 fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> AgentMailboxError {
     AgentMailboxError::Internal(rootcause::Report::new(error).into_dynamic())
 }
 
-impl<Outbox, Provider, Events, Wakes> MailArrivals<Outbox, Provider, Events, Wakes>
+impl<Outbox, Provider, Events, Wakes, Changes>
+    MailArrivals<Outbox, Provider, Events, Wakes, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
     Wakes: AgentWakes,
+    Changes: MailChanges,
 {
     /// Compose the service.
-    pub fn new(outbox: Outbox, provider: Provider, events: Events, wakes: Wakes) -> Self {
+    pub fn new(
+        outbox: Outbox,
+        provider: Provider,
+        events: Events,
+        wakes: Wakes,
+        changes: Changes,
+    ) -> Self {
         Self {
             outbox,
             provider,
             events,
             wakes,
+            changes,
         }
     }
 
@@ -88,7 +102,7 @@ where
     #[tracing::instrument(
         name = "agent_mailbox.mail_arrived",
         skip_all,
-        fields(provider.message_id = %notice.message.0, outcome, disposition, injection_risk),
+        fields(provider.message_id = %notice.message.0, outcome, disposition, expectation_matched, injection_risk, agent_mailbox.text_from_html),
         err
     )]
     pub async fn mail_arrived(
@@ -122,7 +136,7 @@ where
             .read_message(&notice.mailbox, &notice.message)
             .await
         {
-            Ok(message) => message,
+            Ok(message) => message.readable(),
             // The provider may not serve a message it just announced; it
             // redelivers the webhook, so answer unavailable rather than drop it.
             Err(ProviderError::NotFound) => return Err(AgentMailboxError::Unavailable),
@@ -144,8 +158,23 @@ where
             return Ok(Arrival::Ignored);
         }
 
-        let disposition = screen(&message);
+        // Automated mail the agent said it expects (a sign-up's code from a
+        // no-reply sender) wakes it; high-risk mail stays high risk.
+        // The expectation's domain goes with it, so the agent knows which
+        // wait it answers.
+        let screened = screen(&message);
+        let expected_from_domain = if screened == Disposition::Automated {
+            self.expected(&mailbox.agent, &message.from).await?
+        } else {
+            None
+        };
+        let disposition = if expected_from_domain.is_some() {
+            Disposition::Wake
+        } else {
+            screened
+        };
         let span = tracing::Span::current();
+        span.record("expectation_matched", expected_from_domain.is_some());
         span.record("disposition", disposition.as_ref());
         span.record(
             "injection_risk",
@@ -165,6 +194,7 @@ where
             received_at,
             injection_risk: message.injection_risk,
             disposition,
+            expected_from_domain,
             traceparent,
             published: false,
         };
@@ -176,7 +206,30 @@ where
         if !recorded {
             return Ok(Arrival::Duplicate);
         }
+        // Every disposition is indexed, automated mail too, so the admins'
+        // view hears of each; only the relay tells the agent.
+        self.changes
+            .changed(&mail.agent, std::slice::from_ref(&mail.message));
         Ok(Arrival::Recorded(disposition))
+    }
+
+    /// The domain of the agent's open expectation of mail from `sender`'s
+    /// domain, if it holds one.
+    async fn expected(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        sender: &str,
+    ) -> Result<Option<ExpectedDomain>, AgentMailboxError> {
+        let now = Utc::now();
+        let expectations = self
+            .outbox
+            .open_expectations(agent)
+            .await
+            .map_err(internal)?;
+        Ok(expectations
+            .into_iter()
+            .find(|expectation| expectation.covers(sender, now))
+            .map(|expectation| expectation.from_domain))
     }
 
     /// One relay round: publish `mail.received` and wake the agent for each
@@ -251,7 +304,8 @@ where
 
 /// Decide in code whether received mail may wake the agent. Automated mail
 /// (auto-replies, bulk and list mail, no-reply senders) and mail the provider
-/// rates a high prompt-injection risk never reach a model.
+/// rates a high prompt-injection risk never reach a model; `record` lets
+/// automated mail the agent expects ([`crate::domain::expectations`]) wake it.
 #[must_use]
 pub fn screen(message: &MailMessage) -> Disposition {
     if message.injection_risk == InjectionRisk::High {
@@ -298,13 +352,14 @@ pub trait MailArrivalUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Arrival, AgentMailboxError>> + Send;
 }
 
-impl<Outbox, Provider, Events, Wakes> MailArrivalUseCases
-    for MailArrivals<Outbox, Provider, Events, Wakes>
+impl<Outbox, Provider, Events, Wakes, Changes> MailArrivalUseCases
+    for MailArrivals<Outbox, Provider, Events, Wakes, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
     Wakes: AgentWakes,
+    Changes: MailChanges,
 {
     fn mail_arrived(
         &self,

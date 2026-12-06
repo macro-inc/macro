@@ -46,6 +46,8 @@ type EntityPropertyOptions = {
   selectedUserIds?: Accessor<Iterable<string>>;
   /** A complete typed address names that exact person, also outside `users`. */
   addressLookup?: Accessor<boolean>;
+  /** People outside the team, listed beyond the browsing limit. */
+  outsideTeam?: Accessor<((id: string) => boolean) | undefined>;
 };
 
 export function useEntitiesForProperty(
@@ -209,7 +211,12 @@ export function useEntitiesForProperty(
     if (!query) {
       const ordered = sortEntitiesWithSelfFirst(available, userId);
       const visible = options?.users?.()
-        ? capPeople(ordered, (entity) => entity.id, MAX_RESULTS)
+        ? capPeople(
+            ordered,
+            (entity) => entity.id,
+            MAX_RESULTS,
+            options.outsideTeam?.()
+          )
         : ordered.slice(0, MAX_RESULTS);
       const selectedIds = options?.selectedIds?.();
       if (selectedIds) {

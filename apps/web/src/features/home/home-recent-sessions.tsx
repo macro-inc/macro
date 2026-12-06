@@ -3,7 +3,6 @@ import {
   soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { globalSplitManager } from '@app/signal/splitLayout';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ChatProviderIcon } from '@entity/components/ChatProviderIcon';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
@@ -12,8 +11,9 @@ import {
   useSoupItemsQuery,
 } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
+import { Skeleton } from '@ui';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { ErrorBoundary, For, Show } from 'solid-js';
+import { ErrorBoundary, For, Show, Suspense } from 'solid-js';
 
 /*******************************************************************************
  * CRITICAL STYLING INVARIANT — DO NOT MODIFY
@@ -76,10 +76,26 @@ export function useRecentChatSessions(limit = DEFAULT_LIMIT) {
 export function RecentSessionsSection(props: { limit?: number }) {
   return (
     <ErrorBoundary fallback={() => null}>
-      <DebugSuspense name="Home.recent-sessions" fallback={null}>
+      <Suspense fallback={<RecentSessionsSkeleton count={props.limit} />}>
         <RecentSessionsContent limit={props.limit} />
-      </DebugSuspense>
+      </Suspense>
     </ErrorBoundary>
+  );
+}
+
+function RecentSessionsSkeleton(props: { count?: number }) {
+  const rows = () => Array.from({ length: Math.min(props.count ?? 3, 3) });
+  return (
+    <Skeleton.Root label="Loading recent sessions">
+      <div class="mb-2 flex items-center px-1">
+        <Skeleton.Line width={112} />
+      </div>
+      <div class="flex flex-col gap-2">
+        <For each={rows()}>
+          {() => <Skeleton.Box radius="xl" class="h-[46px] w-full" />}
+        </For>
+      </div>
+    </Skeleton.Root>
   );
 }
 

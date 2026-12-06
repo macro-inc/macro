@@ -54,12 +54,13 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getAgentAutoArchivePreferences getAgentCodingPreferences getAgentSandboxSize getAgentSession
       getAgentSessionAutoArchive getAgentSessionChanges getAgentSessionChangesPatch getCodeExecution
       getAgentSessionLog getAgentSessionFoldedLog getAgentSessionPermissions getSessionReview
+      getAgentVoiceSample
     `,
     listed: `
       listAgentConversations listAgentRepositories listAgentRepositoryBranches
       agentSessionsForPullRequest getAgentSessionActivity listExecutionConnectedApps
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
-      listAgentSessionUpdates listCodingAgents
+      listAgentSessionUpdates listCodingAgents getAgentVoices
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
@@ -112,13 +113,13 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   },
   unfurl: { read: 'getUnfurl getUnfurlBulk' },
   auth: {
-    read: 'macroApiToken getReferralCode getTeam getUserInfo postProfilePictures',
+    read: 'macroApiToken getReferralCode getTeam getUserInfo postProfilePictures getOwnTeamAgentCosts getTeamAgentOwnerTimeZone',
     listed:
       'emailConnectionProviders getTeamInvites getUserTeams getUserNamesWithEmail',
     sent: 'sendReferralCode',
     invited: 'inviteToTeam',
     deleted: 'deleteTeamInviteHandler',
-    edited: 'putUserName putProfilePictureFile patchTeam',
+    edited: 'putUserName putProfilePictureFile patchTeam updateOwnTeamAgent',
     uploaded: 'createProfilePictureUpload',
   },
   calendar: {
@@ -163,12 +164,13 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'generateImage',
     stopped: 'stopChatStream',
   },
+  'static-files': { uploaded: 'putPresignedUrl' },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
     read: `
       getAttachment getAttachmentDocumentId messageOperationStatus resolveMessageOperation
       getMessage getMessageEml mailboxSettingsOperations getThread getThreadCalendarInvitations
-      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps
+      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage getAgentMailboxSendCaps getAgentMailSnapshot
     `,
     listed: `
       listAgentMailboxMessages listAgentMailboxArrivals listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
@@ -177,7 +179,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     blocked: 'blockSender',
     unblocked: 'unblockSender',
     restored: 'recoverDraftTransfer',
-    created: 'createDraft createLabel',
+    created: 'createDraft createLabel createAgentMailSnapshot',
     scheduled: 'upsertScheduledMessage',
     deleted: 'deleteScheduledDraft deleteDraft deleteEmailFilter deleteLabel',
     added: 'addDraftAttachment addForwardedAttachment',
@@ -192,6 +194,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     marked: 'threadSeen',
     copied: 'copyThreadCalendarInvitation',
     cancelled: 'cancelAgentMailboxQueuedSend',
+    registered: 'expectAgentMailboxMail',
   },
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',
@@ -236,11 +239,11 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     rejected: 'declineCall',
     read: `
       getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
-      meetingInvitePermissions getCallRecord previewSmartTag getActivity getChannel
+      meetingInvitePermissions getCallRecord getCallSharePermissions previewSmartTag getActivity getChannel
       getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCompany getCompanyByDomain
       getCrmPipeline getCrmPipelinePermissions getCrmPipelineStageRequirements getCrmPipelineTable
       getCrmEmailPolicy getCrmEmailPrivacy getCrmEmailRulePreview getCrmEmailRuleRevision
-      getCrmMemberAccess getCrmTeamSettings getDatabase getDatabasePermissions getDatabaseRowHistory
+      getCrmMemberAccess getCrmTeamSettings getCrmTeamStages getDatabase getDatabasePermissions getDatabaseRowHistory
       getDatabaseViewPositions getDocumentByTeamSlug getDocumentPermissionsToken
       getBatchPreviewHandler getDocument getDocumentBranchName getDocumentGithubPullRequests
       getDocumentShortId getSkillDescription getDocumentTeamShare getDocumentTextContent
@@ -251,14 +254,15 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getInitiative entityMessageGetMessage entityMessageGetThread getProjectHandler
       getProjectUserAccessLevel getProjectPermissionsV2 getEmailFollowup getDocumentPermissionsV2
       getWebhook whatsappAccount eventIcs getChannelJoinLink getCrmPipelineViewPositions
-      exportDocument streamEvents
+      exportDocument streamEvents streamEventsAlias
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
+      passwordsAgentCredentialRequest agentApprovalsAgentGet
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime getCrmTrashRemoval
       getPlannedSession
     `,
     listed: `
-      listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
+      eventCatalog listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
       listTeamCalendar listTeamOutOfOffice meetingList meetingListActive listChannelLabels
       getChannelAttachments listChannelBots getChannelParticipants getChannels listCrmBlockedDomains
       listCrmEmailPolicyHistory listCrmExcludedEmailThreads
@@ -288,7 +292,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       checkActiveCall getCallRingState getTeamAvailability
     `,
     requested:
-      'requestAccountManager requestChannelAccess accessRequestsSubmit passwordsAgentRequestAccess',
+      'requestAccountManager requestChannelAccess accessRequestsSubmit passwordsAgentRequestAccess passwordsAgentRequestCredential agentApprovalsAgentRequest',
     created: `
       getOrCreateDm getOrCreatePrivate createAgent createAnchor createBot createBotToken
       createChannelLabel meetingCreate createChannel createCrmCompany createCrmContact
@@ -367,7 +371,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     confirmed: `
       respondToAccountManagerRequest resolveChannelAccessRequest accessRequestsResolve
-      approveHarnessPairing claimHarnessPairing
+      approveHarnessPairing claimHarnessPairing agentApprovalsAgentUse
     `,
     submitted: 'submitFormResponse',
     sent: 'postChannelBotWebhook externalChatSend externalChatSends',

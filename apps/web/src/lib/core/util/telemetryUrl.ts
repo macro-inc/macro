@@ -28,11 +28,18 @@ export function redactPrivatePageTokens(value: string): string {
  * Everything `redactPrivatePageTokens` hides, plus sign-in session codes: the
  * `/session/login/{code}` request and the `?token=` an SSO return carries
  * (in the hash on native, which routes by hash). Those pages still report
- * events, such as the signup conversion, with the code removed.
+ * events, such as the signup conversion, with the code removed. A teammate's
+ * People read loses its agent id and person key, as the harness's own spans
+ * do.
  */
 export function redactLinkTokens(value: string): string {
   return redactPrivatePageTokens(value)
     .replace(/(\/session\/login\/)[^/?#\s"']+/g, '$1:sessionCode')
+    .replace(
+      /\/teammates\/[^/?#\s"']+\/people(\/[^/?#\s"']+)?/g,
+      (_match, key: string | undefined) =>
+        `/teammates/:agent/people${key ? '/:person' : ''}`
+    )
     .replace(/((?:[?&]|%3F|%26)token(?:=|%3D))[^&%#\s"']+/gi, '$1:sessionCode');
 }
 

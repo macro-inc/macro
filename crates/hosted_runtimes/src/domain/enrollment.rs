@@ -37,12 +37,24 @@ pub struct Enrollment {
     /// grants its user; never changes for a computer. Carries no credential:
     /// an agent's environment arrives later over macrod's socket.
     pub role: ComputerRole,
+    /// The one-time secret the teammate guest daemon claims its computer
+    /// credential with (`POST /computers/{id}/guest/claim`). Agent computers
+    /// only; the harness keeps only its hash, per generation.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_guest_secret"
+    )]
+    pub guest_secret: Option<GuestSecret>,
 }
 
 /// The service addresses of the deployment a computer joins, as the guest
 /// reaches them. Never persisted: each enrollment carries the current ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deployment {
+    /// Which deployment this is: the computer's own spans carry it as
+    /// `deployment.environment`, as the harness's do.
+    pub environment: DeploymentEnvironment,
     /// agent_harness_service: macrod's runtime gateway and API.
     pub agent_harness_url: url::Url,
     /// document_storage_service: pairing claim and capability reports.
@@ -55,6 +67,12 @@ pub struct Deployment {
     /// Absent when the deployment has none the computer can reach.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry_url: Option<url::Url>,
+    /// Where teammate runtime bundles download from
+    /// (`TeammateRuntimeBucketUrl`): the only origin the computer's runtime
+    /// updater fetches from. Absent from enrollments issued before it was
+    /// added; such a computer's updater keeps the deployed bucket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_bucket_url: Option<url::Url>,
 }
 
 /// The deployment could not be resolved; never carries a URL.
@@ -68,7 +86,7 @@ pub trait DeploymentSource: Send + Sync + 'static {
     fn deployment(&self) -> Result<Deployment, DeploymentUnavailable>;
 }
 
-pub use computer_types::{ComputerRole, EnrollmentGeneration};
+pub use computer_types::{ComputerRole, DeploymentEnvironment, EnrollmentGeneration};
 
 /// Issuing an enrollment failed; never carries the pairing secret.
 #[derive(Debug, thiserror::Error)]
@@ -114,4 +132,73 @@ fn serialize_device_secret<S: serde::Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(secret.expose())
+}
+
+/// The length of a [`GuestSecret`] in bytes; it travels as twice as many hex
+/// characters.
+const GUEST_SECRET_BYTES: usize = 32;
+
+/// The teammate guest daemon's one-time claim secret: 32 random bytes as 64
+/// lowercase hex characters. Exposed only explicitly and wiped when dropped.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct GuestSecret(String);
+
+/// A claim secret that is not 64 lowercase hex characters.
+#[derive(Debug, thiserror::Error)]
+#[error("a guest claim secret is 64 lowercase hex characters")]
+pub struct InvalidGuestSecret;
+
+impl GuestSecret {
+    /// A fresh random secret.
+    pub fn generate() -> Self {
+        let mut bytes = zeroize::Zeroizing::new([0_u8; GUEST_SECRET_BYTES]);
+        rand::RngCore::fill_bytes(&mut rand::rng(), bytes.as_mut_slice());
+        Self(hex::encode(bytes.as_slice()))
+    }
+
+    /// Expose the secret for enrollment transport.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    /// Its SHA-256, which is all the harness stores.
+    pub fn hash(&self) -> [u8; 32] {
+        crate::domain::guest::sha256(&self.0)
+    }
+}
+
+impl TryFrom<String> for GuestSecret {
+    type Error = InvalidGuestSecret;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let secret = Self(value);
+        if crate::domain::guest::is_lower_hex(secret.expose(), GUEST_SECRET_BYTES * 2) {
+            Ok(secret)
+        } else {
+            Err(InvalidGuestSecret)
+        }
+    }
+}
+
+impl Drop for GuestSecret {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
+
+impl std::fmt::Debug for GuestSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GuestSecret(**redacted**)")
+    }
+}
+
+fn serialize_guest_secret<S: serde::Serializer>(
+    secret: &Option<GuestSecret>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match secret {
+        Some(secret) => serializer.serialize_some(secret.expose()),
+        None => serializer.serialize_none(),
+    }
 }

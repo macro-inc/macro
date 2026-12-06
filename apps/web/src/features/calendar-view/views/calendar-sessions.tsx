@@ -9,7 +9,6 @@ import {
   type CalendarSessionBlock,
   type CalendarSessionSpan,
   calendarSessionBlocks,
-  droppedSessionSpan,
   sessionBoundaries,
   sessionOfBlockId,
 } from '@app/features/calendar/core/calendar-session';
@@ -23,7 +22,7 @@ import {
   type CalendarTaskItem,
   calendarTaskOf,
 } from '@app/features/calendar/utils/calendar-task-entity';
-import { formatEventSchedule } from '@app/features/calendar/utils/event-schedule';
+import { formatEventScheduleInEnglish } from '@app/features/calendar/utils/event-schedule';
 import { useTimeTracking } from '@app/features/time-tracking/context/time-tracking-context';
 import { formatLength } from '@app/features/time-tracking/core/format-length';
 import type { SessionWindow } from '@app/features/time-tracking/core/session-windows';
@@ -226,16 +225,6 @@ export function CalendarSessions(props: {
       }
     },
     change,
-    plan: (taskId, start) => {
-      if (!props.isActive()) return;
-      const span = droppedSessionSpan(start);
-      run(
-        writes.plan(
-          { taskId, startsAt: span.start, endsAt: span.end },
-          'calendar.drag'
-        )
-      );
-    },
   };
   props.onHandle({ binding, closeDetails });
   onCleanup(() => props.onHandle(undefined));
@@ -275,7 +264,7 @@ export function CalendarSessions(props: {
             >
               <SessionDetails
                 block={block()}
-                when={formatEventSchedule(
+                when={formatEventScheduleInEnglish(
                   {
                     start: block().start.toISOString(),
                     end: block().end.toISOString(),

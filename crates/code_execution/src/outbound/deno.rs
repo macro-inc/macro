@@ -3,6 +3,7 @@
 use crate::domain::*;
 use async_trait::async_trait;
 use futures::StreamExt;
+use secret_masking::{KnownSecret, Masker};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -671,11 +672,15 @@ async fn bridge(
 // object keys without changing frame structure. Encoded deliberate disclosure
 // is outside this safeguard; the program already holds the user credential.
 fn redact_token(line: String, token: &str) -> String {
-    if token.is_empty() {
-        line
-    } else {
-        line.replace(token, "[REDACTED]")
+    let masker = Masker::new([KnownSecret {
+        name: None,
+        value: token,
+    }]);
+    let masked = masker.mask_known(&line);
+    if masked.count == 0 {
+        return line;
     }
+    masked.text.into_owned()
 }
 
 fn frame_line(

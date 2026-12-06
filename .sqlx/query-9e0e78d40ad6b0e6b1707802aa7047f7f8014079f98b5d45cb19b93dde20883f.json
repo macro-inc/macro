@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM hosted_runtime\n            WHERE agent_user_id IS NOT NULL\n              AND (state->'phase'->>'phase') <> 'destroying'\n            ORDER BY created_at, id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9e0e78d40ad6b0e6b1707802aa7047f7f8014079f98b5d45cb19b93dde20883f"
+}

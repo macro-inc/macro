@@ -19,6 +19,10 @@ import type { ComposerMetadataChanges } from '@app/features/calendar/core/compos
 import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
+import {
+  inTimeZoneKeepingMoments,
+  isValidComposerTimeZone,
+} from '@app/features/calendar/primitives/composer-time-zone';
 import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
@@ -28,6 +32,11 @@ import {
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { AgentComposer } from '@app/features/calendar/views/composer/AgentComposer';
 import { MobileAgentComposer } from '@app/features/calendar/views/composer/mobile/MobileAgentComposer';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
+import {
+  deviceTimeZone,
+  isSameTimeZone,
+} from '@app/features/calendar-time-zone/core/time-zone';
 import { t } from '@app/lib/i18n';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { useUserId } from '@core/context/user';
@@ -39,6 +48,7 @@ import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import { useEmailLinksQuery } from '@queries/email/link';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import { Button, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -76,35 +86,31 @@ export type CalendarDraftComposerProps = {
 function CalendarDraftComposerFallback() {
   return (
     <Layer depth={2}>
-      <div
-        role="status"
-        aria-label="Loading calendar editor"
-        aria-busy="true"
-        class="flex min-h-64 flex-col gap-6 rounded-xl border border-edge-muted bg-surface p-4 shadow-sm"
-      >
-        <span class="sr-only">Loading calendar editor</span>
-
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center gap-2">
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          </div>
-          <div class="skeleton-shimmer h-6 w-2/5 rounded-md bg-skeleton" />
-          <div class="skeleton-shimmer h-3 w-3/4 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-28 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-20 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="mt-auto flex justify-end gap-3">
-          <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-        </div>
+      <div class="flex min-h-64 flex-col rounded-xl border border-edge-muted bg-surface p-4 shadow-sm">
+        <Skeleton.Root
+          label={t('calendar.draftLoadingEditor')}
+          class="flex flex-1 flex-col gap-6"
+        >
+          <span class="flex flex-col gap-4">
+            <span class="flex items-center gap-2">
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-16" />
+            </span>
+            <Skeleton.Line size="lg" width="2/5" />
+            <Skeleton.Line size="xs" width="3/4" />
+          </span>
+          <span class="flex flex-wrap gap-2">
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+            <Skeleton.Box radius="full" class="h-7 w-28" />
+            <Skeleton.Box radius="full" class="h-7 w-20" />
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+          </span>
+          <span class="mt-auto flex justify-end gap-3">
+            <Skeleton.Box radius="full" class="h-8 w-16" />
+            <Skeleton.Box radius="full" class="h-8 w-28" />
+          </span>
+        </Skeleton.Root>
       </div>
     </Layer>
   );
@@ -112,6 +118,7 @@ function CalendarDraftComposerFallback() {
 
 function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const [preferences] = useCalendarPreferences();
+  const defaultTimeZone = useDefaultTimeZone();
   const resolveAppLink = useMacroMentionLinkResolver();
   const calendarsQuery = useVisibleCalendarsQuery();
   const { sourceById } = useCalendarSources();
@@ -120,7 +127,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const startAddInbox = useAddInboxFlow();
   const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
-  const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
+  const links = () =>
+    linksQuery.isSuccess
+      ? linksQuery.data.links.filter((link) => link.provider !== 'IMAP')
+      : [];
   const loadingCalendars = () =>
     calendarsQuery.isPending || linksQuery.isPending;
   const calendarLoadFailed = () => calendarsQuery.isError || linksQuery.isError;
@@ -173,15 +183,15 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     !requestedInbox() &&
     writableCalendars().length === 0 &&
     !agent.model.calendarFirstSync();
-  const unavailableAdvice = () => {
+  const unavailableNotice = () => {
     const canChoose = agent.model.showsCalendarChoice();
     if (requestedNeedsAccess())
       return canChoose
-        ? 'Reconnect it or choose another calendar.'
-        : 'Reconnect it.';
+        ? t('calendar.draftReconnectOrChoose')
+        : t('calendar.draftReconnect');
     return canChoose
-      ? 'Wait for it to sync or choose another calendar.'
-      : 'Wait for it to sync.';
+      ? t('calendar.draftWaitOrChoose')
+      : t('calendar.draftWait');
   };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
@@ -207,15 +217,41 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             calendar.emailLinkId === primaryInbox()?.id && calendar.isPrimary
         )?.id;
 
+  // The card edits the event in its own zone, the one the agent gave it, or
+  // else the person's, as the composer does a new event: its times arrive as
+  // moments and are rewritten there as the same moments. In the device's zone
+  // nothing changes, and a moment that zone cannot hold (a repeated
+  // daylight-saving hour) stays in the device's.
+  const toolTimeZone =
+    props.initialData.time.kind === 'timed'
+      ? (props.initialData.time.timeZone ?? undefined)
+      : undefined;
+  const eventZone =
+    toolTimeZone && isValidComposerTimeZone(toolTimeZone)
+      ? toolTimeZone
+      : defaultTimeZone();
+  const deviceValues = createCalendarEventToEditorInitialValues(
+    props.initialData
+  );
+  const time = props.initialData.time;
+  const zoneValues = isSameTimeZone(eventZone, deviceTimeZone() ?? '')
+    ? undefined
+    : inTimeZoneKeepingMoments(
+        deviceValues,
+        eventZone,
+        time.kind === 'timed'
+          ? { start: new Date(time.startsAt), end: new Date(time.endsAt) }
+          : undefined
+      );
   const formOptions: CreateCalendarEventFormControllerOptions = {
-    initialValue: createCalendarEventToEditorInitialValues(props.initialData),
+    initialValue: zoneValues ?? deviceValues,
     calendarOptions,
     defaultCalendarId,
     guestOptions,
-    recurrenceTimeZone:
-      props.initialData.time.kind === 'timed'
-        ? (props.initialData.time.timeZone ?? undefined)
-        : undefined,
+    // The rule, its end date included, is in the event's zone; clock times
+    // already there give its weekday as they are.
+    recurrenceTimeZone: zoneValues ? eventZone : toolTimeZone,
+    clockInRecurrenceTimeZone: zoneValues !== undefined,
     onChange: () => {
       if (interactionLocked()) return;
       const args = currentArgs();
@@ -250,6 +286,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     get timeFormat() {
       return preferences.timeFormat;
     },
+    timeZone: zoneValues ? eventZone : undefined,
     get guestPolicyEditable() {
       return guestInvitesEnabled();
     },
@@ -281,7 +318,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       return agent.model.timeZone();
     const original = props.initialData.time;
     return original.kind === 'timed'
-      ? (original.timeZone ?? undefined)
+      ? (original.timeZone ?? agent.model.timeZone())
       : undefined;
   };
   const previewValidationError = () => {
@@ -319,26 +356,25 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             when={!calendarLoadFailed()}
             fallback={
               <>
-                <span>Could not load your calendars.</span>
+                <span>{t('calendar.draftCalendarsFailed')}</span>
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={retryCalendarData}
                 >
-                  Try again
+                  {t('common.tryAgain')}
                 </Button>
               </>
             }
           >
-            <Show when={!loadingCalendars()} fallback="Loading your calendars…">
+            <Show
+              when={!loadingCalendars()}
+              fallback={t('calendar.draftLoadingCalendars')}
+            >
               <span>
-                {noCalendarToChoose() ? (
-                  'Connect a calendar to create this event.'
-                ) : (
-                  <>
-                    The requested calendar is unavailable. {unavailableAdvice()}
-                  </>
-                )}
+                {noCalendarToChoose()
+                  ? t('calendar.draftNoCalendar')
+                  : unavailableNotice()}
               </span>
               <Show when={requestedNeedsAccess() && requestedInbox()}>
                 {(link) => (
@@ -358,7 +394,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                       )
                     }
                   >
-                    Reconnect calendar
+                    {t('calendar.draftReconnectCalendar')}
                   </Button>
                 )}
               </Show>
@@ -368,7 +404,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                   size="sm"
                   onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
                 >
-                  Connect calendar
+                  {t('calendar.draftConnectCalendar')}
                 </Button>
               </Show>
             </Show>
@@ -423,7 +459,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             <ErrorBoundary
               fallback={
                 <div class="flex h-96 items-center justify-center rounded-xl border border-edge-muted bg-surface p-4 text-center text-xs text-ink-muted shadow-sm">
-                  Calendar preview unavailable.
+                  {t('calendar.previewUnavailable')}
                 </div>
               }
             >

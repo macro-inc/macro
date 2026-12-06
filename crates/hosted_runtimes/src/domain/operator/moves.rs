@@ -271,15 +271,20 @@ where
         }
     }
 
-    /// After the flip: macrod connected on the new host commits the move
+    /// After the flip: its daemon connected on the new host commits the move
     /// (and drops the source's copy); past the deadline it rolls back.
     async fn verify(
         &self,
         moved: &mut ComputerMove,
         computer: &Computer,
     ) -> Result<(), ComputerError> {
-        let ran = moved.was_running.unwrap_or(false);
-        let connected = computer.state.macrod_connected && computer.state.phase == Phase::Running;
+        // Cut-over records whether it ran and the flip records when: a
+        // verifying move without either is corrupt, and guessing "stopped"
+        // would drop the source's copy.
+        let ran = moved.was_running.ok_or_else(|| {
+            ComputerError::Internal(rootcause::report!("verifying move without was_running"))
+        })?;
+        let connected = computer.state.daemon_connected && computer.state.phase == Phase::Running;
         if !ran || connected {
             self.fleet_for(moved.from_host)
                 .await?
@@ -290,9 +295,13 @@ where
             tracing::info!(was_running = ran, "computer move committed");
             return Ok(());
         }
-        let flipped = moved.flipped_at.unwrap_or(moved.created_at);
+        let flipped = moved.flipped_at.ok_or_else(|| {
+            ComputerError::Internal(rootcause::report!("verifying move without flipped_at"))
+        })?;
         if self.clock.now() - flipped > VERIFY_DEADLINE {
-            tracing::warn!("macrod did not connect on the new host; rolling the move back");
+            tracing::warn!(
+                "the computer's daemon did not connect on the new host; rolling the move back"
+            );
             moved.stage = MoveStage::RollingBack;
         }
         Ok(())

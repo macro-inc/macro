@@ -256,7 +256,7 @@ finishes. Previews become selectable image nodes after upload and remote loading
 succeed; a failed upload removes its preview and reports the failure. Verify with
 a slow upload, then undo/redo the inserted batch and reopen the canvas. Blob URLs
 must never enter the saved scene. When opening a canvas, image nodes show a
-`skeleton-shimmer bg-skeleton` placeholder at their saved size until the image
+skeleton placeholder at their saved size until the image
 loads; this also applies to read-only embeds. Failed image requests display
 “Media unavailable” instead of an indefinite skeleton.
 
@@ -1103,7 +1103,16 @@ Layout and test hooks:
   `pptx-tab-table-layout`, `pptx-tab-chart-design`,
   `pptx-tab-smartart-design`). Undo/Redo sit left of the
   tabs; the save state (`pptx-save-state`), Download, and **Present**
-  (`pptx-present`) sit right. Home: clipboard and **Format Painter**
+  (`pptx-present`) sit right, then **Show tabs only**
+  (`pptx-ribbon-tabs-only`, Ctrl+F1; the body then opens over the slide
+  when a tab is clicked and closes after a command). The body
+  (`pptx-ribbon-row`) is PowerPoint's classic ribbon: named groups
+  (`role="group"`, their name underneath, a corner launcher opening the
+  format pane where PowerPoint has one) of large, small, stacked and split
+  buttons. A tab too wide for the window steps groups down from the right
+  (`data-level` 1 small buttons, 2 icons only, 3 folded into one button that
+  opens the group), so a control may sit inside its folded group's menu at
+  narrow widths. Home: clipboard and **Format Painter**
   (`pptx-format-painter`: click, then click a shape or select text to paint
   the selection's look and text formatting; double-click keeps it armed until
   Escape; the stage carries `data-format-painter` while armed), **New slide**
@@ -1127,7 +1136,9 @@ Layout and test hooks:
   clips up to 50 MB, or 2 MB in a shared presentation because the sync
   service keeps presentations under 4 MB, are embedded with a poster frame
   or speaker icon), Comment (`pptx-insert-comment`), Text
-  box (`pptx-insert-textbox`), and Link (`pptx-insert-link`). A selected
+  box (`pptx-insert-textbox`, pressed while armed: a click on the slide places
+  a 300 pt box there, a drag sets its width, the box opens for editing, and
+  Escape or the button again disarms it), and Link (`pptx-insert-link`). A selected
   video or audio shape shows Play (`pptx-media-play`), which plays it over
   the shape (`pptx-media-player`, with `pptx-media-video` or
   `pptx-media-audio`) until the slide is clicked; in a slide show a click on
@@ -1235,20 +1246,41 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
   show `pptx-selection-outline` boxes inside one handle box; drag moves,
-  handles resize (several shapes scale together) and rotate. Right-click opens
+  handles resize (several shapes scale together) and rotate. The rotation
+  handle shows a curved-arrow rotate cursor and each resize handle the
+  two-headed arrow along its on-screen direction (turned with the shape); the
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection.
+  Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
-  typing) starts editing; keystrokes go to a hidden textarea
+  typing) starts editing; a double-click starts it with the word under the
+  pointer selected, on its second press, so a drag from there selects by
+  words. Presses made while the text's first layout loads (a Shift-click, a
+  third press, a drag) apply once it lands. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
-  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
+  text is drawn as `pptx-text-selection` polygons, one per line. While
+  editing, a click places the caret, a double-click selects a word, a
+  triple-click the paragraph, and a drag from any of them grows by characters,
+  words or paragraphs; Shift+click and Shift+arrows extend the selection, and
+  Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
+  (`core/click-count.ts`): pointer events carry no click count. Escape
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Keys typed while editing is
+  still starting (right after a double-click, Insert ▸ Text box, or a click
+  into a table cell) land in that text in order, so tests need not wait for
+  the caret before typing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
@@ -1264,9 +1296,19 @@ Layout and test hooks:
   vertical cell's row grows to its text). Drag a column or row border of a
   selected table to resize it. To move a table that is already selected,
   drag near the frame's edge, or click outside it first.
-- **Charts**: double-click a chart, or **Edit data** (`pptx-chart-edit-data`)
-  on Chart Design, opens the data grid (`pptx-chart-data`, cells
-  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`); Chart Design
+- **Charts**: double-click a chart, **Edit data** (`pptx-chart-edit-data`)
+  on Chart Design, or **Edit data…** in its context menu opens its data. A
+  chart whose data lives in its embedded workbook (every inserted chart, and
+  most PowerPoint ones; the outline's `chart.data`) opens that workbook in a
+  spreadsheet grid docked under the slide (`pptx-chart-data`, the grid is
+  `role="grid"`, cells `[data-address="B2"]`, close `pptx-chart-data-close`,
+  errors `pptx-chart-data-error`): cells show their Excel formats, formulas
+  recalculate, the cells the chart reads are outlined (names red, categories
+  purple, values blue), and the chart redraws as each cell is committed, all
+  one undo step per opening. Typing just past the data adds a category or a
+  series; inserting or deleting rows and columns from the headers moves the
+  chart's ranges. Other charts open a simple dialog (cells
+  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`). Chart Design
   also changes the type (`pptx-chart-type`), title, legend, data labels, and
   colors.
 - **Equations** (Office Math, typeset by the engine): Insert ▸ **Equation**
@@ -1394,17 +1436,29 @@ Layout and test hooks:
   stays a picture with its image in place), replaces the shapes, and is
   selected (Fragment selects every piece); curves stay curves. Engine and
   AI spelling: `mergeShapes` with `shapes` in selection order.
-- **Format pane** (`pptx-format-pane`): Format shape… in menus opens fill and
-  line, size and position (with alt text `pptx-alt-text`), and text box and
-  paragraph settings (Text box's Text direction select is
-  `pptx-pane-text-direction`); Format background… opens the slide background. Its
-  tabs (`pptx-pane-tab-<shape|effects|size|picture|text>`) include
-  **Effects** (shadow, reflection, glow, and soft edge presets and values,
-  such as `pptx-pane-shadow-blur` and `pptx-pane-glow-size`) and, for
-  pictures, **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
+- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it;
+  Format background… opens the slide background. Icon tabs (a radio group
+  named Format: Fill & line, Effects, Size & position, Picture for pictures,
+  Text box) switch sections. Every control shows the effective value,
+  inherited from the layout, master or theme or not. **Fill & line**: fill
+  and line as segmented choices, then color (`pptx-pane-fill-color`,
+  `pptx-pane-line-color`), `pptx-pane-fill-transparency`, a gradient's
+  start and end colors and `pptx-pane-fill-angle`, `pptx-pane-line-width`, and pickers drawing the dash or arrowhead
+  (`pptx-pane-line-<dash|head|tail>`). **Effects**: shadow, reflection,
+  glow, and soft edges, each switched on from its header and folded while
+  off, with presets and values such as `pptx-pane-shadow-blur` and
+  `pptx-pane-glow-size`. **Size & position** (alt text `pptx-alt-text`).
+  **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
   `pptx-pane-recolor`, `pptx-pane-transparency`, crop edges in percent
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
-  Sliders apply while dragged, one undo step per drag.
+  **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
+  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings. The
+  background's `pptx-background-reset` follows the layout's background.
+  Sliders apply while dragged, one undo step per drag. A fill edit changes
+  only its own setting on each selected shape (a new color keeps the
+  transparency; transparency keeps each shape's color), and a margin edit
+  keeps each shape's other margins. The Animation, Selection,
+  Comments and Spelling panes share the same 320px shell.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
@@ -1546,6 +1600,10 @@ Layout and test hooks:
   to where the same word sits on the next slide (`data-units` = words
   matched; sprites carry `data-shape`, `data-unit`, and `data-morph` =
   `from`/`to`). A click finishes it.
+  On touch, a swipe turns the slide, and a tap shows or hides the controls
+  (`pptx-slideshow-controls`, `data-shown` while up). The controls hide by
+  themselves after 2.5 s, and their buttons turn the slide
+  (`pptx-present-touch.browser.e2e.ts`).
 - **Presenter View** (Slide Show ▸ Presenter view `pptx-present-presenter`,
   Alt+F5): opens the audience show in a pop-up window (`pptx-audience-canvas`;
   double-click it for full screen) and turns the tab into the speaker
@@ -1569,7 +1627,11 @@ Layout and test hooks:
   paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
   duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
   [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes, PageUp/PageDown
+  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
+  one, or before the first with Shift+Tab, it leaves the stage), F6 and
+  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
+  (`data-pptx-region`; the rail's tab stop is the current slide's
+  thumbnail, which the arrows move), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).
@@ -2726,7 +2788,12 @@ project's icon and current name, like a channel mention. Clicking it or
 pressing Enter on it opens the project the way a task mention opens a task:
 in Tasks, under **Projects** › the project (on touch devices, as the project
 view on its own). A project you cannot read shows **No Access**. Pasting
-`/app/initiative/<id>` or a Tasks project link inserts the same mention.
+`/app/initiative/<id>` or a Tasks project link inserts the same mention. A
+link to a comment in the project's discussion keeps it as `comment_id`: the
+mention reads **Comment** and opens the project's Overview at that comment, as
+a notification does. Shift-click opens it in a new split, and a project already
+open in a split moves to the comment there. Its hover card opens the project at
+the comment too, and its Copy link copies the comment's own link.
 
 The mention is stored as
 `<m-document-mention>{"documentId":"<initiative id>","blockName":"initiative",…}</m-document-mention>`
@@ -3063,8 +3130,20 @@ On touch the thread is a drawer over the whole page rather than a margin card,
 so a row tap opens the document itself: no drawer, with the comment's highlight
 still in the text. Verify this from Home, Inbox, and Files with a comment
 notification that has already been read — the drawer must not reappear on every
-open. Tapping the highlighted text still offers `Show comment`, and opening the
-notification itself still opens the thread.
+open. Tapping the highlighted text still offers `Show comment`.
+
+Opening the notification itself on touch (its row in Notifications, one of its
+unfolded notifications), tapping a comment link's chip in a message, or opening
+a comment link such as `/app/task/<id>?comment_id=<comment-id>` opens the comment: a task's Discussion
+sheet scrolled to it, a document's Discussion at it, an anchored comment's
+thread at its highlight, and a project's Discussion at its message. Back closes
+the sheet or thread first, then leaves the page. A touch page mounts the
+document as a full block that can mount twice while it opens, so the comment
+travels in the pane's `markdown-detail` route search (`commentId`), which every
+mount reads, rather than through the block's handle. The route keeps it, so
+coming back to the page through history opens the comment again, as a desktop
+page lands on it again. Check a task, a document with an unanchored comment, an
+anchored comment and a project at 390px touch.
 
 When checking desktop margin placement, scroll a long document while an embed
 or image above the highlighted text changes height. Scroll anchoring may keep
@@ -3194,6 +3273,16 @@ updates live and shows each collaborator's caret with their name
   A first-open sync `/exists` 404 is expected: the editor seeds collaboration
   from the stored upload. The export endpoint returns 409 while parts are
   missing and never publishes an empty archive.
+- A request of the open that gets no response at all (a dropped connection):
+  the original export, its download, or the sync `/exists` check is tried
+  twice more, a second apart, before the view says **Unable to open this
+  document.** Any other error answer, such as a 500, fails the open at once.
+  The `docx.original.wait` span counts dropped attempts
+  (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
+- A Word document whose original is gone (the export answers 404, as for one
+  uploaded before originals were kept once the upload bucket has expired it)
+  says **The original file is no longer available. Upload it again.**, as its
+  **Download** does.
 - Once a DOCX's content is `failed` with a reason (a password-protected or
   damaged upload), the editor no longer opens it: the `write` block's load
   reads the location fresh, past its caches, beside its open context and
@@ -3209,8 +3298,9 @@ updates live and shows each collaborator's caret with their name
   gives it. Read text back from another tab or after a download, not from
   the page.
 - Editors get a toolbar labelled `Document formatting`, docked full width
-  under the header (like the spreadsheet toolbar): `Undo`, `Redo`, the
-  `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
+  under the header (like the spreadsheet toolbar; on touch below the floating
+  header, as are the open error and the `.docx` PDF preview): `Undo`, `Redo`,
+  the `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
   `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Text color`
   and `Highlight` menus (`[data-docx-menu="color"]`,
   `[data-docx-menu="highlight"]`), `Clear formatting`, `Bulleted list`,
@@ -3295,8 +3385,12 @@ updates live and shows each collaborator's caret with their name
   including headers, footers and tracked changes. Macro comment threads are
   not written into the file; Word comments (including the agent's
   `addComment` ones) are.
-- The stored upload is not rewritten yet. Search, the PDF export and AI
-  `ReadContent` still see the original file.
+- The stored upload is never rewritten. With the document owner's
+  `docx-live-export` flag on, the server reads the live copy instead:
+  `/export` downloads, copies, text (`ReadContent`, `/text-content`, chat
+  attachments), email attachments (as a PDF) and search, whose hits open
+  here at their paragraph. With the flag off they see the original file, and
+  the converted PDF view always does.
 - **Ask Macro**, in the header beside **Share**, opens the agent composer in
   a split with the document mentioned (nothing sends automatically).
 - AI `ReadWordDocument` and `EditWordDocument` read and edit the live copy, so

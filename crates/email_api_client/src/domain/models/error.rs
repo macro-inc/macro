@@ -2,17 +2,32 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+pub use models_email::service::message::SendRejectionReason;
+
 /// A rate-limit decision made before a provider request is attempted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateLimitRefusal {
     /// Delay suggested before retrying, when one is known.
     pub retry_after: Option<Duration>,
+    /// The request gate's limit that refused it, when a gate decided.
+    pub limit: Option<GateLimit>,
 }
 
 impl RateLimitRefusal {
     /// Creates a rate-limit refusal with an optional retry delay.
     pub fn new(retry_after: Option<Duration>) -> Self {
-        Self { retry_after }
+        Self {
+            retry_after,
+            limit: None,
+        }
+    }
+
+    /// A refusal by a request gate's `limit`.
+    pub fn by(limit: GateLimit, retry_after: Option<Duration>) -> Self {
+        Self {
+            retry_after,
+            limit: Some(limit),
+        }
     }
 }
 
@@ -55,16 +70,24 @@ pub enum EmailApiError {
         /// A sanitized diagnostic suitable for logs.
         message: String,
     },
+    /// Full message content exceeds the supported download size.
+    #[error("This message is too large to open in Macro (over 25 MB).")]
+    ContentTooLarge,
     /// A deterministic failure that should not be retried unchanged.
     #[error("permanent email provider failure: {message}")]
     Permanent {
         /// A sanitized diagnostic suitable for logs.
         message: String,
     },
-    /// The provider explicitly rejected message submission without accepting it.
-    /// Unlike a malformed success response, this permits cancelling and editing.
-    #[error("email provider rejected the message: {message}")]
+    /// Submission definitively failed before the provider accepted message data.
+    /// Explicit refusals and typed pre-DATA connection failures permit editing;
+    /// a generic service outage or malformed success cannot establish this fact.
+    #[error("email could not be submitted: {message}")]
     SendRejected {
+        /// Closed non-submission evidence for recovery copy and retry policy.
+        reason: SendRejectionReason,
+        /// Command refusal details, when the provider reported them.
+        refusal: Option<models_email::service::message::SubmissionRefusal>,
         /// A sanitized diagnostic suitable for logs.
         message: String,
     },
@@ -89,8 +112,8 @@ impl EmailApiError {
 pub enum RateLimitOrigin {
     /// Refused by local quota policy before any provider call was made.
     Local,
-    /// Refused by the shared per-mailbox Microsoft request gate before any
-    /// provider call was made, naming the limit that refused it.
+    /// Refused by a shared per-mailbox request gate (Gmail's or Microsoft's)
+    /// before any provider call was made, naming the limit that refused it.
     Gate(GateLimit),
     /// The provider itself throttled the request.
     Provider {
@@ -115,7 +138,9 @@ impl From<RateLimitRefusal> for EmailApiError {
     fn from(refusal: RateLimitRefusal) -> Self {
         Self::RateLimited {
             retry_after: refusal.retry_after,
-            origin: RateLimitOrigin::Local,
+            origin: refusal
+                .limit
+                .map_or(RateLimitOrigin::Local, RateLimitOrigin::Gate),
         }
     }
 }

@@ -135,3 +135,48 @@ fn hanging_indent_margin_is_the_first_tab_stop() {
     let stop = l.lines[0].stops.iter().find(|s| s.index == 1).unwrap();
     assert!(stop.x > 7.2 + 27.5, "{}", stop.x);
 }
+
+/// Lays out paragraphs `xml` in a 100-point-square box whose `a:bodyPr`
+/// carries `body_pr` (attributes and children).
+fn lay_body(body_pr: &str, xml: &str) -> TextLayout {
+    let sp = text_box(2, 0, 0, 1_270_000, 1_270_000, xml).replace(
+        r#"<a:bodyPr wrap="square" rtlCol="0"><a:spAutoFit/></a:bodyPr>"#,
+        &format!("<a:bodyPr {body_pr}</a:bodyPr>"),
+    );
+    let mut p = Presentation::open(deck(&[&sp])).unwrap();
+    let ctx = p.slide_context(0).unwrap();
+    let tree = sp_tree(&ctx.slide.doc).unwrap();
+    let shapes = resolve_tree(
+        &WalkCtx {
+            ctx: &ctx,
+            inherit: Inherit::Slide,
+        },
+        &ctx.slide,
+        tree,
+    );
+    let body = shapes[0].text.clone().unwrap();
+    layout(&body, 100.0, 100.0, fonts(), LayoutParams::from_body(&body))
+}
+
+#[test]
+fn the_first_space_before_and_last_space_after_need_spc_first_last_para() {
+    // ECMA-376 Part 1, 21.1.2.1.1: without spcFirstLastPara, spacing
+    // applies only between paragraphs.
+    let para = "<a:p><a:pPr><a:spcBef><a:spcPts val=\"1200\"/></a:spcBef><a:spcAft><a:spcPts val=\"1200\"/></a:spcAft></a:pPr><a:r><a:rPr lang=\"en-US\" sz=\"1800\"/><a:t>x</a:t></a:r></a:p>";
+    let two = format!("{para}{para}");
+    let between = lay_body("anchor=\"b\">", &two);
+    let line = 18.0 * 1.2;
+    // Two lines and one 12 pt gap after the first and one before the second.
+    assert!((between.content_height - (2.0 * line + 24.0 + 7.2)).abs() < 0.01);
+    // Bottom-anchored text ends on the bottom inset, not 12 pt above it.
+    let last = between.lines.last().unwrap().baseline;
+    assert!((last - (100.0 - 3.6 - 18.0 * 0.2)).abs() < 0.01, "{last}");
+
+    let all = lay_body("anchor=\"b\" spcFirstLastPara=\"1\">", &two);
+    assert!((all.content_height - between.content_height - 24.0).abs() < 0.01);
+    let last = all.lines.last().unwrap().baseline;
+    assert!(
+        (last - (100.0 - 3.6 - 18.0 * 0.2 - 12.0)).abs() < 0.01,
+        "{last}"
+    );
+}

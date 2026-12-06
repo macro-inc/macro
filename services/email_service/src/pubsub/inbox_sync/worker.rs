@@ -75,7 +75,7 @@ pub(crate) fn context(
     sqs_client: sqs_client::SQS,
     contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
-    _redis_client: RedisClient,
+    redis_client: RedisClient,
     notification_ingress_service: Arc<NotificationIngressType>,
     sfs_client: StaticFileServiceClient,
     connection_gateway_client: ConnectionGatewayClient,
@@ -88,7 +88,10 @@ pub(crate) fn context(
 ) -> InboxSyncContext {
     let effects = InboxSyncEffects {
         gmail_history: email::domain::mailbox::gmail_history::GmailHistoryService(
-            email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            email::outbound::mailbox_pg::PgMailboxSync::new(
+                db.clone(),
+                email::domain::models::UserProvider::Outlook,
+            ),
         ),
         invitation_extractor: crate::composition::workers::invitation_extractor(
             db.clone(),
@@ -103,6 +106,7 @@ pub(crate) fn context(
         dss_client,
         system_properties_service,
         macro_event_broker,
+        redis: redis_client,
     };
     let service = Arc::new(InboxSyncService {
         links: PgGmailOps(db.clone()),

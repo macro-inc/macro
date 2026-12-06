@@ -1,8 +1,10 @@
 //! Postgres storage for agent mailboxes, their send counts and queued
-//! sends, and the received-mail outbox.
+//! sends, the received-mail outbox, and snapshots of mail for channel cards.
 
 mod addresses;
 mod arrivals;
+mod expectations;
+mod snapshots;
 #[cfg(test)]
 mod test;
 
@@ -12,6 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CapUse, DueSend, IndexCursor, IndexedMessage, MailboxWalk,
     MessageDirection, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
@@ -20,6 +23,8 @@ use crate::domain::models::{
     SendState, SentMessage, WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
+
+pub use snapshots::PgMailSnapshots;
 
 /// How long the hourly cap counts a send.
 const HOURLY_WINDOW: Duration = Duration::hours(1);
@@ -477,7 +482,8 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     ) -> Result<Vec<WakeArrival>, Self::Err> {
         let rows = sqlx::query!(
             r#"
-            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk
+            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk,
+                expected_from_domain
             FROM agent_mailbox_messages
             WHERE user_id = $1
               AND disposition IN ('wake', 'high_risk')
@@ -496,6 +502,7 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(WakeArrival {
                     event_id: row.event_id,
                     message_id: ProviderMessageId(row.message_id),
+                    expected_from_domain: arrivals::expected_domain(row.expected_from_domain)?,
                     received_at: row.received_at,
                     injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
                 })
@@ -561,25 +568,49 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         after: Option<&IndexCursor>,
         limit: u8,
     ) -> Result<Vec<IndexedMessage>, Self::Err> {
-        let rows = sqlx::query_as!(
-            IndexedRow,
-            r#"
-            SELECT message_id, thread_id, direction, from_address, to_addresses,
-                cc_addresses, subject, preview, NULL::text AS text_body, at, injection_risk,
-                send_state, send_at
-            FROM agent_mailbox_messages
-            WHERE user_id = $1
-              AND ($2::timestamptz IS NULL OR (at, message_id) < ($2, $3))
-            ORDER BY at DESC, message_id DESC
-            LIMIT $4
-            "#,
-            agent.as_ref(),
-            after.map(|cursor| cursor.at),
-            after.map(|cursor| cursor.message_id.0.as_str()),
-            i64::from(limit),
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        // Two statements, so the cursor is always an index condition: one
+        // shape with an optional cursor plans as a filter once Postgres
+        // switches to a generic plan, and rescans from the newest message.
+        let rows = match after {
+            None => {
+                sqlx::query_as!(
+                    IndexedRow,
+                    r#"
+                    SELECT message_id, thread_id, direction, from_address, to_addresses,
+                        cc_addresses, subject, preview, NULL::text AS text_body, at,
+                        injection_risk, send_state, send_at
+                    FROM agent_mailbox_messages
+                    WHERE user_id = $1
+                    ORDER BY at DESC, message_id DESC
+                    LIMIT $2
+                    "#,
+                    agent.as_ref(),
+                    i64::from(limit),
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+            Some(cursor) => {
+                sqlx::query_as!(
+                    IndexedRow,
+                    r#"
+                    SELECT message_id, thread_id, direction, from_address, to_addresses,
+                        cc_addresses, subject, preview, NULL::text AS text_body, at,
+                        injection_risk, send_state, send_at
+                    FROM agent_mailbox_messages
+                    WHERE user_id = $1 AND (at, message_id) < ($2, $3)
+                    ORDER BY at DESC, message_id DESC
+                    LIMIT $4
+                    "#,
+                    agent.as_ref(),
+                    cursor.at,
+                    cursor.message_id.0.as_str(),
+                    i64::from(limit),
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+        };
         rows.into_iter().map(IndexedMessage::try_from).collect()
     }
 
@@ -596,7 +627,11 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 cc_addresses, subject, preview, text_body, at, injection_risk,
                 send_state, send_at
             FROM agent_mailbox_messages
-            WHERE user_id = $1 AND message_id = $2
+            WHERE provider_mailbox_id = (
+                    SELECT provider_mailbox_id FROM agent_mailboxes WHERE user_id = $1
+                )
+              AND message_id = $2
+              AND user_id = $1
             "#,
             agent.as_ref(),
             message.0,
@@ -1110,6 +1145,16 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(CancelQueued::NotQueued)
             }
         }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &MailExpectation,
+        max_open: u32,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        self.record_expectation(agent, expectation, max_open).await
     }
 
     #[tracing::instrument(skip_all, err)]

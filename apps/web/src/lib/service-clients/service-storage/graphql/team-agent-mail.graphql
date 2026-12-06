@@ -1,0 +1,72 @@
+# An agent teammate's mailbox, as its team's admins see it beside its DM
+# (`lib/queries/team-agents/mail.ts`).
+#
+# A list row selects no body: `htmlBody` is a provider read per message, so
+# only the opened message asks for the bodies.
+
+fragment TeamAgentMailRowFields on TeamAgentMailMessage {
+  id
+  direction
+  from
+  to
+  subject
+  preview
+  at
+  injectionRisk
+  sendState
+  sendAt
+}
+
+query TeamAgentMailbox($agentId: ID!, $after: String) {
+  user {
+    id
+    teamAgentMailbox(agentId: $agentId) {
+      id
+      address
+      notice
+      setup {
+        state
+        reason
+        attempts
+        retryAt
+      }
+      messages(after: $after) {
+        messages {
+          ...TeamAgentMailRowFields
+        }
+        nextCursor
+      }
+    }
+  }
+}
+
+query TeamAgentMailMessage($id: ID!) {
+  user {
+    id
+    teamAgentMailMessage(id: $id) {
+      ...TeamAgentMailRowFields
+      cc
+      textBody
+      htmlBody
+      replylessHtmlBody
+    }
+  }
+}
+
+# Changes to the mailbox while it is open. A message comes as its whole row
+# (with `textBody`) and is normalized over the cached one; a deletion removes
+# the cached record. Hints are not replayed: read the mailbox again after
+# every (re)subscribe.
+subscription TeamAgentMailUpdates($agentId: ID!) {
+  teamAgentMailUpdates(agentId: $agentId) {
+    __typename
+    ... on TeamAgentMailMessage {
+      ...TeamAgentMailRowFields
+      textBody
+    }
+    ... on GraphqlCacheDeletion {
+      graphqlTypeName
+      entityId
+    }
+  }
+}

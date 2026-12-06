@@ -53,13 +53,21 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -82,8 +90,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 
@@ -175,7 +184,8 @@ to the right of Call (an island on touch). While the agent runs, its status
 line follows the Messages / Attachments / Calls tabs on desktop, giving up
 width with an ellipsis as the header narrows (its full text as the tooltip).
 The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (behind
+`enable-teammate-people`) and **Access**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
@@ -193,7 +203,11 @@ is created, changed, renamed or deleted (or the teammate is taken off one),
 which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only. An opened message with an HTML body
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only: a send queued past the send cap says
+"Queued, sends at <time>", one the provider refused "Not sent", and mail the
+provider rates a high prompt-injection risk "Possible prompt injection". An
+opened message that has left the mailbox (a queued send that went out is a new
+message) says "This message is no longer in the mailbox." An opened message with an HTML body
 renders through the email renderer (`packages/email-renderer`, in a shadow
 root) with remote and inline images blocked, its quoted reply and signature
 folded behind the "Show quoted text" button; one without HTML shows its plain
@@ -201,7 +215,22 @@ text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
+against the AI allowance on a line under the total; People, shown only to
+the teammate's owner (its creator while they are on the team, else the team's
+owner; anyone else reads "Only <name>'s owner sees who it knows") and read
+only, lists who the teammate knows with a status (Close … On thin ice),
+sortable by closeness or recency, and a person opens on two tabs:
+**Opinion** (the teammate's own words and its like, trust and respect over 90
+days) and **Interactions** (the notable things the person did, newest first,
+each with what it moved; everyday messages aren't kept, and a private one
+shows its date and kind but not what was said). It reads the records on the
+teammate's computer through agent_harness_service
+(`GET /teammates/{agent}/people`); a sleeping computer is not woken and the
+pane says "<name>'s computer is asleep", an old computer says "<name> needs an
+update to show this", a teammate with no running computer (or a harness that
+doesn't serve the read yet) says who it knows "isn't available yet", and one
+that can't be reached (or a failed read) offers Try again. Its footer reads
+"Only you, as <name>'s owner, see this pane."
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -631,16 +660,31 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
   **Choose from vault** plus a more button (aria-label "More ways to answer")
   whose sheet holds **Add new** and **Decline**; the picker and the form are
   full-screen sheets.
-- **Choose from vault** lists the viewer's vault items of the needed kind, for a
-  login or API key only those for the host (and its subdomains) until **Show
-  other sites**. Picking answers with the item id: shared at once if the viewer
-  manages the item, else "Sent to the item's reviewers for approval". A 403
-  shows a toast and keeps the card.
+- **Choose from vault** lists the viewer's vault items of the needed kind
+  (the first 100, ranked by the host; **Search your vault** ranks by what is
+  typed and looks across every site), for a login or API key only those for the
+  host (and its subdomains) until **Show other sites**, which appears whenever
+  other sites' items are on the page or may be past it, and lists every site
+  by name. Each row shows the site,
+  "Added by `<who>`", and **Shares now** or **Needs review**. Picking answers
+  with the item id: shared at once if the viewer may grant it to the agent,
+  else "Sent to the item's reviewers for approval". A 403 shows a toast and
+  keeps the card.
 - **Add new** opens the vault's item form prefilled with the kind and site,
   saves through the vault's create route, then answers with the new item.
 - Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
   and after the expiry (24 hours) "Expired · ask again". No value ever appears
   on the card, and card fields have no copy control.
+
+An agent about to do something risky asks for approval the same way
+(`kind: approval`): the card reads "Asks for your approval", with a red chip
+for the risk (Payment, Sends money, Deletes data, Can’t be undone, Shares a
+secret, Posts publicly, Accepts terms, Writes to someone outside the team), the question as a quote, and the
+agent's screenshot (`[data-approval-screenshot]`, a fixed-height frame) when
+it sent one. The people the agent asked see **Approve** and **Decline** (on
+touch, side by side); everyone else sees "Waiting for `<who>`". Outcomes:
+"Approved by `<who>` · `<when>`", "Declined by `<who>`", and after the expiry
+(1 hour) "Expired · ask again".
 
 ## Message composer
 
@@ -1140,7 +1184,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar.
+shown, and Escape hides the rows first and then closes the bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to where the person was when they last went back into
+the field (`Cmd+F`, a click or a tap). An editor takes it back through its
+own focus, keeping its caret (`createFindBarController`). When nothing had it,
+as when the channel's menu opens the bar, or that element is gone or hidden,
+the message list takes it.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words

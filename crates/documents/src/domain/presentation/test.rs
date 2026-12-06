@@ -25,16 +25,20 @@ fn receipt<T: RequiredPermission>(access_level: AccessLevel) -> EntityAccessRece
     .unwrap()
 }
 
-/// Versions of one document, newest last.
+/// Versions of one document, newest last; version ids count from 1.
 #[derive(Default)]
 struct MemoryFiles {
     versions: Mutex<Vec<Vec<u8>>>,
+    /// Files someone else saves right after the next reads, one per read
+    /// (an open editor's autosave landing between an edit's read and write).
+    saved_between: Mutex<Vec<Vec<u8>>>,
 }
 
 impl MemoryFiles {
     fn with(bytes: &[u8]) -> Arc<Self> {
         Arc::new(Self {
             versions: Mutex::new(vec![bytes.to_vec()]),
+            ..Self::default()
         })
     }
 
@@ -45,20 +49,74 @@ impl MemoryFiles {
     fn latest(&self) -> Vec<u8> {
         self.versions.lock().unwrap().last().unwrap().clone()
     }
+
+    fn save_between(&self, bytes: Vec<u8>) {
+        self.saved_between.lock().unwrap().push(bytes);
+    }
 }
 
 #[async_trait::async_trait]
 impl PresentationFiles for MemoryFiles {
-    async fn read(&self, document_id: &str) -> anyhow::Result<Vec<u8>> {
+    async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
         assert_eq!(document_id, DOCUMENT);
-        Ok(self.latest())
+        let mut versions = self.versions.lock().unwrap();
+        let stored = StoredPresentation {
+            bytes: versions.last().unwrap().clone(),
+            version: versions.len() as i64,
+        };
+        let mut between = self.saved_between.lock().unwrap();
+        if !between.is_empty() {
+            versions.push(between.remove(0));
+        }
+        Ok(stored)
     }
 
-    async fn write(&self, document_id: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
+    async fn write(
+        &self,
+        document_id: &str,
+        bytes: Vec<u8>,
+        expected: i64,
+    ) -> anyhow::Result<PresentationWrite> {
         assert_eq!(document_id, DOCUMENT);
-        self.versions.lock().unwrap().push(bytes);
-        Ok(())
+        let mut versions = self.versions.lock().unwrap();
+        let latest = versions.len() as i64;
+        if latest != expected {
+            return Ok(PresentationWrite::Conflict { latest });
+        }
+        versions.push(bytes);
+        Ok(PresentationWrite::Saved {
+            version: latest + 1,
+        })
     }
+}
+
+/// `bytes` with the text of `shape` on `slide` replaced, as an editor saves it.
+fn with_text(bytes: &[u8], slide: u32, shape: u32, text: &str) -> Vec<u8> {
+    let mut pres = Presentation::open(bytes.to_vec()).unwrap();
+    pres.apply(
+        &[EditOp::SetText {
+            slide,
+            shape,
+            cell: None,
+            text: text.into(),
+        }],
+        embedded_fonts(),
+    )
+    .unwrap();
+    pres.save().unwrap()
+}
+
+/// The second slide's id and its first text shape's id.
+fn second_slide_text_shape(bytes: &[u8]) -> (u32, u32) {
+    let mut pres = Presentation::open(bytes.to_vec()).unwrap();
+    let deck = pres.outline().unwrap();
+    let slide = &deck.slides[1];
+    let shape = slide
+        .shapes
+        .iter()
+        .find(|s| s.text_editable && s.kind != ShapeKindName::Table)
+        .expect("a text shape on the second slide");
+    (slide.id, shape.id)
 }
 
 /// The first slide's id and its first text shape's id.
@@ -502,4 +560,93 @@ fn descriptions_mention_crops_adjustments_and_effects_only_when_present() {
         !plain.contains("picture:") && !plain.contains("effects:"),
         "{plain}"
     );
+}
+
+#[tokio::test]
+async fn an_edit_never_overwrites_a_version_saved_after_its_read() {
+    let files = MemoryFiles::with(DECK);
+    let (their_slide, their_shape) = second_slide_text_shape(DECK);
+    // An open editor saves its own change while the edit is being applied.
+    files.save_between(with_text(DECK, their_slide, their_shape, "Editor's change"));
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    service
+        .edit(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Agent's change".into(),
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(files.count(), 3, "the editor's version, then the edit's");
+    let latest = texts(&files.latest());
+    assert!(latest.contains(&"Editor's change".to_owned()), "{latest:?}");
+    assert!(latest.contains(&"Agent's change".to_owned()), "{latest:?}");
+}
+
+#[tokio::test]
+async fn an_edit_gives_up_when_the_deck_keeps_changing() {
+    let files = MemoryFiles::with(DECK);
+    let (their_slide, their_shape) = second_slide_text_shape(DECK);
+    for n in 0..MAX_EDIT_ATTEMPTS {
+        files.save_between(with_text(
+            DECK,
+            their_slide,
+            their_shape,
+            &format!("Save {n}"),
+        ));
+    }
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    let error = service
+        .edit(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Agent's change".into(),
+            }],
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Busy)
+        ),
+        "{error:#}"
+    );
+    assert_eq!(files.count(), 1 + MAX_EDIT_ATTEMPTS as usize);
+    assert!(!texts(&files.latest()).contains(&"Agent's change".to_owned()));
+}
+
+#[tokio::test]
+async fn save_stores_only_on_top_of_the_latest_version() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    let first = with_text(DECK, slide, shape, "First save");
+
+    let saved = service
+        .save(receipt(AccessLevel::Edit), first, 1)
+        .await
+        .unwrap();
+    assert_eq!(saved, PresentationWrite::Saved { version: 2 });
+
+    // A save based on version 1 would drop version 2.
+    let stale = with_text(DECK, slide, shape, "Stale save");
+    let refused = service
+        .save(receipt(AccessLevel::Edit), stale, 1)
+        .await
+        .unwrap();
+    assert_eq!(refused, PresentationWrite::Conflict { latest: 2 });
+    assert_eq!(files.count(), 2);
+    assert!(texts(&files.latest()).contains(&"First save".to_owned()));
 }
