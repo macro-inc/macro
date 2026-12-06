@@ -245,3 +245,41 @@ test('with nothing selected the Format pane shows the slide background', async (
   await expect(pane(page).getByRole('heading')).toHaveText('Format shape');
   await expect(pane(page).getByTestId('pptx-pane-fill')).toBeVisible();
 });
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a color picked in the pane sheet applies and keeps the sheet open', async ({
+    page,
+  }) => {
+    await page.goto(
+      `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&phone`
+    );
+    await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+    await formatTitle(page);
+    await choose(page, 'Solid');
+    await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+    const before = (await title(page))?.fill;
+    await page.getByTestId('pptx-pane-fill-color').tap();
+    const swatches = page.locator(
+      '[data-popper-positioner] button[aria-label]'
+    );
+    await expect(swatches.first()).toBeVisible();
+    // A swatch other than the current color.
+    const count = await swatches.count();
+    let picked = false;
+    for (let i = count - 1; i >= 0 && !picked; i--) {
+      const swatch = swatches.nth(i);
+      const label = await swatch.getAttribute('aria-label');
+      if (!label || label === 'No color') continue;
+      await swatch.tap();
+      picked = true;
+    }
+    await expect.poll(async () => (await title(page))?.fill).not.toBe(before);
+    await expect(pane(page)).toBeVisible();
+  });
+});

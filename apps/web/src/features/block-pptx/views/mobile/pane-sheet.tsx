@@ -22,6 +22,15 @@ export function SheetPaneFrame(props: PaneFrameProps) {
           data-testid={props.testId}
           maxHeight={60}
           targetHeight={50}
+          // A pane's popovers (a color picker, a select) portal outside the
+          // sheet; a tap in one stays with it instead of closing the pane.
+          onOutsidePointer={(event: PointerEvent) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('[data-popper-positioner]')
+            )
+              event.preventDefault();
+          }}
         >
           <MobileDrawer.Handle class="pb-1" />
           <div class="flex shrink-0 items-center gap-2 px-4 pb-2">

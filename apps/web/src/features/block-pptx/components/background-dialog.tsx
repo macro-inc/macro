@@ -45,9 +45,9 @@ export function BackgroundFields(props: { env: RibbonEnv }) {
           disabled={env.readonly()}
           registerPending={env.commands.registerPending}
           apply={(patch, group) =>
-            env.commands.setBackground(
-              patch && mergeFill(patch, background() ?? {}),
-              false,
+            // Each selected slide keeps its own fill but for the edit.
+            env.commands.setBackgroundEach(
+              (bg) => patch && mergeFill(patch, bg ?? {}),
               group
             )
           }
@@ -63,7 +63,9 @@ export function ApplyBackgroundToAll(props: { env: RibbonEnv }) {
     <Button
       size="sm"
       variant="secondary"
-      disabled={props.env.readonly()}
+      disabled={
+        props.env.readonly() || !props.env.commands.canApplyBackgroundToAll()
+      }
       data-testid="pptx-background-apply-all"
       onClick={() => props.env.commands.applyBackgroundToAll()}
     >
@@ -86,7 +88,9 @@ export function BackgroundDialog(props: {
         class="relative flex flex-col gap-4 p-4"
         data-testid="pptx-background-dialog"
       >
-        <h2 class="font-semibold text-ink text-sm">Format background</h2>
+        <Dialog.Title class="font-semibold text-ink text-sm">
+          Format background
+        </Dialog.Title>
         <BackgroundFields env={props.env} />
         <div class="flex justify-end gap-2">
           <ApplyBackgroundToAll env={props.env} />
