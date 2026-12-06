@@ -5,6 +5,8 @@
 #![recursion_limit = "256"]
 
 mod config;
+#[cfg(test)]
+mod test;
 
 use agent_session::domain::assignment_sessions::AssignmentSessionRepo;
 use agent_session::domain::lineage::SessionLineageRepo;
