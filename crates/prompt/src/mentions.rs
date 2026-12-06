@@ -18,9 +18,8 @@ use crate::types::StaticPrompt;
 
 static TITLE: &str = "Mentioning documents, people, dates, agent sessions, and other chips";
 
-/// The tag formats themselves live in `mention_tags.md`, shared word for word
-/// with the hosted agent teammate's charter (`packages/teammate`), so the two
-/// never drift; this section adds what only Macro's own agent needs.
+/// The tag formats themselves live in `mention_tags.md`; this section adds
+/// what only Macro's own agent needs.
 static INSTRUCTIONS: &str = concat!(
     r##"These rules apply everywhere you author Markdown in Macro: your own conversational replies (AI chat and agent session transcripts), `SendChannelMessage` content, `SendEmail` bodies, and `CreateDocument`/`EditDocument` or SDK document-write content for Markdown (`.md`) documents. They do NOT apply to non-Markdown documents created via `CreateDocument` (e.g. PDF, CSV, PNG, XLSX, DOCX) — those are raw file bytes, never parsed as Markdown, and must never contain mention tags or Markdown syntax.
 

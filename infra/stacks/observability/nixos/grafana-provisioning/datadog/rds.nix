@@ -3,19 +3,18 @@
 let
   # Allocated storage in GiB (`aws rds describe-db-instances`), for Datadog's
   # `aws.rds.total_storage_space`, which comes from the RDS API: CloudWatch
-  # has no such metric. Storage autoscaling (macro-db-prod and its replica up
-  # to 10000 GiB, macro-db-dev and its replica up to 100) raises it without
-  # this file changing.
+  # has no such metric. Only instances without storage autoscaling: MacroDB
+  # (prod, dev and their replicas) autoscales, so a size written here went
+  # stale on its first resize (5,000 GiB here while prod reached 6,050) and the
+  # percentage drifted both ways. Datadog's monitor, which reads the size, and
+  # prod-alerts.nix's free-bytes rules (and the forecast in macrodb.nix) cover
+  # MacroDB; their uids are in alerting.nix's deleteRules.
   allocated = {
     us-east-1 = {
       fusionauth-db-dev = 20;
       fusionauthdb-prod = 50;
       macro-connect-dev-db = 20;
       macro-connect-prod-db = 20;
-      macro-db-dev = 100;
-      macro-db-dev-read-replica = 50;
-      macro-db-prod = 5000;
-      macro-db-prod-read-replica = 5000;
     };
     us-east-2.observability-grafana = 20;
   };
@@ -113,10 +112,11 @@ let
     translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
     comparison = "Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod critical (13 thousand IOPS) and its read replica warning (9.4 thousand), as in Datadog (Alert since 06:38, Warn since 07:47).";
   };
-  # Every five minutes of the prod instances' connections, each a series
-  # labelled with its instance.
+  # Every five minutes of the prod instances' connections but macro-db-prod's
+  # (Datadog's `name:*-prod,!name:macro-db-prod`), each a series labelled with
+  # its instance.
   connections = suffix: {
-    expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"DatabaseConnections\" (DBInstanceIdentifier=\"macro-db-prod\" OR DBInstanceIdentifier=\"fusionauthdb-prod\")', 'Average', 300)${suffix}";
+    expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"DatabaseConnections\" DBInstanceIdentifier=\"fusionauthdb-prod\"', 'Average', 300)${suffix}";
     label = "\${PROP('Dim.DBInstanceIdentifier')}";
   };
 in
@@ -226,7 +226,7 @@ in
       comparator = ">=";
       critical = 2;
       noData = "KeepLast";
-      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
+      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod,!name:macro-db-prod` is fusionauthdb-prod; an instance added later needs adding here. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
     }
     {
       monitor = "macrodb-low-burst-balance";

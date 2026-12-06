@@ -119,7 +119,7 @@ pub(crate) fn team_slug_from_name(team_name: &str) -> String {
     serde::Serialize,
     serde::Deserialize,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[cfg_attr(any(feature = "axum", feature = "schema"), derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "outbound", derive(sqlx::Type))]
 #[cfg_attr(
     feature = "outbound",
@@ -829,6 +829,19 @@ pub struct AcceptedTeamInvite<'a> {
     pub member: TeamMember<'a>,
     /// Snapshot of the invite before it was accepted
     pub invite: TeamInviteSnapshot<'a>,
+    /// The seat is included, never billed: the joiner is an agent account.
+    pub seat_included: bool,
+}
+
+/// A member added to a team without an invite (domain auto-join, invite
+/// link, agent teammate).
+#[derive(Debug, Clone)]
+pub struct AddedTeamMember<'a> {
+    /// The new member
+    pub member: TeamMember<'a>,
+    /// The seat is included, never billed: it was asked for, or the joiner
+    /// is an agent account.
+    pub seat_included: bool,
 }
 
 #[cfg(test)]

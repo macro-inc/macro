@@ -239,23 +239,9 @@ pub(crate) fn refresh(
     let Some(kind) = relayoutable(pres, &parts)? else {
         return Ok(());
     };
-    let (colors, style) = definitions(pres, &parts)?;
-    let data_doc = pres.xml(&parts.data)?;
-    let model = Model::read(&data_doc)?;
-    let d = drawing::diagram_of(&model);
-    let src = drawing::Source::new(&data_doc, &model, &d);
     let slide = pres.part(slide_part)?;
     let ctx = pres.context_for(slide, 1)?;
-    let laid = {
-        let mut m = fit::Measurer::new(&ctx, fonts, &src, &d);
-        layout::lay_out(kind, &d, w, h, &mut m)
-    };
-    let paint = drawing::Paint {
-        ctx: &ctx,
-        colors: &colors,
-        style: &style,
-    };
-    let doc = drawing::write(&laid, &d, &src, &paint, &format!("{}#drawing", parts.data))?;
+    let doc = laid_out_drawing(pres, &ctx, &parts, kind, (w, h), fonts)?;
     match parts.drawing {
         Some(name) => {
             let current = pres.xml(&name)?;
@@ -266,6 +252,73 @@ pub(crate) fn refresh(
         None => insert::add_drawing(pres, slide_part, &parts.data, doc)?,
     }
     Ok(())
+}
+
+/// The drawing of a diagram laid out by the engine as layout `kind` in a
+/// `w`×`h` frame.
+fn laid_out_drawing(
+    pres: &mut Presentation,
+    ctx: &crate::model::presentation::SlideContext,
+    parts: &Parts,
+    kind: Kind,
+    (w, h): (f32, f32),
+    fonts: &FontDb,
+) -> Result<XmlDoc> {
+    let (colors, style) = definitions(pres, parts)?;
+    let data_doc = pres.xml(&parts.data)?;
+    let model = Model::read(&data_doc)?;
+    let d = drawing::diagram_of(&model);
+    let src = drawing::Source::new(&data_doc, &model, &d);
+    let laid = {
+        let mut m = fit::Measurer::new(ctx, fonts, &src, &d);
+        layout::lay_out(kind, &d, w, h, &mut m)
+    };
+    let paint = drawing::Paint {
+        ctx,
+        colors: &colors,
+        style: &style,
+    };
+    drawing::write(&laid, &d, &src, &paint, &format!("{}#drawing", parts.data))
+}
+
+/// A drawing for a SmartArt frame saved without PowerPoint's cached one
+/// (no drawing part, or one with no shapes): the engine lays it out when it
+/// knows the layout (`data_part` is the frame's data part). Nothing is written to the presentation; renders draw
+/// the result in place of the missing drawing.
+pub(crate) fn drawing_for_render(
+    pres: &mut Presentation,
+    ctx: &crate::model::presentation::SlideContext,
+    shape: u32,
+    data_part: &str,
+    fonts: &FontDb,
+) -> Result<Option<XmlDoc>> {
+    let slide_part = ctx.slide.name.clone();
+    let (frame, w, h) = frame_of(pres, &slide_part, shape)?;
+    let parts = parts_of(pres, &slide_part, frame)?;
+    // A frame of the same id on another part (a layout's diagram drawn
+    // under the slide's context) is not this one.
+    if parts.data != data_part {
+        return Ok(None);
+    }
+    if let Some(name) = parts.drawing.as_deref()
+        && has_shapes(&*pres.xml(name)?)
+    {
+        return Ok(None);
+    }
+    let Some(kind) = kind_of(&layout_id(pres, &parts)?) else {
+        return Ok(None);
+    };
+    laid_out_drawing(pres, ctx, &parts, kind, (w, h), fonts).map(Some)
+}
+
+/// Whether a drawing part draws anything.
+fn has_shapes(doc: &XmlDoc) -> bool {
+    doc.children(doc.root())
+        .find(|&c| doc.local(c) == "spTree")
+        .is_some_and(|tree| {
+            doc.children(tree)
+                .any(|c| !matches!(doc.local(c), "nvGrpSpPr" | "grpSpPr"))
+        })
 }
 
 /// Applies one SmartArt edit to the frame `shape` (the drawing is laid out
