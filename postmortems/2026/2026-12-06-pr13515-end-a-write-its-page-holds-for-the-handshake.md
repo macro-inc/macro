@@ -26,7 +26,7 @@ source: written
 
 # fix(graphql-cache): end a write its page holds for the handshake
 
-[#13515](https://github.com/macro-inc/macro/pull/13515), merged YYYY-MM-DD.
+[#13515](https://github.com/macro-inc/macro/pull/13515), merged 2026-12-06.
 
 ## Symptom
 
