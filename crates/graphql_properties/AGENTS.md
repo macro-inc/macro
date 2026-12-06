@@ -11,9 +11,10 @@ depend on its service trait and models, never its adapters.
   as their REST route, with the same team receipt and managed-definition
   guard (`properties::ManagedTeamDefinitions`). A new catalog write is a
   `PropertyCatalogWriter` method with a refusing default.
-- Refusals carry `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
-  `FORBIDDEN`, `INTERNAL`); a conflict names what it hit in
-  `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
+- Refusals, from catalog and entity-property writes alike, carry
+  `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`, `FORBIDDEN`,
+  `INTERNAL`) and their own message, never a report's locations or spans; a
+  conflict names what it hit in `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
   A promotion name conflict is a `GraphqlTagPromotionConflict` result, not
   an error.
 - Deletes answer `GraphqlCacheDeletion` even when the target is already gone,
