@@ -16,6 +16,7 @@ import {
   CalendarCallSummary,
   CallChoiceLines,
   CallMark,
+  soleCalendarCall,
 } from './CalendarCallPresentation';
 
 type CallEditorProps = {
@@ -63,62 +64,90 @@ function createCallChoices(props: CallEditorProps) {
       interaction.end();
     }
   };
-  return { available, choices, call, open, changeOpen, choose };
+  /** The call an empty row adds without a menu: its calendar's only one. */
+  const direct = () =>
+    props.value === 'none' ? soleCalendarCall(available()) : undefined;
+  return { available, choices, call, open, changeOpen, choose, direct };
 }
 
 export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
   const editor = createCallChoices(props);
+  let trigger: HTMLButtonElement | undefined;
   return (
     <Show when={editor.available().length}>
-      <Dropdown
-        open={editor.open()}
-        onOpenChange={editor.changeOpen}
-        // A menu open from the start must not take the page from the rest.
-        modal={!props.defaultOpen}
-        placement="bottom-start"
-      >
-        <CalendarCallSummary
-          choice={props.value}
-          call={editor.call()}
-          available={editor.available()}
-          editable
-          disabled={props.disabled}
-          trigger={(content, label) => (
-            <Dropdown.Trigger
-              variant="row"
-              size="summary"
-              fullWidth
-              aria-label={label()}
-              disabled={props.disabled}
-            >
-              {content}
-            </Dropdown.Trigger>
-          )}
-        />
-        <ComposerMenuContent>
-          <Dropdown.RadioGroup
-            value={props.hasChoice === false ? undefined : props.value}
+      <Show
+        when={editor.direct()}
+        fallback={
+          <Dropdown
+            open={editor.open()}
+            onOpenChange={editor.changeOpen}
+            // A menu open from the start must not take the page from the rest.
+            modal={!props.defaultOpen}
+            placement="bottom-start"
           >
-            <For each={editor.choices()}>
-              {(choice) => (
-                <Dropdown.RadioItem
-                  value={choice}
-                  closeOnSelect
-                  onSelect={() => editor.choose(choice)}
+            <CalendarCallSummary
+              choice={props.value}
+              call={editor.call()}
+              available={editor.available()}
+              editable
+              disabled={props.disabled}
+              trigger={(content, label) => (
+                <Dropdown.Trigger
+                  ref={(element: HTMLButtonElement) => {
+                    trigger = element;
+                  }}
+                  variant="row"
+                  size="select"
+                  class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
+                  fullWidth
+                  aria-label={label()}
+                  disabled={props.disabled}
                 >
-                  <CallMark kind={choice} />
-                  <CallChoiceLines
-                    choice={choice}
-                    call={editor.call()}
-                    noneLabel={t('calendar.noMeetingLink')}
-                  />
-                  <ComposerMenuCheck />
-                </Dropdown.RadioItem>
+                  {content}
+                </Dropdown.Trigger>
               )}
-            </For>
-          </Dropdown.RadioGroup>
-        </ComposerMenuContent>
-      </Dropdown>
+            />
+            <ComposerMenuContent>
+              <Dropdown.RadioGroup
+                value={props.hasChoice === false ? undefined : props.value}
+              >
+                <For each={editor.choices()}>
+                  {(choice) => (
+                    <Dropdown.RadioItem
+                      value={choice}
+                      closeOnSelect
+                      onSelect={() => editor.choose(choice)}
+                    >
+                      <CallMark kind={choice} />
+                      <CallChoiceLines
+                        choice={choice}
+                        call={editor.call()}
+                        noneLabel={t('calendar.noMeetingLink')}
+                      />
+                      <ComposerMenuCheck />
+                    </Dropdown.RadioItem>
+                  )}
+                </For>
+              </Dropdown.RadioGroup>
+            </ComposerMenuContent>
+          </Dropdown>
+        }
+      >
+        {(kind) => (
+          // The calendar's only call: the row adds it, with no menu to open.
+          <CalendarCallSummary
+            choice="none"
+            available={editor.available()}
+            editable
+            disabled={props.disabled}
+            onOpen={() => {
+              editor.choose(kind());
+              // The added call's row is the menu trigger now: keep focus there.
+              trigger?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </Show>
     </Show>
   );
 }
@@ -148,11 +177,16 @@ export function MobileCallEditor(props: CallEditorProps) {
           editable
           showMark={false}
           disabled={props.disabled}
-          expanded={editor.open()}
+          expanded={editor.direct() ? undefined : editor.open()}
           triggerRef={(element) => {
             trigger = element;
           }}
-          onOpen={() => editor.changeOpen(!editor.open())}
+          onOpen={() => {
+            const kind = editor.direct();
+            // The calendar's only call: the row adds it, with no choices.
+            if (kind) editor.choose(kind);
+            else editor.changeOpen(!editor.open());
+          }}
         />
         <Show when={editor.open()}>
           <div
@@ -164,7 +198,8 @@ export function MobileCallEditor(props: CallEditorProps) {
               {(choice) => (
                 <Button
                   variant="row"
-                  size="summary"
+                  size="select"
+                  class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
                   fullWidth
                   aria-pressed={
                     props.hasChoice !== false && props.value === choice

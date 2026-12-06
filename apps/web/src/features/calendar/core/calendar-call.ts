@@ -4,6 +4,13 @@ export type CalendarCallKind = 'macro' | 'google_meet' | 'microsoft_teams';
 export type CalendarCallChoice = CalendarCallKind | 'none';
 export type CalendarCall = { kind: CalendarCallKind; url: string };
 
+/** What a call's link starts with, shown until the provider makes the link. */
+export const CALENDAR_CALL_LINK_STUBS: Record<CalendarCallKind, string> = {
+  macro: 'macro.com/meet/…',
+  google_meet: 'meet.google.com/…',
+  microsoft_teams: 'teams.microsoft.com/…',
+};
+
 type CallEvent = {
   conferenceProvider?: string | null;
   conferenceUrl?: string | null;
@@ -53,6 +60,11 @@ export function availableCalendarCalls(
   return choices;
 }
 
+/** A call reads as upcoming, with Join emphasized, this long before it starts. */
+const CALL_UPCOMING_LEAD_MS = 10 * 60_000;
+/** The longest delay a browser timer holds (2^31 - 1 ms). */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 export function calendarCallIsUpcoming(
   start: string,
   end: string,
@@ -63,7 +75,8 @@ export function calendarCallIsUpcoming(
   return (
     Number.isFinite(startsAt) &&
     Number.isFinite(endsAt) &&
-    (typeof now === 'number' ? now : now.getTime()) >= startsAt - 10 * 60_000 &&
+    (typeof now === 'number' ? now : now.getTime()) >=
+      startsAt - CALL_UPCOMING_LEAD_MS &&
     (typeof now === 'number' ? now : now.getTime()) <= endsAt
   );
 }
@@ -74,10 +87,10 @@ export function calendarCallNextCheck(
   end: string,
   now: number
 ): number | undefined {
-  const startsAt = Date.parse(start) - 10 * 60_000;
+  const startsAt = Date.parse(start) - CALL_UPCOMING_LEAD_MS;
   const endsAt = Date.parse(end) + 1;
   if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt)) return undefined;
   const next = startsAt > now ? startsAt : endsAt;
   if (!Number.isFinite(next) || next <= now) return undefined;
-  return Math.min(next - now, 2_147_483_647);
+  return Math.min(next - now, MAX_TIMER_DELAY_MS);
 }

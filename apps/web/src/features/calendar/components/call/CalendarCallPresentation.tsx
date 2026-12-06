@@ -18,7 +18,9 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import {
+  CALENDAR_CALL_LINK_STUBS,
   type CalendarCall,
   type CalendarCallChoice,
   type CalendarCallKind,
@@ -27,32 +29,34 @@ import {
 } from '../../core/calendar-call';
 import { conferenceJoinUrl } from '../../utils/conference-link';
 
-const STUBS: Record<CalendarCallKind, string> = {
-  macro: 'macro.com/meet/…',
-  google_meet: 'meet.google.com/…',
-  microsoft_teams: 'teams.microsoft.com/…',
-};
+/**
+ * The one call an empty row adds directly, when the event's calendar offers
+ * exactly one; with more, the row opens a menu of them.
+ */
+export function soleCalendarCall(
+  available: readonly CalendarCallKind[] | undefined
+): CalendarCallKind | undefined {
+  return available?.length === 1 ? available[0] : undefined;
+}
 
 /**
  * A choice as its row shows it once chosen: the name, then the link (or its
- * stub before the link exists). With no link, the row names the calls it can
- * add under "Add meeting link"; the menu's "No meeting link" is one line,
- * centred at the two-line choices' height.
+ * stub before the link exists). With no link, the row offers the calls it can
+ * add: the one call by name over its stub, or "Add meeting link" over their
+ * names. The menu's "No meeting link" is one line, centred at the two-line
+ * choices' height.
  */
 export function CallChoiceLines(props: {
   choice: CalendarCallChoice;
   call?: CalendarCall;
   /** The name line for "none": "Add meeting link" on the row. */
   noneLabel: string;
-  /** The calls this event can have: on the row, under "Add meeting link". */
+  /** The calls this event can have: on the row, offered while it has none. */
   available?: readonly CalendarCallKind[];
 }) {
   const actual = () =>
     props.call?.kind === props.choice ? props.call : undefined;
-  const detail = () =>
-    props.choice === 'none'
-      ? undefined
-      : (actual()?.url.replace(/^https?:\/\//, '') ?? STUBS[props.choice]);
+  const sole = () => soleCalendarCall(props.available);
   const availableNames = () =>
     props.available?.length
       ? new Intl.ListFormat(formatLocale(), {
@@ -60,9 +64,34 @@ export function CallChoiceLines(props: {
           style: 'short',
         }).format(props.available.map(callName))
       : undefined;
+  const lines = ():
+    | { name: string; detail?: string; link: boolean }
+    | undefined => {
+    if (props.choice !== 'none') {
+      const call = actual();
+      return {
+        name: callName(props.choice),
+        detail:
+          call?.url.replace(/^https?:\/\//, '') ??
+          CALENDAR_CALL_LINK_STUBS[props.choice],
+        link: !!call,
+      };
+    }
+    const kind = sole();
+    if (kind)
+      return {
+        name: t('calendar.addCall', { name: callName(kind) }),
+        detail: CALENDAR_CALL_LINK_STUBS[kind],
+        link: false,
+      };
+    const names = availableNames();
+    return names
+      ? { name: props.noneLabel, detail: names, link: true }
+      : undefined;
+  };
   return (
     <Show
-      when={props.choice !== 'none' || availableNames()}
+      when={lines()}
       fallback={
         // One line, centred where two-line choices put their two.
         <span class="flex min-h-9 min-w-0 flex-1 items-center text-left">
@@ -72,21 +101,14 @@ export function CallChoiceLines(props: {
         </span>
       }
     >
-      <span class="block min-w-0 flex-1 text-left">
-        <span
-          class="block truncate"
-          classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
-        >
-          {props.choice === 'none' ? props.noneLabel : callName(props.choice)}
-        </span>
-        <Show
-          when={props.choice !== 'none'}
-          fallback={
-            <span class="block truncate text-xs text-ink-muted">
-              {availableNames()}
-            </span>
-          }
-        >
+      {(line) => (
+        <span class="block min-w-0 flex-1 text-left">
+          <span
+            class="block truncate"
+            classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
+          >
+            {line().name}
+          </span>
           <span
             class="block truncate text-xs"
             classList={{
@@ -94,20 +116,22 @@ export function CallChoiceLines(props: {
               'text-ink-muted': !!actual(),
             }}
             // A stub only hints at the link to come: screen readers skip it.
-            aria-hidden={actual() ? undefined : 'true'}
+            aria-hidden={line().link ? undefined : 'true'}
           >
-            {detail()}
+            {line().detail}
           </span>
-        </Show>
-      </span>
+        </span>
+      )}
     </Show>
   );
 }
 
 function callName(kind: CalendarCallKind): string {
-  if (kind === 'macro') return t('calendar.macroCall');
-  if (kind === 'google_meet') return 'Google Meet';
-  return 'Microsoft Teams';
+  return match(kind)
+    .with('macro', () => t('calendar.macroCall'))
+    .with('google_meet', () => t('calendar.googleMeet'))
+    .with('microsoft_teams', () => t('calendar.microsoftTeams'))
+    .exhaustive();
 }
 
 export function CallMark(props: { kind?: CalendarCallChoice }) {
@@ -116,18 +140,18 @@ export function CallMark(props: { kind?: CalendarCallChoice }) {
       class="grid size-5 shrink-0 place-items-center text-ink-muted"
       aria-hidden="true"
     >
-      <Switch fallback={<CameraIcon class="size-[18px]" />}>
+      <Switch fallback={<CameraIcon class="size-4.5" />}>
         <Match when={props.kind === 'macro'}>
-          <MacroLogo class="size-[18px]" />
+          <MacroLogo class="size-4.5" />
         </Match>
         <Match when={props.kind === 'google_meet'}>
-          <img src={googleMeetLogo} alt="" class="size-[18px]" />
+          <img src={googleMeetLogo} alt="" class="size-4.5" />
         </Match>
         <Match when={props.kind === 'microsoft_teams'}>
-          <img src={microsoftTeamsLogo} alt="" class="size-[18px]" />
+          <img src={microsoftTeamsLogo} alt="" class="size-4.5" />
         </Match>
         <Match when={props.kind === 'none'}>
-          <NoCameraIcon class="size-[18px]" />
+          <NoCameraIcon class="size-4.5" />
         </Match>
       </Switch>
     </span>
@@ -176,10 +200,13 @@ export function CalendarCallSummary(props: {
   });
   const actualCall = () =>
     props.call?.kind === props.choice ? props.call : undefined;
-  const title = () =>
-    props.choice === 'none'
-      ? t('calendar.addMeetingLink')
-      : callName(props.choice);
+  const title = () => {
+    if (props.choice !== 'none') return callName(props.choice);
+    const sole = soleCalendarCall(props.available);
+    return sole
+      ? t('calendar.addCall', { name: callName(sole) })
+      : t('calendar.addMeetingLink');
+  };
   const label = () =>
     props.editable
       ? `${t('calendar.conferencing')}: ${title()}`
@@ -215,7 +242,8 @@ export function CalendarCallSummary(props: {
             <Button
               ref={props.triggerRef}
               variant="row"
-              size="summary"
+              size="select"
+              class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
               fullWidth
               disabled={props.disabled}
               aria-label={label()}

@@ -173,9 +173,9 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
     ).toHaveCount(0);
     await composer.getByRole('button', { name: 'No meeting link' }).click();
   }
-  // With no call, the row offers one and names the calls it can add.
+  // With no call and Teams the calendar's only one, the row adds it directly.
   await expect(meeting).toHaveAccessibleName(
-    'Video conferencing: Add meeting link'
+    'Video conferencing: Add Microsoft Teams'
   );
   return composer;
 }
