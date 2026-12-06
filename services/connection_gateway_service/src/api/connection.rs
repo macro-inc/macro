@@ -25,7 +25,7 @@ use futures::{
     sink::SinkExt,
     stream::{SplitSink, StreamExt},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal, UserOrInternalEntity};
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::handle_websocket_stream;
 use model::user::UserContext;
@@ -42,9 +42,12 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Handle upgrading the https connection to a websocket connection
+///
+/// The span records whether a user or an internal service connects, not
+/// which user: a user id is an email.
 #[tracing::instrument(
     skip(ws, authorization, ctx, config),
-    fields(actor = %authorization.acting_entity())
+    fields(actor.kind = actor_kind(authorization.acting_entity()))
 )]
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
@@ -70,6 +73,13 @@ pub async fn ws_handler(
         handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen)
     })
     .into_response()
+}
+
+fn actor_kind(actor: UserOrInternalEntity<'_>) -> &'static str {
+    match actor {
+        UserOrInternalEntity::User(_) => "user",
+        UserOrInternalEntity::Internal => "internal",
+    }
 }
 
 /// Handles a new websocket connection
