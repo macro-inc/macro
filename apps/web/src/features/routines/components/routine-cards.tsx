@@ -66,52 +66,47 @@ export function RoutineCardSections(props: {
   menu?: RoutineRowMenuActions;
 }) {
   const headingId = createUniqueId();
+  // Keep open menus mounted when list updates create new row objects.
   return (
-    <section aria-labelledby={headingId} class="flex min-w-0 flex-col gap-5">
-      <h2 id={headingId} class="text-sm font-semibold text-ink">
-        {t('routinesList.yourRoutines')}
-      </h2>
-      {/* Keep open menus mounted when list updates create new row objects. */}
-      <Key each={props.groups} by="key">
-        {(group) => (
-          <section
-            aria-labelledby={`${headingId}-${group().key}`}
-            class="flex min-w-0 flex-col gap-2"
-          >
-            <RoutineSectionHeader
-              id={`${headingId}-${group().key}`}
-              icon={group().key === 'activity' ? LightningIcon : ClockIcon}
-              title={group().title}
-              count={group().rows.length}
-            />
-            <RoutineCardGrid>
-              <Key each={group().rows} by="id">
-                {(row) => (
-                  <li class="min-w-0">
-                    <RoutineRowMenu
+    <Key each={props.groups} by="key">
+      {(group) => (
+        <section
+          aria-labelledby={`${headingId}-${group().key}`}
+          class="flex min-w-0 flex-col gap-2"
+        >
+          <RoutineSectionHeader
+            id={`${headingId}-${group().key}`}
+            icon={group().key === 'activity' ? LightningIcon : ClockIcon}
+            title={group().title}
+            count={group().rows.length}
+          />
+          <RoutineCardGrid>
+            <Key each={group().rows} by="id">
+              {(row) => (
+                <li class="min-w-0">
+                  <RoutineRowMenu
+                    row={row()}
+                    pending={props.pendingId === row().id}
+                    onToggle={props.onToggle}
+                    actions={props.menu}
+                  >
+                    <RoutineCard
                       row={row()}
                       pending={props.pendingId === row().id}
+                      onOpen={props.onOpen}
                       onToggle={props.onToggle}
-                      actions={props.menu}
-                    >
-                      <RoutineCard
-                        row={row()}
-                        pending={props.pendingId === row().id}
-                        onOpen={props.onOpen}
-                        onToggle={props.onToggle}
-                        menu={props.menu}
-                        onStop={props.menu?.onStop}
-                        stopPending={props.menu?.stopPending(row()) ?? false}
-                      />
-                    </RoutineRowMenu>
-                  </li>
-                )}
-              </Key>
-            </RoutineCardGrid>
-          </section>
-        )}
-      </Key>
-    </section>
+                      menu={props.menu}
+                      onStop={props.menu?.onStop}
+                      stopPending={props.menu?.stopPending(row()) ?? false}
+                    />
+                  </RoutineRowMenu>
+                </li>
+              )}
+            </Key>
+          </RoutineCardGrid>
+        </section>
+      )}
+    </Key>
   );
 }
 

@@ -6,7 +6,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Badge, Button, Card, cn } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { RoutineSurface } from '../../routines/components/routine-editor';
+import { CompactRoutineCard } from '../../routines/components/compact-routine-card';
 import {
   type SentenceSize,
   StepSentence,
@@ -330,53 +330,35 @@ export function CompactSuggestionCard(
   }
 ) {
   return (
-    <li class="min-w-0">
-      <RoutineSurface class="flex h-full min-w-0 flex-col gap-2 p-3.5">
-        <div class="flex min-w-0 items-start gap-2">
-          <Dynamic
-            component={surfaceLook(props.model.look).icon}
-            class={cn(
-              'mt-0.5 size-4 shrink-0',
-              surfaceLook(props.model.look).tint
-            )}
-            aria-hidden="true"
-          />
-          <h3 class="min-w-0 break-words text-sm font-medium text-ink">
-            {props.model.title}
-          </h3>
-        </div>
-        <Show when={props.model.summary}>
-          <p class="line-clamp-2 break-words text-xs leading-5 text-ink-muted">
-            {props.model.summary}
-          </p>
-        </Show>
-        <Failure status={props.model.status} />
-        <div class="mt-auto flex flex-wrap items-center justify-end gap-1.5 pt-1">
-          <Show
-            when={
-              props.model.action === 'turn-on' &&
-              (props.model.status.kind === 'idle' ||
-                props.model.status.kind === 'failed')
-            }
-          >
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={t('routineSuggestions.editName', {
-                name: props.model.title,
-              })}
-              onClick={props.onOpen}
-            >
-              {t('routineSuggestions.edit')}
-            </Button>
-          </Show>
-          <CardAction
-            model={props.model}
-            onOpen={props.onOpen}
-            onTurnOn={props.onTurnOn}
-          />
-        </div>
-      </RoutineSurface>
-    </li>
+    <CompactRoutineCard
+      title={props.model.title}
+      surface={props.model.look}
+      summary={props.model.summary}
+      notice={<Failure status={props.model.status} />}
+    >
+      <Show
+        when={
+          props.model.action === 'turn-on' &&
+          (props.model.status.kind === 'idle' ||
+            props.model.status.kind === 'failed')
+        }
+      >
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={t('routineSuggestions.editName', {
+            name: props.model.title,
+          })}
+          onClick={props.onOpen}
+        >
+          {t('routineSuggestions.edit')}
+        </Button>
+      </Show>
+      <CardAction
+        model={props.model}
+        onOpen={props.onOpen}
+        onTurnOn={props.onTurnOn}
+      />
+    </CompactRoutineCard>
   );
 }

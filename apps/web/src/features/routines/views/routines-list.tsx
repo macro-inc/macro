@@ -10,6 +10,7 @@ import type { RoutineListSource } from '../context/routine-sources';
 import type { RoutineTemplate } from '../core/routine-templates';
 import type { RoutineRow } from '../core/types';
 import { createRoutineRows } from '../primitives/routines-list';
+import type { RoutineListTab } from '../routine-navigation';
 import { toggleRoutine } from '../routine-toggle';
 
 export function RoutinesListView(props: {
@@ -27,6 +28,8 @@ export function RoutinesListView(props: {
   onTemplate?: (template: RoutineTemplate) => void;
   /** Suggestions: a row above the list and the Discover tab. */
   discover?: RoutinesDiscover;
+  tab?: RoutineListTab;
+  onTabChange?: (tab: RoutineListTab) => void;
   /** What each row's context menu does; absent where rows have none. */
   menu?: RoutineRowMenuActions;
 }) {
@@ -56,6 +59,8 @@ export function RoutinesListView(props: {
       templates={props.templates}
       onTemplate={props.onTemplate}
       discover={props.discover}
+      tab={props.tab}
+      onTabChange={props.onTabChange}
       menu={props.menu}
     />
   );

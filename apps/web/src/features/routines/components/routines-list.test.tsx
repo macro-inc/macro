@@ -183,15 +183,26 @@ describe('routines list', () => {
     );
     expect(table.textContent).toContain('9:00 AM · Asked AI');
   });
-  it('shows only routines that are on under On', () => {
+  it('filters your routines to those that are on and clears the filter', () => {
     setup();
-    fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+    const filter = screen.getByRole('switch', {
+      name: 'On only',
+      checked: false,
+    });
+    fireEvent.click(filter);
     expect(
       screen.getByRole('button', { name: 'Morning briefing' })
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Revenue signals' })
     ).toBeNull();
+    expect(screen.getByRole('switch', { name: 'On only', checked: true })).toBe(
+      filter
+    );
+    fireEvent.click(filter);
+    expect(
+      screen.getByRole('button', { name: 'Revenue signals' })
+    ).toBeTruthy();
   });
   it('starts a routine from a template card above the list', () => {
     const onTemplate = vi.fn();
@@ -266,11 +277,11 @@ describe('routines list', () => {
       ).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
       expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
-      // Only on All, and never over a search.
-      fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+      // The status filter only applies to saved routines.
+      fireEvent.click(screen.getByRole('switch', { name: 'On only' }));
       expect(
         screen.queryByRole('region', { name: 'Suggested for you' })
-      ).toBeNull();
+      ).toBeTruthy();
     });
 
     it('opens Discover from its tab or the row, in place of the list, marking it seen', () => {

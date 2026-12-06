@@ -2,6 +2,7 @@ import { useViewControlHotkeys } from '@app/components/view-shell';
 import { useWorkspaceDrawerEntry } from '@app/features/agents-view/primitives/drawer-navigation';
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { createSearchParams } from '@app/lib/split-router';
 import {
   SplitHeaderScope,
   useSplitHeaderScope,
@@ -38,7 +39,11 @@ import { createRoutineListSource } from './queries/routine-sources';
 import { RoutineAiComposer, useComposerContext } from './routine-ai-composer';
 import { RoutineDetail } from './routine-detail';
 import { startRoutineDraft } from './routine-draft-start';
-import { routineContent, routineIdFromContent } from './routine-navigation';
+import {
+  routineContent,
+  routineIdFromContent,
+  routineListSearch,
+} from './routine-navigation';
 import { RoutineNew } from './routine-new';
 import { useRoutineRowMenuActions } from './routine-row-menu-actions';
 import { MobileRoutinesListHeader } from './views/mobile/routines-list-header';
@@ -142,6 +147,7 @@ function RoutinesContent() {
   const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
+  const [listSearch, setListSearch] = createSearchParams(routineListSearch);
   let creator: ReturnType<typeof layout.popoverSplit>;
   /** New routine: describe it, pick a template, or start fresh. */
   function create() {
@@ -199,6 +205,8 @@ function RoutinesContent() {
           }
           onTemplate={startFrom}
           discover={discover()}
+          tab={listSearch.tab}
+          onTabChange={(tab) => setListSearch({ tab })}
           menu={menu}
         />
       }

@@ -1472,12 +1472,13 @@ is refused with a note to start follow-up routines with
 `macro.routines.create` instead. A routine that already defines sub-routines
 saves its edits either way.
 
-The list's top bar has **Routines** with **All** / **On** tabs (each with a
-count) on the left and **Create routine** and search on the right;
+The list's top bar has **Routines** on the left, with **All** and **Discover**
+when suggestions are enabled. **Create routine** and search are on the right.
 **Cmd/Ctrl+F** focuses search, which matches name, Trigger and Steps.
 
-With a pointer, the **All** and **On** views center their content in a
-width-constrained column. The **Your routines** section groups cards under
+With a pointer, **All** and **Discover** center their content in a
+width-constrained column. Use the **On only** switch at the right of **Your routines**
+to show enabled routines. The section groups cards under
 **When something happens** and **On a schedule**, each heading with its count.
 Above suggestions on **All**, the **Draft a routine** prompt rotates examples of
 what to draft while it is empty and unfocused. Enter a routine description
@@ -1511,14 +1512,14 @@ catalog's first four available template cards (icon, name, one line and its
 trigger → first step, such as **New email → Label with AI**) with **All
 templates** at the right, which opens New routine's start screen. A card opens
 New routine already filled in from that template. The strip hides while
-searching and on **On**; on phones the cards scroll sideways. With
+searching. On phones the cards scroll sideways. With
 `enable-routine-suggestions` on (not on touch devices), suggestions take the
 strip's place: **Suggested for you** (**Start with one of these** for someone
 with no routines) above the routines on **All** previews up to three
 suggestions. Each card has a short description and a labeled action.
 **Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
 **Use template** and **Review draft** open the editor before saving.
-**Browse Discover** opens the third tab, **Discover**. Discover uses the same
+**Browse Discover** opens **Discover**. Discover uses the same
 centered column and compact cards as **All**, with up to three cards per row.
 It shows every suggestion (AI's first, then Macro's), then the templates no
 suggestion already offers. **All** and the area tabs (`Suggestion area`) filter
@@ -1583,17 +1584,12 @@ anything it had to create for the routine, such as a new database, is listed
 on the review; an **Ask AI** step it writes requires the connected apps it
 uses, and an app it needs that the user hasn't connected is listed under
 **Connections** as not connected, with **Connect**), **Templates** (with
-`enable-routine-starter-templates` on; the scheduler's routine catalog,
-`GET /scheduled-actions/catalog`, in its order: **Sort my inbox**, **Triage new
-tasks**, **Morning brief**, **Share updates** only where AI decisions are
-enabled, for its trigger condition, then **Chase stuck tasks**, **Tag new
-email**, **Tag new documents**, **Tasks from my calls**, **Weekly pipeline
-review**, **Catch up on mentions**, **Sum up new pull requests** and **Weekly
-agent digest**; each shows its icon, what it does and its trigger → first
-step. Routines with code start with it when the scheduler can save code, otherwise with an Ask AI step; schedules are
-in the browser's zone), and
-**Start fresh** beside the
-close button. Each choice closes it and opens the new routine's page at
+`enable-routine-starter-templates` on) shows the first two available
+templates as compact cards. **Browse Discover** opens the full library where
+Discover is available. Elsewhere, **Show all templates** expands the preview.
+**Use template** opens the editor with the template's
+steps and schedule. **Start fresh** opens a blank editor.
+Drafting, choosing a template, or starting fresh opens the new routine's page at
 `/app/routines/new`, as do the list's template cards directly. That page is
 laid out like a saved routine's (**Routines → New routine**, no tabs): an
 editable name and description (a drafted routine starts with the

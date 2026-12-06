@@ -8,11 +8,14 @@ import {
   enableRoutineBackgroundDrafts,
   enableRoutineStarterTemplates,
 } from '@core/constant/featureFlags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { type ComponentProps, Show } from 'solid-js';
+import { useRoutineSuggestionsEnabled } from '../routine-suggestions/queries/routine-suggestions';
 import { useRoutineCatalog } from './queries/catalog';
 import { RoutineAiComposer } from './routine-ai-composer';
 import { RoutineBackgroundDrafts } from './routine-background-drafts';
 import { startRoutineDraft } from './routine-draft-start';
+import { routineContent, routineListSearch } from './routine-navigation';
 import { RoutineCreatorView } from './views/routine-creator';
 
 /**
@@ -32,11 +35,19 @@ export function RoutineCreator(
   const defaultModel = () => defaultModelForPlan(hasPaidAccess());
   const catalog = useRoutineCatalog();
   const background = useFeatureFlag(enableRoutineBackgroundDrafts);
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   // The page reads its first draft from the unsent-draft store.
   const open = () => {
     panel.handle.close();
     if (props.onStart) props.onStart();
     else openAgentsPage(layout, 'routines', { routineId: 'new' });
+  };
+  const browseDiscover = () => {
+    panel.handle.close();
+    layout.openWithSplit(routineContent(), {
+      activate: true,
+      search: { [routineListSearch.namespace]: { tab: ['discover'] } },
+    });
   };
   const view = (
     slots: Pick<
@@ -52,6 +63,9 @@ export function RoutineCreator(
       codeSteps
       renderComposer={slots.renderComposer}
       drafting={slots.drafting}
+      onBrowseDiscover={
+        suggestionsEnabled() && !isTouchDevice() ? browseDiscover : undefined
+      }
       onClose={() => panel.handle.close()}
       onStart={(draft) => {
         startRoutineDraft(draft);

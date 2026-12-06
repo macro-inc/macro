@@ -34,6 +34,7 @@ export function RoutineCreatorView(props: {
   ) => JSX.Element;
   /** A draft under way, shown in place of the describe box and templates. */
   drafting?: JSX.Element;
+  onBrowseDiscover?: () => void;
   onStart(draft: ScheduleDraft): void;
   onClose(): void;
 }) {
@@ -92,6 +93,7 @@ export function RoutineCreatorView(props: {
                   : []
               }
               onTemplate={startFrom}
+              onBrowseDiscover={props.onBrowseDiscover}
             />
           }
         >

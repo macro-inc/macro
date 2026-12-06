@@ -16,7 +16,6 @@ import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { useEnsureTagSetMutation } from '@queries/properties/tags';
 import type {
   RoutineSuggestion,
@@ -495,22 +494,16 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
       aria-label={t('routineSuggestions.discover')}
       class="flex min-w-0 flex-col gap-3.5"
     >
-      <div class="flex min-w-0 flex-wrap items-center gap-3">
-        <Show when={areas().length > 2}>
-          <Tabs
-            aria-label={t('routineSuggestions.areaLabel')}
-            size="sm"
-            wrap
-            options={areas()}
-            value={area()}
-            onChange={setArea}
-          />
-        </Show>
-        <span class="ml-auto flex items-center gap-1 text-xs text-ink-extra-muted">
-          <SparkleIcon class="size-3 text-violet-ink" aria-hidden="true" />
-          {t('routineSuggestions.discoverHint')}
-        </span>
-      </div>
+      <Show when={areas().length > 2}>
+        <Tabs
+          aria-label={t('routineSuggestions.areaLabel')}
+          size="sm"
+          wrap
+          options={areas()}
+          value={area()}
+          onChange={setArea}
+        />
+      </Show>
       <SuggestionDiscoverGrid
         view={view()}
         actions={list.actions}

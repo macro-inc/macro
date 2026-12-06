@@ -4,6 +4,7 @@ export default {
   showLabel: 'Show routines',
   all: 'All',
   on: 'On',
+  onOnly: 'On only',
   create: 'Create routine',
   search: 'Search routines',
   loadFailed: 'Could not load routines.',
@@ -15,6 +16,7 @@ export default {
   loading: 'Loading routines',
   unavailable: 'Routines are unavailable',
   noMatches: 'No matching routines',
+  noEnabledRoutines: 'No routines are on',
   noRoutines: 'No routines yet',
   createHint:
     'Create a routine to act on new email, tasks and messages, or on a schedule.',
