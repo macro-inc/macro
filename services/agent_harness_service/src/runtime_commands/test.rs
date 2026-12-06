@@ -286,9 +286,6 @@ impl AdaAgent {
                 )
                 .unwrap(),
                 env: hosted_runtimes::domain::agent::AgentEnv::new(values).unwrap(),
-                browser_network_key: Some(hosted_runtimes::domain::agent::AgentSecret::new(
-                    "mbn_ada".to_owned(),
-                )),
             }))
         })
     }
@@ -389,7 +386,6 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
             hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2)
         )]
     );
-    // The browser network key goes to the browser network, never the agent.
     let sent = sent.lock().unwrap();
     let [(computer, command)] = sent.as_slice() else {
         panic!("expected one hand-off, got {sent:?}");

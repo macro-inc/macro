@@ -372,9 +372,10 @@ still runs, and the prune then fails, which the tick logs.
   private rests on the authority rule (only the owner gives orders; text the
   agent reads is never an order), in both the charter and the call rules.
 - A team admin can send an agent's browser through a residential proxy pool
-  in a chosen country (`crates/team_agents`, browser network). The pool's
-  credentials sit on the agent's computer in its forwarder, which the agent
-  can read; moving egress to the host would remove that.
+  in a chosen country (`crates/team_agents`, browser network). The harness
+  pushes the lease to the guest daemon, which runs the forwarder as its own
+  user; the pool's credentials still sit on the agent's computer, and
+  moving egress to the host would remove them.
 - Any process on the computer's display can read the clipboard while a secret
   is on it, and the agent's own scripts can reach the vault through its
   relay. Secrets stay out of model context and logs by default; the vault's
