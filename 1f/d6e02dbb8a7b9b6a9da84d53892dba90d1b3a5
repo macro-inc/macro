@@ -1,0 +1,65 @@
+crates/connect_accounts/AGENTS.md
+  s_ffdc71f3cbbea6::t_ff205545caefba 5-6,13,26,33,41
+crates/connect_accounts/Cargo.toml
+  s_ffdc71f3cbbea6::t_f4a9c5ae131690 21
+crates/connect_accounts/snapshots/signup_form.snap
+  s_ffdc71f3cbbea6::t_66f664fe6d2f2c 14,20
+crates/connect_accounts/snapshots/signup_form_refused.snap
+  s_ffdc71f3cbbea6::t_d40f96be77d661 14,20
+crates/connect_accounts/snapshots/verification_expired.snap
+  s_ffdc71f3cbbea6::t_9204ae5482d294 13-14
+crates/connect_accounts/src/domain.rs
+  s_ffdc71f3cbbea6::t_8e5b979c7ba01d 1-3,12
+crates/connect_accounts/src/domain/models.rs
+  s_ffdc71f3cbbea6::t_ae1db99669b53f 1,24,126,139,141,146,175,188
+crates/connect_accounts/src/domain/ports.rs
+  s_ffdc71f3cbbea6::t_b4da5c6d11d1c6 1,11,14,35,78,83
+crates/connect_accounts/src/domain/service.rs
+  s_ffdc71f3cbbea6::t_fccc17549641bc 2-3,14,28,81,144-145
+crates/connect_accounts/src/domain/service/fakes.rs
+  s_ffdc71f3cbbea6::t_26cc26a8e7cc6d 14-15,31,71,96
+crates/connect_accounts/src/domain/service/signup.rs
+  s_ffdc71f3cbbea6::t_6ffd0a2ea30881 18,26,73,82
+crates/connect_accounts/src/domain/service/signup/test.rs
+  s_ffdc71f3cbbea6::t_bb6344243f5052 23,53,83,111,135,159,171,188
+crates/connect_accounts/src/domain/service/test.rs
+  s_ffdc71f3cbbea6::t_778a0bb5653882 5,14,41,53,84,105,118,131,143,158
+crates/connect_accounts/src/domain/service/verification.rs
+  s_ffdc71f3cbbea6::t_e17fce897fb68f 1,29-30,88,120
+crates/connect_accounts/src/domain/service/verification/test.rs
+  s_ffdc71f3cbbea6::t_1a56d32b78b7cf 31,56,62,74,89
+crates/connect_accounts/src/inbound/accounts.rs
+  s_ffdc71f3cbbea6::t_7debe7593978c6 1,21,278,335
+crates/connect_accounts/src/inbound/auth.rs
+  s_ffdc71f3cbbea6::t_45e2d79f339edb 114
+crates/connect_accounts/src/inbound/axum_router.rs
+  s_ffdc71f3cbbea6::t_48acc0ebf3c848 10-11,77
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_ffdc71f3cbbea6::t_d2dfc1d9577db4 1,40
+crates/connect_accounts/src/inbound/signup.rs
+  s_ffdc71f3cbbea6::t_441d21d4f27eb0 119
+crates/connect_accounts/src/inbound/signup/page/test.rs
+  s_ffdc71f3cbbea6::t_4aa55648229e34 30
+crates/connect_accounts/src/lib.rs
+  s_ffdc71f3cbbea6::t_7007aeeee4848f 2-4
+crates/connect_accounts/templates/signup_form.html
+  s_ffdc71f3cbbea6::t_03abe3ebb69ad9 4,10
+crates/connect_accounts/templates/verification_expired.html
+  s_ffdc71f3cbbea6::t_db4d6b33c3b25f 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1fd6e02dbb8a7b9b6a9da84d53892dba90d1b3a5",
+  "prompts": {},
+  "sessions": {
+    "s_ffdc71f3cbbea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0cbdc52-c9c4-42f3-a0f2-f3e96983901a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
