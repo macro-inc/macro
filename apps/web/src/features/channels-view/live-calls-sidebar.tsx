@@ -6,7 +6,6 @@ import { t } from '@app/lib/i18n';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { getMeetingPath, getMeetingShareToken } from '@channel/Call/call-link';
 import { openChannelCallTab } from '@channel/Call/open-channel-call-tab';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
@@ -15,7 +14,7 @@ import { idToDisplayName } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useActiveCallsQuery } from '@queries/call/call';
 import { useNavigate } from '@solidjs/router';
-import { Show } from 'solid-js';
+import { Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   type LiveCallRow,
@@ -113,9 +112,9 @@ function ChatLiveCalls() {
 export function ChannelsLiveCallsSidebar() {
   return (
     <Show when={ENABLE_CALLS}>
-      <DebugSuspense name="ChannelsView.live-calls">
+      <Suspense fallback={null}>
         <ChatLiveCalls />
-      </DebugSuspense>
+      </Suspense>
     </Show>
   );
 }

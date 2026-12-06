@@ -1,7 +1,9 @@
+import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Newspaper from '@icon/system/regular/newspaper.svg';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { createToolRenderer } from './ToolRenderer';
@@ -21,7 +23,11 @@ const handler = createToolRenderer({
               <>
                 Read <span class="text-ink">document</span>{' '}
                 <span class="text-ink-placeholder">·</span>{' '}
-                <Suspense>
+                <Suspense
+                  fallback={
+                    <Skeleton.Chip label={t('documentLoading.preview')} />
+                  }
+                >
                   <ItemPreview
                     class="inline-flex align-middle ring-0"
                     id={ctx.tool.data.documentId}

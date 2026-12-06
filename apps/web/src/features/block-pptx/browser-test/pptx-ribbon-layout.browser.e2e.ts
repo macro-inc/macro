@@ -210,45 +210,81 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   expect(problems).toEqual([]);
 });
 
-test('groups drop captions to icons when a tab does not fit, and get them back', async ({
+test('groups step down right to left as PowerPoint’s do, and come back', async ({
   page,
 }) => {
   await open(page);
   await page.setViewportSize({ width: 1800, height: 900 });
-  await page.getByTestId('pptx-tab-insert').click();
+  await page.getByTestId('pptx-tab-home').click();
   const row = page.getByTestId('pptx-ribbon-row');
-  const collapsed = row.locator('[role="group"][data-collapsed="true"]');
-  const table = page.getByTestId('pptx-insert-table');
-  await expect(collapsed).toHaveCount(0);
+  const first = row.getByRole('group', { name: 'Clipboard', exact: true });
+  const last = row.getByRole('group', { name: 'Editing', exact: true });
+  // Ribbon groups only (a combobox is a group too).
+  const stepped = row.locator(
+    '[role="group"][data-level]:not([data-level="0"])'
+  );
+  await expect(stepped).toHaveCount(0);
+  // Full size: Paste is a large button, and groups show their names.
+  await expect(first).toContainText('Clipboard');
+  const paste = row.getByRole('button', { name: 'Paste', exact: true });
+  expect((await paste.boundingBox())?.height).toBeGreaterThan(50);
   // A caption that shows gets no tooltip repeating it.
-  await table.hover();
+  await paste.hover();
   await page.waitForTimeout(1_000);
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   await page.mouse.move(0, 0);
-  await page.setViewportSize({ width: 1100, height: 900 });
-  // The rightmost groups collapse first.
-  await expect(row.locator('[role="group"]').last()).toHaveAttribute(
-    'data-collapsed',
-    'true'
-  );
-  await expect(row.locator('[role="group"]').first()).toHaveAttribute(
-    'data-collapsed',
-    'false'
-  );
-  await page.setViewportSize({ width: 420, height: 900 });
-  await expect(row.getByRole('group', { name: 'Tables' })).toHaveAttribute(
-    'data-collapsed',
-    'true'
-  );
-  // With its caption hidden the control keeps its name and gets its tooltip.
-  await expect(table).toHaveAccessibleName(/Table/);
-  await table.hover();
-  await expect(page.getByRole('tooltip')).toContainText('Table');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  // The rightmost group steps down first; the leftmost keeps its size.
+  await expect(last).not.toHaveAttribute('data-level', '0');
+  await expect(first).toHaveAttribute('data-level', '0');
+
+  await page.setViewportSize({ width: 640, height: 900 });
+  // At last a group folds into one button that opens the whole group.
+  const folded = row.locator('[role="group"][data-level="3"]').first();
+  await expect(folded).toBeVisible();
+  const name = await folded.getAttribute('aria-label');
+  await folded.getByRole('button').first().click();
+  await expect(
+    page.getByRole('button', { name: name ?? '', exact: true })
+  ).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+
+  // A group down to icons keeps their names and tooltips. Narrow until one
+  // is (each group goes through it on its way to folding).
+  const icons = row.locator('[role="group"][data-level="2"]');
+  for (let width = 1400; width > 640; width -= 20) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(done))
+    );
+    if ((await icons.count()) > 0) break;
+  }
+  const icon = icons.first().getByRole('button').first();
+  await expect(icon).toHaveAccessibleName(/\S/);
+  await icon.hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
 
   await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 1800, height: 900 });
-  await expect(collapsed).toHaveCount(0);
+  await expect(stepped).toHaveCount(0);
+});
+
+test('Show tabs only hides the ribbon and opens it over the slide', async ({
+  page,
+}) => {
+  await open(page);
+  const row = page.getByTestId('pptx-ribbon-row');
+  await page.getByTestId('pptx-ribbon-tabs-only').click();
+  await expect(row).toBeHidden();
+  // A tab opens the ribbon over the slide; a command closes it again.
+  await page.getByTestId('pptx-tab-view').click();
+  await expect(row).toBeVisible();
+  await page.getByRole('button', { name: 'Ruler' }).click();
+  await expect(row).toBeHidden();
+  // Ctrl+F1 brings the ribbon back for good.
+  await page.keyboard.press('Control+F1');
+  await expect(row).toBeVisible();
 });
 
 test('a captioned control keeps its tooltip while disabled, to say why', async ({
