@@ -163,6 +163,9 @@ export function createTagPickerSession(props: {
 
   const persistSelection = async () => {
     if (saved()) return true;
+    // Nothing staged, nothing to write: a picker closed before it showed the
+    // item's tags would otherwise write the empty selection it started with.
+    if (locallyAddedIds.size === 0 && locallyRemovedIds.size === 0) return true;
     setSaved(true);
 
     try {

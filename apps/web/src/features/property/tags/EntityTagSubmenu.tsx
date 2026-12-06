@@ -47,32 +47,36 @@ export function EntityTagSubmenu(props: {
         ref={(element) => (trigger = element)}
       />
       <Show when={open() || saving()}>
-        {/* The picker's first read of the item's tags suspends. Caught
-            here, it loads in the submenu; uncaught, the view the menu
-            opened from shows its skeleton and the menu loses its anchor. */}
-        <Suspense fallback={<TagSubmenuLoading />}>
-          <EntityTagSubmenuOwner
-            entity={props.entity}
-            open={open}
-            setSaving={setSaving}
-            registerSave={(handler) => (saveAndClose = handler)}
-            onClose={() => setOpen(false)}
-            focusTrigger={() => trigger?.focus()}
-            onActionComplete={props.onActionComplete}
-          />
-        </Suspense>
+        <ContextMenuContent
+          submenu
+          class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0"
+        >
+          {/* The picker's first reads (the item's tags, the current team)
+              suspend. Caught here, they load inside the submenu; caught by
+              the view the menu opened from, that view shows its skeleton
+              and the menu loses its anchor. */}
+          <Suspense
+            fallback={
+              <Skeleton.List
+                label={t('documentLoading.tags')}
+                count={3}
+                class="p-1"
+              />
+            }
+          >
+            <EntityTagSubmenuOwner
+              entity={props.entity}
+              open={open}
+              setSaving={setSaving}
+              registerSave={(handler) => (saveAndClose = handler)}
+              onClose={() => setOpen(false)}
+              focusTrigger={() => trigger?.focus()}
+              onActionComplete={props.onActionComplete}
+            />
+          </Suspense>
+        </ContextMenuContent>
       </Show>
     </ContextMenu.Sub>
-  );
-}
-
-const SUBMENU_CLASS = 'w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0';
-
-function TagSubmenuLoading() {
-  return (
-    <ContextMenuContent submenu class={SUBMENU_CLASS}>
-      <Skeleton.List label="Loading tags" count={3} class="p-1" />
-    </ContextMenuContent>
   );
 }
 
@@ -130,26 +134,24 @@ function EntityTagSubmenuOwner(props: {
   });
 
   return (
-    <ContextMenuContent submenu class={SUBMENU_CLASS}>
-      <Show when={props.open()}>
-        <div
-          ref={content}
-          class="w-full"
-          // Intercept Escape before Kobalte's document listener closes the root menu.
-          on:keydown={(event) => {
-            if (event.key !== 'Escape') return;
-            session.handleKeyDown(event);
-            event.stopPropagation();
-          }}
-          onKeyDown={(event) => {
-            session.handleKeyDown(event);
-            event.stopPropagation();
-          }}
-        >
-          <TagPickerList session={session} />
-        </div>
-      </Show>
-    </ContextMenuContent>
+    <Show when={props.open()}>
+      <div
+        ref={content}
+        class="w-full"
+        // Intercept Escape before Kobalte's document listener closes the root menu.
+        on:keydown={(event) => {
+          if (event.key !== 'Escape') return;
+          session.handleKeyDown(event);
+          event.stopPropagation();
+        }}
+        onKeyDown={(event) => {
+          session.handleKeyDown(event);
+          event.stopPropagation();
+        }}
+      >
+        <TagPickerList session={session} />
+      </div>
+    </Show>
   );
 }
 
