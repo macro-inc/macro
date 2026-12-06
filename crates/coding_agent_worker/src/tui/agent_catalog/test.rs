@@ -26,6 +26,11 @@ impl CommandLookup for Commands {
     fn adapter_root(&self) -> Option<&Path> {
         Some(Path::new(ADAPTER_ROOT))
     }
+
+    #[cfg(unix)]
+    fn herdr(&self) -> Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing> {
+        Ok(None)
+    }
 }
 
 fn harness(command: &str, args: &[&str]) -> Harness {

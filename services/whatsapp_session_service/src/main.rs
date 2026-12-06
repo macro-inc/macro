@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_env::Environment;
+use macro_kms::AwsKms;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio_util::sync::CancellationToken;
 use whatsapp_session_service::config::{Config, SessionKmsKey};
 use whatsapp_session_service::inbound::health;
 use whatsapp_session_service::replica::{self, ReplicaDeps, Timings};
-use whatsapp_store_pg::kms::AwsWhatsAppKms;
+use whatsapp_store_pg::kms::WhatsAppDataKeys;
 use whatsmeow::{Dialer, WebSocketDialer};
 
 /// Test-only: point every client at a fake WhatsApp server.
@@ -49,9 +50,9 @@ async fn run() -> Result<(), rootcause::Report> {
             Some(url) => Arc::new(WebSocketDialer { url }),
             None => Arc::new(WebSocketDialer::default()),
         };
-    let kms = AwsWhatsAppKms::new(
-        aws_sdk_kms::Client::new(&macro_aws_config::get_macro_aws_config().await),
-        SessionKmsKey::for_environment(environment).to_owned(),
+    let data_keys = WhatsAppDataKeys::new(
+        AwsKms::new(&macro_aws_config::get_macro_aws_config().await),
+        SessionKmsKey::for_environment(environment).parse()?,
     );
 
     let shutdown = CancellationToken::new();
@@ -78,7 +79,7 @@ async fn run() -> Result<(), rootcause::Report> {
         ReplicaDeps {
             pool,
             lock_options,
-            kms,
+            data_keys,
             signal: whatsmeow_signal::libsignal(),
             dialer,
             media_base_url: macro_service_urls::read_override_env(MEDIA_HOST_OVERRIDE)?,

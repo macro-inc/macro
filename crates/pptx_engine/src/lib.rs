@@ -7,6 +7,8 @@
 
 #![deny(missing_docs)]
 
+pub mod bidi;
+pub mod blank;
 pub mod boolean;
 mod chart;
 pub mod collab;

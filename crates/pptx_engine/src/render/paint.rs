@@ -1,6 +1,6 @@
 //! Converts model fills and lines into display-list paints and strokes.
 
-use super::image::prepare;
+use super::image::{fit, prepare};
 
 use super::scene::{LineCap, LineJoin, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
@@ -32,6 +32,21 @@ pub trait ImageSource {
         Some(Arc::new(prepare(&base, effects, bordered, halvings)))
     }
 
+    /// The `crop` of the picture for an image part (x, y, width, height in
+    /// its pixels) scaled down to `w` × `h` (see [`fit`]), then `effects`
+    /// and a transparent border. Implementations may cache it.
+    fn fitted(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        crop: [f32; 4],
+        size: (u32, u32),
+    ) -> Option<Arc<Raster>> {
+        let base = self.raster(part)?;
+        let small = fit(&base, crop, size.0, size.1);
+        Some(Arc::new(prepare(&small, effects, true, 0)))
+    }
+
     /// Width and height of the decoded picture for an image part, in pixels.
     fn size(&mut self, part: &str) -> Option<(u32, u32)> {
         self.raster(part).map(|r| (r.width, r.height))
@@ -42,6 +57,62 @@ pub trait ImageSource {
     fn pixels_per_point(&self) -> Option<f32> {
         None
     }
+}
+
+/// Below this scale (output pixels per picture pixel) a picture drawn
+/// unrotated is resampled once to its drawn size and then copied, instead
+/// of being filtered from full size on every render.
+const FIT_BELOW: f64 = 0.5;
+
+/// A stretched picture drawn unrotated and downscaled, as a copy of a
+/// version resampled to its exact drawn pixel size, placed on whole device
+/// pixels; `None` when it is rotated, flipped, enlarged, or the raster size
+/// is unknown.
+fn fitted_paint(
+    img: &ImageFill,
+    part: &str,
+    dest: Rect,
+    (sx0, sy0, sx1, sy1): (f32, f32, f32, f32),
+    world: &Affine,
+    images: &mut dyn ImageSource,
+) -> Option<Paint> {
+    let ppp = f64::from(images.pixels_per_point()?);
+    let w = world;
+    if w.b.abs() > 1e-9 || w.c.abs() > 1e-9 || w.a <= 0.0 || w.d <= 0.0 {
+        return None;
+    }
+    if sx1 <= sx0 || sy1 <= sy0 {
+        return None;
+    }
+    let left = (w.a * f64::from(dest.x) + w.e) * ppp;
+    let top = (w.d * f64::from(dest.y) + w.f) * ppp;
+    let right = (w.a * f64::from(dest.right()) + w.e) * ppp;
+    let bottom = (w.d * f64::from(dest.bottom()) + w.f) * ppp;
+    let (x0, y0) = (left.round(), top.round());
+    let (pw, ph) = (
+        (right.round() - x0).max(1.0),
+        (bottom.round() - y0).max(1.0),
+    );
+    let (src_w, src_h) = (f64::from(sx1 - sx0), f64::from(sy1 - sy0));
+    if pw / src_w >= FIT_BELOW || ph / src_h >= FIT_BELOW || pw > 16384.0 || ph > 16384.0 {
+        return None;
+    }
+    let image = images.fitted(
+        part,
+        &img.effects,
+        [sx0, sy0, sx1 - sx0, sy1 - sy0],
+        (pw as u32, ph as u32),
+    )?;
+    // Device pixels back to slide points, past the one-pixel border.
+    let transform = Affine::translate(x0 / ppp, y0 / ppp)
+        .pre_concat(&Affine::scale(1.0 / ppp, 1.0 / ppp))
+        .pre_concat(&Affine::translate(-1.0, -1.0));
+    Some(Paint::Image {
+        image,
+        transform,
+        repeat: false,
+        opacity: 1.0,
+    })
 }
 
 /// Most times a picture is halved before drawing.
@@ -129,20 +200,35 @@ fn gradient_paint(g: &Gradient, bbox: Rect, world: &Affine) -> Option<Paint> {
         }
         GradientKind::Path { shape, focus } => {
             // Focus rectangle (fractional insets) → its center in the box.
-            let fx = bbox.x + bbox.w * (focus.l + (1.0 - focus.l - focus.r) / 2.0);
-            let fy = bbox.y + bbox.h * (focus.t + (1.0 - focus.t - focus.b) / 2.0);
+            let (cx, cy) = (
+                focus.l + (1.0 - focus.l - focus.r) / 2.0,
+                focus.t + (1.0 - focus.t - focus.b) / 2.0,
+            );
+            // A focus outside the box (negative insets, as in theme
+            // backgrounds with `t="-80000" b="180000"`) is clamped to the
+            // box's edge, and the circle spans half the box's diagonal, as
+            // LibreOffice draws it. This follows LibreOffice: there is no
+            // PowerPoint reference for it yet, so revisit when there is.
+            let outside = !(0.0..=1.0).contains(&cx) || !(0.0..=1.0).contains(&cy);
+            let fx = bbox.x + bbox.w * cx.clamp(0.0, 1.0);
+            let fy = bbox.y + bbox.h * cy.clamp(0.0, 1.0);
             match shape {
                 PathShape::Circle => {
-                    // A circle around the focus that just reaches the farthest corner.
-                    let r = [
-                        (bbox.x, bbox.y),
-                        (bbox.right(), bbox.y),
-                        (bbox.x, bbox.bottom()),
-                        (bbox.right(), bbox.bottom()),
-                    ]
-                    .iter()
-                    .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
-                    .fold(0.0f32, f32::max)
+                    // A circle around the focus that just reaches the farthest
+                    // corner; half the diagonal for a focus outside the box.
+                    let r = if outside {
+                        bbox.w.hypot(bbox.h) / 2.0
+                    } else {
+                        [
+                            (bbox.x, bbox.y),
+                            (bbox.right(), bbox.y),
+                            (bbox.x, bbox.bottom()),
+                            (bbox.right(), bbox.bottom()),
+                        ]
+                        .iter()
+                        .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
+                        .fold(0.0f32, f32::max)
+                    }
                     .max(0.01);
                     let t = world
                         .pre_concat(&Affine::translate(f64::from(fx), f64::from(fy)))
@@ -243,6 +329,10 @@ fn image_paint(
             let (sx0, sy0) = (s.l * iw, s.t * ih);
             let (sx1, sy1) = ((1.0 - s.r) * iw, (1.0 - s.b) * ih);
             let (sw, sh) = ((sx1 - sx0).abs().max(1e-3), (sy1 - sy0).abs().max(1e-3));
+            if let Some(paint) = fitted_paint(img, part, dest, (sx0, sy0, sx1, sy1), world, images)
+            {
+                return Some(paint);
+            }
             let level = images.pixels_per_point().map_or(0, |ppp| {
                 let per_pixel = ((dest.w / sw) * (dest.h / sh)).abs().sqrt();
                 halvings(world.mean_scale() as f32 * per_pixel * ppp)
@@ -463,3 +553,6 @@ pub fn shade_paint(p: Paint, factor: f32, lighten: bool) -> Paint {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod test;

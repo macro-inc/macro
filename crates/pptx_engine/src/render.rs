@@ -65,6 +65,27 @@ impl ImageSource for RenderLoader<'_> {
         decoded
     }
 
+    fn fitted(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        crop: [f32; 4],
+        size: (u32, u32),
+    ) -> Option<Arc<Raster>> {
+        let key = ImageKey {
+            part: part.to_owned(),
+            variant: format!("fit {size:?} {crop:?} {effects:?}"),
+        };
+        if let Some(r) = self.pres.images.get(&key) {
+            return r;
+        }
+        let base = self.raster(part)?;
+        let small = image::fit(&base, crop, size.0, size.1);
+        let fitted = Arc::new(image::prepare(&small, effects, true, 0));
+        self.pres.images.insert(key, Some(fitted.clone()));
+        Some(fitted)
+    }
+
     fn prepared(
         &mut self,
         part: &str,
@@ -207,7 +228,13 @@ impl Presentation {
         let scale = (width_px as f32 / w_pt).min(max_height as f32 / h_pt);
         let height_px = (h_pt * scale).round().clamp(1.0, max_height as f32) as u32;
         let nodes = self.display_list_at(index, layer, fonts, Some(scale))?;
-        Ok(raster::rasterize(&nodes, width_px, height_px, scale))
+        Ok(raster::rasterize_cached(
+            &nodes,
+            width_px,
+            height_px,
+            scale,
+            &mut self.images,
+        ))
     }
 }
 

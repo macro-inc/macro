@@ -5,6 +5,7 @@ mod crm_team_read;
 mod draft;
 mod dynamic_query;
 mod folders;
+mod imap_sender_name;
 mod importance_pagination;
 mod inbox_viewed_sort;
 mod label_filter;

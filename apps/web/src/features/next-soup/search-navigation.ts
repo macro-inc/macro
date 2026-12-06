@@ -15,6 +15,10 @@ import {
   pdfDetailSearchCodec,
 } from '@app/features/block-pdf/pdf-route';
 import {
+  wordDetailSearch,
+  wordDetailSearchCodec,
+} from '@app/features/block-write/word-route';
+import {
   channelsSearch,
   channelsSearchCodec,
 } from '@app/features/channels-view/channels-route';
@@ -86,6 +90,16 @@ export function searchLocationTarget(
         'query',
         'seek',
       ],
+    }))
+    .with({ type: 'docx' }, (target) => ({
+      namespace: wordDetailSearch.namespace,
+      params: wordDetailSearchCodec.serialize({
+        documentId: entityId,
+        blockId: target.blockId,
+        query: target.highlightTerms[0] ?? '',
+        seek,
+      })!,
+      fields: ['documentId', 'blockId', 'query', 'seek'],
     }))
     .with({ type: 'agent' }, (target) => ({
       namespace: agentDetailSearch.namespace,

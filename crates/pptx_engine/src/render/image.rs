@@ -509,6 +509,69 @@ pub fn prepare(r: &Raster, effects: &[BlipEffect], bordered: bool, halvings: u32
     if bordered { with_border(&out) } else { out }
 }
 
+/// The `crop` (x, y, width, height in source pixels) of a picture scaled
+/// down to `w` × `h`: each output pixel the area-weighted mean of the source
+/// pixels it covers (premultiplied, so transparency averages correctly).
+pub fn fit(r: &Raster, crop: [f32; 4], w: u32, h: u32) -> Raster {
+    let (sw, sh) = (r.width as usize, r.height as usize);
+    let (ow, oh) = (w.max(1) as usize, h.max(1) as usize);
+    let [cx, cy, cw, ch] = crop;
+    let (kx, ky) = (cw / ow as f32, ch / oh as f32);
+    // Source columns each output column covers, with their weights.
+    let spans = |start: f32, k: f32, n: usize, limit: usize| -> Vec<Vec<(usize, f32)>> {
+        (0..n)
+            .map(|i| {
+                let (a, b) = (start + i as f32 * k, start + (i + 1) as f32 * k);
+                let (first, last) = (a.floor().max(0.0) as usize, (b.ceil() as usize).min(limit));
+                (first..last)
+                    .filter_map(|s| {
+                        let cover = (b.min(s as f32 + 1.0) - a.max(s as f32)).max(0.0);
+                        (cover > 0.0).then_some((s, cover))
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let columns = spans(cx, kx, ow, sw);
+    let rows = spans(cy, ky, oh, sh);
+    let mut out = vec![0u8; ow * oh * 4];
+    let mut line = vec![0f32; sw * 4];
+    for (y, row) in rows.iter().enumerate() {
+        line.fill(0.0);
+        let mut total = 0.0f32;
+        for &(sy, wy) in row {
+            total += wy;
+            let src = &r.pixels[sy * sw * 4..(sy + 1) * sw * 4];
+            for (acc, &v) in line.iter_mut().zip(src) {
+                *acc += f32::from(v) * wy;
+            }
+        }
+        for (x, column) in columns.iter().enumerate() {
+            let mut sum = [0f32; 4];
+            let mut weight = 0f32;
+            for &(sx, wx) in column {
+                weight += wx;
+                for (c, s) in sum.iter_mut().enumerate() {
+                    *s += line[sx * 4 + c] * wx;
+                }
+            }
+            let norm = weight * total;
+            if norm <= 0.0 {
+                continue;
+            }
+            let o = (y * ow + x) * 4;
+            for (d, s) in out[o..o + 4].iter_mut().zip(sum) {
+                *d = (s / norm).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Raster {
+        width: ow as u32,
+        height: oh as u32,
+        pixels: out,
+    }
+}
+
 /// Half the size (rounded up), each pixel the mean of the 2×2 it covers
 /// (premultiplied, so transparency averages correctly).
 pub fn halve(r: &Raster) -> Raster {

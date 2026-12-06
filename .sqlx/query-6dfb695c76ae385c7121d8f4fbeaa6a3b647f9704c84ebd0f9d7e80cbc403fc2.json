@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                agent_key.provider,\n                agent_key.key_ciphertext AS \"key_ciphertext: KmsCiphertext\",\n                agent_key.encryption_version AS \"encryption_version: SchemeVersion\",\n                agent_key.kms_key_id AS \"kms_key_id: KmsKeyArn\",\n                bot.owner_user_id,\n                bot.team_id,\n                config.harness,\n                config.default_model\n            FROM agent_api_keys agent_key\n            JOIN bots bot ON bot.id = agent_key.bot_id AND bot.deleted_at IS NULL\n            JOIN agent_configs config ON config.bot_id = agent_key.bot_id\n            WHERE agent_key.bot_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "key_ciphertext: KmsCiphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "encryption_version: SchemeVersion",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "kms_key_id: KmsKeyArn",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "harness",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "default_model",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6dfb695c76ae385c7121d8f4fbeaa6a3b647f9704c84ebd0f9d7e80cbc403fc2"
+}

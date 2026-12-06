@@ -215,6 +215,8 @@ pub struct InboxDetails {
     pub mailbox_issue: Option<link::MailboxIssue>,
     /// Messages the IMAP engine could not read; retried by its full scans.
     pub unreadable_messages: u32,
+    /// Raw saved From name of an IMAP inbox; the email domain validates it.
+    pub sender_name: Option<String>,
     pub link: link::Link,
     pub settings: service::settings::Settings,
     pub latest_backfill_status: Option<service::backfill::BackfillJobStatus>,
@@ -238,6 +240,7 @@ pub struct InboxDetails {
 
 struct DbInboxDetailsRow {
     mailbox_issue: Option<String>,
+    sender_name: Option<String>,
     unreadable_messages: i32,
     id: Uuid,
     macro_id: String,
@@ -286,6 +289,7 @@ pub async fn fetch_inbox_details_for_macro_id(
             l.needs_reauth as "needs_reauth!",
             l.mailbox_unavailable_at IS NOT NULL as "mailbox_unavailable!",
             ils.mailbox_issue as "mailbox_issue?",
+            ils.sender_name as "sender_name?",
             COALESCE(ils.unreadable_messages, 0) as "unreadable_messages!",
             l.last_sync_error_at,
             l.created_at as "created_at!",
@@ -441,6 +445,7 @@ pub async fn fetch_inbox_details_for_macro_id(
             })?;
             Ok(InboxDetails {
                 unreadable_messages: u32::try_from(row.unreadable_messages)?,
+                sender_name: row.sender_name,
                 mailbox_issue: row
                     .mailbox_issue
                     .map(|issue| issue.parse().unwrap_or(link::MailboxIssue::Unknown)),

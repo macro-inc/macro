@@ -179,7 +179,7 @@ async fn run_enroll_with_host<Guard>(
         generation = i64::from(enrollment.generation.get()),
         otel.status_code = tracing::field::Empty
     );
-    hosted_runtimes::domain::telemetry::attach(&span, enrollment.traceparent.as_deref());
+    genai_telemetry::propagation::attach(&span, enrollment.traceparent.as_deref());
     async {
         // Before the marker: once it is written a retry stops at "already
         // enrolled", so failed settings would never be written.

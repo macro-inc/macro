@@ -6,6 +6,7 @@
  */
 
 import type { PersistenceStorage } from '@app/lib/persistence';
+import type { GoogleFontSource } from '@core/fonts/google-source';
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
@@ -14,6 +15,7 @@ import type {
   EditOp,
   EditResult,
   FindOptions,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -25,6 +27,25 @@ import type {
   TextMatch,
 } from '@core/pptx-engine/types';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
+
+/** The fonts a presentation engine draws with, and adding to them. */
+export interface PresentationFonts {
+  /** The Latin font families the deck's text names, most used first. */
+  families: () => Promise<string[]>;
+  /** The bytes of the font the deck embeds and draws for `family`, if any. */
+  embeddedData: (family: string) => Promise<Uint8Array | undefined>;
+  /** Every character the deck's text uses, each once. */
+  characters: () => Promise<string>;
+  /** How each family is drawn (the deck's embedded fonts included). */
+  resolve: (families: string[]) => Promise<FontResolution[]>;
+  /** The families the engine draws `family` with when it isn't registered. */
+  substitutes: (family: string) => Promise<string[]>;
+  /**
+   * Adds a font file (transferred) for every deck, named by `key` (its URL;
+   * a file registered before is not added twice); resolves to its faces.
+   */
+  register: (bytes: ArrayBuffer, key: string) => Promise<number>;
+}
 
 /** A stored version of the deck. */
 export interface StoredPresentation {
@@ -44,6 +65,13 @@ export type PresentationSaveOutcome =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
 export interface EditOutcome {
@@ -87,6 +115,8 @@ export interface PresentationEngine {
   ) => Promise<ImageBitmap>;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes?: (part: string) => Promise<Uint8Array>;
+  /** The bytes of an embedded package, such as a chart's workbook. */
+  embeddedBytes?: (part: string) => Promise<Uint8Array>;
   /** A slide's clickable link areas (slide shows follow them). */
   linkRegions?: (index: number) => Promise<LinkRegion[]>;
   /**
@@ -150,6 +180,8 @@ export interface PresentationEngine {
   ) => Promise<(SmartArtPreviewPath[] | null)[]>;
   /** The SmartArt layouts, color variations, and styles the galleries list. */
   smartArtCatalog?: () => Promise<SmartArtCatalog>;
+  /** The engine's fonts; absent where the engine has none to add to. */
+  fonts?: PresentationFonts;
   /** Whether other people edit the same presentation live. */
   collaborative?: boolean;
   /**
@@ -233,6 +265,11 @@ export interface PptxEditorContext {
    * that don't know omit it; the editor then signs comments "Author".
    */
   currentUser?: Accessor<CommentAuthor>;
+  /**
+   * Where fonts the deck names, or someone picks, are downloaded from
+   * (Google Fonts); without it the picker offers the engine's fonts only.
+   */
+  googleFonts?: GoogleFontSource;
   /**
    * Remembers whether the ribbon shows its tabs only (PowerPoint's
    * Ctrl+F1). Hosts without a place to keep it omit it; the choice then

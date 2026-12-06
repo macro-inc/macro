@@ -16,6 +16,11 @@ impl CommandLookup for HermesOnly {
     fn adapter_root(&self) -> Option<&Path> {
         None
     }
+
+    #[cfg(unix)]
+    fn herdr(&self) -> Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing> {
+        Ok(None)
+    }
 }
 
 struct CodexOnly;
@@ -31,6 +36,11 @@ impl CommandLookup for CodexOnly {
 
     fn adapter_root(&self) -> Option<&Path> {
         Some(Path::new("/home/test/.macrod/adapters"))
+    }
+
+    #[cfg(unix)]
+    fn herdr(&self) -> Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing> {
+        Ok(None)
     }
 }
 
