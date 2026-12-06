@@ -14,6 +14,7 @@ import {
 } from '@queries/agent-session/pull-requests';
 import { useQuickAccessAgentSessionsQuery } from '@queries/soup/quick-access-agent-sessions';
 import { Button, Dropdown, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { useOpenFromSidePanel } from './open-from-side-panel';
 
@@ -161,16 +162,19 @@ export function PrAgentSessionsSection(props: {
           </div>
         </Match>
         <Match when={!props.url}>
-          <div class="text-ink-placeholder" role="status">
-            {props.prStatus === 'pending'
-              ? 'Loading pull request details…'
-              : 'Pull request URL isn’t available'}
-          </div>
+          <Show
+            when={props.prStatus !== 'pending'}
+            fallback={
+              <Skeleton.List label="Loading agent sessions" count={2} />
+            }
+          >
+            <div class="text-ink-placeholder">
+              Pull request URL isn’t available
+            </div>
+          </Show>
         </Match>
         <Match when={sessions.isPending}>
-          <div class="text-ink-placeholder" role="status">
-            Loading agent sessions…
-          </div>
+          <Skeleton.List label="Loading agent sessions" count={2} />
         </Match>
         <Match when={sessions.isError}>
           <div class="text-ink-placeholder">
