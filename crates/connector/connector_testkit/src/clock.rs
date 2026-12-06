@@ -22,14 +22,12 @@ impl ManualClock {
 
     /// Moves the clock forward by `secs`.
     pub fn advance(&self, secs: u64) {
-        let _ = (secs, Ordering::SeqCst);
-        todo!("ManualClock::advance")
+        self.now.fetch_add(secs, Ordering::SeqCst);
     }
 
     /// Sets the clock to `at`.
     pub fn set(&self, at: u64) {
-        let _ = at;
-        todo!("ManualClock::set")
+        self.now.store(at, Ordering::SeqCst);
     }
 }
 
@@ -41,7 +39,6 @@ impl Default for ManualClock {
 
 impl Clock for ManualClock {
     fn now(&self) -> u64 {
-        let _ = &self.now;
-        todo!("ManualClock::now")
+        self.now.load(Ordering::SeqCst)
     }
 }
