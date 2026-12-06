@@ -557,8 +557,7 @@ function FileGridCard(props: {
 
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const { inlineEdit, host, shareProvenance, registerSelection } =
-    useDriveRedesign();
+  const { inlineEdit, host, registerSelection } = useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -1053,14 +1052,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         : bucket === 'team_or_channel'
                           ? t('drive.sharedSectionTeamOrChannelTitle')
                           : t('drive.sharedSectionPendingTitle');
-                    const hint = () =>
-                      bucket === 'direct'
-                        ? t('drive.sharedSectionDirectHint')
-                        : bucket === 'team_or_channel'
-                          ? t('drive.sharedSectionTeamOrChannelHint')
-                          : shareProvenance?.isLoading()
-                            ? t('drive.sharedSectionPendingHint')
-                            : t('drive.sharedSectionOtherHint');
                     return (
                       <section
                         class="mb-6"
@@ -1070,7 +1061,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         <DriveGroupHeader
                           title={title()}
                           count={group().items.length}
-                          hint={hint()}
                           icon={
                             bucket === 'direct' ? (
                               <UserIcon class="size-3.5" aria-hidden="true" />

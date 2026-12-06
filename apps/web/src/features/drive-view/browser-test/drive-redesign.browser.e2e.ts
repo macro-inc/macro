@@ -604,8 +604,25 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     directSection.locator('[data-share-provenance="direct"]')
   ).toBeVisible();
+  // A direct message and a group chat keep their rows and sections but show
+  // no chip, and no Shared placeholder in its place.
+  const dmRow = directSection.getByRole('row', {
+    name: /1:1 Feedback Notes\.md/,
+  });
+  const groupChatRow = teamSection.getByRole('row', {
+    name: /Offsite Agenda\.md/,
+  });
+  for (const row of [dmRow, groupChatRow]) {
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-share-provenance]')).toHaveCount(0);
+    await expect(row.getByText('Shared', { exact: true })).toHaveCount(0);
+  }
+  // Section headers carry only their title and count.
   await expect(
-    directSection.locator('[data-share-provenance="dm"]')
+    directSection.getByRole('button', { name: /^Shared directly\s*2$/ })
+  ).toBeVisible();
+  await expect(
+    teamSection.getByRole('button', { name: /^Team & Channels\s*\d+$/ })
   ).toBeVisible();
 
   await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
@@ -633,6 +650,9 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     page.getByRole('row', { name: /API Migration Plan\.md/ })
   ).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Offsite Agenda\.md/ })
+  ).toHaveCount(0);
 
   // Switch to "Team & Channels" tab -> only channel & team items (including shared folder) remain.
   await scopeTabs.getByText('Team & Channels', { exact: true }).click();
@@ -643,8 +663,58 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
     page.locator('[data-drive-row-id="folder-partner"]')
   ).toBeVisible();
   await expect(
+    page.getByRole('row', { name: /Offsite Agenda\.md/ })
+  ).toBeVisible();
+  await expect(
     page.getByRole('row', { name: /Board Review Memo\.md/ })
   ).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /1:1 Feedback Notes\.md/ })
+  ).toHaveCount(0);
+});
+
+test('desktop Shared with me Grid shows channel and team chips, none for a direct message or group chat', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  const directSection = page.locator(
+    '[data-drive-shared-grid-section="direct"]'
+  );
+  const teamSection = page.locator(
+    '[data-drive-shared-grid-section="team_or_channel"]'
+  );
+  await directSection
+    .getByRole('button', { name: 'Load more in Shared directly' })
+    .click();
+
+  const card = (id: string) => page.locator(`[data-drive-card-id="${id}"]`);
+  await expect(
+    card('doc-shared-direct').locator('[data-share-provenance="direct"]')
+  ).toBeVisible();
+  await expect(
+    card('doc-shared-channel').locator('[data-share-provenance="channel"]')
+  ).toHaveText('engineering');
+  await expect(
+    card('doc-shared-sla').locator('[data-share-provenance="team"]')
+  ).toHaveText('Acme Core');
+  for (const id of ['doc-shared-dm', 'doc-shared-group-chat']) {
+    await expect(card(id)).toBeVisible();
+    await expect(card(id).locator('[data-share-provenance]')).toHaveCount(0);
+    await expect(card(id).getByText('Shared', { exact: true })).toHaveCount(0);
+  }
+  await expect(
+    directSection.getByRole('button', { name: /^Shared directly\s*2$/ })
+  ).toBeVisible();
+  await expect(
+    teamSection.getByRole('button', { name: /^Team & Channels\s*\d+$/ })
+  ).toBeVisible();
 });
 
 test('desktop Shared with me keeps a section whose read failed, with its own Try again', async ({
@@ -801,6 +871,17 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Load more', exact: true })
     ).toHaveCount(0);
+    for (const id of ['doc-shared-dm', 'doc-shared-group-chat']) {
+      const row = page.locator(`[data-drive-mobile-row="${id}"]`);
+      await expect(row).toBeVisible();
+      await expect(row.locator('[data-share-provenance]')).toHaveCount(0);
+      await expect(row.getByText('Shared', { exact: true })).toHaveCount(0);
+    }
+    await expect(
+      page.locator(
+        '[data-drive-mobile-row="doc-shared-channel"] [data-share-provenance="channel"]'
+      )
+    ).toBeVisible();
 
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
