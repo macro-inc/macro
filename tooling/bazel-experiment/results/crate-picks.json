@@ -1,0 +1,101 @@
+{
+  "chosen": {
+    "core": {
+      "package": "macro_user_id",
+      "file": "crates/macro_user_id/src/lib.rs",
+      "why": "within 2% of the top crate's transitive dependents (262 vs cowlike's 268) but 186 direct ones against 12: the id crate every service touches, so edits to it are routine, while cowlike is a small helper it re-exports"
+    },
+    "leaf": {
+      "package": "document_storage_service",
+      "file": "services/document_storage_service/src/lib.rs",
+      "why": "a local-stack service crate with no workspace dependents and the largest of them (~28k lines): the common edit, and a large crate shows the cost of rebuilding a whole crate (rules_rust is not incremental; cargo is)"
+    }
+  },
+  "core_by_count": {
+    "package": "cowlike",
+    "trans_rdeps": 268,
+    "direct_rdeps": 12,
+    "in_stack_closure": 230
+  },
+  "top_by_trans_rdeps": [
+    {
+      "package": "cowlike",
+      "trans_rdeps": 268,
+      "direct_rdeps": 12,
+      "in_stack_closure": 230
+    },
+    {
+      "package": "macro_env_var",
+      "trans_rdeps": 266,
+      "direct_rdeps": 67,
+      "in_stack_closure": 223
+    },
+    {
+      "package": "macro_user_id",
+      "trans_rdeps": 262,
+      "direct_rdeps": 186,
+      "in_stack_closure": 225
+    },
+    {
+      "package": "macro_env",
+      "trans_rdeps": 251,
+      "direct_rdeps": 46,
+      "in_stack_closure": 211
+    },
+    {
+      "package": "bot_id",
+      "trans_rdeps": 232,
+      "direct_rdeps": 44,
+      "in_stack_closure": 198
+    },
+    {
+      "package": "remote_env_var",
+      "trans_rdeps": 230,
+      "direct_rdeps": 4,
+      "in_stack_closure": 197
+    },
+    {
+      "package": "macro_auth",
+      "trans_rdeps": 226,
+      "direct_rdeps": 22,
+      "in_stack_closure": 193
+    },
+    {
+      "package": "model-entity",
+      "trans_rdeps": 225,
+      "direct_rdeps": 94,
+      "in_stack_closure": 192
+    },
+    {
+      "package": "model-error-response",
+      "trans_rdeps": 218,
+      "direct_rdeps": 43,
+      "in_stack_closure": 186
+    },
+    {
+      "package": "macro_uuid",
+      "trans_rdeps": 216,
+      "direct_rdeps": 66,
+      "in_stack_closure": 180
+    }
+  ],
+  "leaf_candidates": [
+    "agent_harness_service",
+    "agent_mailbox_fake_vendor",
+    "authentication_service",
+    "calendar_service",
+    "capsolver_emulator",
+    "contacts_service",
+    "document_storage_service",
+    "document_upload_finalizer_handler",
+    "email_service",
+    "image_proxy_service",
+    "model_emulator",
+    "notification_service",
+    "search_processing_service",
+    "seed_cli",
+    "static_file_service"
+  ],
+  "workspace_members": 422,
+  "stack_closure": 350
+}
