@@ -519,8 +519,9 @@ export function createTask(
           outcome = { kind: 'committed', task: result.data.createTask };
         }
         span.setAttr('task.create_outcome', outcome.kind);
-        // Touched feeds take the task from one by-id read; without the cache
-        // the lists read again, since nothing put the task in them.
+        // Mounted recently touched lists take the task from the record the
+        // cache now holds, with no request unless that read misses. Without
+        // the cache the lists read again, since nothing put the task in them.
         parent.run(() =>
           refetchSoupEntity(task.id, 'document', {
             ownTouch: true,
