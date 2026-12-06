@@ -6,8 +6,9 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import type { JSX } from 'solid-js';
+import { createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useDropdownSearch } from './PropertyOptionSelector';
 
 const sources = vi.hoisted(() => ({
   emailBrowse: [] as boolean[],
@@ -340,6 +341,43 @@ function renderSelector(
     />
   ));
 }
+
+describe('dropdown header action navigation', () => {
+  it('reaches the header by arrows without shifting numeric option shortcuts', () => {
+    const select = vi.fn();
+    const [count, setCount] = createSignal(10);
+    let dispose = () => {};
+    const dropdown = createRoot((cleanup) => {
+      dispose = cleanup;
+      return useDropdownSearch({
+        itemCount: count,
+        numericItemCount: () => 9,
+        onSelect: select,
+        onClose: () => {},
+      });
+    });
+    try {
+      expect(dropdown.shouldShowHotkeys()).toBe(true);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      expect(dropdown.selectedIndex()).toBe(9);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(select.mock.calls.map(([index]) => index)).toEqual([9]);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: '8' }));
+      expect(select.mock.calls.map(([index]) => index)).toEqual([9, 8]);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: '9' }));
+      expect(select).toHaveBeenCalledTimes(2);
+      dropdown.handleKeyDown(
+        new KeyboardEvent('keydown', { key: 'ArrowDown' })
+      );
+      expect(dropdown.selectedIndex()).toBe(0);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      setCount(9);
+      expect(dropdown.selectedIndex()).toBe(8);
+    } finally {
+      dispose();
+    }
+  });
+});
 
 describe('explicit row highlight intent', () => {
   it('ignores the initial highlight and clears intent when the search changes', () => {

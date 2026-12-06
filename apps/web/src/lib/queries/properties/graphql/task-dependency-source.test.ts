@@ -217,6 +217,16 @@ it('retries a failed batch with unchanged IDs and awaits its replacement', async
             })
           );
         }
+        if (requests === 3) {
+          return fromPromise(
+            Promise.resolve<OperationResult>({
+              operation,
+              stale: false,
+              hasNext: false,
+              error: new CombinedError({ networkError: new Error('offline') }),
+            })
+          );
+        }
         retrySent.resolve();
         return fromPromise(
           retryResponse.promise.then(() => ({
@@ -268,6 +278,12 @@ it('retries a failed batch with unchanged IDs and awaits its replacement', async
   await refresh;
   expect(refreshFinished).toBe(true);
   expect(requests).toBe(2);
+  expect(source.error()).toBeUndefined();
+  expect(source.states().get(id)?.isBlocked).toBe(true);
+  await source.refresh();
+  expect(source.error()).toBeDefined();
+  expect(source.states().size).toBe(0);
+  await source.refresh();
   expect(source.error()).toBeUndefined();
   expect(source.states().get(id)?.isBlocked).toBe(true);
 });

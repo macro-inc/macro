@@ -29,6 +29,12 @@ export default {
   taskUnavailable: 'Unavailable task',
   taskUntitled: 'Untitled task',
   taskDependenciesFailed: 'Could not load task dependencies',
+  taskDependencyLoadFailed: "Couldn't load",
+  taskBlockedByLoadFailedTooltip:
+    "Couldn't load blocked by tasks. Click to retry.",
+  taskBlockingLoadFailedTooltip:
+    "Couldn't load blocking tasks. Click to retry.",
+  taskDependencyRetry: 'Retry',
   taskOpenBlocker: 'Open blocker',
   taskViewBlockers: 'View blockers',
   notSpam: 'Not spam',

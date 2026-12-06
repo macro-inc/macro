@@ -8,7 +8,7 @@ import {
   getGraphqlSoupClient,
   mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
-import { type Accessor, createMemo, indexArray } from 'solid-js';
+import { type Accessor, createMemo, createSignal, indexArray } from 'solid-js';
 import { validate as validateUuid } from 'uuid';
 import {
   type DependencyMember,
@@ -76,9 +76,10 @@ export function createTaskDependencyStatesSource(
     () =>
       new Map(
         queries().flatMap((query) =>
-          (query.data?.user.taskDependencyStates ?? []).map(
-            (state) => [state.id, state] as const
-          )
+          (query.error
+            ? []
+            : (query.data?.user.taskDependencyStates ?? [])
+          ).map((state) => [state.id, state] as const)
         )
       )
   );
@@ -97,7 +98,8 @@ export function createTaskDependencyModel(
   direction?: 'blockers' | 'dependents'
 ) {
   const query = createTaskDependencyQuery(taskId);
-  const state = () => query.data?.taskDependencies;
+  const [retrying, setRetrying] = createSignal(false);
+  const state = () => (query.error ? undefined : query.data?.taskDependencies);
   const references = (definitionId: string) => {
     const value = state()?.properties.find(
       (property) => property.propertyDefinitionId === definitionId
@@ -170,6 +172,18 @@ export function createTaskDependencyModel(
     blockers,
     blocking: () => openDependentMembers(dependents(), statusId()),
     pending: () => !!taskId() && (query.isLoading || related.pending()),
-    error: () => query.error || related.error(),
+    error: () => query.error || related.error() || retrying(),
+    refresh: async () => {
+      if (retrying()) return;
+      const primaryFailed = !!query.error;
+      const relatedFailed = !!related.error();
+      setRetrying(true);
+      try {
+        if (primaryFailed) await query.refetch();
+        if (relatedFailed) await related.refresh();
+      } finally {
+        setRetrying(false);
+      }
+    },
   };
 }

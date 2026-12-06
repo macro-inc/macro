@@ -17,6 +17,7 @@ import { Property } from '../property';
 import { createTaskDependencyModel } from '../queries/task-dependencies';
 import type { PropertyApiValues, Property as PropertyValue } from '../types';
 import { withApiValues } from '../utils/transforms';
+import { TaskDependencyErrorPill } from './task-dependency-error-pill';
 import { TaskDependencyEditorView } from './task-property-editor-view';
 
 export {
@@ -175,49 +176,66 @@ export function TaskDependencyPills(props: {
       <Show
         when={
           props.direction !== 'dependents' &&
-          (blockers().length > 0 || props.showEmpty)
+          (model.error() || blockers().length > 0 || props.showEmpty)
         }
       >
-        <Show when={property(SYSTEM_PROPERTY_IDS.DEPENDS_ON)}>
-          {(value) => (
-            <DependencyPill
-              taskId={props.taskId}
-              property={value()}
-              properties={props.properties}
-              model={model}
+        <Show
+          when={!model.error()}
+          fallback={
+            <TaskDependencyErrorPill
               direction="blockers"
-              members={blockers()}
-              canEdit={props.canEdit}
-              onSave={props.onSave}
+              refresh={model.refresh}
+              announce
             />
-          )}
+          }
+        >
+          <Show when={property(SYSTEM_PROPERTY_IDS.DEPENDS_ON)}>
+            {(value) => (
+              <DependencyPill
+                taskId={props.taskId}
+                property={value()}
+                properties={props.properties}
+                model={model}
+                direction="blockers"
+                members={blockers()}
+                canEdit={props.canEdit}
+                onSave={props.onSave}
+              />
+            )}
+          </Show>
         </Show>
       </Show>
       <Show
         when={
           props.direction !== 'blockers' &&
-          (model.blocking().length > 0 || props.showEmpty)
+          (model.error() || model.blocking().length > 0 || props.showEmpty)
         }
       >
-        <Show when={property(SYSTEM_PROPERTY_IDS.BLOCKING)}>
-          {(value) => (
-            <DependencyPill
-              taskId={props.taskId}
-              property={value()}
-              properties={props.properties}
-              model={model}
+        <Show
+          when={!model.error()}
+          fallback={
+            <TaskDependencyErrorPill
               direction="dependents"
-              members={model.blocking()}
-              canEdit={props.canEdit}
-              onSave={props.onSave}
+              refresh={model.refresh}
+              announce={props.direction === 'dependents'}
             />
-          )}
+          }
+        >
+          <Show when={property(SYSTEM_PROPERTY_IDS.BLOCKING)}>
+            {(value) => (
+              <DependencyPill
+                taskId={props.taskId}
+                property={value()}
+                properties={props.properties}
+                model={model}
+                direction="dependents"
+                members={model.blocking()}
+                canEdit={props.canEdit}
+                onSave={props.onSave}
+              />
+            )}
+          </Show>
         </Show>
-      </Show>
-      <Show when={model.error()}>
-        <span role="alert" class="text-xs text-failure">
-          {t('entityActions.taskDependenciesFailed')}
-        </span>
       </Show>
     </Suspense>
   );

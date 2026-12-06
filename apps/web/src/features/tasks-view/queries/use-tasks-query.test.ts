@@ -907,6 +907,85 @@ it.each([
     });
   }
 );
+
+it('keeps the dependency failure visible during a retry without refreshing the list', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const task: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id,
+    name: 'Task',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: [],
+  };
+  const [failed, setFailed] = createSignal(true);
+  const retrySent = Promise.withResolvers<void>();
+  const retryResponse = Promise.withResolvers<void>();
+  let dependencyReads = 0;
+  fixture.dependencies = {
+    states: () => new Map(),
+    pending: () => false,
+    error: () =>
+      failed()
+        ? new CombinedError({ networkError: new Error('offline') })
+        : undefined,
+    refresh: async () => {
+      dependencyReads++;
+      setFailed(false);
+      retrySent.resolve();
+      await retryResponse.promise;
+    },
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [task, { ...task, id: 'local-task' }],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  const dispose = createRoot((dispose) => {
+    const source = useTasksDataSource(
+      {
+        tab: 'team-tasks',
+        search: 'task',
+        facets: {},
+        groupBy: 'none',
+        sort: [],
+      },
+      {
+        userId: () => 'viewer',
+        tagSets: () => [],
+        tagSetsReady: () => true,
+        isGroupExpanded: () => true,
+      }
+    );
+    const load = source.dependencyLoad;
+    if (!load) throw new Error('missing dependency load');
+    expect(load.error()).toBe(true);
+    expect(load.appliesTo(id)).toBe(true);
+    expect(load.appliesTo('local-task')).toBe(false);
+    const retry = load.refresh();
+    return { dispose, load, retry };
+  });
+  try {
+    await retrySent.promise;
+    expect(dispose.load.error()).toBe(true);
+    retryResponse.resolve();
+    await dispose.retry;
+    expect(dispose.load.error()).toBe(false);
+    expect(dependencyReads).toBe(1);
+  } finally {
+    dispose.dispose();
+    fixture.search = undefined;
+    fixture.dependencies = undefined;
+  }
+});
 it('sends the whole-day zone the host gives with the list input, and none without one', () => {
   fixture.calls = [];
   fixture.query = {
