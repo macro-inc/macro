@@ -105,6 +105,20 @@
         "mismatch": 0.0792
       }
     ],
+    "generated/charts-office-2016.pptx": [
+      {
+        "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeeeeeeeefeeefeefeeffffffffffffdddddeccddecddddedddfffffffffffffeeffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeefffffffffffefffdeae9bffffffffd77cfffffffffffffc7fffacedffffffd77cffffffffffedcdafffffeedbff88877888988ffffffa9fffffffffdafe77877877877ffffffa9fffffffffdaff77877877877bbcfffcbfffffffffecffaabaabaabaababfffffffffffffffffffffffffffffffffffffffffeffffffffffffffefffffffffffffffffeeeefffffd7777777777afffd77dffeffffffffffd8888888888afffd77bbcfffffffffffffff7777cffffffd77779fffffffffffffff8888dffffffd7787888dfffffffffffffa7ffffffffd7787777bddfffffffffffb8ffffffffd7787777878bbdffffffffebfffffffffddedeededeedefffffffffcfffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.7166,
+        "mismatch": 0.2129,
+        "note": "LibreOffice draws each chart's text fallback; the engine draws the Office 2016 charts natively."
+      },
+      {
+        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffeeefeeeefeefeeefffffffffffffedddcdcdeddddddddddeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeddeeeffeeeddeeeffeefddeeeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.9902,
+        "mismatch": 0.0052,
+        "note": "Both draw the text fallback until box & whisker, treemap and sunburst are drawn natively."
+      }
+    ],
     "generated/effects-shadow-glow-reflection.pptx": [
       {
         "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeefeeeefefeffffffffffffffffffffeddeddddeddddefffffffffffffffffffffffffffffffffffeeefffffeeeeeefeeeeeeffeeeeeefddddddeffeeeeeedfeeeeeedeeeeeedfdeeeeedffeeeeeedfeeeeeedeeeeeededeeeeedffeedddddfeddddedeedddddedddddedffeeeeeedfeeeeeedeeeeeededeeeeedffeeeeeedfeeeeeedeeeeeededeeeeedffeeeeeedfeeeeeeceeeeeedfdeeeeeefffeeeeefffdddddffcccccdffedddeffffffffffffffffffffffffffffffffffffdddddffffffffffeddddfffeeeeefffdeeeeeefeeeeeefedeeeeefeeeeeedffdeeeeeefeeeeeefdeeeeeefeeeeeedffdeeeeeefeeeeeefdeeeeeefeeeeeedffdedddeefeddddefdeeddeefeedddedffdeeeeeefeeeeeefdeeeeeefeeeeeedffdeeeeeefeeeeeefdeeeeeefeeeeeedfffeeeeeffeeeeeeffeeeeeefecccccefffffffffffedcbaabcdeffffffffffffffffffffffffffffedcbabcdefffffff",
