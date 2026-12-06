@@ -115,6 +115,7 @@ import {
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { createSaveMarkdownDocumentMutation } from '../queries/markdown-document-operations';
+import { DocumentInsertBar } from './DocumentInsertBar';
 import { EditorSystemMessage } from './EditorSystemMessage';
 import { MarkdownCollabProvider } from './MarkdownCollabProvider';
 import { MarkdownPopup } from './MarkdownPopup';
@@ -786,10 +787,25 @@ export function MarkdownEditor(props: {
           useBlockBoundary={true}
           showOpenTabs
           floatingMenus={
-            <MarkdownPopup
-              highlightLayerRef={highlightLayerRef() ?? editorContainerRef}
-              lexicalMapping={lexicalWrapper.mapping}
-            />
+            <>
+              <MarkdownPopup
+                highlightLayerRef={highlightLayerRef() ?? editorContainerRef}
+                lexicalMapping={lexicalWrapper.mapping}
+              />
+              <DocumentInsertBar
+                editor={editor}
+                column={editorContainerRef}
+                viewport={md.scrollContainer}
+                canEdit={isContentEditable}
+                source={editingSource}
+                inlineMenuOpen={
+                  editing.isInlineMenuOpen() ||
+                  tagsMenuOperations.isOpen() ||
+                  titleEditorMenuOpen() ||
+                  (generateMenuOpen() ?? false)
+                }
+              />
+            </>
           }
         />
 

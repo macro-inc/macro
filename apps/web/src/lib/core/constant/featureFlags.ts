@@ -487,6 +487,12 @@ export const disableCrmContactSearch = defineFlag({
   env: 'DISABLE_CRM_CONTACT_SEARCH',
 });
 
+export const enableDocumentInsertBar = defineFlag({
+  key: 'enable-document-insert-bar',
+  env: 'ENABLE_DOCUMENT_INSERT_BAR',
+  default: onInDev,
+});
+
 // Stores each contact's `GraphqlContact.lists` in the local cache. Off in dev
 // too: a server without the field refuses any read that selects it, so this
 // waits for the server to ship it. Override with VITE_ENABLE_CONTACT_LISTS.

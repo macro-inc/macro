@@ -25,6 +25,10 @@ interface IFloatingMenuContext {
 
 const FloatingMenuContext = createContext<IFloatingMenuContext>();
 
+export function useActiveFloatingMenu() {
+  return useContext(FloatingMenuContext)?.activeMenu ?? (() => null);
+}
+
 export function FloatingMenuGroup(props: ParentProps) {
   const [currentMenu, setCurrentMenu] = createSignal<{
     id: string;
