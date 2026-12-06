@@ -78,21 +78,6 @@ impl ImagesArea for Arc<RecordingImages> {
     }
 }
 
-/// Records each images command; answers with no releases.
-#[derive(Default)]
-struct RecordingImages {
-    received: Mutex<Vec<ImagesCommand>>,
-}
-
-impl ImagesArea for Arc<RecordingImages> {
-    async fn run(&self, command: ImagesCommand) -> Result<ImagesOutcome, AdminError> {
-        self.received.lock().unwrap().push(command);
-        Ok(ImagesOutcome::Releases {
-            releases: Vec::new(),
-        })
-    }
-}
-
 /// Records each runtime command; answers with `answer`.
 struct RecordingRuntime {
     received: Mutex<Vec<RuntimeCommand>>,
@@ -276,43 +261,6 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
         RuntimeCommandKind::ClearHold => RuntimeCommand::ClearHold {
             id: Uuid::from_u128(7),
             confirm: Uuid::from_u128(7),
-        },
-    }
-}
-
-fn image_version(version: &str) -> ImageVersion {
-    ImageVersion::try_new(version).unwrap()
-}
-
-/// One example of each images command. A new command fails to compile
-/// here until it has one.
-fn images_example(kind: ImagesCommandKind) -> ImagesCommand {
-    let by = By::try_new("https://github.com/macro-inc/macro/actions/runs/1").unwrap();
-    match kind {
-        ImagesCommandKind::Status => ImagesCommand::Status {},
-        ImagesCommandKind::Releases => ImagesCommand::Releases {},
-        ImagesCommandKind::Publish => ImagesCommand::Publish {
-            version: image_version("macro-box-agent/2026-12-04a"),
-            source_sha: SourceSha::try_new(&"c".repeat(40)).unwrap(),
-            files: [
-                ImageFileName::Vmlinux,
-                ImageFileName::RootfsExt4,
-                ImageFileName::BootArgs,
-            ]
-            .into_iter()
-            .map(|name| ImageFile {
-                name,
-                sha256: Sha256::try_new(&"d".repeat(64)).unwrap(),
-                bytes: 1024,
-            })
-            .collect(),
-            by,
-        },
-        ImagesCommandKind::SetDesired => ImagesCommand::SetDesired {
-            family: ImageFamily::Agent,
-            version: image_version("macro-box-agent/2026-12-04a"),
-            expected: Some(image_version("macro-box-agent/2026-12-03e")),
-            by,
         },
     }
 }
