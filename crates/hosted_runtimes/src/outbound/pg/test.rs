@@ -11,6 +11,7 @@ mod host_scope;
 mod overcommit;
 mod overcommit_scenario;
 mod release_channels;
+mod search;
 mod usage;
 
 use chrono::{Duration, TimeZone};

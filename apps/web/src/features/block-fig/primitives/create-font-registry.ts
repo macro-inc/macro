@@ -10,21 +10,16 @@
 
 import type { FigEngine } from '@core/fig-engine/client';
 import type { FontUse } from '@core/fig-engine/types';
+import type { GoogleFamily } from '@core/fonts/catalog';
+import { createGoogleFonts } from '@core/fonts/loader';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createSignal } from 'solid-js';
 import type {
   FigFontSource,
   LocalFontFile,
 } from '../context/fig-viewer-context';
-import {
-  type FontFaceSource,
-  facesFor,
-  type GoogleFamily,
-  googleCssUrl,
-  googleFamilies,
-  localFontsFor,
-  parseFontFaces,
-} from '../core/fonts';
+import { localFontsFor } from '../core/fonts';
+import { parseStyle } from '../core/type';
 
 export interface FontRegistryOptions {
   engine: FigEngine;
@@ -37,36 +32,20 @@ const key = (family: string) => family.trim().toLowerCase();
 
 export function createFontRegistry(options: FontRegistryOptions) {
   const { engine, source } = options;
-  const catalog = options.catalog ?? googleFamilies;
+  const google = createGoogleFonts({
+    source,
+    register: async (bytes, family) =>
+      (await engine.registerFont(bytes, family)).length > 0,
+    catalog: options.catalog,
+    previewPrefix: 'fig-preview',
+  });
+  const { families, loadCatalog } = google;
   const [documentFonts, setDocumentFonts] = createSignal<FontUse[]>([]);
-  const [families, setFamilies] = createSignal<GoogleFamily[]>([]);
   const [localFonts, setLocalFonts] = createSignal<LocalFontFile[] | null>(
     null
   );
   /** Families loaded (or being loaded) from this computer. */
   const fromLocal = new Map<string, Promise<boolean>>();
-  /** Google stylesheets by family, parsed. */
-  const stylesheets = new Map<string, Promise<FontFaceSource[]>>();
-  /** Font files fetched and registered (or on their way). */
-  const files = new Map<string, Promise<boolean>>();
-  let catalogLoad: Promise<GoogleFamily[]> | undefined;
-
-  const loadCatalog = () => {
-    catalogLoad ??= (async () => {
-      try {
-        const list = await catalog();
-        setFamilies(list);
-        return list;
-      } catch {
-        return [];
-      }
-    })();
-    return catalogLoad;
-  };
-
-  const googleFamily = async (family: string) =>
-    (await loadCatalog()).find((f) => key(f.family) === key(family));
-
   /** Re-reads which fonts the document uses and their status. */
   const refresh = async () => {
     try {
@@ -98,43 +77,6 @@ export function createFontRegistry(options: FontRegistryOptions) {
     return run;
   };
 
-  const registerFile = (family: string, url: string): Promise<boolean> => {
-    const known = files.get(url);
-    if (known) return known;
-    const run = (async () => {
-      if (!source) return false;
-      try {
-        const bytes = await source.file(url);
-        return (await engine.registerFont(bytes, family)).length > 0;
-      } catch {
-        files.delete(url);
-        return false;
-      }
-    })();
-    files.set(url, run);
-    return run;
-  };
-
-  const facesOf = (f: GoogleFamily): Promise<FontFaceSource[]> => {
-    const k = key(f.family);
-    let faces = stylesheets.get(k);
-    if (!faces) {
-      const load = async (): Promise<FontFaceSource[]> => {
-        if (!source) return [];
-        try {
-          return parseFontFaces(await source.stylesheet(googleCssUrl(f)));
-        } catch {
-          // Offline: asked again next time.
-          stylesheets.delete(k);
-          return [];
-        }
-      };
-      faces = load();
-      stylesheets.set(k, faces);
-    }
-    return faces;
-  };
-
   /**
    * Loads what `family` in `style` needs to lay out `text`: this
    * computer's font when permitted, else Google's files for the text's
@@ -147,17 +89,7 @@ export function createFontRegistry(options: FontRegistryOptions) {
   ): Promise<boolean> => {
     if (key(family) === 'inter') return true;
     if (await registerLocal(family)) return true;
-    const google = await googleFamily(family);
-    if (!google || !source) return false;
-    const faces = facesFor(
-      (await facesOf(google)).map((f) => ({ ...f, family: google.family })),
-      style,
-      text
-    );
-    const loaded = await Promise.all(
-      faces.map((f) => registerFile(family, f.url))
-    );
-    return loaded.some(Boolean);
+    return google.ensure(family, parseStyle(style), text);
   };
 
   /** Loads every font a text layer's characters use. */
@@ -199,57 +131,8 @@ export function createFontRegistry(options: FontRegistryOptions) {
   /** Whether `family` can be loaded (Inter, Google, or this computer). */
   const canLoad = (family: string) =>
     key(family) === 'inter' ||
-    families().some((f) => key(f.family) === key(family)) ||
+    google.has(family) ||
     (localFonts() ?? []).some((f) => key(f.family) === key(family));
-
-  /**
-   * A CSS family that draws `family`'s name in its own face, for the
-   * picker: Google's few-glyph file for the name, or the installed font.
-   */
-  const previews = new Map<string, Promise<string | undefined>>();
-  const preview = (family: string): Promise<string | undefined> => {
-    const k = key(family);
-    let known = previews.get(k);
-    if (!known) {
-      const load = async (): Promise<string | undefined> => {
-        const google = await googleFamily(family);
-        if (!google || !source) {
-          return document.fonts.check(`12px "${family}"`) ? family : undefined;
-        }
-        const css = await source.stylesheet(
-          googleCssUrl(google, google.family)
-        );
-        const face = parseFontFaces(css)[0];
-        if (!face) return undefined;
-        const name = `fig-preview ${google.family}`;
-        const font = new FontFace(name, `url(${face.url})`);
-        await font.load();
-        document.fonts.add(font);
-        return name;
-      };
-      const attempt = async () => {
-        try {
-          return await load();
-        } catch {
-          return undefined;
-        }
-      };
-      known = attempt();
-      previews.set(k, known);
-    }
-    return known;
-  };
-
-  /** Weights a family offers, when it is a Google family. */
-  const weightsOf = (family: string): number[] | undefined => {
-    const f = families().find((g) => key(g.family) === key(family));
-    if (!f) return undefined;
-    const axis = f.axes.find(([tag]) => tag === 'wght');
-    if (!axis) return f.weights;
-    return [100, 200, 300, 400, 500, 600, 700, 800, 900].filter(
-      (w) => w >= axis[1] && w <= axis[2]
-    );
-  };
 
   // Local fonts already permitted load without asking again.
   const start = async () => {
@@ -269,8 +152,8 @@ export function createFontRegistry(options: FontRegistryOptions) {
     ensureAll,
     missing,
     canLoad,
-    preview,
-    weightsOf,
+    preview: google.preview,
+    weightsOf: google.weightsOf,
     /** Whether the browser can list this computer's fonts. */
     canUseLocalFonts: () => Boolean(source?.localFonts),
     localFonts,

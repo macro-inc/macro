@@ -59,6 +59,7 @@ pub use ops::{
     FillSpec, LinePatch, NewShape, ParaPatch, RunPatch, TextPos, ZOrder,
 };
 pub use ops::{BorderEdges, BorderLine, CellBorders, PlaceholderKind, SlideScale, ThemeColor};
+pub use ops::{ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesRange};
 pub use ops::{
     CropMode, EffectSpec, GlowOptions, ReflectionOptions, ShadowOptions, SoftEdgeOptions,
 };
@@ -125,6 +126,7 @@ impl EditOp {
             | O::SetNotes { slide, .. }
             | O::SetBackground { slide, .. }
             | O::SetChartData { slide, .. }
+            | O::SetChartCells { slide, .. }
             | O::SetChartType { slide, .. }
             | O::FormatChart { slide, .. } => Some(*slide),
             O::AddSlide { .. } => None,
@@ -704,6 +706,15 @@ impl Presentation {
             } => {
                 let part = self.page_part(*slide)?;
                 chart::set_data(self, &part, *shape, categories, series)?;
+            }
+            O::SetChartCells {
+                slide,
+                shape,
+                cells,
+                ranges,
+            } => {
+                let part = self.page_part(*slide)?;
+                chart::set_cells(self, &part, *shape, cells, ranges.as_ref())?;
             }
             O::SetChartType {
                 slide,

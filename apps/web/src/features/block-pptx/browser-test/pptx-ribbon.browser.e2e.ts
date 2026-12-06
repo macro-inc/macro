@@ -243,10 +243,14 @@ test('inserts a chart and edits its data', async ({ page }) => {
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
+  // The chart's workbook opens in the data grid, at A1.
   await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
-  await page.getByTestId('pptx-chart-cell-0-1').fill('Revenue');
-  await page.getByTestId('pptx-chart-cell-1-1').fill('9.5');
-  await page.getByTestId('pptx-chart-apply').click();
+  await expect(page.getByRole('grid')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('Revenue');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('9.5');
+  await page.keyboard.press('Enter');
   await expect
     .poll(async () => {
       const chart = (await outline(page)).slides[0].shapes.find(
