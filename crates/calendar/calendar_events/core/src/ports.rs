@@ -183,9 +183,26 @@ pub enum CalendarEventWrite {
     /// its response races sync only through the per-event advisory lock.
     UserMutation(CalendarEventUpsert),
     /// Unfenced persistence used only by PostgreSQL adapter fixtures; no
-    /// production path constructs it.
+    /// production path constructs it (feature `test-utils`).
+    #[cfg(any(test, feature = "test-utils"))]
     #[doc(hidden)]
     Fixture(CalendarEventUpsert),
+}
+
+impl CalendarEventWrite {
+    /// The upsert of a [`CalendarEventWrite::Fixture`] write. Adapters match
+    /// every production variant first and send whatever is left here, so
+    /// their match stays exhaustive whether or not another crate's tests
+    /// turned `test-utils` on.
+    #[doc(hidden)]
+    pub fn into_fixture_upsert(self) -> CalendarEventUpsert {
+        match self {
+            #[cfg(any(test, feature = "test-utils"))]
+            Self::Fixture(upsert) => upsert,
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("only a fixture write is left after the production variants"),
+        }
+    }
 }
 
 /// Classified failure minting an access token for a connected inbox.

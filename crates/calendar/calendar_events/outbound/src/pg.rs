@@ -882,7 +882,8 @@ impl CalendarRepository for PgCalendarRepository {
                 }
                 upsert
             }
-            CalendarEventWrite::Fixture(upsert) => upsert,
+            #[allow(unreachable_patterns)]
+            fixture => fixture.into_fixture_upsert(),
         };
         nul_characters::remove_from_upsert(&mut upsert);
         let source = upsert.source.details();
