@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT stored_for_id, stored_for_auth_entity\n               FROM foreign_entity\n               WHERE foreign_entity_source = 'github_pull_request'\n                 AND lower(foreign_entity_id) = lower($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stored_for_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "stored_for_auth_entity",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8eba0176f1c7c20b1669529264b29168cf12f4ad46ea64710798ffcb42a3bd7e"
+}

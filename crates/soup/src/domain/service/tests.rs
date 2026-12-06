@@ -248,6 +248,7 @@ fn call_record(
     started_at: DateTime<Utc>,
 ) -> call::domain::models::CallRecord {
     call::domain::models::CallRecord {
+        imported: false,
         discussion: call::domain::models::CallDiscussion::CallChat {
             call_id: uuid::Uuid::nil(),
         },

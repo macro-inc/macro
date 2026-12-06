@@ -170,6 +170,16 @@ impl FakeClient {
 }
 
 impl GithubSyncClient for FakeClient {
+    async fn get_pull_request_review_threads(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        unreachable!("this fixture does not reconcile review threads")
+    }
+
     async fn get_pull_request_stack(
         &self,
         _access_token: &str,

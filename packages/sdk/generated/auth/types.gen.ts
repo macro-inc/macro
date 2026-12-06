@@ -917,6 +917,10 @@ export type EnrichedGithubPullRequest = {
      */
     requestedReviewers?: Array<GithubPullRequestUser> | null;
     /**
+     * Complete review-thread state, or unknown before a successful sync.
+     */
+    reviewThreads?: Array<GithubPullRequestReviewThread> | null;
+    /**
      * Each reviewer's latest submitted review, when known. Stored metadata merges this per
      * reviewer, so a write that knows one review keeps the others.
      */
@@ -1415,6 +1419,41 @@ export type GithubPullRequestReview = {
  * What a reviewer's latest review on a pull request said.
  */
 export type GithubPullRequestReviewState = 'approved' | 'changes_requested' | 'commented' | 'dismissed';
+
+/**
+ * A complete review thread fetched from GitHub, without comment bodies.
+ */
+export type GithubPullRequestReviewThread = {
+    /**
+     * Numeric IDs of comments in this thread, in GitHub's connection order.
+     */
+    commentIds: Array<number>;
+    /**
+     * The stable GitHub GraphQL node ID of the thread.
+     */
+    id: string;
+    /**
+     * Whether the thread refers to an outdated diff.
+     */
+    isOutdated: boolean;
+    /**
+     * Whether a reviewer resolved the thread.
+     */
+    isResolved: boolean;
+    /**
+     * The current diff line, if GitHub still associates one with the thread.
+     */
+    line?: number | null;
+    /**
+     * The original diff line, retained after the diff changes.
+     */
+    originalLine?: number | null;
+    /**
+     * The repository-relative path of the thread's diff anchor.
+     */
+    path: string;
+    resolvedBy?: null | GithubPullRequestUser;
+};
 
 /**
  * Whether a pull request is open or closed, as a user sets it. Merging is a

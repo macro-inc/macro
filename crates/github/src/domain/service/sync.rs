@@ -9,6 +9,7 @@ mod handle_pr;
 mod notify_pr;
 mod notify_pr_activity;
 mod notify_pr_checks;
+mod review_threads;
 
 use crate::domain::{
     models::{
@@ -277,6 +278,7 @@ impl<
                 .and_then(|value| value.as_str())
                 .map(str::to_string),
             comments: None,
+            review_threads: None,
             checks: None,
             participant_github_user_ids: Self::participant_ids_from_payload(pull_request),
             draft: pull_request
@@ -497,6 +499,7 @@ impl<
             author_id: details.author_id.or(fallback.author_id),
             description: details.description.or(fallback.description),
             comments: details.comments,
+            review_threads: details.review_threads,
             checks: details.checks,
             participant_github_user_ids: details
                 .participant_github_user_ids
@@ -596,6 +599,8 @@ impl<
                 stored_for_sources,
             )
             .await;
+            self.refresh_review_threads(pull_request, Some(installation_id))
+                .await;
         }
         // Create all source records first so each published stack can resolve every available ID.
         let mut synced = HashSet::new();
@@ -712,6 +717,16 @@ impl<
                         }
                         Err(error) => tracing::warn!(error=?error, "failed to authorize PR stack sync"),
                     }
+            }
+
+            if matches!(event.parsed_event_type(),
+                GithubWebhookEventType::PullRequest
+                | GithubWebhookEventType::PullRequestReview
+                | GithubWebhookEventType::PullRequestReviewComment
+                | GithubWebhookEventType::PullRequestReviewThread)
+                && event.is_associated_with_pull_request()
+            {
+                self.refresh_review_threads(&pull_request, event.installation_id()).await;
             }
 
             Some((pull_request, upserts))
@@ -1037,8 +1052,6 @@ impl<
         let action = webhook_event.action();
         tracing::info!(event_type=?event_type, action, "processing github webhook event");
 
-        // Routines subscribe to every delivery, so sync failing must not keep
-        // one from being published.
         let synced = match event_type {
             GithubWebhookEventType::Unknown(ref name) => {
                 tracing::debug!(event_type=%name, "skipping unknown event type");
@@ -1073,6 +1086,13 @@ impl<
                         Ok(())
                     }
                 }
+            }
+            GithubWebhookEventType::PullRequestReviewThread => {
+                if webhook_event.is_associated_with_pull_request() {
+                    self.upsert_pull_request_foreign_entities(webhook_event)
+                        .await;
+                }
+                Ok(())
             }
             GithubWebhookEventType::IssueComment
             | GithubWebhookEventType::PullRequestReview

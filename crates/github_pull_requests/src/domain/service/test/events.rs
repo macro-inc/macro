@@ -275,3 +275,112 @@ async fn new_source_still_succeeds_and_publishes_when_stack_read_fails() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].foreign_entity_ids, vec![saved.foreign_entity.id]);
 }
+
+#[tokio::test]
+async fn ordinary_refresh_does_not_initialize_or_publish_threads() {
+    let foreign = StubForeignEntityService::default();
+    let rows = StubPullRequestRows::default();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let service = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    let mut open = pull_request(GithubPullRequestStatus::Open);
+    let _personal = service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: open.clone(),
+            stored_for: user(),
+        })
+        .await
+        .unwrap();
+    let _shared = service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: open.clone(),
+            stored_for: team(),
+        })
+        .await
+        .unwrap();
+    events.lock().unwrap().clear();
+    open.review_threads = Some(Vec::new());
+    open.comments = Some(Vec::new());
+    service.refresh_pull_request(&open).await.unwrap();
+    assert!(rows.rows()[0].review_threads.is_none());
+    events.lock().unwrap().clear();
+    service.refresh_pull_request(&open).await.unwrap();
+    let published = events.lock().unwrap();
+    assert!(published.is_empty());
+    assert!(rows.rows()[0].review_threads.is_none());
+    assert!(
+        !foreign.records()[0]
+            .metadata
+            .as_object()
+            .unwrap()
+            .contains_key("reviewThreads")
+    );
+}
+
+#[tokio::test]
+async fn review_thread_publication_reports_failure_and_skips_unchanged_content() {
+    let foreign = StubForeignEntityService::default();
+    let rows = StubPullRequestRows::default();
+    let saved = service(&foreign, &rows)
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: pull_request(GithubPullRequestStatus::Open),
+            stored_for: user(),
+        })
+        .await
+        .unwrap();
+    rows.review_thread_changes
+        .lock()
+        .unwrap()
+        .insert(GITHUB_KEY.into(), vec![saved.foreign_entity.id]);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let failing = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: true,
+    });
+    assert!(
+        failing
+            .store_review_threads(
+                7,
+                123,
+                &crate::domain::models::GithubPullRequestReviewThreads::new(
+                    (42).try_into().unwrap(),
+                    (&[]).to_vec(),
+                    (&[]).to_vec()
+                )
+                .unwrap(),
+                Utc::now()
+            )
+            .await
+            .is_err()
+    );
+    assert_eq!(events.lock().unwrap().len(), 1);
+
+    // No durable retry exists; an unchanged next fetch does not republish.
+    rows.review_thread_changes.lock().unwrap().clear();
+    let next = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    assert!(
+        !next
+            .store_review_threads(
+                7,
+                123,
+                &crate::domain::models::GithubPullRequestReviewThreads::new(
+                    (42).try_into().unwrap(),
+                    (&[]).to_vec(),
+                    (&[]).to_vec()
+                )
+                .unwrap(),
+                Utc::now()
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(events.lock().unwrap().len(), 1);
+}

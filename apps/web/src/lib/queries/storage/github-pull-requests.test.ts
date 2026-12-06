@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   enrichGithubPullRequests: vi.fn(),
   getDocumentGithubPullRequests: vi.fn(),
+  getGithubPullRequest: vi.fn(),
 }));
 
 vi.mock('@service-auth/client', () => ({
@@ -15,6 +16,7 @@ vi.mock('@service-auth/client', () => ({
 vi.mock('@service-storage/client', () => ({
   storageServiceClient: {
     getDocumentGithubPullRequests: mocks.getDocumentGithubPullRequests,
+    getGithubPullRequest: mocks.getGithubPullRequest,
   },
 }));
 
@@ -26,6 +28,7 @@ import { createRoot } from 'solid-js';
 import {
   fetchDocumentGithubPullRequests,
   type GithubPullRequestWithDetails,
+  githubPullRequestDiscussionQueryOptions,
   useRefreshGithubPullRequest,
 } from './github-pull-requests';
 import { githubPullRequestRefreshKeys } from './keys';
@@ -85,10 +88,68 @@ function createShallowAuthPullRequest(
 beforeEach(() => {
   mocks.enrichGithubPullRequests.mockReset();
   mocks.getDocumentGithubPullRequests.mockReset();
+  mocks.getGithubPullRequest.mockReset();
 
   mocks.getDocumentGithubPullRequests.mockResolvedValue(resultOk(rawResponse));
 });
 
+describe('explicit PR discussion reads', () => {
+  it('returns complete discussion without replacing Soup-owned PR metadata', async () => {
+    const comments = [
+      { id: 2001, source: 'review_comment', body: 'Full discussion' },
+    ];
+    const reviewThreads = [
+      { id: 'thread', commentIds: [2001], isResolved: true },
+    ];
+    mocks.getGithubPullRequest.mockResolvedValue(
+      resultOk({
+        ...rawPullRequest,
+        status: 'closed',
+        comments,
+        reviewThreads,
+      })
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const result = await client.fetchQuery(
+      githubPullRequestDiscussionQueryOptions('pr-1')
+    );
+    expect(result).toEqual({ comments, reviewThreads });
+    expect(result).not.toHaveProperty('status');
+    client.clear();
+  });
+
+  it('cannot overwrite refreshed discussion when a cancelled read finishes late', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.getGithubPullRequest
+      .mockImplementationOnce(async () => {
+        await gate;
+        return resultOk({
+          comments: [{ id: 1, body: 'old' }],
+          reviewThreads: [],
+        });
+      })
+      .mockResolvedValueOnce(
+        resultOk({ comments: [{ id: 2, body: 'new' }], reviewThreads: [] })
+      );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const options = githubPullRequestDiscussionQueryOptions('pr-1');
+    const old = client.fetchQuery(options).catch(() => undefined);
+    await client.cancelQueries({ queryKey: options.queryKey });
+    const current = await client.fetchQuery(options);
+    release?.();
+    await old;
+    expect(client.getQueryData(options.queryKey)).toEqual(current);
+    expect(current.comments?.[0]?.id).toBe(2);
+    client.clear();
+  });
+});
 describe('fetchDocumentGithubPullRequests', () => {
   it('keeps the raw PR fallback for GitHub reauthentication enrichment errors', async () => {
     mocks.enrichGithubPullRequests.mockResolvedValue(

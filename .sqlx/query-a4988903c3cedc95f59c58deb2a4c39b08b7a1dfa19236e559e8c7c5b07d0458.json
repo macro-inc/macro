@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                SELECT 1 FROM (\n                    SELECT source_id FROM github_app_installation\n                    WHERE id = $1 AND source_id = $2\n                      AND source_type = CASE $3\n                          WHEN 'user' THEN 'user'::github_app_installation_source_type\n                          WHEN 'team' THEN 'team'::github_app_installation_source_type\n                      END\n                    LIMIT 1 OFFSET 0\n                ) installation\n                WHERE (($3 = 'user' AND $2 = $4)\n                       OR ($3 = 'team' AND EXISTS (\n                           SELECT 1 FROM team_user WHERE team_id = $5 AND user_id = $4\n                       )))\n            ) AS \"visible!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a4988903c3cedc95f59c58deb2a4c39b08b7a1dfa19236e559e8c7c5b07d0458"
+}

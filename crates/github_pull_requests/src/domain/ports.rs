@@ -41,6 +41,22 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         pull_request: &EnrichedGithubPullRequest,
     ) -> impl Future<Output = Result<Vec<ForeignEntity>, GithubPullRequestError>> + Send;
 
+    /// Reserve a five-second fetch slot by verified identity; return its database timestamp.
+    /// None means the PR is missing or a fetch started within the cooldown.
+    fn claim_review_thread_fetch(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError>> + Send;
+
+    /// Replace a complete snapshot if its fetch start is current; publish changed content after commit.
+    fn store_review_threads(
+        &self,
+        number: i64,
+        installation_id: i64,
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<bool, GithubPullRequestError>> + Send;
     /// Serialize stack synchronization for a repository across external reads. Drop the guard
     /// after saving the snapshot or when the provider read fails.
     fn lock_stack_sync(
@@ -135,6 +151,36 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         github_key: &str,
     ) -> impl Future<Output = Result<Option<GithubPullRequestRow>, Self::Err>> + Send;
 
+    /// Atomically reserve a five-second fetch slot and return its database timestamp.
+    fn claim_review_thread_fetch(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err>> + Send;
+
+    /// Replace one identity-verified thread snapshot and return source IDs for publication.
+    fn store_review_threads(
+        &self,
+        number: i64,
+        installation_id: i64,
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
+    + Send;
+
+    /// Whether this record's source is still associated with the snapshot installation and viewer.
+    fn review_thread_source_visible(
+        &self,
+        installation_id: i64,
+        source: &SourceId,
+        viewer: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Source identities for a PR key without loading stored metadata.
+    fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> impl Future<Output = Result<Vec<SourceId>, Self::Err>> + Send;
     /// Hold a namespaced transaction-level lock across provider reads and snapshot writes.
     fn lock_stack_sync(
         &self,

@@ -1,0 +1,29 @@
+query PullRequestReviewThreadComments($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on PullRequestReviewThread {
+      comments(first: 100, after: $after) {
+        nodes {
+          fullDatabaseId
+          body
+          author {
+            __typename
+            login
+            ... on User { fullDatabaseId: databaseId }
+            ... on Bot { fullDatabaseId: databaseId }
+            ... on Mannequin { fullDatabaseId: databaseId }
+          }
+          authorAssociation
+          url
+          createdAt
+          updatedAt
+          replyTo { fullDatabaseId }
+          pullRequestReview { fullDatabaseId }
+          path
+          line
+          originalLine
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}

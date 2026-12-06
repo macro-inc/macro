@@ -779,35 +779,37 @@ async fn run_server() -> anyhow::Result<()> {
         db.clone(),
     )));
 
-    let github_sync_service_impl = GithubSyncServiceImpl::new(
-        GithubSyncConfig {
-            webhook_secret: config.github_webhook_secret_key.as_ref().to_string(),
-            github_sync_app_url: config.github_sync_app_url.to_string(),
-            sync_app_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
-            sync_app_client_id: config.github_sync_app_client_id.to_string(),
-            sync_app_client_secret: config.github_sync_app_client_secret.to_string(),
-            installation_state_secret: config.github_installation_state_secret.to_string(),
-        },
-        document_service.clone(),
-        Arc::new(
-            GithubPullRequestServiceImpl::new(
-                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
-                PgGithubPullRequestRepo::new(db.clone()),
-            )
-            .with_event_publisher(
-                github_pull_requests::broker::BrokerGithubPullRequestPublisher(
-                    macro_event_broker.clone(),
+    let github_sync_service_impl = Arc::new(
+        GithubSyncServiceImpl::new(
+            GithubSyncConfig {
+                webhook_secret: config.github_webhook_secret_key.as_ref().to_string(),
+                github_sync_app_url: config.github_sync_app_url.to_string(),
+                sync_app_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
+                sync_app_client_id: config.github_sync_app_client_id.to_string(),
+                sync_app_client_secret: config.github_sync_app_client_secret.to_string(),
+                installation_state_secret: config.github_installation_state_secret.to_string(),
+            },
+            document_service.clone(),
+            Arc::new(
+                GithubPullRequestServiceImpl::new(
+                    ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+                    PgGithubPullRequestRepo::new(db.clone()),
+                )
+                .with_event_publisher(
+                    github_pull_requests::broker::BrokerGithubPullRequestPublisher(
+                        macro_event_broker.clone(),
+                    ),
                 ),
             ),
-        ),
-        (*notification_ingress_service).clone(),
-        PgGithubSyncRepo::new(db.clone()),
-        GithubSyncClientImpl::default(),
-        ConnectionGatewayGithubRealtime::new(conn_gateway_client.clone()),
-    )
-    .with_webhook_publisher(github::broker::BrokerGithubWebhookPublisher(
-        macro_event_broker.clone(),
-    ));
+            (*notification_ingress_service).clone(),
+            PgGithubSyncRepo::new(db.clone()),
+            GithubSyncClientImpl::default(),
+            ConnectionGatewayGithubRealtime::new(conn_gateway_client.clone()),
+        )
+        .with_webhook_publisher(github::broker::BrokerGithubWebhookPublisher(
+            macro_event_broker.clone(),
+        )),
+    );
 
     let github_pull_request_index_state = PullRequestIndexRouterState {
         service: Arc::new(PullRequestIndexService::new(
@@ -3398,7 +3400,7 @@ async fn run_server() -> anyhow::Result<()> {
             ),
         )),
         graphql_entity_mutation_service,
-        github_sync_service: Arc::new(github_sync_service_impl),
+        github_sync_service: github_sync_service_impl,
         github_pull_request_index_state,
         github_pull_request_state,
         github_pull_request_changes_state,

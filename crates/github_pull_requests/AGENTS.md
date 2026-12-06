@@ -42,5 +42,6 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
   account, else the lowest Macro id. Spans record counts, never Macro ids.
+- `claim_review_thread_fetch` reserves a five-second slot; `store_review_threads` fences older snapshots and skips unchanged writes. Materialize the PR's source records before checking installation membership. Keep full discussion on source-authorized detail reads, never Soup listings.
 
 Rules: `.agents/rules/rust/db.md`.

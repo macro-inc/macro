@@ -26,9 +26,10 @@ pub use github_pull_requests::domain::models::{
     GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
     GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
     GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestReview,
-    GithubPullRequestReviewState, GithubPullRequestState, GithubPullRequestStatus,
-    GithubPullRequestUpdateRejection, GithubPullRequestUser, GithubRepositoryMergeSettings,
-    GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+    GithubPullRequestReviewState, GithubPullRequestReviewThread, GithubPullRequestReviewThreads,
+    GithubPullRequestState, GithubPullRequestStatus, GithubPullRequestUpdateRejection,
+    GithubPullRequestUser, GithubRepositoryMergeSettings, GithubStateOutcome,
+    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
     SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
     SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse, latest_reviews,
@@ -53,9 +54,62 @@ pub use webhook_delivery::{
     GithubWebhookReceived, GithubWebhookRepository, GithubWebhookSender, MAX_WEBHOOK_PAYLOAD_BYTES,
 };
 
+/// Classification of a GraphQL failure. Provider text stays private to explicit outcomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphqlFailureCategory {
+    /// A requested provider resource does not exist or is not visible.
+    NotFound,
+    /// The provider refused access to a resource or operation.
+    Forbidden,
+    /// A response or connection exceeds the supported bound.
+    LimitExceeded,
+    /// The provider returned no data for the requested operation.
+    MissingData,
+    /// Any other provider GraphQL error.
+    Other,
+}
+
+/// A provider refusal with optional data for deliberate partial-result recovery.
+pub struct GraphqlFailure {
+    pub(crate) category: GraphqlFailureCategory,
+    pub(crate) message: String,
+    partial_data: Option<serde_json::Value>,
+}
+
+impl GraphqlFailure {
+    pub(crate) fn new(
+        category: GraphqlFailureCategory,
+        message: String,
+        partial_data: Option<serde_json::Value>,
+    ) -> Self {
+        Self {
+            category,
+            message,
+            partial_data,
+        }
+    }
+
+    pub(crate) fn partial<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
+        self.partial_data
+            .clone()
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+}
+
+impl std::fmt::Debug for GraphqlFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GraphqlFailure")
+            .field("category", &self.category)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Errors that can occur during github operations.
 #[derive(Debug, thiserror::Error)]
 pub enum GithubError {
+    /// GraphQL refused a request; details stay out of generic output.
+    #[error("GitHub GraphQL request failed")]
+    Graphql(GraphqlFailure),
     /// An internal error occurred.
     #[error("{0}")]
     Internal(#[from] anyhow::Error),
@@ -123,6 +177,12 @@ pub enum GithubError {
     /// The request asked for more pull requests than one call may cover.
     #[error("too many pull requests requested")]
     TooManyPullRequests,
+    /// The provider snapshot exceeds the supported thread, comment, or byte limit.
+    #[error("review-thread snapshot exceeds supported bounds")]
+    ReviewThreadSnapshotTooLarge,
+    /// The PR or repository is gone or inaccessible to the installation.
+    #[error("review-thread target is unavailable")]
+    ReviewThreadUnavailable,
     /// GitHub, or the sign-in service holding the user's GitHub grant, was
     /// down, throttling, or answered with something unusable. Not the
     /// caller's fault and not ours; retrying later can help.

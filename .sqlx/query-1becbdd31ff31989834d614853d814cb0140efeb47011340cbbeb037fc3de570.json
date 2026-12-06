@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_pull_request\n               SET review_threads_fetched_at = clock_timestamp()\n               WHERE repository_id = $1 AND number = $2\n                 AND (review_threads_fetched_at IS NULL\n                      OR review_threads_fetched_at < clock_timestamp() - interval '5 seconds')\n               RETURNING review_threads_fetched_at AS \"fetched_at!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fetched_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1becbdd31ff31989834d614853d814cb0140efeb47011340cbbeb037fc3de570"
+}

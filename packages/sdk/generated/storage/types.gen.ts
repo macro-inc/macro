@@ -14955,6 +14955,41 @@ export type GithubPullRequestReviewDecision = 'approved' | 'changes_requested' |
 export type GithubPullRequestReviewState = 'approved' | 'changes_requested' | 'commented' | 'dismissed';
 
 /**
+ * A complete review thread fetched from GitHub, without comment bodies.
+ */
+export type GithubPullRequestReviewThread = {
+    /**
+     * Numeric IDs of comments in this thread, in GitHub's connection order.
+     */
+    commentIds: Array<number>;
+    /**
+     * The stable GitHub GraphQL node ID of the thread.
+     */
+    id: string;
+    /**
+     * Whether the thread refers to an outdated diff.
+     */
+    isOutdated: boolean;
+    /**
+     * Whether a reviewer resolved the thread.
+     */
+    isResolved: boolean;
+    /**
+     * The current diff line, if GitHub still associates one with the thread.
+     */
+    line?: number | null;
+    /**
+     * The original diff line, retained after the diff changes.
+     */
+    originalLine?: number | null;
+    /**
+     * The repository-relative path of the thread's diff anchor.
+     */
+    path: string;
+    resolvedBy?: null | GithubPullRequestUser;
+};
+
+/**
  * The tasks linked to one GitHub pull request.
  */
 export type GithubPullRequestTasks = {
@@ -27222,6 +27257,10 @@ export type StoredGithubPullRequest = {
      */
     requestedReviewers?: Array<GithubPullRequestUser>;
     reviewDecision?: null | GithubPullRequestReviewDecision;
+    /**
+     * Complete review threads; null means the PR has not been successfully synchronized.
+     */
+    reviewThreads?: Array<GithubPullRequestReviewThread> | null;
     /**
      * Each reviewer's latest submitted review.
      */

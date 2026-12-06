@@ -1,5 +1,6 @@
 //! Complete native stack reads for installation-authorized background sync.
 
+use super::graphql::{self, Connection};
 use crate::domain::models::GithubError;
 use github_pull_requests::domain::models::{
     CodeReviewReference, CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource,
@@ -35,88 +36,85 @@ async fn read_pages(
 ) -> Result<Option<CodeReviewStack>, GithubError> {
     let repository =
         RepositorySlug::parse(&review.repository).ok_or(GithubError::RepositoryUnavailable)?;
-    let mut after: Option<String> = None;
-    let mut seen_cursors = BTreeSet::new();
-    let mut combined: Option<Stack> = None;
-    let mut position = None;
-    loop {
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = http.post(format!("{api_base_url}/graphql"))
-            .headers(headers).bearer_auth(token)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Macro-Code-Review-Stack")
-            .header("X-GitHub-Api-Version", "2026-03-10")
-            .timeout(Duration::from_secs(15))
-            .json(&serde_json::json!({"query":QUERY,"variables":{"owner":repository.owner,"repo":repository.name,"number":review.number,"after":after}}))
-            .send().await.map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
-        if let Some(failure) = UpstreamFailure::from_status(response.status(), response.headers()) {
-            return Err(upstream(failure));
-        }
-        if matches!(response.status().as_u16(), 401 | 403 | 404) {
-            return Err(GithubError::RepositoryUnavailable);
-        }
-        let response = response
-            .error_for_status()
-            .map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
-        let result: Response = response
-            .json()
-            .await
-            .map_err(|error| upstream(UpstreamFailure::from_transport(&error)))?;
-        if !result.errors.is_empty() {
-            return Err(invalid("GitHub returned a partial stack response"));
-        }
-        let pull_request = result
-            .data
-            .and_then(|data| data.repository)
-            .and_then(|repo| repo.pull_request)
-            .ok_or(GithubError::RepositoryUnavailable)?;
-        let Some(mut page) = pull_request.stack.0 else {
-            if combined.is_some() || pull_request.stack_entry.is_some() {
-                return Err(invalid("stack disappeared during pagination"));
-            }
-            return Ok(None);
-        };
-        let current_position = pull_request
-            .stack_entry
-            .ok_or_else(|| invalid("stack position is missing"))?
-            .position;
-        if position.is_some_and(|value| value != current_position) {
-            return Err(invalid("stack position changed during pagination"));
-        }
-        position = Some(current_position);
-        let next = page.entries.page_info.clone();
-        match &mut combined {
-            None => combined = Some(page),
-            Some(stack) => {
-                if stack.id != page.id || stack.size != page.size {
+    let (nodes, identity) =
+        graphql::paginate(10, 1000, None::<(String, usize, u32)>, |after, identity| {
+            let repository = &repository;
+            async move {
+                let data: Data = graphql::execute(
+                    http,
+                    api_base_url,
+                    token,
+                    QUERY,
+                    serde_json::json!({"owner": repository.owner, "repo": repository.name,
+                        "number": review.number, "after": after}),
+                )
+                .await
+                .map_err(|error| match error {
+                    GithubError::ReauthenticationRequired => GithubError::RepositoryUnavailable,
+                    GithubError::Graphql(failure)
+                        if matches!(
+                            failure.category,
+                            crate::domain::models::GraphqlFailureCategory::NotFound
+                                | crate::domain::models::GraphqlFailureCategory::Forbidden
+                                | crate::domain::models::GraphqlFailureCategory::MissingData
+                        ) =>
+                    {
+                        GithubError::RepositoryUnavailable
+                    }
+                    GithubError::Graphql(_) => invalid("GitHub returned a partial stack response"),
+                    other => other,
+                })?;
+                let pull_request = data
+                    .repository
+                    .and_then(|repo| repo.pull_request)
+                    .ok_or(GithubError::RepositoryUnavailable)?;
+                let Some(stack) = pull_request.stack.0 else {
+                    if identity.is_some() || pull_request.stack_entry.is_some() {
+                        return Err(invalid("stack disappeared during pagination"));
+                    }
+                    return Ok((
+                        Connection {
+                            nodes: Vec::new(),
+                            page_info: graphql::PageInfo {
+                                has_next_page: false,
+                                end_cursor: None,
+                            },
+                        },
+                        None,
+                    ));
+                };
+                let position = pull_request
+                    .stack_entry
+                    .ok_or_else(|| invalid("stack position is missing"))?
+                    .position;
+                if let Some((id, size, previous_position)) = &identity
+                    && (id != &stack.id || *size != stack.size || *previous_position != position)
+                {
                     return Err(invalid("stack changed during pagination"));
                 }
-                stack.entries.nodes.append(&mut page.entries.nodes);
+                Ok((stack.entries, Some((stack.id, stack.size, position))))
             }
-        }
-        let count = combined
-            .as_ref()
-            .map_or(0, |stack| stack.entries.nodes.len());
-        if count > 1000 {
-            return Err(invalid("stack exceeds the complete-read limit"));
-        }
-        if !next.has_next_page {
-            break;
-        }
-        let cursor = next
-            .end_cursor
-            .ok_or_else(|| invalid("stack pagination cursor is missing"))?;
-        if count == 0 || seen_cursors.len() >= 9 || !seen_cursors.insert(cursor.clone()) {
-            return Err(invalid("stack pagination did not advance"));
-        }
-        after = Some(cursor);
-    }
-    let stack = combined.ok_or_else(|| invalid("stack response is missing"))?;
-    let result = stack.into_domain(
-        review.number,
-        position.ok_or_else(|| invalid("stack position is missing"))?,
-    )?;
+        })
+        .await
+        .map_err(|error| match error {
+            GithubError::Graphql(_) => invalid("stack exceeds the complete-read limit"),
+            other => other,
+        })?;
+    let Some((id, size, position)) = identity else {
+        return Ok(None);
+    };
+    let stack = Stack {
+        id,
+        size,
+        entries: Connection {
+            nodes: nodes.into_iter().map(Some).collect(),
+            page_info: graphql::PageInfo {
+                has_next_page: false,
+                end_cursor: None,
+            },
+        },
+    };
+    let result = stack.into_domain(review.number, position)?;
     tracing::Span::current().record("items", result.items.len() as i64);
     Ok(Some(result))
 }
@@ -133,12 +131,6 @@ fn upstream(failure: UpstreamFailure) -> GithubError {
     })
 }
 
-#[derive(Deserialize)]
-struct Response {
-    data: Option<Data>,
-    #[serde(default)]
-    errors: Vec<serde_json::Value>,
-}
 #[derive(Deserialize)]
 struct Data {
     repository: Option<Repository>,
@@ -165,19 +157,7 @@ struct Position {
 pub(crate) struct Stack {
     id: String,
     size: usize,
-    entries: Entries,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Entries {
-    nodes: Vec<Option<Entry>>,
-    page_info: PageInfo,
-}
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PageInfo {
-    has_next_page: bool,
-    end_cursor: Option<String>,
+    entries: Connection<Entry>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

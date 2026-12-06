@@ -44,3 +44,5 @@ live config); every verified delivery is published to `macro.github_webhooks`.
   another method.
 - `closedBy` comes only from the closing webhook's sender; clear closing
   details only on a confirmed reopen.
+- Fetch review threads inline after ordinary PR sync for actual PR webhook events only. Reserve a five-second database fetch slot before GraphQL; skip classified failures without retries and preserve ordinary reviews. Trace numeric identities and counts without logging content.
+- Use `outbound/graphql.rs` for all GitHub GraphQL calls and bounded pagination; preserve OAuth partial results without logging provider content.

@@ -214,6 +214,16 @@ impl FakeClient {
 }
 
 impl GithubSyncClient for FakeClient {
+    async fn get_pull_request_review_threads(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        unreachable!("this fixture does not reconcile review threads")
+    }
+
     async fn get_pull_request_stack(
         &self,
         _access_token: &str,
@@ -333,6 +343,26 @@ impl FakePullRequests {
 }
 
 impl GithubPullRequestService for FakePullRequests {
+    async fn claim_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<
+        Option<chrono::DateTime<chrono::Utc>>,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        unreachable!("no thread fetch in this fixture")
+    }
+    async fn store_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, github_pull_requests::domain::models::GithubPullRequestError> {
+        unreachable!("no thread refresh in this fixture")
+    }
+
     async fn lock_stack_sync(
         &self,
         _repository: &str,

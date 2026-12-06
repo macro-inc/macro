@@ -1,11 +1,11 @@
 //! Github Oauth Client implementation of the [`GithubOauth`] port.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use super::github_http::throttling;
+use std::time::Duration;
+#[cfg(test)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use reqwest::{
-    StatusCode,
-    header::{HeaderMap, RETRY_AFTER},
-};
+use reqwest::{StatusCode, header::HeaderMap};
 use upstream_error::{UpstreamError, UpstreamFailure};
 
 use super::pull_request_metadata::fetch_pull_request_metadata;
@@ -46,40 +46,6 @@ fn transport_error(error: reqwest::Error) -> GithubError {
     upstream(UpstreamFailure::from_transport(&error))
 }
 
-/// GitHub throttling. A 429, or a 403 that carries `Retry-After`, exhausts
-/// `x-ratelimit-remaining` (primary limit), or says it hit a secondary rate
-/// limit, which GitHub may send without either header; any other 403 is a
-/// real refusal.
-/// See https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
-fn throttling(status: StatusCode, headers: &HeaderMap, body: &str) -> Option<UpstreamFailure> {
-    let quota_exhausted = headers
-        .get("x-ratelimit-remaining")
-        .is_some_and(|remaining| remaining == "0");
-    let throttled = status == StatusCode::TOO_MANY_REQUESTS
-        || (status == StatusCode::FORBIDDEN
-            && (headers.contains_key(RETRY_AFTER)
-                || quota_exhausted
-                || body.to_ascii_lowercase().contains("secondary rate limit")));
-    // `x-ratelimit-reset` is when the primary quota refills, so it only says
-    // when to retry once that quota is spent.
-    throttled.then(|| UpstreamFailure::RateLimited {
-        retry_after: upstream_error::retry_after(headers)
-            .or_else(|| quota_exhausted.then(|| rate_limit_reset(headers)).flatten()),
-    })
-}
-
-/// How long until `x-ratelimit-reset`, a Unix time in seconds.
-fn rate_limit_reset(headers: &HeaderMap) -> Option<Duration> {
-    let reset: u64 = headers
-        .get("x-ratelimit-reset")?
-        .to_str()
-        .ok()?
-        .parse()
-        .ok()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-    Some(Duration::from_secs(reset.saturating_sub(now)))
-}
-
 /// A response the call did not expect: GitHub throttling or failing is
 /// upstream; anything else is ours to look into.
 async fn unexpected_response(response: reqwest::Response, context: &str) -> GithubError {
@@ -95,10 +61,10 @@ fn unexpected(status: StatusCode, headers: &HeaderMap, body: String, context: &s
         .or_else(|| UpstreamFailure::from_status(status, headers));
     match failure {
         Some(failure) => {
-            tracing::error!(status=%status, body=%body, context, "github is failing");
+            tracing::error!(status=%status, context, "github is failing");
             upstream(failure)
         }
-        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status}): {body}")),
+        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status})")),
     }
 }
 
@@ -151,31 +117,6 @@ impl GithubErrorBody {
             .into_iter()
             .find_map(|error| error.message)
             .unwrap_or(self.message)
-    }
-}
-
-/// A GraphQL answer: data, errors, or both when part of the query failed.
-#[derive(serde::Deserialize)]
-struct GraphqlResponse<T> {
-    data: Option<T>,
-    #[serde(default)]
-    errors: Vec<GraphqlError>,
-}
-
-#[derive(serde::Deserialize)]
-struct GraphqlError {
-    message: String,
-    #[serde(rename = "type")]
-    kind: Option<String>,
-}
-
-impl GraphqlError {
-    fn rejection(&self) -> GithubPullRequestUpdateRejection {
-        match self.kind.as_deref() {
-            Some("NOT_FOUND") => GithubPullRequestUpdateRejection::NotFound,
-            Some("FORBIDDEN") => GithubPullRequestUpdateRejection::Forbidden,
-            _ => GithubPullRequestUpdateRejection::Invalid,
-        }
     }
 }
 
@@ -252,34 +193,47 @@ fn mergeability(value: Option<&str>) -> GithubPullRequestMergeability {
     }
 }
 
+fn update_rejection(
+    category: crate::domain::models::GraphqlFailureCategory,
+) -> GithubPullRequestUpdateRejection {
+    match category {
+        crate::domain::models::GraphqlFailureCategory::NotFound
+        | crate::domain::models::GraphqlFailureCategory::MissingData => {
+            GithubPullRequestUpdateRejection::NotFound
+        }
+        crate::domain::models::GraphqlFailureCategory::Forbidden => {
+            GithubPullRequestUpdateRejection::Forbidden
+        }
+        crate::domain::models::GraphqlFailureCategory::LimitExceeded
+        | crate::domain::models::GraphqlFailureCategory::Other => {
+            GithubPullRequestUpdateRejection::Invalid
+        }
+    }
+}
+
+fn refusal_message(message: String) -> String {
+    if message.is_empty() {
+        "GitHub could not find the pull request.".into()
+    } else {
+        message
+    }
+}
+
 impl GithubOauthImpl {
-    /// Runs a GraphQL request as the user. GraphQL reports refusals in the
-    /// body, so only a failed request is an error here.
     async fn graphql<T: serde::de::DeserializeOwned>(
         &self,
         access_token: &str,
         query: &str,
         variables: serde_json::Value,
-    ) -> Result<GraphqlResponse<T>, GithubError> {
-        let mut trace_headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut trace_headers);
-        let response = self
-            .client
-            .post(format!("{}/graphql", self.api_base_url()))
-            .headers(trace_headers)
-            .header("Authorization", format!("Bearer {access_token}"))
-            .header("User-Agent", USER_AGENT)
-            .json(&serde_json::json!({ "query": query, "variables": variables }))
-            .timeout(REQUEST_TIMEOUT)
-            .send()
-            .await
-            .map_err(transport_error)?;
-
-        if !response.status().is_success() {
-            return Err(unexpected_response(response, "GitHub GraphQL request failed").await);
-        }
-
-        response.json().await.map_err(transport_error)
+    ) -> Result<T, GithubError> {
+        super::graphql::execute(
+            &self.client,
+            self.api_base_url(),
+            access_token,
+            query,
+            variables,
+        )
+        .await
     }
 
     fn api_base_url(&self) -> &str {
@@ -321,7 +275,7 @@ impl GithubOauth for GithubOauthImpl {
         Ok(url)
     }
 
-    #[tracing::instrument(skip(self, client_secret), err)]
+    #[tracing::instrument(skip_all)]
     async fn exchange_oauth_code_for_tokens(
         &self,
         client_id: &str,
@@ -386,11 +340,11 @@ impl GithubOauth for GithubOauthImpl {
         if !status.is_success() {
             // Check for 401 Unauthorized - token expired or invalid
             if status.as_u16() == 401 {
-                let error_body = user_response
+                let _error_body = user_response
                     .text()
                     .await
                     .unwrap_or_else(|_| "unknown error".to_string());
-                tracing::warn!(error_body=%error_body, "GitHub token expired or invalid");
+                tracing::warn!("GitHub token expired or invalid");
                 return Err(GithubError::Internal(anyhow::anyhow!("token expired")));
             }
 
@@ -441,8 +395,8 @@ impl GithubOauth for GithubOauthImpl {
                             }
                         }
                     } else {
-                        let error_body = emails_response.text().await.unwrap_or_default();
-                        tracing::warn!(status=?status, error=?error_body, "Failed to fetch user emails from GitHub (non-critical)");
+                        let _error_body = emails_response.text().await.unwrap_or_default();
+                        tracing::warn!(status=?status, "Failed to fetch user emails from GitHub (non-critical)");
                     }
                 }
                 Err(e) => {
@@ -494,7 +448,7 @@ impl GithubOauth for GithubOauthImpl {
             .map_err(GithubError::Internal)
     }
 
-    #[tracing::instrument(skip(self, access_token), err)]
+    #[tracing::instrument(skip_all)]
     async fn get_repository_merge_settings(
         &self,
         access_token: &str,
@@ -647,27 +601,37 @@ impl GithubOauth for GithubOauthImpl {
         number: u64,
         draft: bool,
     ) -> Result<GithubDraftOutcome, Self::Err> {
-        let state: GraphqlResponse<DraftStateData> = self
-            .graphql(
+        let pull_request = match self
+            .graphql::<DraftStateData>(
                 access_token,
                 DRAFT_STATE_QUERY,
                 serde_json::json!({ "owner": owner, "repo": repo, "number": number }),
             )
-            .await?;
-        let pull_request = state
-            .data
-            .and_then(|data| data.repository)
-            .and_then(|repository| repository.pull_request);
+            .await
+        {
+            Ok(data) => data
+                .repository
+                .and_then(|repository| repository.pull_request),
+            Err(GithubError::Graphql(failure)) => {
+                if let Some(pull_request) = failure
+                    .partial::<DraftStateData>()
+                    .and_then(|data| data.repository)
+                    .and_then(|repository| repository.pull_request)
+                {
+                    Some(pull_request)
+                } else {
+                    return Ok(GithubDraftOutcome::Rejected {
+                        rejection: update_rejection(failure.category),
+                        message: refusal_message(failure.message),
+                    });
+                }
+            }
+            Err(error) => return Err(error),
+        };
         let Some(pull_request) = pull_request else {
-            let error = state.errors.into_iter().next();
             return Ok(GithubDraftOutcome::Rejected {
-                rejection: error
-                    .as_ref()
-                    .map(GraphqlError::rejection)
-                    .unwrap_or(GithubPullRequestUpdateRejection::NotFound),
-                message: error
-                    .map(|error| error.message)
-                    .unwrap_or_else(|| "GitHub could not find the pull request.".to_string()),
+                rejection: GithubPullRequestUpdateRejection::NotFound,
+                message: "GitHub could not find the pull request.".into(),
             });
         };
         if pull_request.is_draft == draft {
@@ -679,18 +643,25 @@ impl GithubOauth for GithubOauthImpl {
         } else {
             MARK_READY_MUTATION
         };
-        let changed: GraphqlResponse<serde_json::Value> = self
-            .graphql(
+        match self
+            .graphql::<serde_json::Value>(
                 access_token,
                 mutation,
                 serde_json::json!({ "id": pull_request.id }),
             )
-            .await?;
-        if let Some(error) = changed.errors.into_iter().next() {
-            return Ok(GithubDraftOutcome::Rejected {
-                rejection: error.rejection(),
-                message: error.message,
-            });
+            .await
+        {
+            Ok(_) => {}
+            Err(GithubError::Graphql(failure))
+                if failure.category
+                    == crate::domain::models::GraphqlFailureCategory::MissingData => {}
+            Err(GithubError::Graphql(failure)) => {
+                return Ok(GithubDraftOutcome::Rejected {
+                    rejection: update_rejection(failure.category),
+                    message: refusal_message(failure.message),
+                });
+            }
+            Err(error) => return Err(error),
         }
 
         Ok(GithubDraftOutcome::Changed { draft })
@@ -783,21 +754,18 @@ impl GithubOauth for GithubOauthImpl {
         let (query, variables) = mergeability_query(pull_requests);
         // Pull requests the user cannot see come back as null with an error
         // beside them; they are left out rather than failing the batch.
-        let response: GraphqlResponse<
-            std::collections::HashMap<String, Option<MergeabilityRepository>>,
-        > = self
+        let mut data: std::collections::HashMap<String, Option<MergeabilityRepository>> = match self
             .graphql(access_token, &query, serde_json::Value::Object(variables))
-            .await?;
-        let Some(mut data) = response.data else {
-            let message = response
-                .errors
-                .into_iter()
-                .next()
-                .map(|error| error.message)
-                .unwrap_or_else(|| "no data".to_string());
-            return Err(GithubError::Internal(anyhow::anyhow!(
-                "failed to read pull request mergeability: {message}"
-            )));
+            .await
+        {
+            Ok(data) => data,
+            Err(GithubError::Graphql(failure)) => {
+                // An inaccessible alias is null; keep the other visible rows.
+                failure
+                    .partial()
+                    .ok_or_else(|| GithubError::Graphql(failure))?
+            }
+            Err(error) => return Err(error),
         };
 
         Ok(pull_requests

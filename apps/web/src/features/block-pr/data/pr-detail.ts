@@ -1,5 +1,6 @@
 import { usePending } from '@app/observability/flow';
 import { queryReadyGate } from '@queries/gate';
+import { useGithubPullRequestDiscussionQuery } from '@queries/storage/github-pull-requests';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { usePrMergeOptionsQuery } from './merge-options';
 import { usePrMergeabilityQuery } from './mergeability';
@@ -11,7 +12,36 @@ export function usePrDetail(
   foreignEntityId: Accessor<string>,
   options: { mergeOptions?: Accessor<boolean> } = {}
 ) {
-  const query = usePrForeignEntityQuery(foreignEntityId);
+  const metadata = usePrForeignEntityQuery(foreignEntityId);
+  const discussion = useGithubPullRequestDiscussionQuery(foreignEntityId);
+  usePending('pr.discussion', () => discussion.isLoading);
+  const query = {
+    get data(): PrForeignEntityData | undefined {
+      const value = metadata.data;
+      if (!value || discussion.isPending || discussion.isError)
+        return undefined;
+      return {
+        ...value,
+        pullRequest: {
+          ...value.pullRequest,
+          comments: discussion.data?.comments,
+          reviewThreads: discussion.data?.reviewThreads,
+        },
+      };
+    },
+    get status(): 'pending' | 'error' | 'success' {
+      if (metadata.status === 'error' || discussion.isError) return 'error';
+      if (metadata.isPending || discussion.isPending) return 'pending';
+      return metadata.status;
+    },
+    get isPending() {
+      return metadata.isPending || discussion.isPending;
+    },
+    get isLoading() {
+      return metadata.isLoading || discussion.isLoading;
+    },
+    refetch: () => Promise.all([metadata.refetch(), discussion.refetch()]),
+  };
   usePending('pr.detail', () => query.isLoading);
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>

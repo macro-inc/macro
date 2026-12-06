@@ -74,6 +74,15 @@ state, and time rows. Reviews with bodies show their state beside the body.
 An empty commented review only appears when visible review threads need its
 submission anchor. Hide bots also hides bot review events.
 
+PR identity, status, reviews, and stack metadata remain Soup-owned. Opening a PR
+loads its complete stored discussion separately by record ID; list pages do not
+hydrate thread/comment snapshots. Matching live pushes refresh that discussion
+without copying REST metadata into Soup, and reconnect/focus recover missed updates.
+PR-related webhooks and ordinary PR sync read thread state inline, at most once
+per PR every five seconds. A later-started fetch wins over older in-flight
+results. Rate limits and failed reads retain stored discussion; the next PR event
+or sync recovers it, without background retries or polling.
+
 The metadata pills beneath the PR title include linked agent sessions, using the
 agent sparkle icon. A single session shows its name; several sessions show a
 count chip opening a session list. Selecting a session opens it, with Shift-click

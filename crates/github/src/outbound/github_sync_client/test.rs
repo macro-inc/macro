@@ -505,3 +505,339 @@ async fn sync_distinguishes_confirmed_standalone_from_partial_stack_response() {
     );
     assert_eq!(server.finish().len(), 2);
 }
+
+#[tokio::test]
+async fn review_threads_read_every_thread_and_comment_page_with_numeric_ids() {
+    use crate::outbound::pull_request_metadata::review_threads;
+    let server = MockServer::start(vec![
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":[{"id":"thread-1","isResolved":true,"isOutdated":true,
+                "resolvedBy":{"login":"resolver","fullDatabaseId":93},"path":"src/lib.rs",
+                "line":null,"originalLine":7,"comments":{
+                    "nodes":[{"fullDatabaseId":"9000000000","body":"first","author":{"login":"author","fullDatabaseId":41},
+                        "authorAssociation":"CONTRIBUTOR","url":"https://example.test/comment/1",
+                        "createdAt":"2026-11-01T10:00:00Z","updatedAt":"2026-11-02T10:00:00Z",
+                        "replyTo":null,"pullRequestReview":{"fullDatabaseId":77},"path":"src/lib.rs","line":null,"originalLine":7}],
+                    "pageInfo":{"hasNextPage":true,"endCursor":"comment-next"}}}],
+            "pageInfo":{"hasNextPage":true,"endCursor":"thread-next"}}}}}}),
+        ),
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":[{"id":"thread-2","isResolved":false,"isOutdated":false,"resolvedBy":null,
+                "path":"README.md","line":4,"originalLine":4,"comments":{"nodes":[],
+                    "pageInfo":{"hasNextPage":false,"endCursor":null}}}],
+            "pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}),
+        ),
+        MockResponse::json(serde_json::json!({"data":{"node":{"comments":{
+            "nodes":[{"fullDatabaseId":9000000001_u64,"body":"reply","author":{"login":"other","fullDatabaseId":42},
+                "replyTo":{"fullDatabaseId":"9000000000"},"path":"src/lib.rs","line":8,"originalLine":7}],
+            "pageInfo":{"hasNextPage":false,"endCursor":null}}}}})),
+    ]);
+    let result = review_threads::fetch(
+        &reqwest::Client::new(),
+        &server.base_url,
+        "installation-token",
+        "owner",
+        "repo",
+        4,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.threads().len(), 2);
+    assert_eq!(
+        result.threads()[0].comment_ids,
+        vec![9000000000, 9000000001]
+    );
+    assert_eq!(
+        result.threads()[0]
+            .resolved_by
+            .as_ref()
+            .unwrap()
+            .github_user_id,
+        "93"
+    );
+    assert!(result.threads()[0].is_resolved && result.threads()[0].is_outdated);
+    assert_eq!(result.threads()[0].original_line, Some(7));
+    assert_eq!(result.comments().len(), 2);
+    assert_eq!(result.comments()[0].author_id, Some(41));
+    assert_eq!(result.comments()[0].pull_request_review_id, Some(77));
+    assert_eq!(
+        result.comments()[0].author_association.as_deref(),
+        Some("CONTRIBUTOR")
+    );
+    assert_eq!(
+        result.comments()[0].url.as_deref(),
+        Some("https://example.test/comment/1")
+    );
+    assert!(result.comments()[0].created_at.is_some());
+    assert!(result.comments()[0].updated_at.is_some());
+    assert_eq!(result.comments()[1].in_reply_to_id, Some(9000000000));
+    assert_eq!(result.comments()[1].source, "review_comment");
+    assert_eq!(
+        result
+            .comments()
+            .iter()
+            .filter_map(|comment| comment.author_id)
+            .collect::<Vec<_>>(),
+        vec![41, 42]
+    );
+    let requests = server.finish();
+    assert_eq!(requests.len(), 3);
+    assert!(requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer installation-token")
+    }));
+    assert!(requests[1].contains("thread-next"));
+    assert!(requests[2].contains("comment-next"));
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.contains("/pulls/4/comments"))
+    );
+}
+
+#[tokio::test]
+async fn review_threads_empty_success_and_partial_failure_are_distinct() {
+    use crate::outbound::pull_request_metadata::review_threads;
+    let server = MockServer::start(vec![
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}),
+        ),
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}},
+            "errors":[{"message":"partial result"}]}),
+        ),
+    ]);
+    let client = reqwest::Client::new();
+    let empty = review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
+        .await
+        .unwrap();
+    assert!(empty.threads().is_empty() && empty.comments().is_empty());
+    assert!(
+        review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.finish().len(), 2);
+}
+
+#[tokio::test]
+async fn review_threads_reject_missing_and_repeated_cursors() {
+    use crate::outbound::pull_request_metadata::review_threads;
+    let page = |cursor: Option<&str>| {
+        serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+        "nodes":[{"id":"a","isResolved":false,"isOutdated":false,"path":"f","line":1,
+            "originalLine":1,"comments":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],
+        "pageInfo":{"hasNextPage":true,"endCursor":cursor}}}}}})
+    };
+    let server = MockServer::start(vec![
+        MockResponse::json(page(None)),
+        MockResponse::json(page(Some("same"))),
+        MockResponse::json(page(Some("same"))),
+    ]);
+    let client = reqwest::Client::new();
+    assert!(
+        review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
+            .await
+            .is_err()
+    );
+    assert!(
+        review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.finish().len(), 3);
+}
+
+#[tokio::test]
+async fn review_threads_reject_oversized_results_without_truncating() {
+    let nodes: Vec<_> = (0..1001)
+        .map(|index| {
+            serde_json::json!({
+                "id":format!("thread-{index}"),"isResolved":false,"isOutdated":false,
+                "path":"src/lib.rs","line":1,"originalLine":1,
+                "comments":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}
+            })
+        })
+        .collect();
+    let server = MockServer::start(vec![MockResponse::json(serde_json::json!({
+        "data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":nodes,"pageInfo":{"hasNextPage":false,"endCursor":null}
+        }}}}
+    }))]);
+    let client = GithubSyncClientImpl::with_api_base_url(server.base_url.clone());
+    let error = client
+        .get_pull_request_review_threads("token", "owner", "repo", 1)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(error, GithubError::ReviewThreadSnapshotTooLarge));
+    assert_eq!(server.finish().len(), 1);
+}
+
+#[tokio::test]
+async fn review_threads_reject_incomplete_nested_comment_page() {
+    use crate::outbound::pull_request_metadata::review_threads;
+    let server = MockServer::start(vec![MockResponse::json(
+        serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
+            "nodes":[{"id":"thread-1","isResolved":false,"isOutdated":false,"path":"f",
+                "line":1,"originalLine":1,"comments":{"nodes":[],
+                    "pageInfo":{"hasNextPage":true,"endCursor":"next"}}}],
+            "pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}),
+    )]);
+    let result = review_threads::fetch(
+        &reqwest::Client::new(),
+        &server.base_url,
+        "token",
+        "owner",
+        "repo",
+        1,
+    )
+    .await;
+    assert!(result.is_err());
+    assert_eq!(server.finish().len(), 1);
+}
+
+#[tokio::test]
+async fn discussion_refresh_keeps_approvals_when_issue_comments_fail() {
+    for (issue_response, comments_available) in [
+        (MockResponse::json(serde_json::json!([])), true),
+        (
+            MockResponse {
+                status: "503 Service Unavailable",
+                body: "{}".to_owned(),
+            },
+            false,
+        ),
+    ] {
+        let server = MockServer::start(vec![
+            issue_response,
+            MockResponse::json(serde_json::json!([{
+                "id": 123, "user": { "id": 456, "login": "reviewer" },
+                "state": "APPROVED", "body": "", "submitted_at": "2026-01-01T00:00:00Z"
+            }])),
+        ]);
+        let discussion = crate::outbound::pull_request_metadata::fetch_comments(
+            &reqwest::Client::new(),
+            &server.base_url,
+            "test-token",
+            "owner",
+            "repo",
+            1,
+        )
+        .await;
+        assert_eq!(discussion.comments.is_some(), comments_available);
+        let reviews = discussion
+            .reviews
+            .expect("independent review fetch succeeds");
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(
+            reviews[0].state,
+            crate::domain::models::GithubPullRequestReviewState::Approved
+        );
+        let requests = server.finish();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[1].starts_with("GET /repos/owner/repo/pulls/1/reviews?"));
+    }
+}
+
+#[tokio::test]
+async fn review_thread_errors_distinguish_gone_throttled_and_transient() {
+    for (status, kind, throttled, gone) in [
+        (429, "RATE_LIMITED", true, false),
+        (403, "RATE_LIMITED", true, false),
+        (200, "RATE_LIMITED", true, false),
+        (401, "BAD_CREDENTIALS", false, true),
+        (404, "NOT_FOUND", false, true),
+        (200, "NOT_FOUND", false, true),
+        (403, "FORBIDDEN", false, true),
+        (500, "INTERNAL", false, false),
+    ] {
+        let server = wiremock::MockServer::start().await;
+        let mut response = wiremock::ResponseTemplate::new(status).set_body_json(
+            serde_json::json!({"data":null,"errors":[{"type":kind,"message":"provider failure"}]}),
+        );
+        if throttled {
+            response = response.insert_header("Retry-After", "120");
+        }
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(response)
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = GithubSyncClientImpl::with_api_base_url(server.uri());
+        let error = client
+            .get_pull_request_review_threads("token", "owner", "repo", 7)
+            .await
+            .err()
+            .unwrap();
+        match error {
+            GithubError::Upstream(upstream_error::UpstreamError {
+                failure: upstream_error::UpstreamFailure::RateLimited { retry_after },
+                ..
+            }) => {
+                assert!(throttled);
+                assert_eq!(retry_after, Some(Duration::from_secs(120)));
+            }
+            GithubError::ReviewThreadUnavailable => assert!(gone),
+            GithubError::Upstream(_) => assert!(!throttled && !gone),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+    let server = wiremock::MockServer::start().await;
+    let reset = chrono::Utc::now().timestamp() + 120;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(403)
+                .insert_header("x-ratelimit-remaining", "0")
+                .insert_header("x-ratelimit-reset", reset.to_string())
+                .set_body_string("rate limit"),
+        )
+        .mount(&server)
+        .await;
+    let error = GithubSyncClientImpl::with_api_base_url(server.uri())
+        .get_pull_request_review_threads("token", "owner", "repo", 7)
+        .await
+        .err()
+        .unwrap();
+    let GithubError::Upstream(upstream_error::UpstreamError {
+        failure:
+            upstream_error::UpstreamFailure::RateLimited {
+                retry_after: Some(delay),
+            },
+        ..
+    }) = error
+    else {
+        panic!("expected primary quota reset")
+    };
+    assert!((110..=120).contains(&delay.as_secs()));
+}
+
+#[tokio::test]
+async fn review_thread_authors_keep_bot_suffixes_and_mannequin_ids() {
+    for (kind, login, expected) in [
+        ("Bot", "reviewer", "reviewer[bot]"),
+        ("User", "reviewer", "reviewer"),
+        ("Mannequin", "imported", "imported"),
+    ] {
+        let server = MockServer::start(vec![MockResponse::json(
+            serde_json::json!({"data":{"repository":{"databaseId":42,"pullRequest":{"reviewThreads":{
+                "nodes":[{"id":"thread","isResolved":false,"isOutdated":false,"path":"a.rs","comments":{
+                    "nodes":[{"fullDatabaseId":"10","body":"review","author":{"__typename":kind,"login":login,"fullDatabaseId":17}}],
+                    "pageInfo":{"hasNextPage":false,"endCursor":null}
+                }}],"pageInfo":{"hasNextPage":false,"endCursor":null}
+            }}}}}),
+        )]);
+        let result = GithubSyncClientImpl::with_api_base_url(server.base_url.clone())
+            .get_pull_request_review_threads("token", "owner", "repo", 7)
+            .await
+            .unwrap();
+        assert_eq!(result.comments()[0].author_login.as_deref(), Some(expected));
+        assert_eq!(result.comments()[0].author_id, Some(17));
+        server.finish();
+    }
+}

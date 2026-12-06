@@ -10,6 +10,7 @@ mod index;
 mod key;
 mod merge_options;
 mod pull_request;
+mod review_thread;
 mod update;
 
 use chrono::{DateTime, Utc};
@@ -48,6 +49,7 @@ pub use pull_request::{
     GithubPullRequestUser, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     latest_reviews,
 };
+pub use review_thread::{GithubPullRequestReviewThread, GithubPullRequestReviewThreads};
 pub use update::{
     GithubDraftOutcome, GithubPullRequestState, GithubPullRequestUpdateRejection,
     GithubStateOutcome, SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
@@ -133,6 +135,14 @@ pub struct GithubPullRequestRow {
     pub base: Option<GitRef>,
     /// The branch and commit carrying the pull request's changes, when known.
     pub head: Option<GitRef>,
+    /// Complete review threads, or unknown before the first successful read.
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
+    /// Review comments from the same complete observation.
+    pub review_thread_comments: Option<Vec<GithubPullRequestComment>>,
+    /// Local observation start used to reject older snapshots.
+    pub review_threads_fetched_at: Option<DateTime<Utc>>,
+    /// Installation that supplied the complete thread snapshot.
+    pub review_threads_installation_id: Option<i64>,
 }
 
 impl GithubPullRequestRow {
@@ -177,6 +187,10 @@ impl GithubPullRequestRow {
                 .unwrap_or_default(),
             base: pull_request.base,
             head: pull_request.head,
+            review_threads: None,
+            review_thread_comments: None,
+            review_threads_fetched_at: None,
+            review_threads_installation_id: None,
         })
     }
 }
@@ -303,6 +317,10 @@ impl GithubPullRequestWrite {
                 review_decision: None,
                 base: None,
                 head: None,
+                review_threads: None,
+                review_thread_comments: None,
+                review_threads_fetched_at: None,
+                review_threads_installation_id: None,
             });
         row.repository_id = self.repository_id.or(row.repository_id);
         row.number = self.number;
@@ -412,6 +430,9 @@ pub struct StoredGithubPullRequest {
     /// Stored canonical stack with source-authorized Macro IDs; absent when standalone or unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<CodeReviewStack>,
+    /// Complete review threads; null means the PR has not been successfully synchronized.
+    #[serde(default)]
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
     /// The caller's record for the pull request.
     pub id: uuid::Uuid,
     /// The pull request's `owner/repo/pull/number` key.
@@ -493,6 +514,18 @@ pub struct StoredGithubPullRequest {
     pub merged_at: Option<DateTime<Utc>>,
 }
 
+/// Replace only inline review comments with a complete canonical thread observation.
+pub(crate) fn merge_review_comments(
+    mut comments: Vec<GithubPullRequestComment>,
+    review_comments: Option<Vec<GithubPullRequestComment>>,
+) -> Vec<GithubPullRequestComment> {
+    if let Some(review_comments) = review_comments {
+        comments.retain(|comment| comment.source != "review_comment");
+        comments.extend(review_comments);
+    }
+    comments
+}
+
 impl StoredGithubPullRequest {
     /// Combine a pull request record with its row. The row's typed columns win: every write
     /// updates the row, but a record only changes when its own source is written. The record
@@ -513,6 +546,7 @@ impl StoredGithubPullRequest {
 
         Ok(Self {
             stack: None,
+            review_threads: row.review_threads.clone(),
             id: record.id,
             github_key: row.github_key,
             owner: row.owner,
@@ -532,7 +566,10 @@ impl StoredGithubPullRequest {
             requested_reviewer_github_user_ids: row.requested_reviewer_github_user_ids,
             reviews: row.reviews,
             review_decision: row.review_decision,
-            comments: pull_request.comments.unwrap_or_default(),
+            comments: merge_review_comments(
+                pull_request.comments.unwrap_or_default(),
+                row.review_thread_comments,
+            ),
             checks: pull_request.checks.unwrap_or_default(),
             github_updated_at: row.github_updated_at,
             github_created_at: row.github_created_at,

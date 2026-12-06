@@ -52223,6 +52223,12 @@ export const getGithubPullRequestResponseCommentsItemPullRequestReviewIdMin = 0;
 
 export const getGithubPullRequestResponseDeletionsMin = 0;
 
+export const getGithubPullRequestResponseReviewThreadsItemCommentIdsItemMin = 0;
+
+export const getGithubPullRequestResponseReviewThreadsItemLineMin = 0;
+
+export const getGithubPullRequestResponseReviewThreadsItemOriginalLineMin = 0;
+
 export const getGithubPullRequestResponseStackItemsItemNumberMin = 0;
 
 export const getGithubPullRequestResponseStackPositionMin = 0;
@@ -52568,6 +52574,78 @@ export const getGithubPullRequestResponse = zod
           ),
       ])
       .optional(),
+    reviewThreads: zod
+      .array(
+        zod
+          .object({
+            commentIds: zod
+              .array(
+                zod
+                  .number()
+                  .min(
+                    getGithubPullRequestResponseReviewThreadsItemCommentIdsItemMin
+                  )
+              )
+              .describe(
+                "Numeric IDs of comments in this thread, in GitHub's connection order."
+              ),
+            id: zod
+              .string()
+              .describe('The stable GitHub GraphQL node ID of the thread.'),
+            isOutdated: zod
+              .boolean()
+              .describe('Whether the thread refers to an outdated diff.'),
+            isResolved: zod
+              .boolean()
+              .describe('Whether a reviewer resolved the thread.'),
+            line: zod
+              .number()
+              .min(getGithubPullRequestResponseReviewThreadsItemLineMin)
+              .nullish()
+              .describe(
+                'The current diff line, if GitHub still associates one with the thread.'
+              ),
+            originalLine: zod
+              .number()
+              .min(getGithubPullRequestResponseReviewThreadsItemOriginalLineMin)
+              .nullish()
+              .describe(
+                'The original diff line, retained after the diff changes.'
+              ),
+            path: zod
+              .string()
+              .describe(
+                "The repository-relative path of the thread's diff anchor."
+              ),
+            resolvedBy: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    githubUserId: zod
+                      .string()
+                      .describe(
+                        'The stable numeric GitHub user id, as a string.'
+                      ),
+                    login: zod
+                      .string()
+                      .nullish()
+                      .describe("The user's GitHub login, when known."),
+                  })
+                  .describe(
+                    'A GitHub user named on a pull request, such as an assignee.'
+                  ),
+              ])
+              .optional(),
+          })
+          .describe(
+            'A complete review thread fetched from GitHub, without comment bodies.'
+          )
+      )
+      .nullish()
+      .describe(
+        'Complete review threads; null means the PR has not been successfully synchronized.'
+      ),
     reviews: zod
       .array(
         zod

@@ -49,6 +49,14 @@ impl PgGithubPullRequestRepo {
                         .unwrap_or(0)
                 })
                 .collect::<Vec<_>>();
+            let source_ids = batch
+                .iter()
+                .map(|entity| entity.stored_for_id.clone())
+                .collect::<Vec<_>>();
+            let source_types = batch
+                .iter()
+                .map(|entity| entity.stored_for_auth_entity.clone())
+                .collect::<Vec<_>>();
             let mut tx = self.pool.begin().await?;
             sqlx::query!("SET LOCAL statement_timeout = '5s'")
                 .execute(&mut *tx)
@@ -57,11 +65,12 @@ impl PgGithubPullRequestRepo {
                 r#"
                 SELECT requested.github_key AS "requested_key!",
                        requested.repository_id AS "requested_repository_id!",
+                       requested.source_id AS "requested_source_id!", requested.source_type AS "requested_source_type!",
                        matched.github_key AS "github_key!", matched.review_decision,
                        matched.requested_reviewer_github_user_ids AS "requested_reviewer_github_user_ids!",
                        matched.reviews AS "reviews!", matched.code_review_stack
-                FROM unnest($1::text[], $2::bigint[], $3::bigint[])
-                    AS requested(github_key, repository_id, number)
+                FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::text[], $5::text[])
+                    AS requested(github_key, repository_id, number, source_id, source_type)
                 CROSS JOIN LATERAL (
                     SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                     FROM (
@@ -81,6 +90,8 @@ impl PgGithubPullRequestRepo {
                 &keys,
                 &repository_ids,
                 &numbers,
+                &source_ids,
+                &source_types,
             )
             .fetch_all(&mut *tx)
             .await?;
@@ -89,15 +100,27 @@ impl PgGithubPullRequestRepo {
                 .into_iter()
                 .map(|row| {
                     (
-                        (row.requested_key.clone(), row.requested_repository_id),
+                        (
+                            row.requested_key.clone(),
+                            row.requested_repository_id,
+                            row.requested_source_id.clone(),
+                            row.requested_source_type.clone(),
+                        ),
                         row,
                     )
                 })
                 .collect::<HashMap<_, _>>();
             for (index, entity) in batch.iter_mut().enumerate() {
-                let Some(row) =
-                    by_key.get(&(entity.foreign_entity_id.clone(), repository_ids[index]))
-                else {
+                let Some(row) = by_key.get(&(
+                    entity.foreign_entity_id.clone(),
+                    repository_ids[index],
+                    entity.stored_for_id.clone(),
+                    entity.stored_for_auth_entity.clone(),
+                )) else {
+                    if let Some(metadata) = entity.metadata.as_object_mut() {
+                        metadata.remove("reviewThreads");
+                        metadata.remove("comments");
+                    }
                     continue;
                 };
                 let mut stack: Option<CodeReviewStack> = row
@@ -160,6 +183,11 @@ impl PgGithubPullRequestRepo {
                     serde_json::json!(row.requested_reviewer_github_user_ids),
                 );
                 metadata.insert("reviews".to_string(), row.reviews.clone());
+                // Discussion is loaded explicitly by record ID, never fanned out over a page.
+                // Use one projection for list and keyed Soup reads so normalized cache entries
+                // cannot replace complete discussion with partial listing data.
+                metadata.remove("reviewThreads");
+                metadata.remove("comments");
             }
         }
         Ok(())

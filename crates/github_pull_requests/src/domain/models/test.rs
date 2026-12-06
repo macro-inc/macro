@@ -25,6 +25,7 @@ fn pull_request_details(
     merged_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> GithubPullRequestDetails {
     GithubPullRequestDetails {
+        review_threads: None,
         title: "Add pull request enrichment".to_string(),
         state: state.to_string(),
         repository_id: None,
@@ -166,6 +167,7 @@ fn pull_request_response_serializes_with_camel_case_fields() {
     let reference = pull_request_reference();
     let response = EnrichGithubPullRequestsResponse {
         pull_requests: vec![EnrichedGithubPullRequest {
+            review_threads: None,
             github_key: reference.github_key,
             owner: reference.owner,
             repo: reference.repo,
@@ -316,6 +318,7 @@ fn pull_request_enrichment_copies_details_fields() {
     let comments = vec![pull_request_comment()];
     let checks = vec![pull_request_check_run()];
     let details = GithubPullRequestDetails {
+        review_threads: None,
         title: "Add pull request enrichment".to_string(),
         state: "closed".to_string(),
         repository_id: None,
@@ -381,6 +384,7 @@ fn pull_request_foreign_entity_metadata_serializes_enriched_pull_request() {
 
     let reference = pull_request_reference();
     let details = GithubPullRequestDetails {
+        review_threads: None,
         title: "Add pull request enrichment".to_string(),
         state: "closed".to_string(),
         repository_id: None,
@@ -517,6 +521,7 @@ fn pull_request_foreign_entity_metadata_keeps_fresh_arrays() {
     let comments = vec![pull_request_comment()];
     let checks = vec![pull_request_check_run()];
     let details = GithubPullRequestDetails {
+        review_threads: None,
         title: "Add pull request enrichment".to_string(),
         state: "open".to_string(),
         repository_id: None,

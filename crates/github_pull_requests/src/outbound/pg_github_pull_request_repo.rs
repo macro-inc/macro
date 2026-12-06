@@ -4,6 +4,7 @@ mod changesets;
 mod facets;
 mod index;
 mod listing;
+mod review_threads;
 #[cfg(test)]
 mod test;
 
@@ -44,6 +45,37 @@ impl PgGithubPullRequestRepo {
 impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     type Err = sqlx::Error;
 
+    #[tracing::instrument(skip_all, fields(source_count = tracing::field::Empty), err)]
+    async fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> Result<Vec<foreign_entity::domain::models::SourceId>, Self::Err> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT stored_for_id, stored_for_auth_entity
+               FROM foreign_entity
+               WHERE foreign_entity_source = 'github_pull_request'
+                 AND lower(foreign_entity_id) = lower($1)"#,
+            github_key,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        tracing::Span::current().record("source_count", rows.len() as i64);
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                foreign_entity::domain::models::SourceId::new(
+                    row.stored_for_id,
+                    row.stored_for_auth_entity,
+                )
+            })
+            .collect())
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn github_key_for(
         &self,
@@ -66,6 +98,9 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
     #[tracing::instrument(err, skip(self, update), fields(github_key = %update.github_key))]
     async fn upsert_row(&self, update: &GithubPullRequestWrite) -> Result<(), Self::Err> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
         // Lock the key before reading, including when no row exists yet.
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended(lower($1), 0))",
@@ -79,7 +114,8 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                       requested_reviewer_github_user_ids, participant_github_user_ids,
                       github_updated_at, github_created_at, requested_reviewers, default_branch,
                       assignees, labels, reviews,
-                      base_ref, base_sha, head_ref, head_sha
+                      base_ref, base_sha, head_ref, head_sha,
+                      review_threads_installation_id
                FROM github_pull_request
                WHERE github_key = $1
                   OR (lower(github_key) = lower($1) AND repository_id = $2 AND number = $3)
@@ -159,6 +195,10 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                         .map_err(|error| sqlx::Error::Decode(error.into()))?,
                     reviews,
                     review_decision,
+                    review_threads: None,
+                    review_thread_comments: None,
+                    review_threads_fetched_at: None,
+                    review_threads_installation_id: stored.review_threads_installation_id,
                     base: (stored.base_ref.is_some() || stored.base_sha.is_some()).then_some(
                         GitRef {
                             name: stored.base_ref,
@@ -330,7 +370,11 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
                 base_ref,
                 base_sha,
                 head_ref,
-                head_sha
+                head_sha,
+                review_threads,
+                review_thread_comments,
+                review_threads_fetched_at,
+                review_threads_installation_id
             FROM github_pull_request
             WHERE github_key = $1
             "#,
@@ -365,6 +409,10 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             assignees: decode(row.assignees)?,
             labels: decode(row.labels)?,
             reviews: decode(row.reviews)?,
+            review_threads: row.review_threads.map(decode).transpose()?,
+            review_thread_comments: row.review_thread_comments.map(decode).transpose()?,
+            review_threads_fetched_at: row.review_threads_fetched_at,
+            review_threads_installation_id: row.review_threads_installation_id,
             review_decision: row
                 .review_decision
                 .map(|decision| decode(serde_json::Value::String(decision)))
@@ -372,6 +420,62 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             base: git_ref(row.base_ref, row.base_sha),
             head: git_ref(row.head_ref, row.head_sha),
         }))
+    }
+
+    async fn claim_review_thread_fetch(
+        &self,
+        repository_id: i64,
+        number: i64,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
+        self.claim_thread_fetch(repository_id, number).await
+    }
+
+    async fn store_review_threads(
+        &self,
+        number: i64,
+        installation_id: i64,
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
+        observed_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        self.store_thread_snapshot(number, installation_id, snapshot, observed_at)
+            .await
+    }
+
+    async fn review_thread_source_visible(
+        &self,
+        installation_id: i64,
+        source: &foreign_entity::domain::models::SourceId,
+        viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        let team_id = if source.auth_entity == "team" {
+            uuid::Uuid::parse_str(&source.id).ok()
+        } else {
+            None
+        };
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                SELECT 1 FROM (
+                    SELECT source_id FROM github_app_installation
+                    WHERE id = $1 AND source_id = $2
+                      AND source_type = CASE $3
+                          WHEN 'user' THEN 'user'::github_app_installation_source_type
+                          WHEN 'team' THEN 'team'::github_app_installation_source_type
+                      END
+                    LIMIT 1 OFFSET 0
+                ) installation
+                WHERE (($3 = 'user' AND $2 = $4)
+                       OR ($3 = 'team' AND EXISTS (
+                           SELECT 1 FROM team_user WHERE team_id = $5 AND user_id = $4
+                       )))
+            ) AS "visible!""#,
+            installation_id.to_string(),
+            source.id,
+            source.auth_entity,
+            viewer.as_ref(),
+            team_id,
+        )
+        .fetch_one(&self.pool)
+        .await
     }
 
     #[tracing::instrument(skip_all, err)]

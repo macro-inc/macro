@@ -9836,6 +9836,13 @@
             },
             "description": "The users asked to review, when known."
           },
+          "reviewThreads": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/GithubPullRequestReviewThread"
+            },
+            "description": "Complete review-thread state, or unknown before a successful sync."
+          },
           "reviews": {
             "type": ["array", "null"],
             "items": {
@@ -10574,6 +10581,61 @@
         "type": "string",
         "description": "What a reviewer's latest review on a pull request said.",
         "enum": ["approved", "changes_requested", "commented", "dismissed"]
+      },
+      "GithubPullRequestReviewThread": {
+        "type": "object",
+        "description": "A complete review thread fetched from GitHub, without comment bodies.",
+        "required": ["id", "isResolved", "isOutdated", "path", "commentIds"],
+        "properties": {
+          "commentIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Numeric IDs of comments in this thread, in GitHub's connection order."
+          },
+          "id": {
+            "type": "string",
+            "description": "The stable GitHub GraphQL node ID of the thread."
+          },
+          "isOutdated": {
+            "type": "boolean",
+            "description": "Whether the thread refers to an outdated diff."
+          },
+          "isResolved": {
+            "type": "boolean",
+            "description": "Whether a reviewer resolved the thread."
+          },
+          "line": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The current diff line, if GitHub still associates one with the thread.",
+            "minimum": 0
+          },
+          "originalLine": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The original diff line, retained after the diff changes.",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string",
+            "description": "The repository-relative path of the thread's diff anchor."
+          },
+          "resolvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The resolving GitHub user, or null for an unresolved or unavailable user."
+              }
+            ]
+          }
+        }
       },
       "GithubPullRequestState": {
         "type": "string",

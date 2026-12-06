@@ -59,7 +59,11 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
+import {
+  githubPullRequestDiscussionKeys,
+  pullRequestMentionKeys,
+  reviewsMergeabilityKeys,
+} from './keys';
 import {
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
@@ -88,6 +92,26 @@ beforeEach(() => {
 });
 
 describe('PR gateway updates', () => {
+  it('refreshes only the pushed PR discussion through its active query', async () => {
+    const key = githubPullRequestDiscussionKeys.detail(entity.id).queryKey;
+    const unrelatedKey =
+      githubPullRequestDiscussionKeys.detail('unrelated').queryKey;
+    let revision = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: async () => ({ revision: ++revision }),
+    });
+    const stop = observer.subscribe(() => {});
+    await observer.refetch();
+    const previous = queryClient.getQueryData<{ revision: number }>(key)!;
+    queryClient.setQueryData(unrelatedKey, { revision: 99 });
+    await handlePullRequestUpdated(entity);
+    expect(queryClient.getQueryData(key)).toEqual({
+      revision: previous.revision + 1,
+    });
+    expect(queryClient.getQueryData(unrelatedKey)).toEqual({ revision: 99 });
+    stop();
+  });
   it('fences pending Soup PR responses without copying gateway metadata', async () => {
     const host = createNoopCacheHost();
     getCacheHost.mockReturnValue(host);

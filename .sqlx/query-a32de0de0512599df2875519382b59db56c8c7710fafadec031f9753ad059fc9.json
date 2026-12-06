@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT github_key, repository_id, number, owner, repo, title, status,\n                      draft, author_github_user_id, author_login,\n                      requested_reviewer_github_user_ids, participant_github_user_ids,\n                      github_updated_at, github_created_at, requested_reviewers, default_branch,\n                      assignees, labels, reviews,\n                      base_ref, base_sha, head_ref, head_sha\n               FROM github_pull_request\n               WHERE github_key = $1\n                  OR (lower(github_key) = lower($1) AND repository_id = $2 AND number = $3)\n               ORDER BY github_key\n               FOR UPDATE",
+  "query": "SELECT github_key, repository_id, number, owner, repo, title, status,\n                      draft, author_github_user_id, author_login,\n                      requested_reviewer_github_user_ids, participant_github_user_ids,\n                      github_updated_at, github_created_at, requested_reviewers, default_branch,\n                      assignees, labels, reviews,\n                      base_ref, base_sha, head_ref, head_sha,\n                      review_threads_installation_id\n               FROM github_pull_request\n               WHERE github_key = $1\n                  OR (lower(github_key) = lower($1) AND repository_id = $2 AND number = $3)\n               ORDER BY github_key\n               FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -117,6 +117,11 @@
         "ordinal": 22,
         "name": "head_sha",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 23,
+        "name": "review_threads_installation_id",
+        "type_info": "Int8"
       }
     ],
     "parameters": {
@@ -149,8 +154,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "d7933e5e046ed22d195a9dcc16f62d71320c4771bfe5a960e15260ac72f26a79"
+  "hash": "a32de0de0512599df2875519382b59db56c8c7710fafadec031f9753ad059fc9"
 }

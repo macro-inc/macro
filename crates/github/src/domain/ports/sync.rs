@@ -224,6 +224,17 @@ pub trait GithubSyncClient: Send + Sync + 'static {
         number: u64,
     ) -> impl Future<Output = Result<GithubPullRequestDetails, GithubError>> + Send;
 
+    /// Fetch complete review threads without unrelated REST metadata requests.
+    fn get_pull_request_review_threads(
+        &self,
+        access_token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> impl Future<
+        Output = Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError>,
+    > + Send;
+
     /// Read a complete native stack with the sync operation's installation token.
     /// A confirmed standalone pull request returns `None`; failures preserve stored data.
     fn get_pull_request_stack(

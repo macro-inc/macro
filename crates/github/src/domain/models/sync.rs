@@ -220,6 +220,7 @@ impl ValidatedGithubWebhookEvent {
                 }
             }
             GithubWebhookEventType::CheckRun
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => {}
         }
@@ -274,6 +275,7 @@ impl ValidatedGithubWebhookEvent {
                 if is_open { Some("In Review") } else { None }
             }
             GithubWebhookEventType::CheckRun
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => None,
         }
@@ -303,16 +305,21 @@ impl ValidatedGithubWebhookEvent {
     /// Returns whether this webhook payload is associated with a pull request.
     pub fn is_associated_with_pull_request(&self) -> bool {
         match self.parsed_event_type() {
-            GithubWebhookEventType::PullRequest => self.payload.get("pull_request").is_some(),
+            GithubWebhookEventType::PullRequest => self
+                .payload
+                .get("pull_request")
+                .is_some_and(serde_json::Value::is_object),
             GithubWebhookEventType::IssueComment => self
                 .payload
                 .get("issue")
                 .and_then(|issue| issue.get("pull_request"))
                 .is_some(),
             GithubWebhookEventType::PullRequestReview
-            | GithubWebhookEventType::PullRequestReviewComment => {
-                self.payload.get("pull_request").is_some()
-            }
+            | GithubWebhookEventType::PullRequestReviewComment
+            | GithubWebhookEventType::PullRequestReviewThread => self
+                .payload
+                .get("pull_request")
+                .is_some_and(serde_json::Value::is_object),
             GithubWebhookEventType::CheckRun => self.pull_number().is_some(),
             GithubWebhookEventType::Installation | GithubWebhookEventType::Unknown(_) => false,
         }
@@ -405,6 +412,7 @@ impl ValidatedGithubWebhookEvent {
         let pr = match self.parsed_event_type() {
             // For PR events, the event itself is the context — nothing to compare against.
             GithubWebhookEventType::PullRequest
+            | GithubWebhookEventType::PullRequestReviewThread
             | GithubWebhookEventType::CheckRun
             | GithubWebhookEventType::Installation
             | GithubWebhookEventType::Unknown(_) => {
@@ -558,6 +566,8 @@ pub enum GithubWebhookEventType {
     PullRequestReviewComment,
     /// `check_run` events
     CheckRun,
+    /// `pull_request_review_thread` events
+    PullRequestReviewThread,
     /// `installation` events (app installed/uninstalled)
     Installation,
     /// Any event type we don't handle
@@ -573,6 +583,7 @@ impl GithubWebhookEventType {
             "pull_request_review" => Self::PullRequestReview,
             "pull_request_review_comment" => Self::PullRequestReviewComment,
             "check_run" => Self::CheckRun,
+            "pull_request_review_thread" => Self::PullRequestReviewThread,
             "installation" => Self::Installation,
             other => Self::Unknown(other.to_string()),
         }

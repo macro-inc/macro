@@ -784,6 +784,13 @@ struct PullRequestDetailsCall {
     number: u64,
 }
 
+#[derive(Clone, Copy)]
+enum ReviewReadFailure {
+    Gone,
+    RateLimited(std::time::Duration),
+    Transient,
+}
+
 struct StubSyncClient {
     setup_code_exchange_calls: Mutex<Vec<(String, String, String)>>,
     user_installation_list_calls: Mutex<Vec<String>>,
@@ -796,6 +803,8 @@ struct StubSyncClient {
     pr_comments: Mutex<Vec<PrCommentCall>>,
     pull_request_details: Mutex<HashMap<String, GithubPullRequestDetails>>,
     pull_request_details_calls: Mutex<Vec<PullRequestDetailsCall>>,
+    review_limit_exceeded: Mutex<bool>,
+    review_failure: Mutex<Option<ReviewReadFailure>>,
     open_pull_requests: Mutex<Vec<EnrichedGithubPullRequest>>,
     list_open_pull_requests_calls: Mutex<Vec<String>>,
     stacks: Mutex<HashMap<String, Option<github_pull_requests::domain::models::CodeReviewStack>>>,
@@ -817,6 +826,8 @@ impl StubSyncClient {
             pr_comments: Mutex::new(Vec::new()),
             pull_request_details: Mutex::new(HashMap::new()),
             pull_request_details_calls: Mutex::new(Vec::new()),
+            review_limit_exceeded: Mutex::new(false),
+            review_failure: Mutex::new(None),
             open_pull_requests: Mutex::new(Vec::new()),
             list_open_pull_requests_calls: Mutex::new(Vec::new()),
             stacks: Mutex::new(HashMap::new()),
@@ -891,6 +902,50 @@ impl StubSyncClient {
 }
 
 impl GithubSyncClient for StubSyncClient {
+    async fn get_pull_request_review_threads(
+        &self,
+        token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        let details = self
+            .get_pull_request_details(token, owner, repo, number)
+            .await?;
+        if *self.review_limit_exceeded.lock().unwrap() {
+            return Err(GithubError::ReviewThreadSnapshotTooLarge);
+        }
+        if let Some(failure) = *self.review_failure.lock().unwrap() {
+            return Err(match failure {
+                ReviewReadFailure::Gone => GithubError::ReviewThreadUnavailable,
+                ReviewReadFailure::RateLimited(delay) => {
+                    GithubError::Upstream(upstream_error::UpstreamError {
+                        service: "GitHub",
+                        failure: upstream_error::UpstreamFailure::RateLimited {
+                            retry_after: Some(delay),
+                        },
+                    })
+                }
+                ReviewReadFailure::Transient => {
+                    GithubError::Upstream(upstream_error::UpstreamError {
+                        service: "GitHub",
+                        failure: upstream_error::UpstreamFailure::Unavailable,
+                    })
+                }
+            });
+        }
+        crate::domain::models::GithubPullRequestReviewThreads::new(
+            details
+                .repository_id
+                .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("missing test identity")))?,
+            details
+                .review_threads
+                .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("missing test threads")))?,
+            details.comments.unwrap_or_default(),
+        )
+        .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("invalid test threads")))
+    }
+
     async fn get_pull_request_stack(
         &self,
         _access_token: &str,
@@ -1066,6 +1121,8 @@ struct StubForeignEntityService {
     foreign_entities: Arc<Mutex<Vec<ForeignEntity>>>,
     create_calls: Arc<Mutex<Vec<CreateForeignEntity>>>,
     patch_calls: Arc<Mutex<Vec<(uuid::Uuid, PatchForeignEntity)>>>,
+    failing_source: Arc<Mutex<Option<String>>>,
+    missing_thread_row: Arc<Mutex<bool>>,
 }
 
 impl StubForeignEntityService {
@@ -1074,6 +1131,8 @@ impl StubForeignEntityService {
             foreign_entities: Arc::new(Mutex::new(Vec::new())),
             create_calls: Arc::new(Mutex::new(Vec::new())),
             patch_calls: Arc::new(Mutex::new(Vec::new())),
+            failing_source: Arc::new(Mutex::new(None)),
+            missing_thread_row: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -1159,6 +1218,9 @@ impl ForeignEntityService for StubForeignEntityService {
         &self,
         create: CreateForeignEntity,
     ) -> Result<ForeignEntity, ForeignEntityError> {
+        if self.failing_source.lock().unwrap().as_deref() == Some(create.stored_for_id.as_str()) {
+            return Err(ForeignEntityError::BadRequest("source write failed".into()));
+        }
         let now = chrono::Utc::now();
         let entity = ForeignEntity {
             id: uuid::Uuid::new_v4(),
@@ -1304,9 +1366,54 @@ type TestServiceWithForeignEntityService = (TestGithubSyncService, StubForeignEn
 type TestPullRequestService =
     GithubPullRequestServiceImpl<StubForeignEntityService, NoPullRequestRows>;
 
-struct NoPullRequestRows;
+struct NoPullRequestRows(StubForeignEntityService);
 
 impl GithubPullRequestRepository for NoPullRequestRows {
+    async fn review_thread_source_visible(
+        &self,
+        _: i64,
+        _: &foreign_entity::domain::models::SourceId,
+        _: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        Ok(true)
+    }
+
+    async fn stored_sources(&self, key: &str) -> Result<Vec<SourceId>, Self::Err> {
+        Ok(self
+            .0
+            .foreign_entities()
+            .into_iter()
+            .filter(|record| record.foreign_entity_id.eq_ignore_ascii_case(key))
+            .map(|record| SourceId::new(record.stored_for_id, record.stored_for_auth_entity))
+            .collect())
+    }
+
+    async fn claim_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
+        Ok(
+            (!self.0.foreign_entities().is_empty() && !*self.0.missing_thread_row.lock().unwrap())
+                .then(chrono::Utc::now),
+        )
+    }
+    async fn store_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        if self.0.foreign_entities().is_empty() || *self.0.missing_thread_row.lock().unwrap() {
+            return Ok(Default::default());
+        }
+        Ok(std::collections::BTreeMap::from([(
+            "org/repo/pull/7".to_owned(),
+            Vec::new(),
+        )]))
+    }
+
     type Err = std::convert::Infallible;
 
     async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
@@ -1369,6 +1476,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
     }
 
     async fn upsert_row(&self, _row: &GithubPullRequestWrite) -> Result<(), Self::Err> {
+        *self.0.missing_thread_row.lock().unwrap() = false;
         Ok(())
     }
 
@@ -1389,7 +1497,7 @@ fn pull_request_service(
 ) -> Arc<TestPullRequestService> {
     Arc::new(GithubPullRequestServiceImpl::new(
         foreign_entity_service.clone(),
-        NoPullRequestRows,
+        NoPullRequestRows(foreign_entity_service.clone()),
     ))
 }
 
@@ -1502,6 +1610,7 @@ fn expected_pull_request_metadata(
         author_id: None,
         description: None,
         comments: None,
+        review_threads: None,
         checks: None,
         participant_github_user_ids: None,
         draft: None,
@@ -1699,6 +1808,7 @@ fn backfilled_pull_request(title: &str) -> EnrichedGithubPullRequest {
         author_id: None,
         description: None,
         comments: None,
+        review_threads: None,
         checks: None,
         participant_github_user_ids: None,
         draft: None,
@@ -1738,6 +1848,7 @@ fn expected_pull_request_metadata_from_details(
         author_id: details.author_id,
         description: details.description.clone(),
         comments: details.comments.clone(),
+        review_threads: details.review_threads.clone(),
         checks: details.checks.clone(),
         participant_github_user_ids: details.participant_github_user_ids.clone(),
         draft: None,
@@ -1817,6 +1928,7 @@ fn pull_request_details(
         author_id: Some(583231),
         description: Some("Detailed pull request description".to_string()),
         comments,
+        review_threads: None,
         checks,
         participant_github_user_ids: None,
         draft: None,
@@ -3376,9 +3488,15 @@ async fn github_pr_status_changed_edited_does_not_notify() {
 async fn authenticated_installation_setup_backfill_does_not_notify() {
     let service = make_setup_sync_service();
     service.client.set_user_installations(&[12345]);
+    let mut pull_request = backfilled_pull_request("Backfilled PR");
+    pull_request.repository_id = Some(42);
+    let mut details = pull_request_details("Backfilled PR", 0, 0, Some(vec![]), None);
+    details.repository_id = Some(42);
+    details.review_threads = Some(vec![]);
     service
         .client
-        .set_open_pull_requests(vec![backfilled_pull_request("Backfilled PR")]);
+        .set_pull_request_details("my-org", "my-repo", 42, details);
+    service.client.set_open_pull_requests(vec![pull_request]);
 
     service
         .complete_installation_setup(
@@ -3392,6 +3510,7 @@ async fn authenticated_installation_setup_backfill_does_not_notify() {
 
     assert_eq!(service.foreign_entity_service.foreign_entities().len(), 1);
     assert!(service.notification_ingress.requests().is_empty());
+    assert_eq!(service.client.pull_request_details_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -6505,6 +6624,26 @@ struct StackRecords {
 }
 
 impl github_pull_requests::domain::ports::GithubPullRequestService for StackRecords {
+    async fn claim_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<
+        Option<chrono::DateTime<chrono::Utc>>,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        Ok(Some(chrono::Utc::now()))
+    }
+    async fn store_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, github_pull_requests::domain::models::GithubPullRequestError> {
+        Ok(true)
+    }
+
     async fn lock_stack_sync(
         &self,
         _repository: &str,
@@ -6847,4 +6986,105 @@ async fn membership_webhooks_recompute_stack_but_review_requests_do_not() {
     );
     service.process_webhook_event(&event).await.unwrap();
     assert_eq!(service.client.stack_reads.lock().unwrap().len(), reads);
+}
+
+#[tokio::test]
+async fn only_actual_pr_events_fetch_review_threads_after_storing_records() {
+    for kind in [
+        "pull_request",
+        "pull_request_review",
+        "pull_request_review_comment",
+        "pull_request_review_thread",
+        "issue_comment",
+        "check_run",
+    ] {
+        let sync = make_sync_service();
+        sync.service
+            .repo
+            .installation_source_rows
+            .lock()
+            .unwrap()
+            .insert(
+                "9".into(),
+                HashSet::from([GithubAppInstallationSource::User(
+                    "macro|user@example.com".into(),
+                )]),
+            );
+        let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
+        details.repository_id = Some(42);
+        details.review_threads = Some(vec![]);
+        sync.service
+            .client
+            .set_pull_request_details("org", "repo", 7, details);
+        let event = ValidatedGithubWebhookEvent::new(
+            kind.into(),
+            serde_json::json!({
+                "action": "resolved", "installation": {"id": 9},
+                "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
+                "pull_request": {"number": 7, "state": "open"},
+                "issue": {"number": 7, "pull_request": {}},
+            }),
+        );
+        sync.service.process_webhook_event(&event).await.unwrap();
+        let expected = usize::from(matches!(
+            kind,
+            "pull_request"
+                | "pull_request_review"
+                | "pull_request_review_comment"
+                | "pull_request_review_thread"
+        ));
+        // Ordinary sync also requests PR metadata; only the four PR events request threads.
+        let calls = sync.service.client.pull_request_details_calls().len();
+        assert_eq!(calls, if expected == 0 { 1 } else { 2 }, "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn failed_thread_fetch_keeps_ordinary_review_records() {
+    for (failure, oversized) in [
+        (Some(ReviewReadFailure::Gone), false),
+        (
+            Some(ReviewReadFailure::RateLimited(
+                std::time::Duration::from_secs(30),
+            )),
+            false,
+        ),
+        (Some(ReviewReadFailure::Transient), false),
+        (None, true),
+    ] {
+        let sync = make_sync_service();
+        sync.service
+            .repo
+            .installation_source_rows
+            .lock()
+            .unwrap()
+            .insert(
+                "9".into(),
+                HashSet::from([GithubAppInstallationSource::User(
+                    "macro|user@example.com".into(),
+                )]),
+            );
+        let mut details = pull_request_details("Review", 0, 0, Some(vec![]), None);
+        details.repository_id = Some(42);
+        details.review_threads = Some(vec![]);
+        sync.service
+            .client
+            .set_pull_request_details("org", "repo", 7, details);
+        *sync.service.client.review_failure.lock().unwrap() = failure;
+        *sync.service.client.review_limit_exceeded.lock().unwrap() = oversized;
+        let event = ValidatedGithubWebhookEvent::new(
+            "pull_request_review".into(),
+            serde_json::json!({
+                "action": "submitted", "installation": {"id": 9},
+                "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
+                "pull_request": {"number": 7, "state": "open"},
+                "review": {"user": {"id": 55, "login": "reviewer"}, "state": "APPROVED"},
+            }),
+        );
+        sync.service.process_webhook_event(&event).await.unwrap();
+        let records = sync.foreign_entity_service.foreign_entities();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].metadata["reviews"].as_array().unwrap().len(), 1);
+        assert_eq!(sync.service.client.pull_request_details_calls().len(), 2);
+    }
 }

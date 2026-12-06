@@ -18,15 +18,40 @@ import type {
 import {
   type QueryFunctionContext,
   type QueryKey,
+  queryOptions,
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import {
   documentGithubPullRequestsKeys,
+  githubPullRequestDiscussionKeys,
   githubPullRequestRefreshKeys,
 } from './keys';
 
 const DOCUMENT_GITHUB_PULL_REQUESTS_STALE_TIME = 60 * 1000;
+
+/** Keep full discussion out of shared Soup and PR metadata caches. */
+export function githubPullRequestDiscussionQueryOptions(
+  id: string | undefined
+) {
+  return queryOptions({
+    queryKey: githubPullRequestDiscussionKeys.detail(id ?? '').queryKey,
+    enabled: Boolean(id),
+    queryFn: async ({ signal }) => {
+      const record = await throwOnErr(() =>
+        storageServiceClient.getGithubPullRequest({ id: id! })
+      );
+      signal.throwIfAborted();
+      return { comments: record.comments, reviewThreads: record.reviewThreads };
+    },
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useGithubPullRequestDiscussionQuery(id: Accessor<string>) {
+  return useQuery(() => githubPullRequestDiscussionQueryOptions(id()));
+}
 
 /** Read accepted work without resubmitting a merge or discarding its UUID. */
 export function fetchGithubPullRequestMergeStatus(
@@ -71,6 +96,7 @@ export type GithubPullRequestWithDetails = GithubPullRequest &
       StoredGithubPullRequest,
       | 'requestedReviewerGithubUserIds'
       | 'reviews'
+      | 'reviewThreads'
       | 'reviewDecision'
       | 'mergedBy'
       | 'closedBy'

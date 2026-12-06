@@ -820,3 +820,23 @@ fn an_oversized_payload_travels_without_it() {
 
     assert_eq!(delivery.payload, None);
 }
+
+#[test]
+fn review_thread_webhook_event_is_classified_without_replaying_thread_state() {
+    let event = ValidatedGithubWebhookEvent::new(
+        "pull_request_review_thread".to_string(),
+        serde_json::json!({
+            "action": "resolved",
+            "repository": {"id": 42, "owner": {"login": "org"}, "name": "repo"},
+            "pull_request": {"number": 7},
+            "installation": {"id": 9}
+        }),
+    );
+    assert_eq!(
+        event.parsed_event_type(),
+        GithubWebhookEventType::PullRequestReviewThread
+    );
+    assert_eq!(event.pull_number(), Some(7));
+    assert!(event.is_associated_with_pull_request());
+    assert_eq!(event.task_status_for_event(), None);
+}

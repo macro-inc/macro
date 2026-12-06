@@ -185,6 +185,8 @@ struct StubPullRequestRows {
     >,
     stack_ids: Arc<Mutex<std::collections::BTreeMap<String, Uuid>>>,
     stack_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
+    review_thread_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
+    review_thread_visible: Arc<Mutex<bool>>,
     fail_stack_read: Arc<Mutex<bool>>,
 }
 
@@ -212,6 +214,36 @@ impl StubPullRequestRows {
 
 impl GithubPullRequestRepository for StubPullRequestRows {
     type Err = anyhow::Error;
+
+    async fn stored_sources(&self, _: &str) -> Result<Vec<SourceId>, Self::Err> {
+        Ok(Vec::new())
+    }
+
+    async fn claim_review_thread_fetch(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        Ok(Some(Utc::now()))
+    }
+    async fn store_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: &crate::domain::models::GithubPullRequestReviewThreads,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
+        Ok(self.review_thread_changes.lock().unwrap().clone())
+    }
+
+    async fn review_thread_source_visible(
+        &self,
+        _: i64,
+        _: &SourceId,
+        _: &MacroUserIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        Ok(*self.review_thread_visible.lock().unwrap())
+    }
 
     async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
         Ok(Box::new(()))
@@ -444,6 +476,7 @@ fn service(foreign_entities: &StubForeignEntityService, rows: &StubPullRequestRo
 
 fn pull_request(status: GithubPullRequestStatus) -> EnrichedGithubPullRequest {
     EnrichedGithubPullRequest {
+        review_threads: None,
         github_key: GITHUB_KEY.to_string(),
         owner: "macro".to_string(),
         repo: "app".to_string(),
@@ -736,6 +769,10 @@ async fn upsert_writes_the_row_from_the_merged_metadata() {
     assert_eq!(
         rows.rows(),
         vec![GithubPullRequestRow {
+            review_thread_comments: None,
+            review_threads: None,
+            review_threads_fetched_at: None,
+            review_threads_installation_id: None,
             github_key: GITHUB_KEY.to_string(),
             repository_id: Some(99),
             number: 7,
@@ -1054,4 +1091,45 @@ async fn lookup_does_not_find_records_from_other_sources() {
         .await;
 
     assert!(matches!(result, Err(GithubPullRequestError::NotFound(id)) if id == record.id));
+}
+
+#[tokio::test]
+async fn lookup_gates_shared_thread_bodies_by_current_source_membership() {
+    let mut stale = pull_request(GithubPullRequestStatus::Open);
+    stale.comments = Some(
+        serde_json::from_value(serde_json::json!([
+            {"id": 1, "body": "Frozen comment", "source": "review_comment"}
+        ]))
+        .unwrap(),
+    );
+    let record = stored_record(&user(), serde_json::to_value(&stale).unwrap());
+    let foreign = StubForeignEntityService::with_records(vec![record.clone()]);
+    let rows = StubPullRequestRows::default();
+    let mut row = GithubPullRequestRow::from_metadata(&record.metadata).unwrap();
+    row.review_threads_installation_id = Some(123);
+    row.review_threads = Some(Vec::new());
+    row.review_thread_comments = Some(
+        serde_json::from_value(serde_json::json!([
+            {"id": 2, "body": "Shared comment", "source": "review_comment"}
+        ]))
+        .unwrap(),
+    );
+    rows.rows.lock().unwrap().push(row);
+
+    let excluded = service(&foreign, &rows)
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap();
+    assert!(excluded.review_threads.is_none());
+    assert_eq!(excluded.comments.len(), 1);
+    assert_eq!(excluded.comments[0].body, "Frozen comment");
+
+    *rows.review_thread_visible.lock().unwrap() = true;
+    let member = service(&foreign, &rows)
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap();
+    assert_eq!(member.review_threads, Some(Vec::new()));
+    assert_eq!(member.comments.len(), 1);
+    assert_eq!(member.comments[0].body, "Shared comment");
 }

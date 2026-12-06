@@ -236,3 +236,98 @@ fn detail_metadata_survives_sparse_refresh_and_clears_review_requests() {
         Some(cleared_row)
     );
 }
+
+#[test]
+fn review_thread_membership_rejects_missing_or_duplicate_comments() {
+    let mut comment = pull_request_comment();
+    comment.source = "review_comment".into();
+    let mut thread = GithubPullRequestReviewThread {
+        id: "PRRT_test".into(),
+        is_resolved: false,
+        is_outdated: false,
+        resolved_by: None,
+        path: "src/lib.rs".into(),
+        line: Some(1),
+        original_line: Some(1),
+        comment_ids: vec![comment.id],
+    };
+    assert!(
+        GithubPullRequestReviewThreads::new(42, vec![thread.clone()], vec![comment.clone()])
+            .is_some()
+    );
+    assert!(GithubPullRequestReviewThreads::new(42, vec![thread.clone()], vec![]).is_none());
+    assert!(
+        GithubPullRequestReviewThreads::new(
+            42,
+            vec![thread.clone()],
+            vec![comment.clone(), comment.clone()]
+        )
+        .is_none()
+    );
+    thread.comment_ids.push(comment.id);
+    assert!(GithubPullRequestReviewThreads::new(42, vec![thread], vec![comment]).is_none());
+    assert!(GithubPullRequestReviewThreads::new(42, vec![], vec![]).is_some());
+    assert!(GithubPullRequestReviewThreads::new(0, vec![], vec![]).is_none());
+}
+
+#[test]
+fn canonical_review_comments_preserve_issue_comments() {
+    let issue = pull_request_comment();
+    let mut old_inline = issue.clone();
+    old_inline.source = "review_comment".into();
+    let mut fresh_inline = old_inline.clone();
+    fresh_inline.body = "Updated inline discussion".into();
+    let merged = merge_review_comments(
+        vec![issue.clone(), old_inline],
+        Some(vec![fresh_inline.clone()]),
+    );
+    assert_eq!(merged, vec![issue.clone(), fresh_inline]);
+    assert_eq!(merge_review_comments(merged, Some(vec![])), vec![issue]);
+}
+
+#[test]
+fn ordinary_metadata_cannot_initialize_thread_snapshots() {
+    let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
+    let mut comment = pull_request_comment();
+    comment.source = "review_comment".into();
+    pr.review_threads = Some(vec![GithubPullRequestReviewThread {
+        id: "PRRT_test".into(),
+        is_resolved: true,
+        is_outdated: false,
+        resolved_by: None,
+        path: "src/lib.rs".into(),
+        line: None,
+        original_line: None,
+        comment_ids: vec![comment.id],
+    }]);
+    for comments in [None, Some(vec![])] {
+        pr.comments = comments;
+        let row = GithubPullRequestWrite::from_enriched(&pr)
+            .unwrap()
+            .merge(None);
+        assert!(row.review_threads.is_none());
+        assert!(row.review_thread_comments.is_none());
+        assert!(row.review_threads_fetched_at.is_none());
+    }
+    pr.comments = Some(vec![comment.clone()]);
+    let row = GithubPullRequestWrite::from_enriched(&pr)
+        .unwrap()
+        .merge(None);
+    assert!(row.review_threads.is_none());
+    assert!(row.review_thread_comments.is_none());
+    assert!(row.review_threads_fetched_at.is_none());
+}
+
+#[test]
+fn source_writes_remove_both_legacy_and_incoming_review_comment_copies() {
+    let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
+    let mut inline = pull_request_comment();
+    inline.source = "review_comment".into();
+    let issue = pull_request_comment();
+    let existing = serde_json::json!({"comments":[inline.clone(),issue.clone()]});
+    let sparse = pr.foreign_entity_metadata(Some(&existing)).unwrap();
+    assert_eq!(sparse["comments"], serde_json::json!([issue.clone()]));
+    pr.comments = Some(vec![inline, issue.clone()]);
+    let refreshed = pr.foreign_entity_metadata(Some(&existing)).unwrap();
+    assert_eq!(refreshed["comments"], serde_json::json!([issue]));
+}

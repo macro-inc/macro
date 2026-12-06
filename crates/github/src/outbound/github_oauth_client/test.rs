@@ -1052,3 +1052,136 @@ async fn stack_auto_merge_enable_and_disable_send_explicit_scope() {
         );
     }
 }
+
+#[test]
+fn graphql_failure_hides_provider_content_outside_explicit_recovery() {
+    let error = GithubError::Graphql(crate::domain::models::GraphqlFailure::new(
+        crate::domain::models::GraphqlFailureCategory::Forbidden,
+        "provider-secret-message".into(),
+        Some(serde_json::json!({ "secret": "provider-secret-data" })),
+    ));
+    assert!(!format!("{error:?}").contains("provider-secret"));
+    assert!(!error.to_string().contains("provider-secret"));
+    let GithubError::Graphql(failure) = error else {
+        unreachable!()
+    };
+    assert_eq!(failure.message, "provider-secret-message");
+    assert_eq!(
+        failure.partial::<serde_json::Value>(),
+        Some(serde_json::json!({ "secret": "provider-secret-data" }))
+    );
+}
+
+#[tokio::test]
+async fn draft_lookup_keeps_accessible_partial_data() {
+    let server = MockServer::start(MockResponse {
+        status: "200 OK",
+        body: serde_json::json!({
+            "data": { "repository": { "pullRequest": { "id": "PR_7", "isDraft": true } } },
+            "errors": [{ "type": "FORBIDDEN", "message": "an optional field is hidden" }]
+        })
+        .to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    assert_eq!(
+        client
+            .set_pull_request_draft("token", "owner", "repo", 7, true)
+            .await
+            .unwrap(),
+        GithubDraftOutcome::Changed { draft: true }
+    );
+    server.finish();
+}
+
+#[tokio::test]
+async fn graphql_transport_bounds_responses_and_keeps_first_refusal() {
+    use crate::domain::models::GraphqlFailureCategory;
+    for (body, expected) in [
+        (
+            serde_json::json!({"data":null,"errors":[
+                {"type":"FORBIDDEN","message":"first"},
+                {"type":"NOT_FOUND","message":"second"}
+            ]})
+            .to_string(),
+            GraphqlFailureCategory::Forbidden,
+        ),
+        (
+            "x".repeat(16 * 1024 * 1024 + 1),
+            GraphqlFailureCategory::LimitExceeded,
+        ),
+    ] {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/graphql"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(body))
+            .mount(&server)
+            .await;
+        let error = crate::outbound::graphql::execute::<serde_json::Value>(
+            &reqwest::Client::new(),
+            &server.uri(),
+            "token",
+            "query { viewer { id } }",
+            serde_json::json!({}),
+        )
+        .await
+        .unwrap_err();
+        let GithubError::Graphql(failure) = error else {
+            panic!("expected classified GraphQL failure")
+        };
+        assert_eq!(failure.category, expected);
+    }
+}
+
+#[tokio::test]
+async fn generic_graphql_pagination_keeps_state_and_rejects_null_nodes() {
+    use crate::outbound::graphql::{Connection, PageInfo, paginate};
+    let (items, count) = paginate(2, 2, 0, |cursor, count| async move {
+        assert_eq!(cursor, (count == 1).then(|| "next".to_string()));
+        Ok((
+            Connection {
+                nodes: vec![Some(count)],
+                page_info: PageInfo {
+                    has_next_page: count == 0,
+                    end_cursor: Some("next".into()),
+                },
+            },
+            count + 1,
+        ))
+    })
+    .await
+    .unwrap();
+    assert_eq!(items, vec![0, 1]);
+    assert_eq!(count, 2);
+    assert!(
+        paginate(1, 1, (), |_, ()| async {
+            Ok((
+                Connection::<u8> {
+                    nodes: vec![None],
+                    page_info: PageInfo {
+                        has_next_page: false,
+                        end_cursor: None,
+                    },
+                },
+                (),
+            ))
+        })
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn graphql_unauthorized_remains_an_authentication_failure() {
+    let server = MockServer::start(MockResponse {
+        status: "401 Unauthorized",
+        body: serde_json::json!({"message":"Bad credentials"}).to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    assert!(matches!(
+        client
+            .get_repository_merge_settings("expired-token", "owner", "repo")
+            .await,
+        Err(GithubError::ReauthenticationRequired)
+    ));
+    server.finish();
+}

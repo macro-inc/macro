@@ -30,6 +30,10 @@ async fn stored_row(
 
 fn row(github_key: &str, repository_id: Option<i64>) -> GithubPullRequestRow {
     GithubPullRequestRow {
+        review_thread_comments: None,
+        review_threads: None,
+        review_threads_fetched_at: None,
+        review_threads_installation_id: None,
         github_key: github_key.to_string(),
         repository_id,
         number: 7,
