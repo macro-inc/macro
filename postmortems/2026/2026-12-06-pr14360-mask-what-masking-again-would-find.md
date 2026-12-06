@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14360
 title: "fix(secret-masking): mask what masking again would find"
 date: 2026-12-06
 area: "secret-masking"
@@ -22,7 +22,7 @@ source: written
 
 # fix(secret-masking): mask what masking again would find
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14360](https://github.com/macro-inc/macro/pull/14360).
 
 ## Symptom
 
