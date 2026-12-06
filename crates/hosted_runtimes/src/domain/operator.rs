@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::domain::claude_sign_in::{self, ClaudeSignInNotices, ClaudeSignInPass, ClaudeSignIns};
 use crate::domain::enrollment::{Enrollment, EnrollmentGeneration, EnrollmentIssueError};
+use crate::domain::guest::command::{self, GuestCommandRetention};
 use crate::domain::ids::{ComputerId, PairingId};
 use crate::domain::lifecycle::{
     Backoff, DAEMON_GRACE, Effect, EffectWorker, Event, Failure, HostId, Phase, TimerKind, backoff,
@@ -234,6 +235,17 @@ where
         Notices: ClaudeSignInNotices,
     {
         claude_sign_in::notify_due(self.clock.now(), sign_ins, notices)
+            .await
+            .map_err(internal)
+    }
+
+    /// Expire teammate guest commands that will get no outcome, and delete
+    /// those past their retention; see [`command::prune`].
+    pub async fn prune_guest_commands<Store: GuestCommandRetention>(
+        &self,
+        store: &Store,
+    ) -> Result<command::Pruned, ComputerError> {
+        command::prune(store, self.clock.now())
             .await
             .map_err(internal)
     }

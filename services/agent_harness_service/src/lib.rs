@@ -1909,6 +1909,7 @@ pub async fn run() -> anyhow::Result<()> {
                 service_shutdown.clone(),
             )
             .await,
+            hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
             &computer_tasks,
             service_shutdown.clone(),
         );
