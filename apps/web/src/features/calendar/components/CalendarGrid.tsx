@@ -51,6 +51,7 @@ import {
   taskDueFlagId,
   taskIdOfDueFlag,
 } from '../core/calendar-task';
+import { CALENDAR_SLOT_MINUTES } from '../core/composer-timing';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import {
   type CalendarTaskDrop,
@@ -741,7 +742,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       // A zero-distance selection lets a click create one snapped time slot,
       // while pointer movement still supports selecting a longer range.
       selectMinDistance={0}
-      snapDuration="00:15:00"
+      snapDuration={{ minutes: CALENDAR_SLOT_MINUTES }}
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={

@@ -15,10 +15,10 @@ export function ComposerFieldRow(
       class={cn(
         'grid min-w-0 items-start gap-x-3',
         props.section
-          ? 'calendar-composer-section relative isolate grid-cols-[20px_minmax(0,1fr)] px-6 py-2 hover:bg-hover'
+          ? 'calendar-composer-section relative isolate grid-cols-[--spacing(5)_minmax(0,1fr)] px-6 py-2 hover:bg-hover'
           : props.size === 'md'
-            ? 'grid-cols-[20px_minmax(0,1fr)] py-0.5'
-            : 'grid-cols-[18px_minmax(0,1fr)] py-[3px]',
+            ? 'grid-cols-[--spacing(5)_minmax(0,1fr)] py-0.5'
+            : 'grid-cols-[--spacing(4.5)_minmax(0,1fr)] py-0.75',
         props.class
       )}
     >

@@ -589,7 +589,7 @@ export function EventDetails(props: {
             </span>
             {/* Pulled back by the row button's inset so its text lines up
               with the other rows' text. */}
-            <div class="-my-1.5 -ml-[13px] min-w-0">
+            <div class="-my-1.5 -ml-3.25 min-w-0">
               <CalendarCallSummary
                 showMark={false}
                 choice={meeting().kind}

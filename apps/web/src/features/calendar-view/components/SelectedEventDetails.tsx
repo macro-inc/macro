@@ -7,6 +7,7 @@ import {
   useCalendarGuestInvitesFlag,
   useCalendarInvitationForwardFlag,
 } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { CALENDAR_COMPOSER_DOCK_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarPanelPlacement } from '@app/features/calendar/primitives/create-calendar-panel-placement';
 import {
   type CalendarEvent,
@@ -579,7 +580,9 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
             }}
             style={{
               height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
-              width: docked() ? `${dockRect()?.width ?? 384}px` : undefined,
+              width: docked()
+                ? `${dockRect()?.width ?? CALENDAR_COMPOSER_DOCK_WIDTH}px`
+                : undefined,
               'max-height': `${maxHeight()}px`,
             }}
             onInteractOutside={(event) => {

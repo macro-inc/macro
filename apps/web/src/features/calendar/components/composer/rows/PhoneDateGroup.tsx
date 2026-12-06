@@ -94,7 +94,7 @@ export function PhoneDateGroup(props: {
         <Show
           when={open()}
           fallback={
-            <SheetRow icon={<ClockIcon class="size-[18px]" />}>
+            <SheetRow icon={<ClockIcon class="size-4.5" />}>
               <ComposerSummary
                 name="date"
                 disabled={
@@ -112,7 +112,7 @@ export function PhoneDateGroup(props: {
             </SheetRow>
           }
         >
-          <SheetRow icon={<ClockIcon class="size-[18px]" />}>
+          <SheetRow icon={<ClockIcon class="size-4.5" />}>
             <div class="flex min-h-11 flex-wrap items-center gap-2 py-1">
               <WhenDate endpoint="start" desktop />
               <Show when={!model.state().allDay}>

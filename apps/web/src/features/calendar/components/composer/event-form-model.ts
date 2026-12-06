@@ -34,6 +34,10 @@ import {
   type CalendarCallChoice,
   getCalendarCall,
 } from '../../core/calendar-call';
+import {
+  nextDraftStart,
+  TIMED_DRAFT_MINUTES,
+} from '../../core/composer-timing';
 import { clockInstantIn } from '../../primitives/composer-time-zone';
 import type { CalendarEvent, CalendarSource } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
@@ -515,14 +519,12 @@ export function convertTimesForAllDay(
       end: state.end.slice(0, 10),
     };
   }
-  const nextHalfHour = addMinutes(
-    startOfHour(reference),
-    reference.getMinutes() < 30 ? 30 : 60
-  );
+  const nextHalfHour = nextDraftStart(reference);
   const startTime =
     previousTimes?.start.slice(11) || format(nextHalfHour, 'HH:mm');
   const endTime =
-    previousTimes?.end.slice(11) || format(addHours(nextHalfHour, 1), 'HH:mm');
+    previousTimes?.end.slice(11) ||
+    format(addMinutes(nextHalfHour, TIMED_DRAFT_MINUTES), 'HH:mm');
   const start = `${state.start.slice(0, 10)}T${startTime}`;
   let end = `${state.end.slice(0, 10)}T${endTime}`;
   if (
