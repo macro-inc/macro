@@ -39,7 +39,7 @@ just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited dec
 Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
 `report/report.html` (renders, references, diffs), `roundtrip/`, `bench.json`, and `scoreboard.md`,
 which `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM,
-slides below 0.7 and 0.8, score and round-trip results, and metric M4: the corpus totals of first
+slides below 0.7 and 0.8, mean ΔE, score and round-trip results, and metric M4: the corpus totals of first
 paint, thumbnail strip and text edit in milliseconds, from `pptx_corpus bench`, native). `PPTX_JOBS` sets LibreOffice workers (4).
 `pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
 scoreboard row) when a reference render fails.
@@ -203,6 +203,12 @@ Segoe UI…) still differ from what PowerPoint shows.
 `baseline.json` records, for every slide of every deck, a render fingerprint
 (a 32-column grid of 4-bit luminance cells at 320 px) and, when references
 were available, the SSIM and mismatched-pixel fraction against them.
+
+SSIM compares luminance only, so `score` also reports each slide's mean
+CIEDE2000 colour difference (ΔE, at half resolution; about 2.3 is just
+noticeable) in `scores.json` and the report. It catches colour-only changes,
+such as a label turning red, and is informational: the baseline doesn't
+record it and nothing fails on it.
 
 - `cargo test -p pptx_engine --test corpus` (part of the normal test run, about
   30 s in a debug build) opens every deck, renders every slide, compares the
