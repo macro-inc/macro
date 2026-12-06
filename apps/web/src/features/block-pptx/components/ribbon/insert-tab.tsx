@@ -91,7 +91,7 @@ export function InsertTab(props: {
           disabled={ro()}
           onClick={() => fireAndForget(c.addSlide(), 'pptx-editor')}
         >
-          <Plus />
+          <Plus class="size-4" />
           New slide
         </RibbonTextButton>
         <RibbonPopover
@@ -140,7 +140,7 @@ export function InsertTab(props: {
           disabled={ro()}
           onClick={() => fileInput.click()}
         >
-          <ImageIcon />
+          <ImageIcon class="size-4" />
           Pictures
         </RibbonTextButton>
         <input
@@ -201,7 +201,7 @@ export function InsertTab(props: {
             data-testid="pptx-insert-smartart"
             onClick={() => props.onSmartArt?.()}
           >
-            <Graph />
+            <Graph class="size-4" />
             SmartArt
           </RibbonTextButton>
         ) : null}
@@ -214,7 +214,7 @@ export function InsertTab(props: {
           data-testid="pptx-insert-video"
           onClick={() => videoInput.click()}
         >
-          <FilmStrip />
+          <FilmStrip class="size-4" />
           Video
         </RibbonTextButton>
         <RibbonTextButton
@@ -224,7 +224,7 @@ export function InsertTab(props: {
           data-testid="pptx-insert-audio"
           onClick={() => audioInput.click()}
         >
-          <SpeakerHigh />
+          <SpeakerHigh class="size-4" />
           Audio
         </RibbonTextButton>
         <input
@@ -262,7 +262,7 @@ export function InsertTab(props: {
           data-testid="pptx-insert-comment"
           onClick={() => env.review?.comments.newComment()}
         >
-          <ChatText />
+          <ChatText class="size-4" />
           Comment
         </RibbonTextButton>
       </RibbonGroup>
@@ -273,7 +273,7 @@ export function InsertTab(props: {
           data-testid="pptx-insert-textbox"
           onClick={() => fireAndForget(c.insertTextBox(), 'pptx-editor')}
         >
-          <TextT />
+          <TextT class="size-4" />
           Text box
         </RibbonTextButton>
         <HeaderFooterButtons />
@@ -284,7 +284,7 @@ export function InsertTab(props: {
           disabled={ro() || (!c.textActive() && env.selection().length === 0)}
           onClick={() => env.openLink()}
         >
-          <LinkIcon />
+          <LinkIcon class="size-4" />
           Link
         </RibbonTextButton>
       </RibbonGroup>
@@ -298,7 +298,7 @@ export function InsertTab(props: {
               disabled={ro()}
               onClick={() => equation().start()}
             >
-              <Pi />
+              <Pi class="size-4" />
               Equation
             </RibbonTextButton>
             <RibbonPopover

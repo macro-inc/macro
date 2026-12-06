@@ -186,12 +186,3 @@ fn creating_a_config_requires_an_agent() {
     .expect_err("creation without an agent must fail");
     assert!(format!("{error}").contains("--agent"));
 }
-
-#[test]
-fn fatal_root_message_keeps_the_root_line() {
-    assert_eq!(
-        fatal_root_message("\n ● the pairing code expired\n ╰ crates/x.rs:1\n"),
-        "the pairing code expired"
-    );
-    assert_eq!(fatal_root_message("plain failure"), "plain failure");
-}

@@ -1,6 +1,12 @@
 import { match, P } from 'ts-pattern';
 import type {
+  ApprovalRequestState,
+  ApprovalRequestStatus,
+} from '../core/approval';
+import type {
   AgentRequestEvent,
+  ApprovalDanger,
+  ApprovalScreenshot,
   CredentialNeed,
   CredentialRequestState,
   CredentialRequestStatus,
@@ -14,6 +20,18 @@ const STATUSES = [
   'declined',
   'expired',
 ] as const;
+
+const DANGERS = [
+  'payment',
+  'send_money',
+  'delete_data',
+  'irreversible_submit',
+  'share_secret',
+  'post_publicly',
+  'accept_terms',
+  'contact_outsider',
+] as const;
+const APPROVAL_STATUSES = ['open', 'approved', 'declined', 'expired'] as const;
 
 function field(fields: object, key: string): unknown {
   return Reflect.get(fields, key);
@@ -38,6 +56,34 @@ function status(value: unknown): CredentialRequestStatus | undefined {
   return STATUSES.find((each) => each === value);
 }
 
+function danger(value: unknown): ApprovalDanger | undefined {
+  return DANGERS.find((each) => each === value);
+}
+
+function approvalStatus(value: unknown): ApprovalRequestStatus | undefined {
+  return APPROVAL_STATUSES.find((each) => each === value);
+}
+
+function dimension(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : undefined;
+}
+
+/**
+ * The screenshot, null when there is none, undefined when it is there but
+ * unreadable (a request whose card could not reserve its room).
+ */
+function screenshot(value: unknown): ApprovalScreenshot | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object') return undefined;
+  const fileId = text(value, 'file_id');
+  const width = dimension(field(value, 'width'));
+  const height = dimension(field(value, 'height'));
+  if (!fileId || !width || !height) return undefined;
+  return { fileId, width, height };
+}
+
 /**
  * The payload of an `agent_requested` timeline activity, frozen when the agent
  * posted it, in the timeline's snake_case like every activity payload. A
@@ -52,31 +98,32 @@ export function decodeAgentRequestPayload(
   const agentUserId = text(payload, 'agent_user_id');
   const expiresAt = text(payload, 'expires_at');
   const purpose = field(payload, 'purpose');
-  const host = nullableText(payload, 'host');
-  const addressedTo = field(payload, 'addressed_to');
-  const asked = need(field(payload, 'need'));
-  if (
-    field(payload, 'kind') !== 'credential' ||
-    !requestId ||
-    !agentUserId ||
-    !expiresAt ||
-    typeof purpose !== 'string' ||
-    host === undefined ||
-    !asked
-  )
+  if (!requestId || !agentUserId || !expiresAt || typeof purpose !== 'string')
     return undefined;
-  return {
-    kind: 'credential',
+  const common = {
     requestId,
-    need: asked,
-    host: host || null,
     purpose,
     agentUserId,
     expiresAt,
-    addressedTo: match(addressedTo)
+    addressedTo: match(field(payload, 'addressed_to'))
       .with(P.array(P.string), (ids) => ids)
       .otherwise(() => []),
   };
+  return match(field(payload, 'kind'))
+    .returnType<AgentRequestEvent | undefined>()
+    .with('credential', () => {
+      const host = nullableText(payload, 'host');
+      const asked = need(field(payload, 'need'));
+      if (host === undefined || !asked) return undefined;
+      return { ...common, kind: 'credential', need: asked, host: host || null };
+    })
+    .with('approval', () => {
+      const risk = danger(field(payload, 'danger'));
+      const shot = screenshot(field(payload, 'screenshot'));
+      if (!risk || shot === undefined) return undefined;
+      return { ...common, kind: 'approval', danger: risk, screenshot: shot };
+    })
+    .otherwise(() => undefined);
 }
 
 /**
@@ -112,6 +159,39 @@ export function decodeCredentialRequestState(
     answeredAt,
     expiresAt,
     itemId,
+    canAnswer,
+  };
+}
+
+/**
+ * An approval request's live state and the approve and decline responses, in
+ * the routes' camelCase, for `requestId` (the body does not repeat it).
+ * Undefined when the body is not a state this client can read.
+ */
+export function decodeApprovalRequestState(
+  body: unknown,
+  requestId: string
+): ApprovalRequestState | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const current = approvalStatus(field(body, 'status'));
+  const expiresAt = text(body, 'expiresAt');
+  const answeredBy = nullableText(body, 'answeredBy');
+  const answeredAt = nullableText(body, 'answeredAt');
+  const canAnswer = field(body, 'canAnswer');
+  if (
+    !current ||
+    !expiresAt ||
+    answeredBy === undefined ||
+    answeredAt === undefined ||
+    typeof canAnswer !== 'boolean'
+  )
+    return undefined;
+  return {
+    requestId,
+    status: current,
+    answeredBy,
+    answeredAt,
+    expiresAt,
     canAnswer,
   };
 }

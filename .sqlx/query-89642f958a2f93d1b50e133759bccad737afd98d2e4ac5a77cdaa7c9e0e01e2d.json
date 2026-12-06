@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, harness_id AS \"harness_id!\"\n            FROM hosted_runtime\n            -- An agent teammate's computer runs no harnessd.\n            WHERE awake AND hibernated_at IS NULL AND harness_id IS NOT NULL\n              AND agent_user_id IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "harness_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "89642f958a2f93d1b50e133759bccad737afd98d2e4ac5a77cdaa7c9e0e01e2d"
+}
