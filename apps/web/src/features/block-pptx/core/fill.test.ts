@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeFill, transparencyOf } from './fill';
+import { backgroundFill, mergeFill, transparencyOf } from './fill';
 
 describe('mergeFill', () => {
   it('keeps a translucent fill translucent when its color changes', () => {
@@ -69,5 +69,28 @@ describe('transparencyOf', () => {
   it('reads opacity as percent transparency', () => {
     expect(transparencyOf(undefined)).toBe(0);
     expect(transparencyOf(0.4)).toBe(60);
+  });
+});
+
+describe('backgroundFill', () => {
+  it('copies what the slide shows, following the layout when it does', () => {
+    expect(
+      backgroundFill({ kind: 'solid', color: '#FF0000', own: false })
+    ).toBe(null);
+    expect(
+      backgroundFill({ kind: 'solid', color: '#FF0000', alpha: 0.5, own: true })
+    ).toEqual({ kind: 'solid', color: '#FF0000', alpha: 0.5 });
+    expect(
+      backgroundFill({
+        kind: 'gradient',
+        color: '#FF0000',
+        gradient: { colors: ['#FF0000', '#0000FF'], angle: 45 },
+        own: true,
+      })
+    ).toEqual({ kind: 'gradient', colors: ['#FF0000', '#0000FF'], angle: 45 });
+  });
+
+  it('cannot copy a picture background', () => {
+    expect(backgroundFill({ kind: 'picture', own: true })).toBeUndefined();
   });
 });

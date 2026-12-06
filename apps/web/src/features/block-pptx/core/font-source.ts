@@ -1,10 +1,10 @@
 /**
  * Where the font picker's list comes from, and how it is laid out.
  *
- * `PptxFontSource` is the contract the shared font catalog (Google Fonts plus
- * the deck's embedded fonts, MACRO-7992) implements; until it lands, the
- * editor uses a source over `COMMON_FONTS`. Theme fonts are not the source's:
- * they come from the deck's outline.
+ * `PptxFontSource` is the contract `createPptxFontSource` implements over
+ * the engine's fonts (the deck's embedded fonts included) and the shared
+ * Google Fonts catalog. Theme fonts are not the source's: they come from the
+ * deck's outline.
  */
 
 import type { Accessor } from 'solid-js';

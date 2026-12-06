@@ -178,7 +178,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
-  await page.getByTestId('pptx-chart-apply').click();
+  await page.getByTestId('pptx-chart-data-close').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await leave(page, 'pptx-tab-chart-design');
@@ -314,6 +314,18 @@ test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
   const fit = Number.parseInt((await status.textContent()) ?? '', 10);
   expect(fit).toBeGreaterThan(0);
   await expect(box).toHaveValue(String(fit));
+  // Typing the shown percentage sets that zoom: Fit no longer follows the
+  // window.
+  await box.fill(String(fit));
+  await box.press('Enter');
+  const size = page.viewportSize();
+  if (!size) throw new Error('No viewport.');
+  await page.setViewportSize({
+    width: size.width - 300,
+    height: size.height - 200,
+  });
+  await expect(status).toHaveText(new RegExp(`^${fit}`));
+  await page.setViewportSize(size);
   // Zooming in steps from that, not from 100%.
   await page.getByRole('button', { name: 'Zoom in' }).first().click();
   await expect

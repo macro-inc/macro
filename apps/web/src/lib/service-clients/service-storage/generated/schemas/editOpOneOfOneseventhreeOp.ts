@@ -10,5 +10,5 @@ export type EditOpOneOfOneseventhreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneseventhreeOp = {
-  mergeShapes: 'mergeShapes',
+  setCustomGeometry: 'setCustomGeometry',
 } as const;

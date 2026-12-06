@@ -735,7 +735,10 @@ export function RibbonPopover(props: {
           when={large() || sheet}
           fallback={
             <>
-              {props.icon}
+              {/* The label names the button; a glyph icon (Aa, A⁺) is decoration. */}
+              <span aria-hidden="true" class="contents">
+                {props.icon}
+              </span>
               <Show when={props.text}>
                 {(text) => (
                   <Show when={props.icon !== undefined} fallback={text()}>
@@ -748,6 +751,7 @@ export function RibbonPopover(props: {
           }
         >
           <span
+            aria-hidden="true"
             class={cn(
               'flex size-7 shrink-0 items-center justify-center',
               sheet ? '[&_svg]:size-5' : '[&_svg]:size-6'
@@ -769,6 +773,7 @@ export function RibbonPopover(props: {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          aria-label={props.label}
           as={Dropdown.ContentFrame}
           data-ribbon-menu
           data-testid={props.menuTestId}
@@ -1066,6 +1071,11 @@ export function NumberField(props: {
   disabled?: boolean;
   testId?: string;
   precision?: number;
+  /**
+   * Commits a typed number even when it equals the value shown (zoom: typing
+   * the Fit percentage sets that zoom, leaving Fit).
+   */
+  commitUnchanged?: boolean;
 }) {
   const format = (value: number | undefined) =>
     value === undefined
@@ -1098,7 +1108,8 @@ export function NumberField(props: {
       Math.max(props.min ?? Number.NEGATIVE_INFINITY, n)
     );
     el.value = format(clamped);
-    if (clamped !== props.value) props.onCommit(clamped);
+    if (props.commitUnchanged || clamped !== props.value)
+      props.onCommit(clamped);
   };
   return (
     <label

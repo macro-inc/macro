@@ -48,3 +48,34 @@ fn change_bars_mark_lines_with_tracked_changes() {
     assert_eq!(bars(&inserted, false), 0.0);
     assert_eq!(bars(formatted, false), 0.0);
 }
+
+/// The right edge of the ink drawn on the first page.
+fn ink_right(body: &str) -> f32 {
+    let doc = Document::open(docx(body, &Parts::default())).expect("open");
+    let layout = doc.layout_with(fonts(), &LayoutOptions::default());
+    let mut images = ImageCache::new();
+    let mut r = Renderer {
+        doc: &doc,
+        fonts: fonts(),
+        images: &mut images,
+    };
+    r.page_nodes(&layout.pages[0])
+        .iter()
+        .filter_map(|n| match n {
+            Node::Fill { path, .. } => path.bounds(),
+            _ => None,
+        })
+        // Glyphs, not the page.
+        .filter(|b| b.w < 100.0)
+        .map(|b| b.x + b.w)
+        .fold(f32::NEG_INFINITY, f32::max)
+}
+
+#[test]
+fn a_combining_mark_after_a_space_is_drawn() {
+    let alone = ink_right(r#"<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r></w:p>"#);
+    // Shaping puts the acute in the space's cluster: it is still drawn,
+    // over the space after the A.
+    let marked = ink_right("<w:p><w:r><w:t xml:space=\"preserve\">A \u{0301}</w:t></w:r></w:p>");
+    assert!(marked > alone + 1.0, "{marked} vs {alone}");
+}

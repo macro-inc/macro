@@ -5,6 +5,7 @@
 
 import type { AiEngine } from '@core/ai-engine/client';
 import type { EditResult } from '@core/ai-engine/types';
+import type { GoogleFontSource } from '@core/fonts/google-source';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 import type { AiPeer, AiPresence, Version } from '../core/presence';
 
@@ -66,11 +67,7 @@ export interface AiLocalFont {
  * Where text layout gets fonts: Google Fonts stylesheets and files, and
  * the fonts on this computer (the Figma editor's source fulfils it).
  */
-export interface AiFontSource {
-  /** A stylesheet's text (Google's css2 API). */
-  stylesheet: (url: string) => Promise<string>;
-  /** A font file. */
-  file: (url: string) => Promise<ArrayBuffer>;
+export interface AiFontSource extends GoogleFontSource {
   /** The fonts on this computer already permitted, without asking. */
   grantedLocalFonts?: () => Promise<AiLocalFont[] | null>;
 }

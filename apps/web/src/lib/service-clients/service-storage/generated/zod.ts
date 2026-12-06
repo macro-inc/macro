@@ -32356,35 +32356,41 @@ export const copyPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreetwo = 0;
-
-export const copyPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeMinThreesix = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreethree = 0;
 
-export const copyPresentationBodyOperationsItemShapesItemMin = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinThreefour = 0;
+export const copyPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeMinThreeseven = 0;
 
+export const copyPresentationBodyOperationsItemSlideMinThreefour = 0;
+
+export const copyPresentationBodyOperationsItemShapesItemMin = 0;
+
 export const copyPresentationBodyOperationsItemSlideMinThreefive = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinThreeeight = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreesix = 0;
 
+export const copyPresentationBodyOperationsItemSlideMinThreeseven = 0;
+
 export const copyPresentationBodyOperationsItemAfterMinOne = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinThreeseven = 0;
+export const copyPresentationBodyOperationsItemSlideMinThreeeight = 0;
 
 export const copyPresentationBodyOperationsItemAdvanceAfterMsMin = 0;
 
 export const copyPresentationBodyOperationsItemDurationMsMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinThreeeight = 0;
+export const copyPresentationBodyOperationsItemSlideMinThreenine = 0;
 
 export const copyPresentationBodyOperationsItemAnimationsItemDelayMsMin = 0;
 
@@ -32394,7 +32400,7 @@ export const copyPresentationBodyOperationsItemAnimationsItemParagraphMin = 0;
 
 export const copyPresentationBodyOperationsItemAnimationsItemShapeIdMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinThreenine = 0;
+export const copyPresentationBodyOperationsItemSlideMinFourzero = 0;
 
 export const copyPresentationBodyOperationsItemAnimationDelayMsMin = 0;
 
@@ -32406,17 +32412,13 @@ export const copyPresentationBodyOperationsItemAnimationShapeIdMin = 0;
 
 export const copyPresentationBodyOperationsItemIndexMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourzero = 0;
+export const copyPresentationBodyOperationsItemSlideMinFourone = 0;
 
 export const copyPresentationBodyOperationsItemIndexesItemMin = 0;
 
 export const copyPresentationBodyOperationsItemShapeIdsItemMin = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourone = 0;
-
 export const copyPresentationBodyOperationsItemSlideMinFourtwo = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinThreeeight = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFourthree = 0;
 
@@ -32424,13 +32426,17 @@ export const copyPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFourfour = 0;
 
-export const copyPresentationBodyOperationsItemShapesItemMinOne = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourzero = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFourfive = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourzero = 0;
+export const copyPresentationBodyOperationsItemShapesItemMinOne = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFoursix = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFourone = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinFourseven = 0;
 
 export const copyPresentationBodyOperationsItemFromShapeMin = 0;
 
@@ -32438,15 +32444,15 @@ export const copyPresentationBodyOperationsItemFromSlideMin = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinTwo = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFourseven = 0;
-
-export const copyPresentationBodyOperationsItemShapeMinFourone = 0;
-
 export const copyPresentationBodyOperationsItemSlideMinFoureight = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFourtwo = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinFournine = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinThree = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFournine = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivezero = 0;
 
 export const copyPresentationBodyOperationsItemGlowColorDefault = null;
 export const copyPresentationBodyOperationsItemGlowSizePtDefault = null;
@@ -32467,16 +32473,16 @@ export const copyPresentationBodyOperationsItemShadowSizePctDefault = null;
 export const copyPresentationBodyOperationsItemShadowTransparencyDefault = null;
 export const copyPresentationBodyOperationsItemShapesItemMinFour = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivezero = 0;
+export const copyPresentationBodyOperationsItemSlideMinFiveone = 0;
 
 export const copyPresentationBodyOperationsItemSoftEdgeSizePtDefault = null;
-export const copyPresentationBodyOperationsItemShapeMinFourtwo = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourthree = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFiveone = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivetwo = 0;
 
 export const copyPresentationBodyOperationsItemShapesItemMinFive = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivetwo = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivethree = 0;
 
 export const copyPresentationBodyOperationsItemSlidesItemMin = 0;
 
@@ -32500,13 +32506,11 @@ export const copyPresentationBodyOperationsItemLayoutMinFour = 0;
 
 export const copyPresentationBodyOperationsItemLayoutMinFive = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinFivethree = 0;
+export const copyPresentationBodyOperationsItemSlideMinFivefour = 0;
 
 export const copyPresentationBodyOperationsItemStyleMinOne = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourthree = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinFivefour = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourfour = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFivefive = 0;
 
@@ -32518,6 +32522,8 @@ export const copyPresentationBodyOperationsItemSlideMinFiveeight = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinFivenine = 0;
 
+export const copyPresentationBodyOperationsItemSlideMinSixzero = 0;
+
 export const copyPresentationBodyOperationsItemAtOffsetMinOne = 0;
 
 export const copyPresentationBodyOperationsItemAtParagraphMinOne = 0;
@@ -32526,9 +32532,9 @@ export const copyPresentationBodyOperationsItemCellColMinSeven = 0;
 
 export const copyPresentationBodyOperationsItemCellRowMinSeven = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourfour = 0;
+export const copyPresentationBodyOperationsItemShapeMinFourfive = 0;
 
-export const copyPresentationBodyOperationsItemSlideMinSixzero = 0;
+export const copyPresentationBodyOperationsItemSlideMinSixone = 0;
 
 export const copyPresentationBodyOperationsItemCellColMinEight = 0;
 
@@ -32538,19 +32544,19 @@ export const copyPresentationBodyOperationsItemIndexMinOne = 0;
 
 export const copyPresentationBodyOperationsItemParagraphMin = 0;
 
-export const copyPresentationBodyOperationsItemShapeMinFourfive = 0;
-
-export const copyPresentationBodyOperationsItemSlideMinSixone = 0;
-
-export const copyPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
-
 export const copyPresentationBodyOperationsItemShapeMinFoursix = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinSixtwo = 0;
 
+export const copyPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeMinFourseven = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinSixthree = 0;
+
+export const copyPresentationBodyOperationsItemShapeMinFoureight = 0;
+
+export const copyPresentationBodyOperationsItemSlideMinSixfour = 0;
 
 export const copyPresentationBody = zod
   .object({
@@ -33447,7 +33453,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -34073,6 +34079,175 @@ export const copyPresentationBody = zod
               ),
             zod
               .object({
+                cells: zod
+                  .array(
+                    zod
+                      .object({
+                        cell: zod
+                          .string()
+                          .describe(
+                            "The cell on the chart's data sheet (`B2`)."
+                          ),
+                        value: zod
+                          .union([
+                            zod
+                              .object({
+                                type: zod.enum(['empty']),
+                              })
+                              .describe('Nothing (the cell keeps its style).'),
+                            zod
+                              .object({
+                                type: zod.enum(['number']),
+                                value: zod.number().describe('The value.'),
+                              })
+                              .describe('A number.'),
+                            zod
+                              .object({
+                                text: zod.string().describe('The text.'),
+                                type: zod.enum(['text']),
+                              })
+                              .describe('Text.'),
+                            zod
+                              .object({
+                                formula: zod
+                                  .string()
+                                  .describe(
+                                    'The formula without its leading `=` (`SUM(B2:B3)`).'
+                                  ),
+                                result: zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        type: zod.enum(['empty']),
+                                      })
+                                      .describe('No result.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['number']),
+                                        value: zod
+                                          .number()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('A number.'),
+                                    zod
+                                      .object({
+                                        text: zod
+                                          .string()
+                                          .describe('The text.'),
+                                        type: zod.enum(['text']),
+                                      })
+                                      .describe('Text.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['bool']),
+                                        value: zod
+                                          .boolean()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('`TRUE` or `FALSE`.'),
+                                    zod
+                                      .object({
+                                        code: zod
+                                          .string()
+                                          .describe(
+                                            'The error as Excel writes it.'
+                                          ),
+                                        type: zod.enum(['error']),
+                                      })
+                                      .describe('An error such as `#DIV\/0!`.'),
+                                  ])
+                                  .describe(
+                                    "A formula's calculated result in a [`ChartCellValue::Formula`]."
+                                  ),
+                                type: zod.enum(['formula']),
+                              })
+                              .describe(
+                                "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas)."
+                              ),
+                          ])
+                          .describe(
+                            "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+                          ),
+                      })
+                      .describe(
+                        'One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.'
+                      )
+                  )
+                  .describe("Cells to write on the chart's data sheet."),
+                op: zod.enum(['setChartCells']),
+                ranges: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        categories: zod
+                          .string()
+                          .nullish()
+                          .describe(
+                            'The category labels: one row or column (absent when the chart has none).'
+                          ),
+                        series: zod
+                          .array(
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
+                                values: zod
+                                  .string()
+                                  .describe(
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
+                                  ),
+                              })
+                              .describe(
+                                "Where one series' name and values live."
+                              )
+                          )
+                          .describe('The series in plot order.'),
+                      })
+                      .describe(
+                        "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`)."
+                      ),
+                  ])
+                  .optional(),
+                shape: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemShapeMinThreefive)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(copyPresentationBodyOperationsItemSlideMinThreetwo)
+                  .describe('Slide id.'),
+              })
+              .describe(
+                "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline."
+              ),
+            zod
+              .object({
                 grouping: zod
                   .string()
                   .nullish()
@@ -34087,11 +34262,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setChartType']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreefive)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreesix)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreetwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34134,11 +34309,11 @@ export const copyPresentationBody = zod
                   .describe('Series colors.'),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreesix)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreeseven)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreethree)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreefour)
                   .describe('Slide id.'),
                 title: zod
                   .string()
@@ -34160,7 +34335,7 @@ export const copyPresentationBody = zod
                   .describe('Ids of the shapes to group (at least two).'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreefour)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreefive)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34171,11 +34346,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['ungroupShape']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreeseven)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreeeight)
                   .describe('Group id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreefive)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreesix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34199,7 +34374,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreesix)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreeseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34234,7 +34409,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setSlideLayout']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreeseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreeeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34278,7 +34453,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setTransition']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreeeight)
+                  .min(copyPresentationBodyOperationsItemSlideMinThreenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34394,7 +34569,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setAnimations']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinThreenine)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34509,7 +34684,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['addAnimation']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourzero)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourone)
                   .describe('Slide id.'),
               })
               .describe("Adds a new animation to a slide's sequence."),
@@ -34534,7 +34709,7 @@ export const copyPresentationBody = zod
                   .describe('Shapes whose animations to remove.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourone)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34559,7 +34734,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourtwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourthree)
                   .nullish()
                   .describe('Slide id; omit to replace on every slide.'),
                 wholeWord: zod
@@ -34577,11 +34752,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setAltText']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreeeight)
+                  .min(copyPresentationBodyOperationsItemShapeMinThreenine)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourthree)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourfour)
                   .describe('Slide id.'),
                 text: zod.string().describe('Alt text.'),
               })
@@ -34594,11 +34769,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setShapeName']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinThreenine)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourzero)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourfour)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourfive)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34621,7 +34796,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourfive)
+                  .min(copyPresentationBodyOperationsItemSlideMinFoursix)
                   .describe('Slide id.'),
                 tip: zod
                   .string()
@@ -34637,11 +34812,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setShapeHidden']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourzero)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourone)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFoursix)
+                  .min(copyPresentationBodyOperationsItemSlideMinFourseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -34669,7 +34844,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids to restyle.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFourseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinFoureight)
                   .describe('Slide id of the shapes to restyle.'),
               })
               .describe(
@@ -34708,11 +34883,11 @@ export const copyPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourone)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourtwo)
                   .describe('Picture id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFoureight)
+                  .min(copyPresentationBodyOperationsItemSlideMinFournine)
                   .describe('Slide id.'),
                 top: zod
                   .number()
@@ -34758,7 +34933,7 @@ export const copyPresentationBody = zod
                   .describe('Ids of the pictures.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFournine)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivezero)
                   .describe('Slide id.'),
                 transparency: zod
                   .number()
@@ -34928,7 +35103,7 @@ export const copyPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivezero)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveone)
                   .describe('Slide id.'),
                 softEdge: zod
                   .union([
@@ -35106,11 +35281,11 @@ export const copyPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourtwo)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourthree)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveone)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivetwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35141,7 +35316,7 @@ export const copyPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivetwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35479,7 +35654,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['setBackgroundStyle']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivethree)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivefour)
                   .describe('Slide, master, or layout id.'),
                 style: zod
                   .number()
@@ -35505,14 +35680,14 @@ export const copyPresentationBody = zod
                 op: zod.enum(['addComment']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourthree)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourfour)
                   .nullish()
                   .describe(
                     "Shape id to attach the comment to (its marker sits at the\nshape's top-right corner); omit or null for the slide itself."
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivefour)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivefive)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -35550,7 +35725,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['replyComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivefive)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivesix)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -35563,7 +35738,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['editComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivesix)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveseven)
                   .describe('Slide id.'),
                 text: zod.string().describe('The new text.'),
               })
@@ -35579,7 +35754,7 @@ export const copyPresentationBody = zod
                   .describe('`true` resolves; `false` reopens.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveseven)
+                  .min(copyPresentationBodyOperationsItemSlideMinFiveeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35591,7 +35766,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['deleteComment']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFiveeight)
+                  .min(copyPresentationBodyOperationsItemSlideMinFivenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35602,7 +35777,7 @@ export const copyPresentationBody = zod
                 op: zod.enum(['deleteAllComments']),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinFivenine)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixzero)
                   .nullish()
                   .describe('Slide id (omit or null: all slides).'),
               })
@@ -35667,14 +35842,14 @@ export const copyPresentationBody = zod
                 op: zod.enum(['insertEquation']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourfour)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourfive)
                   .nullish()
                   .describe(
                     'Shape whose text gets the equation; omit (or null) to add a new\ntext box holding only the equation.'
                   ),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixzero)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixone)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35729,11 +35904,11 @@ export const copyPresentationBody = zod
                   .describe('Paragraph index.'),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourfive)
+                  .min(copyPresentationBodyOperationsItemShapeMinFoursix)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixone)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35862,7 +36037,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -35904,11 +36079,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['editSmartArt']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFoursix)
+                  .min(copyPresentationBodyOperationsItemShapeMinFourseven)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixtwo)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -35919,11 +36094,11 @@ export const copyPresentationBody = zod
                 op: zod.enum(['convertSmartArt']),
                 shape: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemShapeMinFourseven)
+                  .min(copyPresentationBodyOperationsItemShapeMinFoureight)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(copyPresentationBodyOperationsItemSlideMinSixthree)
+                  .min(copyPresentationBodyOperationsItemSlideMinSixfour)
                   .describe('Slide id.'),
                 to: zod
                   .enum(['shapes', 'text'])
@@ -36260,35 +36435,41 @@ export const editPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const editPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const editPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreetwo = 0;
-
-export const editPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
 
 export const editPresentationBodyOperationsItemShapeMinThreesix = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreethree = 0;
 
-export const editPresentationBodyOperationsItemShapesItemMin = 0;
-
-export const editPresentationBodyOperationsItemSlideMinThreefour = 0;
+export const editPresentationBodyOperationsItemSeriesColorsItemSeriesMin = 0;
 
 export const editPresentationBodyOperationsItemShapeMinThreeseven = 0;
 
+export const editPresentationBodyOperationsItemSlideMinThreefour = 0;
+
+export const editPresentationBodyOperationsItemShapesItemMin = 0;
+
 export const editPresentationBodyOperationsItemSlideMinThreefive = 0;
+
+export const editPresentationBodyOperationsItemShapeMinThreeeight = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreesix = 0;
 
+export const editPresentationBodyOperationsItemSlideMinThreeseven = 0;
+
 export const editPresentationBodyOperationsItemAfterMinOne = 0;
 
-export const editPresentationBodyOperationsItemSlideMinThreeseven = 0;
+export const editPresentationBodyOperationsItemSlideMinThreeeight = 0;
 
 export const editPresentationBodyOperationsItemAdvanceAfterMsMin = 0;
 
 export const editPresentationBodyOperationsItemDurationMsMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinThreeeight = 0;
+export const editPresentationBodyOperationsItemSlideMinThreenine = 0;
 
 export const editPresentationBodyOperationsItemAnimationsItemDelayMsMin = 0;
 
@@ -36298,7 +36479,7 @@ export const editPresentationBodyOperationsItemAnimationsItemParagraphMin = 0;
 
 export const editPresentationBodyOperationsItemAnimationsItemShapeIdMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinThreenine = 0;
+export const editPresentationBodyOperationsItemSlideMinFourzero = 0;
 
 export const editPresentationBodyOperationsItemAnimationDelayMsMin = 0;
 
@@ -36310,17 +36491,13 @@ export const editPresentationBodyOperationsItemAnimationShapeIdMin = 0;
 
 export const editPresentationBodyOperationsItemIndexMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourzero = 0;
+export const editPresentationBodyOperationsItemSlideMinFourone = 0;
 
 export const editPresentationBodyOperationsItemIndexesItemMin = 0;
 
 export const editPresentationBodyOperationsItemShapeIdsItemMin = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourone = 0;
-
 export const editPresentationBodyOperationsItemSlideMinFourtwo = 0;
-
-export const editPresentationBodyOperationsItemShapeMinThreeeight = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFourthree = 0;
 
@@ -36328,13 +36505,17 @@ export const editPresentationBodyOperationsItemShapeMinThreenine = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFourfour = 0;
 
-export const editPresentationBodyOperationsItemShapesItemMinOne = 0;
+export const editPresentationBodyOperationsItemShapeMinFourzero = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFourfive = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourzero = 0;
+export const editPresentationBodyOperationsItemShapesItemMinOne = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFoursix = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFourone = 0;
+
+export const editPresentationBodyOperationsItemSlideMinFourseven = 0;
 
 export const editPresentationBodyOperationsItemFromShapeMin = 0;
 
@@ -36342,15 +36523,15 @@ export const editPresentationBodyOperationsItemFromSlideMin = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinTwo = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFourseven = 0;
-
-export const editPresentationBodyOperationsItemShapeMinFourone = 0;
-
 export const editPresentationBodyOperationsItemSlideMinFoureight = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFourtwo = 0;
+
+export const editPresentationBodyOperationsItemSlideMinFournine = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinThree = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFournine = 0;
+export const editPresentationBodyOperationsItemSlideMinFivezero = 0;
 
 export const editPresentationBodyOperationsItemGlowColorDefault = null;
 export const editPresentationBodyOperationsItemGlowSizePtDefault = null;
@@ -36371,16 +36552,16 @@ export const editPresentationBodyOperationsItemShadowSizePctDefault = null;
 export const editPresentationBodyOperationsItemShadowTransparencyDefault = null;
 export const editPresentationBodyOperationsItemShapesItemMinFour = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivezero = 0;
+export const editPresentationBodyOperationsItemSlideMinFiveone = 0;
 
 export const editPresentationBodyOperationsItemSoftEdgeSizePtDefault = null;
-export const editPresentationBodyOperationsItemShapeMinFourtwo = 0;
+export const editPresentationBodyOperationsItemShapeMinFourthree = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFiveone = 0;
+export const editPresentationBodyOperationsItemSlideMinFivetwo = 0;
 
 export const editPresentationBodyOperationsItemShapesItemMinFive = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivetwo = 0;
+export const editPresentationBodyOperationsItemSlideMinFivethree = 0;
 
 export const editPresentationBodyOperationsItemSlidesItemMin = 0;
 
@@ -36404,13 +36585,11 @@ export const editPresentationBodyOperationsItemLayoutMinFour = 0;
 
 export const editPresentationBodyOperationsItemLayoutMinFive = 0;
 
-export const editPresentationBodyOperationsItemSlideMinFivethree = 0;
+export const editPresentationBodyOperationsItemSlideMinFivefour = 0;
 
 export const editPresentationBodyOperationsItemStyleMinOne = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourthree = 0;
-
-export const editPresentationBodyOperationsItemSlideMinFivefour = 0;
+export const editPresentationBodyOperationsItemShapeMinFourfour = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFivefive = 0;
 
@@ -36422,6 +36601,8 @@ export const editPresentationBodyOperationsItemSlideMinFiveeight = 0;
 
 export const editPresentationBodyOperationsItemSlideMinFivenine = 0;
 
+export const editPresentationBodyOperationsItemSlideMinSixzero = 0;
+
 export const editPresentationBodyOperationsItemAtOffsetMinOne = 0;
 
 export const editPresentationBodyOperationsItemAtParagraphMinOne = 0;
@@ -36430,9 +36611,9 @@ export const editPresentationBodyOperationsItemCellColMinSeven = 0;
 
 export const editPresentationBodyOperationsItemCellRowMinSeven = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourfour = 0;
+export const editPresentationBodyOperationsItemShapeMinFourfive = 0;
 
-export const editPresentationBodyOperationsItemSlideMinSixzero = 0;
+export const editPresentationBodyOperationsItemSlideMinSixone = 0;
 
 export const editPresentationBodyOperationsItemCellColMinEight = 0;
 
@@ -36442,19 +36623,19 @@ export const editPresentationBodyOperationsItemIndexMinOne = 0;
 
 export const editPresentationBodyOperationsItemParagraphMin = 0;
 
-export const editPresentationBodyOperationsItemShapeMinFourfive = 0;
-
-export const editPresentationBodyOperationsItemSlideMinSixone = 0;
-
-export const editPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
-
 export const editPresentationBodyOperationsItemShapeMinFoursix = 0;
 
 export const editPresentationBodyOperationsItemSlideMinSixtwo = 0;
 
+export const editPresentationBodyOperationsItemEditItemsItemLevelMin = 0;
+
 export const editPresentationBodyOperationsItemShapeMinFourseven = 0;
 
 export const editPresentationBodyOperationsItemSlideMinSixthree = 0;
+
+export const editPresentationBodyOperationsItemShapeMinFoureight = 0;
+
+export const editPresentationBodyOperationsItemSlideMinSixfour = 0;
 
 export const editPresentationBody = zod
   .object({
@@ -37347,7 +37528,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -37973,6 +38154,175 @@ export const editPresentationBody = zod
               ),
             zod
               .object({
+                cells: zod
+                  .array(
+                    zod
+                      .object({
+                        cell: zod
+                          .string()
+                          .describe(
+                            "The cell on the chart's data sheet (`B2`)."
+                          ),
+                        value: zod
+                          .union([
+                            zod
+                              .object({
+                                type: zod.enum(['empty']),
+                              })
+                              .describe('Nothing (the cell keeps its style).'),
+                            zod
+                              .object({
+                                type: zod.enum(['number']),
+                                value: zod.number().describe('The value.'),
+                              })
+                              .describe('A number.'),
+                            zod
+                              .object({
+                                text: zod.string().describe('The text.'),
+                                type: zod.enum(['text']),
+                              })
+                              .describe('Text.'),
+                            zod
+                              .object({
+                                formula: zod
+                                  .string()
+                                  .describe(
+                                    'The formula without its leading `=` (`SUM(B2:B3)`).'
+                                  ),
+                                result: zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        type: zod.enum(['empty']),
+                                      })
+                                      .describe('No result.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['number']),
+                                        value: zod
+                                          .number()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('A number.'),
+                                    zod
+                                      .object({
+                                        text: zod
+                                          .string()
+                                          .describe('The text.'),
+                                        type: zod.enum(['text']),
+                                      })
+                                      .describe('Text.'),
+                                    zod
+                                      .object({
+                                        type: zod.enum(['bool']),
+                                        value: zod
+                                          .boolean()
+                                          .describe('The value.'),
+                                      })
+                                      .describe('`TRUE` or `FALSE`.'),
+                                    zod
+                                      .object({
+                                        code: zod
+                                          .string()
+                                          .describe(
+                                            'The error as Excel writes it.'
+                                          ),
+                                        type: zod.enum(['error']),
+                                      })
+                                      .describe('An error such as `#DIV\/0!`.'),
+                                  ])
+                                  .describe(
+                                    "A formula's calculated result in a [`ChartCellValue::Formula`]."
+                                  ),
+                                type: zod.enum(['formula']),
+                              })
+                              .describe(
+                                "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas)."
+                              ),
+                          ])
+                          .describe(
+                            "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+                          ),
+                      })
+                      .describe(
+                        'One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.'
+                      )
+                  )
+                  .describe("Cells to write on the chart's data sheet."),
+                op: zod.enum(['setChartCells']),
+                ranges: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        categories: zod
+                          .string()
+                          .nullish()
+                          .describe(
+                            'The category labels: one row or column (absent when the chart has none).'
+                          ),
+                        series: zod
+                          .array(
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
+                                values: zod
+                                  .string()
+                                  .describe(
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
+                                  ),
+                              })
+                              .describe(
+                                "Where one series' name and values live."
+                              )
+                          )
+                          .describe('The series in plot order.'),
+                      })
+                      .describe(
+                        "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`)."
+                      ),
+                  ])
+                  .optional(),
+                shape: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemShapeMinThreefive)
+                  .describe('Graphic frame id.'),
+                slide: zod
+                  .number()
+                  .min(editPresentationBodyOperationsItemSlideMinThreetwo)
+                  .describe('Slide id.'),
+              })
+              .describe(
+                "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline."
+              ),
+            zod
+              .object({
                 grouping: zod
                   .string()
                   .nullish()
@@ -37987,11 +38337,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setChartType']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreefive)
+                  .min(editPresentationBodyOperationsItemShapeMinThreesix)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreetwo)
+                  .min(editPresentationBodyOperationsItemSlideMinThreethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38034,11 +38384,11 @@ export const editPresentationBody = zod
                   .describe('Series colors.'),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreesix)
+                  .min(editPresentationBodyOperationsItemShapeMinThreeseven)
                   .describe('Graphic frame id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreethree)
+                  .min(editPresentationBodyOperationsItemSlideMinThreefour)
                   .describe('Slide id.'),
                 title: zod
                   .string()
@@ -38060,7 +38410,7 @@ export const editPresentationBody = zod
                   .describe('Ids of the shapes to group (at least two).'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreefour)
+                  .min(editPresentationBodyOperationsItemSlideMinThreefive)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38071,11 +38421,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['ungroupShape']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreeseven)
+                  .min(editPresentationBodyOperationsItemShapeMinThreeeight)
                   .describe('Group id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreefive)
+                  .min(editPresentationBodyOperationsItemSlideMinThreesix)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38099,7 +38449,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreesix)
+                  .min(editPresentationBodyOperationsItemSlideMinThreeseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38134,7 +38484,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setSlideLayout']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreeseven)
+                  .min(editPresentationBodyOperationsItemSlideMinThreeeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38178,7 +38528,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setTransition']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreeeight)
+                  .min(editPresentationBodyOperationsItemSlideMinThreenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38294,7 +38644,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setAnimations']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinThreenine)
+                  .min(editPresentationBodyOperationsItemSlideMinFourzero)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38409,7 +38759,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['addAnimation']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourzero)
+                  .min(editPresentationBodyOperationsItemSlideMinFourone)
                   .describe('Slide id.'),
               })
               .describe("Adds a new animation to a slide's sequence."),
@@ -38434,7 +38784,7 @@ export const editPresentationBody = zod
                   .describe('Shapes whose animations to remove.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourone)
+                  .min(editPresentationBodyOperationsItemSlideMinFourtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38459,7 +38809,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourtwo)
+                  .min(editPresentationBodyOperationsItemSlideMinFourthree)
                   .nullish()
                   .describe('Slide id; omit to replace on every slide.'),
                 wholeWord: zod
@@ -38477,11 +38827,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setAltText']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreeeight)
+                  .min(editPresentationBodyOperationsItemShapeMinThreenine)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourthree)
+                  .min(editPresentationBodyOperationsItemSlideMinFourfour)
                   .describe('Slide id.'),
                 text: zod.string().describe('Alt text.'),
               })
@@ -38494,11 +38844,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setShapeName']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinThreenine)
+                  .min(editPresentationBodyOperationsItemShapeMinFourzero)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourfour)
+                  .min(editPresentationBodyOperationsItemSlideMinFourfive)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38521,7 +38871,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourfive)
+                  .min(editPresentationBodyOperationsItemSlideMinFoursix)
                   .describe('Slide id.'),
                 tip: zod
                   .string()
@@ -38537,11 +38887,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['setShapeHidden']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourzero)
+                  .min(editPresentationBodyOperationsItemShapeMinFourone)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFoursix)
+                  .min(editPresentationBodyOperationsItemSlideMinFourseven)
                   .describe('Slide id.'),
               })
               .describe(
@@ -38569,7 +38919,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids to restyle.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFourseven)
+                  .min(editPresentationBodyOperationsItemSlideMinFoureight)
                   .describe('Slide id of the shapes to restyle.'),
               })
               .describe(
@@ -38608,11 +38958,11 @@ export const editPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourone)
+                  .min(editPresentationBodyOperationsItemShapeMinFourtwo)
                   .describe('Picture id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFoureight)
+                  .min(editPresentationBodyOperationsItemSlideMinFournine)
                   .describe('Slide id.'),
                 top: zod
                   .number()
@@ -38658,7 +39008,7 @@ export const editPresentationBody = zod
                   .describe('Ids of the pictures.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFournine)
+                  .min(editPresentationBodyOperationsItemSlideMinFivezero)
                   .describe('Slide id.'),
                 transparency: zod
                   .number()
@@ -38828,7 +39178,7 @@ export const editPresentationBody = zod
                   .describe('Shape ids.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivezero)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveone)
                   .describe('Slide id.'),
                 softEdge: zod
                   .union([
@@ -39006,11 +39356,11 @@ export const editPresentationBody = zod
                   ),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourtwo)
+                  .min(editPresentationBodyOperationsItemShapeMinFourthree)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveone)
+                  .min(editPresentationBodyOperationsItemSlideMinFivetwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39041,7 +39391,7 @@ export const editPresentationBody = zod
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivetwo)
+                  .min(editPresentationBodyOperationsItemSlideMinFivethree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39379,7 +39729,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['setBackgroundStyle']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivethree)
+                  .min(editPresentationBodyOperationsItemSlideMinFivefour)
                   .describe('Slide, master, or layout id.'),
                 style: zod
                   .number()
@@ -39405,14 +39755,14 @@ export const editPresentationBody = zod
                 op: zod.enum(['addComment']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourthree)
+                  .min(editPresentationBodyOperationsItemShapeMinFourfour)
                   .nullish()
                   .describe(
                     "Shape id to attach the comment to (its marker sits at the\nshape's top-right corner); omit or null for the slide itself."
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivefour)
+                  .min(editPresentationBodyOperationsItemSlideMinFivefive)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -39450,7 +39800,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['replyComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivefive)
+                  .min(editPresentationBodyOperationsItemSlideMinFivesix)
                   .describe('Slide id.'),
                 text: zod
                   .string()
@@ -39463,7 +39813,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['editComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivesix)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveseven)
                   .describe('Slide id.'),
                 text: zod.string().describe('The new text.'),
               })
@@ -39479,7 +39829,7 @@ export const editPresentationBody = zod
                   .describe('`true` resolves; `false` reopens.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveseven)
+                  .min(editPresentationBodyOperationsItemSlideMinFiveeight)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39491,7 +39841,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['deleteComment']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFiveeight)
+                  .min(editPresentationBodyOperationsItemSlideMinFivenine)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39502,7 +39852,7 @@ export const editPresentationBody = zod
                 op: zod.enum(['deleteAllComments']),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinFivenine)
+                  .min(editPresentationBodyOperationsItemSlideMinSixzero)
                   .nullish()
                   .describe('Slide id (omit or null: all slides).'),
               })
@@ -39567,14 +39917,14 @@ export const editPresentationBody = zod
                 op: zod.enum(['insertEquation']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourfour)
+                  .min(editPresentationBodyOperationsItemShapeMinFourfive)
                   .nullish()
                   .describe(
                     'Shape whose text gets the equation; omit (or null) to add a new\ntext box holding only the equation.'
                   ),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixzero)
+                  .min(editPresentationBodyOperationsItemSlideMinSixone)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39629,11 +39979,11 @@ export const editPresentationBody = zod
                   .describe('Paragraph index.'),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourfive)
+                  .min(editPresentationBodyOperationsItemShapeMinFoursix)
                   .describe('Shape id.'),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixone)
+                  .min(editPresentationBodyOperationsItemSlideMinSixtwo)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39762,7 +40112,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -39804,11 +40154,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['editSmartArt']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFoursix)
+                  .min(editPresentationBodyOperationsItemShapeMinFourseven)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixtwo)
+                  .min(editPresentationBodyOperationsItemSlideMinSixthree)
                   .describe('Slide id.'),
               })
               .describe(
@@ -39819,11 +40169,11 @@ export const editPresentationBody = zod
                 op: zod.enum(['convertSmartArt']),
                 shape: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemShapeMinFourseven)
+                  .min(editPresentationBodyOperationsItemShapeMinFoureight)
                   .describe("The SmartArt graphic frame's id."),
                 slide: zod
                   .number()
-                  .min(editPresentationBodyOperationsItemSlideMinSixthree)
+                  .min(editPresentationBodyOperationsItemSlideMinSixfour)
                   .describe('Slide id.'),
                 to: zod
                   .enum(['shapes', 'text'])

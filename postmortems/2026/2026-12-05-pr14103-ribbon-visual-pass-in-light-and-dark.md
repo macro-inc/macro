@@ -40,7 +40,7 @@ A visual pass over every tab in light and dark at 100/140/200% zoom and narrow w
 
 ## Prevention
 
-The fixture now takes `?theme=light|dark`, so the pass can be repeated in either theme. `pptx-ribbon-layout.browser.e2e.ts` keeps checking spills and overlaps between controls.
+The fixture's `?theme=Macro Light` or `?theme=Macro Dark` repeats the pass in either theme. `pptx-ribbon-layout.browser.e2e.ts` keeps checking spills and overlaps between controls.
 
 ## Prior art
 
