@@ -13,7 +13,6 @@ use crate::config::{Config, Environment};
 use analytics::McpAnalytics;
 use analytics_client::{AnalyticsClient, AnalyticsClientConfig, PostHogConfig};
 use anyhow::Context;
-use cursor_api_key::cipher::AwsKmsCiphertexts;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use mcp_auth_proxy::{
     domain::{
@@ -35,11 +34,11 @@ use rmcp::transport::streamable_http_server::{
 use secretsmanager_client::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tool_service::{AuthenticatedToolService, CodeModeSurface};
-use webhook::domain::mcp::ports::McpEventsAccess;
+use webhook_core::mcp::ports::McpEventsAccess;
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
-    pub service: Arc<dyn agent_code_mode::domain::UserCodeMode>,
+    pub service: Arc<dyn agent_code_mode_core::UserCodeMode>,
 }
 
 /// Browser-based MCP clients Macro has vetted, whose users skip the consent
@@ -60,9 +59,9 @@ const DEFAULT_MCP_ALLOWED_REDIRECT_HOSTS: [&str; 5] = [
 pub async fn router(
     config: &Config,
     secrets: &secretsmanager_client::SecretsManager,
-    tool_context: ai_tools::ToolServiceContext,
+    tool_context: agent_tools::ToolServiceContext,
     db: sqlx::PgPool,
-    kms: aws_sdk_kms::Client,
+    kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
     background_tasks: tokio_util::task::TaskTracker,
     cancellation: tokio_util::sync::CancellationToken,
@@ -70,9 +69,9 @@ pub async fn router(
     rollout: crate::anthropic_gateway::brain::BrainRollout,
     models: EventFilterModels,
     redis: redis::Client,
-    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<axum::Router> {
-    let public_url = macro_service_urls::McpPublicUrl::new()?;
+    let public_url = service_urls::McpPublicUrl::new()?;
     let events = Arc::new(build_events(
         config,
         kms.clone(),
@@ -92,30 +91,30 @@ pub async fn router(
     // Agent teammates' brains authenticate with their own Macro API key; no
     // one else's user key is accepted here.
     let user_api_keys = Arc::new(agent_keys::AgentUserApiKeys::new(
-        macro_authorization::PgUserApiKeyAuthorizer::new(
-            macro_authorization::PgUserApiKeyAuthorizationRepo::new(db.clone()),
+        macro_authorization_outbound::PgUserApiKeyAuthorizer::new(
+            macro_authorization_outbound::PgUserApiKeyAuthorizationRepo::new(db.clone()),
         ),
         rollout,
     ));
     let analytics = build_analytics(config, db);
-    let item_base_url = macro_service_urls::AppServiceUrl::new()?.to_string();
+    let item_base_url = service_urls::AppServiceUrl::new()?.to_string();
     let static_file_base_url =
-        url::Url::parse(macro_service_urls::StaticFileServiceUrl::new()?.as_ref())?;
+        url::Url::parse(service_urls::StaticFileServiceUrl::new()?.as_ref())?;
     let mcp_public_host = public_url
         .parse_url()?
         .host_str()
         .context("public MCP URL has no host")?
         .to_owned();
-    let service_host = macro_service_urls::McpServiceUrl::new()?
+    let service_host = service_urls::McpServiceUrl::new()?
         .parse_url()?
         .host_str()
         .context("MCP service URL has no host")?
         .to_owned();
     // Built once: the factory runs per request in stateless mode.
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp).toolset;
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp).toolset;
     let code_mode = code_mode.map(|code_mode| {
         Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: code_mode.service,
             cognition: tool_context.cognition_tool_context.service.clone(),
         })
@@ -183,9 +182,9 @@ pub async fn router(
 async fn build_auth_proxy(
     config: &Config,
     secretsmanager_client: &secretsmanager_client::SecretsManager,
-    public_url: &macro_service_urls::McpPublicUrl,
+    public_url: &service_urls::McpPublicUrl,
     db: sqlx::PgPool,
-    kms: aws_sdk_kms::Client,
+    kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
 ) -> anyhow::Result<(
     McpAuthProxyServiceImpl<RedisCutoverAuthStore>,
@@ -194,7 +193,7 @@ async fn build_auth_proxy(
     let mcp_public_url = public_url.to_string();
     let mcp_oauth_redirect_uri = format!("{mcp_public_url}/oauth/callback");
     let email_codes = AuthServiceEmailCodes::new(
-        &macro_service_urls::AuthServiceUrl::new()?,
+        &service_urls::AuthServiceUrl::new()?,
         mcp_oauth_redirect_uri.clone(),
     )
     .context("failed to initialize MCP email sign-in")?;
@@ -243,20 +242,14 @@ async fn build_auth_proxy(
         .context("failed to initialize redis client for MCP auth proxy")?;
     let legacy_clients = Arc::new(RedisClientRegistry::new(redis_client.clone()));
     let macro_api_tokens = macro_api_tokens::SignedMacroApiTokens {
-        signer: agent_egress::outbound::macro_mcp::MacroApiTokenSigner::new(
+        signer: agent_egress_outbound::macro_mcp::MacroApiTokenSigner::new(
             db.clone(),
             config.macro_api_token_issuer.as_ref(),
             config.macro_api_token_private_secret_key.as_ref(),
         ),
         jwt_args,
     };
-    let postgres = PostgresAuthStore::new(
-        db,
-        Arc::new(AwsKmsCiphertexts::new(
-            kms,
-            config.mcp_oauth_kms_key_id.as_ref().to_owned(),
-        )),
-    );
+    let postgres = PostgresAuthStore::new(db, kms, config.mcp_oauth_kms_key_id.as_ref().parse()?);
     let store = Arc::new(RedisCutoverAuthStore::new(
         postgres.clone(),
         legacy_clients.clone(),
@@ -279,7 +272,7 @@ async fn build_auth_proxy(
     // The ChatGPT MCP server is its own Worker that the broker signs in for.
     let resources = McpResources::new(
         format!("{mcp_public_url}/mcp"),
-        format!("{}/mcp", macro_service_urls::McpChatgptServiceUrl::new()?),
+        format!("{}/mcp", service_urls::McpChatgptServiceUrl::new()?),
     );
     let auth_proxy = McpAuthProxyServiceImpl::new(McpAuthProxyServiceDeps {
         public_url: mcp_public_url,
@@ -298,8 +291,8 @@ async fn build_auth_proxy(
 /// What compiling a subscription's words into a filter is admitted and
 /// metered by: the subscriber's automation usage.
 pub struct EventFilterModels {
-    pub admission: Arc<dyn ai_billing::AiAdmissionService>,
-    pub recorder: Arc<dyn ai_usage::UsageRecorder>,
+    pub admission: Arc<dyn ai_billing_core::AiAdmissionService>,
+    pub recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 /// MCP Events: filters compiled on the router's fast model, subscriptions
@@ -310,15 +303,15 @@ pub struct EventFilterModels {
 /// them unless PostHog sets the flag, as the document storage service does.
 fn build_events(
     config: &Config,
-    kms: aws_sdk_kms::Client,
+    kms: Arc<dyn macro_kms::Kms>,
     models: EventFilterModels,
     redis: redis::Client,
-    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<events::McpEvents> {
     let local = matches!(config.environment, Environment::Local);
     let rollout: Arc<dyn events::EventsRollout> = match feature_flags {
         Some(flags) => Arc::new(events::Rollout(
-            webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+            webhook_outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
         )),
         None => Arc::new(events::FixedRollout(if local {
             McpEventsAccess::ON
@@ -327,7 +320,7 @@ fn build_events(
         })),
     };
     let dss = Arc::new(events::DssEvents::new(
-        url::Url::parse(macro_service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
+        url::Url::parse(service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
         config.document_storage_service_auth_key.clone(),
     )?);
     Ok(events::McpEvents::new(
@@ -337,12 +330,13 @@ fn build_events(
         }),
         dss.clone(),
         dss,
-        Arc::new(webhook::outbound::KmsMcpSecretCipher::new(
-            AwsKmsCiphertexts::new(kms, config.mcp_oauth_kms_key_id.as_ref().to_owned()),
+        Arc::new(webhook_outbound::KmsMcpSecretCipher::writer(
+            kms,
+            config.mcp_oauth_kms_key_id.as_ref().parse()?,
         )),
         Arc::new(events::RateLimitedSubscribes(
-            rate_limit::RateLimitServiceImpl {
-                repo: rate_limit::RedisRateLimitAdapter { redis },
+            rate_limit_core::RateLimitServiceImpl {
+                repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis },
             },
         )),
         rollout,
@@ -368,7 +362,7 @@ fn build_analytics(config: &Config, db: sqlx::PgPool) -> McpAnalytics {
     });
     McpAnalytics::posthog(
         client,
-        entity_access::outbound::PgAccessRepository::new(db),
+        entity_access_outbound::PgAccessRepository::new(db),
         config.environment,
     )
 }

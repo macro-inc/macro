@@ -10,7 +10,7 @@ import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { zipSync } from 'fflate';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import {
   baseName,
@@ -21,32 +21,7 @@ import {
   slideFileName,
 } from '../core/export-images';
 import { slidePicture } from '../primitives/export-pictures';
-
-function Choice(props: {
-  name: string;
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  testId?: string;
-  onSelect: () => void;
-}) {
-  return (
-    <label
-      class="flex items-center gap-2 text-ink text-xs"
-      classList={{ 'opacity-50': props.disabled }}
-    >
-      <input
-        type="radio"
-        name={props.name}
-        checked={props.checked}
-        disabled={props.disabled}
-        data-testid={props.testId}
-        onChange={() => props.onSelect()}
-      />
-      {props.label}
-    </label>
-  );
-}
+import { DialogRadio, DialogRadioGroup, DialogSelect } from './dialog-controls';
 
 export function ExportDialog(props: {
   engine: PresentationEngine;
@@ -123,61 +98,64 @@ export function ExportDialog(props: {
           <legend class="mb-1.5 font-medium text-ink-muted text-xs">
             File type
           </legend>
-          <Choice
-            name="pptx-export-format"
-            label="PNG Portable Network Graphics"
-            checked={format() === 'png'}
-            testId="pptx-export-png"
-            onSelect={() => setFormat('png')}
-          />
-          <Choice
-            name="pptx-export-format"
-            label="JPEG File Interchange Format"
-            checked={format() === 'jpeg'}
-            testId="pptx-export-jpeg"
-            onSelect={() => setFormat('jpeg')}
-          />
+          <DialogRadioGroup
+            label="File type"
+            value={format()}
+            onChange={(v) => setFormat(v as ImageFormat)}
+          >
+            <DialogRadio
+              value="png"
+              label="PNG Portable Network Graphics"
+              testId="pptx-export-png"
+            />
+            <DialogRadio
+              value="jpeg"
+              label="JPEG File Interchange Format"
+              testId="pptx-export-jpeg"
+            />
+          </DialogRadioGroup>
         </fieldset>
         <fieldset class="flex flex-col gap-1.5">
           <legend class="mb-1.5 font-medium text-ink-muted text-xs">
             Slides
           </legend>
-          <Choice
-            name="pptx-export-scope"
-            label="Just this one"
-            checked={scope() === 'current'}
-            testId="pptx-export-current"
-            onSelect={() => setScope('current')}
-          />
-          <Choice
-            name="pptx-export-scope"
-            label={`Selected slides (${props.selected.length})`}
-            checked={scope() === 'selected'}
-            disabled={props.selected.length < 2}
-            testId="pptx-export-selected"
-            onSelect={() => setScope('selected')}
-          />
-          <Choice
-            name="pptx-export-scope"
-            label={`All slides (${props.deck.slides.length})`}
-            checked={scope() === 'all'}
-            testId="pptx-export-all"
-            onSelect={() => setScope('all')}
-          />
-        </fieldset>
-        <label class="flex items-center justify-between gap-2 text-ink-muted text-xs">
-          Size
-          <select
-            class="h-7 rounded-md border border-edge-muted bg-input px-1 text-ink text-xs"
-            data-testid="pptx-export-width"
-            value={String(width())}
-            onChange={(e) => setWidth(Number(e.currentTarget.value))}
+          <DialogRadioGroup
+            label="Slides"
+            value={scope()}
+            onChange={(v) => setScope(v as ExportScope)}
           >
-            <For each={EXPORT_WIDTHS}>
-              {(w) => <option value={String(w.value)}>{w.label}</option>}
-            </For>
-          </select>
-        </label>
+            <DialogRadio
+              value="current"
+              label="Just this one"
+              testId="pptx-export-current"
+            />
+            <DialogRadio
+              value="selected"
+              label={`Selected slides (${props.selected.length})`}
+              disabled={props.selected.length < 2}
+              testId="pptx-export-selected"
+            />
+            <DialogRadio
+              value="all"
+              label={`All slides (${props.deck.slides.length})`}
+              testId="pptx-export-all"
+            />
+          </DialogRadioGroup>
+        </fieldset>
+        <div class="flex items-center justify-between gap-2 text-ink-muted text-xs">
+          Size
+          <DialogSelect
+            label="Size"
+            testId="pptx-export-width"
+            options={EXPORT_WIDTHS.map((w) => ({
+              value: String(w.value),
+              label: w.label,
+            }))}
+            value={String(width())}
+            onChange={(v) => setWidth(Number(v))}
+            class="w-auto"
+          />
+        </div>
         <div class="flex items-center justify-end gap-2">
           <Show when={progress()}>
             {(p) => (

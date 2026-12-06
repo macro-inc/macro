@@ -323,8 +323,9 @@ let
     AmbientCapabilities = "";
     ProtectSystem = "strict";
     ProtectHome = "tmpfs";
-    # The display gate's driver file: macro (the harness) owns the directory,
-    # and the agent runs as macro too, so only the mask keeps it out.
+    # The display gate's driver file: macro owns the directory (the guest
+    # daemon writes it as macro's), and the agent runs as macro too, so only
+    # the mask keeps it out.
     # No "-": the agent doesn't start rather than start without the mask.
     InaccessiblePaths = [
       screenState
@@ -395,6 +396,32 @@ let
       JoinsNamespaceOf = "macro-agent-display.service";
     };
   };
+
+  # The apps the agent's desktop ships. Openbox's menu lists these and
+  # nothing else: its packaged menu offered editors the image doesn't have,
+  # and each failed with "No such file or directory".
+  desktopApps = [
+    {
+      label = "Text editor";
+      # A small GTK text editor, which the desktop tools drive through its
+      # accessibility tree. Its polkit "open as root" action can't serve the
+      # agent (NoNewPrivileges, no SUID), and its build has no switch to
+      # leave it out.
+      package = pkgs.mousepad;
+    }
+  ];
+  # First in Openbox's XDG_CONFIG_DIRS: the menu comes from here, rc.xml
+  # still from the package, and what the menu starts keeps /etc/xdg.
+  openboxMenu = pkgs.writeTextDir "openbox/menu.xml" ''
+    <?xml version="1.0" encoding="UTF-8"?>
+    <openbox_menu xmlns="http://openbox.org/3.4/menu">
+      <menu id="root-menu" label="Openbox 3">
+    ${lib.concatMapStrings (
+      app:
+      "    <item label=\"${app.label}\"><action name=\"Execute\"><execute>${lib.getExe app.package}</execute></action></item>\n"
+    ) desktopApps}  </menu>
+    </openbox_menu>
+  '';
 
   desktopUnits = [
     "macro-agent-display.service"
@@ -534,6 +561,20 @@ let
     group = config.users.groups.${user.group}.gid;
     setupTraceparent = setupTraceparent;
   };
+  # The guest daemon's view of the agent's home (`--agent-home`): the drive
+  # files `screen.*` write, the marks `clipboard.check` reads, and the
+  # rebuild `home.rebuild` runs again. Paths below `home` are relative: the
+  # daemon opens them through no symlink, as the agent can write them.
+  agentHomeFiles = json.generate "macro-agent-home.json" {
+    inherit home;
+    state = lib.removePrefix "${home}/" state;
+    clipboardMarks = "shared/clipboard-secrets";
+    homeStatus = ".local/state/macro-home/status";
+    displayGate = screenState;
+    homeRebuildUnit = "macro-home-rebuild.service";
+    user = user.uid;
+    group = config.users.groups.${user.group}.gid;
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -582,12 +623,9 @@ in
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
       pkgs.socat
-      # A native app for the agent's desktop: a small GTK text editor, which
-      # the desktop tools drive through its accessibility tree. Its polkit
-      # "open as root" action can't serve the agent (NoNewPrivileges, no
-      # SUID), and its build has no switch to leave it out.
-      pkgs.mousepad
-    ];
+    ]
+    # The agent desktop's apps, on the system profile so a shell starts them.
+    ++ map (app: app.package) desktopApps;
     users.groups.${agentGroup} = { };
     users.groups.${gateUser} = { };
     users.users.${gateUser} = {
@@ -655,7 +693,7 @@ in
         group = "root";
         mode = "0755";
       };
-      # The harness (as macro) writes the driver file; the gate reads it.
+      # The guest daemon writes the driver file (macro's); the gate reads it.
       ${screenState}.d = {
         user = "macro";
         group = gateUser;
@@ -758,10 +796,12 @@ in
         # enrollment restart names macrod's units, and a person's computer
         # has these units too.
         ExecCondition = config.macro.box.roleIs.agent;
-        # Before it serves, an interrupted runtime transaction is reconciled
-        # (the agent restarted on the previous runtime), and at boot the
-        # selection a changed image retired is reset. A failure never
-        # keeps the daemon down: the next transaction reconciles first.
+        # At boot, before the agent's first start, the selection a changed
+        # image retired is reset and an interrupted runtime transaction's is
+        # restored. A daemon restart leaves the transaction to `serve`, which
+        # restarts the agent once this unit has started (the agent's unit is
+        # ordered after it). A failure never keeps the daemon down: the next
+        # transaction reconciles first.
         ExecStartPre = "-${
           lib.escapeShellArgs [
             (lib.getExe cfg.guest.package)
@@ -773,9 +813,9 @@ in
             runtimeTransaction
           ]
         }";
-        # A recovery restarts the agent (100 s) and waits for it to be ready
-        # (195 s), each look at a receipt a transient unit.
-        TimeoutStartSec = 400;
+        # The boot recovery restarts nothing, but writes the schedule replay
+        # and prunes bundles.
+        TimeoutStartSec = 120;
         ExecStart = lib.escapeShellArgs [
           (lib.getExe cfg.guest.package)
           "guest"
@@ -788,6 +828,8 @@ in
           runtimeTransaction
           "--agent-environment"
           agentEnvironmentFiles
+          "--agent-home"
+          agentHomeFiles
         ];
         Restart = "always";
         RestartSec = 2;
@@ -804,16 +846,22 @@ in
           # runtime bucket's origin: /var/lib/macrod, or on the data disk
           # where it links (which ProtectHome would hide).
           config.macro.box.macrodStateDirectory
+          # The agent's home: its drive files, clipboard marks and Home
+          # Manager status. The whole home, which the agent can't replace,
+          # rather than a directory in it, which it could swap for a symlink
+          # before the bind is made; the daemon opens what is below it
+          # through no symlink.
+          "-${home}"
         ];
-        # Its fence and the inspection's git metadata, the restart lock, and
-        # the setup trace it leaves for start-agent.
+        # Its fence and the inspection's git metadata, the restart lock, the
+        # setup trace it leaves for start-agent, and the display gate's
+        # driver file (screen.*).
         ReadWritePaths = [
           runtimeControl
           restartState
           setupTraceDirectory
+          screenState
         ];
-        # The hello's Home Manager status.
-        BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];
         CapabilityBoundingSet = [
           "CAP_CHOWN"
           "CAP_DAC_OVERRIDE"
@@ -1016,10 +1064,14 @@ in
       };
     };
     # Whatever its menu starts stays in the sandbox.
-    systemd.services.macro-agent-openbox = desktopService "Openbox on the agent teammate's display" {
-      ExecStartPre = waitForDisplay;
-      ExecStart = lib.getExe' pkgs.openbox "openbox";
-    } afterDisplay;
+    systemd.services.macro-agent-openbox = lib.recursiveUpdate (desktopService
+      "Openbox on the agent teammate's display"
+      {
+        ExecStartPre = waitForDisplay;
+        ExecStart = lib.getExe' pkgs.openbox "openbox";
+      }
+      afterDisplay
+    ) { environment.XDG_CONFIG_DIRS = "${openboxMenu}:${pkgs.openbox}/etc/xdg:/etc/xdg"; };
     systemd.services.macro-agent-bus = desktopService "The agent teammate's session bus, with AT-SPI" {
       ExecStart = "${lib.getExe' pkgs.dbus "dbus-daemon"} --nofork --nopidfile --config-file=${busConfig}";
     } afterDisplay;

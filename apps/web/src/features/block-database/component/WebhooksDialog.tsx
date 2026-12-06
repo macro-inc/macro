@@ -10,6 +10,7 @@ import { CopyButton } from '@ui/components/CopyButton';
 import { Dialog } from '@ui/components/Dialog';
 import { Input } from '@ui/components/Input';
 import { Panel } from '@ui/components/Panel';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, For, on, onCleanup, Show } from 'solid-js';
 import { toast } from '../../../lib/core/component/Toast/Toast';
 import { toViewColumn } from '../../database/queries/column-detail';
@@ -183,6 +184,18 @@ export function WebhooksDialog(props: {
               <p class="text-sm text-failure" role="alert">
                 Could not load this table's webhooks.
               </p>
+            </Show>
+            <Show when={webhooks() === undefined && !failed()}>
+              <Skeleton.Root
+                label="Loading webhooks"
+                class="rounded-md border border-edge-muted"
+              >
+                <span class="flex items-center gap-3 px-3 py-2">
+                  <Skeleton.Line size="xs" width={64} />
+                  <Skeleton.Line size="xs" width="1/3" class="flex-1" />
+                  <Skeleton.Box radius="md" class="size-7" />
+                </span>
+              </Skeleton.Root>
             </Show>
             <Show when={webhooks()?.length}>
               <ul class="flex flex-col divide-y divide-edge-muted rounded-md border border-edge-muted text-sm">

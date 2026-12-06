@@ -6,12 +6,12 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 use strum::IntoEnumIterator as _;
-use webhook::domain::mcp::catalog::event_description;
-use webhook::domain::mcp::filter::{
+use webhook_core::mcp::catalog::event_description;
+use webhook_core::mcp::filter::{
     MAX_VALUE_LEN, MAX_VALUES, McpEventFilter, McpFieldCondition, McpFilterClause, McpFilterField,
     McpFilterValue,
 };
-use webhook::domain::mcp::models::{MCP_EVENT_NAMES, SUBSCRIBER_PLACEHOLDER};
+use webhook_core::mcp::models::{MCP_EVENT_NAMES, SUBSCRIBER_PLACEHOLDER};
 
 /// The type that takes a request in words.
 pub(crate) const QUERY_EVENT: &str = "macro.events";

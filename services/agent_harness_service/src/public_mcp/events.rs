@@ -8,7 +8,7 @@
 //!
 //! The `macro.events` type takes a request in plain words, in two steps. The
 //! words alone are compiled into the exact filter language of
-//! `webhook::domain::mcp::filter` and shown back, with a deterministic reading
+//! `webhook_core::mcp::filter` and shown back, with a deterministic reading
 //! of the filter, without subscribing; the caller confirms by sending that
 //! filter with the words, and delivery evaluates only the filter it sent. So
 //! nothing a model chose is delivered before the caller has read it. Each
@@ -61,13 +61,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
-use webhook::domain::mcp::filter::McpEventFilter;
-use webhook::domain::mcp::models::{
+use webhook_core::mcp::filter::McpEventFilter;
+use webhook_core::mcp::models::{
     MAX_ARGUMENTS_BYTES, McpDeliveryProfile, McpEndpointFailure, McpSecretCiphertext,
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpTtlRequest,
     McpUnsubscribeRequest,
 };
-use webhook::domain::mcp::ports::{McpEventsAccess, McpEventsRollout};
+use webhook_core::mcp::ports::{McpEventsAccess, McpEventsRollout};
 use webhook_signature::standard::SigningSecret;
 
 /// Compiled requests kept per process, so reopening a stream with the same
@@ -84,7 +84,7 @@ pub(crate) const MAX_STREAMS_PER_USER: u8 = 5;
 /// user at the subscription cap who refreshes every subscription at half its
 /// default TTL sends 100 an hour; this allows twice that.
 pub(crate) const MAX_SUBSCRIBES_PER_WINDOW: u32 =
-    4 * webhook::domain::mcp::models::MAX_SUBSCRIPTIONS_PER_USER;
+    4 * webhook_core::mcp::models::MAX_SUBSCRIPTIONS_PER_USER;
 /// The window [`MAX_SUBSCRIBES_PER_WINDOW`] counts over.
 const SUBSCRIBE_WINDOW: std::time::Duration = std::time::Duration::from_secs(3600);
 
@@ -102,9 +102,9 @@ pub(crate) trait SecretSealer: Send + Sync {
 }
 
 #[async_trait::async_trait]
-impl<Kms> SecretSealer for webhook::outbound::KmsMcpSecretCipher<Kms>
+impl<K> SecretSealer for webhook_outbound::KmsMcpSecretCipher<K>
 where
-    Kms: cursor_api_key::cipher::KmsCiphertexts + Send + Sync + 'static,
+    K: macro_kms::Kms + Clone + 'static,
 {
     async fn seal(
         &self,
@@ -112,7 +112,7 @@ where
         profile: McpDeliveryProfile,
         secret: &SigningSecret,
     ) -> Result<McpSecretCiphertext, rootcause::Report> {
-        webhook::domain::mcp::ports::McpSecretCipher::encrypt(self, user, profile, secret)
+        webhook_core::mcp::ports::McpSecretCipher::encrypt(self, user, profile, secret)
             .await
             .map_err(|error| rootcause::Report::new(error).into_dynamic())
     }
@@ -163,12 +163,12 @@ pub(crate) trait SubscribeLimiter: Send + Sync {
 pub(crate) struct RateLimitedSubscribes<R>(pub(crate) R);
 
 #[async_trait::async_trait]
-impl<R: rate_limit::RateLimitService> SubscribeLimiter for RateLimitedSubscribes<R> {
+impl<R: rate_limit_core::RateLimitService> SubscribeLimiter for RateLimitedSubscribes<R> {
     async fn admit(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
-        let key = rate_limit::RateLimitKey::builder(&"mcp-events-subscribes")
+        let key = rate_limit_core::RateLimitKey::builder(&"mcp-events-subscribes")
             .append(&user.as_ref())
             .finish();
-        let config = rate_limit::RateLimitConfig::new(
+        let config = rate_limit_core::RateLimitConfig::new(
             u64::from(MAX_SUBSCRIBES_PER_WINDOW),
             SUBSCRIBE_WINDOW,
         );

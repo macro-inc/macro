@@ -8,18 +8,23 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ai_usage::financial::{
-    FinalizeInvocation, InvocationId, ProviderModel, ProviderOutcome, ProviderRequestId, RunId,
-    UnresolvedReason, UsageEvidence,
-};
-use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-use team_agents::domain::browser_network::ProxyUpstream;
+use team_agents_core::browser_network::ProxyUpstream;
 use tokio::time::Instant;
 use tracing::{Instrument, Span};
 use uuid::Uuid;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
+};
+use {
+    ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId,
+    ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome,
+    ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::RunId,
+    ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence,
+};
 
 use super::recognitions::{ReadAnswer, RecognitionTask};
 use crate::anthropic_gateway::brain::BrainCaller;

@@ -1,8 +1,7 @@
-import { CircleSpinner } from '@core/component/CircleSpinner';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
-
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Component,
   createSignal,
@@ -44,7 +43,9 @@ function ComposeSender() {
           <Show
             when={ctx.fromAddress?.() || !ctx.inboxesLoading?.()}
             fallback={
-              <span class="h-6 w-40 rounded-full bg-skeleton skeleton-shimmer" />
+              <Skeleton.Root label="Loading sender" class="inline-flex">
+                <Skeleton.Box radius="full" class="h-6 w-40" />
+              </Skeleton.Root>
             }
           >
             <span class="truncate text-sm">{ctx.fromAddress?.()}</span>
@@ -225,7 +226,17 @@ export function ComposeLayout(props: {
       )}
     >
       <div class="pb-1 w-full h-max shrink-0">
-        <Suspense fallback={<CircleSpinner class="size-4 animate-spin" />}>
+        <Suspense
+          fallback={
+            <Skeleton.Root
+              label="Loading sender"
+              class="flex items-center gap-2 py-3"
+            >
+              <Skeleton.Line width={56} />
+              <Skeleton.Box radius="full" class="h-6 w-40" />
+            </Skeleton.Root>
+          }
+        >
           <Show
             when={
               props.header ||

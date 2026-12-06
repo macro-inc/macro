@@ -1,8 +1,8 @@
 //! A scripted in-process engine for adapter tests: each call is recorded and
 //! answered with the next reply queued for its method.
-use imap_engine::domain::{
+use imap_engine_core::{
     account_settings::{AccountMailSettings, UpdateFolderSettings},
-    inbound::{ImapAccounts, ImapCommands, ImapDrafts, ImapMailbox},
+    inbound_ports::{ImapAccounts, ImapCommands, ImapDrafts, ImapMailbox},
     models::*,
 };
 use macro_user_id::{cowlike::ArcCowStr, email::Email};
@@ -95,7 +95,7 @@ impl FakeImapEngine {
 
 #[async_trait::async_trait]
 impl ImapAccounts for FakeImapEngine {
-    async fn discover(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
+    async fn discover(&self, _: &str, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
         self.answer(
             "discover",
             None,

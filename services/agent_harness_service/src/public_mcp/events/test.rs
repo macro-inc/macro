@@ -22,17 +22,17 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-use webhook::domain::mcp::filter::{
+use webhook_core::mcp::filter::{
     McpEventFilter, McpFieldCondition, McpFilterClause, McpFilterField, McpFilterValue,
 };
-use webhook::domain::mcp::models::MCP_EVENT_NAMES;
-use webhook::domain::mcp::models::{
+use webhook_core::mcp::models::MCP_EVENT_NAMES;
+use webhook_core::mcp::models::{
     MAX_FILTER_BYTES, McpDeliveryProfile, McpEndpointFailure, McpSecretCiphertext,
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpSubscriptionId,
     McpTtlRequest, McpUnsubscribeRequest,
 };
-use webhook::domain::mcp::ports::McpEventsAccess;
-use webhook::domain::models::WebhookFilter;
+use webhook_core::mcp::ports::McpEventsAccess;
+use webhook_core::models::WebhookFilter;
 use webhook_signature::standard::SigningSecret;
 
 const ME: &str = "macro|me@example.com";
@@ -758,7 +758,7 @@ async fn a_request_the_filter_cannot_express_is_refused() {
 async fn a_user_out_of_ai_usage_is_told_so() {
     let fixture = fixture();
     *fixture.compiler.answer.lock().unwrap() = Some(CompileError::NotAdmitted(
-        ai_billing::AiAdmissionError::Unavailable,
+        ai_billing_core::AiAdmissionError::Unavailable,
     ));
     let error = call(
         &fixture.events,

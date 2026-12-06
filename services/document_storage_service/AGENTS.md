@@ -1,10 +1,10 @@
 # document_storage_service
 
 The deployable service (DSS) hosting document and item CRUD, the Soup GraphQL
-API (resolvers in `crates/graphql_soup`) and most cross-entity surfaces, plus
+API (resolvers in `crates/graphql/graphql_soup`) and most cross-entity surfaces, plus
 mounts for search, calls, CRM, time tracking and Passwords. Domain policy
 lives in each mounted crate; DSS only composes. Document content lives in
-`crates/collab_surface` and `services/sync_service`.
+`crates/documents/collab_surface` and `services/sync_service`.
 
 ## Gotchas
 
@@ -18,9 +18,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
   resolving optional Macro record IDs within the source; never call GitHub to
   populate a stack during a read.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
-  `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes,
-  `enable-mcp-events`(`-chatgpt`) on MCP Events subscribes and deliveries); a
-  local stack turns time tracking, Passwords and MCP Events on without PostHog. The
+  `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
+  local stack turns time tracking and Passwords on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
@@ -29,6 +28,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   (`CredentialOrigin::Session`). Agent credential requests check channel access
   via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
   publishes their outbox to `macro.passwords` every 2 s.
+- `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - The `x-macro-crm-access` header is a cache hint; it never authorizes.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
   boxing futures for stack room.
@@ -39,8 +39,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
 - Folder duplicate/trash/restore/delete run on their own task so a dropped
   request can't stop them partway; realtime nudges follow commits on
   `event_broker_tracker` so shutdown drains them.
-- DOCX exports key on part paths and hashes; never reuse document-id-only
-  archives. Both `/search` mounts share one `search_lanes` per process.
+- DOCX exports key on part hashes, live ones on room version and `DOCX_EXPORT_REVISION`
+  (bump on new save output); never reuse id-only archives. `/search` mounts share one `search_lanes`.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 

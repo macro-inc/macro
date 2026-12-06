@@ -221,8 +221,9 @@ read their code, and follow that pattern rather than inventing a new one.
   accent for attention — unread dots and filter counts.
 - Phones show one pane: open in place or as a front pane, never a new
   split. Desktop-only layouts fall back (board to list) and update the URL.
-- Suspense wraps content, never the router or chrome, with `ContentLoading`
-  as the fallback; otherwise phones go blank.
+- Suspense wraps content, never the router or chrome, with a `Skeleton`
+  fallback shaped like the content (`Skeleton.Pane` when nothing more
+  specific fits); otherwise phones go blank.
 - Keep mobile views minimal: a control appears on mobile only when the
   mobile view adds it. A new detail header is Back, the title with its menu,
   and Info; put other actions in the title menu or a sheet so they stay

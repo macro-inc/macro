@@ -19,7 +19,6 @@ import { startUiOperation } from '@app/observability/ui-operation';
 import { createActivityTracker } from '@channel/activity-tracker';
 import { CallChatEmptyState } from '@channel/Call/chat/components/CallChatEmptyState';
 import { useStartChannelCall } from '@channel/Call/use-start-channel-call';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { groupChatName, isNamedForPeople } from '@channel/group-chat-name';
 import {
   ChannelInput,
@@ -97,6 +96,7 @@ import {
 import { timelineEntryKey } from '@queries/messages/timeline-entries';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { ChannelTypeEnum } from '@service-storage/client';
+import { Skeleton } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { cn } from '@ui/utils/classname';
 import {
@@ -109,6 +109,7 @@ import {
   onMount,
   type ParentProps,
   Show,
+  Suspense,
   Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -116,6 +117,7 @@ import { CallRootLine } from '../Call/discussion/CallRootLine';
 import { OutsideMessagesPopup } from '../Call/discussion/OutsideMessagesPopup';
 import { outsideMessages } from '../Call/discussion/outside-messages';
 import { ChannelAccessDenied } from '../ChannelAccessDenied';
+import { directMessageComposerName } from '../core/composer-name';
 import {
   createInputAttachmentTracker,
   type InputHandle,
@@ -585,7 +587,8 @@ export function Channel(props: ChannelProps) {
   const { popoverSplit } = useSplitLayout();
 
   // Placeholder name: channels render as "#name", a group chat named for its
-  // people by the shortened list, and a 1:1 DM "First Last" by the first name.
+  // people by the shortened list, and a 1:1 DM as `directMessageComposerName`
+  // says (a person by their first name, an agent teammate by its whole name).
   const inputPlaceholderName = () => {
     const name = channelName();
     if (!name) return undefined;
@@ -594,8 +597,9 @@ export function Channel(props: ChannelProps) {
       return groupChatName(name);
     }
     if (channelType() !== ChannelTypeEnum.DirectMessage) return `#${name}`;
-    const parts = name.split(' ');
-    return parts.length === 2 && !parts[0]?.endsWith(',') ? parts[0] : name;
+    return directMessageComposerName(name, {
+      agent: teamAgentDm.agentUserId() !== undefined,
+    });
   };
 
   const inputPlaceholder = () => {
@@ -1003,7 +1007,7 @@ export function Channel(props: ChannelProps) {
           />
         }
       >
-        <DebugSuspense name="Channel.root" fallback={<ChannelLoading />}>
+        <Suspense fallback={<ChannelLoading />}>
           <deleteConfirmation.ConfirmationDialog />
           <StaticMarkdownContext host="channel">
             <SearchHighlightTermsProvider
@@ -1373,7 +1377,15 @@ export function Channel(props: ChannelProps) {
                         </div>
                       </Show>
                     </div>
-                    <DebugSuspense name="Channel.input">
+                    <Suspense
+                      fallback={
+                        <div class="px-3 pb-3">
+                          <Skeleton.Root label="Loading composer">
+                            <Skeleton.Box radius="xl" class="h-24 w-full" />
+                          </Skeleton.Root>
+                        </div>
+                      }
+                    >
                       <Dynamic
                         component={
                           callPanel ? InPlaceRegion : FloatRegionOrInline
@@ -1381,10 +1393,10 @@ export function Channel(props: ChannelProps) {
                         region="accessory"
                       >
                         <Show when={!callPanel}>
-                          <DebugSuspense name="Channel.active-call">
+                          <Suspense fallback={null}>
                             <ActiveCallMessage channelId={props.channelId} />
-                          </DebugSuspense>
-                          <DebugSuspense name="Channel.agent-status">
+                          </Suspense>
+                          <Suspense fallback={null}>
                             <teamAgentDm.Banner
                               setupShown={
                                 messagesQuery.isSuccess &&
@@ -1393,7 +1405,7 @@ export function Channel(props: ChannelProps) {
                                 rowKeys().length === 0
                               }
                             />
-                          </DebugSuspense>
+                          </Suspense>
                         </Show>
                         <ChannelInputContainer
                           class={
@@ -1559,13 +1571,13 @@ export function Channel(props: ChannelProps) {
                           </teamAgentDm.Composer>
                         </ChannelInputContainer>
                       </Dynamic>
-                    </DebugSuspense>
+                    </Suspense>
                   </ChannelDropZone>
                 </MaybeMessageActionDrawerManager>
               </ChannelMessageCardsProvider>
             </SearchHighlightTermsProvider>
           </StaticMarkdownContext>
-        </DebugSuspense>
+        </Suspense>
       </EntityLoadGate>
     </AgentConversationsProvider>
   );

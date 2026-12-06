@@ -19,8 +19,10 @@ type MessageRef = { readonly channelId: string; readonly id: string };
  * time. Code decides whether it may be placed, and every call and refusal is
  * recorded with who asked and why.
  *
- * - `who` (not empty): a Macro id (`macro|name@example.com`), an email, or a
- *   channel id (a DM channel means the person in it).
+ * - `who` (not empty): whom to ring. A Macro id (`macro|name@example.com`),
+ *   an email, or a channel id (a DM channel means the person in it). Asked
+ *   to call someone else, it is that person, never the conversation you were
+ *   asked in.
  * - `why`: one spoken sentence, under 200 characters. It is your first words
  *   when they answer, and the DM they get if they don't.
  * - `message`: `{ channelId, id }`, the message that asked for the call: its

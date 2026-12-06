@@ -1,0 +1,240 @@
+diff --git a/crates/agents/brain_gateway/AGENTS.md b/crates/agents/brain_gateway/AGENTS.md
+index 49417c90ad3..02a3b75fc9b 100644
+--- a/crates/agents/brain_gateway/AGENTS.md
++++ b/crates/agents/brain_gateway/AGENTS.md
+@@ -11,13 +11,13 @@ credits: `/brain/openai/v1/responses` and
+ 
+ ## How it works
+ 
+-`inbound/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
+-`x-macro-invocation` → `domain/service.rs` authorizes the agent
+-(`BrainCallers`), holds the body to `domain/request.rs`'s policy, puts the
+-agent's screen notices in a main-loop request (`domain/notices.rs`,
+-`ScreenNotices`), forwards through `ProviderWire` (`outbound/openai.rs`,
+-`outbound/google.rs`), and
+-streams the answer back unchanged while `domain/metering.rs` reads its usage
++`inbound/src/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
++`x-macro-invocation` → `core/src/service.rs` authorizes the agent
++(`BrainCallers`), holds the body to `core/src/request.rs`'s policy, puts the
++agent's screen notices in a main-loop request (`core/src/notices.rs`,
++`ScreenNotices`), forwards through `ProviderWire` (`outbound/src/openai.rs`,
++`outbound/src/google.rs`), and
++streams the answer back unchanged while `core/src/metering.rs` reads its usage
+ with `agent_loop::PassthroughUsage` and prices it with `agent_loop::price_call`.
+ 
+ ## Scope
+@@ -29,20 +29,20 @@ with `agent_loop::PassthroughUsage` and prices it with `agent_loop::price_call`.
+   `BrainCallers` (`agent_harness_service::brain_gateways`, over
+   `anthropic_gateway::brain::BrainAccess`); notice storage and framing →
+   `computer_screen` and `anthropic_gateway/screen_notices.rs`; usage
+-  parsing and pricing → `crates/ai/agent_loop` (`metering_http/passthrough.rs`,
+-  `metering/per_call.rs`).
++  parsing and pricing → `crates/ai/agent_loop` (`src/model/metering_http/passthrough.rs`,
++  `src/model/metering/per_call.rs`).
+ 
+ ## Recipes
+ 
+ - Add a model: `BrainModel` (variant, `provider`, `wire_id`) → its
+-  `ai_pricing` rows exist → `request/test.rs`'s allowlist message.
++  `ai_pricing` rows exist → `core/src/request/test.rs`'s allowlist message.
+ - Add a provider: `Provider` → `request::Target`/`Operation` and its policy →
+   `notices::insert` → an outbound adapter → a router in `inbound` → the
+   error shape in `axum_router::refusal`.
+ 
+ ## Checks
+ 
+-- `cargo test -p brain_gateway`
++- `cargo test -p brain_gateway_core -p brain_gateway_inbound -p brain_gateway_outbound`
+ 
+ ## Gotchas
+ 
+diff --git a/crates/agents/brain_gateway/core/Cargo.toml b/crates/agents/brain_gateway/core/Cargo.toml
+index 03c1c02adf4..3ff1b62c77b 100644
+--- a/crates/agents/brain_gateway/core/Cargo.toml
++++ b/crates/agents/brain_gateway/core/Cargo.toml
+@@ -7,7 +7,7 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_loop = { workspace = true }
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ bytes = { workspace = true }
+ chrono = { workspace = true }
+ futures = { workspace = true }
+diff --git a/crates/agents/brain_gateway/core/src/lib.rs b/crates/agents/brain_gateway/core/src/lib.rs
+index 367f6deb8c6..583e76af6ce 100644
+--- a/crates/agents/brain_gateway/core/src/lib.rs
++++ b/crates/agents/brain_gateway/core/src/lib.rs
+@@ -5,20 +5,18 @@
+ //!
+ //! A teammate's brain (Pi, in `@macro-inc/teammate`) calls these routes
+ //! through its relay with the agent's own Macro API key. The gateway checks
+-//! the agent ([`domain::ports::BrainCallers`]: key, rollout, admission, held
++//! the agent ([`ports::BrainCallers`]: key, rollout, admission, held
+ //! while a person drives its computer), holds the request to a closed model
+ //! allowlist and a reviewed set of request fields
+-//! ([`domain::request`]), hands the agent's screen notices to its main loop
+-//! ([`domain::notices`]), forwards the request with Macro's key
+-//! ([`domain::ports::ProviderWire`]), and streams the answer back unchanged
++//! ([`request`]), hands the agent's screen notices to its main loop
++//! ([`notices`]), forwards the request with Macro's key
++//! ([`ports::ProviderWire`]), and streams the answer back unchanged
+ //! while its usage is read with `crates/ai/agent_loop`'s metering parser and
+-//! recorded against the agent ([`domain::metering`]). A caller that hangs
++//! recorded against the agent ([`metering`]). A caller that hangs
+ //! up mid-stream does not stop the read: the rest is drained so its usage
+ //! is still recorded.
+ //!
+-//! Layout: `domain` holds the policy and the flow and knows no transport;
+-//! `inbound::axum_router` is the HTTP surface; `outbound` holds one
+-//! provider adapter each.
++//! The host composes this core with the HTTP routers and provider adapters.
+ //!
+ //! The gateway's policy and flow, free of any transport.
+ 
+diff --git a/crates/agents/brain_gateway/core/src/metering.rs b/crates/agents/brain_gateway/core/src/metering.rs
+index d992cc859ec..475ae6aaad9 100644
+--- a/crates/agents/brain_gateway/core/src/metering.rs
++++ b/crates/agents/brain_gateway/core/src/metering.rs
+@@ -11,10 +11,10 @@
+ use std::sync::Arc;
+ 
+ use agent_loop::{ModelSpeed, PassthroughUsage, price_call};
+-use ai_usage::financial::{
++use ai_usage_core::financial::{
+     FinalizeInvocation, InvocationId, ProviderModel, RunId, UnresolvedReason, UsageEvidence,
+ };
+-use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking};
++use ai_usage_core::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder, UsageTracking};
+ use chrono::Utc;
+ use tracing::Span;
+ 
+diff --git a/crates/agents/brain_gateway/core/src/service.rs b/crates/agents/brain_gateway/core/src/service.rs
+index 756c3ebb5dd..ab78c21014a 100644
+--- a/crates/agents/brain_gateway/core/src/service.rs
++++ b/crates/agents/brain_gateway/core/src/service.rs
+@@ -3,8 +3,8 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_usage::UsageRecorder;
+-use ai_usage::financial::RunId;
++use ai_usage_core::UsageRecorder;
++use ai_usage_core::financial::RunId;
+ use bytes::Bytes;
+ use tracing::{Instrument, Span};
+ 
+diff --git a/crates/agents/brain_gateway/core/src/stream/test.rs b/crates/agents/brain_gateway/core/src/stream/test.rs
+index 5e8016d6e58..36595177e8b 100644
+--- a/crates/agents/brain_gateway/core/src/stream/test.rs
++++ b/crates/agents/brain_gateway/core/src/stream/test.rs
+@@ -1,7 +1,7 @@
+ use std::sync::Mutex;
+ 
+-use ai_usage::financial::RunId;
+-use ai_usage::{UsageEvent, UsageRecorder, UsageTracking};
++use ai_usage_core::financial::RunId;
++use ai_usage_core::{UsageEvent, UsageRecorder, UsageTracking};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ 
+ use super::*;
+diff --git a/crates/agents/brain_gateway/inbound/Cargo.toml b/crates/agents/brain_gateway/inbound/Cargo.toml
+index ff39bd7ea2a..6eb82befe02 100644
+--- a/crates/agents/brain_gateway/inbound/Cargo.toml
++++ b/crates/agents/brain_gateway/inbound/Cargo.toml
+@@ -15,7 +15,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["v7"] }
+ 
+ [dev-dependencies]
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ brain_gateway_outbound = { workspace = true, default-features = false }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+diff --git a/crates/agents/brain_gateway/inbound/src/axum_router/test.rs b/crates/agents/brain_gateway/inbound/src/axum_router/test.rs
+index 554456a84b1..cffba2bcbf8 100644
+--- a/crates/agents/brain_gateway/inbound/src/axum_router/test.rs
++++ b/crates/agents/brain_gateway/inbound/src/axum_router/test.rs
+@@ -1,7 +1,9 @@
+ use std::sync::Mutex;
+ 
+-use ai_usage::financial::{FinalizeInvocation, ProviderOutcome, UsageEvidence, WriteDisposition};
+-use ai_usage::{
++use ai_usage_core::financial::{
++    FinalizeInvocation, ProviderOutcome, UsageEvidence, WriteDisposition,
++};
++use ai_usage_core::{
+     FinancialFuture, TrackedInvocation, UsageAmount, UsageEvent, UsageRecorder, UsageTracking,
+ };
+ use axum::body::Bytes;
+@@ -463,7 +465,8 @@ async fn a_whole_answer_bills_its_usage_and_journals_under_the_invocation() {
+     let begun = rig.tracking.begins.lock().unwrap()[0].clone();
+     assert_eq!(
+         begun.run_id,
+-        ai_usage::financial::RunId::try_from(uuid::Uuid::parse_str(INVOCATION).unwrap()).unwrap()
++        ai_usage_core::financial::RunId::try_from(uuid::Uuid::parse_str(INVOCATION).unwrap())
++            .unwrap()
+     );
+     // No tools offered: not the main loop, so no notices were claimed.
+     assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
+@@ -993,7 +996,7 @@ async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interrupti
+     assert_eq!(observed.outcome, ProviderOutcome::Unknown);
+     assert_eq!(
+         observed.usage,
+-        UsageEvidence::Missing(ai_usage::financial::UnresolvedReason::Interrupted)
++        UsageEvidence::Missing(ai_usage_core::financial::UnresolvedReason::Interrupted)
+     );
+     assert!(rig.usage.try_recv().is_err());
+ }
+diff --git a/crates/agents/brain_gateway/outbound/Cargo.toml b/crates/agents/brain_gateway/outbound/Cargo.toml
+index 5ebbecfa9c2..ec3e89b8567 100644
+--- a/crates/agents/brain_gateway/outbound/Cargo.toml
++++ b/crates/agents/brain_gateway/outbound/Cargo.toml
+@@ -6,7 +6,6 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-axum = { workspace = true }
+ brain_gateway_core = { workspace = true, default-features = false }
+ futures = { workspace = true }
+ reqwest = { workspace = true, features = ["stream"] }
+diff --git a/crates/agents/brain_gateway/outbound/src/google.rs b/crates/agents/brain_gateway/outbound/src/google.rs
+index 27d22ae0242..1f15e387b33 100644
+--- a/crates/agents/brain_gateway/outbound/src/google.rs
++++ b/crates/agents/brain_gateway/outbound/src/google.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::time::Duration;
+ 
+-use axum::http::{HeaderMap, HeaderValue, header};
++use reqwest::header::{self, HeaderMap, HeaderValue};
+ 
+ use brain_gateway_core::STREAM_IDLE_TIMEOUT;
+ use brain_gateway_core::models::{BrainModel, Provider};
+diff --git a/crates/agents/brain_gateway/outbound/src/lib.rs b/crates/agents/brain_gateway/outbound/src/lib.rs
+index 65dd85fa641..26a7a4b2e53 100644
+--- a/crates/agents/brain_gateway/outbound/src/lib.rs
++++ b/crates/agents/brain_gateway/outbound/src/lib.rs
+@@ -6,8 +6,8 @@
+ pub mod google;
+ pub mod openai;
+ 
+-use axum::http::header;
+ use futures::StreamExt;
++use reqwest::header;
+ 
+ use brain_gateway_core::ports::{WireError, WireResponse};
+ 
+diff --git a/crates/agents/brain_gateway/outbound/src/openai.rs b/crates/agents/brain_gateway/outbound/src/openai.rs
+index cb26b542e2c..88c902093f1 100644
+--- a/crates/agents/brain_gateway/outbound/src/openai.rs
++++ b/crates/agents/brain_gateway/outbound/src/openai.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::time::Duration;
+ 
+-use axum::http::{HeaderMap, HeaderValue, header};
++use reqwest::header::{self, HeaderMap, HeaderValue};
+ 
+ use brain_gateway_core::STREAM_IDLE_TIMEOUT;
+ use brain_gateway_core::models::{BrainModel, Provider};

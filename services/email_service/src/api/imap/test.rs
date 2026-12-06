@@ -1,6 +1,6 @@
 use super::*;
-use imap_engine::domain::models::Error;
-use macro_authorization::CODE_EXECUTION_HEADER;
+use imap_engine_core::models::Error;
+use macro_authorization_inbound::CODE_EXECUTION_HEADER;
 use utoipa::OpenApi;
 
 #[test]
@@ -132,12 +132,27 @@ fn verification_rate_limits_include_the_provider_retry_delay() {
 }
 
 #[test]
-fn public_connection_contract_uses_the_actor_and_declares_typed_refusals() {
+fn public_connection_contract_takes_an_email_address_and_declares_typed_refusals() {
     let spec = serde_json::to_value(crate::ApiDoc::openapi()).unwrap();
-    let connect = &spec["components"]["schemas"]["ImapConnectRequest"]["properties"];
-    assert!(connect.get("email").is_none());
+    let schemas = &spec["components"]["schemas"];
+    for request in ["ImapConnectRequest", "ImapDiscoverRequest"] {
+        let field = &schemas[request]["properties"]["emailAddress"];
+        assert_eq!(field["type"], "string", "{request}");
+        assert_eq!(field["format"], "email", "{request}");
+        assert!(
+            schemas[request]["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|field| field == "emailAddress"),
+            "{request}"
+        );
+    }
     let discovery = &spec["paths"]["/email/links/imap/discover"]["post"];
-    assert!(discovery.get("requestBody").is_none());
+    assert_eq!(
+        discovery["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/ImapDiscoverRequest"
+    );
     let suggestion = &spec["paths"]["/email/links/suggestion"]["get"];
     for operation in [discovery, &spec["paths"]["/email/links/imap"]["post"]] {
         assert_eq!(

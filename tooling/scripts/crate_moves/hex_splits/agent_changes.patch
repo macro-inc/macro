@@ -1,0 +1,450 @@
+diff --git a/crates/agents/agent_changes/AGENTS.md b/crates/agents/agent_changes/AGENTS.md
+index 3931c8b12fb..11b3edae1ed 100644
+--- a/crates/agents/agent_changes/AGENTS.md
++++ b/crates/agents/agent_changes/AGENTS.md
+@@ -25,8 +25,9 @@ without re-reading the repo.
+ 
+ ## Boundaries
+ 
+-- Depends on: `agent_session`, `agent_fold`, `entity_access`, `git_patch`,
+-  `github_pull_requests`, `teams`.
++- Depends on: `agent_session_core`, `agent_fold_core`, `entity_access_core`,
++  `git_patch`, and `github_pull_requests_core`. HTTP access extraction lives
++  in `entity_access_inbound`.
+ - Used by: `agent_harness_service` (full), `document_storage_service`
+   (`outbound` only, for the capture-after-turn path).
+ 
+@@ -38,7 +39,9 @@ without re-reading the repo.
+ 
+ ## Checks
+ 
+-- `cargo test -p agent_changes` (`SQLX_OFFLINE` unset).
++- `cargo test -p agent_changes_core --lib` for capture policy and change derivation.
++- `cargo test -p agent_changes_inbound --lib` for the response DTOs.
++- `cargo test -p agent_changes_outbound --lib` requires an owned test Postgres.
+ 
+ ## Related
+ 
+diff --git a/crates/agents/agent_changes/Cargo.toml b/crates/agents/agent_changes/Cargo.toml
+index 300ea4c7b0f..1defacc3ca7 100644
+--- a/crates/agents/agent_changes/Cargo.toml
++++ b/crates/agents/agent_changes/Cargo.toml
+@@ -5,22 +5,10 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = [
+-  "inbound",
+-  "outbound",
+-  "agent_changes_core/default",
+-  "agent_changes_inbound?/default",
+-  "agent_changes_outbound?/default",
+-]
+-inbound = [
+-  "schema",
+-  "agent_changes_core/inbound",
+-  "dep:agent_changes_inbound",
+-  "agent_changes_inbound/inbound",
+-  "agent_changes_outbound?/inbound",
+-]
++default = ["inbound", "outbound"]
++inbound = ["dep:agent_changes_inbound", "schema"]
+ outbound = ["dep:agent_changes_outbound"]
+-schema = ["agent_changes_core/schema", "agent_changes_inbound?/schema"]
++schema = ["dep:utoipa", "agent_changes_core/schema"]
+ test-utils = ["agent_changes_core/test-utils"]
+ 
+ [dependencies]
+@@ -28,3 +16,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ agent_changes_core = { workspace = true, default-features = false }
+ agent_changes_inbound = { workspace = true, default-features = false, optional = true }
+ agent_changes_outbound = { workspace = true, default-features = false, optional = true }
++utoipa = { workspace = true, optional = true }
++
++[dev-dependencies]
++agent_changes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+diff --git a/crates/agents/agent_changes/core/Cargo.toml b/crates/agents/agent_changes/core/Cargo.toml
+index 4e6671fe32e..9072f8f4e5b 100644
+--- a/crates/agents/agent_changes/core/Cargo.toml
++++ b/crates/agents/agent_changes/core/Cargo.toml
+@@ -5,19 +5,17 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = ["inbound"]
+-inbound = ["entity_access/inbound", "schema"]
+ schema = ["git_patch/schema"]
+ test-utils = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_fold = { workspace = true }
+-agent_session = { workspace = true }
++agent_fold_core = { workspace = true, default-features = false }
++agent_session_core = { workspace = true, default-features = false }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ git_patch = { workspace = true }
+-github_pull_requests = { workspace = true, features = ["ports"] }
++github_pull_requests_core = { workspace = true, default-features = false, features = ["ports"] }
+ macro_uuid = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+@@ -27,7 +25,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
+ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+-agent_session = { workspace = true, features = ["test-utils"] }
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ anyhow = { workspace = true }
+ macro_user_id = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+diff --git a/crates/agents/agent_changes/core/src/error.rs b/crates/agents/agent_changes/core/src/error.rs
+index b59ff768a6e..5a1449333c1 100644
+--- a/crates/agents/agent_changes/core/src/error.rs
++++ b/crates/agents/agent_changes/core/src/error.rs
+@@ -1,6 +1,6 @@
+ //! Errors of the changes domain.
+ 
+-use agent_session::domain::error::AgentSessionError;
++use agent_session_core::error::AgentSessionError;
+ 
+ /// The domain's result type.
+ pub type Result<T, E = ChangesError> = std::result::Result<T, E>;
+diff --git a/crates/agents/agent_changes/core/src/model.rs b/crates/agents/agent_changes/core/src/model.rs
+index 1534d830cf5..2ae9187d4f5 100644
+--- a/crates/agents/agent_changes/core/src/model.rs
++++ b/crates/agents/agent_changes/core/src/model.rs
+@@ -7,12 +7,13 @@
+ //! linked pull request, not a history of captures.
+ 
+ use chrono::{DateTime, Utc};
++use git_patch::wire::{ChangesetDto, ChangesetSourceDto};
+ use macro_uuid::Uuid;
+ use serde::{Deserialize, Serialize};
+ 
+-pub use agent_session::domain::model::AgentSessionId;
++pub use agent_session_core::model::AgentSessionId;
+ pub use git_patch::{ChangedFile, ChangesetRange, FileChangeKind, GitRef};
+-pub use github_pull_requests::domain::models::{
++pub use github_pull_requests_core::models::{
+     GithubPullRequestChangeset, PullRequestRef, RepositorySlug,
+ };
+ 
+@@ -83,6 +84,14 @@ pub enum ChangesetSource {
+     GithubPullRequest,
+ }
+ 
++impl From<ChangesetSource> for ChangesetSourceDto {
++    fn from(source: ChangesetSource) -> Self {
++        match source {
++            ChangesetSource::GithubPullRequest => Self::GithubPullRequest,
++        }
++    }
++}
++
+ /// What an extractor hands back.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum ExtractedChangeset {
+@@ -138,6 +147,24 @@ impl Changeset {
+     }
+ }
+ 
++impl From<Changeset> for ChangesetDto {
++    fn from(changeset: Changeset) -> Self {
++        Self {
++            id: changeset.id.as_uuid(),
++            source: changeset.source.into(),
++            repository: changeset.range.repository,
++            base: changeset.range.base.into(),
++            head: changeset.range.head.into(),
++            files: changeset.files.into_iter().map(Into::into).collect(),
++            additions: changeset.additions,
++            deletions: changeset.deletions,
++            patch_bytes: changeset.patch_bytes,
++            truncated: changeset.truncated,
++            captured_at: changeset.captured_at,
++        }
++    }
++}
++
+ /// How the latest capture attempt ended.
+ #[derive(
+     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+diff --git a/crates/agents/agent_changes/core/src/ports.rs b/crates/agents/agent_changes/core/src/ports.rs
+index 14ab5f96b35..7584076b308 100644
+--- a/crates/agents/agent_changes/core/src/ports.rs
++++ b/crates/agents/agent_changes/core/src/ports.rs
+@@ -4,7 +4,7 @@ use std::collections::HashMap;
+ use std::future::Future;
+ use std::pin::Pin;
+ 
+-use agent_session::domain::model::AgentSession;
++use agent_session_core::model::AgentSession;
+ use macro_uuid::Uuid;
+ 
+ use super::error::ExtractError;
+diff --git a/crates/agents/agent_changes/core/src/pull_request.rs b/crates/agents/agent_changes/core/src/pull_request.rs
+index 4b3ba287fc8..26d885552e5 100644
+--- a/crates/agents/agent_changes/core/src/pull_request.rs
++++ b/crates/agents/agent_changes/core/src/pull_request.rs
+@@ -1,11 +1,11 @@
+ //! Reading the linked pull request, independently of the session's harness.
+ 
+-use agent_session::domain::model::AgentSession;
++use agent_session_core::model::AgentSession;
+ 
+-use github_pull_requests::domain::models::{
++use github_pull_requests_core::models::{
+     GithubPullRequestChangesError, GithubPullRequestDiffError,
+ };
+-use github_pull_requests::domain::ports::GithubPullRequestChangesets;
++use github_pull_requests_core::ports::GithubPullRequestChangesets;
+ use macro_uuid::Uuid;
+ 
+ use super::error::ExtractError;
+diff --git a/crates/agents/agent_changes/core/src/pull_request/test.rs b/crates/agents/agent_changes/core/src/pull_request/test.rs
+index c045e40c0d3..664822f4a06 100644
+--- a/crates/agents/agent_changes/core/src/pull_request/test.rs
++++ b/crates/agents/agent_changes/core/src/pull_request/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::model::{ChangesetRange, GitRef, GithubPullRequestChangeset};
+-use agent_session::domain::model::AgentSessionId;
+-use agent_session::testing::test_agent_session;
++use agent_session_core::model::AgentSessionId;
++use agent_session_core::testing::test_agent_session;
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Mutex;
+diff --git a/crates/agents/agent_changes/core/src/service.rs b/crates/agents/agent_changes/core/src/service.rs
+index 4abcd957c3d..f2e3c31f8fa 100644
+--- a/crates/agents/agent_changes/core/src/service.rs
++++ b/crates/agents/agent_changes/core/src/service.rs
+@@ -13,11 +13,11 @@ use std::collections::HashMap;
+ use std::future::Future;
+ use std::sync::{Arc, Mutex};
+ 
+-use agent_session::domain::model::AgentSession;
+-use agent_session::domain::ports::{AgentSessionRealtime, AgentSessionRepo, SessionTurnObserver};
+-use agent_session::domain::session::StopReason;
++use agent_session_core::model::AgentSession;
++use agent_session_core::ports::{AgentSessionRealtime, AgentSessionRepo, SessionTurnObserver};
++use agent_session_core::session::StopReason;
+ use chrono::Utc;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel,
+ };
+ use macro_uuid::Uuid;
+@@ -469,11 +469,8 @@ where
+     Blobs: ChangesetBlobStore,
+     Realtime: AgentSessionRealtime + Send + Sync + 'static,
+ {
+-    fn signal(&self, id: AgentSessionId, signal: agent_fold::domain::model::TurnSignal) {
+-        if matches!(
+-            signal,
+-            agent_fold::domain::model::TurnSignal::TurnEnded { .. }
+-        ) {
++    fn signal(&self, id: AgentSessionId, signal: agent_fold_core::model::TurnSignal) {
++        if matches!(signal, agent_fold_core::model::TurnSignal::TurnEnded { .. }) {
+             self.service.capture_in_background(id);
+         }
+     }
+diff --git a/crates/agents/agent_changes/core/src/service/test.rs b/crates/agents/agent_changes/core/src/service/test.rs
+index ca646be3e20..2457fbc0400 100644
+--- a/crates/agents/agent_changes/core/src/service/test.rs
++++ b/crates/agents/agent_changes/core/src/service/test.rs
+@@ -4,7 +4,9 @@ use crate::model::{
+     GithubPullRequestChangeset, PullRequestRef,
+ };
+ use crate::testing::{MemoryBlobStore, MemoryChangesetRepo, ScriptedExtractor};
+-use agent_session::testing::{InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session};
++use agent_session_core::testing::{
++    InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session,
++};
+ 
+ const SESSION: AgentSessionId = AgentSessionId::TEST_A;
+ 
+diff --git a/crates/agents/agent_changes/core/src/testing.rs b/crates/agents/agent_changes/core/src/testing.rs
+index 5e2f78435c1..2dffc3cdecf 100644
+--- a/crates/agents/agent_changes/core/src/testing.rs
++++ b/crates/agents/agent_changes/core/src/testing.rs
+@@ -4,7 +4,7 @@
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
+-use agent_session::domain::model::AgentSession;
++use agent_session_core::model::AgentSession;
+ use chrono::{DateTime, Utc};
+ use macro_uuid::Uuid;
+ 
+diff --git a/crates/agents/agent_changes/inbound/Cargo.toml b/crates/agents/agent_changes/inbound/Cargo.toml
+index 26dfd910ed5..3d60f70fb75 100644
+--- a/crates/agents/agent_changes/inbound/Cargo.toml
++++ b/crates/agents/agent_changes/inbound/Cargo.toml
+@@ -4,23 +4,14 @@ name = "agent_changes_inbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-default = ["inbound", "agent_changes_core/default"]
+-inbound = [
+-  "entity_access/inbound",
+-  "macro_authorization/axum",
+-  "schema",
+-  "agent_changes_core/inbound",
+-]
+-schema = ["git_patch/schema", "agent_changes_core/schema"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_changes_core = { workspace = true, default-features = false, features = ["inbound", "schema"] }
+-agent_session = { workspace = true }
++agent_changes_core = { workspace = true, default-features = false, features = ["schema"] }
++agent_session_core = { workspace = true, default-features = false }
+ axum = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, features = ["ports", "inbound"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
++entity_access_inbound = { workspace = true, default-features = false, features = ["inbound"] }
+ git_patch = { workspace = true, features = ["schema"] }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ serde = { workspace = true }
+@@ -28,6 +19,6 @@ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+ [dev-dependencies]
+-agent_session = { workspace = true, features = ["test-utils"] }
++agent_session_id = { workspace = true, features = ["test-utils"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/agents/agent_changes/inbound/src/axum_router.rs b/crates/agents/agent_changes/inbound/src/axum_router.rs
+index 1f6ed0e6460..2e547795f08 100644
+--- a/crates/agents/agent_changes/inbound/src/axum_router.rs
++++ b/crates/agents/agent_changes/inbound/src/axum_router.rs
+@@ -18,17 +18,17 @@ use axum::{
+     routing::{get, post},
+ };
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
+-use entity_access::domain::ports::EntityAccessService;
+-use entity_access::inbound::axum_extractors::AgentSessionAccessLevelExtractor;
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::ports::EntityAccessService;
++use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
+ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ 
+ use agent_changes_core::error::ChangesError;
+-use agent_changes_core::model::{
+-    AttemptOutcome, CaptureAttempt, Changeset, ChangesetSource, SessionChanges,
+-};
++use agent_changes_core::model::{AttemptOutcome, CaptureAttempt, SessionChanges};
++#[cfg(test)]
++use agent_changes_core::model::{Changeset, ChangesetSource};
+ use agent_changes_core::service::AgentChanges;
+ 
+ pub use git_patch::wire::{
+@@ -116,14 +116,6 @@ where
+         .with_state(state)
+ }
+ 
+-impl From<ChangesetSource> for ChangesetSourceDto {
+-    fn from(source: ChangesetSource) -> Self {
+-        match source {
+-            ChangesetSource::GithubPullRequest => Self::GithubPullRequest,
+-        }
+-    }
+-}
+-
+ /// How the latest capture attempt ended, on the wire.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ #[serde(rename_all = "snake_case")]
+@@ -146,24 +138,6 @@ impl From<AttemptOutcome> for CaptureOutcomeDto {
+     }
+ }
+ 
+-impl From<Changeset> for ChangesetDto {
+-    fn from(changeset: Changeset) -> Self {
+-        Self {
+-            id: changeset.id.as_uuid(),
+-            source: changeset.source.into(),
+-            repository: changeset.range.repository,
+-            base: changeset.range.base.into(),
+-            head: changeset.range.head.into(),
+-            files: changeset.files.into_iter().map(Into::into).collect(),
+-            additions: changeset.additions,
+-            deletions: changeset.deletions,
+-            patch_bytes: changeset.patch_bytes,
+-            truncated: changeset.truncated,
+-            captured_at: changeset.captured_at,
+-        }
+-    }
+-}
+-
+ /// The latest capture attempt.
+ ///
+ /// Clients deserialize this, so both derives are used.
+@@ -257,7 +231,7 @@ impl IntoResponse for AgentChangesApiError {
+                 (StatusCode::NOT_FOUND, error.to_string()).into_response()
+             }
+             Self::Domain(ChangesError::Session(
+-                agent_session::domain::error::AgentSessionError::Forbidden,
++                agent_session_core::error::AgentSessionError::Forbidden,
+             )) => (StatusCode::FORBIDDEN, "forbidden").into_response(),
+             Self::Domain(error) => {
+                 tracing::error!(error = ?error, "agent session changes request failed");
+diff --git a/crates/agents/agent_changes/inbound/src/axum_router/test.rs b/crates/agents/agent_changes/inbound/src/axum_router/test.rs
+index 51992ff6485..23d01f038d0 100644
+--- a/crates/agents/agent_changes/inbound/src/axum_router/test.rs
++++ b/crates/agents/agent_changes/inbound/src/axum_router/test.rs
+@@ -20,7 +20,7 @@ fn the_changes_response_says_when_a_capture_is_running() {
+     let done: AgentSessionChangesResponse = SessionChanges {
+         changeset: Some(Changeset {
+             id: ChangesetId::new(),
+-            session: agent_changes_core::model::AgentSessionId::TEST_A,
++            session: agent_session_id::AgentSessionId::TEST_A,
+             source: ChangesetSource::GithubPullRequest,
+             range: ChangesetRange::default(),
+             files: vec![ChangedFile {
+diff --git a/crates/agents/agent_changes/outbound/Cargo.toml b/crates/agents/agent_changes/outbound/Cargo.toml
+index b6ccc70cf6f..c28deb14692 100644
+--- a/crates/agents/agent_changes/outbound/Cargo.toml
++++ b/crates/agents/agent_changes/outbound/Cargo.toml
+@@ -4,14 +4,10 @@ name = "agent_changes_outbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-default = ["inbound", "agent_changes_core/default"]
+-inbound = ["agent_changes_core/schema", "agent_changes_core/inbound"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_changes_core = { workspace = true, default-features = false }
+-agent_session = { workspace = true }
++agent_session_id = { workspace = true }
+ aws-sdk-s3 = { workspace = true }
+ chrono = { workspace = true }
+ macro_uuid = { workspace = true }
+@@ -21,5 +17,4 @@ sqlx = { workspace = true, features = ["json"] }
+ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+-agent_session = { workspace = true, features = ["test-utils"] }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/agents/agent_changes/outbound/src/postgres.rs b/crates/agents/agent_changes/outbound/src/postgres.rs
+index 65981f5c311..d10882e6c91 100644
+--- a/crates/agents/agent_changes/outbound/src/postgres.rs
++++ b/crates/agents/agent_changes/outbound/src/postgres.rs
+@@ -1,6 +1,6 @@
+ //! The summary row in Postgres: `agent_session_changes`, one per session.
+ 
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_id::AgentSessionId;
+ use chrono::{DateTime, Utc};
+ use macro_uuid::Uuid;
+ use sqlx::PgPool;
