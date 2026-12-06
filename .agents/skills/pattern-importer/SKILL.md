@@ -26,8 +26,8 @@ the run. Mechanics and every invariant are in
 ## Role model
 
 `crates/importers/import_attio`, with its half in `import`
-(`domain/service/attio_workspace.rs` + `plan.rs`,
-`inbound/toolset/import_from_attio.rs`). It is the newest source and the
+(`core/src/service/attio_workspace.rs` + `plan.rs`,
+`core/src/toolset/import_from_attio.rs`). It is the newest source and the
 cleanest:
 - `domain.rs`: a typed inventory, a typed `AttioError` and the
   `AttioConnections` port.

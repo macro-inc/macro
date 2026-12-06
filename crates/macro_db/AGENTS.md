@@ -21,4 +21,4 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 - The migrations path, `crates/macro_db/macro_db_client/migrations`, is wired
   into CODEOWNERS, `just` recipes, CI actions, Docker, `xtask_local` and every
   `#[sqlx::test(migrations = ...)]`. Moving it means updating all of them.
-- Applied migration files never change; see the `sqlx-migration` skill.
+- Applied migration files never change; see the `pattern-sqlx` skill.

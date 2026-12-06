@@ -97,7 +97,7 @@ Extractors whose job is minting the receipt are the exception.
 - A new entity kind needs an `AccessRepository` method, and, if its users are
   exactly its grants, an entry in `GRANT_AUDIENCE_KINDS`
   ([entity_access](../../../crates/entities/access/entity_access/AGENTS.md)).
-- `cargo run -p entity_access --bin explain_access --features explain_binary`
+- `cargo run -p entity_access_outbound --bin explain_access --features explain_binary`
   explains one user's access to one entity.
 
 ## Test

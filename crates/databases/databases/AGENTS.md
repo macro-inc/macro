@@ -40,4 +40,4 @@ module map. SQL grammar is `crates/databases/database_sql/database_sql_engine`; 
 - `rows_referencing` starts from the GIN reference index and checks grants only
   on databases holding a match.
 
-Skill: `database-core`.
+Skill: `pattern-database`.

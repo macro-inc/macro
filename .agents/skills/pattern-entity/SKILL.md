@@ -19,8 +19,8 @@ this skill is the shape and the judgement calls.
 
 `crates/databases/forms` (Forms, `EntityType::Form`). It is the newest end-to-end kind:
 hexagonal domain crate, one `outbound/src/wiring.rs` every host builds from,
-`domain/entity_mutation.rs` implementing the `entity_mutation` capability
-traits, `domain/events.rs` + `domain/activity.rs`, an `AFTER DELETE` grant
+`core/src/entity_mutation.rs` implementing the `entity_mutation` capability
+traits, `core/src/events.rs` + `core/src/activity.rs`, an `AFTER DELETE` grant
 cleanup trigger, `form_access.rs` in `entity_access`, AI tools, an SDK entity
 and an agent guide page. `rg -l "EntityType::Form|'form'"` is the real
 checklist of places a kind registers.
@@ -50,8 +50,9 @@ Anti-examples, each fixed or still open:
   kind's `entity_access` rows, since nothing has a foreign key to it. Enum
   values and CHECK widenings get their own migrations
   ([pattern-sqlx](../pattern-sqlx/SKILL.md)).
-- **Domain crate.** `crates/<kind>` with `domain/`, `inbound/`, `outbound/`
-  and one `wiring.rs` ([pattern-hex](../pattern-hex/SKILL.md)). Every host
+- **Domain family.** `crates/<group>/<kind>` with `core/`, `inbound/` and
+  `outbound/` packages and one `outbound/src/wiring.rs`
+  ([pattern-hex](../pattern-hex/SKILL.md)). Every host
   (`document_storage_service`, the agent harness, MCP) calls that function.
   Hosts built separately have drifted, wiring no-op event brokers and
   pointing tools at the wrong service.

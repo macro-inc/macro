@@ -126,7 +126,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 ## Related
 
-- Skill: `database-core` · Rules: `.agents/rules/rust/db.md`,
+- Skill: `pattern-database` · Rules: `.agents/rules/rust/db.md`,
   `.agents/rules/rust/architecture.md`
 
 - Creating a database webhook (`POST /databases/{id}/webhooks`, `crates/databases/database_webhooks`) refuses an agent's program or a bot (403): its URL is a lasting secret that writes rows as its creator.

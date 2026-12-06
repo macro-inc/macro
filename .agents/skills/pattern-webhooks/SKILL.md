@@ -86,7 +86,7 @@ Anti-examples:
 - CS-72 in [`rust/security.md`](../../rules/rust/security.md) for stored
   secrets; CS-61 and CS-66 in [`rust/libraries.md`](../../rules/rust/libraries.md)
   for the worker loop.
-- `webhook`'s `domain/blocked_address.rs` is the one classifier for outbound
+- `webhook`'s `core/src/blocked_address.rs` is the one classifier for outbound
   URLs. Never add a second check.
 
 ## Gotchas

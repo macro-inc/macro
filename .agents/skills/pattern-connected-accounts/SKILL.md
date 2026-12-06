@@ -51,7 +51,8 @@ Anti-examples:
 
 - **Which home.** If an agent, import, sync or the sandbox proxy uses it, it
   is a `connectors` source. Add it in this order: a `SourceKind`, a column in
-  `domain/resolve.rs`'s rule table with tests first, then `composition.rs`.
+  `core/src/resolve.rs`'s rule table with tests first, then
+  `outbound/src/composition.rs`.
   Consumers get a new method on one of the three traits, never a path to a
   source.
 - **Sign-in.** OAuth state is one-time, in Redis, apart from the row.

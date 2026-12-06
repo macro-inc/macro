@@ -51,7 +51,8 @@ The enforceable rules are in
 constructs another crate's outbound adapters). In short:
 
 - `core/` imports no axum, HTTP, SQLx, AWS, Redis, reqwest, Kafka,
-  environment variables, or either adapter package, not even in tests.
+  environment variables, or either adapter package; adapter crates are
+  allowed only as dev-dependencies, in tests.
 - `inbound/` makes no business decisions, runs no SQL (CS-53), starts no
   transactions, and calls no outbound implementation directly.
 - `outbound/` imports nothing from `inbound/` and invents no policy; it returns

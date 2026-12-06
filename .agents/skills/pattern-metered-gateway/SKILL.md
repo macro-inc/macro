@@ -35,14 +35,14 @@ path metered, and never invent a refusal, price or margin locally.
 
 - **Layout**:
   - `inbound/axum_router.rs` reads the bearer key and headers.
-  - `domain/service.rs` runs authorize → `request::check` → forward → meter.
+  - `core/src/service.rs` runs authorize → `request::check` → forward → meter.
   - `outbound/<provider>.rs` implements `ProviderWire`.
 - **Admission**:
   - Go through the host's `BrainCallers` (`BrainAccess`: key, hold, rollout, then
     `ai_billing::AiAdmissionService::admit`).
   - Never call billing yourself, and never turn a refusal into ad hoc text.
   - First-party routes keep `AiAdmissionError`'s 402/503 + `code` (`ai_billing::inbound::admission`).
-- **Request policy** (`domain/request.rs`): close the model list (`BrainModel`) and refuse
+- **Request policy** (`core/src/request.rs`): close the model list (`BrainModel`) and refuse
   anything that reaches state on Macro's shared account, or bills outside the token meter
   (stored responses, file ids, hosted tools, non-default tiers).
 - **Keys and URLs**:
@@ -52,7 +52,7 @@ path metered, and never invent a refusal, price or margin locally.
 - **Streaming**:
   - Run the whole answer on the host's tracker.
   - Bound the caller stall and the upstream idle time.
-  - Drain after a hang-up for usage (`domain/stream.rs`).
+  - Drain after a hang-up for usage (`core/src/stream.rs`).
 - **Metering**:
   - Parse usage with `crates/ai/primitives/agent_loop`'s parsers and pick the id with `price_call`
     (`model:tier[:long]`).
