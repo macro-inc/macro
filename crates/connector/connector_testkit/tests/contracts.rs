@@ -1,4 +1,5 @@
-//! Every contract suite on its in-memory adapter.
+//! Every contract suite on its in-memory adapter, and proof that each suite
+//! fails on an adapter that breaks its port's promise (`bite`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -12,6 +13,9 @@ use connector_testkit::adapters::{
 };
 use connector_testkit::{Canaries, ManualClock, SeededIds, contracts};
 use macro_user_id::user_id::MacroUserIdStr;
+
+#[path = "contracts/bite.rs"]
+mod bite;
 
 fn user(email: &str) -> MacroUserId {
     MacroUserIdStr::try_from_email(email).expect("a valid email")
