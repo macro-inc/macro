@@ -5,7 +5,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use messages_core::{api::MessageServiceApi, models::*, ports::*};
+use messages_core::{
+    api::MessageServiceApi, block_reactions::BlockReactionApi, models::*, ports::*,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -22,10 +24,15 @@ use {
     macro_authorization_inbound::MacroAuthorizationState,
 };
 
+/// Document block reaction routes.
+pub mod block_reactions;
+
 /// Composition state for shared messages.
 pub struct MessagesRouterState<A, Auth> {
     /// Shared message domain service.
     pub service: Arc<dyn MessageServiceApi>,
+    /// Markdown block reaction use cases.
+    pub block_reactions: Arc<dyn BlockReactionApi>,
     /// Existing parent access boundary.
     pub access: Arc<A>,
     /// Authentication state.
@@ -36,6 +43,7 @@ impl<A, Auth> Clone for MessagesRouterState<A, Auth> {
     fn clone(&self) -> Self {
         Self {
             service: self.service.clone(),
+            block_reactions: self.block_reactions.clone(),
             access: self.access.clone(),
             authorization: self.authorization.clone(),
         }
@@ -56,6 +64,14 @@ where
     S: Clone + Send + Sync + 'static,
 {
     Router::new()
+        .route(
+            "/document/{parent_id}/block-reactions",
+            get(block_reactions::list::<A, Auth>),
+        )
+        .route(
+            "/document/{parent_id}/block-reactions/{block_id}",
+            post(block_reactions::react::<A, Auth>).delete(block_reactions::clear::<A, Auth>),
+        )
         .route(
             "/{parent_type}/{parent_id}",
             get(timeline::<A, Auth>).post(create::<A, Auth>),
@@ -186,7 +202,7 @@ async fn receipt<P: RequiredPermission, A: EntityAccessService, Auth: MacroAutho
     user: &MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     path: &ParentPath,
 ) -> Result<EntityAccessReceipt<P>, MessageHttpError> {
-    receipt_with_sender(access, user, path, false).await
+    receipt_with_sender(access, user, &path.parent_type, &path.parent_id, false).await
 }
 
 async fn receipt_with_sender<
@@ -196,10 +212,11 @@ async fn receipt_with_sender<
 >(
     access: &A,
     user: &MacroAuthorizationExtractor<Auth, AnyPrincipal>,
-    path: &ParentPath,
+    parent_type: &str,
+    parent_id: &str,
     as_sender: bool,
 ) -> Result<EntityAccessReceipt<P>, MessageHttpError> {
-    let parent = MessageParent::parse(&path.parent_type, &path.parent_id)
+    let parent = MessageParent::parse(parent_type, parent_id)
         .map_err(|_| MessageError::Invalid("invalid message parent"))?;
     let kind = match parent {
         MessageParent::Channel(_) => EntityType::Channel,
@@ -216,7 +233,7 @@ async fn receipt_with_sender<
     let receipt = async {
         // A merged company's or contact's discussion moved with it, so its old
         // id reads and writes the discussion of the record it was merged into.
-        let parent_id = access.current_entity_id(&path.parent_id, kind).await?;
+        let parent_id = access.current_entity_id(parent_id, kind).await?;
         if as_sender {
             message_sender_entity_access_receipt::<P>(access, &user.authorization, &parent_id, kind)
                 .await
@@ -257,7 +274,14 @@ where
         state
             .service
             .post(
-                receipt_with_sender(state.access.as_ref(), &user, &path, true).await?,
+                receipt_with_sender(
+                    state.access.as_ref(),
+                    &user,
+                    &path.parent_type,
+                    &path.parent_id,
+                    true,
+                )
+                .await?,
                 input,
             )
             .await?,

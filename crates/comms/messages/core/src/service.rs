@@ -698,9 +698,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
         self.ensure_parent(&parent).await?;
         let current = self.active_message(&parent, id, false).await?;
         reject_call_root(&current)?;
-        if emoji.is_empty() || emoji.chars().count() > 32 || emoji.chars().any(char::is_control) {
-            return Err(MessageError::Invalid("invalid reaction"));
-        }
+        validate_reaction(&emoji)?;
         let ReactionResult { message, changed } = self
             .repo
             .react(
@@ -1172,7 +1170,7 @@ fn log_read_error(error: &MessageError) {
     }
 }
 
-fn parent_from_receipt<P: RequiredPermission>(
+pub(crate) fn parent_from_receipt<P: RequiredPermission>(
     access: &EntityAccessReceipt<P>,
 ) -> Result<MessageParent, MessageError> {
     let entity = access.entity();
@@ -1198,7 +1196,7 @@ fn reject_call_root(message: &Message) -> Result<(), MessageError> {
     Ok(())
 }
 
-fn actor_from_receipt<P: RequiredPermission>(
+pub(crate) fn actor_from_receipt<P: RequiredPermission>(
     access: &EntityAccessReceipt<P>,
     _parent: &MessageParent,
 ) -> Result<ChannelSender<'static>, MessageError> {
@@ -1208,6 +1206,13 @@ fn actor_from_receipt<P: RequiredPermission>(
         _ => return Err(MessageError::Forbidden),
     };
     ChannelSender::try_from(id.to_owned()).map_err(|_| MessageError::Forbidden)
+}
+
+pub(crate) fn validate_reaction(emoji: &str) -> Result<(), MessageError> {
+    if emoji.is_empty() || emoji.chars().count() > 32 || emoji.chars().any(char::is_control) {
+        return Err(MessageError::Invalid("invalid reaction"));
+    }
+    Ok(())
 }
 
 fn validate_post(parent: &MessageParent, input: &PostMessage) -> Result<(), MessageError> {

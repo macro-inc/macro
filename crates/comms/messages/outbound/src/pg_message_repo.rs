@@ -7,6 +7,7 @@ use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+mod block_reactions;
 mod historical;
 mod timeline;
 

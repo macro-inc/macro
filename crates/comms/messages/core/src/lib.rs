@@ -8,6 +8,8 @@ pub mod agent_hops;
 pub mod annotations;
 /// Common application boundary used by HTTP, agents, and channel adapters.
 pub mod api;
+/// Reactions on durable markdown blocks.
+pub mod block_reactions;
 /// Contextual notifications and permission-aware realtime delivery.
 pub mod delivery;
 /// A parent's live discussions with all of their replies.

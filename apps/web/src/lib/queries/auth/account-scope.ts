@@ -7,6 +7,7 @@ import {
   partialMatchKey,
 } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
+import { blockReactionKeys } from '../block-reactions/keys';
 import { channelKeys } from '../channel/keys';
 import { forgetOwnChannelWrites } from '../channel/own-writes';
 import { queryClient } from '../client';
@@ -15,6 +16,7 @@ import { storageKeys } from '../storage/keys';
 import { authKeys } from './keys';
 
 const ACCOUNT_SOURCE_PREFIXES = [
+  blockReactionKeys.document._def,
   channelKeys.directory._def,
   channelKeys.joinedNames._def,
   channelKeys.quickAccessGraphql._def,

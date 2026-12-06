@@ -268,6 +268,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listCrmEmailPolicyHistory listCrmExcludedEmailThreads
       listCompanyContacts listCrmPipelines listCrmPipelineDetails getCrmPipelineRows listDatabases listDatabaseColumnCasts
       listDatabaseWebhooks getUserDocumentsHandler getSystemSkillsHandler externalChats
+      listDocumentBlockReactions
       externalChatMessages externalChatMessageAttachments listFavorites listForms
       listAccessibleForms getGithubPullRequestFacets getGithubPullRequestTasks listHarnesses
       listHarnessAgents listHarnessSessions listInitiatives messageTimeline messageTimelineEntries
@@ -331,6 +332,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       permanentlyDeleteProject deleteUserApiKey deleteWebhook
       deleteSavedViewDefinition
       deleteTaskTemplate deleteProjectTemplate deleteTimeEntry deletePlannedSession
+      clearDocumentBlockReactions
     `,
     removed: `
       removeBotFromChannelByBot removeParticipants removeFavoriteByEntity removePinHandler
@@ -379,7 +381,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       postActivity entityMessageTyping
       commentOnDocumentText
     `,
-    reacted: 'entityMessageReact',
+    reacted: 'entityMessageReact reactToDocumentBlock',
     linked: `
       createEntityMention
       setCrmContactCompany
