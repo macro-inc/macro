@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14251
 title: "fix(email-e2e): wait for the starred row before testing unstar"
 date: 2026-12-06
 area: "email-e2e"
@@ -13,7 +13,7 @@ source: written
 
 # fix(email-e2e): wait for the starred row before testing unstar
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14251](https://github.com/macro-inc/macro/pull/14251).
 
 ## Symptom
 
@@ -30,10 +30,12 @@ Return to Mail and verify that the row offers Unstar before reopening the thread
 ## How it was found
 
 Every failed attempt recorded one `SetFavorite` write. The second keypress in [run 47544110965](https://github.com/macro-inc/macro/actions/runs/47544110965) overlapped the first write's Favorites refresh.
+Holding that refresh reproduced the same assertion failure in one of two local main runs.
 
 ## Prevention
 
 `ways-thread-state.spec.ts` exercises star and unstar from the open thread with browser-visible readiness between the two actions.
+The revised test passed 40 attempts without retries, and the full spec passed all nine tests.
 
 ## Prior art
 
