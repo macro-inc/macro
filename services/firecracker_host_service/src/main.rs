@@ -272,6 +272,10 @@ async fn serve(config: Config, cgroup_parent: String) -> Result<(), Report> {
         Arc::clone(&health.service),
         shutdown.clone(),
     ));
+    tasks.spawn(inbound::upkeep::run_storage(
+        Arc::clone(&health),
+        shutdown.clone(),
+    ));
     tasks.spawn(inbound::upkeep::run(health, shutdown.clone()));
 
     loop {

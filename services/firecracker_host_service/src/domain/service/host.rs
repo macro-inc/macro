@@ -1,11 +1,14 @@
 //! The host as a whole: its goldens, its memory limits, and what it reports.
 
+use std::time::Instant;
+
 use firecracker_host_api::{
     GoldenImage, GoldenKey, HostInfo, HostLimits, ImageFileName, NetworkSlots, StageImage,
-    StagedImage,
+    StagedImage, StoragePoolUsage,
 };
 
 use super::{HostError, HostProbe, HostService, InvalidRequest, internal};
+use crate::domain::metrics::StorageUsage;
 use crate::domain::ports::{Disks, GoldenAvailability, Goldens, Machines, Store};
 
 #[cfg(test)]
@@ -132,6 +135,31 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
             images: self.goldens.images(),
             goldens: self.goldens.list(),
             move_address: self.settings.move_address.clone(),
+            storage_pool: self.storage_pool(Instant::now()),
         }
+    }
+
+    /// Keep a reading of the storage computers' disks live on, taken at
+    /// `measured`. A failed reading is never recorded: the last one stays
+    /// and ages, so the control plane sees it go stale.
+    pub fn record_storage_pool(&self, usage: StorageUsage, measured: Instant) {
+        *self
+            .storage_pool
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((usage, measured));
+    }
+
+    /// The last storage reading, aged as of `now`.
+    fn storage_pool(&self, now: Instant) -> Option<StoragePoolUsage> {
+        let (usage, measured) = (*self
+            .storage_pool
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner))?;
+        Some(StoragePoolUsage {
+            used_bytes: usage.used_bytes,
+            total_bytes: usage.used_bytes.saturating_add(usage.available_bytes),
+            age_millis: u64::try_from(now.saturating_duration_since(measured).as_millis())
+                .unwrap_or(u64::MAX),
+        })
     }
 }

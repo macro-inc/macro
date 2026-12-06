@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 use tracing::Instrument;
 
 use crate::crash_point::{self, CrashPoint};
-use crate::domain::metrics::{HostMetrics, Operation};
+use crate::domain::metrics::{HostMetrics, Operation, StorageUsage};
 use crate::domain::model::{ComputerRecord, Process, SlotPool};
 use crate::domain::ports::{
     BootSource, Disks, GoldenAvailability, Goldens, GuestSwap, Machines, Store,
@@ -276,6 +276,8 @@ pub struct HostService<S, D, G, M, P> {
     activity: std::sync::Mutex<HashMap<ComputerId, pressure::Tracked>>,
     /// Whether VMs may swap, as last applied (`None`: not yet).
     guest_swap: std::sync::Mutex<Option<GuestSwap>>,
+    /// The storage's last reading and when it was taken (`None`: not yet).
+    storage_pool: std::sync::Mutex<Option<(StorageUsage, Instant)>>,
 }
 
 impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D, G, M, P> {
@@ -342,6 +344,7 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
             tasks,
             activity: std::sync::Mutex::new(HashMap::new()),
             guest_swap: std::sync::Mutex::new(None),
+            storage_pool: std::sync::Mutex::new(None),
         })
     }
 

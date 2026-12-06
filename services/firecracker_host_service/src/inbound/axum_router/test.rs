@@ -66,6 +66,7 @@ impl HostOperations for FakeOperations {
             images: vec![GuestImage::try_new("macro-box/1").unwrap()],
             goldens: Vec::new(),
             move_address: None,
+            storage_pool: None,
         }
     }
 

@@ -1,8 +1,10 @@
 use firecracker_host_api::{
     GuestImage, ImageFileName, ImageFileSource, ImageState, Sha256Digest, SourceUrl, StageImage,
+    StoragePoolUsage,
 };
 
 use super::super::test::{FakeMachines, FakeStore, Host, computer_id, create_request, host_with};
+use crate::domain::metrics::StorageUsage;
 use crate::domain::service::HostError;
 
 const NEXT: &str = "macro-box/2026-11-24a";
@@ -75,4 +77,29 @@ async fn a_missing_or_repeated_file_or_plain_http_is_refused() {
             "{refused:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_host_reports_its_last_storage_reading_with_its_age() {
+    let host = host_with(FakeStore::default(), FakeMachines::default(), 2).await;
+    assert_eq!(host.service.host().storage_pool, None);
+
+    let measured = std::time::Instant::now();
+    host.service.record_storage_pool(
+        StorageUsage {
+            used_bytes: 850,
+            available_bytes: 150,
+        },
+        measured,
+    );
+
+    assert_eq!(
+        host.service
+            .storage_pool(measured + std::time::Duration::from_secs(12)),
+        Some(StoragePoolUsage {
+            used_bytes: 850,
+            total_bytes: 1000,
+            age_millis: 12_000,
+        })
+    );
 }

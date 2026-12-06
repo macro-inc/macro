@@ -44,6 +44,7 @@ pub use computer_types::{ComputerRole, ControlPlaneId, EnrollmentGeneration, Gue
 pub use error::{ErrorCode, ErrorResponse};
 pub use host::{
     GoldenImage, GoldenKey, GoldenState, HostInfo, HostLimits, InvalidHostLimits, NetworkSlots,
+    StoragePoolUsage,
 };
 pub use images::{
     ImageFileDigest, ImageFileName, ImageFileSource, ImageState, InvalidSha256Digest, Sha256Digest,

@@ -68,6 +68,50 @@ pub async fn run_activity<S, D, G, M, P>(
     }
 }
 
+/// Between storage readings: well inside the control plane's report
+/// freshness (30 s by default), so a reading it receives is fresh unless
+/// readings stopped.
+pub const STORAGE_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Read the storage computers' disks live on every [`STORAGE_INTERVAL`],
+/// for `GET /v1/host`, until `shutdown`. A failed reading keeps the last.
+pub async fn run_storage<S, D, G, M, P>(
+    health: Arc<Health<S, D, G, M, P>>,
+    shutdown: CancellationToken,
+) where
+    S: Store,
+    D: Disks,
+    G: Goldens,
+    M: Machines,
+    P: HostProbe,
+{
+    let mut ticks = tokio::time::interval(STORAGE_INTERVAL);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            _ = ticks.tick() => {}
+        }
+        let span = tracing::debug_span!(
+            "firecracker_host.storage_reading",
+            used_bytes = tracing::field::Empty,
+            available_bytes = tracing::field::Empty,
+        );
+        match health.checks.storage().instrument(span.clone()).await {
+            Some(usage) => {
+                span.record("used_bytes", usage.used_bytes);
+                span.record("available_bytes", usage.available_bytes);
+                health
+                    .service
+                    .record_storage_pool(usage, std::time::Instant::now());
+            }
+            None => {
+                tracing::warn!(parent: &span, "could not read the storage's space; the last reading stays and ages");
+            }
+        }
+    }
+}
+
 /// Between squeeze rounds: each round squeezes computers one after
 /// another until none is left to squeeze or the host is out of the window.
 pub const SQUEEZE_INTERVAL: Duration = Duration::from_secs(60);

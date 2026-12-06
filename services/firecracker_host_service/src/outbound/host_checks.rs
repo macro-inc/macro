@@ -54,7 +54,15 @@ impl HostChecks {
             self.storage_pool().await,
         ];
         checks.sort_by_key(|check| check.check.as_str());
-        let storage = match &self.zfs_dataset {
+        let storage = self.storage().await;
+        HostCheckResults { checks, storage }
+    }
+
+    /// Space on the storage computers' disks live on: the dataset tree on
+    /// ZFS, else the durable directory's filesystem. `None` when it cannot
+    /// be read.
+    pub async fn storage(&self) -> Option<StorageUsage> {
+        match &self.zfs_dataset {
             Some(dataset) => command(
                 "zfs",
                 &["list", "-Hp", "-o", "used,avail", dataset.as_str()],
@@ -69,8 +77,7 @@ impl HostChecks {
                     .ok()
                     .flatten()
             }
-        };
-        HostCheckResults { checks, storage }
+        }
     }
 
     async fn nftables(&self) -> CheckOutcome {

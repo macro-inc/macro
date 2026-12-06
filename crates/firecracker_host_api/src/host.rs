@@ -99,6 +99,26 @@ pub struct HostInfo {
     /// host does not receive computers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_address: Option<String>,
+    /// The storage computers' disks live on, as the agent last measured it;
+    /// absent until it first could, and from agents that predate the
+    /// measurement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_pool: Option<StoragePoolUsage>,
+}
+
+/// Space on the storage computers' disks live on: the ZFS dataset tree, or
+/// the durable directory's filesystem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct StoragePoolUsage {
+    /// Bytes used.
+    pub used_bytes: u64,
+    /// Bytes used and still available together.
+    pub total_bytes: u64,
+    /// How long before this answer it was measured, in milliseconds: an
+    /// age, so the reader never compares the host's clock with its own.
+    pub age_millis: u64,
 }
 
 /// `PUT /v1/host/limits`: the host's memory policy, set by the control
