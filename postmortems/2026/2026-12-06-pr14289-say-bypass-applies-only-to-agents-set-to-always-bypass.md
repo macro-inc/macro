@@ -4,12 +4,12 @@ title: "fix(macrod): say bypass applies only to agents set to Always bypass"
 date: 2026-12-06
 area: "macrod"
 crates:
-  - "coding_agent_worker"
+  - "macrod"
   - "docs"
 paths:
   - "apps/docs/AI/bring-your-own.mdx"
-  - "crates/coding_agent_worker/README.md"
-  - "crates/coding_agent_worker/src/tui/ui/pages/config.rs"
+  - "crates/ai/teammates/macrod/README.md"
+  - "crates/ai/teammates/macrod/src/tui/ui/pages/config.rs"
 severity: user-facing
 source: written
 ---
@@ -29,9 +29,9 @@ approval", and the customer docs never mentioned the agent's own setting.
 
 Bypass needs two settings: the machine's ceiling and the agent's
 **Permission requests** choice (`resolve_permission_policy` in
-`crates/agent_harness/src/domain/model.rs`). Agents on a user's machine start
-on **Always prompt**. The Config text from #9156 described the machine
-ceiling as if it were the policy every agent gets, and
+`crates/ai/sessions/agent_harness/core/src/model.rs`). Agents on a user's
+machine start on **Always prompt**. The Config text from #9156 described the
+machine ceiling as if it were the policy every agent gets, and
 `apps/docs/AI/bring-your-own.mdx` covered only the machine setting, under a
 label the web no longer shows.
 
