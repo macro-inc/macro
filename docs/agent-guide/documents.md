@@ -1093,6 +1093,13 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+**PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
+in project create menus and the mobile create sheet) makes a blank 16:9
+deck through `POST /documents/create_presentation` and opens it. It is
+behind the `enable-pptx-create` PostHog flag, off by default everywhere
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
+`enable-pptx-editor`.
+
 Layout and test hooks:
 
 - **Ribbon** (`pptx-toolbar`): tabs `pptx-tab-<id>` for Home, Insert,
@@ -1787,8 +1794,9 @@ table cell. Not bound yet: Regroup, Paste Special, the animation painter,
 moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
-and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
-changes**, **Saving…**, or **Save failed**. Each save stores the whole file as a
+and when the editor closes (Cmd/Ctrl+S saves now). Saving shows no status;
+only a failed save shows `pptx-save-state` (**Save failed**, click to try
+again) beside Print. Each save stores the whole file as a
 new document version through `PUT /documents/{id}/simple_save` (limit
 100 MB). Viewers without edit access get the same view with editing disabled.
 
@@ -2378,7 +2386,7 @@ bunx vite --config src/features/block-fig/browser-test/vite.config.ts
 # http://127.0.0.1:3019/?file=showcase.fig
 ```
 
-It opens files from `crates/fig_engine/tests/fixtures` (the synthetic
+It opens files from `crates/engines/fig/fig_engine/tests/fixtures` (the synthetic
 `showcase.fig`, `design-system.fig` with components, a component set,
 properties, and styles, and `prototype.fig`, a clickable prototype), or from any directory named by `FIG_CORPUS_DIR`; the header
 also opens a local `.fig`. `?edit` makes the file editable and `?new` opens a
@@ -2639,7 +2647,7 @@ menus) makes a new one with a single 1920 × 1080 artboard. Both are behind
 the `enable-ai-editor` PostHog flag (on by default in development builds;
 `ENABLE_AI_EDITOR` overrides it); with the flag off the block offers the
 file for download. The file is read, rendered, and edited by the Rust
-`ai_engine` compiled to WebAssembly, in a primary worker plus up to three
+`illustrator_engine` compiled to WebAssembly, in a primary worker plus up to three
 tile-raster helpers; the canvas composites tiles at the device pixel ratio
 over a gray pasteboard and redraws only what an edit changed.
 
@@ -2658,7 +2666,7 @@ faithfully is listed in `ai-warnings`.
 
 Everyone with the file open edits it live. Changes go through the sync
 service as the Loro maps `aiMeta`, `aiDoc`, `aiNodes`, and `aiImages`
-(`ai_engine::collab`); the stored `.ai` stays the base everyone opens, and
+(`illustrator_engine::collab`); the stored `.ai` stays the base everyone opens, and
 the first person who can edit seeds the shared copy. Each person creates
 objects in an id session (1–4095) picked at random among those the people
 present do not use, published in their presence. Undo takes back only your
@@ -2779,7 +2787,7 @@ Illustrator documents (`ai`). All three are design files in the `vector`
 association, beside Figma designs, so a Photoshop document is never handled
 as a picture, despite its `image/vnd.adobe.photoshop` media type: the image
 block and image attachments for the agent skip it. The backend reads these
-documents with the Rust `psd_engine` and `ai_engine`, the same engines the
+documents with the Rust `psd_engine` and `illustrator_engine`, the same engines the
 browser editors run as WebAssembly.
 
 Macro AI reads them with `ReadPhotoshopDocument` and
@@ -2794,7 +2802,7 @@ attaching one points the agent at its tool):
 - Illustrator: the artboards with their names, positions, and sizes in
   points, then the layer tree from top to bottom with each object's kind,
   name, id, position, size, fill, and stroke, and the text of text objects
-  with their fonts (`ai_engine::describe::outline`).
+  with their fonts (`illustrator_engine::describe::outline`).
 
 Descriptions stop at about 60,000 characters. The tools open files up to
 300 MB; a Photoshop document whose layers decode to more than 512 MB of

@@ -1,0 +1,40 @@
+[package]
+edition = "2024"
+name = "presentation_eval"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_code_mode_core = { workspace = true, default-features = true }
+agent_code_mode_inbound = { workspace = true, default-features = true }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+agent_session_core = { workspace = true, default-features = true, features = ["test-utils"] }
+ai_toolset = { workspace = true }
+ai_usage_core = { workspace = true, default-features = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+base64 = { workspace = true }
+clap = { workspace = true }
+code_execution_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+cognition_core = { workspace = true, default-features = true }
+documents_core = { workspace = true, default-features = true }
+documents_inbound = { workspace = true, default-features = true }
+entity_access_core = { workspace = true, default-features = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+permissions_types = { workspace = true }
+pptx_engine = { workspace = true, features = ["embedded-fonts"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

@@ -140,7 +140,7 @@ dev5 (major 5): target 5.0.0, candidate none; batches 100%, pause on rollback, d
 
 ### images
 
-`status`, `releases`, `publish` and `set-desired`. An image is published once
+`status`, `releases`, `publish`, `wait-staged` and `set-desired`. An image is published once
 its files are uploaded, then made desired for a family of computers (`regular`
 or `agent`). The image rollout workflow does both today
 ([rollout runbook](firecracker-computers-rollout.md)); `agents show` and
@@ -148,23 +148,34 @@ or `agent`). The image rollout workflow does both today
 
 ```console
 $ teammates_admin --env dev images status
-no desired image
+FAMILY   DESIRED                      CONVERGED  DRIFTED  SET BY  SET AT
+regular  macro-box-agent/2026-12-06c  2          0        <name>  2026-12-06 04:30:14.754183 UTC
+agent    macro-box-agent/2026-12-06c  3          0        <name>  2026-12-06 04:30:14.065709 UTC
 no upgrade under way
 $ teammates_admin --env dev images releases
 VERSION                      SOURCE                                    STAGED  PUBLISHED BY  PUBLISHED AT
-macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004          <name>        2026-12-06 03:54:56.040805 UTC
+macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004  yes     <name>        2026-12-06 03:54:56.040805 UTC
+$ teammates_admin --env dev images wait-staged macro-box-agent/2026-12-06c --timeout-minutes 1
+VERSION                      SOURCE                                    STAGED  PUBLISHED BY  PUBLISHED AT
+macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004  yes     <name>        2026-12-06 03:54:56.040805 UTC
 ```
 
 - `status` lists each family's desired image with how many of its computers
   run it (`CONVERGED`) and how many don't (`DRIFTED`), and the upgrade under
   way.
-- `releases` lists the newest published images.
+- `releases` lists the newest published images, and whether each is staged
+  on every admitting host (`STAGED`).
 - `publish --version <image>/<date><letter> --manifest files.json --by <you>`
-  publishes an uploaded image (`macro-box/...` for `regular`,
-  `macro-box-agent/...` for `agent`). `files.json` is the image workflow's
+  publishes an uploaded image, e.g. `macro-box-agent/2026-12-06c`. `files.json` is the image workflow's
   manifest, `{source_sha, files}`, at
   `s3://macro-nix-cache/firecracker-images/<version>/files.json`. `--by` takes
   your name or the workflow run's URL.
+- `wait-staged <version>` waits until a published image is staged on every
+  admitting host (an image upgrade has staged its files and goldens), so it
+  may be set desired, then prints its release. It only reads, polling
+  `releases`, so it fails as unpublished for an image older than that list's
+  newest few. It also fails when the wait runs out (`--timeout-minutes`, 180 by
+  default).
 - `set-desired <regular|agent> <version> --by <you>` makes a published image
   the family's desired one; the harness's convergence pass then upgrades its
   computers (`status` counts them as drifted until it does). It asks for the

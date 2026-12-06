@@ -89,9 +89,11 @@ test('types into a placeholder, undoes, and autosaves', async ({ page }) => {
       async () => (await shapeOn(page, 0, TITLE.shape))?.paragraphs?.[0]?.text
     )
     .toBe('Q3 FY2024 Earnings Review (draft)');
-  await expect(page.getByTestId('pptx-save-state')).toHaveText('Saved');
-  const saves = await page.evaluate(() => window.pptxFixture.saves());
-  expect(saves).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.saves()))
+    .toBeGreaterThan(0);
+  // Saving is silent: no Saving… or Saved status shows.
+  await expect(page.getByTestId('pptx-save-state')).toHaveCount(0);
   const saved = await page.evaluate(() =>
     Array.from(window.pptxFixture.saved()?.slice(0, 2) ?? [])
   );
@@ -338,9 +340,8 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
-  await expect(page.getByTestId('pptx-save-state')).toHaveText(
-    'Unsaved changes'
-  );
+  // Unsaved changes show no status either.
+  await expect(page.getByTestId('pptx-save-state')).toHaveCount(0);
   await page.evaluate(
     ({ subtitle }) =>
       window.pptxFixture.externalEdit([
@@ -371,7 +372,7 @@ test('a deck changed elsewhere unannounced is never saved over', async ({
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   const state = page.getByTestId('pptx-save-state');
-  await expect(state).toHaveText('Unsaved changes');
+  await expect(state).toHaveCount(0);
   // An agent stores a new version, and the editor is not told.
   await page.evaluate(
     ({ subtitle }) =>
@@ -390,7 +391,7 @@ test('a deck changed elsewhere unannounced is never saved over', async ({
   );
 
   // The save is refused and says why; the edit stays on screen, unsaved.
-  await state.click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect(state).toHaveText('Save failed');
   await expect
     .poll(() => page.evaluate(() => window.pptxFixture.errors()))
