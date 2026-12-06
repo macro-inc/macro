@@ -10,7 +10,7 @@ import {
   currentQueryAccount,
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
-import { Button, Dialog, Panel, Tooltip } from '@ui';
+import { Button, Dialog, Panel, TextField, Tooltip } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -23,7 +23,11 @@ import {
   ImapServerSummary,
   ImapSettingsSkeleton,
 } from './components/imap-mailbox-parts';
-import { outsideSync } from './core/imap-folder-settings';
+import {
+  MAX_SENDER_NAME_LENGTH,
+  outsideSync,
+  senderPreview,
+} from './core/imap-folder-settings';
 import { createImapMailboxSettings } from './primitives/imap-mailbox-settings';
 
 function SettingsDialog(props: {
@@ -112,6 +116,22 @@ function SettingsDialog(props: {
             >
               {(settings) => (
                 <>
+                  <TextField
+                    value={mailbox.senderName()}
+                    onChange={mailbox.setSenderName}
+                    disabled={mailbox.saving()}
+                  >
+                    <TextField.Label>{t('imap.senderName')}</TextField.Label>
+                    <TextField.Input
+                      class="ph-no-capture"
+                      placeholder={t('imap.senderNamePlaceholder')}
+                      maxLength={MAX_SENDER_NAME_LENGTH}
+                      autocomplete="name"
+                    />
+                    <TextField.Description class="ph-no-capture text-xs text-ink-muted [overflow-wrap:anywhere]">
+                      {senderPreview(mailbox.senderName(), props.emailAddress)}
+                    </TextField.Description>
+                  </TextField>
                   <ImapServerSummary settings={settings()} />
                   <Show when={imapHelpUrl(settings().helpUrl)}>
                     {(url) => (
