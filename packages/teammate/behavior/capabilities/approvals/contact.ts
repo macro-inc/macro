@@ -4,7 +4,8 @@
  * hear from it. A first email (sendMyEmail) or chat message (a DM, or a post
  * in a channel) to a person who is not on the team and has not written to
  * the agent there first needs a person's yes; replies, and writing to
- * teammates or to people who wrote first, never do. Pure but for its ports.
+ * itself, to teammates or to people who wrote first, never do. Pure but for
+ * its ports.
  */
 import { DangerousAction } from '../browser/danger.ts';
 
@@ -14,6 +15,8 @@ export type Team = { readonly ids: ReadonlySet<string> };
 /** What the check reads, and the approval it spends. */
 export type ContactPorts = {
   readonly team: () => Promise<Team>;
+  /** The agent's own addresses, lower case: its mailbox's and its account's. */
+  readonly mine: () => Promise<ReadonlySet<string>>;
   /**
    * The addresses, lower case, that mail in the agent's own mailbox came
    * from, as far back as it reads. One missing only makes the agent ask.
@@ -36,7 +39,7 @@ export type ContactPorts = {
 export type ContactContext = { readonly contact: ContactPorts };
 
 /** A Macro id's address: `macro|ada@example.com` is `ada@example.com`. */
-const addressOf = (id: string): string | undefined =>
+export const addressOf = (id: string): string | undefined =>
   id.startsWith('macro|') ? id.slice('macro|'.length).toLowerCase() : undefined;
 
 /** The address in `Ada <ada@example.com>`, or the whole value, lower case. */
@@ -44,18 +47,19 @@ export const bareAddress = (value: string): string =>
   (/<([^<>]+)>/.exec(value)?.[1] ?? value).trim().toLowerCase();
 
 /**
- * The recipients of a new email who never mailed the agent and are outside
- * the team. The agent's own mailbox is read first: mail to people who wrote
- * never reads the team.
+ * The recipients of a new email who are not the agent, never mailed it, and
+ * are outside the team. The agent's own mailbox is read first: mail to
+ * itself or to people who wrote never reads the team.
  */
 export const emailOutsiders = async (
   ports: ContactPorts,
   recipients: readonly string[]
 ): Promise<readonly string[]> => {
-  const mailed = await ports.mailedMe();
-  const unmailed = recipients.filter(
-    (recipient) => !mailed.has(bareAddress(recipient))
-  );
+  const [mine, mailed] = await Promise.all([ports.mine(), ports.mailedMe()]);
+  const unmailed = recipients.filter((recipient) => {
+    const address = bareAddress(recipient);
+    return !mine.has(address) && !mailed.has(address);
+  });
   if (unmailed.length === 0) return [];
   const team = new Set(
     [...(await ports.team()).ids].flatMap((id) => addressOf(id) ?? [])

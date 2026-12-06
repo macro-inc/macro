@@ -15,15 +15,19 @@ const ports = (
     team: async () => ({
       ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
     }),
+    mine: async () =>
+      new Set(['agent@agents.example.com', 'agent-account@example.com']),
     mailedMe: async () => new Set(['grace@example.org']),
     others: async (channelId) =>
       channelId === 'shared'
-        ? ['macro|ada@example.com', 'macro|grace@example.org', 'macro|bob@example.net']
+        ? [
+            'macro|ada@example.com',
+            'macro|grace@example.org',
+            'macro|bob@example.net',
+          ]
         : ['macro|ada@example.com'],
     posted: async (channelId) =>
-      channelId === 'shared'
-        ? new Set(['macro|grace@example.org'])
-        : new Set(),
+      channelId === 'shared' ? new Set(['macro|grace@example.org']) : new Set(),
     useApproval: async (approval) => {
       used.push(approval);
       return approved.has(approval);
@@ -47,13 +51,33 @@ test('outside the team and never wrote first: only those count', async () => {
   expect(await chatOutsiders(contact, 'team')).toEqual([]);
 });
 
+test('mail to the agent itself is never contact with an outsider', async () => {
+  const contact = ports();
+
+  expect(
+    await emailOutsiders(contact, [
+      'Agent <AGENT@agents.example.com>',
+      'agent-account@example.com',
+    ])
+  ).toEqual([]);
+  expect(
+    await emailOutsiders(contact, [
+      'agent@agents.example.com',
+      'bob@example.net',
+    ])
+  ).toEqual(['bob@example.net']);
+});
+
 test('a first message to an outsider goes only with an approval it uses up', async () => {
   const contact = ports(new Set(['approved-1']));
 
   await clearContact(contact, [], undefined);
   await expect(
     clearContact(contact, ['bob@example.net'], undefined)
-  ).rejects.toMatchObject({ danger: 'contact_outsider', refusal: 'unapproved' });
+  ).rejects.toMatchObject({
+    danger: 'contact_outsider',
+    refusal: 'unapproved',
+  });
   await expect(
     clearContact(contact, ['bob@example.net'], 'other-1')
   ).rejects.toMatchObject({
