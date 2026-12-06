@@ -1,5 +1,5 @@
 //! `Dev Deploy Alert` — tells the Macro Alerts channel when Dev stops
-//! deploying, and when it deploys again. Generated into
+//! deploying (a recovery goes to the job summary only). Generated into
 //! `dev-deploy-alert.yml`.
 //!
 //! Dev deploys from [`super::deploy_on_push`], whose runs wait for each other;
