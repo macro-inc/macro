@@ -1001,9 +1001,10 @@ export function PptxEditor() {
     ) {
       e.preventDefault();
       fireAndForget(
-        editor
-          .startEditing(hit.id, at, undefined, 'word', true)
-          .then(() => pickEquationAt(at)),
+        (async () => {
+          await editor.startEditing(hit.id, at, undefined, 'word', true);
+          pickEquationAt(at);
+        })(),
         'pptx-editor'
       );
       focusInput();
