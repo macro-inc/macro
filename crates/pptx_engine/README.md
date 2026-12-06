@@ -292,8 +292,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells, and no type edits. A stock
+  chart keeps its series.
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

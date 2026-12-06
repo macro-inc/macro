@@ -8579,6 +8579,21 @@ export const EditPresentation = z.object({
                           .object({
                             name: z.string(),
                             values: z.array(z.union([z.number(), z.null()])),
+                            x: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            sizes: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            plot: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),
@@ -8996,6 +9011,21 @@ export const EditPresentation = z.object({
                   .object({
                     name: z.string(),
                     values: z.array(z.union([z.number(), z.null()])),
+                    x: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    sizes: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    plot: z
+                      .union([z.number().int().gte(0), z.null()])
+                      .optional(),
                   })
                   .strict()
               ),

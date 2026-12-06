@@ -2468,6 +2468,9 @@ export function PptxEditor() {
   // the chart holds now, so the grid never commits over it.
   let gridCommits = 0;
   let acknowledged: string | undefined;
+  // The chart's states while a grid commit runs: one other than the state
+  // the commit ends in came from elsewhere.
+  const duringCommits = new Set<string | undefined>();
   const chartKey = (open: { slideId: number; id: number }) => {
     const chart = chartShape(open)?.chart;
     return (
@@ -2488,7 +2491,11 @@ export function PptxEditor() {
       },
       (key) => {
         const open = untrack(chartDataSource);
-        if (!open || gridCommits > 0 || key === acknowledged) return;
+        if (!open || key === acknowledged) return;
+        if (gridCommits > 0) {
+          duringCommits.add(key);
+          return;
+        }
         setChartDataShape(
           key === undefined ? null : { slideId: open.slideId, id: open.id }
         );
@@ -2500,13 +2507,26 @@ export function PptxEditor() {
     open: { slideId: number; id: number },
     edit: ChartSheetEdit
   ) => {
+    const before = acknowledged;
+    let changedHere = false;
     gridCommits++;
     try {
       const result = await commands.setChartCells(open.slideId, open.id, edit);
       if (!result) throw new Error('The chart did not update.');
+      changedHere = result.changedSlides.includes(open.slideId);
     } finally {
       gridCommits--;
-      acknowledged = chartKey(open);
+      const now = chartKey(open);
+      acknowledged = now;
+      if (gridCommits === 0) {
+        // A state the commit didn't end in, or a change it didn't make, came
+        // from elsewhere: open the grid again on what the chart holds now.
+        const foreign =
+          [...duringCommits].some((key) => key !== now) ||
+          (!changedHere && now !== before);
+        duringCommits.clear();
+        if (foreign) setChartDataShape({ slideId: open.slideId, id: open.id });
+      }
     }
   };
   const chartEditor = (shape: ShapeOutline) => openChartData(shape.id);

@@ -43581,13 +43581,35 @@
             "type": "string",
             "description": "Series name (legend text)."
           },
+          "plot": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted).",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+          },
           "values": {
             "type": "array",
             "items": {
               "type": ["number", "null"],
               "format": "double"
             },
-            "description": "One value per category (`null` for a blank)."
+            "description": "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+          },
+          "x": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
           }
         },
         "additionalProperties": false
