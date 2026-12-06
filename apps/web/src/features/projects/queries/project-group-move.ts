@@ -11,6 +11,8 @@ export function projectGroupPropertyId(
     status: SYSTEM_PROPERTY_IDS.STATUS,
     priority: SYSTEM_PROPERTY_IDS.PRIORITY,
     assignee: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+    // A project can carry several tags; dragging between tag groups is not a move.
+    tag: undefined,
   }[grouping];
 }
 
@@ -20,7 +22,12 @@ export function projectGroupMoveValue(
   grouping: ProjectListGroupBy,
   move: GanttGroupMove
 ): PropertyApiValues | undefined {
-  if (grouping === 'none' || move.fromGroup === move.toGroup) return;
+  if (
+    grouping === 'none' ||
+    grouping === 'tag' ||
+    move.fromGroup === move.toGroup
+  )
+    return;
   const property = properties.find(
     (value) => value.propertyDefinitionId === projectGroupPropertyId(grouping)
   );

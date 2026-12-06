@@ -153,7 +153,9 @@ transport details. Reuse the existing compiler at execution time instead.
 
 Projects use `kind: "projects"`, `version: 1`, a viewer-relative `scope` (`all`,
 `assigned-to-me`, or `created-by-me`), and `settings` containing layout, status,
-priority, assigned-to-me refinement, due-date bounds, sort, and grouping. The
+priority, assigned-to-me refinement, due-date bounds, tags, sort, and grouping
+(`groupBy` includes `tag`). Each tag is a `{propertyDefinitionId, optionId}`
+binding of UUIDs, at most 10 across at most two tag sets (the viewer's and their team's); views saved before tags read as having none. The
 existing GraphQL saved-view API accepts this consumer kind without backend or
 schema changes. Project views reuse shared queries, dialogs, menu/list components,
 and draft reconciliation rather than creating another persistence API.

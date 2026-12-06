@@ -10,9 +10,11 @@ import { ListPropertyValue } from '@property/component/ListPropertyValue';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { EntityRowTags } from '@property/tags/EntityRowTags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
+import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { cn } from '@ui/utils/classname';
 import { For, Show } from 'solid-js';
 import { ProjectProgress } from '../../components/project-progress';
@@ -20,6 +22,7 @@ import type { ProjectRow as ProjectRowData } from '../../context/projects-contex
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
 import type { ProjectRowProps } from '../../project-row';
+import { ProjectRowReadOnlyTags } from './project-tags';
 
 export const PROJECT_GRID_COLUMNS = [
   'indicator',
@@ -39,7 +42,11 @@ export const PROJECT_TOUCH_GRID_COLUMNS = [
 ] as const satisfies readonly TaskGridColumnId[];
 export const GRID_STYLE = taskGridTemplate(PROJECT_GRID_COLUMNS);
 
-export function ProjectRowName(props: { row: ProjectRowData }) {
+export function ProjectRowName(props: {
+  row: ProjectRowData;
+  /** Tag chips shown before they collapse into a count; phones show none. */
+  maxTags?: number;
+}) {
   return (
     <span class="flex min-w-0 items-center gap-1 mobile:gap-1.5">
       <EntityIcon
@@ -53,6 +60,24 @@ export function ProjectRowName(props: { row: ProjectRowData }) {
         <span class="min-w-0 truncate">{props.row.project.name}</span>
         <ProjectProgress project={props.row.project} />
       </span>
+      <Show
+        when={canEditProject(props.row.project)}
+        fallback={
+          <ProjectRowReadOnlyTags
+            properties={props.row.tagProperties}
+            maxVisible={props.maxTags ?? 3}
+            class="ml-auto shrink-0"
+          />
+        }
+      >
+        <EntityRowTags
+          entityId={props.row.project.id}
+          entityType={EntityType.INITIATIVE}
+          properties={props.row.tagProperties}
+          maxVisible={props.maxTags}
+          class="ml-auto shrink-0"
+        />
+      </Show>
     </span>
   );
 }

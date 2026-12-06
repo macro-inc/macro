@@ -64,7 +64,8 @@ property configuration. Task-template references use `crates/task_templates`.
 - `POST /project_templates/capture/{initiative_id}` accepts `{ "timeZone": "UTC" }`
   and returns a configuration through a view receipt and owning services.
 - `POST /project_templates/apply` accepts template ID/revision, `creationId`,
-  project input, `timeZone`, and explicit `clearedPropertyIds`.
+  project input, `timeZone`, and explicit `clearedPropertyIds`. The web sends
+  tags picked on the draft as project property values; templates store none.
 
 Application stores an immutable plan before creating entities. It assigns stable
 project/task IDs, serializes attempts for one creation ID, and records completed

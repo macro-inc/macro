@@ -21,6 +21,14 @@ export function projectTemplateApplyInput(
       { propertyDefinitionId: property.propertyDefinitionId, value: converted },
     ];
   });
+  // Tags are the viewer's own tag sets, not template fields, so they travel
+  // with the project's values as in an ordinary create.
+  for (const { propertyDefinitionId, optionIds } of input.tags ?? [])
+    if (optionIds.length)
+      propertyValues.push({
+        propertyDefinitionId,
+        value: { type: 'multi_select_option', option_ids: [...optionIds] },
+      });
   return {
     creationId: application.creationId,
     templateId: application.template.id,

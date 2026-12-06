@@ -77,8 +77,15 @@ Sort, Group, Filter, layout and Search buttons, the selection toolbar's
 opening the highlighted project, and the arrow keys bring the keyboard back
 into the list (the list controller's `element` option).
 The filter button
-opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
+opens Sort, Group, Status, Priority, Assignee, Tags, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
+Projects take tags like tasks: the composer's Tags pill and the pill beside
+Status on a project (a sheet picker on touch) use the same personal and team
+tag sets, and rows show the tag chips after the name. Group by **Tag** puts a
+project in a section per tag (one with two tags appears in both), with untagged
+projects under **No tag**; the Tags filter ORs within tags and ANDs with other
+facets. Unsaved grouping and filters survive Back but not a reload; save a view
+(Share with the team) to keep them.
 A 14px progress ring follows the project name; hover or focus reveals its count.
 Headers become icons at 840px and below. Updated fades and collapses over 160ms
 at 600px, without animation under reduced motion. Phone rows use the same 44px
@@ -108,7 +115,7 @@ editor initializes; the project title, properties, and discussion stay visible.
 With `enable-project-templates`, desktop and phone project composers offer a
 Template picker, New template, and Edit. Template triggers remain visible while data loads; loading stays inside the open menu without suspending the surrounding composer. Template editing opens independently;
 cancelling preserves the project draft. Choosing a different template confirms
-replacement of edited fields. Templates are personal or team-owned. Both editors have a bare neutral layout icon and a wide 120-character name with matched placeholder sizing and a neutral underline that accents on focus. Sharing appears only in the footer. Empty names disable Save. No ownership menu or editor avatars appear. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits in the header as text on desktop and a trash button on phones; Cancel/Save stay in the footer. No starter editor, list, or section appears in the web UI; stored blueprints and empty-starter templates remain supported.
+replacement of edited fields. Templates are personal or team-owned. Both editors have a bare neutral layout icon and a wide 120-character name with matched placeholder sizing and a neutral underline that accents on focus. Sharing appears only in the footer. Empty names disable Save. No ownership menu or editor avatars appear. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits in the header as text on desktop and a trash button on phones; Cancel/Save stay in the footer. No starter editor, list, or section appears in the web UI; stored blueprints and empty-starter templates remain supported. Templates carry no tags: applying one clears the draft's tags, the template editor has no Tags pill, and tags picked after applying travel in the template's apply request (and its retry) and are stored on the new project.
 
 The date popover uses one flat searchable list of fixed dates and relative rules. Typing 10 offers 10 days, 10 weeks, and a fixed calendar day. Relative rows show the calculated date at right; nonzero multiples of seven display as weeks, and negative offsets read before the anchor. Custom date opens the calendar and Clear date removes the value. Phone sheets fill the available height; Cancel discards tentative picks and Done applies them. New start defaults use apply day. Relative project due dates follow draft start or apply day when unset. Editing a composer date detaches that draft date only. Verify keyboard navigation, clearing, fixed/relative switching, and live recalculation after changing project start.
 Start and due stay adjacent on one row without duplicates and show only their values once set. Start rules read Immediately, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. When used, Relative to start, and Fixed date group headers make rule types explicit, with muted resolved dates. Date menus name their target property on desktop and phone; unset pills use standard dimmed property placeholders. Custom date and Clear date stay pinned below scrolling options. Current values retain their checkmark. Deletion removes cached choices immediately and restores them on error.
@@ -1523,9 +1530,12 @@ list is narrower than 840px, those columns show their values as icons and their
 headings as icons with tooltips, as the Tasks list does, and Tasks and Updated
 leave the grid without an empty column. Search (`Cmd/Ctrl+F`), `Sort projects`,
 `Group projects`, and `Filter projects` sit above the list. Groups default to
-Status; choose None, Priority, or Assignee to change them. Click a group header
+Status; choose None, Priority, Assignee, or Tag to change them. Tag groups list
+a project under each of its tags, with untagged projects under No tag last.
+Click a group header
 or use the list's disclosure keys to collapse or expand it. Sort by Updated
-or Created. Filters include Status, Priority, and Assigned to me;
+or Created. Filters include Status, Priority, Assigned to me, and Tags (any
+selected tag matches; at most 10, and further tags are disabled at the cap);
 `Filter due date` provides From and Through bounds and `Clear dates`.
 Search and filters apply before pagination. Scrolling or navigating near the
 end loads more projects; `Load more projects` also continues the list.
@@ -1547,7 +1557,9 @@ filters and search, not the selected built-in scope; scope-only empty views do n
 show a no-op Clear Filters action.
 
 On desktop, **Project layout** offers **List** and **Gantt**. Gantt shows one
-bar per visible project from Created at to Due date, or from its due date when
+bar per visible project in each section it appears in (grouped by Tag, a project
+with two tags has a bar under each; dragging between tag sections does not
+change its tags) from Created at to Due date, or from its due date when
 that came first, as task Gantt does, using the same search,
 filters, sort, grouping, and pagination as the project list. Click a project
 label or bar to open its overview. Right-click either for its project list menu.
@@ -1587,7 +1599,7 @@ preview's own hotkey scope, so they apply once the cursor is in the preview.
 `New project` and the global Create menu's `Project` action (C, then P) open
 the same native composer host and layout as task creation,
 with a project name, a Markdown description (`Add description...`), and the
-shared property pills for Status, Priority, Assignees, and Due date. Team
+shared property pills for Tags, Status, Priority, Assignees, and Due date. Team
 sharing is enabled by default. As in the task composer, Enter or ArrowDown in
 the name moves to the description instead of creating the project; Escape, or
 ArrowUp/Shift+Tab at the start of the description, returns to the name. The

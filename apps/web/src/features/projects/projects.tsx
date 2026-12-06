@@ -24,6 +24,12 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { throwOnErr } from '@core/util/result';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import {
+  TagSetsQueryProvider,
+  useTagOptionById,
+  useTagOptionSummaries,
+  useTagSetsReady,
+} from '@property/tags/tag-sets-context';
 import { useWholeDayDates, wholeDayZone } from '@property/utils/whole-day';
 import { queryClient } from '@queries/client';
 import {
@@ -60,6 +66,7 @@ import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
+  type ProjectTagCatalog,
 } from './primitives/project-collection';
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
@@ -172,9 +179,33 @@ type ProjectsTabProps = {
 export function ProjectsTab(props: ProjectsTabProps) {
   return (
     <Projects>
-      <ProjectsCollectionHost {...props} />
+      <TagSetsQueryProvider>
+        <ProjectsCollectionHost {...props} />
+      </TagSetsQueryProvider>
     </Projects>
   );
+}
+
+/** The viewer's tags, indexed for the collection's tag filter and grouping. */
+function useProjectTagCatalog(): ProjectTagCatalog {
+  const options = useTagOptionSummaries();
+  const byId = useTagOptionById();
+  const ready = useTagSetsReady();
+  const option = (optionId: string) => byId().get(optionId)?.option;
+  return {
+    options: () =>
+      options().map((option) => ({
+        id: option.id,
+        label: option.label,
+        color: option.color ?? undefined,
+      })),
+    ready,
+    definitionId: (optionId) => option(optionId)?.propertyDefinitionId,
+    label: (optionId) => {
+      const value = option(optionId)?.value;
+      return value?.type === 'string' ? value.value : undefined;
+    },
+  };
 }
 
 function ProjectsCollectionHost(props: ProjectsTabProps) {
@@ -199,6 +230,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
     if (activation.current === open) activation.current = undefined;
   });
   const persistence = createProjectCollectionPersistence(panel.handle);
+  const tags = useProjectTagCatalog();
   const collection = withSplitPanelOwner(
     listOwnedSlotName('initiatives:collection'),
     () =>
@@ -221,6 +253,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
           : undefined,
         scope: () => savedViews?.scope() ?? props.scope?.() ?? 'all',
         enabled: savedViews?.ready,
+        tags,
         userId: context.userId,
         onOpen: (id, metadata) => activation.current?.(id, metadata),
       })
@@ -340,7 +373,10 @@ type CrmRecordProjectsListProps = {
 export function CrmRecordProjectsList(props: CrmRecordProjectsListProps) {
   return (
     <Projects>
-      <CrmRecordProjectsListHost {...props} />
+      {/* Project rows show tags, which read the viewer's tag sets. */}
+      <TagSetsQueryProvider>
+        <CrmRecordProjectsListHost {...props} />
+      </TagSetsQueryProvider>
     </Projects>
   );
 }

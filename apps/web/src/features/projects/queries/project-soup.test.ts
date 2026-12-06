@@ -605,6 +605,59 @@ describe('project Soup source', () => {
     ).not.toHaveProperty('crmAssociation');
   });
 
+  it('matches any selected tag, and the tags together with the other facets', () => {
+    const input = projectSoupInput({
+      status: 'active',
+      tags: [
+        { propertyDefinitionId: 'team-tags', optionId: 'eng' },
+        { propertyDefinitionId: 'team-tags', optionId: 'ops' },
+      ],
+    });
+    const tag = (optionId: string) => ({
+      literal: {
+        entityType: 'INITIATIVE',
+        propertyDefinitionId: 'team-tags',
+        value: { selectOption: optionId },
+      },
+    });
+    expect(input.initial?.filters?.propertiesFilter).toMatchObject({
+      and: {
+        left: {
+          literal: {
+            propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+            value: { selectOption: 'active' },
+          },
+        },
+        right: { or: { left: tag('eng'), right: tag('ops') } },
+      },
+    });
+  });
+
+  it('keeps many selected tags within the server filter depth', () => {
+    const tags = Array.from({ length: 100 }, (_, index) => ({
+      propertyDefinitionId: 'team-tags',
+      optionId: `tag-${index}`,
+    }));
+    const filter = projectSoupInput({ tags }).initial?.filters
+      ?.propertiesFilter;
+    const depth = (node: unknown): number => {
+      if (!node || typeof node !== 'object') return 0;
+      const children = Object.values(node).map(depth);
+      return 1 + Math.max(0, ...children);
+    };
+    const options: string[] = [];
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      const value = (node as { selectOption?: unknown }).selectOption;
+      if (typeof value === 'string') options.push(value);
+      Object.values(node).forEach(walk);
+    };
+    walk(filter);
+    expect(options.sort()).toEqual(tags.map((tag) => tag.optionId).sort());
+    // The server rejects filters nested deeper than 64.
+    expect(depth(filter)).toBeLessThan(40);
+  });
+
   it('keeps canonical descending Soup cursors even for a legacy ascending preference', () => {
     expect(
       projectSoupInput({ sort: 'created', descending: false })
@@ -631,6 +684,7 @@ describe('project Soup source', () => {
           completedTaskCount: 3,
         },
         properties: [],
+        tagProperties: [],
       },
     ]);
   });

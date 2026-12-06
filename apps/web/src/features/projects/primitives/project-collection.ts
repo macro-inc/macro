@@ -11,6 +11,7 @@ import {
   groupSoupEntities,
 } from '@app/features/soup/collection/transforms';
 import type { SoupRow } from '@app/features/soup/collection/types';
+import { t } from '@app/lib/i18n';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -19,10 +20,14 @@ import { createStore } from 'solid-js/store';
 import type { ProjectRow, ProjectsContext } from '../context/projects-context';
 import {
   DEFAULT_PROJECT_SETTINGS,
+  MAX_PROJECT_TAG_FILTERS,
+  MAX_PROJECT_TAG_SETS,
   type ProjectCollectionSettings,
   type ProjectFilters,
   type ProjectListGroupBy,
   type ProjectScope,
+  type ProjectTagFilter,
+  projectTagSetCount,
 } from '../core/project';
 
 export type { ProjectListGroupBy } from '../core/project';
@@ -30,7 +35,29 @@ export type { ProjectListGroupBy } from '../core/project';
 export type ProjectListEntity = ProjectRow & {
   id: string;
   type: 'initiative';
+  /** The user or tag group this copy of a fanned-out row is listed under. */
   assigneeGroup?: string;
+  tagGroup?: string;
+};
+
+/** The viewer's tags, as the list needs them to filter and group by tag. */
+export type ProjectTagCatalog = {
+  /** The tag definition that owns an option, when the viewer can see it. */
+  definitionId(optionId: string): string | undefined;
+  label(optionId: string): string | undefined;
+  /** Every tag the viewer can filter by, in their tag sets' order. */
+  options: Accessor<readonly ProjectTagOption[]>;
+  /** False until the viewer's tags first load. */
+  ready: Accessor<boolean>;
+};
+
+export type ProjectTagOption = { id: string; label: string; color?: string };
+
+const NO_TAGS: ProjectTagCatalog = {
+  options: () => [],
+  definitionId: () => undefined,
+  label: () => undefined,
+  ready: () => true,
 };
 export type ProjectListItem = SoupRow<ProjectListEntity>;
 export type ProjectListActivation = { event?: MouseEvent; newSplit?: boolean };
@@ -43,6 +70,7 @@ export type ProjectCollectionSnapshot = {
   dueBefore: string;
   dueAfter: string;
   mine: boolean;
+  tags?: readonly ProjectTagFilter[];
   sort: NonNullable<ProjectFilters['sort']>;
   groupBy: ProjectListGroupBy;
   scrollOffset: number;
@@ -55,11 +83,29 @@ export type ProjectsViewState =
   | { kind: 'error'; error: Error }
   | { kind: 'ready'; rows: readonly ProjectRow[]; backgroundError?: Error };
 
+function restoredSettings(
+  initial: ProjectCollectionSnapshot | undefined
+): ProjectCollectionSettings {
+  if (!initial) return { ...DEFAULT_PROJECT_SETTINGS, tags: [] };
+  return {
+    layout: initial.layout ?? 'list',
+    status: initial.status,
+    priority: initial.priority,
+    dueBefore: initial.dueBefore,
+    dueAfter: initial.dueAfter,
+    mine: initial.mine,
+    tags: (initial.tags ?? []).map((tag) => ({ ...tag })),
+    sort: initial.sort,
+    groupBy: initial.groupBy,
+  };
+}
+
 export function createProjectCollection(capabilities: {
   createSource: ProjectsContext['createCollectionSource'];
   userId: Accessor<string | undefined>;
   scope?: Accessor<ProjectScope>;
   enabled?: Accessor<boolean>;
+  tags?: ProjectTagCatalog;
   onOpen?: (id: string, metadata?: ProjectListActivation) => void;
   initialState?: ProjectCollectionSnapshot;
   captureState?: (read: Accessor<ProjectCollectionSnapshot>) => void;
@@ -71,19 +117,7 @@ export function createProjectCollection(capabilities: {
 }) {
   const initial = capabilities.initialState;
   const [localSettings, setLocalSettings] =
-    createStore<ProjectCollectionSettings>({
-      ...DEFAULT_PROJECT_SETTINGS,
-      ...(initial && {
-        layout: initial.layout ?? 'list',
-        status: initial.status,
-        priority: initial.priority,
-        dueBefore: initial.dueBefore,
-        dueAfter: initial.dueAfter,
-        mine: initial.mine,
-        sort: initial.sort,
-        groupBy: initial.groupBy,
-      }),
-    });
+    createStore<ProjectCollectionSettings>(restoredSettings(initial));
   const settings = capabilities.settings?.value ?? (() => localSettings);
   const updateSettings = capabilities.settings?.update ?? setLocalSettings;
   const layout = () => settings().layout;
@@ -105,6 +139,33 @@ export function createProjectCollection(capabilities: {
   const setDueAfter = (dueAfter: string) => updateSettings({ dueAfter });
   const mine = () => settings().mine;
   const setMine = (mine: boolean) => updateSettings({ mine });
+  const catalog = capabilities.tags ?? NO_TAGS;
+  const tags = () => settings().tags;
+  const setTags = (tags: readonly ProjectTagFilter[]) =>
+    updateSettings({ tags: tags.map((tag) => ({ ...tag })) });
+  /** Selected option ids, for menus that pick tags by option. */
+  const tagIds = () => tags().map((tag) => tag.optionId);
+  /** The filter with this tag added, unless it can't take one more. */
+  const tagsWith = (optionId: string) => {
+    const rest = tags().filter((tag) => tag.optionId !== optionId);
+    const propertyDefinitionId = catalog.definitionId(optionId);
+    if (!propertyDefinitionId) return undefined;
+    const next = [...rest, { propertyDefinitionId, optionId }];
+    // Saved views and entry state keep no more than these.
+    if (next.length > MAX_PROJECT_TAG_FILTERS) return undefined;
+    if (projectTagSetCount(next) > MAX_PROJECT_TAG_SETS) return undefined;
+    return next;
+  };
+  /** Whether a menu may offer this tag: selected, or room for one more. */
+  const canSelectTag = (optionId: string) =>
+    tagIds().includes(optionId) || tagsWith(optionId) !== undefined;
+  /** Selects a tag the viewer can see, or clears any selected one. */
+  const selectTag = (optionId: string, selected: boolean) => {
+    if (!selected)
+      return setTags(tags().filter((tag) => tag.optionId !== optionId));
+    const next = tagsWith(optionId);
+    if (next) setTags(next);
+  };
   const sort = () => settings().sort;
   const setSort = (sort: ProjectCollectionSettings['sort']) =>
     updateSettings({ sort });
@@ -135,6 +196,7 @@ export function createProjectCollection(capabilities: {
           ? capabilities.userId()
           : undefined,
       owner: scope() === 'created-by-me' ? capabilities.userId() : undefined,
+      tags: tags(),
       sort: sort(),
       descending: true,
     }),
@@ -150,6 +212,9 @@ export function createProjectCollection(capabilities: {
       if (error) return { kind: 'error', error };
       return { kind: 'loading' };
     }
+    // Tag sections need the tags' names; without them every project would
+    // first land under No tag and then move.
+    if (groupBy() === 'tag' && !catalog.ready()) return { kind: 'loading' };
     return {
       kind: 'ready',
       rows,
@@ -179,40 +244,69 @@ export function createProjectCollection(capabilities: {
             ? SYSTEM_PROPERTY_IDS.ASSIGNEES
             : SYSTEM_PROPERTY_IDS.STATUS)
     );
+  const tagGroups = (row: ProjectRow) => [
+    ...new Set(
+      (row.tagProperties ?? []).flatMap((property) =>
+        property.value?.type === 'SelectOption'
+          ? property.value.value.filter((id) => catalog.label(id) !== undefined)
+          : []
+      )
+    ),
+  ];
+  const fanOut = (): ProjectListEntity[] => {
+    if (groupBy() === 'tag')
+      return entities().flatMap((row) => {
+        const ids = tagGroups(row);
+        return (ids.length ? ids : ['']).map((tagGroup) => ({
+          ...row,
+          tagGroup,
+        }));
+      });
+    if (groupBy() !== 'assignee') return entities();
+    return entities().flatMap((row) => {
+      const property = groupProperty(row);
+      const ids =
+        property?.valueType === 'ENTITY'
+          ? (property.value
+              ?.filter((ref) => ref.entity_type === 'USER')
+              .map((ref) => ref.entity_id) ?? [])
+          : [];
+      return (ids.length ? [...new Set(ids)] : ['']).map((assigneeGroup) => ({
+        ...row,
+        assigneeGroup,
+      }));
+    });
+  };
   const groups = createMemo(() =>
-    groupSoupEntities(
-      groupBy() === 'assignee'
-        ? entities().flatMap((row) => {
-            const property = groupProperty(row);
-            const ids =
-              property?.valueType === 'ENTITY'
-                ? (property.value
-                    ?.filter((ref) => ref.entity_type === 'USER')
-                    .map((ref) => ref.entity_id) ?? [])
-                : [];
-            return (ids.length ? [...new Set(ids)] : ['']).map(
-              (assigneeGroup) => ({ ...row, assigneeGroup })
-            );
-          })
-        : entities(),
-      {
-        getGroupId: (row) => {
-          const property = groupProperty(row);
-          if (property?.valueType === 'SELECT_STRING')
-            return property.value?.[0] ?? '';
-          if (groupBy() === 'assignee') return row.assigneeGroup ?? '';
-          return '';
-        },
-        getGroupLabel: (id, row) => {
-          if (!id)
-            return groupBy() === 'assignee' ? 'Unassigned' : `No ${groupBy()}`;
-          const option = groupProperty(row)?.options?.find(
-            (option) => option.id === id
-          );
-          return option?.value.type === 'string' ? option.value.value : id;
-        },
-      }
-    )
+    groupSoupEntities(fanOut(), {
+      getGroupId: (row) => {
+        if (groupBy() === 'tag') return row.tagGroup ?? '';
+        const property = groupProperty(row);
+        if (property?.valueType === 'SELECT_STRING')
+          return property.value?.[0] ?? '';
+        if (groupBy() === 'assignee') return row.assigneeGroup ?? '';
+        return '';
+      },
+      getGroupLabel: (id, row) => {
+        if (groupBy() === 'tag')
+          return id ? (catalog.label(id) ?? id) : t('viewMenus.noTag');
+        if (!id)
+          return groupBy() === 'assignee' ? 'Unassigned' : `No ${groupBy()}`;
+        const option = groupProperty(row)?.options?.find(
+          (option) => option.id === id
+        );
+        return option?.value.type === 'string' ? option.value.value : id;
+      },
+      // Tags read alphabetically, with untagged projects last.
+      compareGroups:
+        groupBy() === 'tag'
+          ? (left, right) => {
+              if (!left.id || !right.id)
+                return Number(!left.id) - Number(!right.id);
+              return left.label.localeCompare(right.label);
+            }
+          : undefined,
+    })
   );
   const items = createMemo<ProjectListItem[]>(() => {
     const rows =
@@ -257,6 +351,7 @@ export function createProjectCollection(capabilities: {
     dueBefore: dueBefore(),
     dueAfter: dueAfter(),
     mine: mine(),
+    tags: tags(),
     sort: sort(),
     groupBy: groupBy(),
     scrollOffset: scrollOffset(),
@@ -282,6 +377,12 @@ export function createProjectCollection(capabilities: {
     setDueAfter,
     mine,
     setMine,
+    tags,
+    setTags,
+    tagIds,
+    selectTag,
+    canSelectTag,
+    tagCatalog: catalog,
     sort,
     setSort,
     groupBy,

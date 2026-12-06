@@ -13,6 +13,7 @@ const TAGGABLE_ENTITY_TYPES: ReadonlySet<PropertyEntityType> = new Set([
   EntityType.PROJECT,
   EntityType.CHAT,
   EntityType.CALL_RECORD,
+  EntityType.INITIATIVE,
 ]);
 
 export function isTaggableEntityType(entityType: PropertyEntityType): boolean {

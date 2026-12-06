@@ -113,9 +113,34 @@ describe('project creation', () => {
         description: 'Goals',
         shareWithTeam: true,
         properties: [{ property: dueDate, value: dueValue }],
+        tags: [],
       });
       expect(service.saveProperty).not.toHaveBeenCalled();
       expect(await submission?.result).toBe(project);
+      dispose();
+    }));
+
+  it('drafts tags per tag set, drops emptied sets, and clears them', () =>
+    createRoot((dispose) => {
+      const service = commands();
+      const composer = createProjectComposer(service);
+      composer.setTagOptionIds('team-tags', ['eng', 'ops']);
+      composer.setTagOptionIds('my-tags', ['mine']);
+      composer.setTagOptionIds('my-tags', []);
+      expect(composer.tagOptionIds('team-tags')).toEqual(['eng', 'ops']);
+      expect(composer.snapshot().tags).toEqual([
+        { propertyDefinitionId: 'team-tags', optionIds: ['eng', 'ops'] },
+      ]);
+      composer.clear();
+      expect(composer.tags()).toEqual([]);
+      composer.setName('Ops');
+      composer.setTagOptionIds('team-tags', ['ops']);
+      composer.submit();
+      expect(service.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tags: [{ propertyDefinitionId: 'team-tags', optionIds: ['ops'] }],
+        })
+      );
       dispose();
     }));
 
@@ -211,6 +236,48 @@ it('applies project defaults without losing launch presets and retains a retry i
     expect(cleared.recovering()).toBe(false);
     cleared.setName('Different project');
     expect(cleared.name()).toBe('Different project');
+    dispose();
+  }));
+
+it('starts a template draft without tags, then sends the tags drafted on it with the template', () =>
+  createRoot((dispose) => {
+    const composer = createProjectComposer(commands());
+    composer.setTagOptionIds('team-tags', ['before']);
+    composer.applyTemplate(
+      {
+        id: 'template',
+        name: 'Release template',
+        revision: 1,
+        teamId: null,
+        canManage: true,
+        contents: {
+          title: 'Release',
+          descriptionMarkdown: '',
+          propertyIds: [],
+          propertyDefaults: {},
+          starterTasks: [],
+        },
+      },
+      []
+    );
+    expect(composer.tags()).toEqual([]);
+    expect(composer.templateDirty()).toBe(false);
+    composer.setTagOptionIds('team-tags', ['eng', 'ops']);
+    expect(composer.templateDirty()).toBe(true);
+    const submission = composer.submit();
+    if (!submission) throw new Error('Expected a project submission');
+    const request = projectTemplateApplyInput(submission.draft, 'UTC');
+    expect(request.project.propertyValues).toContainEqual({
+      propertyDefinitionId: 'team-tags',
+      value: { type: 'multi_select_option', option_ids: ['eng', 'ops'] },
+    });
+    const recovery = failedProjectDraft(submission.draft, new Error('Retry'));
+    if (!recovery.templateApplication)
+      throw new Error('Expected template intent');
+    recovery.templateApplication.request = request;
+    const locked = createProjectComposer(commands(), recovery);
+    locked.setTagOptionIds('team-tags', []);
+    expect(locked.tagOptionIds('team-tags')).toEqual(['eng', 'ops']);
     dispose();
   }));
 
