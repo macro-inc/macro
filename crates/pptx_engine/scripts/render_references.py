@@ -10,6 +10,11 @@ With --fontconfig (from `pptx_corpus fontconfig --out FONTS_CONF`), LibreOffice
 uses the engine's bundled fonts and font substitutions, so the references
 differ from the engine in rendering rather than in fallback-font choice.
 
+LibreOffice does not draw the fonts a PPTX embeds (p:embeddedFontLst), which
+PowerPoint and the engine do. So each deck's embedded fonts that their
+license lets a document use are unwrapped and added to LibreOffice's fonts
+for that deck (see embedded_fonts below).
+
 For every input deck this:
   1. converts it to PDF with headless LibreOffice, *including hidden slides* and
      excluding notes pages, using a private user profile per worker so parallel
@@ -132,6 +137,124 @@ def png_size(path: Path) -> tuple[int, int]:
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
 
 
+EOT_MAGIC = 0x504C
+EOT_XOR = 0x10000000
+EOT_COMPRESSED = 0x4
+NS_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+NS_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+NS_PKG_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+
+
+def is_sfnt(data: bytes) -> bool:
+    return data[:4] in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf")
+
+
+def unwrap_font(data: bytes, part: str) -> bytes | None:
+    """The OpenType bytes of an embedded font part, as the engine reads it
+    (src/font/embedding.rs): EOT (plain or XOR), plain, or GUID-obfuscated."""
+    if len(data) >= 82 and int.from_bytes(data[34:36], "little") == EOT_MAGIC:
+        size = min(int.from_bytes(data[0:4], "little"), len(data))
+        data_size = int.from_bytes(data[4:8], "little")
+        flags = int.from_bytes(data[12:16], "little")
+        if flags & EOT_COMPRESSED or data_size > size - 82:
+            return None
+        font = data[size - data_size:size]
+        if flags & EOT_XOR:
+            font = bytes(b ^ 0x50 for b in font)
+        return font if is_sfnt(font) else None
+    if is_sfnt(data):
+        return data
+    guid = re.sub(r"[{}-]", "", part.rsplit("/", 1)[-1].split(".", 1)[0])
+    if re.fullmatch(r"[0-9A-Fa-f]{32}", guid):
+        key = bytes.fromhex(guid)
+        head = bytes(b ^ key[15 - i % 16] for i, b in enumerate(data[:32]))
+        font = head + data[32:]
+        return font if is_sfnt(font) else None
+    return None
+
+
+def embedding_allowed(font: bytes) -> bool:
+    """Whether the OS/2 fsType lets a document draw with the font: not
+    restricted-only and not bitmap-only, as the engine decides. Collections
+    are refused: their faces' permissions would each need reading."""
+    if font[:4] == b"ttcf":
+        return False
+    count = int.from_bytes(font[4:6], "big")
+    for i in range(count):
+        rec = 12 + 16 * i
+        if font[rec:rec + 4] == b"OS/2":
+            off = int.from_bytes(font[rec + 8:rec + 12], "big")
+            fs_type = int.from_bytes(font[off + 8:off + 10], "big")
+            if fs_type & 0x0200:
+                return False
+            return fs_type & 0x000F in (0, 1) or bool(fs_type & 0x000C)
+    return True
+
+
+def embedded_fonts(src: Path, out_dir: Path) -> list[str]:
+    """Writes the deck's usable embedded fonts into out_dir; returns their
+    sha256s, in list order (empty when there are none)."""
+    from xml.etree import ElementTree as ET
+
+    written: list[str] = []
+    try:
+        with zipfile.ZipFile(src) as z:
+            names = set(z.namelist())
+            if "ppt/presentation.xml" not in names or "ppt/_rels/presentation.xml.rels" not in names:
+                return []
+            pres = ET.fromstring(z.read("ppt/presentation.xml"))
+            lst = pres.find(f"{NS_P}embeddedFontLst")
+            if lst is None:
+                return []
+            rels = {
+                r.get("Id"): r.get("Target")
+                for r in ET.fromstring(z.read("ppt/_rels/presentation.xml.rels")).iter(f"{NS_PKG_REL}Relationship")
+            }
+            for slot in lst.iter():
+                rid = slot.get(f"{NS_R}id")
+                target = rels.get(rid) if rid else None
+                if not target:
+                    continue
+                part = os.path.normpath(target.lstrip("/") if target.startswith("/") else f"ppt/{target}")
+                if part not in names:
+                    continue
+                font = unwrap_font(z.read(part), part)
+                if font is None or not embedding_allowed(font):
+                    continue
+                out_dir.mkdir(parents=True, exist_ok=True)
+                (out_dir / f"embedded-{len(written)}.ttf").write_bytes(font)
+                written.append(hashlib.sha256(font).hexdigest())
+    except (OSError, zipfile.BadZipFile, ET.ParseError):
+        return []
+    return written
+
+
+def embedded_fonts_digest(src: Path) -> str | None:
+    """A digest of the embedded fonts a deck's reference is rendered with
+    (None when it has none), so a cached reference rendered without them
+    is rendered again."""
+    with tempfile.TemporaryDirectory(prefix="pptx-ref-fonts-") as tmp:
+        digests = embedded_fonts(src, Path(tmp))
+    return hashlib.sha256(",".join(digests).encode()).hexdigest() if digests else None
+
+
+def deck_fontconfig(base: str | None, fonts_dir: Path, conf: Path) -> None:
+    """A fontconfig file: the base configuration plus the deck's fonts."""
+    from xml.sax.saxutils import escape
+
+    if base:
+        include = f'<include ignore_missing="no">{escape(str(Path(base).resolve()))}</include>'
+    elif os.environ.get("FONTCONFIG_FILE"):
+        include = f'<include ignore_missing="yes">{escape(os.environ["FONTCONFIG_FILE"])}</include>'
+    else:
+        include = '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>'
+    conf.write_text(
+        '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n'
+        f"<fontconfig>{include}<dir>{escape(str(fonts_dir))}</dir>"
+        f"<cachedir>{escape(str(fonts_dir / 'cache'))}</cachedir></fontconfig>\n"
+    )
+
+
 def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -> dict:
     stem = src.stem
     out_dir = out_root / stem
@@ -146,6 +269,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
                 and old.get("requested_width") == args.width
                 and old.get("fontconfig_sha256")
                 == (sha256_file(Path(args.fontconfig)) if args.fontconfig else None)
+                and old.get("embedded_fonts_sha256") == embedded_fonts_digest(src)
                 and old.get("ok")
             ):
                 return {"file": str(src), "status": "cached", "meta": old}
@@ -175,6 +299,11 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
         env = dict(os.environ)
         if args.fontconfig:
             env["FONTCONFIG_FILE"] = str(Path(args.fontconfig).resolve())
+        embedded = embedded_fonts(src, tmp_path / "fonts")
+        if embedded:
+            conf = tmp_path / "fonts.conf"
+            deck_fontconfig(args.fontconfig, tmp_path / "fonts", conf)
+            env["FONTCONFIG_FILE"] = str(conf)
         try:
             proc = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=args.timeout, env=env
@@ -238,6 +367,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
         "libreoffice_version": lo_version,
         "pdf_filter": PDF_FILTER,
         "fontconfig_sha256": sha256_file(Path(args.fontconfig)) if args.fontconfig else None,
+        "embedded_fonts_sha256": hashlib.sha256(",".join(embedded).encode()).hexdigest() if embedded else None,
         "ok": bool(pngs),
     }
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")

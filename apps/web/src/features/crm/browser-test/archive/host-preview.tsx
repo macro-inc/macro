@@ -3,6 +3,7 @@ import type { ParentProps } from 'solid-js';
 export const useMaybeBlockAliasedName = () => undefined;
 export const useSplitPanel = () => undefined;
 export const registerHotkey = () => () => {};
+export const useHotkeyDOMScope = () => [() => {}, 'archive-preview'] as const;
 export const SplitHeaderRight = (props: ParentProps) => props.children;
 export const OwnerLabel = () => null;
 

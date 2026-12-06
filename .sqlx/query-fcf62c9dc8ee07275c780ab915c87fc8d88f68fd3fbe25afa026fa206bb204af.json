@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime\n            SET image = $2,\n                runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL\n                                       ELSE runtime_version END,\n                runtime_bundle = CASE WHEN image IS DISTINCT FROM $2 THEN NULL\n                                      ELSE runtime_bundle END,\n                runtime_digest = CASE WHEN image IS DISTINCT FROM $2 THEN NULL\n                                      ELSE runtime_digest END,\n                image_changed_at = CASE WHEN image IS DISTINCT FROM $2 THEN now()\n                                        ELSE image_changed_at END\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fcf62c9dc8ee07275c780ab915c87fc8d88f68fd3fbe25afa026fa206bb204af"
+}

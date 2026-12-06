@@ -73,7 +73,7 @@ function MoreMenu(props: {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          class="menu-surface z-action-menu w-48 p-1 text-xs outline-none"
+          class="menu-surface z-action-menu w-max min-w-48 max-w-[calc(100vw-1rem)] p-1 text-xs outline-none"
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           {props.children(() => setOpen(false))}

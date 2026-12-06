@@ -57,6 +57,32 @@ fn number_formats() {
 }
 
 #[test]
+fn linked_axis_formats_keep_the_cached_code() {
+    let fmt = |code: &str, linked| super::model::NumFmt {
+        code: code.into(),
+        linked,
+    };
+    // PowerPoint writes the linked cells' format into a linked axis's
+    // formatCode: `$#,##0` shows as $15,000,000, not the series' General.
+    let currency = fmt(r##""$"#,##0_);[Red]\("$"#,##0\)"##, true);
+    assert_eq!(currency.axis_code(), Some(currency.code.as_str()));
+    // `_)` pads the width of a parenthesis.
+    assert_eq!(
+        format(
+            15_000_000.0,
+            currency.axis_code().unwrap_or_default(),
+            false
+        ),
+        "$15,000,000 "
+    );
+    assert_eq!(fmt("0.0", true).axis_code(), Some("0.0"));
+    // A linked General defers to the data's own format.
+    assert_eq!(fmt("General", true).axis_code(), None);
+    assert_eq!(fmt("General", false).axis_code(), Some("General"));
+    assert_eq!(fmt("0%", false).axis_code(), Some("0%"));
+}
+
+#[test]
 fn general_format() {
     assert_eq!(general(0.1 + 0.2), "0.3");
     assert_eq!(general(1.0 / 3.0), "0.333333333");
