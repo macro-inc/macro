@@ -92,7 +92,6 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
         data-composer-placement={props.pinned ? 'pinned' : 'anchored'}
       >
         <ComposerHeader f3 onPointerDown={props.onHeaderPointerDown}>
-          <div class="flex-1" />
           <Show when={props.onTogglePin}>
             {(toggle) => (
               <ComposerPin
@@ -102,6 +101,7 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
               />
             )}
           </Show>
+          <div class="flex-1" />
           <ComposerClose f3 onClose={props.onClose} />
         </ComposerHeader>
         <Switch

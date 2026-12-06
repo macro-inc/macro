@@ -622,7 +622,6 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                 class="flex shrink-0 cursor-grab touch-none select-none items-center justify-end gap-1 px-2 pt-2"
                 onPointerDown={drag.start}
               >
-                <div class="min-h-7 flex-1" />
                 <Show when={host}>
                   <Button
                     variant="ghost"
@@ -646,6 +645,7 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     <SidePanelIcon class="size-4" />
                   </Button>
                 </Show>
+                <div class="min-h-7 flex-1" />
                 <Show when={!props.event.teamProjection}>
                   <CopyButton
                     aria-label={t('calendar.copyEvent')}
