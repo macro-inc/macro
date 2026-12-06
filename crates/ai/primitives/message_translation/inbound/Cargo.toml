@@ -1,0 +1,19 @@
+[package]
+name = "message_translation_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_billing_inbound = { workspace = true, default-features = false }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+macro_authorization_core = { workspace = true, default-features = false }
+macro_authorization_inbound = { workspace = true, default-features = false }
+message_translation_core = { workspace = true }
+rate_limit_core = { workspace = true, default-features = false }
+rate_limit_inbound = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true }

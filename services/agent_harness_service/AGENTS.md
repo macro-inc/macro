@@ -3,12 +3,11 @@
 The single deployed agent backend: sessions, completions, public workspace
 MCP, routines, teammates' brain gateways, Macro computers and previews all run
 in this process, which only wires domain crates together (`src/lib.rs`
-`run()`). Domain logic lives in those crates; never query `crates/import`'s
+`run()`). Domain logic lives in those crates; never query `crates/importers/import`'s
 tables here.
 
 ## Gotchas
 
-- Scoped translation: `crates/message_translation/AGENTS.md`.
 - Never add a `mod` to `src/main.rs`: it only installs mimalloc and calls
   `run()`, so tests and the library keep the system allocator.
 - Two managed bots, two runtimes: `@coder` (`HARNESS_BOT_ID`) in a Daytona

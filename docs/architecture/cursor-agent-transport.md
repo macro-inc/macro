@@ -1,8 +1,8 @@
 # Cursor-managed agents as a third session transport
 
-Status: implemented. This is the design as built; where the shipped code
-diverged from the original draft the text says so rather than describing a plan
-that no longer exists.
+Status: historical implementation design. The Cursor ACP crate described below
+is absent from the current workspace. Its implementation details and original
+source references are retained as historical context, not current source navigation.
 
 ## Goal
 
@@ -21,7 +21,7 @@ The pieces this builds on, so the design can be read against real code.
 
 ### The transport seam
 
-`ContainerManager` (`crates/agent_harness/src/domain/ports.rs:49`) is the port
+`ContainerManager` (`crates/ai/sessions/agent_harness/core/src/ports.rs:491`) is the port
 every provider implements:
 
 ```rust
@@ -34,8 +34,8 @@ pub trait ContainerManager: Send + Sync + 'static {
 ```
 
 `AgentConnector` is just `Transport<ToRuntimeMessage, ToServerMessage>`
-(`crates/agent_session/src/domain/ports.rs`). And `SidecarTransport`
-(`crates/agent_harness/src/outbound/sidecar.rs`) exists purely to wrap a raw ACP
+(`crates/ai/sessions/agent_session/core/src/ports.rs`). And `SidecarTransport`
+(`crates/ai/sessions/agent_harness/outbound/src/sidecar.rs`) exists purely to wrap a raw ACP
 JSON-RPC websocket into those envelopes — its own doc comment says the sidecar
 "is a byte pipe: it speaks bare ACP JSON-RPC ... and knows nothing about the
 runtime protocol."
@@ -45,7 +45,7 @@ end of the pipe.** That is the whole reason this project is small.
 
 ### What the harness actually asks of an ACP agent
 
-From the session actor (`crates/agent_session/src/domain/session/session.rs`):
+From the session actor (`crates/ai/sessions/agent_session/core/src/session/session.rs`):
 
 - `initialize`
 - one of `session/new`, `session/resume`, `session/load` (`SessionOpening`, line 309)
@@ -57,7 +57,7 @@ request. This matters: a Cursor cloud agent's filesystem lives inside Cursor's
 VM and we only observe it through SSE tool-call events. If the harness needed
 filesystem service from the agent side, this design would not work. It doesn't.
 
-### `crates/cursor_acp`
+### Historical Cursor ACP crate
 
 Already an ACP *agent* backed by the Cursor Cloud Agents API, written sans-io:
 
@@ -314,7 +314,7 @@ NULL` either way.
 
 Two existing precedents in the repo, one generation apart:
 
-- **`mcp_servers.credentials`** (`crates/connectors/src/outbound/native/outbound/pg_server_repo.rs`)
+- **`mcp_servers.credentials`** (`crates/integrations/connectors/outbound/src/native/pg_server_repo.rs`)
   — AES-256-GCM under a single process-wide `AesKey` from config. No AAD, no
   per-record key, no KMS. One key compromise reads every row, and without AAD a
   ciphertext is interchangeable between rows, so moving user A's blob into user
@@ -539,7 +539,7 @@ Consequences worth being explicit about:
   already handles this correctly: cancel the run, and the next prompt opens a
   *new* run on the same agent, so the conversation survives.
 
-## Changes needed in `crates/cursor_acp`
+## Changes identified for the historical Cursor ACP crate
 
 The crate is currently shaped for one process, one key, stdio. Four changes:
 
@@ -578,7 +578,7 @@ Two independent gaps that only bite on the second prompt after a restart, so
 they will not show up in a first happy-path test.
 
 **The capability gate.** `begin_opening`
-(`crates/agent_session/src/domain/session/session.rs:270`) picks the opening
+(`crates/ai/sessions/agent_session/core/src/session/session.rs:270`) picks the opening
 method from what the agent advertised at `initialize`:
 
 ```rust

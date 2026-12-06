@@ -28,6 +28,7 @@ The service must export as `service:firecracker-host` with the correct `env`.
 | Memory pressure | `computer.host.memory.used_ratio / computer.host.memory.high_watermark_ratio` | Average above 1 for 5 minutes |
 | Hibernate / wake failures | `firecracker_host.operation.failures`, `operation:hibernate` or `operation:wake` | 1 warning, 3 critical attempts in 10 minutes |
 | Unresolved drift | `firecracker_host.reconcile.drift` | Above zero throughout 5 minutes |
+| Storage pool filling | `100 * firecracker_host.storage.used / (used + firecracker_host.storage.available)` | Average above 70 % warning, 85 % critical (team channel) over 15 minutes, per host; a second monitor pages above 95 % |
 
 Agent health, memory pressure and secret refusals page. Other monitors notify
 through GoAlert without paging. Thresholds are initial rollout guardrails, not
@@ -220,6 +221,17 @@ one inventory request omitted it. Use approved repair for the specific object,
 then verify a full reconciliation pass reports zero unresolved drift and
 existing computers remain reachable.
 
+## Storage pool filling
+
+The computers' ZFS pool on the host is past 70 % (warning) or 85 % (critical,
+to the team channel); above 95 % a second monitor pages, because a full pool
+breaks every computer on the host;
+ZFS slows well before it is full, and a full pool fails disk writes and
+hibernation. Grow the host's Hyperdisk and the pool onto it, or delete goldens
+no computer is cloned from (`firecracker-host client --endpoint
+<endpoint.toml> goldens`). Never delete a computer's disks or saved state to
+free space. Close admission on the host if it keeps climbing.
+
 ## Evacuate a host
 
 Use the move API in `agent_harness_service` after the move implementation,
@@ -344,3 +356,51 @@ the agent. The command prints whether the guest installed it and fails if not.
   `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
   holding macrod's socket and the auth service's
   `team_agents.redeliver_enrollment`.
+
+## Grow a host's storage pool
+
+The pool `tank` takes the host's whole durable disk (`<host>-durable`,
+`/dev/disk/by-id/google-durable`) with `autoexpand=on`, so it grows online
+when the disk does: no restart, no detach, computers keep running. Growing the
+disk and changing its performance both write production infrastructure and
+need approval.
+
+1. Change `firecracker-host:durableDisk.sizeGb` in the host's
+   `infra/stacks/firecracker-host/Pulumi.<stack>.yaml` in a pull request.
+   Merge it together with the resize, so `pulumi preview` shows no diff
+   afterwards and a later `pulumi up` does not try to change the disk back
+   (shrinking means replacing the disk, which its protection blocks).
+2. Resize the disk (grow only; GCP refuses a smaller size):
+
+   ```sh
+   gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
+   ```
+
+3. On the host, `lsblk /dev/disk/by-id/google-durable` shows the new size.
+   ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
+   grows the pool by itself. If `lsblk` still shows the old size, rescan the
+   NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).
+   If the pool has not grown after a minute, expand it by hand with the vdev
+   name `zpool status tank` prints:
+
+   ```sh
+   sudo zpool online -e tank <vdev>
+   ```
+
+**Verify:** `zpool list tank` shows the new `SIZE` and more `FREE`;
+`zpool status tank` is `ONLINE` with no errors; the agent stayed up and no
+computer restarted. **Rollback:** none, a disk only grows; a pool cannot
+shrink either, so size in steps.
+
+Hyperdisk Balanced IOPS and throughput are provisioned apart from size and
+also change online. Change `provisionedIops` / `provisionedThroughput` in the
+same `Pulumi.<stack>.yaml` in the same way, and:
+
+```sh
+gcloud compute disks update <host>-durable --zone <zone> \
+  --provisioned-iops <IOPS> --provisioned-throughput <MiB/s>
+```
+
+GCP limits how often a Hyperdisk's size and provisioned performance can
+change (hours between changes; see its "Modify a Hyperdisk" page for the
+current interval and the per-GiB limits), so make each change in one step.

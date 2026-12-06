@@ -1,16 +1,16 @@
 //! Message-owner access boundaries for display-only translation.
 use std::sync::Arc;
 
-use email::domain::message_body::{MessageBodyError, MessageBodyReader};
-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
+use email_core::message_body::{MessageBodyError, MessageBodyReader};
+use entity_access_core::{models::AccessError, ports::EntityAccessService};
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use message_translation::domain::{
+use message_translation_core::{
     TranslationError, TranslationMessage, TranslationSource, source_text,
 };
-use messages::domain::{
+use messages_core::{
     api::MessageServiceApi, models::MessageParent, ports::MessageError, service::MessageView,
 };
-use model_entity::EntityType;
 
 pub(crate) struct AuthorizedTranslationSource<E, A> {
     pub messages: Arc<dyn MessageServiceApi>,

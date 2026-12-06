@@ -1,0 +1,645 @@
+diff --git a/.config/layers.toml b/.config/layers.toml
+index 49e49808b50..49eb88ec79e 100644
+--- a/.config/layers.toml
++++ b/.config/layers.toml
+@@ -94,6 +94,8 @@ paths = [
+   "crates/agents/macrod",
+   # These platform-folder packages compose split features or define user
+   # profile events; their roles are domain-facing, not generic plumbing.
++  "crates/platform/agent_correlation",
++  "crates/platform/feature_flags",
+   "crates/platform/rate_limit",
+   "crates/platform/stream",
+   "crates/platform/macro_authorization",
+diff --git a/crates/comms/channels/core/Cargo.toml b/crates/comms/channels/core/Cargo.toml
+index 1780627c1be..f6f2a4e18f7 100644
+--- a/crates/comms/channels/core/Cargo.toml
++++ b/crates/comms/channels/core/Cargo.toml
+@@ -43,7 +43,7 @@ schema = [
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ activity_core = { workspace = true, default-features = false }
+-agent_correlation = { workspace = true }
++agent_attribution = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ bot_id = { workspace = true }
+diff --git a/crates/comms/channels/core/src/message_delivery.rs b/crates/comms/channels/core/src/message_delivery.rs
+index eb4043e0655..cc519971cb7 100644
+--- a/crates/comms/channels/core/src/message_delivery.rs
++++ b/crates/comms/channels/core/src/message_delivery.rs
+@@ -230,7 +230,7 @@ where
+             .collect();
+         if !pending.is_empty() {
+             let pending_count = pending.len();
+-            tokio::spawn(agent_correlation::context::capture(
++            tokio::spawn(agent_attribution::context::capture(
+                 recheck_agent_creations(
+                     self.creations.clone(),
+                     self.permissions.clone(),
+diff --git a/crates/comms/channels/core/src/side_effects.rs b/crates/comms/channels/core/src/side_effects.rs
+index 30015e0cf8f..b9cad8ec7a8 100644
+--- a/crates/comms/channels/core/src/side_effects.rs
++++ b/crates/comms/channels/core/src/side_effects.rs
+@@ -343,7 +343,7 @@ where
+ {
+     fn dispatch(&self, event: ChannelEvent) {
+         let handler = self.handler.clone();
+-        tokio::spawn(agent_correlation::context::capture(
++        tokio::spawn(agent_attribution::context::capture(
+             async move {
+                 handler.handle(event).await;
+             }
+diff --git a/crates/documents/documents/core/Cargo.toml b/crates/documents/documents/core/Cargo.toml
+index b83827cc08d..6c312b2f6d3 100644
+--- a/crates/documents/documents/core/Cargo.toml
++++ b/crates/documents/documents/core/Cargo.toml
+@@ -57,7 +57,7 @@ service = [
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ activity_core = { workspace = true, default-features = false }
+-agent_correlation = { workspace = true }
++agent_attribution = { workspace = true }
+ ai_billing_core = { workspace = true, default-features = false, optional = true }
+ ai_usage_core = { workspace = true, default-features = false, optional = true }
+ anyhow = { workspace = true }
+diff --git a/crates/documents/documents/core/src/create.rs b/crates/documents/documents/core/src/create.rs
+index feb3c1685e0..7949d21df82 100644
+--- a/crates/documents/documents/core/src/create.rs
++++ b/crates/documents/documents/core/src/create.rs
+@@ -201,7 +201,7 @@ impl MarkdownSubtype {
+             Self::Task {
+                 property_values: None,
+                 pinned_property_definition_ids: None,
+-                share_with_team: team_id.is_some() && agent_correlation::context::may_share(),
++                share_with_team: team_id.is_some() && agent_attribution::context::may_share(),
+                 team_id,
+             }
+         } else {
+diff --git a/crates/documents/documents/core/src/create/test.rs b/crates/documents/documents/core/src/create/test.rs
+index 1945842ee10..0bbff075eaa 100644
+--- a/crates/documents/documents/core/src/create/test.rs
++++ b/crates/documents/documents/core/src/create/test.rs
+@@ -638,8 +638,8 @@ fn task_flag_shares_only_when_a_team_was_resolved() {
+ /// it, and a create request that omits `shareWithTeam` defaults to private.
+ #[tokio::test]
+ async fn a_session_that_may_not_share_makes_private_tasks() {
+-    use agent_correlation::context::{Attribution, scope_attribution};
+-    use agent_correlation::scope::SessionScope;
++    use agent_attribution::context::{Attribution, scope_attribution};
++    use agent_attribution::scope::SessionScope;
+ 
+     let team_id = uuid::Uuid::from_u128(7);
+     let parse = || -> CreateTaskRequest {
+diff --git a/crates/documents/documents/core/src/create/upload.rs b/crates/documents/documents/core/src/create/upload.rs
+index 8fe8eab3492..862732305f9 100644
+--- a/crates/documents/documents/core/src/create/upload.rs
++++ b/crates/documents/documents/core/src/create/upload.rs
+@@ -124,7 +124,7 @@ where
+         let bytes_uploader = self.bytes_uploader.clone();
+         // Own the entire write so dropping the caller cannot interrupt metadata
+         // creation before we know its ID, the upload, or failure cleanup.
+-        tokio::spawn(agent_correlation::context::capture(
++        tokio::spawn(agent_attribution::context::capture(
+             async move {
+                 let response = document_service
+                     .create_document(&principal, document, None)
+diff --git a/crates/documents/documents/core/src/models.rs b/crates/documents/documents/core/src/models.rs
+index d6e49bb58b0..f2be9c2bcde 100644
+--- a/crates/documents/documents/core/src/models.rs
++++ b/crates/documents/documents/core/src/models.rs
+@@ -538,7 +538,7 @@ pub struct PropertyInput {
+ }
+ 
+ fn default_share_with_team() -> bool {
+-    agent_correlation::context::may_share()
++    agent_attribution::context::may_share()
+ }
+ 
+ /// Request body for creating a markdown document whose content is initialized
+diff --git a/crates/documents/documents/core/src/permission_token.rs b/crates/documents/documents/core/src/permission_token.rs
+index 98648026836..d327fb2e4e4 100644
+--- a/crates/documents/documents/core/src/permission_token.rs
++++ b/crates/documents/documents/core/src/permission_token.rs
+@@ -48,7 +48,7 @@ pub fn encode_permission_token(
+ 
+     Ok(macro_sync_service_jwt::encode(
+         &PermissionTokenClaims {
+-            agent_correlation_id: agent_correlation::context::current(),
++            agent_correlation_id: agent_attribution::context::current(),
+             user_id,
+             document_id,
+             access_level,
+diff --git a/crates/documents/documents/core/src/permission_token/test.rs b/crates/documents/documents/core/src/permission_token/test.rs
+index e41808e9a41..3d6fe000fe5 100644
+--- a/crates/documents/documents/core/src/permission_token/test.rs
++++ b/crates/documents/documents/core/src/permission_token/test.rs
+@@ -74,7 +74,7 @@ async fn signed_document_grant_retains_invocation_attribution() {
+         bot: MACRO_AI_BOT_ID,
+         user: user(),
+     };
+-    let token = agent_correlation::context::scope(Some(id), async {
++    let token = agent_attribution::context::scope(Some(id), async {
+         encode_principal_permission_token(
+             &principal,
+             "doc-fixture".into(),
+diff --git a/crates/platform/agent_correlation/Cargo.toml b/crates/platform/agent_correlation/Cargo.toml
+index 7a4ffa37da1..ebd6aaf2446 100644
+--- a/crates/platform/agent_correlation/Cargo.toml
++++ b/crates/platform/agent_correlation/Cargo.toml
+@@ -7,7 +7,7 @@ publish = false
+ [features]
+ default = []
+ http = ["dep:agent_correlation_inbound"]
+-postgres = ["agent_correlation_inbound?/postgres", "dep:agent_correlation_outbound"]
++postgres = ["dep:agent_correlation_outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/platform/agent_correlation/core/Cargo.toml b/crates/platform/agent_correlation/core/Cargo.toml
+index 05b3bf5bc49..aa02ed59399 100644
+--- a/crates/platform/agent_correlation/core/Cargo.toml
++++ b/crates/platform/agent_correlation/core/Cargo.toml
+@@ -6,6 +6,7 @@ publish = false
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
++agent_attribution = { workspace = true }
+ async-trait = { workspace = true }
+ rootcause = { workspace = true }
+ thiserror = { workspace = true }
+diff --git a/crates/platform/agent_correlation/core/src/lib.rs b/crates/platform/agent_correlation/core/src/lib.rs
+index 2891fdd6376..d612c7bb052 100644
+--- a/crates/platform/agent_correlation/core/src/lib.rs
++++ b/crates/platform/agent_correlation/core/src/lib.rs
+@@ -6,15 +6,12 @@
+ //! application work; durable events retain the accepted ID independently of the
+ //! lifetime of the originating request or session.
+ //!
+-//! The task-local context itself lives in `agent_attribution`, re-exported
+-//! here as `context`, `scope` and `verb`.
+-//!
+ //! Correlation storage contract and validation, separate from authorization.
+ 
+ use async_trait::async_trait;
+ use uuid::Uuid;
+ 
+-pub use crate::scope::SessionScope;
++pub use agent_attribution::scope::SessionScope;
+ 
+ /// The session and its bound agent, resolved from durable state.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+diff --git a/crates/platform/agent_correlation/inbound/Cargo.toml b/crates/platform/agent_correlation/inbound/Cargo.toml
+index fa0026033fe..b078ac44e80 100644
+--- a/crates/platform/agent_correlation/inbound/Cargo.toml
++++ b/crates/platform/agent_correlation/inbound/Cargo.toml
+@@ -4,17 +4,13 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
+-[features]
+-postgres = ["dep:sqlx"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
++agent_attribution = { workspace = true }
+ agent_correlation_core = { workspace = true, default-features = false }
+-agent_correlation_outbound = { workspace = true, default-features = false }
+ axum = { workspace = true }
+ macro_auth = { workspace = true }
+ serde = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+diff --git a/crates/platform/agent_correlation/inbound/src/lib.rs b/crates/platform/agent_correlation/inbound/src/lib.rs
+index 19eab346529..29964c809f4 100644
+--- a/crates/platform/agent_correlation/inbound/src/lib.rs
++++ b/crates/platform/agent_correlation/inbound/src/lib.rs
+@@ -3,7 +3,7 @@
+ //!
+ //! Optional attribution extraction and request-scoped propagation.
+ 
+-use crate::{
++use agent_attribution::{
+     context::{Attribution, SharingRefused},
+     scope::{SessionScope, SignedScope},
+ };
+@@ -34,19 +34,19 @@ pub struct CorrelationState {
+     pub repository: Arc<dyn CorrelationRepository>,
+ }
+ 
+-#[cfg(feature = "postgres")]
+ impl CorrelationState {
+-    /// Compose attribution validation from an existing primary pool and verifier.
+-    pub fn new(pool: sqlx::PgPool, jwt: JwtValidationArgs) -> Self {
++    /// Compose attribution validation from a mapping lookup (the primary
++    /// database's, in services) and an existing verifier.
++    pub fn new(repository: impl CorrelationRepository + 'static, jwt: JwtValidationArgs) -> Self {
+         Self {
+             jwt,
+-            repository: Arc::new(agent_correlation_outbound::PgCorrelationRepository(pool)),
++            repository: Arc::new(repository),
+         }
+     }
+ }
+ 
+ /// Optional signed invocation attribution. It grants no authorization.
+-pub struct AgentCorrelationExtractor(pub Option<Uuid>, pub Option<crate::AgentVerb>);
++pub struct AgentCorrelationExtractor(pub Option<Uuid>, pub Option<agent_attribution::AgentVerb>);
+ 
+ impl<S: Send + Sync> FromRequestParts<S> for AgentCorrelationExtractor
+ where
+@@ -197,7 +197,7 @@ fn checked_signed_scope(
+ 
+ /// The SDK's display verb. Callers read it only after the correlation that
+ /// makes it meaningful has been validated; an unknown value is absent.
+-fn sdk_verb(parts: &Parts) -> Option<crate::AgentVerb> {
++fn sdk_verb(parts: &Parts) -> Option<agent_attribution::AgentVerb> {
+     parts
+         .headers
+         .get("x-macro-sdk-verb")
+@@ -271,7 +271,8 @@ fn sharing_refused_response() -> Response {
+ /// own; this keeps the answer the same on every route. A request that
+ /// refused a change and still succeeded keeps its answer.
+ pub async fn answer_sharing_refusals<F: Future<Output = Response>>(handling: F) -> Response {
+-    let (response, refused) = crate::context::recording_sharing_refusals(handling).await;
++    let (response, refused) =
++        agent_attribution::context::recording_sharing_refusals(handling).await;
+     let status = response.status();
+     if refused && (status.is_client_error() || status.is_server_error()) {
+         return sharing_refused_response();
+@@ -351,7 +352,7 @@ async fn propagate_request(
+         verb: correlation_id.and_then(|_| sdk_verb(&parts)),
+     };
+     let handling = answer_sharing_refusals(next.run(Request::from_parts(parts, body)));
+-    crate::context::scope_attribution(attribution, handling)
++    agent_attribution::context::scope_attribution(attribution, handling)
+         .instrument(tracing::info_span!(
+             "agent_sdk_request",
+             agent_correlation_id = correlation_id.map(|id| id.to_string()),
+diff --git a/crates/platform/agent_correlation/inbound/src/test.rs b/crates/platform/agent_correlation/inbound/src/test.rs
+index a5c5945bd24..4aae15848fa 100644
+--- a/crates/platform/agent_correlation/inbound/src/test.rs
++++ b/crates/platform/agent_correlation/inbound/src/test.rs
+@@ -21,7 +21,7 @@ impl CorrelationRepository for Repository {
+         &self,
+         _: Uuid,
+         _: Uuid,
+-        _: Option<crate::scope::SessionScope>,
++        _: Option<agent_attribution::scope::SessionScope>,
+     ) -> Result<Uuid, CorrelationError> {
+         unreachable!()
+     }
+@@ -31,7 +31,8 @@ impl CorrelationRepository for Repository {
+         Ok([1, 6].contains(&id.as_u128()).then_some(Correlation {
+             session_id: Uuid::from_u128(2),
+             agent_id: Uuid::from_u128(3),
+-            scope: (id == Uuid::from_u128(6)).then_some(crate::scope::SessionScope::Generation),
++            scope: (id == Uuid::from_u128(6))
++                .then_some(agent_attribution::scope::SessionScope::Generation),
+         }))
+     }
+ }
+@@ -104,7 +105,7 @@ async fn optional_claim_is_validated_before_a_handler_can_use_it() {
+         let status = match AgentCorrelationExtractor::from_request_parts(&mut parts, &state).await {
+             Ok(AgentCorrelationExtractor(found, verb)) => {
+                 assert_eq!(found, Some(Uuid::from_u128(id)));
+-                assert_eq!(verb, Some(crate::AgentVerb::Edited));
++                assert_eq!(verb, Some(agent_attribution::AgentVerb::Edited));
+                 StatusCode::OK
+             }
+             Err(error) => error.into_response().status(),
+@@ -147,9 +148,9 @@ async fn propagate_scopes_the_signed_routine_beside_the_correlation() {
+             "/",
+             axum::routing::post(|| async {
+                 Json(serde_json::json!({
+-                    "correlation": crate::context::current(),
+-                    "routine": crate::context::current_routine(),
+-                    "program": crate::context::by_program(),
++                    "correlation": agent_attribution::context::current(),
++                    "routine": agent_attribution::context::current_routine(),
++                    "program": agent_attribution::context::by_program(),
+                 }))
+             }),
+         )
+@@ -204,7 +205,7 @@ async fn propagate_scopes_the_signed_routine_beside_the_correlation() {
+     }
+     // Only the correlation is looked up; the routine's signature is its authority.
+     assert_eq!(repository.calls.load(Ordering::SeqCst), 1);
+-    assert_eq!(crate::context::current_routine(), None);
++    assert_eq!(agent_attribution::context::current_routine(), None);
+ }
+ 
+ /// A scoped session's request outside its scope is refused before any
+@@ -356,7 +357,8 @@ async fn a_handler_reads_the_signed_scope_when_none_is_stored() {
+         .route(
+             "/scope",
+             axum::routing::get(|| async {
+-                crate::context::current_scope().map_or("none", crate::scope::SessionScope::as_str)
++                agent_attribution::context::current_scope()
++                    .map_or("none", agent_attribution::scope::SessionScope::as_str)
+             }),
+         )
+         .layer(axum::middleware::from_fn_with_state(state, propagate));
+@@ -727,7 +729,7 @@ async fn a_refused_sharing_change_is_answered_as_a_refusal() {
+         .route(
+             "/share",
+             axum::routing::post(|| async {
+-                match crate::context::refuse_sharing(true) {
++                match agent_attribution::context::refuse_sharing(true) {
+                     Ok(()) => StatusCode::OK,
+                     Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                 }
+@@ -736,7 +738,7 @@ async fn a_refused_sharing_change_is_answered_as_a_refusal() {
+         .route(
+             "/share-if-allowed",
+             axum::routing::post(|| async {
+-                let _ = crate::context::refuse_sharing(true);
++                let _ = agent_attribution::context::refuse_sharing(true);
+                 StatusCode::OK
+             }),
+         )
+diff --git a/crates/platform/macro_event_broker/core/Cargo.toml b/crates/platform/macro_event_broker/core/Cargo.toml
+index c267c930f72..cb9c33b6454 100644
+--- a/crates/platform/macro_event_broker/core/Cargo.toml
++++ b/crates/platform/macro_event_broker/core/Cargo.toml
+@@ -6,7 +6,7 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_correlation = { workspace = true }
++agent_attribution = { workspace = true }
+ macro_event_topics = { workspace = true }
+ opentelemetry = { workspace = true, features = ["metrics"] }
+ rootcause = { workspace = true }
+diff --git a/crates/platform/macro_event_broker/core/src/lib.rs b/crates/platform/macro_event_broker/core/src/lib.rs
+index c8a5be0906d..5dde726645f 100644
+--- a/crates/platform/macro_event_broker/core/src/lib.rs
++++ b/crates/platform/macro_event_broker/core/src/lib.rs
+@@ -12,7 +12,7 @@ pub mod ports;
+ /// Service orchestration for producing and consuming typed events.
+ pub mod service;
+ 
+-pub use agent_correlation::AgentVerb;
++pub use agent_attribution::AgentVerb;
+ pub use macro_event_topics::{
+     MacroChannelsTopic, MacroDocumentsTopic, MacroEmailTopic, MacroExampleTopic,
+     MacroProjectsTopic, Topic,
+diff --git a/crates/platform/macro_event_broker/core/src/models.rs b/crates/platform/macro_event_broker/core/src/models.rs
+index e1655100aa5..b530dee9e4b 100644
+--- a/crates/platform/macro_event_broker/core/src/models.rs
++++ b/crates/platform/macro_event_broker/core/src/models.rs
+@@ -71,9 +71,9 @@ impl<E: TopicEvent> Event<E> {
+     pub fn with_event_id_and_schema_version(event_id: Uuid, schema_version: u8, event: E) -> Self {
+         Self {
+             event_id,
+-            agent_correlation_id: agent_correlation::context::current(),
+-            routine_id: agent_correlation::context::current_routine(),
+-            agent_verb: agent_correlation::context::current_verb().map(|verb| verb.to_string()),
++            agent_correlation_id: agent_attribution::context::current(),
++            routine_id: agent_attribution::context::current_routine(),
++            agent_verb: agent_attribution::context::current_verb().map(|verb| verb.to_string()),
+             schema_version,
+             event,
+         }
+diff --git a/crates/platform/macro_event_broker/core/src/models/test.rs b/crates/platform/macro_event_broker/core/src/models/test.rs
+index 3fc79848590..5d25a3d27dd 100644
+--- a/crates/platform/macro_event_broker/core/src/models/test.rs
++++ b/crates/platform/macro_event_broker/core/src/models/test.rs
+@@ -294,9 +294,9 @@ fn rejects_an_unsupported_schema_version() {
+ #[tokio::test]
+ async fn envelope_round_trip_preserves_correlation_and_legacy_events_default_to_none() {
+     let id = Uuid::now_v7();
+-    let event = agent_correlation::context::scope_with_verb(
++    let event = agent_attribution::context::scope_with_verb(
+         Some(id),
+-        Some(agent_correlation::AgentVerb::Edited),
++        Some(agent_attribution::AgentVerb::Edited),
+         async { example_event() },
+     )
+     .await;
+@@ -331,14 +331,14 @@ async fn envelope_round_trip_preserves_correlation_and_legacy_events_default_to_
+ #[tokio::test]
+ async fn event_built_for_a_routine_run_carries_its_routine() {
+     let routine_id = Uuid::from_u128(0x7001);
+-    let attribution = agent_correlation::context::Attribution {
++    let attribution = agent_attribution::context::Attribution {
+         correlation_id: None,
+         routine_id: Some(routine_id),
+-        ..agent_correlation::context::Attribution::default()
++        ..agent_attribution::context::Attribution::default()
+     };
+ 
+     let event =
+-        agent_correlation::context::scope_attribution(attribution, async { example_event() }).await;
++        agent_attribution::context::scope_attribution(attribution, async { example_event() }).await;
+ 
+     assert_eq!(event.routine_id, Some(routine_id));
+     assert_eq!(
+diff --git a/crates/platform/macro_event_broker/core/src/ports.rs b/crates/platform/macro_event_broker/core/src/ports.rs
+index 173827239fa..be7be8578bd 100644
+--- a/crates/platform/macro_event_broker/core/src/ports.rs
++++ b/crates/platform/macro_event_broker/core/src/ports.rs
+@@ -51,7 +51,7 @@ pub trait MacroEventCollection: Sized {
+     fn agent_correlation_id(&self) -> Option<uuid::Uuid>;
+ 
+     /// Display verb of the originating invocation, if carried by the envelope.
+-    fn agent_verb(&self) -> Option<agent_correlation::AgentVerb>;
++    fn agent_verb(&self) -> Option<agent_attribution::AgentVerb>;
+ 
+     /// Decodes an event from the supplied broker message.
+     fn decode<T: MessageParts>(message: &T) -> Result<Self, EventBrokerError>;
+diff --git a/crates/platform/macro_middleware/Cargo.toml b/crates/platform/macro_middleware/Cargo.toml
+index b9693fc31b6..92bba77e4b1 100644
+--- a/crates/platform/macro_middleware/Cargo.toml
++++ b/crates/platform/macro_middleware/Cargo.toml
+@@ -16,7 +16,7 @@ macro_db_client = ["dep:macro_db_client", "dep:sqlx"]
+ tracking = ["dep:ip_extractor"]
+ 
+ [dependencies]
+-agent_correlation = { workspace = true }
++agent_attribution = { workspace = true }
+ anyhow = { workspace = true }
+ axum = { workspace = true, features = ["macros"] }
+ entity_access_db_utils = { workspace = true, optional = true }
+diff --git a/crates/platform/macro_middleware/src/lib.rs b/crates/platform/macro_middleware/src/lib.rs
+index a3844b28104..e698188c679 100644
+--- a/crates/platform/macro_middleware/src/lib.rs
++++ b/crates/platform/macro_middleware/src/lib.rs
+@@ -20,7 +20,7 @@ mod error_handler;
+ pub async fn connection_drop_prevention_handler(req: Request, next: Next) -> Response<Body> {
+     match req.method() {
+         &Method::PUT | &Method::POST | &Method::PATCH | &Method::DELETE => {
+-            tokio::task::spawn(agent_correlation::context::capture(next.run(req)))
++            tokio::task::spawn(agent_attribution::context::capture(next.run(req)))
+                 .await
+                 .unwrap()
+         }
+diff --git a/crates/search/activity/core/Cargo.toml b/crates/search/activity/core/Cargo.toml
+index bc7d92225f9..3d55aed5159 100644
+--- a/crates/search/activity/core/Cargo.toml
++++ b/crates/search/activity/core/Cargo.toml
+@@ -27,7 +27,7 @@ realtime = [
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_correlation = { workspace = true }
++agent_attribution = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ broadcast = { workspace = true, optional = true }
+ channel_sender = { workspace = true }
+diff --git a/crates/search/activity/core/src/models.rs b/crates/search/activity/core/src/models.rs
+index 29ca0f899de..7a2d719432f 100644
+--- a/crates/search/activity/core/src/models.rs
++++ b/crates/search/activity/core/src/models.rs
+@@ -545,7 +545,7 @@ pub struct ActivityRecord {
+     /// Originating code-mode invocation; absent for non-agent and historical activity.
+     pub agent_correlation_id: Option<Uuid>,
+     /// SDK display verb, absent for non-agent and historical activity.
+-    pub agent_verb: Option<agent_correlation::AgentVerb>,
++    pub agent_verb: Option<agent_attribution::AgentVerb>,
+     /// The stored activity id.
+     pub id: Uuid,
+     /// Who mechanically acted.
+@@ -622,7 +622,7 @@ pub struct Activity {
+     /// Originating code-mode invocation; absent for non-agent and historical activity.
+     pub agent_correlation_id: Option<Uuid>,
+     /// SDK display verb, absent for non-agent and historical activity.
+-    pub agent_verb: Option<agent_correlation::AgentVerb>,
++    pub agent_verb: Option<agent_attribution::AgentVerb>,
+     /// Deterministic id: uuidv5 over (source event id, ordinal), so replays
+     /// of the same broker event re-derive the same activity ids.
+     pub id: Uuid,
+@@ -739,8 +739,8 @@ impl Activity {
+             .unwrap_or_else(|| actor.as_ref().to_owned());
+         Self {
+             id: activity_id(source_event_id, ordinal),
+-            agent_correlation_id: agent_correlation::context::current(),
+-            agent_verb: agent_correlation::context::current_verb(),
++            agent_correlation_id: agent_attribution::context::current(),
++            agent_verb: agent_attribution::context::current_verb(),
+             actor,
+             subject_id,
+             entity_type,
+diff --git a/services/agent_harness_service/src/lib.rs b/services/agent_harness_service/src/lib.rs
+index 634af9935c8..d199e403142 100644
+--- a/services/agent_harness_service/src/lib.rs
++++ b/services/agent_harness_service/src/lib.rs
+@@ -2342,7 +2342,7 @@ pub async fn run() -> anyhow::Result<()> {
+         },
+     );
+     let correlation = agent_correlation::inbound::CorrelationState::new(
+-        pool.clone(),
++        agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
+         JwtValidationArgs::new_with_secret_manager(config.environment, &secrets).await?,
+     );
+     let agent_activity = agent_session::inbound::axum_router::activity::router(
+diff --git a/services/authentication_service/src/api.rs b/services/authentication_service/src/api.rs
+index 7b58c0e1410..a88f515d8e0 100644
+--- a/services/authentication_service/src/api.rs
++++ b/services/authentication_service/src/api.rs
+@@ -67,8 +67,10 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
+     ]);
+ 
+     let env = state.environment;
+-    let correlation =
+-        agent_correlation::inbound::CorrelationState::new(state.db.clone(), state.jwt_args.clone());
++    let correlation = agent_correlation::inbound::CorrelationState::new(
++        agent_correlation::outbound::PgCorrelationRepository(state.db.clone()),
++        state.jwt_args.clone(),
++    );
+ 
+     let app = api_router(state.clone())
+         .with_state(state)
+diff --git a/services/calendar_service/src/main.rs b/services/calendar_service/src/main.rs
+index c7bb1d53406..43d42eae3ed 100644
+--- a/services/calendar_service/src/main.rs
++++ b/services/calendar_service/src/main.rs
+@@ -343,7 +343,10 @@ async fn main() -> anyhow::Result<()> {
+         ));
+     }
+     let api_result = calendar_service::api::setup_and_serve(ApiContext {
+-        correlation: agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args),
++        correlation: agent_correlation::inbound::CorrelationState::new(
++            agent_correlation::outbound::PgCorrelationRepository(db.clone()),
++            jwt_args,
++        ),
+         config: Arc::new(config),
+         authorization_state,
+         calendar_service,
+diff --git a/services/connection_gateway/src/main.rs b/services/connection_gateway/src/main.rs
+index c96eb1c9043..87c40fc0f46 100644
+--- a/services/connection_gateway/src/main.rs
++++ b/services/connection_gateway/src/main.rs
+@@ -158,7 +158,10 @@ async fn main() -> Result<()> {
+         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pgpool.clone())),
+     )));
+ 
+-    let correlation = agent_correlation::inbound::CorrelationState::new(pgpool.clone(), jwt_args);
++    let correlation = agent_correlation::inbound::CorrelationState::new(
++        agent_correlation::outbound::PgCorrelationRepository(pgpool.clone()),
++        jwt_args,
++    );
+     let app = router(AppState {
+         context,
+         config: Arc::clone(&config),
+diff --git a/services/contacts_service/src/main.rs b/services/contacts_service/src/main.rs
+index 6e0ed1e8fd7..2efa680d6d8 100644
+--- a/services/contacts_service/src/main.rs
++++ b/services/contacts_service/src/main.rs
+@@ -161,7 +161,10 @@ async fn main() -> anyhow::Result<()> {
+     let cors = macro_cors::cors_layer();
+     let port = config.port;
+ 
+-    let correlation = agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args);
++    let correlation = agent_correlation::inbound::CorrelationState::new(
++        agent_correlation::outbound::PgCorrelationRepository(db.clone()),
++        jwt_args,
++    );
+     let app = mount_at_root_and_prefix(
+         contacts_router(ContactsRouterState {
+             contacts_service: contact_reads,
+diff --git a/services/document_storage_service/src/api.rs b/services/document_storage_service/src/api.rs
+index c387a6909e0..3723a7968d7 100644
+--- a/services/document_storage_service/src/api.rs
++++ b/services/document_storage_service/src/api.rs
+@@ -54,7 +54,7 @@ pub const MACRO_INTERNAL_USER_ID: &str = "macro|INTERNAL@macro.com";
+ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
+     let sync_sessions = state.sync_sessions.clone();
+     let correlation = agent_correlation::inbound::CorrelationState::new(
+-        state.db.clone(),
++        agent_correlation::outbound::PgCorrelationRepository(state.db.clone()),
+         state.jwt_validation_args.clone(),
+     );
+     let app = api_router(state.clone())
+diff --git a/services/email_service/src/composition/api.rs b/services/email_service/src/composition/api.rs
+index f623b14a373..32378f50a58 100644
+--- a/services/email_service/src/composition/api.rs
++++ b/services/email_service/src/composition/api.rs
+@@ -505,7 +505,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
+             CalendarInvitationResolver::new(PgCalendarRepository::new(db.clone())),
+             calendar_mutation_service,
+         )),
+-        correlation: agent_correlation::inbound::CorrelationState::new(db, jwt_args),
++        correlation: agent_correlation::inbound::CorrelationState::new(
++            agent_correlation::outbound::PgCorrelationRepository(db),
++            jwt_args,
++        ),
+         internal_api_key: config.internal_api_key.clone(),
+         config: Arc::new(config),
+         authorization_state: authorization_state.clone(),
+diff --git a/services/notification_service/src/main.rs b/services/notification_service/src/main.rs
+index 4abe08661ac..cb77d00bada 100644
+--- a/services/notification_service/src/main.rs
++++ b/services/notification_service/src/main.rs
+@@ -403,7 +403,8 @@ pub async fn main() -> anyhow::Result<()> {
+ 
+     api::setup_and_serve(
+         ApiContext {
+-            correlation: agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args),
++            correlation: agent_correlation::inbound::CorrelationState::new(
++        agent_correlation::outbound::PgCorrelationRepository(db.clone()), jwt_args),
+             item_preferences: ::notification::domain::item_preferences::ItemNotificationPreferenceService::new(
+                 ::notification_outbound::item_preferences::PgItemNotificationPreferenceRepository(db.clone()),
+             ),

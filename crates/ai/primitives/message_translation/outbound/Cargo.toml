@@ -1,0 +1,13 @@
+[package]
+name = "message_translation_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+ai_usage_core = { workspace = true }
+macro_user_id = { workspace = true }
+message_translation_core = { workspace = true }
+redis = { workspace = true }

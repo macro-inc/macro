@@ -27,11 +27,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  type EntityData,
-  isCrmCompanyEntity,
-  isCrmContactEntity,
-} from '@entity';
+import { type EntityData, isCrmCompanyEntity } from '@entity';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -61,6 +57,7 @@ import { useCrmWorkspace } from '../context/workspace-context';
 import {
   CRM_ACTIVITY_TABS,
   CRM_RECORDS,
+  createCrmRecordOpeners,
   isCrmActivityTab,
   pipelineIdOfTab,
   pipelineTab,
@@ -202,7 +199,10 @@ function CrmFilterChips(props: { onReset: () => void }) {
 
 export function CrmWorkspaceView(props: {
   children: (options: {
-    onOpenEntity?: (entity: EntityData) => boolean;
+    onOpenEntity?: (
+      entity: EntityData,
+      event?: MouseEvent | KeyboardEvent
+    ) => boolean;
     clearPeopleSearch: () => void;
     editList?: () => void;
   }) => JSX.Element;
@@ -265,27 +265,18 @@ export function CrmWorkspaceView(props: {
     view.host.record.open([record]);
   };
   const inlinePreviewLayout = useInlinePreviewLayout();
-  const openRecord = (entity: EntityData) => {
-    if (accessState() === 'denied') return false;
-    const type = isCrmCompanyEntity(entity)
-      ? 'company'
-      : isCrmContactEntity(entity)
-        ? 'contact'
-        : undefined;
-    if (!type) return false;
-    view.soup.focus.set(entity.id);
-    showRecord({ type, id: entity.id, name: entity.name });
-    return true;
-  };
-  // Touch shows records in their own split, as the lists do.
+  // Touch shows records in their own split, as the lists do; modified desktop
+  // clicks/Enter (such as Shift-click) hand off to split navigation so an
+  // already-open split comes forward or a new split opens beside the list.
   // A member denied CRM access gets the record's access-denied state.
-  const openPipelineRecord = (record: {
-    type: 'company' | 'contact';
-    id: string;
-  }) => {
-    if (inlinePreviewLayout()) showRecord({ ...record, name: '' });
-    else openWithSplit(record, { activate: true });
-  };
+  const { openListRecord: openRecord, openPipelineRecord } =
+    createCrmRecordOpeners({
+      isAccessDenied: () => accessState() === 'denied',
+      isInlinePreview: inlinePreviewLayout,
+      focusRow: (id) => view.soup.focus.set(id),
+      showRecord,
+      openWithSplit,
+    });
   const apply = useApplyCrmView();
   const teamQuery = useCurrentTeamQuery();
   const teamId = () =>
