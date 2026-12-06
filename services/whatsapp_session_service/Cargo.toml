@@ -53,4 +53,3 @@ macro_db_migrator = { workspace = true }
 sha2 = { workspace = true }
 tracing-subscriber = { workspace = true }
 whatsapp_fake_server = { workspace = true }
-whatsapp_store_pg = { workspace = true }
