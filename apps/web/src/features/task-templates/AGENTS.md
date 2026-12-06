@@ -16,7 +16,7 @@ only templates; ordinary task creation and pinning stay on.
 
 ## Boundaries
 
-- Authorization, persistence, and wire types live in `crates/task_templates`;
+- Authorization, persistence, and wire types live in `crates/projects/templates/task_templates`;
   use the generated API types. Team templates: creator and team admins edit;
   ownership is fixed after creation.
 - Inject `TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS` from the composer boundary so

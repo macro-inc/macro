@@ -1,10 +1,10 @@
 # document_storage_service
 
 The deployable service (DSS) hosting document and item CRUD, the Soup GraphQL
-API (resolvers in `crates/graphql_soup`) and most cross-entity surfaces, plus
+API (resolvers in `crates/graphql/graphql_soup`) and most cross-entity surfaces, plus
 mounts for search, calls, CRM, time tracking and Passwords. Domain policy
 lives in each mounted crate; DSS only composes. Document content lives in
-`crates/collab_surface` and `services/sync_service`.
+`crates/documents/collab_surface` and `services/sync_service`.
 
 ## Gotchas
 

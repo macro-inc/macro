@@ -1,0 +1,33 @@
+[package]
+edition = "2024"
+name = "attention_feed_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+attention_feed_core = { workspace = true, default-features = false }
+cowlike = { workspace = true }
+email_thread_id = { workspace = true }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+soup_realtime_core = { workspace = true }
+soup_types = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+activity_core = {workspace = true, features = ["realtime"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+notification_core = {workspace = true, default-features = false}
+soup_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+attention_feed_core = { workspace = true, default-features = false, features = ["test-utils"] }
+item_filters = { workspace = true, default-features = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

@@ -28,9 +28,12 @@ use axum::{
     Router,
     routing::{delete, get, post, put},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
 use macro_middleware::cloud_storage::{
     document::ensure_document_exists, thread::ensure_thread_exists,
+};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
 };
 
 /// Internal routes authenticate through extractors on each handler.
@@ -40,10 +43,10 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         axum::middleware::from_fn_with_state(state.clone(), ensure_document_exists::handler);
 
     Router::new()
-        .nest("/passwords", passwords::inbound::router::internal_router(state.passwords_state.clone()))
+        .nest("/passwords", passwords_inbound::router::internal_router(state.passwords_state.clone()))
         .nest(
             "/crm",
-            crm::inbound::axum_router::crm_internal_router(state.crm_state.clone()),
+            crm_inbound::axum_router::crm_internal_router(state.crm_state.clone()),
         )
         // User routes
         .route(
@@ -54,10 +57,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}",
             get(
-                documents_hex::inbound::axum_router::get_document::get_document_handler::<
+                documents_inbound::axum_router::get_document::get_document_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -69,20 +73,22 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/content-uploaded",
             post(
-                documents_hex::inbound::axum_router::content_uploaded::content_uploaded_handler::<
+                documents_inbound::axum_router::content_uploaded::content_uploaded_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/upload-ready",
             post(
-                documents_hex::inbound::axum_router::upload_ready::upload_ready_handler::<
+                documents_inbound::axum_router::upload_ready::upload_ready_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -110,10 +116,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/location_v3",
             get(
-                documents_hex::inbound::axum_router::get_location::get_location_v3_handler::<
+                documents_inbound::axum_router::get_location::get_location_v3_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -129,10 +136,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents",
             post(
-                documents_hex::inbound::axum_router::create_document::create_document_internal_handler::<
+                documents_inbound::axum_router::create_document::create_document_internal_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -161,30 +169,33 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/snapshot",
             put(
-                documents_hex::inbound::axum_router::put_snapshot::put_snapshot_handler::<
+                documents_inbound::axum_router::put_snapshot::put_snapshot_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/sync-content-updated",
             post(
-                documents_hex::inbound::axum_router::sync_content_updated::sync_content_updated_handler::<
+                documents_inbound::axum_router::sync_content_updated::sync_content_updated_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/interaction",
             put(
-                documents_hex::inbound::axum_router::put_interaction::put_interaction_handler::<
+                documents_inbound::axum_router::put_interaction::put_interaction_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -212,7 +223,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         // Project routes
         .nest(
             "/projects",
-            projects_hex::inbound::axum_router::internal_upload_router(
+            folder_inbound::axum_router::internal_upload_router(
                 state.projects_state.clone(),
             ),
         )
