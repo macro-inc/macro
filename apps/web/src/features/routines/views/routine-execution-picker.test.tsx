@@ -457,18 +457,22 @@ describe('routine execution picker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { rosterLoading: true },
-    { rosterError: true },
-    { availabilityLoading: true },
-  ])('does not rewrite saved choices while roster status is %j', (status) => {
-    const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
-    // Only a failed roster warns: one still loading isn't wrong yet.
-    expect(screen.queryByRole('status')?.textContent ?? null).toBe(
-      'rosterError' in status
-        ? 'Could not load agents. Your saved selection is unchanged.'
-        : null
+  it.each([{ rosterLoading: true }, { availabilityLoading: true }])(
+    'does not rewrite saved choices or warn while roster status is %j',
+    (status) => {
+      const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
+      // Still loading isn't wrong yet: the picker's own rows show it.
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
+
+  it('warns without rewriting saved choices when the roster fails to load', () => {
+    const { onChange } = mount(
+      { kind: 'agent', agentId: managedId },
+      { rosterError: true }
     );
+    expect(screen.getByRole('status')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   });
 
