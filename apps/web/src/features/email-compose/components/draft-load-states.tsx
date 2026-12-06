@@ -1,5 +1,5 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, onMount, Show } from 'solid-js';
 import { EmailDateSelector } from './email-date-selector';
 import { MobileReplyToolbar } from './mobile-reply-toolbar';
@@ -91,17 +91,17 @@ export function ReplyDraftSkeleton(props: {
   watermark: boolean;
 }) {
   return (
-    <ListSkeleton.Root label="Loading draft">
+    <Skeleton.Root label="Loading draft">
       <Show
         when={props.mobile}
         fallback={
           <div class="flex flex-col gap-4 pb-[67px]">
             <div class="flex h-11 items-center">
-              <ListSkeleton.Bar class="w-40" />
+              <Skeleton.Line width={160} />
             </div>
             <div class="flex flex-col">
               <div class="flex h-10 items-center">
-                <ListSkeleton.Bar class="w-2/3" />
+                <Skeleton.Line width="2/3" />
               </div>
               <Show when={props.watermark}>
                 <div class="h-11" />
@@ -113,20 +113,20 @@ export function ReplyDraftSkeleton(props: {
         <div class="flex flex-col gap-6">
           <div class="flex flex-col px-1 pt-1">
             <div class="flex min-h-16 items-center border-b border-edge-muted/70">
-              <ListSkeleton.Bar class="w-40" />
+              <Skeleton.Line width={160} />
             </div>
             <div class="flex min-h-14 items-center border-b border-edge-muted/70">
-              <ListSkeleton.Bar class="w-48" />
+              <Skeleton.Line width={192} />
             </div>
             <div class="flex min-h-14 items-center border-b border-edge-muted/70">
-              <ListSkeleton.Bar class="w-56" />
+              <Skeleton.Line width={224} />
             </div>
           </div>
           <div class="flex h-6 items-center">
-            <ListSkeleton.Bar class="w-2/3" />
+            <Skeleton.Line width="2/3" />
           </div>
         </div>
       </Show>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }

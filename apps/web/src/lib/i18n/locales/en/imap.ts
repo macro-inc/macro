@@ -49,6 +49,7 @@ export default {
   outgoingPassword: 'Outgoing password',
   tlsPort: '{{port}} (SSL/TLS)',
   startTlsPort: '{{port}} (STARTTLS)',
+  continue: 'Continue',
   continueWith: 'Continue with {{provider}}',
   noMailbox:
     '{{provider}} does not provide a mailbox Macro can connect to directly.',

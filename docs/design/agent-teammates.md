@@ -170,6 +170,13 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
 
+Any other move of HEAD outside `state/` leaves a restart pending the same
+way: an answer to a brain migration at once, and the agent's own commit of
+its code, `AGENT.md` or settings, or the owner's commits a pull brings in,
+at the heartbeat's next commit (`restartOnHeadMove`, span
+`agent.restart.head_move`). Until the agent runs HEAD, the guest's runtime
+updater refuses (`liveBehaviorDiffersFromHead`).
+
 ## Connected apps
 
 A teammate's owner connects apps (the connector catalog: Pipedream or

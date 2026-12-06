@@ -14,6 +14,8 @@ import type { Login } from './login';
 export interface ImapConnectRequest {
   /** Endpoints the user explicitly approved before credentials leave Macro. */
   confirmedHosts: string[];
+  /** Mailbox address; a reconnect must repeat its link's address. */
+  emailAddress: string;
   /** IMAP login. */
   imap: Login;
   /** Required by a reconnect surface to reject stale settings dialogs. */

@@ -445,7 +445,7 @@ describe('a live answer while it loads', () => {
       ));
       const loading = rendered.getByRole('status', { name: 'Loading answer' });
       expect(loading.textContent).toBe('Loading answer');
-      const skeleton = loading.querySelector('[aria-hidden="true"]')!;
+      const skeleton = loading;
       expect(skeleton.querySelector('table, figure, .space-y-3')).toBeTruthy();
       expect(skeleton.querySelectorAll('tr').length).toBe(rows);
       if (shape === 'figure')
@@ -472,7 +472,7 @@ describe('a live answer while it loads', () => {
     const chip = rendered.getByRole('button', {
       name: 'Open tickets: Loading answer…',
     });
-    expect(chip.querySelector('.skeleton-shimmer')).toBeTruthy();
+    expect(chip.querySelector('.skeleton')).toBeTruthy();
     expect(chip.textContent).not.toContain('Loading answer…');
     rendered.unmount();
   });

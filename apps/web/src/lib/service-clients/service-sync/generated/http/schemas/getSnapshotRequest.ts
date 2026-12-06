@@ -5,8 +5,10 @@
  * Document sync service JSON control plane
  * OpenAPI spec version: 0.1.0
  */
+import type { GetSnapshotRequestMode } from './getSnapshotRequestMode';
 import type { GetSnapshotRequestVersionId } from './getSnapshotRequestVersionId';
 
 export interface GetSnapshotRequest {
+  mode?: GetSnapshotRequestMode;
   version_id?: GetSnapshotRequestVersionId;
 }
