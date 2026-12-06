@@ -52,6 +52,7 @@ export function createThumbnails(options: {
       width: entry?.width ?? 0,
       pending: true,
     });
+    const cache = entry?.bitmap ? 'stale' : 'miss';
     const wanted = () =>
       options.session.outline()?.slides.some((s) => s.id === slide.id) ?? false;
     void options.queue
@@ -62,7 +63,10 @@ export function createThumbnails(options: {
             .outline()
             ?.slides.findIndex((s) => s.id === slide.id) ?? -1;
         if (index < 0) return undefined;
-        return options.engine.render(index, width);
+        return options.engine.render(index, width, {
+          purpose: 'thumbnail',
+          cache,
+        });
       }, wanted)
       .then((bitmap) => {
         const current = entries().get(slide.id);

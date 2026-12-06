@@ -5,6 +5,7 @@
  * Slide Master view edits masters and layouts with the same stage.
  */
 
+import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import type {
   CellRef,
@@ -260,9 +261,15 @@ export function PptxEditor() {
     autosaveDelay: context.autosaveDelay,
   });
   const [loadError, setLoadError] = createSignal<string>();
-  void session.refresh().catch((e: unknown) => {
-    setLoadError(e instanceof Error ? e.message : String(e));
-  });
+  const flow = useFlow();
+  const load = async () => {
+    try {
+      await flow.run(() => session.refresh());
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  fireAndForget(load(), 'pptx-editor');
 
   const queue = createRenderQueue();
   const dpr = () =>
@@ -344,6 +351,15 @@ export function PptxEditor() {
       grid: view.options().snapToGrid ? view.options().gridSpacing : undefined,
       drawingGuides: guides.snapLines(),
     }),
+    trace: flow,
+  });
+  // Holds the view's flow until the first slide is on the stage (or the deck
+  // turns out to have none, or loading failed).
+  usePending('pptx.first_slide', () => {
+    if (loadError() !== undefined) return false;
+    const outline = session.outline();
+    if (!outline) return true;
+    return outline.slides.length > 0 && !editor.firstRenderSettled();
   });
 
   // ---- tables ----------------------------------------------------------------
