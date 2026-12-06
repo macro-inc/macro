@@ -193,8 +193,11 @@ export function DesignTab() {
                 noneLabel="Reset to layout background"
                 onPick={(v) => {
                   close();
-                  env.commands.setBackground(
-                    v ? { kind: 'solid', color: v } : null
+                  fireAndForget(
+                    env.commands.setBackground(
+                      v ? { kind: 'solid', color: v } : null
+                    ),
+                    'pptx-editor'
                   );
                 }}
               />

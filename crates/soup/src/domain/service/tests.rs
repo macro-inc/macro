@@ -269,6 +269,7 @@ fn call_record(
         summary: None,
         team_share_access_level: None,
         share_with_team: false,
+        imported: false,
         is_active: true,
         status: None,
         user_access_level: None,

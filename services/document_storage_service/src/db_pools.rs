@@ -57,7 +57,10 @@ pub(crate) fn primary_limits(environment: Environment) -> PoolLimits {
         // The email follow-up lock pool in `server.rs` adds up to 16 a task.
         // At 100 a task it reached 330-435 sessions and ran out of memory.
         Environment::Develop => (2, 20),
-        Environment::Local => (15, 50),
+        // The email end-to-end stacks of a run share one Postgres, and the
+        // browser suite on CI starts about a dozen at once: a session kept
+        // open for nothing here is one another stack waits for.
+        Environment::Local => (1, 50),
     };
 
     PoolLimits {
@@ -74,7 +77,8 @@ pub(crate) fn readonly_limits(environment: Environment) -> PoolLimits {
         Environment::Production => (10, 50),
         // 3 tasks hold at most 60 sessions, 6 tasks in a rolling deployment 120.
         Environment::Develop => (2, 20),
-        Environment::Local => (15, 50),
+        // As for the primary: the end-to-end stacks share one Postgres.
+        Environment::Local => (1, 50),
     };
 
     PoolLimits {

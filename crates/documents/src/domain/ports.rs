@@ -508,6 +508,22 @@ pub async fn credited_task_edit_receipt<A: EntityAccessService>(
         .unwrap_or_else(|_| access.clone())
 }
 
+/// Whether a Word document's server readers (export, copy, text) read its
+/// collaborative room rather than the upload: the rollout flag
+/// [`crate::domain::docx_export::DOCX_LIVE_EXPORT_FLAG`], decided by the
+/// document's owner so every reader of one document agrees.
+///
+/// Object-safe, with a boxed future, so the service can hold one as an
+/// optional `Arc<dyn DocxLiveFlag>`; without one, readers use the upload.
+pub trait DocxLiveFlag: Send + Sync + 'static {
+    /// Whether the flag is on for documents `owner` owns. A flag that cannot
+    /// be read is off.
+    fn enabled<'a>(
+        &'a self,
+        owner: &'a Owner,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+}
+
 /// Who can see a document now: the audience its realtime updates reach.
 ///
 /// Object-safe, with a boxed future, so the service can hold one as an

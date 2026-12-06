@@ -17,6 +17,12 @@ function outline(page: Page) {
 }
 
 /** Screen position of a slide point. */
+/** Picks `label` from a design-system select. */
+async function pick(page: Page, testId: string, label: string) {
+  await page.getByTestId(testId).click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+}
+
 async function screen(page: Page, x: number, y: number) {
   const box = await page.getByTestId('pptx-stage').boundingBox();
   if (!box) throw new Error('The stage is not visible.');
@@ -428,9 +434,9 @@ test('prints and saves notes pages as a PDF', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+p');
   await expect(page.getByTestId('pptx-print')).toBeVisible();
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('8 pages');
-  await page.getByTestId('pptx-print-layout-handouts6').check();
+  await page.getByTestId('pptx-print-layout-handouts6').click();
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('2 pages');
-  await page.getByTestId('pptx-print-layout-notes').check();
+  await page.getByTestId('pptx-print-layout-notes').click();
   await page.getByTestId('pptx-print-range').fill('2-3');
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('2 pages');
   const download = page.waitForEvent('download');
@@ -624,7 +630,7 @@ test('exports slides as pictures and shapes with Save as Picture', async ({
   };
   // One slide: a PNG of the chosen width.
   await page.getByTestId('pptx-export-open').click();
-  await page.getByTestId('pptx-export-width').selectOption('1280');
+  await pick(page, 'pptx-export-width', 'HD (1280 px wide)');
   let download = page.waitForEvent('download');
   await page.getByTestId('pptx-export-run').click();
   let file = await download;
@@ -634,8 +640,8 @@ test('exports slides as pictures and shapes with Save as Picture', async ({
   expect(bytes.readUInt32BE(16)).toBe(1280);
   // Every slide: JPEGs in a zip.
   await page.getByTestId('pptx-export-open').click();
-  await page.getByTestId('pptx-export-jpeg').check();
-  await page.getByTestId('pptx-export-all').check();
+  await page.getByTestId('pptx-export-jpeg').click();
+  await page.getByTestId('pptx-export-all').click();
   download = page.waitForEvent('download');
   await page.getByTestId('pptx-export-run').click();
   file = await download;

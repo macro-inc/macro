@@ -1,4 +1,5 @@
 import { CreateContextProvider } from '@app/features/command/context/create-context';
+import { t } from '@app/lib/i18n';
 import { useSplitRouter } from '@app/lib/split-router';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { globalTabManager } from '@app/signal/tabLayout';
@@ -8,6 +9,7 @@ import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { tabTitleSignal } from '@core/signal/tabTitle';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -176,7 +178,9 @@ export function SplitLayout() {
                 {(handle) => (
                   <Show when={splitManager.splitState(id)}>
                     {(split) => (
-                      <Suspense>
+                      <Suspense
+                        fallback={<Skeleton.Pane label={t('common.loading')} />}
+                      >
                         <SplitPanel
                           split={split()}
                           handle={handle()}

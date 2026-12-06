@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import ArrowClockwiseIcon from '@icon/system/regular/arrow-clockwise.svg';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Show } from 'solid-js';
 
 /** A saved answer's question, its state, and the controls to check it. */
@@ -29,9 +30,9 @@ export function QuestionDetails(props: {
       </Show>
       {props.results}
       <Show when={props.loading}>
-        <p role="status" class="text-sm text-ink-muted">
-          {t('databaseAnswers.findingAnswer')}
-        </p>
+        <Skeleton.Root label={t('databaseAnswers.findingAnswer')}>
+          <Skeleton.Text lines={2} size="sm" widths={['1/3', '3/5']} />
+        </Skeleton.Root>
       </Show>
       <Show when={props.sql}>
         {(sql) => (

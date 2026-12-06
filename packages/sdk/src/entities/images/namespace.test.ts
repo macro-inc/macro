@@ -205,3 +205,22 @@ describe('channel.send with images', () => {
     ]);
   });
 });
+
+describe('StaticImage.toMarkdown', () => {
+  test('takes its alt text as a string or as { alt }', () => {
+    const client = new MacroClient({
+      auth: { type: 'user', apiKey: 'mak_test' },
+      hosts: { 'static-files': STATIC_FILES },
+    });
+    const image = StaticImage.byId(client, 'shot', {
+      width: 1920,
+      height: 1080,
+    });
+    expect(image.toMarkdown({ alt: 'Full-screen screenshot' })).toBe(
+      image.toMarkdown('Full-screen screenshot'),
+    );
+    expect(image.toMarkdown('Full-screen screenshot')).toContain(
+      'Full-screen screenshot',
+    );
+  });
+});
