@@ -1,10 +1,10 @@
 {
   "schema": "pptx_engine corpus manifest v1",
   "totals": {
-    "files": 56,
-    "generated": 38,
+    "files": 57,
+    "generated": 39,
     "wild": 18,
-    "bytes": 15708974
+    "bytes": 15740217
   },
   "files": [
     {
@@ -995,6 +995,21 @@
         "tabs",
         "text",
         "vertical-anchor"
+      ]
+    },
+    {
+      "path": "generated/text-rtl-layout.pptx",
+      "kind": "generated",
+      "sha256": "028242141d2b2f7efded158c5e4f6444e24a5e1965d121d1277160419db654f3",
+      "bytes": 31243,
+      "slides": 3,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); same license as this repository.",
+      "description": "",
+      "features": [
+        "4:3",
+        "autofit",
+        "autonumber"
       ]
     },
     {

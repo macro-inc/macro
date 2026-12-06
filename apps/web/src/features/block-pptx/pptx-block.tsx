@@ -10,6 +10,10 @@ import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
+import {
+  isFeatureEnabled,
+  officeCrdtPptxText,
+} from '@core/constant/featureFlags';
 import { useAuthor, useUserId } from '@core/context/user';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { blockDataSignal } from '@core/internal/BlockLoader';
@@ -39,6 +43,10 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from './components/editor-layout';
 import { PaneFrameContext, SidePaneFrame } from './components/pane-controls';
 import { PptxSkeleton } from './components/pptx-skeleton';
 import {
@@ -66,6 +74,7 @@ import {
   initializePresentationSync,
   presentationSyncExists,
 } from './queries/presentation-sync';
+import { PhoneEditorLayout } from './views/mobile/editor-layout';
 import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
@@ -221,7 +230,10 @@ function CollaborativePresentationHost(props: {
     buildSeed: () =>
       buildPresentationSeed(
         { bytes: props.stored.bytes.slice(0), version: props.stored.version },
-        () => new LoroDoc()
+        () => new LoroDoc(),
+        // Read when the room is seeded, so a flag change applies to the
+        // next new presentation.
+        isFeatureEnabled(officeCrdtPptxText) ? 2 : 1
       ),
     initialize: (snapshot) =>
       initializePresentationSync(props.documentId, snapshot),
@@ -374,33 +386,37 @@ export default function PptxBlock(props: { share?: string }) {
           <PaneFrameContext.Provider
             value={isMobile() ? SheetPaneFrame : SidePaneFrame}
           >
-            <Show when={data()} keyed>
-              {(d) => (
-                <Show
-                  when={d.bytes}
-                  fallback={
-                    <DownloadOnly
-                      onDownload={() =>
-                        fireAndForget(downloadCurrent(), 'pptx-download')
-                      }
-                    />
-                  }
-                >
-                  {(bytes) => (
-                    <CollaborativePresentationHost
-                      documentId={documentId}
-                      stored={{
-                        bytes: bytes(),
-                        version: d.documentMetadata.documentVersionId,
-                      }}
-                      canEdit={canEdit}
-                      fileName={downloadName}
-                      onEngine={setEngine}
-                    />
-                  )}
-                </Show>
-              )}
-            </Show>
+            <EditorLayoutContext.Provider
+              value={isMobile() ? PhoneEditorLayout : DesktopEditorLayout}
+            >
+              <Show when={data()} keyed>
+                {(d) => (
+                  <Show
+                    when={d.bytes}
+                    fallback={
+                      <DownloadOnly
+                        onDownload={() =>
+                          fireAndForget(downloadCurrent(), 'pptx-download')
+                        }
+                      />
+                    }
+                  >
+                    {(bytes) => (
+                      <CollaborativePresentationHost
+                        documentId={documentId}
+                        stored={{
+                          bytes: bytes(),
+                          version: d.documentMetadata.documentVersionId,
+                        }}
+                        canEdit={canEdit}
+                        fileName={downloadName}
+                        onEngine={setEngine}
+                      />
+                    )}
+                  </Show>
+                )}
+              </Show>
+            </EditorLayoutContext.Provider>
           </PaneFrameContext.Provider>
         </div>
       </div>

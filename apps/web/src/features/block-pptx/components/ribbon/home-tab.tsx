@@ -403,6 +403,19 @@ export function HomeTab() {
   const f = () => c.format();
   const text = () => c.textActive() && !env.readonly();
   const shapes = () => env.selection().length > 0 && !env.readonly();
+  /** The line spacing of every paragraph formatted, when they agree. */
+  const lineSpacing = () => {
+    const edited = c.editedParagraphs();
+    const values = env
+      .selection()
+      .flatMap((shape) =>
+        (shape.paragraphs ?? [])
+          .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+          .map((p) => p.format?.lineSpacing)
+      );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
   const ro = () => env.readonly();
   const colors = () => env.deck()?.themeColors ?? [];
   return (
@@ -813,7 +826,11 @@ export function HomeTab() {
                   <For each={LINE_SPACINGS}>
                     {(n) => (
                       <PopoverItem
-                        label={n.toFixed(n % 1 === 0 ? 1 : 2)}
+                        // As PowerPoint lists them: 1.0, 1.15, 1.5.
+                        label={n % 1 === 0 ? n.toFixed(1) : String(n)}
+                        active={
+                          Math.abs((lineSpacing() ?? Number.NaN) - n) < 0.005
+                        }
                         onClick={() => {
                           close();
                           fireAndForget(c.lineSpacing(n), 'pptx-editor');

@@ -130,3 +130,29 @@ test('arrow keys in a flyout stay in the flyout', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('pptx-effects-reflection')).toBeFocused();
 });
+
+test('Line spacing lists PowerPoint’s values and ticks the current one', async ({
+  page,
+}) => {
+  await open(page);
+  await selectTitle(page);
+  const trigger = page.getByRole('button', { name: 'Line spacing' }).first();
+  await trigger.click();
+  const menu = page.locator('[data-ribbon-menu]');
+  await expect(menu.getByRole('menuitemradio')).toHaveText([
+    '1.0',
+    '1.15',
+    '1.5',
+    '2.0',
+    '2.5',
+    '3.0',
+  ]);
+  await menu.getByRole('menuitemradio', { name: '1.5' }).click();
+  await trigger.click();
+  await expect(
+    menu.getByRole('menuitemradio', { name: '1.5' })
+  ).toHaveAttribute('aria-checked', 'true');
+  await expect(
+    menu.locator('[role="menuitemradio"][aria-checked="true"]')
+  ).toHaveCount(1);
+});

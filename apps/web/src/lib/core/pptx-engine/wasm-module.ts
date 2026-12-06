@@ -67,15 +67,17 @@ export interface WasmPptxDocument {
   missingFonts: () => string;
   /** JSON array of the Latin font families the text names, most used first. */
   fontFamilies: () => string;
+  /** The bytes of the embedded font drawn for a family, if the deck has one. */
+  embeddedFontData: (family: string) => Uint8Array | undefined;
   /** Every character the text uses, each once. */
   textCharacters: () => string;
   /** `FontResolution[]` JSON for a JSON array of family names. */
   fontResolution: (families: string) => string;
-  /** Starts collaborative editing of a file opened from bytes. */
-  enableCollab: (seed: number) => void;
-  /** `EntryChange[]` JSON owed to the shared maps since the last call. */
+  /** Starts collaborative editing of a file opened from bytes, in `format`. */
+  enableCollab: (seed: number, format?: number) => void;
+  /** `CollabChange[]` JSON owed to the shared maps since the last call. */
   collabChanges: () => string;
-  /** Applies `EntryChange[]` JSON from the shared maps; returns `EditResult` JSON. */
+  /** Applies `CollabChange[]` JSON from the shared maps; returns `EditResult` JSON. */
   applyCollab: (changes: string) => string;
   /** Clipboard payload JSON of shapes (`ids`: JSON array) of slide `index`. */
   copyShapes: (index: number, ids: string) => string;

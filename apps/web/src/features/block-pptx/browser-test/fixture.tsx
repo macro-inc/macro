@@ -13,15 +13,22 @@ import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   CollabEntries,
+  CollabFormat,
   DeckOutline,
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
-import { LoroDoc } from 'loro-crdt';
+import { Dialog } from '@ui/components/Dialog';
+import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from '../components/editor-layout';
 import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
@@ -30,11 +37,13 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
+import { PPTX_TEXT } from '../core/collab-entries';
 import {
   buildPresentationSeed,
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../queries/presentation-engine';
+import { PhoneEditorLayout } from '../views/mobile/editor-layout';
 import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
@@ -79,6 +88,20 @@ declare global {
       ) => Promise<EditResult>;
       /** The stored copy's outline (single-user mode). */
       storedOutline: () => Promise<DeckOutline>;
+      /** `?collab`: each shared text's plain text, by key. */
+      sharedTexts?: () => Record<string, string>;
+      /**
+       * `?collab`: another peer inserts `text` at `at` of a shared text
+       * (UTF-16 units; `end`: before its last paragraph end), and the
+       * change arrives in the editor's document.
+       */
+      remoteInsert?: (key: string, at: number | 'end', text: string) => void;
+      /**
+       * Opens a dialog that plays the shared desktop open animation (the
+       * editor's own dialogs open without one), as the app's animated
+       * dialogs do.
+       */
+      openAnimatedDialog?: () => void;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
         status: () => string;
@@ -92,16 +115,28 @@ declare global {
   }
 }
 
-/** The app's collaborative engine over a document no one else shares. */
-async function openLocalCollab(bytes: ArrayBuffer) {
+/**
+ * The app's collaborative engine over a document no one else shares, in the
+ * layout `format` names.
+ */
+async function openLocalCollab(bytes: ArrayBuffer, format: CollabFormat) {
   const doc = new LoroDoc();
   // One stored version, the one opened.
   const stored = { bytes: bytes.slice(0), version: 1 };
-  doc.import(await buildPresentationSeed(stored, () => new LoroDoc()));
-  return openCollaborativePresentation(doc, {
+  doc.import(await buildPresentationSeed(stored, () => new LoroDoc(), format));
+  const engine = await openCollaborativePresentation(doc, {
     stored,
     fetchVersion: async () => bytes.slice(0),
   });
+  return { engine, doc };
+}
+
+/** A shared text's rich text, or an error naming what's missing. */
+function sharedText(doc: LoroDoc, key: string): LoroText {
+  const map = doc.getMap(PPTX_TEXT).get(key);
+  const text = map instanceof LoroMap ? map.get('t') : undefined;
+  if (!(text instanceof LoroText)) throw new Error(`No shared text ${key}.`);
+  return text;
 }
 
 /** A slide render: which slide, how wide, and when it finished (ms). */
@@ -131,6 +166,8 @@ function Fixture() {
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
   const collab = params.has('collab');
+  // `?collab=2`: the shared texts layout (format 2).
+  const collabFormat: CollabFormat = params.get('collab') === '2' ? 2 : 1;
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -138,6 +175,7 @@ function Fixture() {
   const [saves, setSaves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
+  const [animatedDialog, setAnimatedDialog] = createSignal(false);
   const renders: RenderRecord[] = [];
   /** The "server" copy: what was opened, then each save, and its version. */
   let stored: Uint8Array = new Uint8Array();
@@ -183,6 +221,7 @@ function Fixture() {
       }
     },
     renders: () => renders,
+    openAnimatedDialog: () => setAnimatedDialog(true),
   };
 
   const showError = (e: unknown) =>
@@ -196,9 +235,28 @@ function Fixture() {
     stored = new Uint8Array(bytes.slice(0));
     version = 1;
     try {
-      const opened = collab
-        ? await openLocalCollab(bytes)
-        : await openWorkerPresentation(bytes);
+      if (!collab) {
+        setEngine(logRenders(await openWorkerPresentation(bytes), renders));
+        return;
+      }
+      const { engine: opened, doc } = await openLocalCollab(
+        bytes,
+        collabFormat
+      );
+      window.pptxFixture.sharedTexts = () =>
+        Object.fromEntries(
+          doc
+            .getMap(PPTX_TEXT)
+            .keys()
+            .map((key) => [key, sharedText(doc, key).toString()])
+        );
+      window.pptxFixture.remoteInsert = (key, at, text) => {
+        const peer = doc.fork();
+        const shared = sharedText(peer, key);
+        shared.insert(at === 'end' ? shared.length - 1 : at, text);
+        peer.commit();
+        doc.import(peer.export({ mode: 'update', from: doc.oplogVersion() }));
+      };
       setEngine(logRenders(opened, renders));
     } catch (e) {
       showError(e);
@@ -323,13 +381,27 @@ function Fixture() {
             <PaneFrameContext.Provider
               value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
             >
-              <PptxEditorProvider context={context(e)}>
-                <PptxEditor />
-              </PptxEditorProvider>
+              <EditorLayoutContext.Provider
+                value={
+                  params.has('phone') ? PhoneEditorLayout : DesktopEditorLayout
+                }
+              >
+                <PptxEditorProvider context={context(e)}>
+                  <PptxEditor />
+                </PptxEditorProvider>
+              </EditorLayoutContext.Provider>
             </PaneFrameContext.Provider>
           )}
         </Show>
       </main>
+      <Dialog
+        open={animatedDialog()}
+        onOpenChange={setAnimatedDialog}
+        animate
+        aria-label="Animated dialog"
+      >
+        <button type="button">Close me</button>
+      </Dialog>
     </div>
   );
 }
@@ -348,6 +420,9 @@ function HotkeyHost(props: { children: JSX.Element }) {
 }
 
 const params = new URLSearchParams(location.search);
+// As the app's boot does, so `touch:` styles apply under touch emulation.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
 // `?theme=Macro Light` (or another theme's name) draws the editor in it.
 const theme = params.get('theme');
 if (theme) applyTheme(theme);

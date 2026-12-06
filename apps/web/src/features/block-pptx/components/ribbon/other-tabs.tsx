@@ -871,7 +871,7 @@ export function TransitionsTab() {
                 aria-pressed={kind() === t.kind}
                 data-testid={`pptx-transition-${t.kind}`}
                 disabled={ro()}
-                class="flex h-14 w-14 flex-col items-center justify-center gap-1 rounded-md text-[10px] leading-tight hover:bg-ink/5 disabled:opacity-50"
+                class="flex h-14 w-14 flex-col items-center justify-start gap-1 rounded-md pt-2 text-[10px] leading-tight hover:bg-ink/5 disabled:opacity-50"
                 classList={{ 'bg-accent-bg text-accent': kind() === t.kind }}
                 onClick={() =>
                   fireAndForget(
@@ -880,6 +880,7 @@ export function TransitionsTab() {
                   )
                 }
               >
+                {/* Icons line up whether a name takes one line or two. */}
                 <TransitionIcon kind={t.kind} />
                 {t.label}
               </button>

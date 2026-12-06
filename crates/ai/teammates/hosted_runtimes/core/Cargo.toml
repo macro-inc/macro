@@ -12,6 +12,7 @@ image-upgrade-cli = ["tokio/macros"]
 schema = ["dep:utoipa", "teammate_guest_protocol/schema"]
 
 [dependencies]
+genai_telemetry = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }

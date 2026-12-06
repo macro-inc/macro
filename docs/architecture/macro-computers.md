@@ -239,6 +239,17 @@ attempt, so a busy database never fails a computer or abandons an effect.
   within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
   it missed once its streams reopen, and a one-off reminder that came due
   while it slept fires late instead of being dropped.
+  These sources are moving, one per change, to one per-agent event log
+  (`crates/teammate_events`, nothing emits into it yet): a producer emits a
+  `TeammateEvent` in the transaction that changes its own state, and a kind
+  that wakes asks for the wake in that same transaction (`hosted_runtimes`'
+  `AgentWakeRequests`). The computer pulls the log by cursor with `GET
+  /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
+  the log's commit `LISTEN`) and acks it with `POST
+  /computers/agents/me/events/ack`. A wake request keeps its first asker's
+  cause and traceparent (`wake_requested_cause`, `_traceparent`), and the
+  pass's `computer.overcommit.wake` span records the cause and joins that
+  trace.
   Wakes are admitted like starts and run through a per-host queue
   `max_concurrent_starts` wide; refused ones stay requested and the pass
   retries them, longest waiting first. The host agent does the rest on its

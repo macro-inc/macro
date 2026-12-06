@@ -200,20 +200,35 @@ fn gradient_paint(g: &Gradient, bbox: Rect, world: &Affine) -> Option<Paint> {
         }
         GradientKind::Path { shape, focus } => {
             // Focus rectangle (fractional insets) → its center in the box.
-            let fx = bbox.x + bbox.w * (focus.l + (1.0 - focus.l - focus.r) / 2.0);
-            let fy = bbox.y + bbox.h * (focus.t + (1.0 - focus.t - focus.b) / 2.0);
+            let (cx, cy) = (
+                focus.l + (1.0 - focus.l - focus.r) / 2.0,
+                focus.t + (1.0 - focus.t - focus.b) / 2.0,
+            );
+            // A focus outside the box (negative insets, as in theme
+            // backgrounds with `t="-80000" b="180000"`) is clamped to the
+            // box's edge, and the circle spans half the box's diagonal, as
+            // LibreOffice draws it. This follows LibreOffice: there is no
+            // PowerPoint reference for it yet, so revisit when there is.
+            let outside = !(0.0..=1.0).contains(&cx) || !(0.0..=1.0).contains(&cy);
+            let fx = bbox.x + bbox.w * cx.clamp(0.0, 1.0);
+            let fy = bbox.y + bbox.h * cy.clamp(0.0, 1.0);
             match shape {
                 PathShape::Circle => {
-                    // A circle around the focus that just reaches the farthest corner.
-                    let r = [
-                        (bbox.x, bbox.y),
-                        (bbox.right(), bbox.y),
-                        (bbox.x, bbox.bottom()),
-                        (bbox.right(), bbox.bottom()),
-                    ]
-                    .iter()
-                    .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
-                    .fold(0.0f32, f32::max)
+                    // A circle around the focus that just reaches the farthest
+                    // corner; half the diagonal for a focus outside the box.
+                    let r = if outside {
+                        bbox.w.hypot(bbox.h) / 2.0
+                    } else {
+                        [
+                            (bbox.x, bbox.y),
+                            (bbox.right(), bbox.y),
+                            (bbox.x, bbox.bottom()),
+                            (bbox.right(), bbox.bottom()),
+                        ]
+                        .iter()
+                        .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
+                        .fold(0.0f32, f32::max)
+                    }
                     .max(0.01);
                     let t = world
                         .pre_concat(&Affine::translate(f64::from(fx), f64::from(fy)))
@@ -538,3 +553,6 @@ pub fn shade_paint(p: Paint, factor: f32, lighten: bool) -> Paint {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod test;

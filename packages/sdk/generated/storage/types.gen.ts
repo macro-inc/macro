@@ -4890,9 +4890,25 @@ export type ChartSeriesData = {
      */
     name: string;
     /**
-     * One value per category (`null` for a blank).
+     * For a new series of a combination chart: the index of the plot it
+     * joins (the outline's `plots`; the last series' plot when omitted).
+     */
+    plot?: number | null;
+    /**
+     * A bubble series' sizes, one per value (kept when omitted; 1 for a
+     * new series).
+     */
+    sizes?: Array<number | null> | null;
+    /**
+     * One value per category (`null` for a blank); a scatter or bubble
+     * series' y values.
      */
     values: Array<number | null>;
+    /**
+     * A scatter or bubble series' x values, one per value (kept when
+     * omitted; a new series shares or copies the previous one's).
+     */
+    x?: Array<number | null> | null;
 };
 
 /**
@@ -9565,14 +9581,50 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */

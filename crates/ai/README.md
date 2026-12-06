@@ -193,6 +193,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammates/team_agents/core`](teammates/team_agents/core/AGENTS.md) (package `team_agents_core`) | Part of `team_agents`: the domain: models, ports and services. No I/O. |
 | [`teammates/team_agents/inbound`](teammates/team_agents/inbound/AGENTS.md) (package `team_agents_inbound`) | Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`teammates/team_agents/outbound`](teammates/team_agents/outbound/AGENTS.md) (package `team_agents_outbound`) | Part of `team_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`teammates/teammate_events`](teammates/teammate_events/AGENTS.md) | One durable, ordered log per agent teammate of the server-side events that wake it (core + outbound). |
 | [`teammates/teammate_guest_protocol`](teammates/teammate_guest_protocol/AGENTS.md) | Part of agent teammates: the typed protocol between the harness and the teammate guest daemon (commands, frames, runtime updates). |
 | [`teammates/teammate_work_log`](teammates/teammate_work_log/AGENTS.md) | Part of agent teammates: what a teammate did, for the Activity tab of its DM. |
 | [`teammates/teammate_work_log/core`](teammates/teammate_work_log/core/AGENTS.md) (package `teammate_work_log_core`) | Part of `teammate_work_log`: the domain: models, ports and services. No I/O. |

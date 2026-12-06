@@ -56,7 +56,9 @@ import {
   onMount,
   Show,
   untrack,
+  useContext,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import {
   AnimationPane,
   AnimationPreview,
@@ -64,6 +66,7 @@ import {
 } from '../components/animation-pane';
 import { BackgroundDialog } from '../components/background-dialog';
 import {
+  CHART_CHOICES,
   ChartDataEditor,
   ChartDesignTab,
   ChartGallery,
@@ -74,6 +77,7 @@ import { CommentsPane } from '../components/comments-pane';
 import { CropOverlay } from '../components/crop-overlay';
 import { DeckSetupDialogs } from '../components/deck-setup-dialogs';
 import { EditPointsOverlay } from '../components/edit-points-overlay';
+import { EditorLayoutContext } from '../components/editor-layout';
 import { EquationEditorPanel } from '../components/equation-editor';
 import { ExportDialog } from '../components/export-dialog';
 import { FindReplace } from '../components/find-replace';
@@ -212,14 +216,17 @@ import {
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createRightPane } from '../primitives/create-right-pane';
-import { createSlideEditor } from '../primitives/create-slide-editor';
+import {
+  createSlideEditor,
+  type DragState,
+} from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
   createSpellCheck,
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
-import { createStagePan } from '../primitives/create-stage-pan';
+import { createStagePan, DOUBLE_TAP_MS } from '../primitives/create-stage-pan';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -289,14 +296,22 @@ const ChartDataPanel = lazy(() => import('./chart-data-panel'));
 
 export function PptxEditor() {
   const context = usePptxEditorContext();
+  // The arrangement of the regions: desktop, or the phone's (chosen by the block's entry).
+  const layout = useContext(EditorLayoutContext);
   const { engine } = context;
-  const readonly = () => !context.canEdit();
+  /**
+   * Viewing on a phone (its layout opens decks to view, with an Edit
+   * button): nothing on the slide can be changed until Edit.
+   */
+  const [viewing, setViewing] = createSignal(!!layout.opensToView);
+  const canEdit = () => context.canEdit() && !viewing();
+  const readonly = () => !canEdit();
 
   const session = createPresentationSession({
     engine,
     persist: context.persist,
     storedVersion: context.storedVersion,
-    canEdit: context.canEdit,
+    canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
     notifyWarning: context.notifyWarning,
@@ -371,7 +386,7 @@ export function PptxEditor() {
     slide: () => ({ w: slideW(), h: slideH() }),
     visible: () => view.options().drawingGuides,
     setVisible: (on) => view.set({ drawingGuides: on }),
-    canEdit: context.canEdit,
+    canEdit,
     apply: (list) => session.apply([{ op: 'setGuides', guides: list }]),
   });
   /** Whether Slide Master view is open (masters and layouts on the stage). */
@@ -387,7 +402,7 @@ export function PptxEditor() {
     engine: viewEngine,
     session,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     pointsPerPixel: unit,
     snap: () => ({
@@ -593,8 +608,11 @@ export function PptxEditor() {
 
   // ---- equations -------------------------------------------------------------
 
-  /** Switches the ribbon to a tab (set once the ribbon is built). */
-  let showRibbonTab: (id: string) => void = () => {};
+  /**
+   * Switches the ribbon to a tab. The ribbon replaces this once it is built;
+   * a layout without one (phones) follows `ribbonTab` instead.
+   */
+  let showRibbonTab: (id: string) => void = (id) => setRibbonTab(id);
   /** The equation the text selection covers, as laid out. */
   const selectedEq = createMemo(
     () => {
@@ -751,7 +769,7 @@ export function PptxEditor() {
   const deckSetup = createDeckSetup({
     session,
     commands,
-    canEdit: context.canEdit,
+    canEdit,
     // Header & Footer applies to the slides, whatever view is open.
     selectedSlideIds: () =>
       session.view() === 'master'
@@ -793,7 +811,7 @@ export function PptxEditor() {
     session,
     editor,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     onExit: () => queueMicrotask(focusStage),
   });
@@ -802,7 +820,7 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     onExit: () => queueMicrotask(focusStage),
   });
 
@@ -1087,6 +1105,20 @@ export function PptxEditor() {
   // ---- pointer ---------------------------------------------------------------
 
   let clickRun: ClickRun | null = null;
+  /**
+   * A finger's press on the one selected text shape. Lifted without moving,
+   * it edits the shape with the caret there, as PowerPoint does on touch; a
+   * first tap only selects.
+   */
+  let tapToEdit: { id: number; at: Point; pointer: number } | null = null;
+  /** The last finger tap on a shape, to tell a double tap from two taps. */
+  let lastShapeTap: { id: number; time: number } | null = null;
+  /** The shape a single tap just opened, which the double tap it starts may still select a word in. */
+  let tapOpened: { id: number; time: number } | null = null;
+  const shapeAt = (at: Point) => {
+    const slide = session.currentSlide();
+    return slide ? hitTest(slide.shapes, at) : undefined;
+  };
 
   /** Where an armed Insert ▸ Text box press started, while it is held. */
   let textBoxStart: Point | null = null;
@@ -1094,9 +1126,23 @@ export function PptxEditor() {
   const slideSize = () => ({ w: slideW(), h: slideH() });
 
   const onPointerDown = (e: PointerEvent) => {
+    tapToEdit = null;
     if (e.button !== 0) {
       clickRun = null;
       return;
+    }
+    if (e.pointerType === 'touch' && !readonly() && !editor.editing()) {
+      const at = toSlide(e);
+      const hit = shapeAt(at);
+      const selected = editor.selection();
+      if (
+        hit?.textEditable &&
+        !hit.smartArt &&
+        hit.kind !== 'table' &&
+        selected.length === 1 &&
+        selected[0].id === hit.id
+      )
+        tapToEdit = { id: hit.id, at, pointer: e.pointerId };
     }
     if (cellEdit())
       fireAndForget(
@@ -1336,6 +1382,11 @@ export function PptxEditor() {
   };
 
   const onPointerUp = (e: PointerEvent) => {
+    const tap =
+      tapToEdit?.pointer === e.pointerId && !editor.drag()?.active
+        ? tapToEdit
+        : null;
+    tapToEdit = null;
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
     if (draggedEnd) {
@@ -1391,6 +1442,19 @@ export function PptxEditor() {
     fireAndForget(editor.pointerUp(), 'pptx-editor');
     if (painter.active() && editor.editing())
       fireAndForget(painter.paintSelection(), 'pptx-editor');
+    if (e.pointerType !== 'touch') return;
+    const previous = lastShapeTap;
+    const hit = shapeAt(toSlide(e));
+    lastShapeTap = hit ? { id: hit.id, time: e.timeStamp } : null;
+    // The second tap of a double tap leaves the word to the double-click.
+    const double =
+      !!previous &&
+      previous.id === tap?.id &&
+      e.timeStamp - previous.time < DOUBLE_TAP_MS;
+    if (tap && !double) {
+      tapOpened = { id: tap.id, time: e.timeStamp };
+      fireAndForget(startEditing(tap.id, tap.at), 'pptx-editor');
+    }
   };
 
   const onDoubleClick = (e: MouseEvent) => {
@@ -1398,7 +1462,12 @@ export function PptxEditor() {
     const at = toSlide(e);
     const slide = session.currentSlide();
     const hit = slide ? hitTest(slide.shapes, at) : undefined;
-    if (!hit || editor.editing()) return;
+    // A double tap whose first tap opened the shape still selects a word.
+    const reopen =
+      tapOpened?.id === hit?.id &&
+      e.timeStamp - (tapOpened?.time ?? 0) < 2 * DOUBLE_TAP_MS;
+    tapOpened = null;
+    if (!hit || (editor.editing() && !reopen)) return;
     if (hit.kind === 'table') return;
     if (hit.kind === 'chart') {
       chartEditor(hit);
@@ -2341,7 +2410,7 @@ export function PptxEditor() {
   const comments = createComments({
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
     pane: rightPane.slot('comments'),
   });
@@ -2349,9 +2418,9 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     visible: () =>
-      context.canEdit() && !sorter() && presenting() === null && !previewing(),
+      canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
     pane: rightPane.slot('spelling'),
@@ -2375,10 +2444,11 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
-    // A pane opened while the dictionary loads keeps the slot.
+    // A pane opened while the dictionary loads keeps the slot, and Done
+    // (back to viewing) meanwhile cancels it.
     const before = rightPane.pane();
     try {
-      await spellingPane.start(() => rightPane.pane() === before);
+      await spellingPane.start(() => canEdit() && rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -2468,6 +2538,9 @@ export function PptxEditor() {
   // the chart holds now, so the grid never commits over it.
   let gridCommits = 0;
   let acknowledged: string | undefined;
+  // The chart's states while a grid commit runs: one other than the state
+  // the commit ends in came from elsewhere.
+  const duringCommits = new Set<string | undefined>();
   const chartKey = (open: { slideId: number; id: number }) => {
     const chart = chartShape(open)?.chart;
     return (
@@ -2488,7 +2561,11 @@ export function PptxEditor() {
       },
       (key) => {
         const open = untrack(chartDataSource);
-        if (!open || gridCommits > 0 || key === acknowledged) return;
+        if (!open || key === acknowledged) return;
+        if (gridCommits > 0) {
+          duringCommits.add(key);
+          return;
+        }
         setChartDataShape(
           key === undefined ? null : { slideId: open.slideId, id: open.id }
         );
@@ -2500,13 +2577,26 @@ export function PptxEditor() {
     open: { slideId: number; id: number },
     edit: ChartSheetEdit
   ) => {
+    const before = acknowledged;
+    let changedHere = false;
     gridCommits++;
     try {
       const result = await commands.setChartCells(open.slideId, open.id, edit);
       if (!result) throw new Error('The chart did not update.');
+      changedHere = result.changedSlides.includes(open.slideId);
     } finally {
       gridCommits--;
-      acknowledged = chartKey(open);
+      const now = chartKey(open);
+      acknowledged = now;
+      if (gridCommits === 0) {
+        // A state the commit didn't end in, or a change it didn't make, came
+        // from elsewhere: open the grid again on what the chart holds now.
+        const foreign =
+          [...duringCommits].some((key) => key !== now) ||
+          (!changedHere && now !== before);
+        duringCommits.clear();
+        if (foreign) setChartDataShape({ slideId: open.slideId, id: open.id });
+      }
     }
   };
   const chartEditor = (shape: ShapeOutline) => openChartData(shape.id);
@@ -2524,12 +2614,33 @@ export function PptxEditor() {
 
   // ---- overlay geometry --------------------------------------------------
 
+  /** A single shape moving with its rendered layer: it is drawn where it goes. */
+  const liveMove = (d: DragState | null): d is DragState =>
+    !!d?.active &&
+    d.kind === 'move' &&
+    d.shape !== undefined &&
+    !!editor.images().layer;
+
+  /** The selection's box: it follows a shape that moves with the pointer. */
+  const selectionBox = (): Box | undefined => {
+    const edit = editor.editing();
+    if (edit?.bounds) return edit.bounds;
+    const d = editor.drag();
+    const list = editor.selection();
+    if (list.length > 1) {
+      // The group's box turns with the pointer while it is dragged.
+      if (d?.active && d.kind === 'rotate') return editor.dragPreview(d);
+      return { ...unionBounds(list.map(boxOf)), rotation: 0 } as Box;
+    }
+    if (liveMove(d)) return editor.dragPreview(d);
+    return list[0] ? boxOf(list[0]) : undefined;
+  };
+
   const overlay = () => {
     const edit = editor.editing();
     const d = editor.drag();
     const list = editor.selection();
     const multiple = list.length > 1;
-    const bounds = multiple ? unionBounds(list.map(boxOf)) : undefined;
     const range = tableRange();
     const rangeShape = range && editor.findShape(range.shape);
     const g = rangeShape && tableGeometry(rangeShape);
@@ -2537,21 +2648,12 @@ export function PptxEditor() {
     const guideShape = guide && editor.findShape(guide.shape);
     const guideGeometry = guideShape && tableGeometry(guideShape);
     return {
-      selection: edit?.bounds
-        ? edit.bounds
-        : multiple && d?.active && d.kind === 'rotate'
-          ? // The group's box turns with the pointer while it is dragged.
-            editor.dragPreview(d)
-          : multiple && bounds
-            ? ({ ...bounds, rotation: 0 } as Box)
-            : list[0]
-              ? boxOf(list[0])
-              : undefined,
+      selection: selectionBox(),
       outlines: multiple ? list.map(boxOf) : undefined,
       rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
-          ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
+          ? liveMove(d)
             ? []
             : editor.dragBoxes(d).map((b) => b.box)
           : [],
@@ -2822,6 +2924,7 @@ export function PptxEditor() {
 
   const chartInsertMenu = (close: () => void) => (
     <ChartGallery
+      groups={CHART_CHOICES}
       onPick={(choice) => {
         close();
         fireAndForget(
@@ -3023,7 +3126,7 @@ export function PptxEditor() {
   // ---- slide rail menu -----------------------------------------------------
 
   /** The slide rail, or with `grid` the slide sorter. */
-  const Slides = (props: { grid?: boolean }) => (
+  const Slides = (props: { grid?: boolean; strip?: boolean }) => (
     <>
       <Show when={session.outline()}>
         {(deck) => (
@@ -3037,6 +3140,7 @@ export function PptxEditor() {
             readonly={readonly()}
             selectedIds={selectedSlideIds()}
             grid={props.grid}
+            strip={props.strip}
             onSelect={selectSlide}
             onSelectAll={selectAllSlides}
             onOpen={props.grid ? openFromSorter : undefined}
@@ -3279,130 +3383,176 @@ export function PptxEditor() {
           />
         </div>
       </Show>
-      <Ribbon
+      <Dynamic
+        component={layout}
         env={env}
         tabs={tabs()}
-        active={ribbonTab()}
-        keepFocus={!!editor.editing()}
-        tabsOnlyStorage={context.ribbonTabsOnly}
-        onTabChange={setRibbonTab}
-        controller={(set) => {
-          showRibbonTab = set;
+        readonly={readonly()}
+        sorterActive={sorter()}
+        canUndo={session.history().canUndo}
+        canRedo={session.history().canRedo}
+        onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        canEdit={context.canEdit()}
+        viewing={viewing()}
+        onViewing={(on) => {
+          if (on) {
+            // Done leaves no mode running: what was being edited stays.
+            painter.cancel();
+            if (crop.active()) fireAndForget(crop.commit(), 'pptx-editor');
+            if (editPoints.active()) editPoints.exit();
+            setCellEdit(null);
+            setTableRange(null);
+            if (editor.editing()) editor.stopEditing();
+            editor.select(null);
+          }
+          setViewing(on);
         }}
-        start={
-          <Show when={!readonly()}>
-            <RibbonButton
-              aria-label="Undo"
-              tooltip="Undo (⌘Z)"
-              disabled={!session.history().canUndo}
-              onClick={() => fireAndForget(undo(), 'pptx-editor')}
-            >
-              <ArrowCounterClockwise />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Redo"
-              tooltip="Redo (⇧⌘Z)"
-              disabled={!session.history().canRedo}
-              onClick={() => fireAndForget(redo(), 'pptx-editor')}
-            >
-              <ArrowClockwise />
-            </RibbonButton>
-            <div class="mx-1 h-4 w-px bg-edge-muted" />
+        activeTab={ribbonTab()}
+        onTabChange={setRibbonTab}
+        masterActive={!!masterActive()}
+        keepFocus={!!editor.editing()}
+        onNewSlide={() =>
+          fireAndForget(
+            masterActive() ? master.insertLayout() : commands.addSlide(),
+            'pptx-editor'
+          )
+        }
+        saveLabel={saveLabel()}
+        saveFailed={session.saveState() === 'error'}
+        onSave={() => {
+          session.save().catch(() => {});
+        }}
+        onPrint={() => setPrinting(true)}
+        onExport={() => setExporting(true)}
+        onDownload={() => fireAndForget(download(), 'pptx-download')}
+        onRedo={() => fireAndForget(redo(), 'pptx-editor')}
+        ribbon={
+          <Ribbon
+            env={env}
+            tabs={tabs()}
+            active={ribbonTab()}
+            keepFocus={!!editor.editing()}
+            tabsOnlyStorage={context.ribbonTabsOnly}
+            onTabChange={setRibbonTab}
+            controller={(set) => {
+              showRibbonTab = set;
+            }}
+            start={
+              <Show when={!readonly()}>
+                <RibbonButton
+                  aria-label="Undo"
+                  tooltip="Undo (⌘Z)"
+                  disabled={!session.history().canUndo}
+                  onClick={() => fireAndForget(undo(), 'pptx-editor')}
+                >
+                  <ArrowCounterClockwise />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Redo"
+                  tooltip="Redo (⇧⌘Z)"
+                  disabled={!session.history().canRedo}
+                  onClick={() => fireAndForget(redo(), 'pptx-editor')}
+                >
+                  <ArrowClockwise />
+                </RibbonButton>
+                <div class="mx-1 h-4 w-px bg-edge-muted" />
+              </Show>
+            }
+            end={
+              <div class="flex items-center gap-1">
+                <Show when={!readonly()}>
+                  <button
+                    type="button"
+                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
+                    data-testid="pptx-save-state"
+                    title="Save (⌘S)"
+                    onClick={() => {
+                      session.save().catch(() => {});
+                    }}
+                  >
+                    <Show
+                      when={session.saveState() === 'error'}
+                      fallback={<CloudCheck class="size-3.5" />}
+                    >
+                      <WarningIcon class="size-3.5 text-failure" />
+                    </Show>
+                    {saveLabel()}
+                  </button>
+                </Show>
+                <RibbonButton
+                  aria-label="Print"
+                  tooltip="Print or save as PDF (⌘P)"
+                  data-testid="pptx-print-open"
+                  onClick={() => setPrinting(true)}
+                >
+                  <Printer />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Export"
+                  tooltip="Export slides as pictures"
+                  data-testid="pptx-export-open"
+                  onClick={() => setExporting(true)}
+                >
+                  <ImageSquare />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Download"
+                  tooltip="Download .pptx"
+                  onClick={() => fireAndForget(download(), 'pptx-download')}
+                >
+                  <DownloadSimple />
+                </RibbonButton>
+                <Button
+                  aria-label="Present"
+                  size="sm"
+                  variant="primary"
+                  class="h-6 gap-1 px-2 text-xs"
+                  tooltip="Present from current slide (⇧F5)"
+                  data-testid="pptx-present"
+                  onClick={() => present(true)}
+                >
+                  <Play class="size-3" />
+                  Present
+                </Button>
+              </div>
+            }
+          />
+        }
+        rail={
+          <Show
+            when={masterActive() && session.deck()}
+            fallback={
+              <Show when={!sorter()}>
+                <Slides />
+              </Show>
+            }
+          >
+            {(deck) => (
+              <MasterRail
+                deck={deck()}
+                pages={session.outline()?.slides ?? []}
+                current={session.slideIndex()}
+                aspect={slideH() / slideW()}
+                thumbnail={thumbnails.thumbnail}
+                thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
+                readonly={readonly()}
+                onSelect={(index) => editor.goToSlide(index)}
+                onDelete={(page) =>
+                  fireAndForget(master.deletePage(page), 'pptx-editor')
+                }
+                menu={masterMenu}
+              />
+            )}
           </Show>
         }
-        end={
-          <div class="flex items-center gap-1">
-            <Show when={!readonly()}>
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
-                data-testid="pptx-save-state"
-                title="Save (⌘S)"
-                onClick={() => {
-                  session.save().catch(() => {});
-                }}
-              >
-                <Show
-                  when={session.saveState() === 'error'}
-                  fallback={<CloudCheck class="size-3.5" />}
-                >
-                  <WarningIcon class="size-3.5 text-failure" />
-                </Show>
-                {saveLabel()}
-              </button>
-            </Show>
-            <RibbonButton
-              aria-label="Print"
-              tooltip="Print or save as PDF (⌘P)"
-              data-testid="pptx-print-open"
-              onClick={() => setPrinting(true)}
-            >
-              <Printer />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Export"
-              tooltip="Export slides as pictures"
-              data-testid="pptx-export-open"
-              onClick={() => setExporting(true)}
-            >
-              <ImageSquare />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Download"
-              tooltip="Download .pptx"
-              onClick={() => fireAndForget(download(), 'pptx-download')}
-            >
-              <DownloadSimple />
-            </RibbonButton>
-            <Button
-              aria-label="Present"
-              size="sm"
-              variant="primary"
-              class="h-6 gap-1 px-2 text-xs"
-              tooltip="Present from current slide (⇧F5)"
-              data-testid="pptx-present"
-              onClick={() => present(true)}
-            >
-              <Play class="size-3" />
-              Present
-            </Button>
-          </div>
-        }
-      />
-      <div class="flex min-h-0 flex-1">
-        <Show
-          when={masterActive() && session.deck()}
-          fallback={
-            <Show when={!sorter()}>
-              <Slides />
-            </Show>
-          }
-        >
-          {(deck) => (
-            <MasterRail
-              deck={deck()}
-              pages={session.outline()?.slides ?? []}
-              current={session.slideIndex()}
-              aspect={slideH() / slideW()}
-              thumbnail={thumbnails.thumbnail}
-              thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
-              readonly={readonly()}
-              onSelect={(index) => editor.goToSlide(index)}
-              onDelete={(page) =>
-                fireAndForget(master.deletePage(page), 'pptx-editor')
-              }
-              menu={masterMenu}
-            />
-          )}
-        </Show>
-        <div class="flex min-w-0 flex-1 flex-col">
+        strip={<Slides strip />}
+        sorter={
           <Show when={sorter()}>
             <Slides grid />
           </Show>
-          <div
-            class="relative flex min-h-0 flex-1"
-            classList={{ hidden: sorter() }}
-          >
+        }
+        stage={
+          <>
             <Show
               when={previewing() && session.outline() && session.currentSlide()}
             >
@@ -3974,6 +4124,10 @@ export function PptxEditor() {
                 </Show>
               </div>
             </div>
+          </>
+        }
+        panes={
+          <>
             <Show when={spellingPane.open()}>
               <SpellingPane
                 pane={spellingPane}
@@ -4060,7 +4214,9 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-          </div>
+          </>
+        }
+        dataPanel={
           <Show when={chartDataSource()} keyed>
             {(open) => (
               <ChartDataPanel
@@ -4080,6 +4236,8 @@ export function PptxEditor() {
               />
             )}
           </Show>
+        }
+        notes={
           <Show
             when={
               notesVisible() &&
@@ -4098,15 +4256,8 @@ export function PptxEditor() {
               />
             )}
           </Show>
-          {/* Screen readers hear the selection, or the slide with none. */}
-          <div
-            class="sr-only"
-            role="status"
-            aria-live="polite"
-            data-testid="pptx-announcer"
-          >
-            {selectionAnnouncement(editor.selection(), stageName())}
-          </div>
+        }
+        status={
           <div
             class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
             data-testid="pptx-status-bar"
@@ -4207,7 +4358,17 @@ export function PptxEditor() {
               </button>
             </Show>
           </div>
-        </div>
+        }
+      />
+      {/* Screen readers hear the selection, or the slide with none; outside
+          the layout, so the slide sorter (which hides the stage) keeps it. */}
+      <div
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        data-testid="pptx-announcer"
+      >
+        {selectionAnnouncement(editor.selection(), stageName())}
       </div>
       <input
         ref={replacePictureInput}

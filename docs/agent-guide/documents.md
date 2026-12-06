@@ -1178,7 +1178,8 @@ Layout and test hooks:
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
   **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
-  thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
+  thumbnails reorder by dragging (on touch, by holding a thumbnail still
+  until it lifts, then dragging; `pptx-phone.browser.e2e.ts`); right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
   slide (`aria-selected`; the status bar shows `pptx-status-selected`);
@@ -1288,7 +1289,8 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
-  On touch, a double tap edits with the word selected, a finger held on the
+  On touch, a tap on the selected text shape edits it with the caret at the
+  tap (a first tap only selects), a double tap edits with the word selected, a finger held on the
   text being edited selects the word there, a selection shows knobs at its
   ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
   it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
@@ -1470,6 +1472,16 @@ Layout and test hooks:
   opening one replaces whichever is open, and closing it leaves the slot
   empty (`pptx-panes.browser.e2e.ts`); on phones every
   pane opens as a bottom sheet (the fixture's `?phone`).
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
+  Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
+  slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
+  bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
+  `pptx-phone-insert`, `pptx-phone-new-slide`, `pptx-phone-comments`,
+  `pptx-phone-more`). Insert and More open the ribbon's tab contents in a
+  sheet (`pptx-phone-ribbon`; pick a tab by its radio,
+  `getByRole('radio', { name: 'Home' })`). A chart's Edit Data opens its
+  grid under the slide. More ▸ View ▸ Slide Sorter shows the sorter in place
+  of the slide. No notes or status bar.
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
   fill, `pptx-background-reset` to follow the layout's background,

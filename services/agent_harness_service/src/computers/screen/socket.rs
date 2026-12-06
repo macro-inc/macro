@@ -311,7 +311,7 @@ pub(super) fn session_span(
         otel.status_code = Empty,
     );
     // The socket continues the ticket request's trace.
-    hosted_runtimes_core::telemetry::attach(&span, traceparent);
+    genai_telemetry::propagation::attach(&span, traceparent);
     tracing::info!(parent: &span, "computer.screen.ticket_redeemed");
     span
 }
@@ -752,7 +752,7 @@ impl Connection {
         );
         // A changed line continues the trace of the report that wrote it,
         // through its relay; a reread stays in the socket's.
-        hosted_runtimes_core::telemetry::attach(&span, traceparent.as_deref());
+        genai_telemetry::propagation::attach(&span, traceparent.as_deref());
         let shown = self
             .state(sender, lease, surface)
             .instrument(span.clone())

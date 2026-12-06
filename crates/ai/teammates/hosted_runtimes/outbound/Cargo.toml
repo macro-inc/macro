@@ -32,6 +32,7 @@ release-bucket = [
 image-upgrade-cli = ["fleet", "tokio/macros", "hosted_runtimes_core/image-upgrade-cli"]
 
 [dependencies]
+genai_telemetry = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }

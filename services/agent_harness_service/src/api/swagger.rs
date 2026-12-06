@@ -131,7 +131,7 @@ impl Modify for SecurityAddon {
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`universal_input_inbound::...` was `universal_input::inbound::...`); the SDK and
+/// renamed those paths (`universal_input_inbound::...` was `universal_input_inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
@@ -253,6 +253,8 @@ impl Modify for StableTags {
         crate::computers::claude::claude_sign_out_handler,
         crate::computers::claude::claude_mode_handler,
         crate::computers::next_wake::set_next_wake_handler,
+        crate::computers::events::list_teammate_events_handler,
+        crate::computers::events::ack_teammate_events_handler,
         crate::computers::screen::ticket_handler,
     ),
     components(schemas(
@@ -366,6 +368,16 @@ impl Modify for StableTags {
         crate::computers::claude::ClaudeSignInStarted,
         crate::computers::next_wake::NextWakeRequest,
         crate::computers::next_wake::NextWakeRecorded,
+        crate::computers::events::TeammateEventPage,
+        crate::computers::events::AckTeammateEventsRequest,
+        crate::computers::events::TeammateEventsAcked,
+        teammate_events::domain::models::LoggedEvent,
+        teammate_events::domain::event::TeammateEvent,
+        teammate_events::domain::event::MessagePosted,
+        teammate_events::domain::event::MailReceived,
+        teammate_events::domain::event::ComputerControl,
+        teammate_events::domain::event::UsageRestored,
+        teammate_events::domain::event::EventsOverflowed,
         crate::computers::claude::ClaudeSignInError,
         crate::computers::claude::SignInRecoveryCode,
         crate::computers::claude::ClaudeSignInComplete,

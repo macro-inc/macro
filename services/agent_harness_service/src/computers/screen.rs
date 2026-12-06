@@ -296,7 +296,7 @@ where
             surface: body.surface,
             mode: body.mode,
         };
-        let traceparent = hosted_runtimes_core::telemetry::traceparent();
+        let traceparent = genai_telemetry::propagation::traceparent();
         let issued = state
             .screens
             .issue_ticket(request, traceparent.as_deref())

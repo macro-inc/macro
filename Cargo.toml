@@ -170,6 +170,8 @@ members = [
   "crates/ai/teammates/team_agents/core",
   "crates/ai/teammates/team_agents/inbound",
   "crates/ai/teammates/team_agents/outbound",
+  "crates/ai/teammates/teammate_events/core",
+  "crates/ai/teammates/teammate_events/outbound",
   "crates/ai/teammates/teammate_guest_protocol",
   "crates/ai/teammates/teammate_work_log/core",
   "crates/ai/teammates/teammate_work_log/outbound",
@@ -1529,6 +1531,8 @@ team_id = { path = "crates/types/ids/team_id" }
 team_types = { path = "crates/types/models/team_types" }
 teammate_billing_core = { path = "crates/billing/teammate_billing/core", default-features = false }
 teammate_billing_outbound = { path = "crates/billing/teammate_billing/outbound", default-features = false }
+teammate_events_core = { path = "crates/ai/teammates/teammate_events/core" }
+teammate_events_outbound = { path = "crates/ai/teammates/teammate_events/outbound" }
 teammate_guest_protocol = { path = "crates/ai/teammates/teammate_guest_protocol" }
 teammate_work_log_core = { path = "crates/ai/teammates/teammate_work_log/core", default-features = false }
 teammate_work_log_outbound = { path = "crates/ai/teammates/teammate_work_log/outbound", default-features = false }

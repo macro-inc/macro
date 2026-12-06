@@ -16,6 +16,9 @@ import type {
   ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
+  ChartStyle,
+  ChartTypeKind,
+  CombinedChartKind,
   CropOutline,
   EditableChartKind,
   EditOp,
@@ -727,7 +730,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       { op: 'formatChart', slide: s.id, shape: chart.id, ...change },
     ]);
   };
-  const setChartType = (kind: EditableChartKind, grouping?: ChartGrouping) => {
+  const setChartType = (
+    kind: ChartTypeKind,
+    grouping?: ChartGrouping,
+    style?: ChartStyle
+  ) => {
     const s = slide();
     const chart = chartShape();
     if (!s || !chart) return Promise.resolve(null);
@@ -738,6 +745,27 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         shape: chart.id,
         kind,
         ...(grouping ? { grouping } : {}),
+        ...(style ? { style } : {}),
+      },
+    ]);
+  };
+  /** Changes one series' chart type and axis (PowerPoint's Combo chart). */
+  const setSeriesChartType = (
+    series: number,
+    kind: CombinedChartKind,
+    secondaryAxis: boolean
+  ) => {
+    const s = slide();
+    const chart = chartShape();
+    if (!s || !chart) return Promise.resolve(null);
+    return apply([
+      {
+        op: 'setSeriesChartType',
+        slide: s.id,
+        shape: chart.id,
+        series,
+        kind,
+        secondaryAxis,
       },
     ]);
   };
@@ -1716,6 +1744,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     replaceImage,
     formatChart,
     setChartType,
+    setSeriesChartType,
     setChartData,
     setChartCells,
     insertChart,

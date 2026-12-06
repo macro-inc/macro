@@ -28,6 +28,7 @@ futures = { workspace = true }
 harness_id = { workspace = true }
 hex = { workspace = true }
 firecracker_host_api = { workspace = true }
+genai_telemetry = { workspace = true }
 lazy-regex = { workspace = true }
 macro_env_var = { workspace = true }
 service_urls = { workspace = true }
