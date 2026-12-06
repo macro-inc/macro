@@ -47,7 +47,8 @@ async function addToDocument(
   bytes: Uint8Array
 ): Promise<boolean> {
   if (typeof FontFace === 'undefined') return false;
-  const face = new FontFace(cssName, bytes);
+  // A copy backed by a plain ArrayBuffer, as FontFace takes.
+  const face = new FontFace(cssName, bytes.slice());
   await face.load();
   document.fonts.add(face);
   return true;
