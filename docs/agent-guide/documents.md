@@ -1253,7 +1253,10 @@ Layout and test hooks:
   handles resize (several shapes scale together) and rotate. The rotation
   handle shows a curved-arrow rotate cursor and each resize handle the
   two-headed arrow along its on-screen direction (turned with the shape); the
-  stage keeps that cursor while the handle is dragged. Right-click opens
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection.
+  Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
