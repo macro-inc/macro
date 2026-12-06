@@ -138,7 +138,16 @@ pub struct RequestedExternalSession {
     pub visibility: SessionVisibility,
     /// What opened the session, told to the runtime on the event.
     pub origin: trigger_context::TriggerOrigin,
+    /// How long the runtime gets to create the session before the request
+    /// is refused: [`COMPOSER_ANSWER_TIMEOUT`] for a person, less for a
+    /// caller that must answer inside its own deadline.
+    pub answer_within: std::time::Duration,
 }
+
+/// How long a person starting a session from the composer waits for the
+/// agent's runtime to create it. A daemon that is up answers well inside
+/// this; one too old to know the request never will.
+pub const COMPOSER_ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Validate the base branch supported by external repository provisioning.
 /// External runtimes currently create every new worktree from origin/main.
@@ -158,7 +167,9 @@ pub fn external_repository(
 /// session it creates.
 pub trait ExternalSessionRequester: Send + Sync + 'static {
     /// Ask the runtime and return the session once it exists. Fails with
-    /// [`AgentSessionError::RuntimeUnavailable`] when no runtime answers.
+    /// [`AgentSessionError::RuntimeUnavailable`] at once when the bot's
+    /// harness is known to be offline, and when no runtime creates the
+    /// session within [`RequestedExternalSession::answer_within`].
     fn request(
         &self,
         request: RequestedExternalSession,

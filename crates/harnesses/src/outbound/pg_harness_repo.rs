@@ -65,13 +65,16 @@ impl PgHarnessRepo {
         Ok(computer.flatten().map(ComputerId::new_from_uuid))
     }
 
-    /// Who the runtime serving `bot` authenticates as: the owner of the
-    /// harness the bot is bound to, or whoever paired it. `None` when the
-    /// bot is bound to no live harness.
-    pub async fn runtime_user_for_bot(&self, bot: bot_id::BotId) -> sqlx::Result<Option<String>> {
-        sqlx::query_scalar!(
+    /// The runtime serving `bot`: who it authenticates as and whether its
+    /// harness is connected. `None` when the bot is bound to no live harness.
+    pub async fn runtime_for_bot(&self, bot: bot_id::BotId) -> sqlx::Result<Option<BotRuntime>> {
+        let row = sqlx::query!(
             r#"
-            SELECT COALESCE(h.owner_user_id, h.created_by) AS "user!"
+            SELECT
+                COALESCE(h.owner_user_id, h.created_by) AS "user!",
+                h.last_connected_at, h.last_disconnected_at,
+                EXISTS (SELECT 1 FROM harness_runtime_connection c WHERE c.harness_id = h.id AND c.lease_expires_at > now()) AS "has_live_connection!",
+                EXISTS (SELECT 1 FROM harness_runtime_connection c WHERE c.harness_id = h.id) AS "has_connection_record!"
             FROM agent_configs ac
             JOIN harnesses h ON h.id = ac.harness_id
             WHERE ac.bot_id = $1 AND h.deleted_at IS NULL
@@ -79,7 +82,52 @@ impl PgHarnessRepo {
             bot.as_uuid(),
         )
         .fetch_optional(&self.pool)
-        .await
+        .await?;
+        Ok(row.map(|row| BotRuntime {
+            connected: presence_connected(
+                row.has_live_connection,
+                row.has_connection_record,
+                row.last_connected_at,
+                row.last_disconnected_at,
+            ),
+            user: row.user,
+        }))
+    }
+}
+
+/// The runtime a bot's harness binds it to, as
+/// [`PgHarnessRepo::runtime_for_bot`] finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BotRuntime {
+    /// Who the runtime authenticates as: the harness's owner, or whoever
+    /// paired it.
+    pub user: String,
+    /// Whether the harness's runtime is connected, by the rule every
+    /// availability surface reads ([`Harness::connected`]).
+    pub connected: bool,
+}
+
+/// A live connection row is the answer. A row whose lease lapsed means the
+/// replica holding it died. With no rows at all, the connection may come from
+/// a replica older than these rows, which only stamps the timestamps.
+fn presence_connected(
+    has_live_connection: bool,
+    has_connection_record: bool,
+    last_connected_at: Option<DateTime<Utc>>,
+    last_disconnected_at: Option<DateTime<Utc>>,
+) -> bool {
+    if has_live_connection {
+        return true;
+    }
+
+    if has_connection_record {
+        return false;
+    }
+
+    match (last_connected_at, last_disconnected_at) {
+        (Some(connected_at), Some(disconnected_at)) => connected_at > disconnected_at,
+        (Some(_), None) => true,
+        (None, _) => false,
     }
 }
 
@@ -103,23 +151,13 @@ struct HarnessRow {
 }
 
 impl HarnessRow {
-    /// A live connection row is the answer. A row whose lease lapsed means the
-    /// replica holding it died. With no rows at all, the connection may come
-    /// from a replica older than these rows, which only stamps the timestamps.
     fn connected(&self) -> bool {
-        if self.has_live_connection {
-            return true;
-        }
-
-        if self.has_connection_record {
-            return false;
-        }
-
-        match (self.last_connected_at, self.last_disconnected_at) {
-            (Some(connected_at), Some(disconnected_at)) => connected_at > disconnected_at,
-            (Some(_), None) => true,
-            (None, _) => false,
-        }
+        presence_connected(
+            self.has_live_connection,
+            self.has_connection_record,
+            self.last_connected_at,
+            self.last_disconnected_at,
+        )
     }
 }
 

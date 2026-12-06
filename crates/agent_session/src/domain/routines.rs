@@ -7,6 +7,12 @@ mod status;
 pub use models::*;
 pub use service::RoutineSessionsService;
 
+/// How long preparation lets an agent's own runtime take to create the
+/// session. The routine route gives up at 30 s, and the scheduler's client
+/// with it; refusing first says the runtime did not answer, where a cut-off
+/// request says nothing. Runtimes that did answer a routine took under 23 s.
+pub(crate) const ROUTINE_ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
 /// The only session operations available to routine execution.
 ///
 /// Preparation and prompting are separate so callers can retain the session id

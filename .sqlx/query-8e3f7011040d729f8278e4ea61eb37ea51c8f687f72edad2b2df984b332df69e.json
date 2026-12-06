@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                COALESCE(h.owner_user_id, h.created_by) AS \"user!\",\n                h.last_connected_at, h.last_disconnected_at,\n                EXISTS (SELECT 1 FROM harness_runtime_connection c WHERE c.harness_id = h.id AND c.lease_expires_at > now()) AS \"has_live_connection!\",\n                EXISTS (SELECT 1 FROM harness_runtime_connection c WHERE c.harness_id = h.id) AS \"has_connection_record!\"\n            FROM agent_configs ac\n            JOIN harnesses h ON h.id = ac.harness_id\n            WHERE ac.bot_id = $1 AND h.deleted_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_connected_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_disconnected_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "has_live_connection!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_connection_record!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "8e3f7011040d729f8278e4ea61eb37ea51c8f687f72edad2b2df984b332df69e"
+}

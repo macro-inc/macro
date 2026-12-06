@@ -1619,3 +1619,96 @@ async fn a_bot_has_a_computer_only_on_a_live_computer_harness(pool: PgPool) {
     .unwrap();
     assert_eq!(computer_for(on_computer).await.unwrap(), None);
 }
+
+/// A session request asks the bot's runtime only when its harness can hear
+/// it, so the lookup reads presence by the rule the harness lists use.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn runtime_for_bot_reads_its_harness_presence(pool: PgPool) {
+    let repo = PgHarnessRepo::new(pool.clone());
+    let harness_id = Uuid::now_v7();
+    // Stamped connected once, disconnected since.
+    sqlx::query!(
+        r#"
+        INSERT INTO harnesses (id, name, owner_user_id, created_by, last_connected_at, last_disconnected_at)
+        VALUES ($1, 'laptop', $2, $2, now() - interval '1 hour', now())
+        "#,
+        harness_id,
+        OWNER_ID,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let bound = Uuid::now_v7();
+    let unbound = Uuid::now_v7();
+    for (bot, handle, harness) in [
+        (bound, "bound", Some(harness_id)),
+        (unbound, "unbound", None),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO bots (id, kind, owner_user_id, name, handle, has_agent)
+            VALUES ($1, 'owned', $2, 'Agent', $3, true)
+            "#,
+            bot,
+            OWNER_ID,
+            handle,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO agent_configs (bot_id, instructions, harness, default_model, channel_scope, harness_id, is_coding)
+            VALUES ($1, 'prompt', 'macrod', 'default', 'all', $2, true)
+            "#,
+            bot,
+            harness,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let runtime_for = |bot: Uuid| repo.runtime_for_bot(bot_id::BotId::new_from_uuid(bot));
+    let runtime = |connected| {
+        Some(BotRuntime {
+            user: OWNER_ID.to_owned(),
+            connected,
+        })
+    };
+
+    assert_eq!(runtime_for(bound).await.unwrap(), runtime(false));
+    assert_eq!(runtime_for(unbound).await.unwrap(), None);
+
+    // A live lease wins over the disconnect stamp.
+    sqlx::query!(
+        r#"
+        INSERT INTO harness_runtime_connection (harness_id, id, replica_id, lease_expires_at)
+        VALUES ($1, $2, $3, now() + interval '30 seconds')
+        "#,
+        harness_id,
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(runtime_for(bound).await.unwrap(), runtime(true));
+
+    // A lapsed lease is a replica that died holding it.
+    sqlx::query!(
+        r#"UPDATE harness_runtime_connection SET lease_expires_at = now() - interval '1 second'"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(runtime_for(bound).await.unwrap(), runtime(false));
+
+    sqlx::query!(
+        "UPDATE harnesses SET deleted_at = now() WHERE id = $1",
+        harness_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(runtime_for(bound).await.unwrap(), None);
+}

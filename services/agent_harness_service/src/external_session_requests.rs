@@ -16,11 +16,8 @@ use agent_trigger::domain::broker_events::{AgentSessionMacroEvent, AgentSessionR
 use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
 use macro_event_broker::MacroEventBroker;
 use model_owner::Owner;
+use tracing::{Instrument as _, Span, field::Empty};
 
-/// How long a runtime gets to create the session before the request is
-/// refused. A daemon that is up answers well inside this; one that is down
-/// or too old to know the event never will.
-const RUNTIME_ANSWER_TIMEOUT: Duration = Duration::from_secs(180);
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 /// [`ExternalSessionRequester`] over the trigger topic and the session table.
@@ -42,6 +39,37 @@ impl<Broker, Sessions> BrokerExternalSessionRequests<Broker, Sessions> {
     }
 }
 
+/// How a request ended, recorded on its span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum Outcome {
+    /// The runtime created the session.
+    Created,
+    /// The id already held a session.
+    Taken,
+    /// The bot's harness was offline, so nothing was asked.
+    Offline,
+    /// The runtime did not create the session in time.
+    TimedOut,
+    /// A lookup or the publish failed.
+    Failed,
+}
+
+/// A refused request and why, for its span.
+struct Refusal {
+    outcome: Outcome,
+    error: AgentSessionError,
+}
+
+impl From<AgentSessionError> for Refusal {
+    fn from(error: AgentSessionError) -> Self {
+        Self {
+            outcome: Outcome::Failed,
+            error,
+        }
+    }
+}
+
 impl<Broker, Sessions> ExternalSessionRequester for BrokerExternalSessionRequests<Broker, Sessions>
 where
     Broker: MacroEventBroker,
@@ -51,22 +79,68 @@ where
         &self,
         request: RequestedExternalSession,
     ) -> agent_session::domain::error::Result<AgentSession> {
+        // The wait is otherwise dark: the runtime answers by writing a row,
+        // not by calling back.
+        let span = tracing::info_span!(
+            "agent_session.external_request",
+            session_id = %request.session_id,
+            bot_id = %request.bot_id,
+            answer_within_secs = request.answer_within.as_secs(),
+            connected = Empty,
+            outcome = Empty,
+        );
+        async {
+            let result = self.ask(request).await;
+            let outcome = match &result {
+                Ok(_) => Outcome::Created,
+                Err(refusal) => refusal.outcome,
+            };
+            Span::current().record("outcome", <&'static str>::from(outcome));
+            result.map_err(|refusal| refusal.error)
+        }
+        .instrument(span)
+        .await
+    }
+}
+
+impl<Broker, Sessions> BrokerExternalSessionRequests<Broker, Sessions>
+where
+    Broker: MacroEventBroker,
+    Sessions: AgentSessionRepo,
+{
+    async fn ask(&self, request: RequestedExternalSession) -> Result<AgentSession, Refusal> {
         let session_id = request.session_id;
         // A caller-named id that already holds a session is taken, whoever's
         // it is: answering with it would hand a retry or a racing create a
         // session this request did not open, and its first prompt with it.
         match self.sessions.get(session_id).await {
-            Ok(_) => return Err(AgentSessionError::SessionIdTaken(session_id)),
+            Ok(_) => return Err(taken(session_id)),
             Err(AgentSessionError::NotFound(_)) => {}
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
+        }
+        let runtime = self
+            .harnesses
+            .runtime_for_bot(request.bot_id)
+            .await
+            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
+        // A bot bound to no harness may still be served by a webhook or an
+        // SDK runtime, so only a harness's presence can refuse up front. One
+        // that is offline cannot hear the request, and waiting for it holds
+        // the caller for nothing.
+        if let Some(runtime) = &runtime {
+            Span::current().record("connected", runtime.connected);
+            if !runtime.connected {
+                return Err(Refusal {
+                    outcome: Outcome::Offline,
+                    error: AgentSessionError::RuntimeUnavailable(
+                        "this agent's machine is offline; make sure macrod is running on it",
+                    ),
+                });
+            }
         }
         // The runtime's stream authenticates as its harness's owner, not as
         // whichever teammate asked, so the request names both.
-        let runtime_user = self
-            .harnesses
-            .runtime_user_for_bot(request.bot_id)
-            .await
-            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
+        let runtime_user = runtime.map(|runtime| runtime.user);
         let event = AgentSessionMacroEvent::requested_event(AgentSessionRequestedEvent {
             bot_id: request.bot_id,
             repo_url: request.repo_url,
@@ -86,7 +160,7 @@ where
             .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
 
         // The runtime creates the row; there is no other signal to wait on.
-        let deadline = tokio::time::Instant::now() + RUNTIME_ANSWER_TIMEOUT;
+        let deadline = tokio::time::Instant::now() + request.answer_within;
         loop {
             match self.sessions.get(session_id).await {
                 Ok(session) => {
@@ -95,7 +169,7 @@ where
                     if session.bot_id != request.bot_id
                         || session.owner_id != Owner::User(request.owner.clone())
                     {
-                        return Err(AgentSessionError::SessionIdTaken(session_id));
+                        return Err(taken(session_id));
                     }
                     if request.model.is_none() && request.source == SessionSource::User {
                         return Ok(session);
@@ -114,7 +188,7 @@ where
                             .set_origin(session_id, request.source, request.visibility)
                             .await?;
                     }
-                    return self.sessions.get(session_id).await;
+                    return Ok(self.sessions.get(session_id).await?);
                 }
                 Err(error) => {
                     if tokio::time::Instant::now() >= deadline {
@@ -123,13 +197,16 @@ where
                         tracing::warn!(
                             %session_id,
                             bot_id = %request.bot_id,
-                            waited_secs = RUNTIME_ANSWER_TIMEOUT.as_secs(),
+                            waited_secs = request.answer_within.as_secs(),
                             last_error = %error,
                             "no runtime created the requested session in time"
                         );
-                        return Err(AgentSessionError::RuntimeUnavailable(
-                            "this agent's machine did not open the session; make sure macrod is running and up to date",
-                        ));
+                        return Err(Refusal {
+                            outcome: Outcome::TimedOut,
+                            error: AgentSessionError::RuntimeUnavailable(
+                                "this agent's machine did not open the session; make sure macrod is running and up to date",
+                            ),
+                        });
                     }
                 }
             }
@@ -137,3 +214,13 @@ where
         }
     }
 }
+
+fn taken(session_id: agent_session::domain::model::AgentSessionId) -> Refusal {
+    Refusal {
+        outcome: Outcome::Taken,
+        error: AgentSessionError::SessionIdTaken(session_id),
+    }
+}
+
+#[cfg(test)]
+mod test;

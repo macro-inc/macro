@@ -359,6 +359,7 @@ async fn external_preparation_uses_requested_identity_and_model() {
                 model: override_model,
                 source: SessionSource::Routine,
                 visibility: SessionVisibility::Unlisted,
+                answer_within: crate::domain::routines::ROUTINE_ANSWER_TIMEOUT,
             }]
         );
         assert!(fx.openings.managed.lock().unwrap().is_empty());
