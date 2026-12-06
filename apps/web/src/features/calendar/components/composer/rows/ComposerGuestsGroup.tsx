@@ -82,22 +82,26 @@ export function ComposerGuestsGroup() {
               {t('calendar.addGuests')}
             </span>
           </Dropdown.Trigger>
-          <MenuLayer>
-            <EditorPopover
-              portalScope="local"
-              class="w-(--kb-popper-anchor-width) max-w-[calc(100vw-2rem)]"
-              onClose={close}
-            >
-              <EventGuestPicker
-                options={model.guests.options}
-                selected={pickable().pickable}
-                excluded={fixed()}
-                onChange={(picked) => pickable().change(picked)}
+          {/* EditorPopover holds a window Escape listener while mounted, so it
+            mounts only while the picker is open. */}
+          <Show when={open()}>
+            <MenuLayer>
+              <EditorPopover
+                portalScope="local"
+                class="w-(--kb-popper-anchor-width) max-w-[calc(100vw-2rem)]"
                 onClose={close}
-                busy={(id) => busyIds().has(id)}
-              />
-            </EditorPopover>
-          </MenuLayer>
+              >
+                <EventGuestPicker
+                  options={model.guests.options}
+                  selected={pickable().pickable}
+                  excluded={fixed()}
+                  onChange={(picked) => pickable().change(picked)}
+                  onClose={close}
+                  busy={(id) => busyIds().has(id)}
+                />
+              </EditorPopover>
+            </MenuLayer>
+          </Show>
         </Dropdown>
       </Show>
       <ComposerGuestRows
