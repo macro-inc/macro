@@ -3,6 +3,7 @@ import { I_AGENT_ACTIVITY } from './agentActivity';
 import { I_AGENT_CONTEXT } from './agentContext';
 import { AUTO_LINK, ESCAPED_AUTO_LINK } from './auto-link';
 import { I_AWAIT_NODE } from './await';
+import { createCalloutTransformer } from './callout';
 import { HTML_BLOCKQUOTE, I_MACRO_QUOTE } from './classedBlock';
 import { I_CURSOR_SYSTEM_NOTIFICATION } from './cursorSystemNotification';
 import { CUSTOM_TRANSFORMERS } from './customTransformers';
@@ -74,6 +75,7 @@ export { isConversionOnlyTransformer, protectEmptyParagraphLines };
  */
 export const INTERNAL_TRANSFORMERS: Transformer[] = [
   createDetailsTransformer(() => INTERNAL_TRANSFORMERS),
+  createCalloutTransformer(() => INTERNAL_TRANSFORMERS),
   I_DATABASE_QUERY_BLOCK,
   I_DATABASE_QUERY,
   I_SNAPSHOT_NODE, // Must be before mentions to avoid matching inner tags in snapshot content
@@ -126,6 +128,7 @@ export const INTERNAL_TRANSFORMERS: Transformer[] = [
  */
 export const EXTERNAL_TRANSFORMERS: Transformer[] = [
   createDetailsTransformer(() => EXTERNAL_TRANSFORMERS),
+  createCalloutTransformer(() => EXTERNAL_TRANSFORMERS),
   UNLINKED_TEXT,
   I_DATABASE_QUERY_BLOCK,
   I_DATABASE_QUERY,
@@ -174,6 +177,7 @@ export const EXTERNAL_TRANSFORMERS: Transformer[] = [
  */
 export const ALL_TRANSFORMERS: Transformer[] = [
   createDetailsTransformer(() => ALL_TRANSFORMERS),
+  createCalloutTransformer(() => ALL_TRANSFORMERS),
   I_DATABASE_QUERY_BLOCK,
   I_DATABASE_QUERY,
   I_SNAPSHOT_NODE, // Must be before mentions to avoid matching inner tags in snapshot content

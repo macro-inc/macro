@@ -49,6 +49,7 @@ import {
 } from '../plugins';
 import { actionsPlugin } from '../plugins/actions/actionsPlugin';
 import { blockDecoratorNavigationPlugin } from '../plugins/block-decorator-navigation';
+import { calloutPlugin } from '../plugins/callout/calloutPlugin';
 import {
   CONVERT_CHECKBOXES_TO_TASKS,
   checkboxToTaskPlugin,
@@ -248,6 +249,13 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
         accessories: accessoryStore,
         setAccessories: setAccessoryStore,
         promptBlocks: true,
+      })
+    )
+    .use(
+      calloutPlugin({
+        accessories: accessoryStore,
+        setAccessories: setAccessoryStore,
+        isEditable: options.isContentEditable,
       })
     )
     .use(checklistControls.plugin)

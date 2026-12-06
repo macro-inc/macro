@@ -22,6 +22,8 @@ import {
   type AgentSessionMentionNode,
   type AwaitNode,
   type BookingLinkMentionNode,
+  CALLOUT_ICON_CLASS,
+  type CalloutNode,
   type ClassedBlockNode,
   type ConnectAppNode,
   type ContactMentionNode,
@@ -133,6 +135,7 @@ import { ThemeMention as ThemeMentionDecorator } from '../decorator/ThemeMention
 import { UnknownMention as UnknownMentionDecorator } from '../decorator/UnknownMention';
 import { UserMention as UserMentionDecorator } from '../decorator/UserMention';
 import { Watermark as WatermarkDecorator } from '../decorator/Watermark';
+import { CalloutToneIcon } from '../misc/CalloutTone';
 import { LinkWithPreview } from './LinkWithPreview';
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
@@ -827,6 +830,20 @@ const Quote: TypedRenderableElement<QuoteNode> = {
   ),
 };
 
+const Callout: TypedRenderableElement<CalloutNode> = {
+  guard: (node: LexicalNode): node is CalloutNode => node.__type === 'callout',
+  render: (props) => (
+    <div class={props.theme.callout} data-tone={props.node.__tone}>
+      <span class={CALLOUT_ICON_CLASS}>
+        <span class="flex size-6 items-center justify-center">
+          <CalloutToneIcon tone={props.node.__tone} />
+        </span>
+      </span>
+      {props.children}
+    </div>
+  ),
+};
+
 /**
  * GitHub's collapsible section, drawn with the native element so it opens
  * and closes without state. The first child is its summary line.
@@ -1159,6 +1176,7 @@ const Elements: RenderableElement[] = [
   eraseRenderableElement(List),
   eraseRenderableElement(ListItem),
   eraseRenderableElement(Quote),
+  eraseRenderableElement(Callout),
   eraseRenderableElement(Details),
   eraseRenderableElement(DetailsSummary),
   eraseRenderableElement(Code),

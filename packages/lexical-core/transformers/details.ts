@@ -13,6 +13,7 @@ import {
   DetailsNode,
   DetailsSummaryNode,
 } from '../nodes/DetailsNode';
+import { $editorTransformers } from './editorTransformers';
 
 const REG_EXP_DETAILS_START = /^\s*<details(\s[^>]*)?>(.*)$/i;
 const REG_EXP_DETAILS_END = /^(.*?)<\/details>\s*$/i;
@@ -34,17 +35,6 @@ function consumeDetailsLine(
     }
   }
   return { closed: false, depth, text: line };
-}
-
-/** The transformers usable in this editor: the ones whose nodes it registered. */
-function $editorTransformers(transformers: Transformer[]): Transformer[] {
-  const editor = $getEditor();
-  return transformers.filter(
-    (transformer) =>
-      // Text formats declare no dependencies at all.
-      !('dependencies' in transformer) ||
-      transformer.dependencies.every((dependency) => editor.hasNode(dependency))
-  );
 }
 
 /** Moves a lone paragraph's children up so the summary reads as one line. */
