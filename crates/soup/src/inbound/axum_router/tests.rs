@@ -281,6 +281,13 @@ impl EmailService for MockEmail {
         Err(EmailErr::SendAsUnavailable)
     }
 
+    async fn count_unread_important_threads(
+        &self,
+        _macro_id: MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
+        Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
+    }
+
     async fn set_thread_archived(
         &self,
         _user: MacroUserIdStr<'static>,
@@ -793,6 +800,13 @@ impl EmailService for MockEmailLinkResult {
         _input: email::domain::models::CreateDraftInput,
     ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
         Err(EmailErr::SendAsUnavailable)
+    }
+
+    async fn count_unread_important_threads(
+        &self,
+        _macro_id: MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
+        Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn set_thread_archived(

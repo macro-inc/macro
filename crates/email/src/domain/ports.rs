@@ -174,6 +174,17 @@ pub trait EmailRepo: Send + Sync + 'static {
         user_id: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<crate::domain::models::PreviewCursorPage, EmailErr>> + Send;
 
+    /// How many unread Important threads the Inbox lists across `link_ids`,
+    /// never more than `cap`: the row count of the first page of
+    /// [`unread_important_filter`](crate::domain::models::unread_important_filter),
+    /// read by the list's own statement.
+    fn count_unread_important_threads(
+        &self,
+        link_ids: &[Uuid],
+        cap: u32,
+        user_id: MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<u32, EmailErr>> + Send;
+
     fn attachments_by_thread_ids(
         &self,
         thread_ids: &[Uuid],
@@ -851,6 +862,14 @@ pub trait EmailService: Send + Sync + 'static {
         macro_id: MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<Link>, EmailErr>> + Send;
 
+    /// How many unread Important threads Mail's Important tab lists across
+    /// every inbox the caller can read, never more than
+    /// [`UNREAD_IMPORTANT_COUNTED`](crate::domain::models::UNREAD_IMPORTANT_COUNTED).
+    fn count_unread_important_threads(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<u32, EmailErr>> + Send;
+
     /// Resolve which inbox a composed email is sent from, for a transport
     /// that carries the inbox by value instead of out of band: the address
     /// the caller named, else the inbox that received the message being
@@ -1434,6 +1453,13 @@ impl EmailService for NoOpEmailService {
         &self,
         _macro_id: MacroUserIdStr<'_>,
     ) -> Result<Vec<Link>, EmailErr> {
+        Err(no_op_email_err())
+    }
+
+    async fn count_unread_important_threads(
+        &self,
+        _macro_id: MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
         Err(no_op_email_err())
     }
 

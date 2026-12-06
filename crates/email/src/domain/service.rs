@@ -321,6 +321,22 @@ where
             .map_err(|e| EmailErr::RepoErr(e.into()))
     }
 
+    #[tracing::instrument(name = "email.count_unread_important_threads", skip_all, err)]
+    async fn count_unread_important_threads(
+        &self,
+        macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
+        let inboxes = self.get_inboxes_for_macro_id(macro_id.clone()).await?;
+        let link_ids: Vec<Uuid> = inboxes.iter().map(|inbox| inbox.id).collect();
+        self.email_repo
+            .count_unread_important_threads(
+                &link_ids,
+                crate::domain::models::UNREAD_IMPORTANT_COUNTED,
+                macro_id,
+            )
+            .await
+    }
+
     async fn resolve_sending_inbox(
         &self,
         macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
