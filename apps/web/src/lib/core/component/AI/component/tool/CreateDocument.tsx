@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import FilePlus from '@icon/system/regular/file-plus.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { createToolRenderer } from './ToolRenderer';
@@ -18,7 +20,11 @@ const handler = createToolRenderer({
             <>
               {' '}
               <span class="text-ink-placeholder">·</span>{' '}
-              <Suspense>
+              <Suspense
+                fallback={
+                  <Skeleton.Chip label={t('documentLoading.preview')} />
+                }
+              >
                 <ItemPreview
                   class="inline-flex align-middle ring-0"
                   id={response().data.documentId}

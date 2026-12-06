@@ -32,6 +32,7 @@ pub use crate::edit::smartart::{SmartArtLayoutOutline, SmartArtNodeOutline, Smar
 pub use animation::AnimationOutline;
 
 mod animation;
+mod chart;
 
 pub use comments::{CommentOutline, CommentReplyOutline};
 pub use links::LinkRegion;
@@ -628,7 +629,7 @@ fn chart_outlines(pres: &mut Presentation, ctx: &SlideContext, shapes: &[Shape],
                 let Ok(part) = pres.part(name) else {
                     continue;
                 };
-                if let Some(mut outline) = crate::render::chart::chart_outline(pres, ctx, &part) {
+                if let Some(mut outline) = chart::chart_outline(pres, ctx, &part) {
                     outline.editable = crate::edit::chart::is_editable(&part.doc);
                     out.insert(name.clone(), outline);
                 }

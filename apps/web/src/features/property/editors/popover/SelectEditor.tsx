@@ -11,7 +11,10 @@ import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
-import { PropertyOptionSelector } from '../selectors/PropertyOptionSelector';
+import {
+  PropertyOptionRowsSkeleton,
+  PropertyOptionSelector,
+} from '../selectors/PropertyOptionSelector';
 import { EditorPopover } from './EditorPopover';
 
 /**
@@ -87,7 +90,7 @@ function SelectEditorBody() {
 
   return (
     <EditorPopover onClose={closeAndSave}>
-      <Show when={!isLoading()}>
+      <Show when={!isLoading()} fallback={<PropertyOptionRowsSkeleton />}>
         <PropertyOptionSelector
           config={{
             isMultiSelect: property.isMultiSelect,
