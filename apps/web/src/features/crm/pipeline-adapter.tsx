@@ -37,6 +37,7 @@ import {
 import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
+import type { DatabaseEntityType } from '../database/core/column-inference';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { newViewNeedsColumn } from '../database/core/view-creation';
 import type { ViewChange } from '../database/core/view-state';
@@ -194,6 +195,16 @@ function PipelineRecords(props: {
     canEdit() && isTrackedPipeline(props.pipeline) && crmAccessAllowed();
   const recordEntityType = () =>
     props.pipeline.recordType === 'company' ? 'COMPANY' : 'CONTACT';
+  const openTitleMention = (
+    id: string,
+    entityType: DatabaseEntityType,
+    event?: MouseEvent | KeyboardEvent
+  ) => {
+    if (entityType === 'COMPANY')
+      props.onOpenRecord?.({ type: 'company', id }, event);
+    else if (entityType === 'CONTACT')
+      props.onOpenRecord?.({ type: 'contact', id }, event);
+  };
   const api = createPipelineApi(storageServiceClient, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
@@ -243,14 +254,7 @@ function PipelineRecords(props: {
             onOpenProjectMention={openProjectMention}
             onProjectReferencesChanged={refreshReferencedProjects}
             onOpenTitleMention={
-              isTrackedPipeline(props.pipeline)
-                ? (id, entityType, event) => {
-                    if (entityType === 'COMPANY')
-                      props.onOpenRecord?.({ type: 'company', id }, event);
-                    else if (entityType === 'CONTACT')
-                      props.onOpenRecord?.({ type: 'contact', id }, event);
-                  }
-                : undefined
+              isTrackedPipeline(props.pipeline) ? openTitleMention : undefined
             }
             renderToolbar={(actions) => (
               <PipelineToolbar

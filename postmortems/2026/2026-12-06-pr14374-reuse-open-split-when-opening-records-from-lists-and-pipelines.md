@@ -1,6 +1,6 @@
 ---
 pr: 14374
-title: "fix(crm): reuse open split when opening records from lists and pipelines"
+title: "fix(crm): reuse open split for CRM lists and pipelines"
 date: 2026-12-06
 area: "crm"
 crates:
@@ -21,18 +21,21 @@ paths:
   - "apps/web/src/features/crm/views/crm-workspace.tsx"
   - "apps/web/src/features/crm/views/pipeline.tsx"
   - "apps/web/src/features/crm/views/record-detail.tsx"
+  - "apps/web/src/features/database/browser-test/grid.tsx"
+  - "apps/web/src/features/database/browser-test/keyboard-range.browser.e2e.ts"
   - "apps/web/src/features/database/components/grid-cell.test.tsx"
   - "apps/web/src/features/database/components/grid-cell.tsx"
+  - "apps/web/src/features/database/core/database-view.test.ts"
+  - "apps/web/src/features/database/core/database-view.ts"
   - "apps/web/src/features/database/primitives/cell-selection.test.ts"
   - "apps/web/src/features/database/primitives/cell-selection.ts"
-  - "apps/web/src/features/database/views/database-records-view.test.tsx"
   - "apps/web/src/features/database/views/database-records-view.tsx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
 source: written
 ---
 
-# fix(crm): reuse open split when opening records from lists and pipelines
+# fix(crm): reuse open split for CRM lists and pipelines
 
 [#14374](https://github.com/macro-inc/macro/pull/14374), merged 2026-12-06.
 
@@ -60,7 +63,7 @@ Observed while testing CRM People, Companies, and pipelines across split panes o
 
 ## Prevention
 
-Added regression tests in `apps/web/src/features/crm/route-adapter.test.tsx`, `apps/web/src/features/crm/core/navigation.test.ts`, `apps/web/src/features/crm/navigation-adapter.test.ts`, `apps/web/src/features/database/components/grid-cell.test.tsx`, `apps/web/src/features/database/primitives/cell-selection.test.ts`, and `apps/web/src/features/database/views/database-records-view.test.tsx` covering plain clicks, Enter, Shift-clicks (including after prior table clicks), Shift+Enter, non-CRM database preservation, focus return, activation ordering, and search-parameter preservation.
+Added regression tests in `apps/web/src/features/crm/route-adapter.test.tsx`, `apps/web/src/features/crm/core/navigation.test.ts`, `apps/web/src/features/crm/navigation-adapter.test.ts`, `apps/web/src/features/database/core/database-view.test.ts`, `apps/web/src/features/database/components/grid-cell.test.tsx`, `apps/web/src/features/database/primitives/cell-selection.test.ts`, and `apps/web/src/features/database/browser-test/keyboard-range.browser.e2e.ts` covering plain clicks, Enter, Shift-clicks (including after prior table clicks), Shift+Enter, non-CRM database preservation, focus return, activation ordering, and search-parameter preservation.
 
 ## Prior art
 
