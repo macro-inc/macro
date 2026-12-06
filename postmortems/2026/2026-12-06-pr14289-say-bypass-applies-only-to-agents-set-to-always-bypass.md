@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14289
 title: "fix(macrod): say bypass applies only to agents set to Always bypass"
 date: 2026-12-06
 area: "macrod"
@@ -16,7 +16,7 @@ source: written
 
 # fix(macrod): say bypass applies only to agents set to Always bypass
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14289](https://github.com/macro-inc/macro/pull/14289).
 
 ## Symptom
 
