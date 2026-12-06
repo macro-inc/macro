@@ -55,8 +55,7 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         repository_id: i64,
         number: i64,
         installation_id: i64,
-        threads: &[super::models::GithubPullRequestReviewThread],
-        comments: &[super::models::GithubPullRequestComment],
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<bool, GithubPullRequestError>> + Send;
     /// Serialize stack synchronization for a repository across external reads. Drop the guard
@@ -166,8 +165,7 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         repository_id: i64,
         number: i64,
         installation_id: i64,
-        threads: &[super::models::GithubPullRequestReviewThread],
-        comments: &[super::models::GithubPullRequestComment],
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> impl Future<Output = Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err>>
     + Send;

@@ -1169,3 +1169,19 @@ async fn generic_graphql_pagination_keeps_state_and_rejects_null_nodes() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn graphql_unauthorized_remains_an_authentication_failure() {
+    let server = MockServer::start(MockResponse {
+        status: "401 Unauthorized",
+        body: serde_json::json!({"message":"Bad credentials"}).to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    assert!(matches!(
+        client
+            .get_repository_merge_settings("expired-token", "owner", "repo")
+            .await,
+        Err(GithubError::ReauthenticationRequired)
+    ));
+    server.finish();
+}

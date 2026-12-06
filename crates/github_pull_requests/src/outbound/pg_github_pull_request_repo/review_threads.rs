@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::domain::models::GithubPullRequestReviewThread;
-
 use super::PgGithubPullRequestRepo;
 
 impl PgGithubPullRequestRepo {
@@ -41,14 +39,13 @@ impl PgGithubPullRequestRepo {
         Ok(fetched_at)
     }
 
-    #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id, number, thread_count = threads.len() as i64), err)]
+    #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id, number, thread_count = snapshot.threads().len() as i64), err)]
     pub(super) async fn store_thread_snapshot(
         &self,
         repository_id: i64,
         number: i64,
         installation_id: i64,
-        threads: &[GithubPullRequestReviewThread],
-        comments: &[crate::domain::models::GithubPullRequestComment],
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         fetched_at: DateTime<Utc>,
     ) -> Result<BTreeMap<String, Vec<Uuid>>, sqlx::Error> {
         if repository_id <= 0 || number <= 0 || installation_id <= 0 {
@@ -56,6 +53,8 @@ impl PgGithubPullRequestRepo {
                 "invalid review-thread snapshot".into(),
             ));
         }
+        let threads = snapshot.threads();
+        let comments = snapshot.comments();
         let snapshot =
             serde_json::to_value(threads).map_err(|error| sqlx::Error::Encode(error.into()))?;
         let comments =

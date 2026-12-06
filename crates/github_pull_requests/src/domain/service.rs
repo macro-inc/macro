@@ -372,18 +372,21 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         repository_id: i64,
         number: i64,
         installation_id: i64,
-        threads: &[super::models::GithubPullRequestReviewThread],
-        comments: &[super::models::GithubPullRequestComment],
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, GithubPullRequestError> {
+        if i64::try_from(snapshot.repository_id()).ok() != Some(repository_id) {
+            return Err(GithubPullRequestError::BadRequest(
+                "review-thread repository mismatch".into(),
+            ));
+        }
         let changed = self
             .repo
             .store_review_threads(
                 repository_id,
                 number,
                 installation_id,
-                threads,
-                comments,
+                snapshot,
                 observed_at,
             )
             .await

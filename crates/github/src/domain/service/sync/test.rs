@@ -1396,8 +1396,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
         _: i64,
         _: i64,
         _: i64,
-        _: &[github_pull_requests::domain::models::GithubPullRequestReviewThread],
-        _: &[GithubPullRequestComment],
+        _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
         if self.0.foreign_entities().is_empty() || *self.0.missing_thread_row.lock().unwrap() {
@@ -6634,8 +6633,7 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
         _: i64,
         _: i64,
         _: i64,
-        _: &[github_pull_requests::domain::models::GithubPullRequestReviewThread],
-        _: &[GithubPullRequestComment],
+        _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, github_pull_requests::domain::models::GithubPullRequestError> {
         Ok(true)

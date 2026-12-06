@@ -435,16 +435,14 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         repository_id: i64,
         number: i64,
         installation_id: i64,
-        threads: &[crate::domain::models::GithubPullRequestReviewThread],
-        comments: &[crate::domain::models::GithubPullRequestComment],
+        snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
         self.store_thread_snapshot(
             repository_id,
             number,
             installation_id,
-            threads,
-            comments,
+            snapshot,
             observed_at,
         )
         .await

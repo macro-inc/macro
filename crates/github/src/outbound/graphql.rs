@@ -102,7 +102,10 @@ pub(crate) async fn execute_with_size<T: DeserializeOwned>(
     if let Some(failure) = super::github_http::throttling(status, &headers, &text) {
         return Err(upstream(failure));
     }
-    if matches!(status.as_u16(), 401 | 403 | 404 | 410) {
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(GithubError::ReauthenticationRequired);
+    }
+    if matches!(status.as_u16(), 403 | 404 | 410) {
         return Err(GithubError::Graphql(GraphqlFailure::new(
             if status == reqwest::StatusCode::FORBIDDEN {
                 GraphqlFailureCategory::Forbidden

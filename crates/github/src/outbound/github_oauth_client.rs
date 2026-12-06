@@ -61,10 +61,10 @@ fn unexpected(status: StatusCode, headers: &HeaderMap, body: String, context: &s
         .or_else(|| UpstreamFailure::from_status(status, headers));
     match failure {
         Some(failure) => {
-            tracing::error!(status=%status, body=%body, context, "github is failing");
+            tracing::error!(status=%status, context, "github is failing");
             upstream(failure)
         }
-        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status}): {body}")),
+        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status})")),
     }
 }
 
@@ -275,7 +275,7 @@ impl GithubOauth for GithubOauthImpl {
         Ok(url)
     }
 
-    #[tracing::instrument(skip(self, client_secret), err)]
+    #[tracing::instrument(skip_all)]
     async fn exchange_oauth_code_for_tokens(
         &self,
         client_id: &str,
@@ -340,11 +340,11 @@ impl GithubOauth for GithubOauthImpl {
         if !status.is_success() {
             // Check for 401 Unauthorized - token expired or invalid
             if status.as_u16() == 401 {
-                let error_body = user_response
+                let _error_body = user_response
                     .text()
                     .await
                     .unwrap_or_else(|_| "unknown error".to_string());
-                tracing::warn!(error_body=%error_body, "GitHub token expired or invalid");
+                tracing::warn!("GitHub token expired or invalid");
                 return Err(GithubError::Internal(anyhow::anyhow!("token expired")));
             }
 
@@ -395,8 +395,8 @@ impl GithubOauth for GithubOauthImpl {
                             }
                         }
                     } else {
-                        let error_body = emails_response.text().await.unwrap_or_default();
-                        tracing::warn!(status=?status, error=?error_body, "Failed to fetch user emails from GitHub (non-critical)");
+                        let _error_body = emails_response.text().await.unwrap_or_default();
+                        tracing::warn!(status=?status, "Failed to fetch user emails from GitHub (non-critical)");
                     }
                 }
                 Err(e) => {
@@ -448,7 +448,7 @@ impl GithubOauth for GithubOauthImpl {
             .map_err(GithubError::Internal)
     }
 
-    #[tracing::instrument(skip(self, access_token), err)]
+    #[tracing::instrument(skip_all)]
     async fn get_repository_merge_settings(
         &self,
         access_token: &str,

@@ -83,8 +83,7 @@ impl<
                     repository_id,
                     number,
                     installation_id,
-                    snapshot.threads(),
-                    snapshot.comments(),
+                    &snapshot,
                     fetched_at,
                 )
                 .await

@@ -238,8 +238,7 @@ impl GithubPullRequestService for StubPullRequests {
         _: i64,
         _: i64,
         _: i64,
-        _: &[crate::domain::models::GithubPullRequestReviewThread],
-        _: &[crate::domain::models::GithubPullRequestComment],
+        _: &crate::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, GithubPullRequestError> {
         unreachable!("changes never synchronize review threads")

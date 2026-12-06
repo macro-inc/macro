@@ -231,8 +231,7 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         _: i64,
         _: i64,
         _: i64,
-        _: &[crate::domain::models::GithubPullRequestReviewThread],
-        _: &[crate::domain::models::GithubPullRequestComment],
+        _: &crate::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
         Ok(self.review_thread_changes.lock().unwrap().clone())

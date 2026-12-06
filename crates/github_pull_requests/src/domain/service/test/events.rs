@@ -343,7 +343,18 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     });
     assert!(
         failing
-            .store_review_threads(42, 7, 123, &[], &[], Utc::now())
+            .store_review_threads(
+                42,
+                7,
+                123,
+                &crate::domain::models::GithubPullRequestReviewThreads::new(
+                    (42).try_into().unwrap(),
+                    (&[]).to_vec(),
+                    (&[]).to_vec()
+                )
+                .unwrap(),
+                Utc::now()
+            )
             .await
             .is_err()
     );
@@ -358,7 +369,18 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     });
     assert!(
         !next
-            .store_review_threads(42, 7, 123, &[], &[], Utc::now())
+            .store_review_threads(
+                42,
+                7,
+                123,
+                &crate::domain::models::GithubPullRequestReviewThreads::new(
+                    (42).try_into().unwrap(),
+                    (&[]).to_vec(),
+                    (&[]).to_vec()
+                )
+                .unwrap(),
+                Utc::now()
+            )
             .await
             .unwrap()
     );
