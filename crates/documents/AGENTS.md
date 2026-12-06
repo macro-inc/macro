@@ -32,7 +32,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   `link_live_document_email`, whose lock orders the link against the drain.
 - Presentation writes are conditional on the version read
   (`save_document_if_latest`); a newer version means retry or 409, never overwrite.
-- REST and GraphQL task creates share `create_task_once` (idempotent per id).
+- GraphQL task creates use `create_task_once` (leased per id, ready set last).
 - Wire `DocumentAudience` wherever sharing can change, so `document.updated`
   names users who lost access.
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or

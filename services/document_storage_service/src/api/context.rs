@@ -1193,6 +1193,9 @@ pub(crate) struct ApiContext {
     pub calendar_state: DssCalendarState,
     pub calendar_join_request_state: DssCalendarJoinRequestState,
     pub documents_state: DocumentsState,
+    /// Admits one `createTask` attempt per task id at a time.
+    pub task_creation_leases:
+        documents_hex::outbound::pg_task_creation_leases::PgTaskCreationLeases,
     pub projects_state: ProjectsState,
     pub channels_state: DssChannelsState,
     pub messages_state: DssMessagesState,

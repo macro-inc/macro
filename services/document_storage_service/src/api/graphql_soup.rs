@@ -92,6 +92,7 @@ async fn graphql_handler(
             Some(user) => request.data(complete_graph::TaskCreationContext::new(
                 task_creation::DssTaskCreation::new(
                     state.documents_state.clone(),
+                    state.task_creation_leases.clone(),
                     state.entity_access_service.clone(),
                     user,
                 ),
