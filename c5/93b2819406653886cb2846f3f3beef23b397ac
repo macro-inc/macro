@@ -1,0 +1,51 @@
+crates/ai_tools/src/tool_context.rs
+  s_4b68d0dd815d40::t_31031da4e25190 889-896,999-1012,1014
+  s_4b68d0dd815d40::t_450712a1c1aaa8 1013,1015
+crates/documents/src/domain/models.rs
+  s_4b68d0dd815d40::t_be9ed165515512 20-22
+crates/properties/src/domain/test/attach.rs
+  s_4b68d0dd815d40::t_71d1ddedeeeaad 1-64
+services/document_storage_service/src/api/context.rs
+  s_4b68d0dd815d40::t_31031da4e25190 464-480
+crates/properties/src/outbound/properties_pg_repo.rs
+  s_4b68d0dd815d40::t_65e1eb9295761a 448-463
+crates/documents/src/domain/ports.rs
+  s_4b68d0dd815d40::t_31031da4e25190 440-450
+crates/properties/src/domain/service_impl.rs
+  s_4b68d0dd815d40::t_95526b1c4e8867 1040-1089
+crates/properties/src/domain/service.rs
+  s_4b68d0dd815d40::t_65e1eb9295761a 107-116
+crates/documents/src/domain/service/tests.rs
+  s_4b68d0dd815d40::t_be9ed165515512 2991,3027-3042,3052-3152,3154-3261,3266-3274,3408-3413
+  s_4b68d0dd815d40::t_31031da4e25190 187-195
+  s_4b68d0dd815d40::t_373182af953bb1 4607
+  s_4b68d0dd815d40::t_45eb7ce9dc1b21 3262-3265
+  s_4b68d0dd815d40::t_b071170e5d8796 14,3153
+crates/documents/src/domain/service.rs
+  s_4b68d0dd815d40::t_de17c77ec3363a 59-60,1178,1189-1202,1207-1209,1221,1230-1256
+crates/properties/src/outbound/entity_property_queries.rs
+  s_4b68d0dd815d40::t_65e1eb9295761a 287-312
+crates/properties/src/domain/ports.rs
+  s_4b68d0dd815d40::t_65e1eb9295761a 294-302
+crates/properties/src/outbound/entity_property_queries/test.rs
+  s_4b68d0dd815d40::t_71d1ddedeeeaad 77-100
+  s_4b68d0dd815d40::t_87a94125171012 76
+crates/properties/src/domain/test.rs
+  s_4b68d0dd815d40::t_71d1ddedeeeaad 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c593b2819406653886cb2846f3f3beef23b397ac",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
