@@ -4,6 +4,8 @@ import { createSignal, createUniqueId, For, type JSX, Show } from 'solid-js';
 import type { RoutineTemplate } from '../core/routine-templates';
 import { CompactRoutineCard } from './compact-routine-card';
 
+const TEMPLATE_PREVIEW_COUNT = 4;
+
 /**
  * Where a new routine starts: describe it for AI to draft, or pick a
  * template. Either opens the new routine's page to review before it's saved.
@@ -30,7 +32,7 @@ export function RoutineStart(props: {
             <Show
               when={props.onBrowseDiscover}
               fallback={
-                <Show when={props.templates.length > 2}>
+                <Show when={props.templates.length > TEMPLATE_PREVIEW_COUNT}>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -57,7 +59,11 @@ export function RoutineStart(props: {
             class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-2.5"
           >
             <For
-              each={expanded() ? props.templates : props.templates.slice(0, 2)}
+              each={
+                expanded()
+                  ? props.templates
+                  : props.templates.slice(0, TEMPLATE_PREVIEW_COUNT)
+              }
             >
               {(template) => (
                 <CompactRoutineCard

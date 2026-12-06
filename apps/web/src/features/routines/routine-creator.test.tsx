@@ -1048,10 +1048,10 @@ describe('new routine', () => {
     });
     expect(
       screen.getAllByRole('button', { name: /^Use template / })
-    ).toHaveLength(2);
+    ).toHaveLength(4);
     fireEvent.click(screen.getByRole('button', { name: 'Show all templates' }));
     expect(
-      screen.getByRole('button', { name: 'Use template Morning brief' })
+      screen.getByRole('button', { name: 'Use template Chase stuck tasks' })
     ).toBeTruthy();
     fireEvent.click(firstTemplate);
     expect(host.started).toHaveBeenCalledOnce();

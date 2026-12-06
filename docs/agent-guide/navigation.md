@@ -1584,7 +1584,7 @@ anything it had to create for the routine, such as a new database, is listed
 on the review; an **Ask AI** step it writes requires the connected apps it
 uses, and an app it needs that the user hasn't connected is listed under
 **Connections** as not connected, with **Connect**), **Templates** (with
-`enable-routine-starter-templates` on) shows the first two available
+`enable-routine-starter-templates` on) shows the first four available
 templates as compact cards. **Browse Discover** opens the full library where
 Discover is available. Elsewhere, **Show all templates** expands the preview.
 **Use template** opens the editor with the template's
