@@ -1,0 +1,76 @@
+# Phrases replaced in the imported text, stored hashed so the names, addresses
+# and numbers it removes don't appear in this repository's text (and so don't
+# trip scanners or grep). A hash of a short name is easy to reverse from a list
+# of names: this keeps them out of the text, it does not keep them secret.
+# One row per phrase:
+#
+#   scope glob<TAB>length<TAB>sha256<TAB>replacement<TAB># note
+#
+# `records.py hash '<phrase>'` prints <length><TAB><sha256>. Scope globs match
+# macro-connect paths. Longer phrases first. A row that matches nothing in its
+# scope aborts the import. Notes name a role, never a person. nopay.tsv's rows
+# (same format) run before these, on the source text.
+submissions/figma.md	53	03df97fd236d78d919a4d6be5216770b64d655304a757ec0a13f5d92b57644b7	Figma's account executive	# Figma's account executive, with address
+submissions/figma.md	26	3c708763f2974b40d2d026209bacb35f7d175494d3281eff5a4acd80d50728e9	17:58Z: The account executive answered	# Figma's account executive, sentence start
+submissions/figma.md	9	61d876e4822ee6cbf8b193b1dda9f974c8b2a2a84268572e17ead71791617bf1	the account executive	# Figma's account executive
+submissions/google_ads.md	23	c936b793cc70bd8fac413c3ceb37220d01767e29e473fd102ca173d285d6a190	a Google contact	# Google partner contact
+submissions/google_ads.md	13	bfb0dcef285d3e759140567a589877ca4c095393dbc90b56117aa63e9b120558	the Google contact	# Google partner contact
+submissions/zendesk.md	32	18dc6c8086a74233f1f6468a5f5cfdab73789664c86fd6e62cdead92c7942cf9	The support agent	# Zendesk support agent
+submissions/zendesk.md	23	e86e13bb62db4ebf34fba2147d0c7d193b66d9964cb8ff3761f7fd01bbc825a0	The support agent	# Zendesk support agent
+submissions/zendesk.md	11	3f43b31bf86955915300049c8dac0abae06a0ba54ad84a9716ae7cb0612ada9c	a support agent	# Zendesk support agent
+submissions/zendesk.md	10	49485b0fb73511e67bfe82bc985ab61f50ad4db00938823cd20c1218587a1435	from the support agent	# Zendesk support agent
+submissions/zendesk.md	9	66cabe91467775efbb8d5318f7de407fc8f2568432fd5dee0a7695464273ffbd	The support agent, in	# Zendesk support agent
+submissions/zendesk.md	7	19b81ad741d0718e8e00ce8c17b45ce5b3549b857948492529c050833fb1632b	the support agent's	# Zendesk support agent
+submissions/float.md	20	49bd0bf6d0e73db15ad4438b44e61bb3f58b9fa56224dc55310b4132011dfdcb	same thread	# Float support agent
+submissions/float.md	9	c64cb303c729ae122c77967eb3f77f44ab5a5c59adf710eac4dac57f33be3ed9	Float support's	# Float support agent
+submissions/slack.md	32	83b19aef5fb2f2de2b0ddadcc8bc28f88f129e0da58c0b61dcdf2edfca19b807	Slack's customer experience team	# Slack customer experience agent
+submissions/slack.md	10	46fed6141675f260af41b2bdae65c4ed48e3ffe9bde3e871b287e41449e0411a	> Hi,	# Slack customer experience agent
+submissions/slack.md	6	dc4ab8f5c2038c629bdc3639b89507653e74db3de64d329f22ef072a39577435	Slack's	# Slack customer experience agent
+submissions/highlevel.md	16	4b04287c6a2d4185ba69924caa8d4620ca0a1cc9551869c40b793e4a54f49474	a support specialist	# HighLevel support specialist
+submissions/highlevel.md	13	014617e19e8bd40da1f1dd88f9d4bb73e5f294ab25f90e14ef83952b8540d885	The specialist replied	# HighLevel support specialist
+submissions/highlevel.md	11	b9f0876990d0896a708ba44b77c639da101ca5448cf4e8117fa64f22d7d455d7	The specialist asked	# HighLevel support specialist
+submissions/highlevel.md	7	8dd82aa9ab240630b14ef91efd63c57e38f7a6bec372806ea3d7607cd214b463	the specialist's	# HighLevel support specialist
+docs/test-accounts.md	36	48ab11209b72e78c8ea45b9e6be531dfe32e29a74667c4c598833b12b1865644	with Connect's SMS number	# Connect's rented SMS number
+submissions/google.md	26	5474c4f582352a08dbafc8b7efd16fe659c062dc454983376802f2d8e8ca2a1a	The ten Connect Drive spans	# not an address, but reads as one to the scanner
+submissions/highlevel.md	9	864410022836ba56b709b90ed615ec74314c8136e2468e8ba33db513d829c64b		# HighLevel support agent (removed from a parenthesis)
+docs/testing.md	22	98ea1bf6ba95218ba0e64e8f53e7424e59883fc9d8ecd78579bc4592a6ff6be3	CONNECT_SIGNUP_PROBE_INBOX	# the signup probe inbox: the check now reads it from the environment
+
+# Macro staff other than Eric: named by role, never by name.
+submissions/meta.md	23	4af42bc7afbddc108e3c0fbec63dcf5d999e4a4203fd42184d72f00377bd5d16	a Macro admin (the app owner)	# Macro admin who owns the Meta app, full name
+submissions/meta.md	15	adc429c6ba7d0df0053cf53f1edd1756835d9b36ad49889a0f84ba25ddf9e184	the app owner, a Macro admin	# Macro admin who owns the Meta app, full name
+submissions/meta.md	17	068c77197e08a8e96ab53a543ce6d5714d43276f85906d3c2b743475628b2f64	The ads admin and the app owner asked	# two Macro admins
+submissions/meta.md	30	20e8646c72824dcaeac3171ae825a5e88b004924d85fa4db94132ffc5a673ebc	(the app owner and the ads admin), so asked the ads admin	# two Macro admins
+submissions/meta.md	23	00e686c617110d101e78c6688768ddae5341333b039b89cc3bfe280c4b4cb700	Macro's ads admin (an admin of the Macro Ads app;	# Macro admin who runs Macro's ad account
+submissions/meta.md	19	6539e2a35ce6e3a4b6253950a2394dbc244abf9cf0168f32813426e4a95ab248	Macro's ads admin runs Macro's ad account,	# Macro admin who runs Macro's ad account
+submissions/meta.md	22	656ff4f766bb1d56b21c0f8a4c8c5ec3360b7d4abe39025a00811911838c3024	The ads admin asked to replace	# Macro ads admin, entry start
+submissions/meta.md	13	34b6c5e67f0b6ebf33ca6e4b523373562aab975ea25360e574b9552cee9f5289	The app owner created	# Macro admin who owns the Meta app, entry start
+submissions/meta.md	33	b7d4eeb5e909614bdbf3d84d4fbe845532b06f5d5332b5adb19a804703d5f2f1	The ads admin (Macro.com portfolio admin)	# Macro ads admin, entry start
+submissions/meta.md	17	59e49e9827e0ae92a11806f1b9381ffc4f593eb0b1f510a7f18358d7efdb5674	The ads admin reconnected	# Macro ads admin, entry start
+submissions/meta.md	21	79fb5c6e873abf66edaa9095a52cd2ac6b5c2455749166839e396728b9ed1ee7	The ads admin read App Review	# Macro ads admin, entry start
+submissions/meta.md	15	106560ba7a76065f839aeb08c9613fffc76db1aa86b8333bd81416d4e6ebe172	The ads admin consented	# Macro ads admin, sentence start
+submissions/meta.md	11	6e11f48eaba2681882543421ee5404270be2d1cad59d157340388a364e5ebec5	The ads admin files	# Macro ads admin, sentence start
+submissions/meta.md	11	ee47ffa960bb7045b06917189e8a55f28c406b4683a127db519aa608991deef0	The ads admin filed	# Macro ads admin, sentence start
+submissions/meta.md	12	9d828bfe775b0e6eae0e70565acd330e6524637aaa9b56c518ee1227af3f7419	The ads admin hasn't	# Macro ads admin, sentence start
+submissions/meta.md	7	b0ee6629330f8c8cc8f187560d9c252da63d94e5a18eb0d710c2225ee0df154f	the app owner's	# Macro admin who owns the Meta app
+submissions/meta.md	5	e89fe62ec86347c2b50f4a874bf6cc5e67b1cd579a9989a8bf7cb956045d40d7	the ads admin	# Macro admin who runs Macro's ad account
+submissions/meta.md	5	8141d2b17b7344d1c058e0cfaa031768e23bab8eb32613d3345655b37876436c	the app owner	# Macro admin who owns the Meta app
+docs/catalog.md	13	ed1fb1cb21f916e2422d74c4b24d07e7558a93f24db125053e43cd233a6c2c9a	a Macro engineer connected	# Macro engineer
+docs/catalog.md	14	096ee7bd82b527a09c2a907eec289ceca2ad397d1a4b357c61224639bc6c2413	(a Macro engineer and Eric,	# Macro engineer
+docs/catalog.md	15	6211f2477fb06005134f37c2dd07d5b6f1f240cae79eaaf5443b32f82fa5cbaf	two Macro admins	# two Macro admins
+docs/catalog.md	21	ffa78489da277fbc969cf6d0371abcb3f07f33e50f32cb543181e12bd5f994a4	A customer of a Macro admin's	# Macro admin's customers
+docs/catalog.md	21	10e86f2333c5b70c2a9091850f342801275da24800c8c075cb9b806b996676b2	a customer of a Macro admin's	# Macro admin's customers
+docs/catalog.md	17	0122ad23c7803a4daea6652e718298cbdc613ef392f53bbcb07a7803adfdbc7f	A Macro admin's customers	# Macro admin's customers
+docs/catalog.md	11	7d6dc5e7af14da0ab6a07e5b580e6b6b5e49a297dae1267729122978e86252e3	Macro's ads admin wants	# Macro admin who runs Macro's ad account
+docs/catalog.md	11	2255c2c7ebdf322f01a8db5a363ca623a6a751fbe3e6bea1662d279cd195203c	A Macro engineer's	# Macro engineer
+docs/catalog.md	9	8a78274cf1a2f2048ff01b76e3934f02d54619c99d5f82a42b41c91ecb023769	: a Macro engineer's.	# Macro engineer
+docs/catalog.md	9	a3a8ba100425053d803e05c9b0d0e84b5db8b6bb418e42b184542decc0469716	| A Macro engineer's.	# Macro engineer
+docs/catalog.md	21	5c2350f8c8227713b76da3555d89f5bb245310855a169c1346ca9b1bd87f3f37	Pipedream users, a Macro engineer	# Macro engineer
+submissions/slack.md	15	7a2172a04fd563771bbd286c7a272d96abf399c76dddc60d14675738ed68417b	A Macro engineer, on a call:	# Macro engineer
+submissions/slack.md	22	be6ccae53e65a6c897c9f844abb8f101819d4e18a418a5a4a89b810b419c74ba	a Macro engineer and Eric on a call	# Macro engineer
+submissions/anthropic_plugin.md	36	8e5066c0c966d9b1b15464b8c2825d049be92919a6520b64940f6dc4138a0da7	(Eric and four other Macro staff)	# four Macro staff
+submissions/chatgpt_plugin.md	13	ce62d6e3f5bf15d9106c71e0ac4b282503af91a3965c2ea77d9b530a75e67df7	(a Macro engineer, 12-04)	# Macro engineer
+submissions/float.md	17	0122ad23c7803a4daea6652e718298cbdc613ef392f53bbcb07a7803adfdbc7f	a Macro admin's customers	# Macro admin's customers
+submissions/google_ads.md	22	3c4023f53150d1d8862a0d0e3750c948054c31ba1ddf1dbd2cac0f6f895d6ae7	The same admin emailed	# Macro admin, full name
+submissions/google_ads.md	14	458020722f9371538f8db67fd6c42d76f3958e5271370bdc0ac9cf817186008c	A Macro admin	# Macro admin, full name
+submissions/google_ads.md	12	e79f6e59dfd072ab89b03beb4bd12ef5fbdd68b2569c31d2915fd73091f0d680	the admin's mail	# Macro admin
+submissions/discord.md	37	441b002156749aa43963051ab01133c4d20b5df295f3bab0d7906e806b3cbf8f	signed "Tod" with a real person's surname	# a real person's surname in a mis-signed email

@@ -1,0 +1,36 @@
+# Text from macro-connect that the port leaves out: Connect's pricing and payment
+# (decided 2026-12-06: the port carries none of its pricing or payment logic).
+# Hashed like redact.tsv, so the removed text never appears in this repository;
+# the replacement is the text that stays. Applied to the source before redact.tsv
+# and edits.tsv. Same row format:
+#
+#   scope glob<TAB>length<TAB>sha256<TAB>replacement<TAB># note
+#
+# `records.py hash "$(cat passage.txt)"` prints <length><TAB><sha256> (mind the
+# trailing newline `$(...)` strips). A row that matches nothing aborts the import:
+# when upstream rewrites one of these passages, cut the row again from the new
+# text. What was removed and why: connect/docs/monorepo.md#no-pricing-or-payment.
+docs/testing.md	1669	7c56478fb5df4f2bf18e25aa2e986867787ba422aa2940f82ce479d91d157604		# local-stack section, dropped
+docs/roadmap.md	1009	4da54959923f13b0edff7be8a15c09c8ad302ab7e56ac9fdb8858fc5785dff7e	  Since 2026-11-13 a company proves its email: signup mails a single-use\n  link (SES, from connect@macro.com) and the key gets 403 `email_unverified`\n  on connect sessions, token export, and the gateway until it's followed.\n  `tooling/signup-check.ts` reads the link from a real inbox. Dev,\n  2026-11-13 23:3xZ (#237 deployed): `PASS signup: customer\n  01a1d737-9ab4-7310-9b05-30d095f71000, ..., email verified, ...,\n  todoist connected, 49 tools, find-projects ok`; the mail went from SES to\n  the AgentMail test inbox.\n	# M8 signup bullet: email proof stays
+docs/decisions.md	854	a25982e29b0b159e9f503fb4b2c42e8d2629fd62f94354b58e2867e4b9fc1565	- **Outside customers are provisioned through the API.** An operator\n  key (`cop_`, hashes in encrypted `operatorKeyHashes` config) creates customers\n  and keys at `/v1/operator/*`; customers manage their own account, keys, and\n  usage at `/v1/account*`. Every customer-key request is metered per key,\n  day, and kind, and each external user seen in a month counts once. No\n  website or signup page. Macro is a customer on the same path, key\n  unchanged. (Eric asked on a call: "Just all of the API stuff for it, not\n  the website yet"; Tod chose the shape and the unit)\n	# 2026-11-11 entry: accounts and counting stay
+docs/decisions.md	732	50ad2f1c8ce6f84e5da4e7dd683d68dcc73287efe53d67eeeff9ce2e3a2642f6		# 2026-11-12 entry, dropped
+docs/roadmap.md	677	e52b683845fd8d6528cc1950d38c0661e285ee12f2cf853c1d284d59287e4acb		# M8 where-it-stands bullet, dropped
+docs/decisions.md	588	7af4f13eb6ec86835d3fc8ff07acbc22cbb6a2c6af156eda527c7ce04beffadf		# 2026-11-12 entry, dropped
+docs/decisions.md	355	c895ecc1406472d9a508a9ff5450250e546e2fa536ec5bb3bcce88fd24c905d6		# 2026-11-05 entry, dropped
+docs/testing.md	312	3f42d9502edc8e88985ea57df1b2e22ae8b2d58e698fee9855748e42503fa4b1		# signup check: step gone
+docs/decisions.md	253	9fc51755f622a7a2f4bc2b99f5ca6a1a47b1470326fba692efe82b8c6f0e46d2		# 2026-11-11 entry, dropped
+STATUS.md	230	242b54187b5c198f2717f99a5637d5d02dbc4f7b83f1ac64efed1c80b67a65e5	- **Outside customers on dev (M8)**: accounts, keys, metering, and\n  self-serve signup that proves the email (#237, #238). A customer's\n	# M8 status: what stays
+docs/roadmap.md	180	e732d24ba2ecd71ce2505c65496f1b7729acb95626db0ae8291fa0ab6258d3da		# M8 done-when bullet, dropped
+STATUS.md	156	5144fbaf01a5d34a07b39ff1685be47f3180cebc49027133a8be3f1b8d1cf49b	- [ ] Outside customers (M8): whether prod opens signup, after the legal\n	# human queue: M8 keeps only the signup question
+docs/testing.md	108	48853e751138e103875fd6d4697eec9ffa83d6bde0bcb7e24d34fb5db1c20305	email verified, <app> connected, <n>\ntools, <tool> ok` line, or	# signup check: its pass line
+docs/roadmap.md	106	b7ec33449c4ae4be4b0927c08f9146e21e926032893a93211461aa5e1c25dff1	Provisioning, keys, and metering are in the API since 2026-11-11.\n	# M8 intro
+docs/roadmap.md	79	64966ac0afe27c4ae25d61cf683c364024939546761d94eb94a423f72e1db78e	| M8 | 2026-11-11 | | eric: opening signup on prod |	# M8 row: what waits on Eric
+docs/plan.md	75	3d977b3974584168065bc2dfa4166189a48efe2321dd9090a58f40a4317b1cce	provisioning, keys, and metering\nare in the API since 2026-11-11)	# later scope: what is in the API
+docs/runbooks/bootstrap.md	64	e8050ac9f8dc57f2875a6e0e233e158f33b023f97cd47c228c6addc8ab35bef1		# operator route that no longer exists
+docs/testing.md	58	3b6bfee6cb970d40ebd8f76d406b0451af51d56258613da7cd773e1fc3d66a05	the key, the token,\nor the link.	# signup check: what it never prints
+audits/2026-11-17-privacy-policy.md	35	39caeac63d9274f0d4ed88e78e9b2ce5710a26a1e8d1e35c0130f821f44e72e4	# Privacy policy audit, 2026-11-17\n\n> Note, 2026-12-06: Connect's pricing and payment code was removed when Connect\n> moved into this repository ([the monorepo move](../docs/monorepo.md#no-pricing-or-payment)).\n> This audit describes the code before that.\n	# a dated audit: note on top
+submissions/slack.md	24	f0058dc73d0f904dd192bc460e927f4d3bcda7bf22717ae58e92d2194e481560	redirect origin	# a test customer's description
+submissions/slack.md	22	e51cce845c26ad10244e68f703c740d2c11b7e97ffe4f346182b5aa2ab7712d0		# provisioning call: a field the API no longer has
+docs/testing.md	19	817ffc21f3fe313b96e570d16afc896f01f4405e73d4eb54542b1e9392a88075	[--tool	# signup check: flag gone
+submissions/google.md	19	6695edff8bd479d3aad4b6ded1e4b9df59e4bd3567f4baf8bea01909968ea030	(no users)	# a test customer's description
+submissions/slack.md	14	b2e4c4887ff0ff8798574dee00025fcad0f6c051048868eae2551a4f29bbef28	(kept	# a test customer's description
