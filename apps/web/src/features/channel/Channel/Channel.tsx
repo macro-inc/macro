@@ -251,6 +251,8 @@ function channelReplyTargetStorage(
 const KEEP_MATCH_IN_VIEW_MS = 1500;
 /** How much of that match must show for it to count as in view. */
 const KEEP_VISIBLE_PX = 24;
+/** Frames a scroll to an unrendered match waits for its row to render. */
+const SHOW_MESSAGE_FRAMES = 6;
 
 export function Channel(props: ChannelProps) {
   // Read once: a channel doesn't change between being a panel and not.
@@ -891,6 +893,10 @@ export function Channel(props: ChannelProps) {
       const rendered = rowOf(messageId);
       if (!rendered && !messageIndex.byId.has(anchor)) return false;
       cancelLatestNavigation();
+      // A target the previous step was still positioning (a far match's
+      // window) would keep pulling the list back to itself.
+      const positioning = targetMessageController.activeTargetMessageId();
+      if (positioning) targetMessageController.clearActiveTarget(positioning);
       if (rootId) clearSelection();
       else selectMessage(messageId);
       // A row already rendered is centred by its own height, in one move.
@@ -902,19 +908,26 @@ export function Channel(props: ChannelProps) {
       if (!navigation.scrollToMessage(anchor, { align: 'center' }))
         return false;
       // Otherwise the first scroll goes by estimated row heights; once the
-      // row has rendered, centre it by its own.
-      requestAnimationFrame(() => {
+      // row has rendered (the list renders its new range a frame or two
+      // later), centre it by its own.
+      let frames = 0;
+      const settle = () => {
         const row = rowOf(messageId);
         if (row) {
           navigation.scrollToElement(row);
           keepInView(messageId, rowOf);
           return;
         }
+        if (++frames < SHOW_MESSAGE_FRAMES) {
+          requestAnimationFrame(settle);
+          return;
+        }
         // Estimates far off the real heights left it unrendered: the
         // target navigation positions it however long its rows take.
         if (rootId) goToMessage(rootId, messageId);
         else goToMessage(messageId);
-      });
+      };
+      requestAnimationFrame(settle);
       return true;
     },
     // The timeline's next page, joined to the one in flight if the list is
