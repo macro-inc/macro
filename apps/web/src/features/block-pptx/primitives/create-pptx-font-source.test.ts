@@ -46,11 +46,17 @@ function fakeEngine(deck: string[]) {
 }
 
 /** Google, answering each family's stylesheet with one Latin file. */
-function fakeGoogle(): GoogleFontSource & { files: string[] } {
+function fakeGoogle(): GoogleFontSource & {
+  files: string[];
+  stylesheets: string[];
+} {
   const files: string[] = [];
+  const stylesheets: string[] = [];
   return {
     files,
+    stylesheets,
     stylesheet: async (url) => {
+      stylesheets.push(url);
       const family = new URL(url).searchParams.get('family')?.split(':')[0];
       const name = (family ?? '').replace(/\+/g, ' ');
       return `@font-face { font-family: '${name}'; font-style: normal; font-weight: 100 900;
@@ -120,5 +126,20 @@ describe('the presentation font source', () => {
     expect(all.slice(0, 2)).toEqual(['Arial', 'Arial Black']);
     expect(all.slice(-4)).toEqual(['Carlito', 'Lobster', 'Gelasio', 'Roboto']);
     expect(source.search('lob').map((e) => e.family)).toEqual(['Lobster']);
+  });
+
+  it("previews a row's name in the face the deck draws it with", async () => {
+    const { source, google } = setup(['Calibri']);
+    await source.loadDeckFonts();
+    google.stylesheets.length = 0;
+    // Calibri is drawn with Carlito: its name is fetched in Carlito.
+    await source.preview?.('Calibri');
+    expect(google.stylesheets).toHaveLength(1);
+    const url = new URL(google.stylesheets[0]);
+    expect(url.searchParams.get('family')?.split(':')[0]).toBe('Carlito');
+    expect(url.searchParams.get('text')).toBe('Calibri');
+    // A family with nothing to show it in fetches nothing.
+    expect(await source.preview?.('Nowhere Sans')).toBeUndefined();
+    expect(google.stylesheets).toHaveLength(1);
   });
 });
