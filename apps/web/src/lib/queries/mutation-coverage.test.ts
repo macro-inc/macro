@@ -155,7 +155,7 @@ const policies = {
   LogPlannedSession:
     'custom: the session becomes an entry under its id; session and entry list links',
   StartTimerWithoutSession:
-    'authoritative: StartTimer for a server from before planned sessions',
+    'authoritative: StartTimer for a server that cannot report the session it replaced',
   StopTimerWithoutSession:
     'authoritative: StopTimer for a server from before planned sessions',
 } satisfies Record<
@@ -168,9 +168,10 @@ const policies = {
 
 // A mutation that makes a record (FE-81). `clientId` is the variable path of
 // the id the client chose for it; the test checks it is an ID the document
-// sends. `gap` says why the create does not show its record before the server
-// answers. A new create has a `clientId` and no `gap`: the gaps are the creates
-// still to move to the rule, and the list only shrinks.
+// sends; it cannot check that the code mints that id, queues under it or sends
+// an optimistic record, so read the call site before removing a `gap`. `gap`
+// says how the create departs from the rule. A new create has a `clientId` and
+// no `gap`: the gaps are the older creates, and the list only shrinks.
 const createVerb =
   /^(Create|Add|Insert|Log|Plan|Duplicate|Save|Send|Start)(?=[A-Z])/;
 const creates = {
@@ -179,10 +180,19 @@ const creates = {
   AddPropertyOption: { clientId: 'input.id' },
   LogTime: { clientId: 'input.id' },
   PlanTime: { clientId: 'input.id' },
-  LogPlannedSession: { clientId: 'input.id' },
+  LogPlannedSession: {
+    clientId: 'input.id',
+    gap: "no new id: the entry takes the planned session's, and the queue key is derived from it",
+  },
   SaveEmailDraft: { clientId: 'input.draftId' },
-  CreateCalendarEvent: { clientId: 'input.idempotencyKey' },
-  InsertCrmPipelineRows: { clientId: 'input.rows.id' },
+  CreateCalendarEvent: {
+    clientId: 'input.idempotencyKey',
+    gap: 'the key names the request; the server assigns the event id and the row is renamed',
+  },
+  InsertCrmPipelineRows: {
+    clientId: 'input.rows.id',
+    gap: 'queued without optimistic rows, under a key that is not a row id',
+  },
   SendEmailMessage: {
     clientId: 'input.attempt.attemptId',
     gap: 'the email outbox shows the message, not the cached thread',

@@ -21,8 +21,10 @@ three.
   - Mint the record's id on the client (`uuid` v7) and send it in the input. The
     server creates under it, and answers a repeat with the record the first
     request made.
-  - Pass the same id as `uuid`: it keys the queued mutation, so a resend
-    replaces the queued one and the create survives a reload or being offline.
+  - Pass the same id as `uuid`: it keys the queued mutation. A resend replaces
+    one still waiting; one already out is sent too, and the server's answer to
+    a repeat keeps a single record. The queue is stored, so the create
+    survives a reload or being offline.
   - The optimistic response is the complete record, as the server will return
     it; the reply replaces it in place.
   - `updates` link the record into every cached list it belongs in
