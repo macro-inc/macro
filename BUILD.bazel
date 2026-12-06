@@ -1,0 +1,13 @@
+load("//bazel/rust:root_files.bzl", "rust_root_files")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "Cargo.lock",
+    "Cargo.toml",
+    "clippy.toml",
+])
+
+# The .sqlx query-cache files each crate uses, files crates include from the
+# root package, and //:local_stack_bins: every binary `just run_local` runs.
+rust_root_files()

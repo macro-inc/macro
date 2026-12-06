@@ -1,0 +1,6 @@
+# Directories Bazel never loads packages from: package-manager and cargo output.
+ignore_directories([
+    "**/node_modules",
+    "target",
+    "outputs",
+])
