@@ -1296,6 +1296,34 @@ describe('closing once a save is queued', () => {
       dispose();
     }
   });
+
+  it('says the event is gone when it is removed before its new Macro call is linked', async () => {
+    mocks.updateEvent
+      .mockResolvedValueOnce({ id: 'event-1' })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('event not found'), { code: 'not_found' })
+      );
+    const { hook, dispose, saved } = editor(
+      { ...savedEvent, location: '' },
+      true
+    );
+    try {
+      await hook.save({
+        ...values,
+        title: 'Planning review',
+        location: '',
+        description: '',
+        guestEmails: [],
+      });
+      expect(mocks.updateEvent).toHaveBeenCalledTimes(2);
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This event was deleted or cancelled.'
+      );
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('guests of an event the viewer was invited to', () => {

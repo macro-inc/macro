@@ -615,7 +615,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       closeAccepted();
     } catch (error) {
       const subtext = error instanceof Error ? error.message : undefined;
-      if (calendarSaved) {
+      if (calendarSaved && !isCalendarEventGone(error)) {
         if (existingMeetingUrl) {
           toast.alert(t('calendar.callDetailsNotUpdated'));
           closeAccepted();
