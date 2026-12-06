@@ -37,9 +37,11 @@ import {
   isAgent,
   type Measured,
   mostHoldMs,
+  type Other,
   onText,
   peerTopic,
   peerTurns,
+  talking,
   turnTimes,
 } from '../peer.ts';
 import type { ReplaySession } from '../replay.ts';
@@ -403,13 +405,18 @@ export const live = ({
     made.on(voice.AgentSessionEventTypes.AgentStateChanged, ({ newState }) => {
       if (newState === 'speaking') speakingAt = Date.now();
     });
-    const others = () =>
+    // A recorded call has Macro's transcription agent (a LiveKit agent) and
+    // recorder in the room: they never talk, so they never keep turns off data.
+    const others = (): readonly Other[] =>
       [...(joined?.remoteParticipants.values() ?? [])].map((participant) => ({
         identity: participant.identity,
         agent: isAgent(participant.attributes),
+        service:
+          participant.kind === ParticipantKind.AGENT ||
+          participant.kind === ParticipantKind.EGRESS,
       }));
     const agentsOnly = () => {
-      const here = others();
+      const here = talking(others());
       return here.length > 0 && here.every(({ agent }) => agent);
     };
     /** Manual turns while every other participant is an agent that sends its turns; LiveKit's own otherwise. */
@@ -517,7 +524,7 @@ export const live = ({
         emit('peer.end', { who, n: turn.n, done: turn.done === true });
         release('end');
         // Done with the call: the last word was theirs, and nobody else is left to talk to.
-        if (turn.done === true && others().length <= 1) peerDone();
+        if (turn.done === true && talking(others()).length <= 1) peerDone();
         return;
       }
       got = turn.n;
