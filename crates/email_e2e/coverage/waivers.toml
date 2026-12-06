@@ -225,7 +225,7 @@ reason = "an agent teammate snapshots a message of its own mailbox at the mail v
 
 [[entry_point]]
 entry = "http GET /email/agent-mailbox/snapshots/{snapshotId}"
-reason = "a channel participant reads an agent teammate's snapshot of its own mail for a channel card (crates/agent_mailbox, whose router, snapshot service and store have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+reason = "a channel participant reads a stored snapshot of a message from an agent teammate's own mailbox, for a channel card, after a check that they are in the channel (crates/agent_mailbox, whose router, snapshot service and store have their own tests); it reads no user's Gmail or Outlook inbox"
 
 # ------------------------------------------------------- not reached yet
 #
