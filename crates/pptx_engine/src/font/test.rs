@@ -127,6 +127,104 @@ fn arabic_and_hebrew_fall_back_to_a_face_in_the_same_style() {
     assert_eq!(db.family(simplified), "Noto Naskh Arabic");
 }
 
+const CALADEA_FILE: &[u8] = include_bytes!("../../fonts/Caladea-Regular.ttf");
+const INTER_VARIABLE: &[u8] = include_bytes!("../../../fig_engine/fonts/InterVariable.ttf");
+
+/// `sfnt` in a WOFF 1.0 container with its tables stored uncompressed.
+fn woff_of(sfnt: &[u8]) -> Vec<u8> {
+    let be16 = |at: usize| u16::from_be_bytes([sfnt[at], sfnt[at + 1]]);
+    let be32 = |at: usize| u32::from_be_bytes(sfnt[at..at + 4].try_into().unwrap());
+    let count = usize::from(be16(4));
+    let mut directory = Vec::new();
+    let mut data = Vec::new();
+    let start = 44 + 20 * count;
+    for k in 0..count {
+        let record = 12 + 16 * k;
+        let (tag, sum) = (be32(record), be32(record + 4));
+        let (offset, length) = (be32(record + 8) as usize, be32(record + 12) as usize);
+        let at = (start + data.len()) as u32;
+        directory.extend_from_slice(&tag.to_be_bytes());
+        directory.extend_from_slice(&at.to_be_bytes());
+        directory.extend_from_slice(&(length as u32).to_be_bytes());
+        directory.extend_from_slice(&(length as u32).to_be_bytes());
+        directory.extend_from_slice(&sum.to_be_bytes());
+        data.extend_from_slice(&sfnt[offset..offset + length]);
+        data.resize(data.len().next_multiple_of(4), 0);
+    }
+    let mut out = Vec::new();
+    out.extend_from_slice(b"wOFF");
+    out.extend_from_slice(&sfnt[0..4]);
+    out.extend_from_slice(&((start + data.len()) as u32).to_be_bytes());
+    out.extend_from_slice(&(count as u16).to_be_bytes());
+    out.extend_from_slice(&[0u8; 2]);
+    out.extend_from_slice(&(sfnt.len() as u32).to_be_bytes());
+    out.extend_from_slice(&[0u8; 24]);
+    out.extend_from_slice(&directory);
+    out.extend_from_slice(&data);
+    out
+}
+
+#[test]
+fn registers_web_font_containers() {
+    let mut db = FontDb::new();
+    assert_eq!(db.register(woff_of(CALADEA_FILE)).len(), 1);
+    let face = db.select("Caladea", false, false).unwrap().face;
+    assert_eq!(db.family(face), "Caladea");
+    let mut plain = FontDb::new();
+    plain.register(CALADEA_FILE.to_vec());
+    let a = plain.glyph(FaceId(0), 'a').unwrap();
+    assert_eq!(db.advance(face, a), plain.advance(FaceId(0), a));
+    assert!(db.register(b"wOFF damaged".to_vec()).is_empty());
+}
+
+#[test]
+fn variable_fonts_draw_their_regular_and_bold_instances() {
+    let mut db = FontDb::new();
+    let ids = db.register(INTER_VARIABLE.to_vec());
+    assert_eq!(ids.len(), 2, "regular and bold");
+    let family = db.family(ids[0]).to_owned();
+    assert_eq!(db.family(ids[1]), family);
+    let regular = db.select(&family, false, false).unwrap();
+    let bold = db.select(&family, true, false).unwrap();
+    assert_ne!(regular.face, bold.face);
+    assert!(!bold.synthetic_bold, "a real bold instance");
+    let glyph = db.glyph(bold.face, 'm').unwrap();
+    assert!(db.advance(bold.face, glyph) > db.advance(regular.face, glyph));
+    let bounds = |face| {
+        let path = db.outline(face, glyph).unwrap();
+        path.bounds().map(|b| b.w)
+    };
+    assert!(bounds(bold.face) > bounds(regular.face));
+}
+
+#[test]
+fn resolves_families_without_noting_them_missing() {
+    let mut db = FontDb::new();
+    for file in ["Carlito-Regular.ttf", "LiberationSerif-Regular.ttf"] {
+        let path = format!("{}/fonts/{file}", env!("CARGO_MANIFEST_DIR"));
+        db.register(std::fs::read(path).expect("font file"));
+    }
+    assert_eq!(db.resolve("Carlito"), Resolution::Exact);
+    assert_eq!(
+        db.resolve("Calibri"),
+        Resolution::Substitute {
+            drawn_with: "Carlito".into()
+        }
+    );
+    assert_eq!(
+        db.resolve("Some Corporate Serif"),
+        Resolution::Fallback {
+            drawn_with: "Liberation Serif".into()
+        }
+    );
+    assert!(db.missing_families().is_empty());
+    assert_eq!(
+        substitutes_for(" Georgia "),
+        &["Gelasio", "Liberation Serif"]
+    );
+    assert!(substitutes_for("Lobster").is_empty());
+}
+
 #[test]
 fn georgia_uses_gelasio() {
     let db = fonts();

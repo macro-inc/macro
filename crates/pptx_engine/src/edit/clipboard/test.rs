@@ -483,7 +483,7 @@ fn slides_paste_after_a_slide_in_the_same_deck_keeping_links_between_them() {
 fn pasting_reaches_collaborators_with_its_parts() {
     let mut seeding = blank();
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     let mut a = Presentation::from_entries(entries.clone(), 2).unwrap();
     let mut b = Presentation::from_entries(entries, 3).unwrap();
     let payload = source().copy_shapes(0, &[3, 7]).unwrap();
