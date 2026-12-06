@@ -1,6 +1,7 @@
 import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
+import { effectiveDockerfile } from './prebuilt-dockerfile';
 
 export class EcrImage extends pulumi.ComponentResource {
   public ecr: awsx.ecr.Repository;
@@ -78,29 +79,7 @@ export class EcrImage extends pulumi.ComponentResource {
       { parent: this }
     );
 
-    const usePrebuiltServiceBinaries =
-      process.env.USE_PREBUILT_SERVICE_BINARIES === 'true';
-    const prebuiltDockerfiles: { [key: string]: string } = {
-      'docker/Dockerfile': 'docker/Dockerfile.prebuilt',
-      'docker/Dockerfile.convert_service':
-        'docker/Dockerfile.convert_service.prebuilt',
-      'docker/Dockerfile.search_processing_service':
-        'docker/Dockerfile.search_processing_service.prebuilt',
-    };
-    const effectiveDockerfile = (() => {
-      if (!usePrebuiltServiceBinaries) {
-        return dockerfile;
-      }
-
-      const dockerfileKey = dockerfile ?? 'docker/Dockerfile';
-      const prebuiltDockerfile = prebuiltDockerfiles[dockerfileKey];
-      if (!prebuiltDockerfile) {
-        throw new Error(
-          `No prebuilt Dockerfile mapping configured for ${dockerfileKey}`
-        );
-      }
-      return prebuiltDockerfile;
-    })();
+    const effective = effectiveDockerfile(dockerfile);
 
     this.image = new awsx.ecr.Image(
       imageId,
@@ -108,9 +87,7 @@ export class EcrImage extends pulumi.ComponentResource {
         imageTag: 'latest',
         context: imagePath,
         platform: `${platform.family}/${platform.architecture}`,
-        dockerfile: effectiveDockerfile
-          ? `${imagePath}/${effectiveDockerfile}`
-          : undefined,
+        dockerfile: effective ? `${imagePath}/${effective}` : undefined,
         repositoryUrl: this.ecr.url,
         args: buildArgs,
       },
