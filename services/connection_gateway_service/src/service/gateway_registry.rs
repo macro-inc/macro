@@ -417,7 +417,10 @@ pub fn new_gateway_id() -> GatewayId {
     GatewayId(uuid::Uuid::now_v7().to_string())
 }
 
-/// `id` as a gateway id, if it has the shape [new_gateway_id] gives one.
+/// `id` as a gateway id, if it is a UUID of any version ([new_gateway_id]
+/// mints v7 ones), spelled as stored so it matches the rows naming it. A
+/// registry entry whose key is not one is never read, so a gateway it names
+/// counts as missing.
 pub(crate) fn parse_gateway_id(id: &str) -> Option<GatewayId> {
     uuid::Uuid::try_parse(id).ok()?;
     Some(GatewayId(id.to_owned()))

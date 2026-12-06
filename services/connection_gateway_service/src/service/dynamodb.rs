@@ -596,8 +596,8 @@ pub struct DynamoDbGatewayRegistry {
     table_name: String,
 }
 
-/// The registry entry `item` holds, or `None` without a gateway id of the
-/// shape instances mint. A time it does not hold readably is `None` in the
+/// The registry entry `item` holds, or `None` unless its SK is a UUID (see
+/// [parse_gateway_id]). A time it does not hold readably is `None` in the
 /// record.
 fn read_gateway_record(item: &HashMap<String, AttributeValue>) -> Option<GatewayRecord> {
     let number = |name: &str| item.get(name)?.as_n().ok()?.parse::<u64>().ok();
@@ -716,14 +716,19 @@ impl GatewayRegistry for DynamoDbGatewayRegistry {
             .iter()
             .filter_map(|item| {
                 let record = read_gateway_record(item);
-                if record
-                    .as_ref()
-                    .is_none_or(|record| record.booted_at.is_none() || record.heartbeat_at.is_none())
-                {
-                    tracing::warn!(
-                        gateway_id = record.as_ref().map(|record| record.gateway_id.0.as_str()),
-                        "a gateway registry item is missing attributes; nothing is concluded from what it lacks"
-                    );
+                match &record {
+                    None => tracing::warn!(
+                        "a gateway registry item has no UUID key; it is skipped, so the gateway \
+                         it may name counts as missing"
+                    ),
+                    Some(record) if record.booted_at.is_none() || record.heartbeat_at.is_none() => {
+                        tracing::warn!(
+                            gateway_id = record.gateway_id.0.as_str(),
+                            "a gateway registry item is missing attributes; nothing is concluded \
+                             from what it lacks"
+                        );
+                    }
+                    Some(_) => {}
                 }
                 record
             })
