@@ -31,11 +31,9 @@ Layers: core, inbound, outbound
 - `EntityAccessServiceImpl::for_one_query` shares reads within one request only.
 - CRM receipts and audiences need current `team_user.crm_access` or an admin/owner role;
   CRM denial removes only team grants.
-- Access checks never follow merged CRM ids (`crm_company_aliases`/`crm_contact_aliases`):
-  boundaries call `current_entity_id` first, then authorize and write the returned id. A
-  wrapper service must delegate both merge lookups. Activity keeps rows under old ids, so
-  its readers call `visible_crm_history`: it resolves the batch (`merged_crm_entity_ids`)
-  and checks only the records the ids name now.
+- Access checks never follow CRM merges (`crm_*_aliases`): boundaries call
+  `current_entity_id` first, then authorize and write that id; old-id activity rows use
+  `visible_crm_history`. A wrapper must delegate both merge lookups.
 - Several lookups are fenced by record id or viewer row against stale statistics
   (team-bot CRM lookups, pipeline channel sources, `queries/share_provenance/`); keep the
   fences and their statement timeouts.
