@@ -115,3 +115,46 @@ test('Space still types a space while editing text', async ({ page }) => {
     )
     .toContain(' now');
 });
+
+test('Space with a text shape selected arms panning without typing', async ({
+  page,
+}) => {
+  await open(page);
+  const stage = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stage) throw new Error('The stage is not visible.');
+  const scale = stage.width / 960;
+  // Select slide 1's title without editing it.
+  await page.mouse.click(
+    stage.x + (72 + 408) * scale,
+    stage.y + (168 + 58) * scale
+  );
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  const title = () =>
+    page.evaluate(async () => {
+      const deck = await window.pptxFixture.engine()?.outline();
+      return deck?.slides[0].shapes.find((s) => s.id === 2)?.paragraphs?.[0]
+        ?.text;
+    });
+  const before = await title();
+  await page.keyboard.down(' ');
+  expect(await cursorOf(page, 'pptx-stage')).toBe('grab');
+  await page.keyboard.up(' ');
+  await expect(page.getByTestId('pptx-caret')).toHaveCount(0);
+  expect(await title()).toBe(before);
+});
+
+test('letting go of the middle button ends the pan while the left stays down', async ({
+  page,
+}) => {
+  await open(page);
+  await zoomIn(page);
+  const at = await stageCenter(page);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.up({ button: 'middle' });
+  const before = await scrollOf(page);
+  await page.mouse.move(at.x - 120, at.y - 80, { steps: 6 });
+  expect(await scrollOf(page)).toEqual(before);
+  await page.mouse.up({ button: 'left' });
+});
