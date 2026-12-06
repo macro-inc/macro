@@ -11,6 +11,7 @@ mod host_scope;
 mod overcommit;
 mod overcommit_scenario;
 mod release_channels;
+mod search;
 mod usage;
 
 use chrono::{Duration, TimeZone};
@@ -668,6 +669,7 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
 mod enrollment;
 
 mod capacity;
+mod image_catalog;
 mod image_upgrades;
 mod moves;
 mod runtime_updates;
