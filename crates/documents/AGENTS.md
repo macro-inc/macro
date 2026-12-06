@@ -21,10 +21,17 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   spawn the AI-edit worker call, so a client disconnect drops it.
 - Word rooms are written (`word_document/seed.rs`) and read through
   `docx_engine::collab::loro`, which mirrors the web's `docx-loro.ts`.
+- With the owner's `docx-live-export` flag on, Word readers read the room
+  (`domain/docx_live.rs`): `/export` through `DocxLiveCopy`, copies (not of an
+  earlier version), `get_document_text` and email PDFs (`live_word_pdf`, via
+  the convert service). Flag off, no room, or a room nobody
+  seeded: the upload, as before. Search still indexes the upload's PDF.
 - `pg_released_attachments.rs` and `import_copies::trash_copy` mirror
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via
   `link_live_document_email`, whose lock orders the link against the drain.
+- Presentation writes are conditional on the version read
+  (`save_document_if_latest`); a newer version means retry or 409, never overwrite.
 - Wire `DocumentAudience` wherever sharing can change, so `document.updated`
   names users who lost access.
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
