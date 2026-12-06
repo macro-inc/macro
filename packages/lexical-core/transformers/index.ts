@@ -9,6 +9,7 @@ import { CUSTOM_TRANSFORMERS } from './customTransformers';
 import { I_DATABASE_QUERY, I_DATABASE_QUERY_BLOCK } from './databaseQuery';
 import { createDetailsTransformer } from './details';
 import { I_HTML_RENDER } from './htmlRender';
+import { TEXT_COLOR_TRANSFORMERS } from './htmlTextFormats';
 import { I_IMAGE_CONSTRAINED, IMAGE, listItemImage } from './image';
 import {
   E_BLOCK_EQUATION_NODE,
@@ -114,6 +115,7 @@ export const INTERNAL_TRANSFORMERS: Transformer[] = [
   I_CONNECT_APP,
   I_ACCOUNT_MANAGER_REQUEST,
   I_WATERMARK,
+  ...TEXT_COLOR_TRANSFORMERS, // Before CUSTOM: also exports the HTML-only formats
   ...CUSTOM_TRANSFORMERS,
   ESCAPED_AUTO_LINK,
   AUTO_LINK,
@@ -234,6 +236,7 @@ export const ALL_TRANSFORMERS: Transformer[] = [
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
   ...HTML_ENTITY_TRANSFORMERS,
+  ...TEXT_COLOR_TRANSFORMERS, // Before CUSTOM: also exports the HTML-only formats
   ...CUSTOM_TRANSFORMERS,
   ESCAPED_AUTO_LINK,
   AUTO_LINK,

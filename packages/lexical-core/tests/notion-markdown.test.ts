@@ -515,12 +515,22 @@ After outer`);
     ]);
   });
 
-  it('keeps span text, applies underline, and drops block attributes', () => {
+  it('keeps span text, applies underline and colors, and drops block attributes', () => {
     const [paragraph] = convert(
-      '<span underline="true">Under</span> and <span color="red">red</span> text {color="blue"}'
+      '<span underline="true">Under</span> and <span color="red">red</span> <span color="yellow_bg">marked</span> <span color="default">plain</span> text {color="blue"}'
     );
-    expect(text(paragraph)).toBe('Under and red text');
-    expect(children(paragraph)[0]).toMatchObject({ text: 'Under', format: 8 });
+    expect(text(paragraph)).toBe('Under and red marked plain text');
+    expect(children(paragraph)).toMatchObject([
+      { text: 'Under', format: 8 },
+      { text: ' and ', style: '' },
+      { text: 'red', style: 'color: var(--md-text-red);' },
+      { text: ' ', style: '' },
+      {
+        text: 'marked',
+        style: 'background-color: var(--md-bg-yellow);',
+      },
+      { text: ' plain text', style: '' },
+    ]);
   });
 
   it('strips toggle markers from headings', () => {

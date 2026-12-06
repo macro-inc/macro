@@ -16,4 +16,21 @@ export default {
   missingContact: 'Missing contact',
   missingDatabase: 'Missing database',
   missingCall: 'Missing call',
+  // Text color menu and slash commands for document text.
+  color: 'Color',
+  lastUsedColors: 'Last used',
+  textColor: 'Text color',
+  backgroundColor: 'Background color',
+  defaultColor: 'Default',
+  // A background color by name, e.g. "Red background".
+  colorBackground: '{{color}} background',
+  colorGray: 'Gray',
+  colorBrown: 'Brown',
+  colorOrange: 'Orange',
+  colorYellow: 'Yellow',
+  colorGreen: 'Green',
+  colorBlue: 'Blue',
+  colorPurple: 'Purple',
+  colorPink: 'Pink',
+  colorRed: 'Red',
 };

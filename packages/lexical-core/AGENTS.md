@@ -42,5 +42,9 @@ explicit unlinks and canvas text.
   imports, ignoring code, comments and escaped tags; both parsers read
   `crates/import_notion/fixtures/database_occurrences.md`. Keep malformed and
   external URLs, code and unmapped anchors intact.
+- Text colors are palette names in TextNode `style` (`utils/text-color.ts`);
+  readers draw only those names. `TEXT_COLOR_TRANSFORMERS` sit before
+  `CUSTOM_TRANSFORMERS` in the internal sets (Lexical exports through the first
+  text-match transformer that answers); external Markdown omits them.
 - Creation-time snapshots write explicit root pins as `pending:<definitionId>`;
   omit initial pins to keep the blank golden snapshot.

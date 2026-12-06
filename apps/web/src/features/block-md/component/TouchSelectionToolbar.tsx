@@ -67,6 +67,7 @@ export function TouchSelectionToolbar(props: {
   onInsertComment: () => void;
   onPaste: () => void;
   onEditWithAi: () => void;
+  onColor: () => void;
 }) {
   const options = createMemo<TouchOption[]>(() => {
     const list: TouchOption[] = [];
@@ -150,6 +151,11 @@ export function TouchSelectionToolbar(props: {
       if (hasNativeEditMenu()) {
         list.push(pasteOption);
       }
+      list.push({
+        key: 'color',
+        content: () => <>Color</>,
+        onSelect: () => props.onColor(),
+      });
     }
     if (ENABLE_MARKDOWN_COMMENTS && props.canComment) {
       list.push({

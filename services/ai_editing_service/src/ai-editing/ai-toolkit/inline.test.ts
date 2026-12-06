@@ -157,6 +157,24 @@ describe('inline ops: scope + counts', () => {
     );
   });
 
+  it('$appendText / $prependText keep new text out of colored text', () => {
+    const { session, ids } = setup('<span background="yellow">Notes</span>');
+    const id = ids[0];
+    edit(session, () => $appendText($blockById(session, id), ' (draft)'));
+    edit(session, () => $prependText($blockById(session, id), 'DRAFT: '));
+    expect(
+      read(session, () =>
+        $blockById(session, id)
+          .getAllTextNodes()
+          .map((node) => [node.getTextContent(), node.getStyle()])
+      )
+    ).toEqual([
+      ['DRAFT: ', ''],
+      ['Notes', 'background-color: var(--md-bg-yellow);'],
+      [' (draft)', ''],
+    ]);
+  });
+
   it('formatting a substring preserves surrounding formats, scopes the span', () => {
     // whole "two three four" span is bold; italicize only "three"
     const { session, ids } = setup('one **two three four** five');

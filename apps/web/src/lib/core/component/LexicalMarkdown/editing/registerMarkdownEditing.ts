@@ -32,6 +32,7 @@ import {
   draggableBlockPlugin,
   dragInsertPlugin,
   filePastePlugin,
+  HighlightShortcut,
   horizontalRulePlugin,
   keyboardShortcutsPlugin,
   listSwipeIndentPlugin,
@@ -62,6 +63,11 @@ import { createAccessoryStore } from '../plugins/node-accessory';
 import { normalizeEnterPlugin } from '../plugins/normalize-enter/';
 import { restoreFocusPlugin } from '../plugins/restore-focus';
 import { snippetsPlugin } from '../plugins/snippets';
+import {
+  lastTextColor,
+  rememberTextColor,
+} from '../plugins/text-color/recentTextColors';
+import { $toggleTextColor } from '../plugins/text-color/textColor';
 import type { MentionLinkResolver } from '../plugins/text-paste/textPastePlugin';
 import { createMenuOperations } from '../shared/inlineMenu';
 import {
@@ -206,7 +212,27 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
     .use(
       keyboardShortcutsPlugin({
         shortcuts: [
-          ...DefaultShortcuts,
+          // Documents color text instead of using the Highlight format: its
+          // shortcut toggles the color last applied.
+          ...DefaultShortcuts.filter(
+            (shortcut) => shortcut !== HighlightShortcut
+          ),
+          {
+            label: `${IS_MAC ? 'meta' : 'ctrl'}+shift+h`,
+            test: (e) =>
+              e.code === 'KeyH' &&
+              e.shiftKey &&
+              (IS_MAC ? e.metaKey : e.ctrlKey),
+            handler: (editor) => {
+              const user = userId();
+              const choice = lastTextColor(user);
+              editor.update(() => {
+                $toggleTextColor(choice);
+              });
+              if (user) rememberTextColor(user, choice);
+            },
+            priority: 0,
+          },
           {
             label: `${IS_MAC ? 'meta' : 'ctrl'}+shift+o`,
             test: (e) =>

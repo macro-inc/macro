@@ -176,6 +176,18 @@ export function keyboardShortcutsPlugin(props: KeyboardShortcutPluginProps) {
     registerKeyboardShortcutsPlugin(editor, props);
 }
 
+/** Toggles the Highlight format; documents replace it with text colors. */
+export const HighlightShortcut: Shortcut = {
+  label: `${META_OR_CTRL}+shift+h`,
+  test: (e) => {
+    return e.code === 'KeyH' && metaOrCtrl(e.metaKey, e.ctrlKey);
+  },
+  handler: (editor) => {
+    editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'highlight');
+  },
+  priority: 0,
+};
+
 export const DefaultShortcuts: Shortcut[] = [
   {
     label: `${META_OR_CTRL}+shift+x`,
@@ -199,16 +211,7 @@ export const DefaultShortcuts: Shortcut[] = [
     },
     priority: 0,
   },
-  {
-    label: `${META_OR_CTRL}+shift+h`,
-    test: (e) => {
-      return e.code === 'KeyH' && metaOrCtrl(e.metaKey, e.ctrlKey);
-    },
-    handler: (editor) => {
-      editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'highlight');
-    },
-    priority: 0,
-  },
+  HighlightShortcut,
 ];
 
 const blockShortcut = (

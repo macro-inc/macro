@@ -319,6 +319,31 @@ When an editor's selection spans two or more checklist items, the button reads
 **N tasks** and creates one task per item without opening the composer; each
 item is replaced by its task mention and a **Created N tasks** toast appears.
 
+## Text colors
+
+Markdown documents (and tasks and project descriptions) color text with a named
+palette: Default, Gray, Brown, Orange, Yellow, Green, Blue, Purple, Pink and
+Red, as a text color or a background. The colors follow the theme, so check one
+in light and dark.
+
+- **Desktop:** the selection toolbar's **A** button opens **Color**, with
+  **Last used** (up to five, per person and device), **Text color** and
+  **Background color**; the current color is checked. **⌘/Ctrl+Shift+H**
+  applies the last used color, or a yellow background before any is used, and
+  removes it when the whole selection already has it.
+- **Slash menu:** `/red`, `/red background`, `/default` and `/default
+  background` color all the text of the current block and keep the color for
+  what is typed next.
+- **Touch:** **Color** in the touch selection toolbar opens a sheet with both
+  rows of swatches; each tap colors the selection and leaves the sheet open.
+
+The older Highlight format (accent-colored text, `==text==`) is no longer
+offered in documents but still renders; applying any color, Default included,
+removes it from that text.
+Channels, comments and email keep Highlight. Colors are saved in the document's
+internal Markdown as `<span color="red" background="yellow">`, so AI edits and
+the SDK keep them. Downloaded or copied Markdown drops them and keeps the text.
+
 ## Images in lists
 
 An image inserted or dropped while the caret is in a list item goes under that

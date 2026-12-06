@@ -44,7 +44,7 @@ export function $setBlockType(
   return $retypeContainer(session, block, make());
 }
 
-/** Rewrite a block's inline content to plain text, keeping its type and id. Always strips any inline formatting (bold, italic, underline, etc.) on the kept node. */
+/** Rewrite a block's inline content to plain text, keeping its type and id. Always strips any inline formatting (bold, italic, underline, etc.) and text color on the kept node. */
 export function $setText(block: ElementNode, text: string): void {
   // A code block's children are code-highlight nodes (re-tokenized from the
   // block's text by Prism), so we use `setCode`, which splices the whole
@@ -58,6 +58,7 @@ export function $setText(block: ElementNode, text: string): void {
   if (existing) {
     existing.setTextContent(text);
     existing.setFormat(0);
+    existing.setStyle('');
     for (const child of children) {
       if (child !== existing) child.remove();
     }

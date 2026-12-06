@@ -1,6 +1,12 @@
 import { registerRichText } from '@lexical/rich-text';
 import { InlineSearchNode } from '@macro-inc/lexical-core';
-import { $createParagraphNode, $getRoot, createEditor } from 'lexical';
+import {
+  $createParagraphNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  createEditor,
+} from 'lexical';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMenuOperations } from '../../shared/inlineMenu';
 import {
@@ -12,7 +18,7 @@ import {
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
-function setup() {
+function setup(caretStyle = '') {
   const editor = createEditor({
     namespace: 'agent-slash-test',
     nodes: [InlineSearchNode],
@@ -31,7 +37,7 @@ function setup() {
     () => {
       const paragraph = $createParagraphNode();
       $getRoot().clear().append(paragraph);
-      paragraph.select();
+      paragraph.select().setStyle(caretStyle);
     },
     { discrete: true }
   );
@@ -50,6 +56,25 @@ describe('agent slash trigger', () => {
     const { editor, menu } = setup();
     editor.read(() => expect($getRoot().getTextContent()).toBe('/'));
     expect(menu.isOpen()).toBe(true);
+  });
+
+  it('keeps a colored caret’s search term in one search node', () => {
+    const red = 'color: var(--md-text-red);';
+    const { editor } = setup(red);
+    editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) selection.insertText('re');
+      },
+      { discrete: true }
+    );
+    editor.read(() => {
+      const nodes = $getRoot().getAllTextNodes();
+      expect(
+        nodes.map((node) => [node.getTextContent(), node.getStyle()])
+      ).toEqual([['/re', red]]);
+      expect(nodes[0]).toBeInstanceOf(InlineSearchNode);
+    });
   });
 
   it.each([null, 'instructions'])(

@@ -102,6 +102,7 @@ import {
 } from '../util/insertAtSavedPoint';
 import { CommentButton } from './CommentButton';
 import { FormatTools } from './FormatTools';
+import { TextColorDrawer } from './TextColorDrawer';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
 const MENU_ID = 'markdown-popup';
@@ -149,6 +150,7 @@ export function MarkdownPopup(props: {
   // On touch devices the AI-edit instruction is typed in a drawer instead of
   // the popup's inline input; the drawer outlives the popup.
   const [aiEditDrawerOpen, setAiEditDrawerOpen] = createSignal(false);
+  const [textColorDrawerOpen, setTextColorDrawerOpen] = createSignal(false);
   const [aiEditInput, setAiEditInput] = createSignal('');
 
   onMount(() => {
@@ -866,6 +868,10 @@ export function MarkdownPopup(props: {
             onInsertComment={handleInsertComment}
             onPaste={() => fireAndForget(handlePaste(), 'markdown-editor')}
             onEditWithAi={handleOpenAiEditDrawer}
+            onColor={() => {
+              setTextColorDrawerOpen(true);
+              setPopupVisible(false);
+            }}
           />
         </GeneralizedPopup>
       </Show>
@@ -974,6 +980,14 @@ export function MarkdownPopup(props: {
               ? 'ai-edit-highlight ai-edit-highlight-running'
               : 'ai-edit-highlight'
           }
+        />
+      </Show>
+      <Show when={isTouchDevice()}>
+        <TextColorDrawer
+          open={textColorDrawerOpen()}
+          onOpenChange={setTextColorDrawerOpen}
+          editor={editor}
+          selection={state.editor.md.selection}
         />
       </Show>
       <Show when={isTouchDevice()}>

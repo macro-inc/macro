@@ -30,7 +30,6 @@ import ListChecks from '@icon/system/regular/list-checks.svg';
 import ListNumbers from '@icon/system/regular/list-numbers.svg';
 import Minus from '@icon/system/regular/minus.svg';
 import One from '@icon/system/regular/number-one.svg';
-import TextHighlight from '@icon/system/regular/paint-roller.svg';
 import PlusSquare from '@icon/system/regular/plus-square.svg';
 import Quote from '@icon/system/regular/quotes.svg';
 import TextAA from '@icon/system/regular/text-aa.svg';
@@ -85,6 +84,7 @@ import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentButton } from './CommentButton';
 import { MediaSelector } from './MediaSelector';
 import { TableInsert } from './TableInsert';
+import { TextColorMenu } from './TextColorMenu';
 
 function VerticalBar() {
   return <div class="w-px mx-1 h-full bg-edge"></div>;
@@ -157,7 +157,6 @@ type InlineFormat =
   | 'italic'
   | 'underline'
   | 'strikethrough'
-  | 'highlight'
   | 'code'
   | 'superscript'
   | 'subscript';
@@ -170,7 +169,6 @@ const InlineIcons: Record<
   italic: TextItalic,
   underline: TextUnderline,
   strikethrough: TextStriketrough,
-  highlight: TextHighlight,
   code: TextCode,
   superscript: TextSuper,
   subscript: TextSub,
@@ -181,7 +179,6 @@ const InlineShortcuts: Partial<Record<InlineFormat, ValidHotkey>> = {
   italic: 'cmd+i',
   underline: 'cmd+u',
   strikethrough: 'shift+cmd+x',
-  highlight: 'shift+cmd+h',
   code: 'cmd+e',
 } as const;
 
@@ -190,7 +187,6 @@ const InlineLabels: Record<InlineFormat, string> = {
   italic: 'Italic',
   underline: 'Underline',
   strikethrough: 'Strikethrough',
-  highlight: 'Highlight',
   code: 'Inline code',
   superscript: 'Superscript',
   subscript: 'Subscript',
@@ -496,7 +492,6 @@ export function FormatTools(props: {
     'italic',
     'underline',
     'strikethrough',
-    'highlight',
   ];
 
   const MainFormatOptions: ElementName[] = [
@@ -735,7 +730,6 @@ export function FormatTools(props: {
   const MoreInlineFormats: InlineFormat[] = [
     'underline',
     'strikethrough',
-    'highlight',
     'code',
     'superscript',
     'subscript',
@@ -897,6 +891,12 @@ export function FormatTools(props: {
               class="size-4"
             />
           </Button>
+          <TextColorMenu
+            editor={editor()}
+            selection={selection()}
+            disabled={buttonIsDisabled()}
+            onCloseAutoFocus={() => lastFocusedEditor()?.focus()}
+          />
           <MoreInlineDropdown />
           <Toolbar.Divider />
           <TextBlockDropdown />

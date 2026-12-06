@@ -112,11 +112,16 @@ export function $replaceString(
   return count;
 }
 
+/** Whether new plain text can join this node: no formats and no text color. */
+function $isPlainTextNode(node: LexicalNode | null): node is TextNode {
+  return $isTextNode(node) && node.getFormat() === 0 && node.getStyle() === '';
+}
+
 /** Append plain text to the end of a block. Extends the trailing plain text node
  *  in place (preserving its id) when possible, else adds a new node. */
 export function $appendText(block: ElementNode, text: string): void {
   const last = block.getLastChild();
-  if ($isTextNode(last) && last.getFormat() === 0) {
+  if ($isPlainTextNode(last)) {
     last.setTextContent(last.getTextContent() + text);
   } else {
     block.append($createTextNode(text));
@@ -127,7 +132,7 @@ export function $appendText(block: ElementNode, text: string): void {
  *  node in place (preserving its id) when possible, else adds a new node. */
 export function $prependText(block: ElementNode, text: string): void {
   const first = block.getFirstChild();
-  if ($isTextNode(first) && first.getFormat() === 0) {
+  if ($isPlainTextNode(first)) {
     first.setTextContent(text + first.getTextContent());
   } else if (first) {
     first.insertBefore($createTextNode(text));
@@ -253,7 +258,9 @@ export function $wrapInBlock(
   return mutateMatches(block, needle, scope, (matchNode) => {
     if (existing) {
       const parent = matchNode.getParent();
-      const enclosing = parent ? $findMatchingParent(parent, existing.is) : null;
+      const enclosing = parent
+        ? $findMatchingParent(parent, existing.is)
+        : null;
       if (enclosing && $isElementNode(enclosing)) {
         existing.update(enclosing);
         return;

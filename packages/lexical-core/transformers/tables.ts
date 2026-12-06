@@ -28,7 +28,10 @@ import {
   CUSTOM_TRANSFORMERS,
   STANDARD_TRANSFORMERS,
 } from './customTransformers';
-import { HTML_TEXT_FORMAT_TRANSFORMERS } from './htmlTextFormats';
+import {
+  HTML_TEXT_FORMAT_TRANSFORMERS,
+  TEXT_COLOR_TRANSFORMERS,
+} from './htmlTextFormats';
 import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
 import {
   E_BLOCK_EQUATION_NODE,
@@ -169,6 +172,7 @@ const internalTransformersWithinTables: Transformer[] = [
   I_IMAGE_CONSTRAINED,
   IMAGE,
   I_VIDEO,
+  ...TEXT_COLOR_TRANSFORMERS,
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
   ...STANDARD_TRANSFORMERS,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes

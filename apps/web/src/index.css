@@ -360,6 +360,32 @@ body.tauri-ios {
   --color-email:       var(--color-communication);
 }
 
+/* Document text colors (`@macro-inc/lexical-core` text-color), stored by name
+   in text styles. Text is mixed toward ink until it reads on the page in light
+   and dark themes; backgrounds are tints. Redeclared on inverted surfaces so
+   they follow the local palette. */
+:root,
+[data-invert] {
+  --md-text-gray: var(--color-ink-subtle);
+  --md-text-brown: color-mix(in oklch, var(--color-amber) 50%, var(--color-ink));
+  --md-text-orange: color-mix(in oklch, var(--color-orange) 80%, var(--color-ink));
+  --md-text-yellow: color-mix(in oklch, var(--color-yellow) 60%, var(--color-ink));
+  --md-text-green: color-mix(in oklch, var(--color-green) 75%, var(--color-ink));
+  --md-text-blue: color-mix(in oklch, var(--color-blue) 85%, var(--color-ink));
+  --md-text-purple: color-mix(in oklch, var(--color-purple) 85%, var(--color-ink));
+  --md-text-pink: color-mix(in oklch, var(--color-pink) 85%, var(--color-ink));
+  --md-text-red: color-mix(in oklch, var(--color-red) 85%, var(--color-ink));
+  --md-bg-gray: color-mix(in oklch, var(--color-ink) 10%, transparent);
+  --md-bg-brown: color-mix(in oklch, var(--md-text-brown) 20%, transparent);
+  --md-bg-orange: color-mix(in oklch, var(--color-orange) 20%, transparent);
+  --md-bg-yellow: color-mix(in oklch, var(--color-yellow) 25%, transparent);
+  --md-bg-green: color-mix(in oklch, var(--color-green) 20%, transparent);
+  --md-bg-blue: color-mix(in oklch, var(--color-blue) 20%, transparent);
+  --md-bg-purple: color-mix(in oklch, var(--color-purple) 20%, transparent);
+  --md-bg-pink: color-mix(in oklch, var(--color-pink) 20%, transparent);
+  --md-bg-red: color-mix(in oklch, var(--color-red) 20%, transparent);
+}
+
 /* Scope the panel semantic itself so nested bg-panel consumers share the same
    inactive split chrome instead of only tinting the outer panel element.
    Lower lightness directly: mixing with ink reverses the effect in dark themes.
