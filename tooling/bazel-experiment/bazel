@@ -7,7 +7,16 @@
 #   tooling/bazel-experiment/bazel build //:local_stack_bins
 set -euo pipefail
 here="$(\cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(\cd "$here/../.." && pwd)"
+repo="$(\cd "$here/../.." && pwd -P)"
+# Bazel builds the workspace it is started in; this script writes the rc of the
+# checkout it lives in. Refuse to mix the two.
+case "$(pwd -P)/" in
+"$repo"/*) ;;
+*)
+  echo "bazel-experiment: run this from inside $repo (or use that workspace's own launcher)" >&2
+  exit 2
+  ;;
+esac
 state="${BAZEL_EXPERIMENT_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/bazel-experiment}"
 mkdir -p "$state"
 export BAZELISK_HOME="$state/bazelisk"

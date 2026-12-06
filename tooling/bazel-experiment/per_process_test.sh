@@ -9,7 +9,8 @@
 #
 # Build the target first (`bazel build --//bazel/rust:profile=test ...`, plus
 # the testdb flags for a `postgres` target). Uses testdb.sh's URLs; writes one
-# log per test and results.txt (exit code, test name) to <out-dir>.
+# log per test and results.txt (exit code, test name) to <out-dir>. Skips
+# #[ignore] tests, as nextest does; exits 1 if any test fails.
 set -uo pipefail
 
 if [ $# -ne 4 ]; then
@@ -27,7 +28,20 @@ path=$(sed -n 's/^test --test_env=PATH=//p' "$repo/.bazelrc.user" | tr -d "'")
 mkdir -p "$out"
 out=$(readlink -f "$out")
 cd "$runfiles" || exit 1
-"$bin" --list --format terse 2>/dev/null | sed -n 's/: test$//p' >"$out/tests.txt"
+list() {
+  "$bin" --list --format terse "$@" >"$out/list.raw" || {
+    echo "per_process_test: $bin --list failed" >&2
+    exit 1
+  }
+  sed -n 's/: test$//p' "$out/list.raw" | sort
+}
+list >"$out/all.txt"
+list --ignored >"$out/ignored.txt"
+comm -23 "$out/all.txt" "$out/ignored.txt" >"$out/tests.txt"
+if [ ! -s "$out/tests.txt" ]; then
+  echo "per_process_test: no tests to run in $bin" >&2
+  exit 1
+fi
 export bin out url redis path
 run_one() {
   name=$1
@@ -39,5 +53,7 @@ run_one() {
   echo "$? $name"
 }
 export -f run_one
-xargs -a "$out/tests.txt" -P "$jobs" -I{} bash -c 'run_one "$@"' _ {} >"$out/results.txt"
+# One name per line, taken literally (no xargs quote processing).
+xargs -d '\n' -n 1 -P "$jobs" -a "$out/tests.txt" bash -c 'run_one "$1"' _ >"$out/results.txt"
 awk '{print $1}' "$out/results.txt" | sort | uniq -c
+! grep -qv '^0 ' "$out/results.txt"

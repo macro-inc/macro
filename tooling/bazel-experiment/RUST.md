@@ -15,17 +15,18 @@ tooling/bazel-experiment/bazel build //:local_stack_bins           # every run_l
 tooling/bazel-experiment/assemble_local_stack.sh <dir>             # ...laid out for --binaries-dir
 just run_local --no-doppler --binaries-dir <dir> --instance <name> # boot the stack on them
 tooling/bazel-experiment/bazel test //...                          # the tests that need no services
-tooling/bazel-experiment/testdb.sh up                              # Postgres + Redis as CI sets them up
-tooling/bazel-experiment/bazel test $(tooling/bazel-experiment/testdb.sh flags) //...  # every test
+tooling/bazel-experiment/testdb.sh up                              # Postgres + Redis as CI sets them up (in nix develop)
+tooling/bazel-experiment/bazel test $(tooling/bazel-experiment/testdb.sh flags) //...  # every test but `checkout`
 tooling/bazel-experiment/testdb.sh down
 tooling/bazel-experiment/bazel build --config=clippy //...         # clippy, rust.just's flags
 ```
 
 All Bazel state (output root, disk cache, repository cache, bazelisk) lives
 under `~/.local/state/bazel-experiment/`; the disk cache is shared by every
-worktree. No `nix develop` is needed: the launcher evaluates the dev shell once
-per flake input change (`nix print-dev-env`, cached and GC-pinned) and hands
-its toolchain environment to Bazel.
+worktree. Bazel needs no `nix develop`: the launcher evaluates the dev shell
+once per flake input change (`nix print-dev-env`, cached and GC-pinned) and
+hands its toolchain environment to Bazel. `testdb.sh up` does need it, for
+`sqlx` and `psql`.
 
 ## Layout
 
@@ -255,24 +256,32 @@ The disk cache is shared by every worktree (`~/.local/state/bazel-experiment/dis
 ## Tests
 
 `bazel test` builds in the `test` profile (`cargo test --workspace`'s
-features, with dev-dependencies). The generator emits 535 `rust_test` targets
-over 377 members: a `lib_test` per library (`cargo test --lib`) and one target
-per integration test file, each with its package's features, its
-dev-dependencies and, as runfiles, the binaries its sources name through
-`CARGO_BIN_EXE_*`. Doc tests and benches are not built (CI's nextest doesn't
-run doc tests either).
+features, with dev-dependencies). The generator emits 584 `rust_test` targets
+over 377 members: a `lib_test` per library (`cargo test --lib`, 377), a
+`bin_test_<bin>` per binary whose own modules hold a test (`cargo test
+--bins`, 49), and one target per integration test file (158), each with its
+package's features, its dev-dependencies and, as runfiles, the binaries its
+sources name through `CARGO_BIN_EXE_*`. Doc tests and benches are not built
+(CI's nextest doesn't run doc tests either).
+
+A binary's test target exists only when the walk from its `main.rs` through
+`mod x;` declarations (and `#[path]`) finds a `#[test]`, `#[tokio::test]`,
+`#[sqlx::test]`, `#[rstest]` or `#[test_case]`: a test binary for the other
+100-odd binaries would run nothing and cost a compile and a link each. When
+the walk can't find a module's file (openapi binaries declare modules inside
+an inline `mod {}` block), the binary gets a test target anyway.
 
 67 targets are tagged `manual`, so `//...` skips them, as nextest's default
 filter (`.config/nextest.toml`) does: the `email_e2e` suite (needs the mail
 emulators), the `connectors_e2e` integration tests (real test accounts), and
-the OpenSearch content-search test (`test = false`). That leaves 468.
+the OpenSearch content-search test (`test = false`). That leaves 517.
 
 ### What a test needs
 
-Measured with a full run with no database (`bazel test --build_tests_only
-//...` before the tag filters below existed) and one with `testdb.sh`, both at
-b4b4cf991d9 (tests of the branch base 6dee2708d6c), and a run with no services
-at all at 8ca920a8750:
+Library and integration tests, measured with a full run with no database
+(`bazel test --build_tests_only //...` before the tag filters below existed)
+and one with `testdb.sh`, both at b4b4cf991d9 (tests of the branch base
+6dee2708d6c), and a run with no services at all at 8ca920a8750:
 
 | Targets | Count | Run by |
 | --- | ---: | --- |
@@ -295,8 +304,32 @@ listed by hand and tagged `redis`. `.bazelrc` leaves both tags out of a plain
 `--config=testdb` puts them back. Without the filter, the 111 compile failures
 cost about 3.5 minutes on every run, because Bazel doesn't cache a failed
 action. Only `postgres` targets compile against the database
-(`TEST_RUSTC_ENV`), so the other 330 keep their binaries and cached results
+(`TEST_RUSTC_ENV`), so the others keep their binaries and cached results
 when you switch between the two.
+
+The binary tests, added later: a `bin_test_*` is tagged `postgres` by its own
+modules, since a service's `main.rs` tree rarely holds its library's
+`#[sqlx::test]`s: when they use `#[sqlx::test]`, or when the package's tests
+use the database and the binary's modules hold a `query!` macro (two did,
+with a pool from a test helper, and failed to compile untagged) or weren't
+all found. 18 of the 49 are tagged.
+
+Four binaries' tests assume `cargo test`'s surroundings and are tagged
+`checkout`, which every config leaves out (`CHECKOUT_TESTS` in
+`gen_build.py`; run them with cargo). Bazel runs a test from its runfiles
+tree: symlinks, not a git checkout, with the package one level down instead
+of the working directory. `docx_unzip_handler` and
+`search_processing_service` read `fixtures/` (and `./pdfium-lib/`) relative
+to the working directory, `xtask_local` runs `hostname` (not on the test
+`PATH`) and `git add` in the repository, and `xtask_workflows` reads files
+from across the repository. A wrapper that changes into the package
+directory before running the test binary would bring back the first two.
+
+| Binary tests | Count | Run by |
+| --- | ---: | --- |
+| Need no services | 29 | `bazel test //...` |
+| Need Postgres | 16 | `--config=testdb` |
+| Need a checkout | 4 | cargo only |
 
 ### Results at the branch base
 
@@ -338,6 +371,19 @@ tests find their files and The test database, had 167 targets failing to build
 and 111 failing, from a dead `CARGO_MANIFEST_DIR`, missing runfiles and the
 missing database.
 
+Binary tests, on top of 9418ea4c26e (tests of the same base):
+
+- `bazel test //...`: the 29 pass, except
+  `coding_agent_worker:bin_test_macrod`, which failed in 2 of 3 runs, each
+  time in a different test: `herdr_09_...` spawning a binary it had just
+  written (`ExecutableFileBusy`: another test thread forked while the file was
+  open for writing), then one test failing and one hanging until Bazel's 300 s
+  timeout. One process per test (`per_process_test.sh`, 16 at a time) passed
+  429 of 429 in 21 s. It is the seventh in-process target.
+- `testdb.sh`: 16 of 16 `postgres` binary tests pass.
+- `seed_cli`'s tests look for `infra/local/certs/ca.pem` from the working
+  directory up; it is in their runfiles now (`COMPILE_DATA`).
+
 ### How tests find their files
 
 - **`CARGO_MANIFEST_DIR`.** rules_rust sets it to `${pwd}/<package>`, the
@@ -352,7 +398,7 @@ missing database.
   `#[sqlx::test(fixtures(...))]` paths, found by the generator's scan) and the
   hand-written `COMPILE_DATA` (the seed directory for
   `local_e2e_test_support`, the stack files `whatsapp_session_service`'s
-  config test compares itself with). Library `.rs` files under `tests/` that
+  config test compares itself with, the local CA for `seed_cli`). Library `.rs` files under `tests/` that
   library code names with `#[path]` are library sources (`cache-turso`). A
   library whose code reads `env!("CARGO_MANIFEST_DIR")` at run time carries
   its package as `data` in the test profile, so its dependents' tests see it
@@ -377,8 +423,11 @@ loopback port 55434. It takes about 9 s. `testdb.sh flags` prints:
   CI writes a `.env` per crate (`just setup_test_envs`); a test's runfiles are
   not the crate directory, so the variables are passed directly.
 
-`TESTDB_NAME`, `TESTDB_PG_PORT` and `TESTDB_REDIS_PORT` give a second
-worktree its own pair (the tests that hard-code 6379 then fail).
+The containers are named after the checkout (`bazel-experiment-testdb-<dir>`),
+so `down` removes only this worktree's; a failed `up` removes what it started,
+and `flags` refuses to print URLs unless both containers are running.
+`TESTDB_NAME`, `TESTDB_PG_PORT` and `TESTDB_REDIS_PORT` give a second worktree
+its own pair (the tests that hard-code 6379 then fail).
 
 `--config=testdb` also caps concurrency: libtest runs as many tests at once as
 the machine has cores in every test target, and 24 targets at once on solaris
@@ -398,11 +447,178 @@ holds only `sh`.
   (`--all-features` with dev-dependencies) would close that.
 - `sync_service` is excluded from CI's run but its `lib_test` is in `//...`.
 - nextest runs each test in its own process; Bazel runs a test target's
-  libtest binary once, tests as threads, as `cargo test` does. Three targets
+  libtest binary once, tests as threads, as `cargo test` does. Seven targets
   depend on the difference (above). A Bazel test runner that runs each test
   in its own process (the binary's `--list`, then `--exact <name>`) would
   match CI.
 - No sharding: one action per target. `pptx_engine:test_corpus` is the long
   pole (86 s); `shard_count` would split it.
 
-<!-- clippy and numbers below -->
+## Clippy
+
+`bazel build --config=clippy //...` runs rules_rust's `rust_clippy_aspect` on
+every first-party library and binary, built in the `clippy` profile (the
+features of rust.just's `cargo clippy --workspace --all-features --exclude
+sync_service`): 530 clippy actions. The flags are rust.just's: `-Dwarnings`,
+`-Dclippy::disallowed_methods` and the root `clippy.toml`, plus the two lints
+rust.just allows for `sync_service`, as a `rust_lint_config` on its targets
+(`CLIPPY_ALLOW` in the generator). At 8ca920a8750 plus this commit's fixes,
+the whole workspace passes. To check the flags are live, a `std::env::var`
+call and a `&Vec<u8>` parameter added to `macro_user_id` failed the build with
+`disallowed_methods` and `ptr_arg`.
+
+Differences from rust.just:
+
+- Build scripts aren't linted. Their binaries are `manual` targets, and the
+  aspect lints only the targets a pattern names; `cargo clippy` lints
+  `build.rs`.
+- Tests aren't linted, as in rust.just (no `--all-targets`).
+- The two `cargo clippy -p soup --no-default-features [--features ports]` runs
+  aren't mirrored: a package has one feature set per profile. Two more
+  profiles, or a transition on two extra soup targets, would add them.
+- `notification`'s `docs` feature is off (`CLIPPY_UNRESOLVED`): it enables
+  `aquamarine`, which crate_universe's resolution (default features) doesn't
+  include.
+- `cache-diff-fuzz` is skipped (Build scripts, above).
+
+Clippy needs each dependency compiled. `cargo clippy` stops after metadata
+(`.rmeta`) for every workspace crate; rules_rust, by default, gives the clippy
+action its dependencies' full `.rlib`s, so every first-party crate is also
+compiled with codegen in the clippy profile. rules_rust's pipelined
+compilation (`--@rules_rust//rust/settings:pipelined_compilation=True`) lets a
+library's clippy action take `.rmeta`s instead, but binaries still need
+`.rlib`s, and `//...` has binaries that depend on most libraries. Tried once:
+it changes every Rust action's key (a near-cold build, see Numbers), and
+`//crates/email_e2e:email_e2e_stacks` then fails to compile, in a plain build
+as well as under clippy (`E0463: can't find crate for email_e2e`, its own
+library, although the `.rlib` is an input). Not investigated further;
+pipelining stays off.
+
+## Numbers
+
+Measured on solaris: 96 cores, shared with other sessions the whole time.
+Bazel was capped at 24 or 32 jobs. Load is the 1-minute load average at the start
+and end of a run. Every number is one run: read them as sizes, not
+benchmarks (the experiment's benchmark task measures Bazel against cargo
+properly). Logs are in `~/.local/state/bazel-experiment/rust-logs/`.
+
+"Third-party warm" means the crates.io crates came from the output tree or
+the disk cache; first-party crates were built in that run.
+
+### Building and running the local stack
+
+| What | Command | Commit | State | Wall | Critical path | Load |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| Build, near cold | `bazel build //:local_stack_bins` | 8b468acba8b + d64f97e1ce4's fixes | 2338 actions run | 1625 s | 1331 s | |
+| ...the last 11 actions | same | d64f97e1ce4 | `code_mode_assets` fixed | 395 s | 392 s | 53 |
+| First build after the test and clippy commits | `bazel build --jobs=24 //:local_stack_bins` | 9418ea4c26e | 235 actions run | 638 s | 633 s | 33 → 62 |
+| Nothing changed | same | 9418ea4c26e | | 2 s | 0 s | 62 |
+| A comment added to a service's source (`document_storage_service/src/api.rs`) | same | 9418ea4c26e | 2 actions run | 272 s | 271 s | 62 → 98 |
+| The comment removed | same | 9418ea4c26e | 2 disk cache hits | 38 s | 20 s | 98 → 102 |
+| A comment added to a core crate (`macro_user_id/src/lib.rs`) | same | 9418ea4c26e | 235 actions run | 882 s | 870 s | 102 → 29 |
+| The comment removed | same | 9418ea4c26e | 235 disk cache hits | 29 s | 26 s | 29 → 34 |
+| Lay out the binaries | `assemble_local_stack.sh <dir>` | d64f97e1ce4 | built | 9 s | | |
+| Boot the stack on them | `just run_local --no-doppler --binaries-dir <dir>` | d64f97e1ce4 | xtask not built | 519 s | | 74 |
+
+The near-cold build stopped on `code_mode_assets` (fixed since), so its 1625 s
+plus the 395 s that finished it overstate one clean build. The 395 s is one
+chain: `code_mode_assets`' TypeDoc run, then the crates and binaries that embed
+its output. The boot includes cargo building `xtask_local` itself and starting
+the containers.
+
+The edit rows are what a developer feels after `git pull` or one change:
+
+- A service edit ran two actions, `document_storage_service`'s library and
+  the binary's link, and the library compile is the 271 s critical path. A
+  rustc action rebuilds its crate from scratch: rules_rust 0.75.0 has no
+  setting for rustc's incremental compilation (`-Cincremental`), which cargo's
+  dev profile uses, and nothing in that cache would be hermetic.
+- An edit to `macro_user_id`, low in the graph, rebuilt 235 crates and
+  binaries above it (882 s). The first row ran the same 235 actions:
+  9418ea4c26e's clippy fix had changed `macro_user_id`.
+- Reverting an edit is a disk cache hit for every action, so switching back
+  and forth between branches costs seconds once both have been built.
+- The load went from 62 to 102 during the service edit: other sessions'
+  work, not this build (24 jobs, 2 actions).
+
+### Tests
+
+| What | Command | Commit | State | Wall | Critical path | Load |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| No-database tests, first build | `bazel test //...` | b4b4cf991d9 | third-party warm, test binaries cold | 804 s | 529 s | 44 → 42 |
+| Every test with the database | `bazel test $(testdb.sh flags) //...` | b4b4cf991d9 | service-free binaries built, Postgres ones cold | 1000 s | 343 s | 39 → 78 |
+| Service-free tests, all rerun | `bazel test --nocache_test_results //...` | 8ca920a8750 + 9418ea4c26e's fixes | mostly built (594 actions ran, the 330 tests included) | 819 s | 277 s | 32 → 60 |
+| Service-free tests, nothing changed | `bazel test //...` | 8ca920a8750 | results cached | 18 s | | |
+| Database tests, nothing changed | `bazel test $(testdb.sh flags) //...` | 8ca920a8750 | results cached | 239 s | 236 s | |
+| Back to the service-free tests | `bazel test //...` | 8ca920a8750 | results cached | 21 s | | |
+| Service-free tests with the `redis` filter | `bazel test //...` | 9418ea4c26e | results cached | 21 s | 11 s | 59 → 62 |
+| Binary tests added (50 targets, before the tag fixes) | `bazel test --keep_going //...` | 9418ea4c26e + binary tests | test binaries cold | 179 s | 174 s | 39 → 38 |
+| `postgres` binary tests | `bazel test $(testdb.sh flags) <18 targets>` | same | cold | 110 s | 108 s | 49 → 72 |
+| Service-free tests, binary tests included | `bazel test //...` | same | results cached (`pptx_engine` reran) | 4 s | 2 s | 35 → 34 |
+
+- The first row includes the 111 test binaries that failed to compile
+  without a database (before the `postgres` tag).
+- The database row with nothing changed reruns the 6 failing targets (failed
+  results aren't cached); `agent_harness:lib_test` (211 s) is the whole
+  critical path.
+- For scale only: CI's `run tests` step (nextest over the whole workspace,
+  Postgres tests included, on a larger dedicated runner) took 653 s in job
+  145973923435. The Bazel runs above share a busy machine and run each target
+  as one libtest process with as many threads as there are cores; nothing
+  here measures the two the same way.
+
+### Clippy
+
+| What | Command | Commit | State | Wall | Critical path | Load |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| Whole workspace | `bazel build --config=clippy --keep_going //...` | 8ca920a8750 | third-party warm, first-party cold in the clippy profile | 863 s | 796 s | 32 → 52 |
+| Nothing changed | same | 9418ea4c26e's tree | | 2 s | | 58 |
+| A lint error added to one library | `... //crates/macro_user_id:lib` | 9418ea4c26e's tree | | 6 s | 5 s | |
+| Whole workspace, pipelined | `... --@rules_rust//rust/settings:pipelined_compilation=True` | 8ca920a8750 | every action key changed: near cold | 1556 s | 1122 s | 28 → 53 |
+
+The first run executed 980 actions (530 of them clippy) and found 3858 in the
+action cache. Its one failure was `cache-diff-fuzz`'s build script (fixed
+after, see Build scripts); everything else was linted. Its critical path is
+92% of the wall time: the build is a long dependency chain, not short of
+cores.
+
+### Generator
+
+- `gen_build.py`: 1–1.5 minutes (see Regenerating BUILD files).
+- crate_universe repin after a manifest change: about 7 minutes.
+- `testdb.sh up`: about 9 s.
+
+## What doesn't work, and next steps
+
+- **Per-test processes.** Bazel runs each test target as one libtest process,
+  as `cargo test` does; CI's nextest runs one process per test. Seven targets
+  fail or flake only in-process (`agent_harness`, `genai_telemetry`,
+  `search_service`, `harnessd`, `macro_entrypoint`, `agent`, and
+  `coding_agent_worker:bin_test_macrod`). A
+  test runner that lists a binary's tests and runs each with `--exact` (what
+  `per_process_test.sh` does by hand), or `shard_count` with libtest's
+  sharding, would match CI.
+- **linux-sandbox.** A `/bin/true` on the host (NixOS config) would turn on
+  the real sandbox and catch undeclared reads the symlink sandbox misses.
+- **Test features.** A fifth profile with `--all-features` and
+  dev-dependencies would test what CI's nextest run tests.
+- **Remote cache.** Key the `postgres` test binaries by the migrations (or
+  keep them local) before sharing a cache; the rest is ready (Remote-cache
+  readiness).
+- **Pipelined compilation.** Find why `email_e2e_stacks` fails with it, then
+  measure clippy and the stack build with it from the same starting state.
+- **`cache-diff-fuzz`.** Generate its engine module so it doesn't name a file
+  by absolute path.
+- **soup clippy variants.** Two more profiles, or a transition, for rust.just's
+  `-p soup --no-default-features` runs.
+- **`checkout` tests.** A test wrapper that changes into the package
+  directory would run `docx_unzip_handler`'s and `search_processing_service`'s
+  binary tests; the two xtask ones need a real checkout and stay with cargo.
+- **Incremental edits.** A one-crate edit recompiles that crate from scratch
+  (272 s for `document_storage_service`). Splitting the big service crates,
+  or a remote cache that has the result before you do, are the levers; the
+  experiment's benchmark task compares it with cargo's incremental rebuild.
+- **Merging with the JavaScript side.** `MODULE.bazel` doesn't yet have
+  `include("//bazel:js.MODULE.bazel")`; it goes in when the JS work merges.
+- **The stack boot.** The 519 s boot was measured once, before the test
+  profile. Re-measure it, and the build, on the merged tree.

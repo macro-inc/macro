@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 ROOT = re.escape(str(Path.cwd().resolve()))
-COMPILE = re.compile(rf"^ERROR: {ROOT}/(\S+)/BUILD\.bazel:\d+:\d+: Compiling Rust \S+ (\S+) ")
+COMPILE = re.compile(rf"^ERROR: {ROOT}/(\S+)/BUILD\.bazel:\d+:\d+: Compiling Rust (?:metadata )?\S+ (\S+) ")
 BUILD_SCRIPT = re.compile(rf"^ERROR: {ROOT}/(\S+)/BUILD\.bazel:\d+:\d+: Running Cargo build script")
 RESULT = re.compile(r"^(//\S+)\s+(?:\(cached\) )?(PASSED|FAILED TO BUILD|FAILED|NO STATUS|TIMEOUT|FLAKY)")
 
