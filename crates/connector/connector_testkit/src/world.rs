@@ -1,18 +1,39 @@
 //! A `ConnectorService` on in-memory adapters, a `FakeVendor` and a manual clock.
+//!
+//! [`World::new`] wires everything; the submodules add what the service
+//! suites share: driving connect flows ([`flow`]), proxied calls ([`call`]),
+//! canary scans ([`leaks`]), grants made the way the old service made them
+//! ([`legacy`]), what each auth mode can do ([`caps`]) and the journey every
+//! mode runs ([`journey`]).
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
-use connector_core::service::{ConnectorService, ServiceConfig};
+use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
+use connector_core::model::{
+    ConnectOptions, ConnectionId, MacroUserId, ProviderSecrets, StoredConnection,
+};
+use connector_core::ports::inbound::HostedFlow;
+use connector_core::service::{ConnectorService, Ports, ServiceConfig};
+use url::Url;
 
 use crate::adapters::{
     FakeVault, MemClientRegistry, MemConnectionRepo, MemRefreshLock, MemSecrets, MemSessionRepo,
     RecordingAudit, RecordingEvents, TestUserTokens,
 };
+use crate::browser::Browser;
 use crate::canary::Canaries;
-use crate::clock::ManualClock;
+use crate::clock::{ManualClock, T0};
 use crate::ids::SeededIds;
 use crate::modes::Mode;
 use crate::vendor::FakeVendor;
+
+pub mod call;
+pub mod caps;
+pub mod flow;
+pub mod journey;
+pub mod leaks;
+pub mod legacy;
 
 /// Production's public origin.
 pub const PROD_ORIGIN: &str = "https://connect.macro.com";
@@ -20,6 +41,19 @@ pub const PROD_ORIGIN: &str = "https://connect.macro.com";
 pub const DEV_ORIGIN: &str = "https://connect.dev.macro.com";
 /// Dev's legacy alias, still the callback some vendors hold.
 pub const LEGACY_DEV_ORIGIN: &str = "https://connect-dev.macro.com";
+/// Every public origin the URL goldens cover.
+pub const ORIGINS: [&str; 3] = [PROD_ORIGIN, DEV_ORIGIN, LEGACY_DEV_ORIGIN];
+
+/// The service's OAuth callback path, under its public origin.
+pub const CALLBACK_PATH: &str = "/v1/oauth/callback";
+/// The Client ID Metadata Document's path, under the public origin. Its URL
+/// is the service's client ID at every CIMD authorization server.
+pub const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
+
+/// Macro's web app: the only origin `ConnectOptions::callback_url` may use.
+pub const WEB_ORIGIN: &str = "https://macro.com";
+/// Where Macro's web app wants the browser back when a flow ends.
+pub const WEB_CALLBACK: &str = "https://macro.com/app/connections/done";
 
 /// Everything a service test needs, seeded: the service and every adapter
 /// behind it, kept for inspection.
@@ -56,6 +90,18 @@ pub struct World {
     pub tokens: Arc<TestUserTokens>,
     /// The service under test.
     pub service: Arc<ConnectorService>,
+    /// The catalog the service runs on, for `DefinitionCatalog::check`.
+    pub catalog: Arc<DefinitionCatalog>,
+    /// The installed modes, in the order given.
+    pub modes: Vec<Mode>,
+    /// The service's OAuth callback, `{origin}/v1/oauth/callback`, built
+    /// here from the origin string: every vendor holds it byte for byte.
+    pub callback: Url,
+    /// What each vendor's install returned, by vendor name.
+    pub installed: BTreeMap<String, ProviderSecrets>,
+    /// Text of everything that left the core through this world's helpers,
+    /// for [`World::assert_no_canary_leaked`].
+    exits: Mutex<Vec<String>>,
 }
 
 impl World {
@@ -63,7 +109,152 @@ impl World {
     /// installed: definitions in the catalog, profiles in the vendor,
     /// provider secrets in `secrets`.
     pub fn new(seed: u64, origin: &str, modes: Vec<Mode>) -> World {
-        let _ = (seed, origin, modes);
-        todo!("World::new")
+        let origin = origin.trim_end_matches('/');
+        let public_origin = parse(origin);
+        let callback = parse(&format!("{origin}{CALLBACK_PATH}"));
+        let metadata_url = parse(&format!("{origin}{CLIENT_METADATA_PATH}"));
+
+        let clock = Arc::new(ManualClock::new(T0));
+        let ids = Arc::new(SeededIds::new(seed));
+        let canaries = Canaries::new(seed);
+        let vault = Arc::new(FakeVault::new(seed));
+        let vendor = FakeVendor::new(clock.clone(), canaries.clone());
+        let connections = Arc::new(MemConnectionRepo::new());
+        let sessions = Arc::new(MemSessionRepo::new());
+        let secrets = Arc::new(MemSecrets::new());
+        let clients = Arc::new(MemClientRegistry::new());
+        let refresh_lock = Arc::new(MemRefreshLock::new());
+        let events = Arc::new(RecordingEvents::new());
+        let audit = Arc::new(RecordingAudit::new());
+        let tokens = Arc::new(TestUserTokens::new());
+        let config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
+
+        let mut installed = BTreeMap::new();
+        for mode in &modes {
+            let provider_secrets = vendor.install(mode.profile.clone(), &callback);
+            if let Some(def) = &mode.def {
+                secrets.put(def.id.clone(), provider_secrets.clone());
+            }
+            installed.insert(mode.profile.name.clone(), provider_secrets);
+        }
+
+        let catalog = Arc::new(DefinitionCatalog::new(
+            modes.iter().filter_map(|m| m.def.clone()).collect(),
+            CatalogEnv {
+                secrets: secrets.clone(),
+                clients: clients.clone(),
+                clock: clock.clone(),
+                public_origin,
+            },
+        ));
+        let ports = Ports {
+            http: Arc::new(vendor.clone()),
+            connections: connections.clone(),
+            sessions: sessions.clone(),
+            vault: vault.clone(),
+            secrets: secrets.clone(),
+            clients: clients.clone(),
+            refresh_lock: refresh_lock.clone(),
+            events: events.clone(),
+            audit: audit.clone(),
+            clock: clock.clone(),
+            ids: ids.clone(),
+        };
+        let service = Arc::new(ConnectorService::new(
+            ports,
+            catalog.clone(),
+            config.clone(),
+        ));
+
+        // Authorization servers fetch the service's own document, as they
+        // would over the internet. Weak: the vendor is inside the service.
+        let weak = Arc::downgrade(&service);
+        vendor.set_client_metadata(Arc::new(move |url: &Url| {
+            if url.as_str() != metadata_url.as_str() {
+                return None;
+            }
+            weak.upgrade().map(|s| s.client_metadata_document())
+        }));
+
+        World {
+            seed,
+            config,
+            clock,
+            ids,
+            canaries,
+            vendor,
+            connections,
+            sessions,
+            vault,
+            secrets,
+            clients,
+            refresh_lock,
+            events,
+            audit,
+            tokens,
+            service,
+            catalog,
+            modes,
+            callback,
+            installed,
+            exits: Mutex::new(Vec::new()),
+        }
     }
+
+    /// The Macro user `<name>@example.com`.
+    pub fn user(name: &str) -> MacroUserId {
+        macro_user_id::user_id::MacroUserIdStr::try_from_email(&format!("{name}@example.com"))
+            .unwrap_or_else(|e| panic!("{name}@example.com is not a Macro user ID: {e:?}"))
+    }
+
+    /// What Macro's web app passes to `begin`: the provider's default scopes,
+    /// back to [`WEB_CALLBACK`].
+    pub fn options(&self) -> ConnectOptions {
+        ConnectOptions {
+            scopes: Vec::new(),
+            callback_url: parse(WEB_CALLBACK),
+        }
+    }
+
+    /// A browser on this world's hosted page and vendors.
+    pub fn browser(&self) -> Browser {
+        let flow: Arc<dyn HostedFlow> = self.service.clone();
+        Browser::new(flow, self.vendor.clone(), self.config.public_origin.clone())
+    }
+
+    /// The service's CIMD client ID: `{origin}/v1/oauth/client-metadata.json`.
+    pub fn client_metadata_url(&self) -> Url {
+        let origin = self.callback.as_str().trim_end_matches(CALLBACK_PATH);
+        parse(&format!("{origin}{CLIENT_METADATA_PATH}"))
+    }
+
+    /// The installed mode named `name`.
+    pub fn mode(&self, name: &str) -> &Mode {
+        self.modes
+            .iter()
+            .find(|m| m.name == name)
+            .unwrap_or_else(|| panic!("no mode named {name} in this world"))
+    }
+
+    /// The stored row of connection `id`, whoever owns it.
+    pub fn stored(&self, id: &ConnectionId) -> StoredConnection {
+        self.connections
+            .rows()
+            .into_iter()
+            .find(|r| &r.connection.id == id)
+            .unwrap_or_else(|| panic!("no stored row for {id:?}"))
+    }
+
+    /// Whether a row for connection `id` is stored.
+    pub fn is_stored(&self, id: &ConnectionId) -> bool {
+        self.connections
+            .rows()
+            .iter()
+            .any(|r| &r.connection.id == id)
+    }
+}
+
+/// Parses a URL the testkit wrote itself.
+pub fn parse(url: &str) -> Url {
+    Url::parse(url).unwrap_or_else(|e| panic!("{url} is not a URL: {e}"))
 }
