@@ -15,8 +15,7 @@ fn database_error(error: sqlx::Error) -> MessageError {
             rootcause::report!(
                 "block reaction database operation failed (SQLSTATE {})",
                 code.as_deref().unwrap_or("unavailable"),
-            )
-            .into(),
+            ),
         ),
     }
 }
