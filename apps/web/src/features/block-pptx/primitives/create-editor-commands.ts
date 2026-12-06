@@ -11,6 +11,8 @@ import type {
   BorderEdges,
   BulletSpec,
   CellRef,
+  ChartCellEdit,
+  ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
   CropOutline,
@@ -684,6 +686,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     if (!s) return Promise.resolve(null);
     return apply([{ op: 'setChartData', slide: s.id, shape, ...data }]);
   };
+  /** Writes cells of a chart's workbook (the Edit Data grid); one grid
+   * session is one undo step. */
+  const setChartCells = (
+    slideId: number,
+    shape: number,
+    edit: { cells: ChartCellEdit[]; ranges?: ChartDataRanges }
+  ) =>
+    apply(
+      [
+        {
+          op: 'setChartCells',
+          slide: slideId,
+          shape,
+          cells: edit.cells,
+          ...(edit.ranges ? { ranges: edit.ranges } : {}),
+        },
+      ],
+      `chart-data:${slideId}:${shape}`
+    );
   const insertChart = async (
     chartType: EditableChartKind,
     grouping: ChartGrouping | undefined,
@@ -1601,6 +1622,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     formatChart,
     setChartType,
     setChartData,
+    setChartCells,
     insertChart,
     goToSlideId,
     addSlide,

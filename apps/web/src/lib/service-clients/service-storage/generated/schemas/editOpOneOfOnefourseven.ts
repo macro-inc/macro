@@ -5,22 +5,25 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EditOpOneOfOnefoursevenOp } from './editOpOneOfOnefoursevenOp';
+import type { EditOpOneOfOnefoursevenTip } from './editOpOneOfOnefoursevenTip';
 
 /**
- * Hides or shows a shape (hidden shapes are not drawn).
+ * Links whole shapes: clicking one in a slide show follows the link.
+Links on text are set with formatText's `link`.
  */
 export type EditOpOneOfOnefourseven = {
-  /** Hidden. */
-  hidden: boolean;
+  /** An address (`https://…`, `mailto:…`), `#slide=<id>`, a slide show
+jump (`#nextslide`, `#previousslide`, `#firstslide`, `#lastslide`,
+`#lastslideviewed`, `#endshow`), or `""` to remove the link. */
+  link: string;
   op: EditOpOneOfOnefoursevenOp;
-  /**
-   * Shape id.
-   * @minimum 0
-   */
-  shape: number;
+  /** Shape ids. */
+  shapes: number[];
   /**
    * Slide id.
    * @minimum 0
    */
   slide: number;
+  /** The ScreenTip shown on hover. */
+  tip?: EditOpOneOfOnefoursevenTip;
 };

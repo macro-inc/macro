@@ -15,7 +15,6 @@
 mod caret;
 mod font;
 mod layout;
-mod woff;
 
 use crate::document::{Document, NodeIdx};
 use crate::error::Result;

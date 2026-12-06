@@ -2,6 +2,7 @@ import { ContextMenuContent, MenuItem } from '@core/component/ContextMenu';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import type { JSX } from 'solid-js';
 import { Show } from 'solid-js';
+import { menuOffers } from '../core/menu-actions';
 
 export type HeaderAction =
   | 'cut'
@@ -23,6 +24,8 @@ export function SpreadsheetHeaderMenu(props: {
   count: number;
   readonly: boolean;
   canChangeStructure?: boolean;
+  /** Actions this host doesn't support; the menu leaves them out. */
+  hiddenActions?: readonly HeaderAction[];
   children: JSX.Element;
   onOpen: () => void;
   onAction: (action: HeaderAction) => void;
@@ -32,18 +35,20 @@ export function SpreadsheetHeaderMenu(props: {
   const label = () =>
     `${props.count} ${props.axis}${props.count === 1 ? '' : 's'}`;
   const item = (text: string, action: HeaderAction, writable = true) => (
-    <MenuItem
-      text={text}
-      disabled={
-        (writable && props.readonly) ||
-        ((action.startsWith('insert-') || action === 'delete') &&
-          !props.canChangeStructure)
-      }
-      closeOnSelect
-      onClick={() => {
-        pending = action;
-      }}
-    />
+    <Show when={menuOffers(action, props.hiddenActions)}>
+      <MenuItem
+        text={text}
+        disabled={
+          (writable && props.readonly) ||
+          ((action.startsWith('insert-') || action === 'delete') &&
+            !props.canChangeStructure)
+        }
+        closeOnSelect
+        onClick={() => {
+          pending = action;
+        }}
+      />
+    </Show>
   );
   return (
     <ContextMenu
@@ -101,7 +106,12 @@ export function SpreadsheetHeaderMenu(props: {
           {item(`Unhide all ${props.axis}s`, 'unhide')}
           {item(`Resize ${label()}…`, 'resize')}
           {item('Fit to data', 'autofit')}
-          <Show when={props.axis === 'column'}>
+          <Show
+            when={
+              props.axis === 'column' &&
+              menuOffers('sort-asc', props.hiddenActions)
+            }
+          >
             <ContextMenu.Separator class="my-1 border-t border-edge-muted" />
             {item('Sort sheet A to Z', 'sort-asc')}
             {item('Sort sheet Z to A', 'sort-desc')}

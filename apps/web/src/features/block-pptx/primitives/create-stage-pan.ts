@@ -54,6 +54,13 @@ const LONG_PRESS_MS = 400;
 export interface StageTouch {
   /** Whether a touch on this target is the stage's to read (not a panel's over it). */
   ownsTarget: (target: EventTarget | null) => boolean;
+  /**
+   * The slide's stage, where a tap or hold on the background around it is
+   * replayed (the background itself has no handlers).
+   */
+  stage: () => Element;
+  /** A held finger outside the shapes is about to open the slide's menu. */
+  holdCanvas: () => void;
   /** Whether a finger landed on a shape or its handles: it is then the stage's. */
   onContent: (e: PointerEvent) => boolean;
   /** Whether the slide is zoomed past the stage (a finger then pans). */
@@ -144,13 +151,16 @@ export function createStagePan(options: {
       gesture = null;
       stopLongPress();
     }
-    if (fingers.size === 0 && !touch.ownsTarget(e.target)) return false;
+    // Every finger, the second too: a panel over the stage keeps its touches.
+    if (!touch.ownsTarget(e.target)) return false;
+    const stage = touch.stage();
     const finger: Finger = {
       x: e.clientX,
       y: e.clientY,
       startX: e.clientX,
       startY: e.clientY,
-      target: e.target ?? options.host(),
+      target:
+        e.target instanceof Node && stage.contains(e.target) ? e.target : stage,
       pointerId: e.pointerId,
     };
     const first = [...fingers.values()][0];
@@ -184,9 +194,21 @@ export function createStagePan(options: {
     longPress = setTimeout(() => {
       longPress = undefined;
       if (gesture !== 'pending') return;
-      // Still and held: the stage's own long press (the slide's menu).
-      gesture = 'stage';
-      replay('pointerdown', finger);
+      // Still and held: the slide's menu, not the menu of whatever was
+      // right-clicked before. It opens now, as a right-click would: a
+      // replayed press would start the menu's own, second hold timer.
+      gesture = 'held';
+      touch.holdCanvas();
+      finger.target.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: finger.x,
+          clientY: finger.y,
+          button: 2,
+        })
+      );
     }, LONG_PRESS_MS);
     return true;
   };
@@ -200,10 +222,20 @@ export function createStagePan(options: {
     const dy = e.clientY - finger.y;
     finger.x = e.clientX;
     finger.y = e.clientY;
+    // A finger on content that moved past the slop is dragging, not holding,
+    // even if it comes back before the hold would fire.
+    if (
+      gesture === 'stage' &&
+      longPress &&
+      Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >=
+        TOUCH_SLOP
+    )
+      stopLongPress();
     if (gesture === 'pinch') {
       const after = spread();
+      // Zoom about where the fingers were, then follow them.
       if (before.d > 0 && after.d > 0)
-        touch.zoomAt(after.d / before.d, after.x, after.y);
+        touch.zoomAt(after.d / before.d, before.x, before.y);
       options.host().scrollBy(before.x - after.x, before.y - after.y);
       return true;
     }
@@ -258,8 +290,10 @@ export function createStagePan(options: {
     if (fingers.size === 0) {
       if (was === 'pinch' || was === 'pan') touch.settle();
       gesture = null;
-    } else if (was === 'pinch') {
-      // The finger left on the glass pans.
+    } else if (was === 'pinch' && fingers.size === 1) {
+      // The pinch is over: a slide pinched below fit fits again, and the
+      // finger left on the glass pans. Two or more left keep pinching.
+      touch.settle();
       gesture = 'pan';
     }
     return was !== 'stage';
@@ -345,7 +379,15 @@ export function createStagePan(options: {
     if (!e.repeat) setSpaceHeld(true);
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.key === ' ') setSpaceHeld(false);
+    if (e.key !== ' ') return;
+    setSpaceHeld(false);
+    // A pan Space started ends with it; a middle-button pan goes on.
+    const current = grab();
+    if (current?.button === LEFT_BUTTONS) {
+      if (options.host().hasPointerCapture(current.pointer))
+        options.host().releasePointerCapture(current.pointer);
+      setGrab(null);
+    }
   };
   const release = () => {
     setSpaceHeld(false);
@@ -368,6 +410,7 @@ export function createStagePan(options: {
     document.addEventListener('keyup', onKeyUp, capture);
     window.addEventListener('blur', release);
     onCleanup(() => {
+      stopLongPress();
       host.removeEventListener('pointerdown', onPointerDown, capture);
       host.removeEventListener('pointermove', onPointerMove, capture);
       host.removeEventListener('pointerup', onPointerEnd, capture);
