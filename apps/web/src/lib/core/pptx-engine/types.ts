@@ -232,6 +232,10 @@ export interface ShapeOutline {
   fill?: string;
   /** The kind of the effective fill, inherited or not (shapes, text, pictures). */
   fillKind?: FillKind;
+  /** Opacity of a translucent solid fill (`setFill`'s `alpha`). */
+  fillAlpha?: number;
+  /** Stops and direction of a gradient fill. */
+  fillGradient?: GradientOutline;
   /** The effective outline, inherited or not (shapes, text, pictures, connectors). */
   line?: LineOutline;
   /** The effective text box settings, for shapes with text. */
@@ -455,11 +459,23 @@ export interface BodyOutline {
   autofit: 'none' | 'shrink' | 'resize';
 }
 
+/** A gradient fill's stops and direction (`inspect::GradientOutline`). */
+export interface GradientOutline {
+  /** `#RRGGBB` of each stop, in order. */
+  colors: string[];
+  /** Degrees of a linear gradient; absent for a path (radial) gradient. */
+  angle?: number;
+}
+
 /** A slide's effective background (`inspect::BackgroundOutline`). */
 export interface BackgroundOutline {
   kind: FillKind;
   /** `#RRGGBB` of a solid background (or a gradient's first stop). */
   color?: string;
+  /** Opacity of a translucent solid background. */
+  alpha?: number;
+  /** Stops and direction of a gradient background. */
+  gradient?: GradientOutline;
   /** The slide sets its own background (else it follows its layout). */
   own: boolean;
 }

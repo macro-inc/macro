@@ -1401,17 +1401,29 @@ Layout and test hooks:
   stays a picture with its image in place), replaces the shapes, and is
   selected (Fragment selects every piece); curves stay curves. Engine and
   AI spelling: `mergeShapes` with `shapes` in selection order.
-- **Format pane** (`pptx-format-pane`): Format shape… in menus opens fill and
-  line, size and position (with alt text `pptx-alt-text`), and text box and
-  paragraph settings (Text box's Text direction select is
-  `pptx-pane-text-direction`); Format background… opens the slide background. Its
-  tabs (`pptx-pane-tab-<shape|effects|size|picture|text>`) include
-  **Effects** (shadow, reflection, glow, and soft edge presets and values,
-  such as `pptx-pane-shadow-blur` and `pptx-pane-glow-size`) and, for
-  pictures, **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
+- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it;
+  Format background… opens the slide background. Icon tabs (a radio group
+  named Format: Fill & line, Effects, Size & position, Picture for pictures,
+  Text box) switch sections. Every control shows the effective value,
+  inherited from the layout, master or theme or not. **Fill & line**: fill
+  and line as segmented choices, then color (`pptx-pane-fill-color`,
+  `pptx-pane-line-color`), `pptx-pane-fill-transparency`, a gradient's
+  start and end colors and `pptx-pane-fill-angle`, `pptx-pane-line-width`, and pickers drawing the dash or arrowhead
+  (`pptx-pane-line-<dash|head|tail>`). **Effects**: shadow, reflection,
+  glow, and soft edges, each switched on from its header and folded while
+  off, with presets and values such as `pptx-pane-shadow-blur` and
+  `pptx-pane-glow-size`. **Size & position** (alt text `pptx-alt-text`).
+  **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
   `pptx-pane-recolor`, `pptx-pane-transparency`, crop edges in percent
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
-  Sliders apply while dragged, one undo step per drag.
+  **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
+  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings. The
+  background's `pptx-background-reset` follows the layout's background.
+  Sliders apply while dragged, one undo step per drag. A fill edit changes
+  only its own setting on each selected shape (a new color keeps the
+  transparency; transparency keeps each shape's color), and a margin edit
+  keeps each shape's other margins. The Animation, Selection,
+  Comments and Spelling panes share the same 320px shell.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
