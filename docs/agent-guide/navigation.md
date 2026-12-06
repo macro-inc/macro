@@ -1532,7 +1532,6 @@ On touch devices, **All** and **Discover** use the same pill row as Inbox.
 happens** and **On a schedule**. Tap a card to open it or use its switch to
 turn it on or off. **Discover** holds the template library and suggestions.
 It is available when starter templates or routine suggestions are enabled.
-**Browse Discover** in **New routine** opens the same tab.
 
 Tap **Search routines** to replace the pills with a focused search field.
 It filters the current tab as you type. **Cancel** clears the query.
@@ -1570,8 +1569,8 @@ The prompt's `@` menu also lists agents. Mentioning one only names it for the
 routine: it doesn't start the agent or notify anyone.
 
 **Create → Routine** (U), **New** in the list and **Create routine** open **New
-routine** in the same popover host as task and project creation. It never edits
-a routine itself: a **Describe your routine** box with **Draft it** (AI fills in
+routine** in the same popover host as task and project creation. The desktop
+popover offers a **Describe your routine** box with **Draft it** (AI fills in
 the name, triggers and steps from a sentence such as "When an invoice arrives,
 label it Finance and make a task to pay it", finding the labels, tags,
 channels, folders, people and agents it names with the user's access; one it
@@ -1585,8 +1584,14 @@ templates as compact cards. **Browse Discover** opens the full library where
 Discover is available. Elsewhere, **Show all templates** expands the preview.
 **Use template** opens the editor with the template's
 steps and schedule. **Start fresh** opens a blank editor.
-Drafting, choosing a template, or starting fresh opens the new routine's page at
-`/app/routines/new`, as do the list's template cards directly. That page is
+
+On touch devices, **New routine** is a compact sheet. Enter what should
+happen and when, then choose **Draft with AI**, or choose **Set up manually**
+to configure the trigger and steps yourself. Tap the field to bring up the
+keyboard. Templates are in the **Discover** tab.
+
+Drafting, choosing a template, or setting it up manually opens the new
+routine's page at `/app/routines/new`, as do the list's template cards directly. That page is
 laid out like a saved routine's (**Routines → New routine**, no tabs): an
 editable name and description (a drafted routine starts with the
 sentence it came from, a template with its description), **Enabled**, then

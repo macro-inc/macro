@@ -1,6 +1,9 @@
 import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { type Accessor, onCleanup } from 'solid-js';
-import { RoutineDescribe } from './components/routine-describe';
+import {
+  RoutineDescribe,
+  type RoutinePromptRenderer,
+} from './components/routine-describe';
 import type { ScheduleDraft } from './core/draft';
 import {
   type ComposerContext,
@@ -31,6 +34,7 @@ export function RoutineAiComposer(props: {
   decisionsEnabled: boolean;
   disabled?: boolean;
   inline?: boolean;
+  renderPrompt?: RoutinePromptRenderer;
 }) {
   const context = useComposerContext({
     defaultModel: () => props.defaultModel,
@@ -60,6 +64,7 @@ export function RoutineAiComposer(props: {
       initialValue={props.initialDescription}
       disabled={props.disabled}
       inline={props.inline}
+      renderPrompt={props.renderPrompt}
     />
   );
 }

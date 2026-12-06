@@ -15,6 +15,7 @@ import {
   createEffect,
   createSignal,
   createUniqueId,
+  type JSX,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -27,14 +28,20 @@ const EXAMPLES = [
   'routineDrafts.exampleMentions',
 ] as const;
 
-function InlineRoutinePrompt(props: {
+export type RoutinePromptControls = {
   value: string;
   disabled: boolean;
   pending: boolean;
   onInput(value: string): void;
   onKeyDown(event: KeyboardEvent): void;
   onSubmit(): void;
-}) {
+};
+
+export type RoutinePromptRenderer = (
+  controls: RoutinePromptControls
+) => JSX.Element;
+
+function InlineRoutinePrompt(props: RoutinePromptControls) {
   const [example, setExample] = createSignal(0);
   const [focused, setFocused] = createSignal(false);
   const reducedMotion = createMediaQuery('(prefers-reduced-motion: reduce)');
@@ -96,6 +103,7 @@ export function RoutineDescribe(props: {
   disabled?: boolean;
   /** A compact form embedded in the routines overview. */
   inline?: boolean;
+  renderPrompt?: RoutinePromptRenderer;
 }) {
   const headingId = createUniqueId();
   const [description, setDescription] = createSignal(props.initialValue ?? '');
@@ -130,6 +138,20 @@ export function RoutineDescribe(props: {
       handleSubmit();
     }
   };
+  const controls: RoutinePromptControls = {
+    get value() {
+      return description();
+    },
+    get disabled() {
+      return disabled();
+    },
+    get pending() {
+      return pending();
+    },
+    onInput: setDescription,
+    onKeyDown,
+    onSubmit: handleSubmit,
+  };
   return (
     <section
       aria-labelledby={props.inline ? headingId : undefined}
@@ -137,54 +159,54 @@ export function RoutineDescribe(props: {
       class="grid gap-2"
     >
       <Show
-        when={props.inline}
+        when={props.renderPrompt}
         fallback={
-          <Card variant="filled" depth={3} class="relative">
-            <TextField
-              value={description()}
-              onChange={setDescription}
-              disabled={disabled()}
-            >
-              <TextField.Label class="sr-only">
-                {t('routineDrafts.describe')}
-              </TextField.Label>
-              <TextField.TextArea
-                autoResize
-                rows={2}
-                // Phones focus on intent: the keyboard would cover the templates.
-                autofocus={!isTouchDevice()}
-                class="min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none"
-                placeholder={t('routineDrafts.describePlaceholder')}
-                onKeyDown={onKeyDown}
-              />
-            </TextField>
-            <div class="absolute bottom-2.5 right-2.5">
-              <Button
-                size="md"
-                variant="primary"
-                disabled={disabled() || !description().trim()}
-                onClick={handleSubmit}
-              >
-                <SparkleIcon class="size-3.5" aria-hidden="true" />
-                {pending()
-                  ? t('routineDrafts.draftingRequest')
-                  : t('routineDrafts.draftIt')}
-              </Button>
-            </div>
-          </Card>
+          <Show
+            when={props.inline}
+            fallback={
+              <Card variant="filled" depth={3} class="relative">
+                <TextField
+                  value={description()}
+                  onChange={setDescription}
+                  disabled={disabled()}
+                >
+                  <TextField.Label class="sr-only">
+                    {t('routineDrafts.describe')}
+                  </TextField.Label>
+                  <TextField.TextArea
+                    autoResize
+                    rows={2}
+                    // Touch keeps the keyboard closed until the user taps the field.
+                    autofocus={!isTouchDevice()}
+                    class="min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none"
+                    placeholder={t('routineDrafts.describePlaceholder')}
+                    onKeyDown={onKeyDown}
+                  />
+                </TextField>
+                <div class="absolute bottom-2.5 right-2.5">
+                  <Button
+                    size="md"
+                    variant="primary"
+                    disabled={disabled() || !description().trim()}
+                    onClick={handleSubmit}
+                  >
+                    <SparkleIcon class="size-3.5" aria-hidden="true" />
+                    {pending()
+                      ? t('routineDrafts.draftingRequest')
+                      : t('routineDrafts.draftIt')}
+                  </Button>
+                </div>
+              </Card>
+            }
+          >
+            <h2 id={headingId} class="text-sm font-semibold text-ink">
+              {t('routineDrafts.draftSection')}
+            </h2>
+            <InlineRoutinePrompt {...controls} />
+          </Show>
         }
       >
-        <h2 id={headingId} class="text-sm font-semibold text-ink">
-          {t('routineDrafts.draftSection')}
-        </h2>
-        <InlineRoutinePrompt
-          value={description()}
-          disabled={disabled()}
-          pending={pending()}
-          onInput={setDescription}
-          onKeyDown={onKeyDown}
-          onSubmit={handleSubmit}
-        />
+        {(render) => render()(controls)}
       </Show>
       <Show when={error()}>
         {(message) => (
