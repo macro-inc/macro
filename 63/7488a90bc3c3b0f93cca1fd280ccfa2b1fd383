@@ -1,0 +1,77 @@
+services/agent_trigger_service/src/main.rs
+  s_d9c35e768c688a::t_e4a79228a0e3ba 411
+  s_d9c35e768c688a::t_cb132eb4c5fc25 9,11,19,48-49,275-288,320,330,336-337,345-350,409-410
+  s_d9c35e768c688a::t_61dc989a1c80f3 251-255
+crates/agent_session/src/outbound/postgres.rs
+  s_d9c35e768c688a::t_d85634346ec216 13
+crates/agent_trigger/src/outbound/dss_task_assignment_context.rs
+  s_d9c35e768c688a::t_832616036ba4fa 119-120,146-147
+crates/agent_trigger/src/domain/mod.rs
+  s_d9c35e768c688a::t_61a92bb7727303 10
+crates/agent_trigger/src/domain/task_assignment/test.rs
+  s_d9c35e768c688a::t_6631368e3146b7 7
+  s_d9c35e768c688a::t_a768ee90e0c193 19,65,77,89,99,105,107,113-124,128-130,440-441,494-505
+crates/agent_trigger/src/domain/task_assignment.rs
+  s_d9c35e768c688a::t_57a4c47271335d 12,21,28,56,58-59,74,83,93-96,103,107-108,120,382-383
+  s_d9c35e768c688a::t_832616036ba4fa 269,277-278,288-289
+crates/agent_session/src/domain/mod.rs
+  s_d9c35e768c688a::t_d85634346ec216 21-22
+crates/agent_session/src/outbound/postgres/assignment_sessions.rs
+  s_d9c35e768c688a::t_d85634346ec216 1-45,47-51
+  s_d9c35e768c688a::t_43d2b45cc9391d 46
+crates/agent_trigger/src/domain/sources.rs
+  s_d9c35e768c688a::t_949662494c33d0 15,34-36,81,90,93,97-110,116
+packages/sdk/src/entities/agent-sessions/origin.ts
+  s_d9c35e768c688a::t_c85a3f7e6f302f 47,49
+services/agent_trigger_service/Cargo.toml
+  s_d9c35e768c688a::t_b212d75980e11a 22
+crates/agent_trigger/Cargo.toml
+  s_d9c35e768c688a::t_8e02c374056c59 46
+crates/trigger_context/src/origin.rs
+  s_d9c35e768c688a::t_c85a3f7e6f302f 37,39,44
+services/agent_harness_service/src/trigger.rs
+  s_d9c35e768c688a::t_cb132eb4c5fc25 3,5,13,35-37,162-173,305,315,321-322,330-335,395-396
+  s_d9c35e768c688a::t_61dc989a1c80f3 83,276-280
+  s_d9c35e768c688a::t_e4a79228a0e3ba 397
+crates/agent_session/src/domain/assignment_sessions.rs
+  s_d9c35e768c688a::t_d85634346ec216 1-31
+crates/agent_trigger/src/domain/task_agent.rs
+  s_d9c35e768c688a::t_61a92bb7727303 1-4,7-68,98-99,101,121-122,125-126
+  s_d9c35e768c688a::t_acf6077839b155 5-6,69-97,100,102-120,123-124
+crates/agent_trigger/src/domain/task_assignment/project_context/test.rs
+  s_d9c35e768c688a::t_6631368e3146b7 72-73,176-177
+crates/agent_trigger/src/outbound/dss_task_assignment_context/test.rs
+  s_d9c35e768c688a::t_6631368e3146b7 165-183,221-222
+crates/agent_session/src/outbound/postgres/test.rs
+  s_d9c35e768c688a::t_229942079d9db5 2
+crates/agent_session/src/outbound/postgres/test/assignment_sessions.rs
+  s_d9c35e768c688a::t_229942079d9db5 1-130
+crates/agent_trigger/src/domain/processing.rs
+  s_d9c35e768c688a::t_61a92bb7727303 59-62
+crates/agent_trigger/src/domain/task_agent/test.rs
+  s_e59b63420f6d1d::t_83eeeed82e5431 1-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "637488a90bc3c3b0f93cca1fd280ccfa2b1fd383",
+  "prompts": {},
+  "sessions": {
+    "s_d9c35e768c688a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50ab8598-ca42-4611-beb0-820de26d9944",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
