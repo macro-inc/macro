@@ -669,10 +669,14 @@ function includedOperator(term: string): ReadOperator | undefined {
       return named && { kind: 'person', person: named };
     })
     // An agent by its name or `@handle`, as a tag by its name.
-    .with('tag', 'agent', (): SearchOperatorValue => ({
-      kind: 'name',
-      name: value,
-    }))
+    .with(
+      'tag',
+      'agent',
+      (): SearchOperatorValue => ({
+        kind: 'name',
+        name: value,
+      })
+    )
     .with('inbox', (): SearchOperatorValue | undefined =>
       INBOX_ADDRESS.test(lowered) ? { kind: 'name', name: lowered } : undefined
     )

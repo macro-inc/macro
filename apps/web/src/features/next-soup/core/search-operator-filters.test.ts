@@ -873,10 +873,12 @@ describe('agent:', () => {
     agents: (name) =>
       name === 'slow'
         ? undefined
-        : (({ triage: [TRIAGE], '@reviewer': [REVIEW] }) as Record<
-            string,
-            string[]
-          >)[name] ?? [],
+        : ((
+            { triage: [TRIAGE], '@reviewer': [REVIEW] } as Record<
+              string,
+              string[]
+            >
+          )[name] ?? []),
   };
   const compileWith = (query: string) =>
     searchOperatorFilters(
@@ -890,7 +892,7 @@ describe('agent:', () => {
       value,
     }));
 
-  it("lists the tasks whose Agent field holds any agent it names", () => {
+  it('lists the tasks whose Agent field holds any agent it names', () => {
     const filters = compileWith('agent:Triage OR agent:@reviewer');
     expect(filters.indexes).toEqual(['task']);
     expect(filters.matchesNothing).toBe(false);

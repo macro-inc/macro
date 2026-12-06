@@ -432,7 +432,10 @@ describe('composeAgentContextPrompt with a trigger', () => {
               email: 'teo@example.com',
             },
           ],
-          agent: { id: 'bot|00000000-0000-0000-0000-00000000c5c5', name: 'Cursor' },
+          agent: {
+            id: 'bot|00000000-0000-0000-0000-00000000c5c5',
+            name: 'Cursor',
+          },
           project: { id: 'p-a1', name: 'Calendar polish' },
         },
         assigned_by: {
