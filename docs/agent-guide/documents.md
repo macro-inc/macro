@@ -393,8 +393,8 @@ it; folding the section holding the caret moves the caret to the heading. Code:
 `LexicalMarkdown/plugins/heading-folds`, controls in
 `component/misc/HeadingFoldControls.tsx`.
 
-Type `>> ` at the start of a line to insert an open toggle with the caret in
-its title. Click its chevron or press Mod+Enter in its title or body to change
+Type `>> ` at the start of a line, or choose **Toggle** in the slash menu's
+Lists section, to insert an open toggle with the caret in its title. Click its chevron or press Mod+Enter in its title or body to change
 the shared open state. Closing from the body moves the caret to the title.
 Enter splits an open title into a title and first body paragraph. In a closed
 title, Enter creates an open sibling. Backspace at the start of a title
@@ -407,7 +407,9 @@ A callout is a tinted block of paragraphs and lists with an icon in its top
 left; its tone is Info (default), Warning or Success. Markdown saves it as a
 GitHub alert (`> [!NOTE]`, `> [!WARNING]`, `> [!TIP]`), so an alert pasted or
 imported becomes a callout (IMPORTANT reads as Info, CAUTION as Warning); an
-alert holding code, a table or an image stays a quote. Editors click the icon
+alert holding code, a table or an image stays a quote. **Callout** in the
+slash menu's Text section turns the current block into an Info callout.
+Editors click the icon
 for the tone menu (focus returns to the text after a choice); read-only views
 show the icon alone. Enter on an empty last line leaves the callout, Backspace
 at its start turns it back into its blocks, and Turn into Normal text lifts the
