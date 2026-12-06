@@ -34,13 +34,9 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
 - The page holds the project it showed (`createShownProjectDeleteHold`) until
   `leaveDeletedProject`, never flashing a skeleton or "Project unavailable"; a
   refused delete releases at once.
-- The title menu captures the id and callbacks before sending
-  (`primitives/delete-shown-project.ts`): the delete's Soup update can dispose
-  it.
-- `leaveDeletedProject` goes back the way Back does. With nothing before the
-  project, it closes the split when others are open beside it, so the list
-  beside it never shows twice, and otherwise opens the Projects list. It clears
-  the project from every pane's Back/Forward, a closed split's too.
+- The title menu captures the id and callbacks first: the delete can dispose it
+  (`primitives/delete-shown-project.ts`). `leaveDeletedProject` clears it from
+  Back/Forward, and closes its split beside others when nothing came before it.
 - Rename and delete use owner-bound imperative dialogs; recheck edit rights.
 
 ## Checks
