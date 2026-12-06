@@ -121,6 +121,20 @@ it('retains forwarded registration only for the draft generation that registered
   expect((await runtime.readLocalDraft('server'))?.attachments).toEqual([
     pending,
   ]);
+
+  await runtime.recordForwardedAttachmentRemoval(
+    'server',
+    2,
+    pending.attachmentId
+  );
+  expect(await runtime.readRemovedForwardedAttachments('server', 2)).toEqual(
+    new Set([pending.attachmentId])
+  );
+  expect((await save(2)).attachments).toEqual([]);
+  expect(await runtime.readRemovedForwardedAttachments('server', 1)).toEqual(
+    new Set()
+  );
+  expect((await save(3)).attachments).toEqual([pending]);
 });
 
 beforeEach(async () => {

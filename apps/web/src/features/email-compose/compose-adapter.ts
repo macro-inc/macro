@@ -60,7 +60,9 @@ import {
   clearLocalAttachmentReceipt,
   forgetLocalDraft,
   readLocalDraft,
+  readRemovedForwardedAttachments,
   recordForwardedAttachmentRegistration,
+  recordForwardedAttachmentRemoval,
   recordLocalAttachment,
   reviveLocalDraft,
   saveLocalDraft,
@@ -710,20 +712,31 @@ export function createEmailComposeContext(): EmailComposeContext {
           reportError(error);
         }
       },
-      removeForwardedAttachment: ({
+      readRemovedForwardedAttachments: async (draftId, generation) =>
+        draftQueueActive()
+          ? await readRemovedForwardedAttachments(draftId, generation)
+          : new Set(),
+      removeForwardedAttachment: async ({
         draftId,
         attachmentId,
         inboxId,
         draftGeneration,
         allowMissing,
-      }) =>
-        removeForwarded.mutateAsync({
+      }) => {
+        await removeForwarded.mutateAsync({
           draftID: draftId,
           draftGeneration,
           attachmentID: attachmentId,
           linkId: headerId(inboxId),
           allowMissing,
-        }),
+        });
+        if (draftQueueActive())
+          await recordForwardedAttachmentRemoval(
+            draftId,
+            draftGeneration ?? 0,
+            attachmentId
+          );
+      },
     },
   };
 }

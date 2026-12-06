@@ -1140,6 +1140,23 @@ export function createReplyComposer(
       props.notices.feedback.alert('Loading email sender addresses...');
       return;
     }
+    if (attachmentPersistence.forwardingUnverified()) {
+      const operation = ++sendOperationVersion;
+      setSendPhase('preparing');
+      const result = await attachmentPersistence
+        .verifyForwarded()
+        .catch(() => 'unavailable');
+      if (operation !== sendOperationVersion) return;
+      setSendPhase('idle');
+      if (result === 'changed') {
+        props.notices.feedback.alert(
+          'Attachments changed. Review them before sending.'
+        );
+        return;
+      }
+      if (result === 'unavailable')
+        return refuseSend(props.notices, 'attachment-not-verified');
+    }
 
     setRecipientsRefused(!hasRecipients());
     if (recipientsRefused()) {
@@ -1201,11 +1218,6 @@ export function createReplyComposer(
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
     if (attachmentPersistence.forwardingPending())
-      return refuseSend(props.notices, 'attachment-not-uploaded');
-    if (
-      attachmentPersistence.forwardingUnverified() &&
-      !(await attachmentPersistence.verifyForwarded().catch(() => false))
-    )
       return refuseSend(props.notices, 'attachment-not-uploaded');
     const currentEditor = editor();
     const rememberCurrentReply = () => {

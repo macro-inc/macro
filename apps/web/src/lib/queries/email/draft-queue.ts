@@ -103,7 +103,8 @@ export async function readEmailDraft(
     sameGeneration &&
     options.attachments !== false &&
     !selected?.identity?.pending &&
-    local.attachments.some((file) => file.type === 'forwarded')
+    (local.removedForwardedAttachments?.length ||
+      local.attachments.some((file) => file.type === 'forwarded'))
       ? new Set(serverDraft.attachments_forwarded.map((a) => a.attachment_id))
       : undefined;
   // Cancellation advances the server generation before restoring the local copy.
@@ -167,8 +168,14 @@ export async function readEmailDraft(
             workingCopy = undefined;
         }
       }
-      if (missing.length) {
-        const saved = draftFormAttachments(draft);
+      if (missing.length || workingCopy?.removedForwardedAttachments?.length) {
+        const removedLocally = new Set(
+          workingCopy?.removedForwardedAttachments
+        );
+        const saved = draftFormAttachments(draft).filter(
+          (file) =>
+            file.type !== 'forwarded' || !removedLocally.has(file.attachmentId)
+        );
         const savedIds = new Set(saved.map((file) => file.attachmentId));
         const recoverable = [];
         const removed = new Set<string>();

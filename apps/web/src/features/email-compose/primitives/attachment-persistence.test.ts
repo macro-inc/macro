@@ -14,7 +14,8 @@ afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 function setup(
   uploadAttachments: (input: UploadEmailAttachments) => Promise<void>,
   confirmRemoval = false,
-  reloadDraft?: EmailDraftStorage['reloadDraft']
+  reloadDraft?: EmailDraftStorage['reloadDraft'],
+  readRemovedForwardedAttachments?: EmailAttachmentStorage['readRemovedForwardedAttachments']
 ) {
   return createRoot((dispose) => {
     disposers.push(dispose);
@@ -30,6 +31,7 @@ function setup(
       completeAttachment: async () => {},
       removeAttachment: vi.fn(async () => {}),
       removeForwardedAttachment: vi.fn(async () => {}),
+      readRemovedForwardedAttachments,
     };
     const [draftId, setDraftId] = createSignal('draft');
     const persistence = createAttachmentPersistence({
@@ -158,7 +160,7 @@ describe('draft attachment persistence', () => {
     state.form.attachments.add(local);
 
     reload.mockResolvedValueOnce(undefined);
-    expect(await state.persistence.verifyForwarded()).toBe(false);
+    expect(await state.persistence.verifyForwarded()).toBe('unavailable');
     expect(state.form.attachments.list()).toEqual([unverified, local]);
 
     reload.mockResolvedValueOnce({
@@ -176,10 +178,20 @@ describe('draft attachment persistence', () => {
       bcc: [],
       attachments: [],
       attachments_draft: [],
-      attachments_forwarded: [],
+      attachments_forwarded: [
+        {
+          attachment_id: 'server-only',
+          filename: 'added-elsewhere.txt',
+          mime_type: 'text/plain',
+          size_bytes: 1,
+        },
+      ],
     });
-    expect(await state.persistence.verifyForwarded()).toBe(true);
-    expect(state.form.attachments.list()).toEqual([local]);
+    expect(await state.persistence.verifyForwarded()).toBe('changed');
+    expect(state.form.attachments.list()).toEqual([
+      local,
+      expect.objectContaining({ attachmentId: 'server-only' }),
+    ]);
     expect(state.services.addForwardedAttachments).not.toHaveBeenCalled();
   });
 
@@ -209,6 +221,46 @@ describe('draft attachment persistence', () => {
     finish.resolve();
     await registering;
     expect(await removing).toBe(true);
+    expect(reopened.form.attachments.list()).toEqual([]);
+  });
+
+  it('skips registration in a second composer when pending removal wins', async () => {
+    const removed = new Set<string>();
+    const original = setup(async () => {}, true);
+    const reopened = setup(
+      async () => {},
+      true,
+      undefined,
+      async () => removed
+    );
+    const forwarded = {
+      type: 'forwarded' as const,
+      attachmentId: 'menu',
+      registrationPending: true,
+      fileName: 'menu.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    original.form.attachments.add(forwarded);
+    reopened.form.attachments.add(forwarded);
+    const finish = Promise.withResolvers<void>();
+    original.services.removeForwardedAttachment.mockImplementationOnce(
+      async () => {
+        await finish.promise;
+        removed.add(forwarded.attachmentId);
+      }
+    );
+
+    const removing = original.persistence.remove(forwarded);
+    const registering = reopened.persistence.upload('draft');
+    finish.resolve();
+    expect(await removing).toBe(true);
+    await registering;
+
+    expect(original.services.removeForwardedAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({ allowMissing: true })
+    );
+    expect(reopened.services.addForwardedAttachments).not.toHaveBeenCalled();
     expect(reopened.form.attachments.list()).toEqual([]);
   });
 

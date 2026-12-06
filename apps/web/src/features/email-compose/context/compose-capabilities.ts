@@ -217,6 +217,10 @@ export interface EmailAttachmentStorage {
     onRegistered?: (attachmentId: string) => void;
   }): Promise<void>;
   removeAttachment(input: EmailAttachmentChange): Promise<void>;
+  readRemovedForwardedAttachments?(
+    draftId: string,
+    draftGeneration: number
+  ): Promise<ReadonlySet<string>>;
   removeForwardedAttachment(
     input: EmailAttachmentChange & { allowMissing?: boolean }
   ): Promise<void>;

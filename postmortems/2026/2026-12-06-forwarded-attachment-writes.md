@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/email-compose/core/local-draft.ts"
   - "apps/web/src/features/email-compose/primitives/attachment-persistence.test.ts"
   - "apps/web/src/features/email-compose/primitives/attachment-persistence.ts"
+  - "apps/web/src/features/email-compose/primitives/attachment-send-handoff.test.ts"
   - "apps/web/src/features/email-compose/primitives/email-composer.ts"
   - "apps/web/src/features/email-compose/primitives/email-form-state.ts"
   - "apps/web/src/features/email-compose/primitives/reply-composer.ts"
@@ -56,7 +57,10 @@ whose registration has never been confirmed. Replacement drafts register
 their own forwarded files. Store each registration receipt and merge pending
 local forwards with the saved attachments when reopening. Reconcile a receipt
 missing from the cache against the saved draft. Keep the working copy editable
-during an outage and verify its attachments before delivery.
+during an outage. Before delivery, verify the saved attachment list and
+ask for another Send if verification changes the visible files. Retain
+removals in the working copy so another open composer cannot register a
+file that was already removed from the same draft generation.
 
 ## How it was found
 
@@ -71,6 +75,8 @@ attachment registration request had run.
 The browser attachment test holds the draft save, then holds registration.
 It checks Send in each window, removes one file during registration and
 verifies the recipient gets only the other file.
+Unit tests exercise removal before another composer registers and a second
+Send while verification is awaiting the server.
 
 ## Prior art
 

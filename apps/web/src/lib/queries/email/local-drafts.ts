@@ -554,6 +554,50 @@ export async function recordForwardedAttachmentRegistration(
   });
 }
 
+export async function readRemovedForwardedAttachments(
+  draftId: string,
+  draftGeneration: number
+): Promise<ReadonlySet<string>> {
+  const draft = await readLocalDraft(draftId);
+  return new Set(
+    draft?.serverDraftId === draftId &&
+      (draft.content.draft_generation ?? 0) === draftGeneration
+      ? draft.removedForwardedAttachments
+      : undefined
+  );
+}
+
+export async function recordForwardedAttachmentRemoval(
+  draftId: string,
+  draftGeneration: number,
+  attachmentId: string
+): Promise<void> {
+  const owner = await emailStorageSession();
+  const draft = await localDraftStore.read(owner, draftId);
+  if (!draft) return;
+  await localDraftStore.update(owner, draft.key, (current) => {
+    if (
+      current.generation !== draft.generation ||
+      current.serverDraftId !== draftId ||
+      (current.content.draft_generation ?? 0) !== draftGeneration
+    )
+      return current;
+    return {
+      ...current,
+      removedForwardedAttachments: [
+        ...new Set([
+          ...(current.removedForwardedAttachments ?? []),
+          attachmentId,
+        ]),
+      ],
+      attachments: current.attachments.filter(
+        (file) =>
+          file.type !== 'forwarded' || file.attachmentId !== attachmentId
+      ),
+    };
+  });
+}
+
 /** Retire receipts that disagree with a fresh read of the same draft. */
 export async function clearRemovedForwardedReceipts(
   local: LocalDraft,

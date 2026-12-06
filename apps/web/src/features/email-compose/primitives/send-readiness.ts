@@ -22,6 +22,7 @@ export type SendRefusal =
   | 'draft-not-saved'
   | 'draft-not-confirmed'
   | 'attachment-not-uploaded'
+  | 'attachment-not-verified'
   | 'files-uploading';
 
 const SEND_REFUSAL_SUBTEXT: Record<SendRefusal, string> = {
@@ -33,6 +34,8 @@ const SEND_REFUSAL_SUBTEXT: Record<SendRefusal, string> = {
   'draft-not-saved': 'Draft not saved',
   'draft-not-confirmed': 'Draft still syncing, try again',
   'attachment-not-uploaded': 'Attachment not uploaded',
+  'attachment-not-verified':
+    'Could not verify attachments. Reconnect and try again.',
   'files-uploading': 'Files are still uploading',
 };
 

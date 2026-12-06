@@ -7,6 +7,7 @@ import type {
   EmailConnectivity,
   EmailDraftStorage,
 } from '../context/compose-capabilities';
+import { draftFormAttachments } from '../core/draft-form-attachments';
 import type { DraftFormAttachment } from './email-form-state';
 import type { EmailFormContextValue } from './email-form-types';
 
@@ -74,6 +75,7 @@ export function createAttachmentPersistence(options: {
     | 'completeAttachment'
     | 'uploadAttachments'
     | 'addForwardedAttachments'
+    | 'readRemovedForwardedAttachments'
     | 'removeAttachment'
     | 'removeForwardedAttachment'
   >;
@@ -117,6 +119,14 @@ export function createAttachmentPersistence(options: {
         draft.draftGeneration ?? 0,
         async () => {
           if (!stillCurrent()) return;
+          const removed =
+            await options.services.readRemovedForwardedAttachments?.(
+              draft.draftId,
+              draft.draftGeneration ?? 0
+            );
+          if (!stillCurrent()) return;
+          for (const id of removed ?? [])
+            options.attachments.removeForwarded(id);
           const attachments = options.attachments
             .list()
             .filter((item) => item.type === 'forwarded')
@@ -156,12 +166,13 @@ export function createAttachmentPersistence(options: {
       const threadId = options.threadId?.();
       const draftGeneration = options.draftGeneration?.() ?? 0;
       const version = generation;
-      if (!draftId || !threadId || !options.reloadDraft) return false;
+      if (!draftId || !threadId || !options.reloadDraft) return 'unavailable';
 
       return withForwardedChanges(draftId, draftGeneration, async () => {
         const draft = await options.reloadDraft!(draftId, threadId);
         if (
           !draft ||
+          !draft.is_draft ||
           (draft.draft_generation ?? 0) !== draftGeneration ||
           disposed ||
           version !== generation ||
@@ -169,21 +180,29 @@ export function createAttachmentPersistence(options: {
           (options.draftGeneration?.() ?? 0) !== draftGeneration ||
           options.allowed?.() === false
         )
-          return false;
+          return 'unavailable';
 
-        const savedIds = new Set(
-          draft.attachments_forwarded.map((file) => file.attachment_id)
+        const saved = new Map(
+          draftFormAttachments(draft).map((file) => [file.attachmentId, file])
         );
-        options.attachments.replace(
-          options.attachments.list().flatMap((file) => {
-            if (file.type !== 'forwarded' || !file.registrationUnverified)
-              return [file];
-            return savedIds.has(file.attachmentId)
-              ? [{ ...file, registrationUnverified: false }]
-              : [];
-          })
-        );
-        return true;
+        const before = options.attachments.list();
+        const retained = before.flatMap((file) => {
+          const authoritative = saved.get(file.attachmentId);
+          saved.delete(file.attachmentId);
+          if (
+            file.type === 'document' ||
+            (file.type === 'local' && (authoritative || !file.uploaded)) ||
+            (file.type === 'forwarded' &&
+              file.registrationPending &&
+              !authoritative)
+          )
+            return [file];
+          return authoritative ? [authoritative] : [];
+        });
+        options.attachments.replace([...retained, ...saved.values()]);
+        return retained.length !== before.length || saved.size
+          ? 'changed'
+          : 'ready';
       });
     },
     removing: () => removals() > 0,

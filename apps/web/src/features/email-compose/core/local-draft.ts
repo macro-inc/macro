@@ -68,6 +68,8 @@ export type LocalDraft = {
   senderEmail?: string;
   content: EmailDraft;
   attachments: LocalDraftAttachment[];
+  /** Explicit removals from this server draft generation, including pending files. */
+  removedForwardedAttachments?: string[];
   status: LocalDraftStatus;
   errorCode?: string;
   updatedAt: number;

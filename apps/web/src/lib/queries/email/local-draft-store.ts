@@ -386,6 +386,15 @@ export function createLocalDraftStore(
                     }
                     const { expectedRevision: _expectedRevision, ...snapshot } =
                       input;
+                    const sameServerDraft =
+                      !!previous?.serverDraftId &&
+                      previous.serverDraftId === input.serverDraftId &&
+                      (previous.content.draft_generation ?? 0) ===
+                        (input.content.draft_generation ?? 0);
+                    const removedForwardedAttachments = sameServerDraft
+                      ? previous.removedForwardedAttachments
+                      : undefined;
+                    const removedIds = new Set(removedForwardedAttachments);
                     const draft: StoredDraft = {
                       ...snapshot,
                       epoch: session.epoch,
@@ -394,13 +403,16 @@ export function createLocalDraftStore(
                       queuedAttemptId: previous?.queuedAttemptId,
                       // An edit drops a discard the queue has not admitted.
                       deleteAttemptId: undefined,
-                      attachments: input.attachments.map((attachment) => {
+                      removedForwardedAttachments,
+                      attachments: input.attachments.flatMap((attachment) => {
                         if (
                           attachment.type === 'forwarded' &&
-                          previous?.serverDraftId &&
-                          previous.serverDraftId === input.serverDraftId &&
-                          (previous.content.draft_generation ?? 0) ===
-                            (input.content.draft_generation ?? 0) &&
+                          removedIds.has(attachment.attachmentId)
+                        )
+                          return [];
+                        if (
+                          attachment.type === 'forwarded' &&
+                          sameServerDraft &&
                           previous.attachments.some(
                             (saved) =>
                               saved.type === 'forwarded' &&
