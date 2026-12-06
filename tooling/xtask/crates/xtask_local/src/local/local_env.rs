@@ -324,7 +324,7 @@ impl InfraEnv {
         // the calling container. Callers like the authentication service's
         // signup hook (starter docs) then fail with a connection error.
         // `DOCUMENT_STORAGE_SERVICE_URL` (from Doppler) only covers the older
-        // call sites that read that var directly, not `macro_service_urls`.
+        // call sites that read that var directly, not `service_urls`.
         env.insert(
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
@@ -378,7 +378,7 @@ impl InfraEnv {
         // first-inbox provisioning (auth-service → `/email/init`) and Gmail
         // token fetches (email-service → `/internal/google_access_token`)
         // fail with connection errors. (Plain `EMAIL_SERVICE_URL` in Doppler
-        // is ignored — macro_service_urls only honors the `OVERRIDE_` prefix.)
+        // is ignored — service_urls only honors the `OVERRIDE_` prefix.)
         env.insert(
             "OVERRIDE_EMAIL_SERVICE_URL".into(),
             "http://email-service:8080".into(),
@@ -504,7 +504,7 @@ impl QueueEnv {
                 env.insert(key.into(), form.value(queue.name));
             }
         }
-        // Without these the `ai_tools` SQS client is built with no queue name
+        // Without these the `agent_tools` SQS client is built with no queue name
         // and every enqueue fails, so an agent session can neither send email
         // nor sync thread labels. Deployed environments set them in Doppler.
         env.insert("ENABLE_EMAIL_SCHEDULED_QUEUE".into(), "true".into());
@@ -556,7 +556,7 @@ struct AgentHarnessEnv {
     bot_id: &'static str,
     snapshot: &'static str,
     /// Image the local provider runs. `run_local` / `stack up` `docker build`
-    /// `crates/agent_harness/container` to this tag (BuildKit cache is the
+    /// `crates/ai/sessions/agent_harness/container` to this tag (BuildKit cache is the
     /// freshness check).
     image: &'static str,
     /// Network sandboxes join, so this service can dial their sidecars and a
@@ -817,7 +817,7 @@ impl BootStubEnv {
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY".into(),
             "local".into(),
         );
-        // The `ai_tools` tool-context env (document_storage_service builds one
+        // The `agent_tools` tool-context env (document_storage_service builds one
         // at boot) reads this as a separate secret-name var.
         env.insert(
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY_SECRET_NAME".into(),
@@ -854,7 +854,7 @@ impl BootStubEnv {
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
         );
-        // ai_billing's mandatory pricing (crates/ai_billing/src/config.rs). Every
+        // ai_billing's mandatory pricing (crates/billing/ai_billing/outbound/src/config.rs). Every
         // host that composes billing refuses to boot without all five; these
         // mirror the published plan table ($5 free cap, $15 Pro, $45 Business,
         // $150 Max, list price + 25%). Doppler's shared_ai configs are authoritative.

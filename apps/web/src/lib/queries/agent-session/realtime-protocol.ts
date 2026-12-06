@@ -31,7 +31,7 @@ import type {
  * log subscription.
  *
  * This mirrors `AgentSessionLogEvent` in
- * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ * `crates/ai/sessions/agent_session/outbound/src/connection_gateway_realtime.rs`.
  */
 export type AgentSessionLogEvent = {
   agentSessionId: string;
@@ -52,7 +52,7 @@ export type AgentSessionRenamedEvent = {
 
 /**
  * A session's action queue after a change. Mirrors `AgentSessionQueueEvent`
- * in `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ * in `crates/ai/sessions/agent_session/outbound/src/connection_gateway_realtime.rs`.
  *
  * Always the full queue, never a delta — `entries` are the exact rows
  * `GET /agent-sessions/{id}/queue` serves, oldest (next to dispatch) first —
@@ -71,7 +71,7 @@ export type AgentSessionQueueEvent = {
  * follows it need not refetch the log. Absent, the change may have written
  * rows no live frame carried (recovery after a harness crash), and an open
  * session refetches it. Mirrors `AgentSessionUpdatedEvent` in
- * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ * `crates/ai/sessions/agent_session/outbound/src/connection_gateway_realtime.rs`.
  */
 export const AGENT_SESSION_UPDATED_EVENT = 'agent_session_updated';
 export type AgentSessionUpdatedEvent = {
@@ -83,7 +83,7 @@ export type AgentSessionUpdatedEvent = {
  * A session's captured changes moved: a capture started, landed, or failed.
  * Carries only the session id; consumers refetch the changes summary.
  * Mirrors `AGENT_SESSION_CHANGES` in
- * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ * `crates/ai/sessions/agent_session/outbound/src/connection_gateway_realtime.rs`.
  */
 export const AGENT_SESSION_CHANGES_EVENT = 'agent_session_changes';
 export type AgentSessionChangesEvent = { agentSessionId: string };

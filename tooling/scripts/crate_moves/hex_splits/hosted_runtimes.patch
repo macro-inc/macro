@@ -1,0 +1,1014 @@
+diff --git a/crates/agents/hosted_runtimes/Cargo.toml b/crates/agents/hosted_runtimes/Cargo.toml
+index 9f9bd507aec..082f4a150ae 100644
+--- a/crates/agents/hosted_runtimes/Cargo.toml
++++ b/crates/agents/hosted_runtimes/Cargo.toml
+@@ -75,16 +75,16 @@ firecracker_host_api = { workspace = true, optional = true, features = ["client"
+ hosted_runtimes_core = { workspace = true, default-features = false }
+ hosted_runtimes_inbound = { workspace = true, default-features = false, optional = true }
+ hosted_runtimes_outbound = { workspace = true, default-features = false, optional = true }
+-macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true, optional = true }
+ tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+-zeroize = { workspace = true }
+ 
+ [dev-dependencies]
++zeroize = { workspace = true }
++macro_user_id = { workspace = true }
+ clap = { workspace = true }
+ firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
+index 432f4ddc2fe..e80624b494d 100644
+--- a/crates/agents/hosted_runtimes/core/Cargo.toml
++++ b/crates/agents/hosted_runtimes/core/Cargo.toml
+@@ -15,16 +15,13 @@ inbound = [
+   "ports",
+ ]
+ outbound = [
+-  "dep:firecracker_host_api",
+   "dep:macro_env",
+-  "dep:sqlx",
+   "ports",
+-  "tokio/fs",
+-  "tokio/net",
+-  "tokio/process",
+   "tokio/time",
+ ]
+ ports = []
++# Fakes and service fixtures the adapters' tests share.
++test-utils = []
+ image-upgrade-cli = ["outbound", "tokio/macros"]
+ runtime-update-cli = ["outbound", "tokio/macros"]
+ schema = ["dep:utoipa"]
+@@ -37,7 +34,6 @@ chrono = { workspace = true, features = ["serde"] }
+ computer_id = { workspace = true }
+ computer_types = { workspace = true }
+ feature_flags = { workspace = true }
+-firecracker_host_api = { workspace = true, optional = true, features = ["client"] }
+ futures = { workspace = true }
+ harness_id = { workspace = true }
+ macro_env = { workspace = true, optional = true }
+@@ -48,7 +44,6 @@ pairing_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+@@ -61,7 +56,6 @@ uuid = { workspace = true, features = ["serde", "v7"] }
+ zeroize = { workspace = true }
+ 
+ [dev-dependencies]
+-firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
+ proptest = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/agents/hosted_runtimes/core/src/fakes.rs b/crates/agents/hosted_runtimes/core/src/fakes.rs
+index e73b1f130e9..ff6ec780e14 100644
+--- a/crates/agents/hosted_runtimes/core/src/fakes.rs
++++ b/crates/agents/hosted_runtimes/core/src/fakes.rs
+@@ -1,4 +1,5 @@
+ //! In-memory fakes of the ports, for domain tests.
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ 
+ use crate::ids::ComputerId;
+ use crate::ports::HostScope;
+diff --git a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
+index 1119f2feba4..6baad6ec198 100644
+--- a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
++++ b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
+@@ -347,11 +347,6 @@ impl From<ImageFiles> for Vec<ImageFile> {
+     strum::Display,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "image_upgrade_state", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum UpgradeState {
+@@ -382,11 +377,6 @@ pub enum UpgradeState {
+     strum::Display,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "image_upgrade_computer_state", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum ComputerUpgradeState {
+diff --git a/crates/agents/hosted_runtimes/core/src/lib.rs b/crates/agents/hosted_runtimes/core/src/lib.rs
+index caaa2fcd320..757e23fefb1 100644
+--- a/crates/agents/hosted_runtimes/core/src/lib.rs
++++ b/crates/agents/hosted_runtimes/core/src/lib.rs
+@@ -10,8 +10,9 @@
+ pub mod agent;
+ pub mod claude_sign_in;
+ pub mod enrollment;
+-#[cfg(test)]
+-pub(crate) mod fakes;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod fakes;
+ pub mod ids;
+ pub mod image;
+ pub mod image_upgrade;
+diff --git a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs b/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
+index 2bfbcb72115..f3a46cadb3b 100644
+--- a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
++++ b/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
+@@ -197,11 +197,6 @@ pub enum Rejected {
+     strum::AsRefStr,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum TimerKind {
+diff --git a/crates/agents/hosted_runtimes/core/src/moves.rs b/crates/agents/hosted_runtimes/core/src/moves.rs
+index 77d73e80d25..bd17217cfa9 100644
+--- a/crates/agents/hosted_runtimes/core/src/moves.rs
++++ b/crates/agents/hosted_runtimes/core/src/moves.rs
+@@ -89,11 +89,6 @@ impl std::fmt::Display for MoveId {
+     strum::AsRefStr,
+     strum::EnumString,
+ )]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_move_stage", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum MoveStage {
+diff --git a/crates/agents/hosted_runtimes/core/src/runtime_update.rs b/crates/agents/hosted_runtimes/core/src/runtime_update.rs
+index 8df34024f22..622473c57ef 100644
+--- a/crates/agents/hosted_runtimes/core/src/runtime_update.rs
++++ b/crates/agents/hosted_runtimes/core/src/runtime_update.rs
+@@ -19,9 +19,12 @@ pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
+ #[derive(Clone, Deserialize, Serialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct RuntimeBundle {
+-    pub(crate) version: String,
+-    pub(crate) digest: String,
+-    pub(crate) url: String,
++    /// The runtime version the bundle installs.
++    pub version: String,
++    /// The bundle's SHA-256 digest.
++    pub digest: String,
++    /// The presigned download URL.
++    pub url: String,
+ }
+ 
+ impl RuntimeBundle {
+diff --git a/crates/agents/hosted_runtimes/core/src/service.rs b/crates/agents/hosted_runtimes/core/src/service.rs
+index 49482bd4f20..ad3ff8b5a2b 100644
+--- a/crates/agents/hosted_runtimes/core/src/service.rs
++++ b/crates/agents/hosted_runtimes/core/src/service.rs
+@@ -32,8 +32,9 @@ mod team_release;
+ mod usage;
+ pub use team_release::TeamComputerRelease;
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ /// Errors from the computer service.
+ #[derive(Debug, thiserror::Error)]
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test.rs b/crates/agents/hosted_runtimes/core/src/service/test.rs
+index 33fdd0ac32e..59e7d1d711b 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::str::FromStr;
+ use std::sync::Mutex;
+@@ -17,19 +18,27 @@ use crate::models::{
+ };
+ use crate::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
+ 
++#[cfg(test)]
+ mod charging;
++#[cfg(test)]
+ mod comped;
++#[cfg(test)]
+ mod first_start;
++#[cfg(test)]
+ mod purchase_offers;
++#[cfg(test)]
+ mod quarantine;
+-pub(crate) mod rollout;
++pub mod rollout;
++#[cfg(test)]
+ mod runtime_update_downtime;
++#[cfg(test)]
+ mod sold_resources;
++#[cfg(test)]
+ mod status;
+ 
+ /// What the fake subscription does with a removal.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+-pub(crate) enum RemoveOutcome {
++pub enum RemoveOutcome {
+     #[default]
+     Removed,
+     NoSubscription,
+@@ -38,7 +47,7 @@ pub(crate) enum RemoveOutcome {
+ 
+ /// One add request that reached billing.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub(crate) struct AddRequest {
++pub struct AddRequest {
+     pub computer_id: ComputerId,
+     pub price_id: stripe::PriceId,
+     pub extra_items: Vec<SubscriptionItem>,
+@@ -49,7 +58,7 @@ pub(crate) struct AddRequest {
+ /// A subscription with one item per computer. An add replayed with a key
+ /// it already charged returns the same item, like Stripe's idempotency.
+ #[derive(Default)]
+-pub(crate) struct FakeBilling {
++pub struct FakeBilling {
+     pub quote_price: Option<stripe::PriceId>,
+     pub not_sold: bool,
+     pub sales_checks: Mutex<usize>,
+@@ -347,20 +356,20 @@ impl Billing for FakeBilling {
+     }
+ }
+ 
+-pub(crate) fn admin() -> MacroUserIdStr<'static> {
++pub fn admin() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn key(value: &str) -> PurchaseKey {
++pub fn key(value: &str) -> PurchaseKey {
+     PurchaseKey::try_new(value.to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn item(value: &str) -> SubscriptionItemId {
++pub fn item(value: &str) -> SubscriptionItemId {
+     value.parse().unwrap()
+ }
+ 
+ /// A Stripe purchase of a standard computer with the buyer's `purchase_key`.
+-pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
++pub fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
+     PurchaseRequest {
+         billing: PurchaseBilling::Stripe,
+         purchase_key: key(purchase_key),
+@@ -373,7 +382,7 @@ pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
+ }
+ 
+ /// A standard computer of the team in `phase`, billed as `billing`.
+-pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
++pub fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
+     let funding = match &billing {
+         BillingState::Comped { reason } => Funding::Comped {
+             reason: reason.clone(),
+@@ -1648,8 +1657,10 @@ async fn other_teams_cannot_see_or_change_a_computer() {
+     assert!(service.repo.events.lock().unwrap().is_empty());
+ }
+ 
++#[cfg(test)]
+ mod capacity;
+ 
++#[cfg(test)]
+ mod waiting;
+ 
+-pub(crate) mod availability;
++pub mod availability;
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test/availability.rs b/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
+index 31bd9e8f6c4..14232e39f90 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+ use crate::models::FleetAttachment;
+ use crate::ports::StaticFleetAttachment;
+@@ -52,7 +53,7 @@ async fn detached_catalog_needs_no_prices() {
+ }
+ 
+ /// Comp policy for exercising the registered HTTP routes.
+-pub(crate) struct RouterCompPolicy(pub bool);
++pub struct RouterCompPolicy(pub bool);
+ 
+ impl CompPolicy for RouterCompPolicy {
+     type Err = std::convert::Infallible;
+@@ -61,7 +62,7 @@ impl CompPolicy for RouterCompPolicy {
+     }
+ }
+ 
+-pub(crate) type RouterService = ComputerService<
++pub type RouterService = ComputerService<
+     FakeRepo,
+     FakeBilling,
+     FixedClock,
+@@ -69,7 +70,7 @@ pub(crate) type RouterService = ComputerService<
+     RouterCompPolicy,
+ >;
+ 
+-pub(crate) async fn detached_router_service(
++pub async fn detached_router_service(
+     comped: bool,
+     rollout_enabled: bool,
+ ) -> (std::sync::Arc<RouterService>, ComputerId) {
+@@ -104,11 +105,11 @@ pub(crate) async fn detached_router_service(
+ }
+ 
+ /// The billing calls a router test's service made, in order.
+-pub(crate) fn billing_calls(service: &RouterService) -> Vec<&'static str> {
++pub fn billing_calls(service: &RouterService) -> Vec<&'static str> {
+     service.billing.calls.lock().unwrap().clone()
+ }
+ 
+-pub(crate) fn assert_no_http_work(service: &RouterService) {
++pub fn assert_no_http_work(service: &RouterService) {
+     assert_eq!(service.repo.computers.lock().unwrap().len(), 1);
+     assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
+     assert_eq!(*service.billing.sales_checks.lock().unwrap(), 0);
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs b/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
+index 9e320adf1a0..c9a6b6713bb 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
+@@ -1,9 +1,10 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+ use crate::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
+ use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+-pub(crate) fn enabled_rollout() -> ComputerRollout {
++pub fn enabled_rollout() -> ComputerRollout {
+     let mut flags = FakeFeatureFlags::default();
+     flags.set(
+         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
+diff --git a/crates/agents/hosted_runtimes/core/src/size.rs b/crates/agents/hosted_runtimes/core/src/size.rs
+index 22f96ecb63b..db3975f44e7 100644
+--- a/crates/agents/hosted_runtimes/core/src/size.rs
++++ b/crates/agents/hosted_runtimes/core/src/size.rs
+@@ -19,11 +19,6 @@ use serde::{Deserialize, Serialize};
+     strum::EnumIter,
+ )]
+ #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "computer_size", rename_all = "snake_case")
+-)]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum ComputerSize {
+diff --git a/crates/agents/hosted_runtimes/core/src/telemetry.rs b/crates/agents/hosted_runtimes/core/src/telemetry.rs
+index 4a4ff951c63..0364cb93428 100644
+--- a/crates/agents/hosted_runtimes/core/src/telemetry.rs
++++ b/crates/agents/hosted_runtimes/core/src/telemetry.rs
+@@ -10,7 +10,7 @@ use crate::models::HostAllocation;
+ use crate::setup::{PhaseTiming, SetupTimeline};
+ 
+ /// Time a purchase phase for a teammate purchase. Record only its result class.
+-pub(crate) async fn invite_purchase_phase<T, E>(
++pub async fn invite_purchase_phase<T, E>(
+     for_agent: bool,
+     phase: &'static str,
+     operation: impl Future<Output = Result<T, E>>,
+diff --git a/crates/agents/hosted_runtimes/inbound/Cargo.toml b/crates/agents/hosted_runtimes/inbound/Cargo.toml
+index 844604901a9..b0e617c606f 100644
+--- a/crates/agents/hosted_runtimes/inbound/Cargo.toml
++++ b/crates/agents/hosted_runtimes/inbound/Cargo.toml
+@@ -38,6 +38,7 @@ utoipa = { workspace = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
++hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ chrono = { workspace = true, features = ["serde"] }
+ model_user = { workspace = true }
+ rootcause = { workspace = true }
+diff --git a/crates/agents/hosted_runtimes/outbound/Cargo.toml b/crates/agents/hosted_runtimes/outbound/Cargo.toml
+index 3f59876a144..2ee446752ca 100644
+--- a/crates/agents/hosted_runtimes/outbound/Cargo.toml
++++ b/crates/agents/hosted_runtimes/outbound/Cargo.toml
+@@ -55,6 +55,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
+ zeroize = { workspace = true }
+ 
+ [dev-dependencies]
++hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ futures = { workspace = true }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg.rs b/crates/agents/hosted_runtimes/outbound/src/pg.rs
+index dc3318bb939..ad5f39df697 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg.rs
+@@ -12,15 +12,15 @@ use uuid::Uuid;
+ use hosted_runtimes_core::ids::ComputerId;
+ use hosted_runtimes_core::image::GuestImage;
+ use hosted_runtimes_core::lifecycle::{
+-    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, TimerKind,
+-    provision, transition,
++    Billing, BillingPolicy, ComputerState, Context, Effect, EffectWorker, Event, HostId, provision,
++    transition,
+ };
+ use hosted_runtimes_core::models::{
+     Computer, ComputerRecord, Funding, Host, HostAllocation, HostRegistration, NewReservation,
+     Reservation, Reserved, SanitizedReason,
+ };
+ use hosted_runtimes_core::ports::{Applied, ComputerRepo, DueTimer, PendingEffect, ReserveError};
+-use hosted_runtimes_core::size::{ComputerResources, ComputerSize};
++use hosted_runtimes_core::size::ComputerResources;
+ use hosted_runtimes_core::telemetry::invite_purchase_phase;
+ 
+ mod agents;
+@@ -36,8 +36,10 @@ mod records;
+ mod reservations;
+ mod row;
+ mod runtime_updates;
++mod sql_types;
+ mod usage;
+ use row::{ComputerRow, ReservationRow};
++use sql_types::{ComputerSize, TimerKind};
+ 
+ #[cfg(test)]
+ mod test;
+@@ -319,7 +321,7 @@ impl ComputerRepo for PgComputerRepo {
+             reservation.id.as_uuid(),
+             reservation.team_id,
+             reservation.name.as_str(),
+-            reservation.size as ComputerSize,
++            ComputerSize::from(reservation.size) as ComputerSize,
+             i32::try_from(reservation.resources.vcpus.get())?,
+             i32::try_from(reservation.resources.memory_gib.get())?,
+             i32::try_from(reservation.resources.disk_gib.get())?,
+@@ -852,7 +854,7 @@ impl ComputerRepo for PgComputerRepo {
+             .into_iter()
+             .map(|row| DueTimer {
+                 computer_id: ComputerId::new_from_uuid(row.computer_id),
+-                kind: row.kind,
++                kind: row.kind.into(),
+                 fire_at: row.fire_at,
+             })
+             .collect())
+@@ -873,7 +875,7 @@ impl ComputerRepo for PgComputerRepo {
+             WHERE computer_id = $1 AND kind = $2 AND fire_at = $3
+             "#,
+             timer.computer_id.as_uuid(),
+-            timer.kind as TimerKind,
++            TimerKind::from(timer.kind) as TimerKind,
+             timer.fire_at,
+         )
+         .execute(&mut *tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs b/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
+index 06a6eb78a9a..9d8bfbfc235 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/apply.rs
+@@ -33,7 +33,7 @@ impl PgComputerRepo {
+                         ON CONFLICT (computer_id, kind) DO UPDATE SET fire_at = EXCLUDED.fire_at
+                         "#,
+                         computer_id.as_uuid(),
+-                        kind as TimerKind,
++                        TimerKind::from(kind) as TimerKind,
+                         at,
+                     )
+                     .execute(&mut **tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs b/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
+index 8a5c3722679..2b0087f6160 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/image_upgrades.rs
+@@ -1,9 +1,10 @@
+ //! [`ImageUpgrades`] in `image_upgrade` and `image_upgrade_computer`.
+ 
++use super::sql_types::{ComputerUpgradeState, UpgradeState};
+ use super::*;
+ use hosted_runtimes_core::image_upgrade::{
+-    ComputerUpgrade, ComputerUpgradeState, ImageFiles, ImageSource, ImageUpgrade, ImageUpgrades,
+-    ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId, UpgradeState,
++    ComputerUpgrade, ComputerUpgradeState as DomainComputerUpgradeState, ImageFiles, ImageSource,
++    ImageUpgrade, ImageUpgrades, ImageVersion, NewImageUpgrade, StartUpgradeError, UpgradeId,
+ };
+ 
+ struct UpgradeRow {
+@@ -36,7 +37,7 @@ impl TryFrom<UpgradeRow> for ImageUpgrade {
+             batch_size: u8::try_from(row.batch_size)?,
+             idle_deadline_at: row.idle_deadline_at,
+             reconnect_timeout: chrono::Duration::seconds(i64::from(row.reconnect_timeout_seconds)),
+-            state: row.state,
++            state: row.state.into(),
+             error: row.error,
+             created_by: row.created_by,
+             created_at: row.created_at,
+@@ -69,7 +70,7 @@ impl TryFrom<ComputerRow> for ComputerUpgrade {
+             upgrade_id: UpgradeId::new(row.upgrade_id),
+             computer_id: ComputerId::new_from_uuid(row.computer_id),
+             position: u16::try_from(row.position)?,
+-            state: row.state,
++            state: row.state.into(),
+             old_image: row.old_image.as_deref().map(guest_image).transpose()?,
+             new_image: guest_image(&row.new_image)?,
+             phase_started_at: row.phase_started_at,
+@@ -295,7 +296,7 @@ impl ImageUpgrades for PgComputerRepo {
+             WHERE id = $1 AND leased_by = $7
+             "#,
+             upgrade.id.into_inner(),
+-            upgrade.state as UpgradeState,
++            UpgradeState::from(upgrade.state) as UpgradeState,
+             upgrade.error,
+             sources,
+             now,
+@@ -337,7 +338,7 @@ impl ImageUpgrades for PgComputerRepo {
+             "#,
+             computer.upgrade_id.into_inner(),
+             computer.computer_id.as_uuid(),
+-            computer.state as ComputerUpgradeState,
++            ComputerUpgradeState::from(computer.state) as ComputerUpgradeState,
+             computer.old_image.as_ref().map(GuestImage::as_str),
+             computer.phase_started_at,
+             computer.error,
+@@ -346,7 +347,7 @@ impl ImageUpgrades for PgComputerRepo {
+         )
+         .execute(&mut *tx)
+         .await?;
+-        if updated.rows_affected() == 1 && computer.state == ComputerUpgradeState::Upgraded {
++        if updated.rows_affected() == 1 && computer.state == DomainComputerUpgradeState::Upgraded {
+             sqlx::query!(
+                 r#"UPDATE agent_runtime_update SET cleared_at = $2
+                    WHERE computer_id = $1 AND outcome = 'needs_operator' AND cleared_at IS NULL"#,
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs b/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
+index 407fb21ea2c..4701f6552aa 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/moves.rs
+@@ -2,9 +2,10 @@
+ 
+ use std::collections::HashSet;
+ 
++use super::sql_types::MoveStage;
+ use super::*;
+ use hosted_runtimes_core::moves::{
+-    ComputerMove, ComputerMoves, MoveId, MoveStage, MoveTicket, StartMoveError,
++    ComputerMove, ComputerMoves, MoveId, MoveStage as DomainMoveStage, MoveTicket, StartMoveError,
+ };
+ 
+ struct MoveRow {
+@@ -32,7 +33,7 @@ impl TryFrom<MoveRow> for ComputerMove {
+             computer_id: ComputerId::new_from_uuid(row.computer_id),
+             from_host: HostId::new(row.from_host),
+             to_host: HostId::new(row.to_host),
+-            stage: row.stage,
++            stage: row.stage.into(),
+             ticket: row.ticket.map(MoveTicket::new),
+             rounds: u32::try_from(row.rounds)?,
+             last_round_bytes: row.last_round_bytes.map(u64::try_from).transpose()?,
+@@ -194,7 +195,7 @@ impl ComputerMoves for PgComputerRepo {
+             WHERE id = $1
+             "#,
+             moved.id.into_inner(),
+-            moved.stage as MoveStage,
++            MoveStage::from(moved.stage) as MoveStage,
+             i32::try_from(moved.rounds)?,
+             moved.last_round_bytes.map(i64::try_from).transpose()?,
+             moved.was_running,
+@@ -212,7 +213,7 @@ impl ComputerMoves for PgComputerRepo {
+         &self,
+         moved: &ComputerMove,
+         host: HostId,
+-        stage: MoveStage,
++        stage: DomainMoveStage,
+         now: DateTime<Utc>,
+     ) -> Result<(), PgComputerError> {
+         let mut tx = self.pool.begin().await?;
+@@ -243,7 +244,7 @@ impl ComputerMoves for PgComputerRepo {
+         sqlx::query!(
+             "UPDATE computer_move SET stage = $2, flipped_at = $3, updated_at = $3 WHERE id = $1",
+             moved.id.into_inner(),
+-            stage as MoveStage,
++            MoveStage::from(stage) as MoveStage,
+             now,
+         )
+         .execute(&mut *tx)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs b/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
+index 51f678133be..c8d8a3f676a 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/reservations.rs
+@@ -134,7 +134,7 @@ impl PgComputerRepo {
+             reservation.id.as_uuid(),
+             reservation.team_id,
+             host,
+-            reservation.size as ComputerSize,
++            ComputerSize::from(reservation.size) as ComputerSize,
+             int(reservation.resources.vcpus.get())?,
+             int(reservation.resources.memory_gib.get())?,
+             int(reservation.resources.disk_gib.get())?,
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/row.rs b/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
+index 2beb532347b..c1b7a362407 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/row.rs
+@@ -14,9 +14,9 @@ use hosted_runtimes_core::models::{
+     Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, Funding, PurchaseKey,
+     Reservation, SanitizedReason,
+ };
+-use hosted_runtimes_core::size::{
+-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
+-};
++use hosted_runtimes_core::size::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
++
++use super::sql_types::ComputerSize;
+ 
+ pub(super) struct ComputerRow {
+     pub(super) id: Uuid,
+@@ -115,7 +115,7 @@ impl TryFrom<ComputerRow> for Computer {
+             team_id: row.team_id,
+             name: ComputerName::try_new(&row.name)
+                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
+-            size: row.size,
++            size: row.size.into(),
+             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
+             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
+                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
+@@ -157,7 +157,7 @@ impl TryFrom<ReservationRow> for Reservation {
+                 .map_err(|_| invalid_row("purchase_key must be a valid purchase key"))?,
+             name: ComputerName::try_new(&row.name)
+                 .map_err(|_| invalid_row("name must contain 1..=64 characters"))?,
+-            size: row.size,
++            size: row.size.into(),
+             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
+             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
+                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
+@@ -185,7 +185,7 @@ impl PgComputerRepo {
+         let host_id = Some(HostId::new(row.host_id));
+         let display = ComputerDisplayMetadata {
+             name: row.name.clone(),
+-            size: row.size,
++            size: row.size.into(),
+             vcpus: i64::from(row.vcpus),
+             memory_gib: i64::from(row.memory_gib),
+             disk_gib: i64::from(row.disk_gib),
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs b/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs
+new file mode 100644
+index 00000000000..8da714d172b
+--- /dev/null
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/sql_types.rs
+@@ -0,0 +1,211 @@
++//! The Postgres enum types behind the core's state enums. Each mirrors its
++//! domain enum variant for variant, so the core stays free of `sqlx`; the
++//! queries name these types by the same names the domain uses.
++
++use hosted_runtimes_core::image_upgrade::ComputerUpgradeState as DomainComputerUpgradeState;
++use hosted_runtimes_core::image_upgrade::UpgradeState as DomainUpgradeState;
++use hosted_runtimes_core::lifecycle::TimerKind as DomainTimerKind;
++use hosted_runtimes_core::moves::MoveStage as DomainMoveStage;
++use hosted_runtimes_core::size::ComputerSize as DomainComputerSize;
++
++/// The `computer_size` Postgres enum, as [`DomainComputerSize`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_size", rename_all = "snake_case")]
++pub(crate) enum ComputerSize {
++    Standard,
++    Large,
++    Xl,
++}
++
++impl From<ComputerSize> for DomainComputerSize {
++    fn from(value: ComputerSize) -> Self {
++        match value {
++            ComputerSize::Standard => Self::Standard,
++            ComputerSize::Large => Self::Large,
++            ComputerSize::Xl => Self::Xl,
++        }
++    }
++}
++
++impl From<DomainComputerSize> for ComputerSize {
++    fn from(value: DomainComputerSize) -> Self {
++        match value {
++            DomainComputerSize::Standard => Self::Standard,
++            DomainComputerSize::Large => Self::Large,
++            DomainComputerSize::Xl => Self::Xl,
++        }
++    }
++}
++
++/// The `computer_timer_kind` Postgres enum, as [`DomainTimerKind`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_timer_kind", rename_all = "snake_case")]
++pub(crate) enum TimerKind {
++    MacrodMissing,
++    RestartDue,
++    PowerOnRetry,
++    CapacityChanged,
++    BillingEnds,
++    PastDueGrace,
++    RetentionExpired,
++    AgentStartDue,
++    ChargeUnsettled,
++    AgentRedeliver,
++}
++
++impl From<TimerKind> for DomainTimerKind {
++    fn from(value: TimerKind) -> Self {
++        match value {
++            TimerKind::MacrodMissing => Self::MacrodMissing,
++            TimerKind::RestartDue => Self::RestartDue,
++            TimerKind::PowerOnRetry => Self::PowerOnRetry,
++            TimerKind::CapacityChanged => Self::CapacityChanged,
++            TimerKind::BillingEnds => Self::BillingEnds,
++            TimerKind::PastDueGrace => Self::PastDueGrace,
++            TimerKind::RetentionExpired => Self::RetentionExpired,
++            TimerKind::AgentStartDue => Self::AgentStartDue,
++            TimerKind::ChargeUnsettled => Self::ChargeUnsettled,
++            TimerKind::AgentRedeliver => Self::AgentRedeliver,
++        }
++    }
++}
++
++impl From<DomainTimerKind> for TimerKind {
++    fn from(value: DomainTimerKind) -> Self {
++        match value {
++            DomainTimerKind::MacrodMissing => Self::MacrodMissing,
++            DomainTimerKind::RestartDue => Self::RestartDue,
++            DomainTimerKind::PowerOnRetry => Self::PowerOnRetry,
++            DomainTimerKind::CapacityChanged => Self::CapacityChanged,
++            DomainTimerKind::BillingEnds => Self::BillingEnds,
++            DomainTimerKind::PastDueGrace => Self::PastDueGrace,
++            DomainTimerKind::RetentionExpired => Self::RetentionExpired,
++            DomainTimerKind::AgentStartDue => Self::AgentStartDue,
++            DomainTimerKind::ChargeUnsettled => Self::ChargeUnsettled,
++            DomainTimerKind::AgentRedeliver => Self::AgentRedeliver,
++        }
++    }
++}
++
++/// The `computer_move_stage` Postgres enum, as [`DomainMoveStage`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "computer_move_stage", rename_all = "snake_case")]
++pub(crate) enum MoveStage {
++    Seeding,
++    CuttingOver,
++    Verifying,
++    RollingBack,
++    Committed,
++    RolledBack,
++    Failed,
++}
++
++impl From<MoveStage> for DomainMoveStage {
++    fn from(value: MoveStage) -> Self {
++        match value {
++            MoveStage::Seeding => Self::Seeding,
++            MoveStage::CuttingOver => Self::CuttingOver,
++            MoveStage::Verifying => Self::Verifying,
++            MoveStage::RollingBack => Self::RollingBack,
++            MoveStage::Committed => Self::Committed,
++            MoveStage::RolledBack => Self::RolledBack,
++            MoveStage::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainMoveStage> for MoveStage {
++    fn from(value: DomainMoveStage) -> Self {
++        match value {
++            DomainMoveStage::Seeding => Self::Seeding,
++            DomainMoveStage::CuttingOver => Self::CuttingOver,
++            DomainMoveStage::Verifying => Self::Verifying,
++            DomainMoveStage::RollingBack => Self::RollingBack,
++            DomainMoveStage::Committed => Self::Committed,
++            DomainMoveStage::RolledBack => Self::RolledBack,
++            DomainMoveStage::Failed => Self::Failed,
++        }
++    }
++}
++
++/// The `image_upgrade_state` Postgres enum, as [`DomainUpgradeState`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "image_upgrade_state", rename_all = "snake_case")]
++pub(crate) enum UpgradeState {
++    Staging,
++    Rolling,
++    Paused,
++    Done,
++    Failed,
++}
++
++impl From<UpgradeState> for DomainUpgradeState {
++    fn from(value: UpgradeState) -> Self {
++        match value {
++            UpgradeState::Staging => Self::Staging,
++            UpgradeState::Rolling => Self::Rolling,
++            UpgradeState::Paused => Self::Paused,
++            UpgradeState::Done => Self::Done,
++            UpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainUpgradeState> for UpgradeState {
++    fn from(value: DomainUpgradeState) -> Self {
++        match value {
++            DomainUpgradeState::Staging => Self::Staging,
++            DomainUpgradeState::Rolling => Self::Rolling,
++            DomainUpgradeState::Paused => Self::Paused,
++            DomainUpgradeState::Done => Self::Done,
++            DomainUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++/// The `image_upgrade_computer_state` Postgres enum, as [`DomainComputerUpgradeState`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "image_upgrade_computer_state", rename_all = "snake_case")]
++pub(crate) enum ComputerUpgradeState {
++    Waiting,
++    Replacing,
++    Verifying,
++    RollingBack,
++    Upgraded,
++    Skipped,
++    RolledBack,
++    RollbackFailed,
++    Failed,
++}
++
++impl From<ComputerUpgradeState> for DomainComputerUpgradeState {
++    fn from(value: ComputerUpgradeState) -> Self {
++        match value {
++            ComputerUpgradeState::Waiting => Self::Waiting,
++            ComputerUpgradeState::Replacing => Self::Replacing,
++            ComputerUpgradeState::Verifying => Self::Verifying,
++            ComputerUpgradeState::RollingBack => Self::RollingBack,
++            ComputerUpgradeState::Upgraded => Self::Upgraded,
++            ComputerUpgradeState::Skipped => Self::Skipped,
++            ComputerUpgradeState::RolledBack => Self::RolledBack,
++            ComputerUpgradeState::RollbackFailed => Self::RollbackFailed,
++            ComputerUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
++
++impl From<DomainComputerUpgradeState> for ComputerUpgradeState {
++    fn from(value: DomainComputerUpgradeState) -> Self {
++        match value {
++            DomainComputerUpgradeState::Waiting => Self::Waiting,
++            DomainComputerUpgradeState::Replacing => Self::Replacing,
++            DomainComputerUpgradeState::Verifying => Self::Verifying,
++            DomainComputerUpgradeState::RollingBack => Self::RollingBack,
++            DomainComputerUpgradeState::Upgraded => Self::Upgraded,
++            DomainComputerUpgradeState::Skipped => Self::Skipped,
++            DomainComputerUpgradeState::RolledBack => Self::RolledBack,
++            DomainComputerUpgradeState::RollbackFailed => Self::RollbackFailed,
++            DomainComputerUpgradeState::Failed => Self::Failed,
++        }
++    }
++}
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
+index cf45eb0d641..8bcffa9c13f 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test.rs
+@@ -17,9 +17,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use super::*;
++use hosted_runtimes_core::lifecycle::TimerKind;
+ use hosted_runtimes_core::lifecycle::{Phase, Rejected};
+ use hosted_runtimes_core::models::{ComputerName, PurchaseKey};
+-use hosted_runtimes_core::size::{DiskGib, MemoryGib, Vcpus};
++use hosted_runtimes_core::size::{ComputerSize, DiskGib, MemoryGib, Vcpus};
+ 
+ const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
+ 
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
+index 40fbbb284f0..0755381da87 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/agents.rs
+@@ -131,6 +131,15 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool:
+         .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+ 
+     async {
++        // Parallel tests reach the phase span with no subscriber and can leave
++        // its callsite cached as disabled. Register it here, then recompute its
++        // interest while this subscriber is live; the probe is left out below.
++        hosted_runtimes_core::telemetry::invite_purchase_phase(true, "probe", async {
++            Ok::<_, ()>(())
++        })
++        .await
++        .unwrap();
++        tracing::callsite::rebuild_interest_cache();
+         bought(&repo, 2).await;
+         let inserted = repo
+             .convert_reservation(reservation.id, active(1), now())
+@@ -150,7 +159,10 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool:
+     let spans = exporter.get_finished_spans().expect("purchase trace");
+     let phases: Vec<_> = spans
+         .iter()
+-        .filter(|span| span.name == "computer.purchase.invite_phase")
++        .filter(|span| {
++            span.name == "computer.purchase.invite_phase"
++                && !span.attributes.contains(&KeyValue::new("phase", "probe"))
++        })
+         .collect();
+     assert_eq!(phases.len(), 1);
+     assert!(
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
+index 78973c85dfb..9f402bf4ed5 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
+@@ -109,7 +109,19 @@ impl Stripe {
+     }
+ }
+ 
+-impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
++/// The fake Stripe the service charges, shared with the test that inspects it.
++#[derive(Clone)]
++struct SharedStripe(Arc<Stripe>);
++
++impl std::ops::Deref for SharedStripe {
++    type Target = Stripe;
++
++    fn deref(&self) -> &Stripe {
++        &self.0
++    }
++}
++
++impl hosted_runtimes_core::ports::Billing for SharedStripe {
+     fn sales_available(&self) -> bool {
+         true
+     }
+@@ -294,7 +306,7 @@ impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
+ }
+ 
+ type Service =
+-    ComputerService<PgComputerRepo, Arc<Stripe>, Arc<MovingClock>, StaticFleetAttachment>;
++    ComputerService<PgComputerRepo, SharedStripe, Arc<MovingClock>, StaticFleetAttachment>;
+ 
+ async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo, Arc<MovingClock>) {
+     insert_team(&pool).await;
+@@ -303,7 +315,7 @@ async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo,
+     let clock = MovingClock::new();
+     let service = ComputerService::new(
+         repo.clone(),
+-        stripe,
++        SharedStripe(stripe),
+         clock.clone(),
+         StaticFleetAttachment(hosted_runtimes_core::models::FleetAttachment::Attached),
+     );
+@@ -613,7 +625,7 @@ async fn an_expired_reservation_settles_fenced_and_holds_capacity_until_then(poo
+     assert!(repo.reservation(reservation.id).await.unwrap().is_none());
+     // The late send from another replica finds its key fenced.
+     assert!(matches!(
+-        stripe
++        SharedStripe(stripe.clone())
+             .add_computer(
+                 TEAM,
+                 reservation.id,
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
+index ddf3ad47419..d2c0bb62c0a 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::pg::sql_types::TimerKind as SqlTimerKind;
+ use hosted_runtimes_core::ports::HostScope;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -43,7 +44,7 @@ async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPo
+         sqlx::query!(
+             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
+             computer.id.as_uuid(),
+-            TimerKind::RetentionExpired as TimerKind,
++            SqlTimerKind::RetentionExpired as SqlTimerKind,
+             now(),
+         )
+         .execute(&pool)
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
+index c05ea38cf50..d417bb8c10f 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/redeploy.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::pg::sql_types::TimerKind as SqlTimerKind;
+ use hosted_runtimes_core::ports::HostScope;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -11,7 +12,7 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
+         sqlx::query!(
+             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
+             id.as_uuid(),
+-            kind as TimerKind,
++            SqlTimerKind::from(kind) as SqlTimerKind,
+             now()
+         )
+         .execute(&pool)
