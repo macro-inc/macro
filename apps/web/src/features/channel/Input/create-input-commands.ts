@@ -62,8 +62,9 @@ export function createInputCommands(
         // reset after it then has nothing left to import into the editor.
         deps.clearComposer?.();
         deps.reset();
-        // From the clear until the send settles and a failed draft is back,
-        // the message is only in this page, so it holds automatic reloads.
+        // The message is only in this page now, so this holds automatic
+        // reloads until onSend settles and a failed draft is back. A surface
+        // whose onSend returns before delivery relies on the send's own hold.
         const releaseReloadHold = holdAutomaticReload();
         try {
           await onSend(current);

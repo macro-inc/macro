@@ -40,12 +40,13 @@ been lost with no draft to show for it.
 ## Fix
 
 The send mutation holds automatic reloads from its optimistic insert until
-the task after it settles, as uploads and calls do, so the surface that sent
-it has put a failed draft back first. Each run holds once, and a failure
-releases before its callbacks can throw. The composer holds them too, from
-its clear until the send settles and a failed draft is back, which also
-covers a surface that creates the conversation before sending. A chunk
-that fails meanwhile offers the reload on the rail instead of reloading.
+the task after its callbacks have finished, also those a surface passes to
+the hook, as uploads and calls do, so the surface that sent it has put a
+failed draft back first. Each run holds once, and a failure releases even
+when a callback throws. The composer holds them too, from its clear until
+its `onSend` settles and a failed draft is back, which also covers a
+surface that creates the conversation before sending. A chunk that fails
+meanwhile offers the reload on the rail instead of reloading.
 
 ## How it was found
 
@@ -60,11 +61,11 @@ composer on every run, with `failed_load_recovery` as the reload's reason.
 
 `mutations.test.tsx` checks that a send holds automatic reloads until the
 sender has heard that the server stored or refused it, also when a failure
-callback throws or the same variables are sent twice, and
+callback throws, waits for an awaiting failure callback, and leaves no hold
+when the same variables are sent twice; and
 `create-input-commands.test.ts` that the composer holds them until the
 message is delivered or its draft is back, and leaves none when its clear
-throws. REC-02 covers the reconnect path
-end to end.
+throws. REC-02 covers the reconnect path end to end.
 
 ## Prior art
 

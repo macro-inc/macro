@@ -984,7 +984,7 @@ describe('sending', () => {
             }
           : undefined
       );
-      // Thread replies put a failed draft back in their `mutate` callbacks.
+      // A surface may put a failed draft back in its `mutate` callbacks.
       let heldWhenTheSenderHears: boolean | undefined;
       send.mutate(
         {
@@ -1036,4 +1036,40 @@ describe('sending', () => {
 
     await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
   });
+
+  // A callback given to the hook may put a draft back after awaiting.
+  it.each(['onError', 'onSettled'] as const)(
+    'holds automatic reloads after a failed send until %s given to the hook has finished',
+    async (callback) => {
+      resetReloadForNewerBuildForTests();
+      onTestFinished(resetReloadForNewerBuildForTests);
+      const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logError.mockRestore());
+      const parent: MessageParent = { type: 'document', id: 'doc' };
+      mocks.post.mockRejectedValue(
+        new ThrownResultError([{ code: 'SERVER_ERROR', message: 'down' }])
+      );
+      let failureHandled = false;
+      let finish = () => {};
+      const send = mountSend({
+        [callback]: async () => {
+          failureHandled = true;
+          await new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        },
+      });
+      send.mutate({
+        parent,
+        message: { content: 'Hello' },
+        senderId: 'macro|a@example.com',
+        optimisticId: newMessageId(),
+      });
+
+      await waitFor(() => expect(failureHandled).toBe(true));
+      expect(hasAutomaticReloadHolds()).toBe(true);
+      finish();
+      await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+    }
+  );
 });
