@@ -102,6 +102,20 @@ impl<T: GroupName, M> KafkaConsumerAdapter<T, M> {
         })
     }
 
+    /// Marks `message` handled; the client commits it about a second later,
+    /// on revocation, or when the consumer is dropped. See
+    /// [`KafkaEventConsumer::mark_handled`]. Returns whether the mark was
+    /// stored.
+    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
+        self.inner.mark_handled(message)
+    }
+
+    /// The partitions this member lost since the last call; see
+    /// [`KafkaEventConsumer::take_revoked`].
+    pub fn take_revoked(&self) -> Vec<(String, i32)> {
+        self.inner.take_revoked()
+    }
+
     /// Commits a message using the caller-selected commit mode.
     pub fn commit_message(
         &self,

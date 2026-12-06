@@ -51,8 +51,36 @@ fn grouped_config_uses_named_group_manual_commits_and_earliest_offsets() {
         Some("broker-a:9092,broker-b:9092")
     );
     assert_eq!(config.get("group.id"), Some("consumer-group"));
-    assert_eq!(config.get("enable.auto.commit"), Some("false"));
     assert_eq!(config.get("auto.offset.reset"), Some("earliest"));
+}
+
+#[test]
+fn grouped_config_commits_only_marked_offsets_on_a_timer() {
+    let config = grouped_config::<TestConsumerGroup>("broker:9092");
+
+    assert_eq!(config.get("enable.auto.commit"), Some("true"));
+    assert_eq!(
+        config.get("auto.commit.interval.ms"),
+        Some(COMMIT_INTERVAL_MS)
+    );
+    assert_eq!(config.get("enable.auto.offset.store"), Some("false"));
+}
+
+#[test]
+fn grouped_config_bounds_prefetch_unless_the_group_opts_out() {
+    struct UnboundedGroup;
+    impl GroupName for UnboundedGroup {
+        const GROUP_NAME: &'static str = "unbounded-group";
+        const PREFETCH: Prefetch = Prefetch::Unbounded;
+    }
+
+    let bounded = grouped_config::<TestConsumerGroup>("broker:9092");
+    let unbounded = grouped_config::<UnboundedGroup>("broker:9092");
+
+    assert_eq!(bounded.get("queued.min.messages"), Some("500"));
+    assert_eq!(bounded.get("fetch.message.max.bytes"), Some("65536"));
+    assert_eq!(unbounded.get("queued.min.messages"), None);
+    assert_eq!(unbounded.get("fetch.message.max.bytes"), None);
 }
 
 #[test]
@@ -177,6 +205,7 @@ async fn position_and_cached_watermarks_show_records_not_yet_received() {
                 inner: DefaultConsumerContext,
                 observer: None,
                 offset_resets: statistics::offset_resets_counter(),
+                revoked: Revoked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -275,6 +304,7 @@ async fn a_position_past_the_log_is_reset_and_counted() {
                     .meter("test")
                     .u64_counter("kafka.consumer.offset_resets")
                     .build(),
+                revoked: Revoked::default(),
             })
             .expect("consumer");
     let mut assignment = TopicPartitionList::new();
@@ -446,6 +476,7 @@ async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
                     inner: DefaultConsumerContext,
                     observer: None,
                     offset_resets: statistics::offset_resets_counter(),
+                    revoked: Revoked::default(),
                 })
                 .expect("consumer"),
         )),
@@ -487,4 +518,218 @@ async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
         .expect("receive deadline")
         .expect("message");
     assert_eq!(message.payload(), Some(b"second".as_slice()));
+}
+
+const MARK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Publishes `count` records to each of `topic`'s `partitions`.
+async fn publish(
+    cluster: &MockCluster<'_, rdkafka::producer::DefaultProducerContext>,
+    topic: &str,
+    partitions: i32,
+    count: usize,
+) {
+    let producer: FutureProducer = ClientConfig::new()
+        .set("bootstrap.servers", cluster.bootstrap_servers())
+        .create()
+        .expect("producer");
+    for partition in 0..partitions {
+        for _ in 0..count {
+            producer
+                .send(
+                    FutureRecord::<(), _>::to(topic)
+                        .partition(partition)
+                        .payload("payload"),
+                    SEND_TIMEOUT,
+                )
+                .await
+                .expect("publish");
+        }
+    }
+}
+
+/// A grouped consumer of `group` on the mock cluster whose timer commits
+/// every `commit_interval_ms`.
+fn group_member(
+    brokers: &str,
+    group: &str,
+    commit_interval_ms: &str,
+) -> KafkaEventConsumer<TestConsumerGroup> {
+    let mut config = grouped_config::<TestConsumerGroup>(brokers);
+    config
+        .set("group.id", group)
+        .set("auto.commit.interval.ms", commit_interval_ms)
+        .set("session.timeout.ms", "6000")
+        .set("heartbeat.interval.ms", "500");
+    let consumer = config
+        .create_with_context(StatisticsContext {
+            inner: DefaultConsumerContext,
+            observer: None,
+            offset_resets: statistics::offset_resets_counter(),
+            revoked: Revoked::default(),
+        })
+        .expect("consumer");
+    KafkaEventConsumer {
+        consumer: ConsumerTransport(Either::Left(consumer)),
+        marker: PhantomData,
+    }
+}
+
+/// The group's committed offset on each of `topic`'s `partitions`, read by a
+/// client that does not join the group.
+fn committed(brokers: &str, group: &str, topic: &str, partitions: i32) -> Vec<Offset> {
+    let reader: StreamConsumer = consumer_config(brokers)
+        .set("group.id", group)
+        .create()
+        .expect("reader");
+    let mut wanted = TopicPartitionList::new();
+    for partition in 0..partitions {
+        wanted.add_partition(topic, partition);
+    }
+    reader
+        .committed_offsets(wanted, Duration::from_secs(10))
+        .expect("committed offsets")
+        .elements()
+        .iter()
+        .map(|partition| partition.offset())
+        .collect()
+}
+
+/// Receives the next record, or panics after [`MARK_TIMEOUT`].
+async fn next(consumer: &KafkaEventConsumer<TestConsumerGroup>) -> BorrowedMessage<'_> {
+    tokio::time::timeout(MARK_TIMEOUT, consumer.recv())
+        .await
+        .expect("receive deadline")
+        .expect("message")
+}
+
+/// Signals each successful commit's offsets.
+struct CommitSignal(tokio::sync::mpsc::UnboundedSender<Vec<Offset>>);
+
+impl rdkafka::client::ClientContext for CommitSignal {}
+
+impl ConsumerContext for CommitSignal {
+    fn commit_callback(&self, result: KafkaResult<()>, offsets: &TopicPartitionList) {
+        if result.is_ok() {
+            let _ = self.0.send(
+                offsets
+                    .elements()
+                    .iter()
+                    .map(|partition| partition.offset())
+                    .collect(),
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_timer_commits_marked_records_only() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("timer", 1, 1).expect("topic");
+    publish(&cluster, "timer", 1, 5).await;
+    let (commits, mut committed) = tokio::sync::mpsc::unbounded_channel();
+    let consumer: StreamConsumer<CommitSignal> =
+        grouped_config::<TestConsumerGroup>(&cluster.bootstrap_servers())
+            .set("auto.commit.interval.ms", "100")
+            .create_with_context(CommitSignal(commits))
+            .expect("consumer");
+    consumer.subscribe(&["timer"]).expect("subscribe");
+    for offset in 0..5 {
+        let message = tokio::time::timeout(MARK_TIMEOUT, consumer.recv())
+            .await
+            .expect("receive deadline")
+            .expect("message");
+        // The last two records are received but not marked.
+        if offset < 3 {
+            consumer.store_offset_from_message(&message).expect("mark");
+        }
+    }
+
+    // Commit callbacks are served while receiving; nothing more arrives. The
+    // timer may commit an earlier mark first, but never one past the marks.
+    let serve = async {
+        loop {
+            tokio::select! {
+                offsets = committed.recv() => {
+                    let offsets = offsets.expect("commit signal");
+                    assert!(
+                        offsets.iter().all(|offset| matches!(offset, Offset::Offset(at) if *at <= 3)),
+                        "committed past the marks: {offsets:?}"
+                    );
+                    if offsets == [Offset::Offset(3)] {
+                        break;
+                    }
+                }
+                _ = consumer.recv() => panic!("no record is left to receive"),
+            }
+        }
+    };
+    tokio::time::timeout(MARK_TIMEOUT, serve)
+        .await
+        .expect("the timer never committed the marks");
+}
+
+#[tokio::test]
+async fn dropping_the_consumer_commits_its_marks_and_nothing_unmarked() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("close", 1, 1).expect("topic");
+    publish(&cluster, "close", 1, 5).await;
+    let brokers = cluster.bootstrap_servers();
+    // The timer never fires during the test, so only closing can commit.
+    let consumer = group_member(&brokers, "close-group", "3600000");
+    consumer.subscribe(&["close"]).expect("subscribe");
+    for _ in 0..2 {
+        let message = next(&consumer).await;
+        consumer.mark_handled(&message);
+    }
+    drop(next(&consumer).await);
+    assert_eq!(
+        committed(&brokers, "close-group", "close", 1),
+        [Offset::Invalid],
+        "nothing is committed before the consumer closes"
+    );
+
+    drop(consumer);
+
+    assert_eq!(
+        committed(&brokers, "close-group", "close", 1),
+        [Offset::Offset(2)]
+    );
+    let next_member = group_member(&brokers, "close-group", "3600000");
+    next_member.subscribe(&["close"]).expect("subscribe");
+    assert_eq!(
+        next(&next_member).await.offset(),
+        2,
+        "the record received but not marked is read again"
+    );
+}
+
+#[tokio::test]
+async fn a_lost_partition_is_reported_once() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("revoke", 2, 1).expect("topic");
+    publish(&cluster, "revoke", 2, 1).await;
+    let brokers = cluster.bootstrap_servers();
+    let consumer = group_member(&brokers, "revoke-group", "3600000");
+    consumer.subscribe(&["revoke"]).expect("subscribe");
+    drop(next(&consumer).await);
+    assert!(consumer.take_revoked().is_empty());
+
+    either::for_both!(&consumer.consumer.0, inner => inner.unsubscribe());
+    // The revocation runs inside a receive, once no record is left to return.
+    while tokio::time::timeout(Duration::from_secs(2), consumer.recv())
+        .await
+        .is_ok()
+    {}
+
+    let mut revoked = consumer.take_revoked();
+    revoked.sort();
+    assert_eq!(
+        revoked,
+        [("revoke".to_owned(), 0), ("revoke".to_owned(), 1)]
+    );
+    assert!(
+        consumer.take_revoked().is_empty(),
+        "each loss is reported once"
+    );
 }
