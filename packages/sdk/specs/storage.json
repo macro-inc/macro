@@ -16070,6 +16070,71 @@
         }
       }
     },
+    "/documents/create_presentation": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Create a new, empty PowerPoint presentation: 16:9, the Office theme, the\nstandard eleven layouts and one empty Title Slide, stored as an ordinary\n`.pptx` the caller owns.",
+        "operationId": "create_presentation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePresentationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePresentationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project edit access denied, or the caller cannot create documents"
+          },
+          "422": {
+            "description": "Document name exceeds the maximum length"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/create_skill": {
       "post": {
         "tags": ["document"],
@@ -46199,6 +46264,34 @@
         },
         "additionalProperties": false
       },
+      "CreatePresentationRequest": {
+        "type": "object",
+        "description": "A new, empty presentation to create.",
+        "required": ["documentName"],
+        "properties": {
+          "documentName": {
+            "type": "string",
+            "description": "Presentation name, without the `.pptx` extension.",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Project to create it in; the caller needs edit access to it."
+          }
+        }
+      },
+      "CreatePresentationResponse": {
+        "type": "object",
+        "description": "A created presentation.",
+        "required": ["documentId"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+          }
+        }
+      },
       "CreateProjectRequest": {
         "type": "object",
         "required": ["name"],
@@ -50779,20 +50872,65 @@
           },
           {
             "type": "object",
-            "description": "Changes a chart's type (the chart must be `editable` in the outline).",
+            "description": "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close).",
             "required": ["slide", "shape", "kind", "op"],
             "properties": {
               "grouping": {
                 "type": ["string", "null"],
-                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
                 "enum": ["setChartType"]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              },
+              "style": {
+                "type": ["string", "null"],
+                "description": "Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine.",
+            "required": ["slide", "shape", "series", "kind", "op"],
+            "properties": {
+              "grouping": {
+                "type": ["string", "null"],
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`bar`, `column`, `line`, or `area`."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setSeriesChartType"]
+              },
+              "secondaryAxis": {
+                "type": ["boolean", "null"],
+                "description": "On the secondary axis (kept when omitted)."
+              },
+              "series": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The series' index in the outline's `series`.",
+                "minimum": 0
               },
               "shape": {
                 "type": "integer",

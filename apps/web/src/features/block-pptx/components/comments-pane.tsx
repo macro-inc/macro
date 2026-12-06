@@ -95,8 +95,14 @@ function CommentBox(props: {
   compact?: boolean;
   onSubmit: (text: string) => void | Promise<void>;
   onCancel?: () => void;
+  /** Keeps what is typed, to start from again (`initial`) if the box is rebuilt. */
+  onText?: (text: string) => void;
 }) {
-  const [text, setText] = createSignal(props.initial ?? '');
+  const [text, setTextSignal] = createSignal(props.initial ?? '');
+  const setText = (value: string) => {
+    setTextSignal(value);
+    props.onText?.(value);
+  };
   let field!: HTMLTextAreaElement;
   onMount(() => {
     if (props.autofocus) queueMicrotask(() => field.focus());
@@ -408,6 +414,8 @@ export function CommentsPane(props: {
               submitLabel="Post reply"
               testId="pptx-comment-reply"
               submitTestId="pptx-comment-reply-post"
+              initial={c.unposted(`reply:${t().id}`)}
+              onText={(text) => c.setUnposted(`reply:${t().id}`, text)}
               onSubmit={(text) => c.reply(t().id, text)}
             />
           </Show>
@@ -470,6 +478,8 @@ export function CommentsPane(props: {
               testId="pptx-comment-draft"
               submitTestId="pptx-comment-post"
               autofocus
+              initial={c.unposted('draft')}
+              onText={(text) => c.setUnposted('draft', text)}
               onSubmit={(text) => c.post(text)}
               onCancel={() => c.cancelDraft()}
             />

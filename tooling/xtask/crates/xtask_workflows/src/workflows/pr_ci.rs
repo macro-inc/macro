@@ -2,7 +2,10 @@
 //! label instead of on every push. Generated into `pr-ci.yml`.
 //!
 //! `start` removes the label, so adding it again runs CI again, and checks that
-//! the merge commit GitHub built holds the PR head. The check workflows run as
+//! the merge commit GitHub built holds the PR head. A request on a head that
+//! already passed keeps the pass and runs nothing, unless the head is a merge
+//! train branch (`train/`), the run is a re-run, or the previous request was
+//! such a repeat: adding the label twice forces a run. The check workflows run as
 //! reusable workflows; the path-filtered ones only when their files changed.
 //! `CI gate` then sets the [`GATE_CONTEXT`] commit status on the PR head, which
 //! `main` requires: a new push has no status until CI runs on it.
@@ -77,6 +80,17 @@ pub const GATE_JOB: &str = "CI gate";
 const START: JobHandle<()> = JobHandle::new("start", ());
 /// The path filter in [`START`]; one output per path-filtered call.
 const FILTER: StepHandle<()> = StepHandle::new("filter", ());
+/// The request step in [`START`]; its `run` output is `false` when the head
+/// already passed and the request repeats that pass (`repeatOfPass` in
+/// `ci_gate.ts`), so nothing runs and the pass stands.
+const TAKE: StepHandle<()> = StepHandle::new("take", ());
+/// [`START`]'s output saying whether the checks run.
+const RUN_OUTPUT: &str = "run";
+
+/// Whether [`START`] decided the checks run.
+fn checks_run() -> Expr<Bool> {
+    needs(START.id()).output(RUN_OUTPUT).is_true()
+}
 
 /// A check workflow `PR CI` calls.
 struct Call {
@@ -319,9 +333,13 @@ fn start() -> Job {
         })
         .add_step(
             with_pull_request(gate_step("Take the request", "start"))
-                .add_env(("MERGE_SHA", github().sha())),
+                .add_env(("MERGE_SHA", github().sha()))
+                .add_env(("HEAD_REF", github().event::<Str>("pull_request.head.ref")))
+                .add_env(("RUN_ATTEMPT", github().run_attempt()))
+                .id(TAKE.id()),
         )
-        .add_step(paths_filter());
+        .add_step(paths_filter())
+        .add_output(RUN_OUTPUT, steps(TAKE.id()).output(RUN_OUTPUT));
 
     CALLS
         .iter()
@@ -356,13 +374,16 @@ fn call_job(call: &Call) -> CallJob {
     let job = (call.workflow)().name(call.name).add_needs(START);
 
     match call.paths {
-        Some(_) => job.cond(needs(START.id()).output(&output_name(call)).is_true()),
-        None => job,
+        Some(_) => {
+            job.cond(checks_run().and(needs(START.id()).output(&output_name(call)).is_true()))
+        }
+        None => job.cond(checks_run()),
     }
 }
 
-/// Runs unless the run was cancelled (a newer request superseded it) or was
-/// never a request. A skipped call is a path filter that didn't match.
+/// Runs unless the run was cancelled (a newer request superseded it), was
+/// never a request, or repeated a pass (start kept that status). A skipped
+/// call is a path filter that didn't match.
 fn gate() -> Job {
     let needed = std::iter::once(START.id())
         .chain(CALLS.iter().filter(|call| call.gating).map(|call| call.id))
@@ -372,7 +393,11 @@ fn gate() -> Job {
     Job::default()
         .name(GATE_JOB)
         .needs(needed)
-        .cond((!cancelled()).and(START.result().ne("skipped")))
+        .cond(
+            (!cancelled())
+                .and(START.result().ne("skipped"))
+                .and(START.result().ne("success").or(checks_run())),
+        )
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .timeout_minutes(5u32)
         .permissions(Permissions {

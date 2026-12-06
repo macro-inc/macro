@@ -82,6 +82,8 @@ import type { CreateEntityMentionRequest } from './generated/schemas/createEntit
 import type { CreateEntityMentionResponse } from './generated/schemas/createEntityMentionResponse';
 import type { CreateMarkdownDocumentRequest } from './generated/schemas/createMarkdownDocumentRequest';
 import type { CreateMarkdownHandler200 } from './generated/schemas/createMarkdownHandler200';
+import type { CreatePresentationRequest } from './generated/schemas/createPresentationRequest';
+import type { CreatePresentationResponse } from './generated/schemas/createPresentationResponse';
 import type { CreateProjectResponse } from './generated/schemas/createProjectResponse';
 import type { CreateSkillHandler200 } from './generated/schemas/createSkillHandler200';
 import type { CreateSkillRequest } from './generated/schemas/createSkillRequest';
@@ -1561,6 +1563,13 @@ export const storageServiceClient = {
       contentType: data.contentType,
       fileType: data.fileType ?? undefined,
     });
+  },
+
+  async createPresentation(request: CreatePresentationRequest) {
+    return await dssFetch<CreatePresentationResponse>(
+      '/documents/create_presentation',
+      { method: 'POST', body: JSON.stringify(request) }
+    );
   },
 
   async createSpreadsheetDocument(request: {

@@ -6682,6 +6682,31 @@ export type CreatePipelineRequest = {
     stages?: Array<string>;
 };
 
+/**
+ * A new, empty presentation to create.
+ */
+export type CreatePresentationRequest = {
+    /**
+     * Presentation name, without the `.pptx` extension.
+     */
+    documentName: string;
+    /**
+     * Project to create it in; the caller needs edit access to it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created presentation.
+ */
+export type CreatePresentationResponse = {
+    /**
+     * The new presentation's document ID; it opens like any uploaded
+     * `.pptx`.
+     */
+    documentId: string;
+};
+
 export type CreateProjectRequest = {
     /**
      * The name of the project.
@@ -9586,14 +9611,50 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */
@@ -37138,6 +37199,41 @@ export type CreateMarkdownHandlerResponses = {
 };
 
 export type CreateMarkdownHandlerResponse = CreateMarkdownHandlerResponses[keyof CreateMarkdownHandlerResponses];
+
+export type CreatePresentationData = {
+    body: CreatePresentationRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_presentation';
+};
+
+export type CreatePresentationErrors = {
+    /**
+     * An empty name
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: ErrorResponse;
+    /**
+     * Project edit access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CreatePresentationError = CreatePresentationErrors[keyof CreatePresentationErrors];
+
+export type CreatePresentationResponses = {
+    200: CreatePresentationResponse;
+};
+
+export type CreatePresentationResponse2 = CreatePresentationResponses[keyof CreatePresentationResponses];
 
 export type CreateSkillHandlerData = {
     body: CreateSkillRequest;

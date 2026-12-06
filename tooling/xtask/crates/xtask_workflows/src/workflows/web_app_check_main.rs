@@ -11,7 +11,9 @@ use gh_workflow::expr::typed::{
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
-use crate::workflows::actions::{ActionsCheckout, DornyPathsFilter};
+use crate::workflows::actions::{
+    ActionsCacheRestore, ActionsCacheSave, ActionsCheckout, DornyPathsFilter,
+};
 use crate::workflows::{runners, steps, vars};
 
 mod android_native_check;
@@ -444,7 +446,9 @@ pub(crate) fn test() -> Job {
         .add_step(main_web_sccache())
         .add_step(build_agent_fold_for_tests())
         .add_step(build_natural_time_for_tests())
+        .add_step(restore_vitest_modules())
         .add_step(run_tests())
+        .add_step(save_vitest_modules())
         .add_step(
             steps::upload_artifact(
                 &format!("main-tests-report-web-{}", matrix::<Num>("shard")),
@@ -791,6 +795,50 @@ fn with_wasm_pkg_cache(step: Step<Run>) -> Step<Run> {
 /// requests write, for the suites on [`main_web_runner`].
 fn with_volume_wasm_pkg_cache(step: Step<Run>) -> Step<Run> {
     step.add_env(("WASM_PKG_CACHE_DIR", vars::WASM_PKG_CACHE_DIR))
+}
+
+/// Each shard's Vitest module cache, in the Actions cache, by shard.
+fn vitest_modules_key_prefix() -> String {
+    format!("vitest-modules-{}-", matrix::<Num>("shard"))
+}
+
+/// The cache volume keeps Vitest's module cache only from a job that passes:
+/// Namespace discards what a failed job wrote. So a red `main` kept its cache
+/// cold on every run. The newest copy a failed run saved (`save_vitest_modules`)
+/// is laid over the volume's; entries are named by their content, so a file
+/// both have is the same file.
+fn restore_vitest_modules() -> Step<Use> {
+    ActionsCacheRestore::new(
+        "Restore Vitest module cache",
+        vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        format!(
+            "{}{}-{}",
+            vitest_modules_key_prefix(),
+            github().run_id(),
+            github().run_attempt()
+        ),
+    )
+    .restore_keys(vitest_modules_key_prefix())
+    .step()
+    .continue_on_error(true)
+}
+
+/// Saves the module cache when the job failed, which the volume then drops; a
+/// passing job's cache stays on the volume, so it adds no Actions cache entry.
+fn save_vitest_modules() -> Step<Use> {
+    ActionsCacheSave::new(
+        "Save Vitest module cache",
+        vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        format!(
+            "{}{}-{}",
+            vitest_modules_key_prefix(),
+            github().run_id(),
+            github().run_attempt()
+        ),
+    )
+    .step()
+    .if_condition(failure())
+    .continue_on_error(true)
 }
 
 /// `bun run test` enables Vitest's filesystem module cache; the cache volume

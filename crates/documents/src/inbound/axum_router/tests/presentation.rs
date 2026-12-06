@@ -566,3 +566,67 @@ async fn an_unknown_render_is_not_found() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn create_presentation_stores_a_blank_deck_in_the_project() {
+    let (router, _, documents, _) = deck_router(FileType::Pptx);
+    let (url, uploaded) = super::upload_file::object_storage().await;
+    *documents.upload_url.lock().unwrap() = Some(url);
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            "/create_presentation",
+            json!({ "documentName": "Quarterly review.pptx", "projectId": PROJECT_ID }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "documentId": "created-document" }));
+    assert_eq!(
+        *documents.created_documents.lock().unwrap(),
+        [CreatedDocumentCall {
+            document_name: "Quarterly review".to_string(),
+            file_type: Some(FileType::Pptx),
+            project_id: Some(PROJECT_ID),
+        }]
+    );
+    let uploaded = uploaded.lock().unwrap();
+    assert_eq!(
+        uploaded.as_slice(),
+        [crate::domain::presentation::blank_deck().unwrap()]
+    );
+}
+
+#[tokio::test]
+async fn create_presentation_refuses_an_empty_name() {
+    let (router, _, documents, _) = deck_router(FileType::Pptx);
+
+    let status = send_status(
+        &router,
+        post_json("/create_presentation", json!({ "documentName": " .pptx" })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(documents.created_documents.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn create_presentation_in_a_project_without_edit_access_creates_nothing() {
+    let (router, _, documents, access) = deck_router(FileType::Pptx);
+    access.deny_document_access();
+
+    let status = send_status(
+        &router,
+        post_json(
+            "/create_presentation",
+            json!({ "documentName": "Deck", "projectId": PROJECT_ID }),
+        ),
+    )
+    .await;
+
+    assert!(status.is_client_error(), "{status}");
+    assert!(documents.created_documents.lock().unwrap().is_empty());
+}

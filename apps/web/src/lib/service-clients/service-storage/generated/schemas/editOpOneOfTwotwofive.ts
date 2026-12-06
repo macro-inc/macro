@@ -4,25 +4,30 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfTwotwofiveFooters } from './editOpOneOfTwotwofiveFooters';
+import type { EditOpOneOfTwotwofiveHideBackgroundGraphics } from './editOpOneOfTwotwofiveHideBackgroundGraphics';
 import type { EditOpOneOfTwotwofiveOp } from './editOpOneOfTwotwofiveOp';
+import type { EditOpOneOfTwotwofiveTitle } from './editOpOneOfTwotwofiveTitle';
 
 /**
- * Gives a slide, slide master, or layout one of the theme's background
-styles (PowerPoint's Background Styles gallery), which follow the
-theme's colors and background fills. Styles 1-4 are the theme's
-first background fill (usually solid) in Light 1, Dark 1, Light 2,
-and Dark 2; 5-8 its second and 9-12 its third, in the same colors.
+ * Sets what a slide layout shows (PowerPoint's Slide Master ▸ Title,
+Footers, and Hide Background Graphics). Omitted fields keep the
+layout's current state.
  */
 export type EditOpOneOfTwotwofive = {
+  /** Show the date, footer, and slide number placeholders the master
+has (added where the master has them, or removed). */
+  footers?: EditOpOneOfTwotwofiveFooters;
+  /** Hide the master's shapes (logos, lines, pictures) on the layout
+and its slides. */
+  hideBackgroundGraphics?: EditOpOneOfTwotwofiveHideBackgroundGraphics;
+  /**
+   * Layout id.
+   * @minimum 0
+   */
+  layout: number;
   op: EditOpOneOfTwotwofiveOp;
-  /**
-   * Slide, master, or layout id.
-   * @minimum 0
-   */
-  slide: number;
-  /**
-   * Style number, 1-12.
-   * @minimum 0
-   */
-  style: number;
+  /** Show a title placeholder (added where the master's title is, or
+removed). */
+  title?: EditOpOneOfTwotwofiveTitle;
 };

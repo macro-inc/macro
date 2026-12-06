@@ -9143,7 +9143,19 @@ export const EditPresentation = z.object({
               shape: z.number().int().gte(0),
               kind: z.string(),
               grouping: z.union([z.string(), z.null()]).optional(),
+              style: z.union([z.string(), z.null()]).optional(),
               op: z.literal('setChartType'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
+              series: z.number().int().gte(0),
+              kind: z.string(),
+              grouping: z.union([z.string(), z.null()]).optional(),
+              secondaryAxis: z.union([z.boolean(), z.null()]).optional(),
+              op: z.literal('setSeriesChartType'),
             })
             .strict(),
           z
