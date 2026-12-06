@@ -9,18 +9,12 @@ import type { DeckOutline, LinkRegion } from '@core/pptx-engine/types';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import X from '@icon/system/regular/x.svg';
-import {
-  createResource,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import { linkLabel, regionAt } from '../core/links';
 import { mediaShapes } from '../core/media';
 import { createMediaUrls } from '../primitives/create-media-urls';
+import { createSettledResource } from '../primitives/create-settled-resource';
 import { createShow } from '../primitives/create-show';
 import { MediaPlayer } from './media-player';
 import { ShowCanvas } from './show-canvas';
@@ -51,9 +45,10 @@ export function SlideShow(props: {
   });
 
   // Links: a hand and the ScreenTip over them; a click follows one.
-  const [regions] = createResource(
+  const [regions] = createSettledResource(
     () => (props.engine.linkRegions ? show.index() : undefined),
-    async (index) => (await props.engine.linkRegions?.(index)) ?? []
+    async (index) => (await props.engine.linkRegions?.(index)) ?? [],
+    'pptx-slideshow'
   );
   const [overMedia, setOverMedia] = createSignal(false);
   const [hover, setHover] = createSignal<{
@@ -79,7 +74,7 @@ export function SlideShow(props: {
   const showing = () => !show.ended() && show.screen() === 'slide';
   /** The link under a pointer event. */
   const regionAtEvent = (e: MouseEvent) => {
-    const list = regions.latest;
+    const list = regions();
     if (!list?.length || !showing()) return;
     const p = slidePoint(e);
     return regionAt(list, p.x, p.y);
@@ -130,8 +125,10 @@ export function SlideShow(props: {
     const onResize = () =>
       setSize({ w: window.innerWidth, h: window.innerHeight });
     const onFullscreen = () => {
-      // Leaving full screen with the browser's own Esc ends the show.
-      if (!document.fullscreenElement) show.exit();
+      // Leaving full screen with the browser's own Esc ends the show. The
+      // browser also leaves it when the show leaves the document, which is
+      // no request to end it.
+      if (!document.fullscreenElement && root.isConnected) show.exit();
     };
     window.addEventListener('resize', onResize);
     document.addEventListener('fullscreenchange', onFullscreen);

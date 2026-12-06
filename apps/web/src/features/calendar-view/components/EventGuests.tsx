@@ -33,7 +33,7 @@ import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import type { CalendarInviteScope } from '@service-email/client';
-import { Button, Checkbox, CopyButton, Dialog, Layer, Tabs } from '@ui';
+import { Button, Checkbox, CopyButton, Dialog, MenuLayer, Tabs } from '@ui';
 import { createMemo, createSignal, type JSX, Show } from 'solid-js';
 
 /** Same wording as the RSVP and delete scope choices. */
@@ -277,7 +277,7 @@ function GuestEditorAction(props: {
             <Show when={props.showLabel}>{props.label}</Show>
           </Popover.Trigger>
           <EventComposerPopoverPortal>
-            <Layer depth={3}>
+            <MenuLayer>
               <Popover.Content
                 class="menu-surface z-action-menu flex max-h-[min(30rem,var(--kb-popper-content-available-height,30rem))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm menu-open-animation"
                 onPointerDownOutside={closeMenuWithoutCreatingEvent}
@@ -285,7 +285,7 @@ function GuestEditorAction(props: {
                 <Popover.Title class="sr-only">{props.label}</Popover.Title>
                 {props.children}
               </Popover.Content>
-            </Layer>
+            </MenuLayer>
           </EventComposerPopoverPortal>
         </Popover>
       }

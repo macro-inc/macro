@@ -140,6 +140,11 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
         runtime: () => runtime,
         agentDirectory: join(root, 'pi'),
         skills: [],
+        time: {
+          now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+          ownerZone: async () => undefined,
+          askOwner: true,
+        },
       }),
       sessions: sessionFiles({
         directory: join(root, 'sessions'),

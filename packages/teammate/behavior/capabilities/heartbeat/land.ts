@@ -142,8 +142,10 @@ export type LandDeps = {
   /**
    * Records that the agent restarts onto what landed, after it is pushed
    * (`restartPending`): the agent's process restarts once nothing is
-   * running. Undefined where nothing supervises the agent; its new code then
-   * takes effect when it is next started.
+   * running. A landing records it at once; any other move of HEAD waits for
+   * the next heartbeat commit (`restartOnHeadMove`). Undefined where nothing
+   * supervises the agent; its new code then takes effect when it is next
+   * started.
    */
   readonly restartPending:
     | ((landed: {

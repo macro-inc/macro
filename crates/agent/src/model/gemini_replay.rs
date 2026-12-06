@@ -88,7 +88,7 @@ impl GeminiReplay {
                         id,
                         ..
                     } => {
-                        let name = format!("mcp__{service}__{name}");
+                        let name = crate::types::mcp_tool_name(service, name);
                         visible.push(json!({ "functionCall": { "name": name, "args": json } }));
                         open.insert(id.as_str());
                         seen += 1;
@@ -332,10 +332,18 @@ impl GeminiReplaySession {
             return applied;
         };
         // A history that does not line up with the request replays unsigned.
-        let aligned = earlier.len() == state.history.len();
+        // Prompts past the history's belong to this turn: feedback the loop
+        // added when it asked the model again (a text-written tool call),
+        // so this turn's responses restore on both sides of it.
+        let turns = state.history.len();
+        let aligned = earlier.len() >= turns;
+        let current_start = if aligned { prompts[turns] } else { last };
         let mut segments: Vec<(std::ops::Range<usize>, Vec<&ReplayResponse>)> = Vec::new();
         segments.push((0..prompts[0], Vec::new()));
         for (turn, window) in prompts.windows(2).enumerate() {
+            if window[0] >= current_start {
+                break;
+            }
             let candidates = if aligned {
                 state.history[turn].iter().collect()
             } else {
@@ -345,7 +353,7 @@ impl GeminiReplaySession {
         }
         let mut current: Vec<&ReplayResponse> = state.current.iter().collect();
         current.extend(state.pending.as_ref().map(|(response, _)| response));
-        segments.push((last..messages.len(), current));
+        segments.push((current_start..messages.len(), current));
         for (range, candidates) in segments {
             let mut cursor = 0;
             for index in range {
