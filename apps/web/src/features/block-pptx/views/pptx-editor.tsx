@@ -631,7 +631,15 @@ export function PptxEditor() {
     editor,
     context,
     slideSize: () => ({ w: slideW(), h: slideH() }),
-    refocus,
+    // A command refocuses once its change has applied, by which time the
+    // user may have opened another menu; taking focus would close it.
+    refocus: () => {
+      if (
+        !ribbonMenuOpen() &&
+        !document.activeElement?.closest('[role="menu"],[role="dialog"]')
+      )
+        refocus();
+    },
     startEditing: (id) => fireAndForget(startEditing(id), 'pptx-editor'),
     tableTarget,
     slideSelection: selectedSlideIds,
@@ -1467,6 +1475,9 @@ export function PptxEditor() {
   };
 
   let root!: HTMLDivElement;
+  /** A ribbon menu or popover is open (focus may still be on its button). */
+  const ribbonMenuOpen = () =>
+    !!root.querySelector('[aria-haspopup][aria-expanded="true"]');
   // Shortcuts work wherever focus is in the editor (a ribbon button, the
   // page itself after a menu closed), not only on the slide.
   onMount(() => {
@@ -1485,11 +1496,7 @@ export function PptxEditor() {
       if (active?.closest('[role="menu"],[role="dialog"]')) return;
       // An open ribbon menu takes Escape even before focus moves into it
       // (the selection stays).
-      if (
-        e.key === 'Escape' &&
-        root.querySelector('[aria-haspopup][aria-expanded="true"]')
-      )
-        return;
+      if (e.key === 'Escape' && ribbonMenuOpen()) return;
       // Buttons keep their own Enter, Space, and Tab behavior, and Tab from
       // the page moves focus: only the focused stage walks the shapes.
       if (e.key === 'Tab') return;
