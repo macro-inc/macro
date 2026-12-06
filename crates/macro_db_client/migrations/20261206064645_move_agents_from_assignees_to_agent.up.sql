@@ -58,7 +58,10 @@
 -- locked (by primary key, 50 ms) and re-read, so a write that landed in
 -- between is respected; the writes touch only those rows. The statement
 -- timeout is far above that scaled to production and read from disk; it is
--- there to stop a runaway plan, not to bound the expected one.
+-- there to stop a runaway plan, not to bound the expected one. The lock
+-- timeout also bounds the wait for a candidate row's lock: a writer holding
+-- one for over 10 s (or a deadlock with one) fails the file, which rolls back
+-- whole and can simply be run again.
 
 SET LOCAL lock_timeout = '10s';
 SET LOCAL statement_timeout = '30min';
