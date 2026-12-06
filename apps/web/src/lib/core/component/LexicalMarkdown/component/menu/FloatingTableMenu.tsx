@@ -75,7 +75,7 @@ export function FloatingTableMenu(props: { canEdit?: Accessor<boolean> } = {}) {
     editor()?.dispatchCommand(INSERT_TABLE_COMMAND, {
       columns: `${cols}`,
       rows: `${rows}`,
-      includeHeaders: true,
+      includeHeaders: { rows: true, columns: false },
     });
     resetMenu();
   };
