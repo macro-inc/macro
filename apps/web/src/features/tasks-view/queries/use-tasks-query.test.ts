@@ -976,9 +976,11 @@ it('keeps the dependency failure visible during a retry without refreshing the l
   try {
     await retrySent.promise;
     expect(dispose.load.error()).toBe(true);
+    expect(dispose.load.retrying?.()).toBe(true);
     retryResponse.resolve();
     await dispose.retry;
     expect(dispose.load.error()).toBe(false);
+    expect(dispose.load.retrying?.()).toBe(false);
     expect(dependencyReads).toBe(1);
   } finally {
     dispose.dispose();

@@ -374,6 +374,9 @@ export function useTasksDataSource(
       !!searchDependencies.error() ||
       (dependencyTaskIds().length > 0 &&
         retryingDependencyIds() === dependencyTaskIds()),
+    retrying: () =>
+      dependencyTaskIds().length > 0 &&
+      retryingDependencyIds() === dependencyTaskIds(),
     appliesTo: (taskId: string) => dependencyTaskIdSet().has(taskId),
     refresh: async () => {
       const captured = dependencyTaskIds();

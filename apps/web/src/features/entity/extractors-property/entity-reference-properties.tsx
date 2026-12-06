@@ -94,6 +94,7 @@ export function EntityReferenceProperties(props: {
                   : 'dependents'
               }
               taskId={props.entity.id}
+              retrying={props.dependencyLoad?.retrying?.()}
               refresh={() => props.dependencyLoad!.refresh()}
               size="sm"
             />

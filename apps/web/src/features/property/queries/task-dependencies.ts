@@ -173,6 +173,7 @@ export function createTaskDependencyModel(
     blockers,
     blocking: () => openDependentMembers(dependents(), statusId()),
     pending: () => !!taskId() && (query.isLoading || related.pending()),
+    retrying,
     error: () => query.error || related.error() || retrying(),
     refresh: async () => {
       if (retrying()) return;

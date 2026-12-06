@@ -185,6 +185,7 @@ export function TaskDependencyPills(props: {
             <TaskDependencyErrorPill
               direction="blockers"
               taskId={props.taskId}
+              retrying={model.retrying()}
               refresh={model.refresh}
               announce
             />
@@ -218,6 +219,7 @@ export function TaskDependencyPills(props: {
             <TaskDependencyErrorPill
               direction="dependents"
               taskId={props.taskId}
+              retrying={model.retrying()}
               refresh={model.refresh}
               announce={props.direction === 'dependents'}
             />

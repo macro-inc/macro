@@ -13,8 +13,10 @@ export function TaskDependencyErrorPill(props: {
   refresh: () => Promise<unknown>;
   announce?: boolean;
   size?: 'xs' | 'sm';
+  retrying?: boolean;
 }) {
-  const [retrying, setRetrying] = createSignal(false);
+  const [requested, setRequested] = createSignal(false);
+  const retrying = () => requested() || props.retrying === true;
   const retry = async () => {
     if (retrying()) return;
     const operation = startUiOperation('tasks.dependencies.retry', {
@@ -23,14 +25,14 @@ export function TaskDependencyErrorPill(props: {
         'dependency.direction': props.direction,
       },
     });
-    setRetrying(true);
+    setRequested(true);
     try {
       await operation.run(props.refresh);
     } catch (error) {
       operation.finish('error');
       throw error;
     } finally {
-      setRetrying(false);
+      setRequested(false);
       operation.afterPaint();
     }
   };
