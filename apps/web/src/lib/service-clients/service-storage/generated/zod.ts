@@ -32356,6 +32356,8 @@ export const copyPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreetwo = 0;
@@ -34193,6 +34195,15 @@ export const copyPresentationBody = zod
                                   .nullish()
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
                                   ),
                                 sizes: zod
                                   .string()
@@ -36424,6 +36435,8 @@ export const editPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const editPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const editPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreetwo = 0;
@@ -38257,6 +38270,15 @@ export const editPresentationBody = zod
                                   .nullish()
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
+                                  ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
                                   ),
                                 sizes: zod
                                   .string()

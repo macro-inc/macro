@@ -4904,6 +4904,13 @@ export type ChartSeriesRange = {
      */
     name?: string | null;
     /**
+     * The chart's series this range is for (0-based, in plot order), so a
+     * series keeps its plot and formatting when an earlier one is removed.
+     * Once any range names one, ranges without it are new series and series
+     * no range names are removed; with none, series match by position.
+     */
+    series?: number | null;
+    /**
      * A bubble series' sizes, as long as its values.
      */
     sizes?: string | null;
