@@ -3,9 +3,13 @@
  * sync service (the compiled Rust worker in Miniflare, see `sync-server.ts`),
  * without the app shell. Query parameters name the document, the user, and
  * the worker's URLs and token; `window.pptxFixture` exposes the engine and
- * the shared document to tests.
+ * the shared document to tests. With `files` (a `startFileStore` URL) the
+ * stored file is versioned as the storage service versions it, and
+ * `externalEdit` stores an edit the way an AI edit does: a new version no
+ * open editor is told about.
  */
 
+import type { EditOp } from '@core/pptx-engine/types';
 import { noopChatter } from '@macro-inc/collaboration/collab/chatter';
 import type { SnapshotStore } from '@macro-inc/collaboration/collab/snapshot-store';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
@@ -21,12 +25,15 @@ import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import {
   PptxEditorProvider,
   type PresentationEngine,
+  type PresentationSaveOutcome,
+  type StoredPresentation,
 } from '../context/pptx-editor-context';
 import { readEntries } from '../core/collab-entries';
 import { createPresentationCollabSession } from '../queries/presentation-collab';
 import {
   buildPresentationSeed,
   openCollaborativePresentation,
+  openWorkerPresentation,
 } from '../queries/presentation-engine';
 import { PptxEditor } from '../views/pptx-editor';
 
@@ -41,6 +48,59 @@ class MemorySnapshots implements SnapshotStore<Uint8Array> {
   async delete() {
     this.value = null;
   }
+}
+
+interface FileStore {
+  latest: () => Promise<StoredPresentation>;
+  version: (version: number) => Promise<ArrayBuffer>;
+  save: (
+    bytes: Uint8Array,
+    expectedVersion: number
+  ) => Promise<PresentationSaveOutcome>;
+}
+
+/** The test's versioned file store (`startFileStore`) for one document. */
+function remoteFiles(url: string, documentId: string): FileStore {
+  return {
+    latest: async () => {
+      const response = await fetch(`${url}${documentId}/latest`);
+      const { version, bytes } = (await response.json()) as {
+        version: number;
+        bytes: string;
+      };
+      return {
+        version,
+        bytes: Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)).buffer,
+      };
+    },
+    version: async (version) =>
+      (await fetch(`${url}${documentId}/${version}`)).arrayBuffer(),
+    save: async (bytes, expectedVersion) => {
+      const response = await fetch(
+        `${url}${documentId}?expectedVersion=${expectedVersion}`,
+        { method: 'PUT', body: bytes as BodyInit }
+      );
+      const answer = (await response.json()) as {
+        version?: number;
+        latestVersion?: number;
+      };
+      if (response.status === 409)
+        return { conflict: answer.latestVersion ?? 0 };
+      if (!response.ok || answer.version === undefined)
+        throw new Error(`save failed: ${response.status}`);
+      return { saved: answer.version };
+    },
+  };
+}
+
+/** Without a file store: the deck at version 1, saves kept nowhere. */
+function memoryFiles(deck: Promise<ArrayBuffer>): FileStore {
+  let latest = 1;
+  return {
+    latest: async () => ({ bytes: (await deck).slice(0), version: latest }),
+    version: async () => (await deck).slice(0),
+    save: async () => ({ saved: ++latest }),
+  };
 }
 
 const shortName = (id: string | undefined) =>
@@ -62,6 +122,28 @@ export function CollabFixture(props: {
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [errors, setErrors] = createSignal<string[]>([]);
   const deckBytes = fetch(props.deckUrl).then((r) => r.arrayBuffer());
+  const filesUrl = props.params.get('files');
+  const files = filesUrl
+    ? remoteFiles(filesUrl, documentId)
+    : memoryFiles(deckBytes);
+  /** The stored version this editor opened. */
+  const opened = files.latest();
+  const [saves, setSaves] = createSignal(0);
+
+  /** Stores `ops` applied to the latest version, as an AI edit does. */
+  async function externalEdit(ops: EditOp[]) {
+    const latest = await files.latest();
+    const other = await openWorkerPresentation(latest.bytes);
+    try {
+      const { result } = await other.apply(ops);
+      if (!result) throw new Error('The edit was refused.');
+      const outcome = await files.save(await other.save(), latest.version);
+      if (!('saved' in outcome)) throw new Error('The edit lost a race.');
+      return result;
+    } finally {
+      other.close();
+    }
+  }
 
   const session = createPresentationCollabSession({
     documentId,
@@ -74,8 +156,14 @@ export function CollabFixture(props: {
           method: 'HEAD',
         })
       ).ok,
-    buildSeed: async () =>
-      buildPresentationSeed((await deckBytes).slice(0), () => new LoroDoc()),
+    buildSeed: async () => {
+      const stored = await opened;
+      // The seed takes its bytes; the editor opens the same version later.
+      return buildPresentationSeed(
+        { bytes: stored.bytes.slice(0), version: stored.version },
+        () => new LoroDoc()
+      );
+    },
     initialize: async (snapshot) => {
       const response = await fetch(
         `${worker}document/${documentId}/initialize`,
@@ -114,12 +202,12 @@ export function CollabFixture(props: {
 
   window.pptxFixture = {
     saved: () => null,
-    saves: () => 0,
+    saves,
     renders: () => [],
     engine,
     errors,
     notices: () => [],
-    externalEdit: () => Promise.reject(new Error('not in collaboration mode')),
+    externalEdit,
     collab: {
       status: session.collaboration.status,
       peers: session.collaboration.peers,
@@ -127,6 +215,16 @@ export function CollabFixture(props: {
       entries: () => {
         const current = doc();
         return current ? readEntries(current) : {};
+      },
+      storedOutline: async () => {
+        const stored = await openWorkerPresentation(
+          (await files.latest()).bytes
+        );
+        try {
+          return await stored.outline();
+        } finally {
+          stored.close();
+        }
       },
     },
   };
@@ -148,12 +246,21 @@ export function CollabFixture(props: {
           <Match when={doc()} keyed>
             {(ready) => {
               let closed = false;
-              void openCollaborativePresentation(ready, {
-                storedFile: new ArrayBuffer(0),
-              }).then(
-                (e) => (closed ? e.close() : setEngine(e)),
-                (e: unknown) => setErrors((list) => [...list, String(e)])
-              );
+              let version = 1;
+              void opened
+                .then((stored) => {
+                  version = stored.version;
+                  return openCollaborativePresentation(ready, {
+                    stored,
+                    fetchVersion: files.version,
+                    onCatchUpFailed: (e) =>
+                      setErrors((list) => [...list, String(e)]),
+                  });
+                })
+                .then(
+                  (e) => (closed ? e.close() : setEngine(e)),
+                  (e: unknown) => setErrors((list) => [...list, String(e)])
+                );
               onCleanup(() => {
                 closed = true;
                 engine()?.close();
@@ -165,13 +272,22 @@ export function CollabFixture(props: {
                     <PptxEditorProvider
                       context={{
                         engine: e,
-                        persist: async () => {},
+                        persist: async (bytes, expected) => {
+                          const outcome = await files.save(bytes, expected);
+                          if ('saved' in outcome) setSaves((n) => n + 1);
+                          return outcome;
+                        },
+                        storedVersion: version,
+                        fetchLatest: files.latest,
                         canEdit: () => !readonly,
                         fileName: () => 'Presentation.pptx',
                         download: () => {},
                         notifyError: (message) =>
                           setErrors((list) => [...list, message]),
-                        autosaveDelay: 0,
+                        // Saves only on demand unless `autosave` gives a delay.
+                        autosaveDelay: Number(
+                          props.params.get('autosave') ?? 0
+                        ),
                         collaboration: session.collaboration,
                         currentUser: () => ({ name: shortName(user) }),
                       }}

@@ -39,6 +39,7 @@ export function ReviewTab() {
           <>
             <RibbonGroup label="Proofing">
               <RibbonTextButton
+                large
                 aria-label="Spelling"
                 tooltip="Spelling (F7)"
                 disabled={ro()}
@@ -51,6 +52,7 @@ export function ReviewTab() {
             </RibbonGroup>
             <RibbonGroup label="Comments">
               <RibbonTextButton
+                large
                 aria-label="New Comment"
                 tooltip="New Comment (Ctrl+Alt+M)"
                 disabled={ro()}
@@ -61,6 +63,7 @@ export function ReviewTab() {
                 New Comment
               </RibbonTextButton>
               <RibbonPopover
+                large
                 label="Delete"
                 text="Delete"
                 icon={<Trash class="size-4" />}
@@ -102,6 +105,7 @@ export function ReviewTab() {
                 )}
               </RibbonPopover>
               <RibbonTextButton
+                large
                 aria-label="Previous"
                 tooltip="Previous comment"
                 disabled={c().count() === 0}
@@ -112,6 +116,7 @@ export function ReviewTab() {
                 Previous
               </RibbonTextButton>
               <RibbonTextButton
+                large
                 aria-label="Next"
                 tooltip="Next comment"
                 disabled={c().count() === 0}
@@ -122,6 +127,7 @@ export function ReviewTab() {
                 Next
               </RibbonTextButton>
               <RibbonTextButton
+                large
                 aria-label="Show Comments"
                 tooltip="Show the Comments pane"
                 aria-pressed={c().paneOpen()}
