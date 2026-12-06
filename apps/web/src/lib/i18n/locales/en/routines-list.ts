@@ -8,6 +8,7 @@ export default {
   search: 'Search routines',
   loadFailed: 'Could not load routines.',
   retry: 'Retry',
+  yourRoutines: 'Your routines',
   activity: 'When something happens',
   schedule: 'On a schedule',
   listLabel: 'Routines',

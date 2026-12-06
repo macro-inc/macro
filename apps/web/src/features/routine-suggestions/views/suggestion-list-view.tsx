@@ -1,18 +1,18 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { createResizeObserver } from '@solid-primitives/resize-observer';
+import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { createSignal, For, type JSX, onMount, Show } from 'solid-js';
+import { createUniqueId, For, type JSX, onMount } from 'solid-js';
 import { withKnobValue } from '../../routines/core/knobs';
 import {
   RoutineSuggestionList,
   type SuggestionListView,
 } from '../components/routine-suggestion-list';
 import {
+  CompactSuggestionCard,
   SuggestionCard,
   type SuggestionCardModel,
-  SuggestionMoreCell,
 } from '../components/suggestion-card';
 import {
   type SuggestionItem,
@@ -125,8 +125,7 @@ function SkeletonCards(props: { count: number; class: string }) {
 
 /**
  * The sidebar dialog's cards, two to a row, with their states around them.
- * In the 860px dialog each is 25rem wide: the width every suggestion card
- * has, on Discover and in the row above the routines list too.
+ * In the 860px dialog each is 25rem wide, matching Discover's cards.
  */
 export function SuggestionDialogGrid(props: {
   view: SuggestionListView;
@@ -232,16 +231,7 @@ export function SuggestionDiscoverGrid(props: {
 }
 
 /**
- * Card columns a row starts with, until it is measured before the first
- * paint. One, so no card mounts (and counts as shown) only to be dropped.
- */
-const ROW_CARD_COLUMNS = 1;
-
-/**
- * The one row above the routines list: as many of Discover's cards as fit,
- * each the dialog's card width (25rem), with how many more Discover has in
- * a narrow column after them. Nothing while loading, failed or empty, so the
- * list never waits on it.
+ * A compact preview above the routines, with the full library in Discover.
  */
 export function SuggestionRow(props: {
   items: SuggestionItem[];
@@ -251,42 +241,28 @@ export function SuggestionRow(props: {
   /** The person has no routines yet, so these are where to start. */
   empty?: boolean;
 }): JSX.Element {
-  const [cardColumns, setCardColumns] = createSignal(ROW_CARD_COLUMNS);
-  let grid: HTMLUListElement | undefined;
-  // The grid fits as many card columns as it has room for; its last column
-  // is always the more cell's. A grid that isn't laid out (a hidden
-  // ancestor) reports its template unexpanded, which counts nothing.
-  createResizeObserver(
-    () => grid,
-    () => {
-      if (!grid) return;
-      const columns = getComputedStyle(grid).gridTemplateColumns;
-      if (columns.includes('repeat(')) return;
-      const count = columns.split(' ').filter(Boolean).length;
-      if (count > 1) setCardColumns(count - 1);
-    }
-  );
-  const visible = () => props.items.slice(0, cardColumns());
-  const more = () => props.items.length - visible().length;
+  const headingId = createUniqueId();
+  const visible = () => props.items.slice(0, 3);
   return (
-    <section
-      aria-labelledby="routine-suggestions-row-heading"
-      class="flex min-w-0 flex-col gap-2.5"
-    >
-      <div class="flex h-[22px] min-w-0 items-center gap-2 px-0.5">
-        <SparkleIcon class="size-3 text-violet-ink" aria-hidden="true" />
-        <h2
-          id="routine-suggestions-row-heading"
-          class="text-[13px] font-medium text-ink-muted"
-        >
-          {props.empty
-            ? t('routinesList.startWithOne')
-            : t('routineSuggestions.suggestedForYou')}
-        </h2>
+    <section aria-labelledby={headingId} class="flex min-w-0 flex-col gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div class="flex min-w-0 items-center gap-2">
+          <SparkleIcon
+            class="size-4 shrink-0 text-violet-ink"
+            aria-hidden="true"
+          />
+          <h2 id={headingId} class="text-sm font-semibold text-ink">
+            {props.empty
+              ? t('routinesList.startWithOne')
+              : t('routineSuggestions.suggestedForYou')}
+          </h2>
+        </div>
+        <Button variant="ghost" size="sm" onClick={props.onOpenDiscover}>
+          {t('routinesList.browseDiscover')}
+        </Button>
       </div>
       <ul
-        ref={(element) => (grid = element)}
-        class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(0,25rem))_8rem] gap-3"
+        class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
         aria-label={t('routineSuggestions.listLabel')}
       >
         <For each={visible()}>
@@ -298,17 +274,13 @@ export function SuggestionRow(props: {
               props.onOpenRoutine
             );
             return (
-              <SuggestionCard
-                on="page"
+              <CompactSuggestionCard
                 model={cardModel(item, props.actions)}
                 {...handlers}
               />
             );
           }}
         </For>
-        <Show when={more() > 0}>
-          <SuggestionMoreCell count={more()} onOpen={props.onOpenDiscover} />
-        </Show>
       </ul>
     </section>
   );

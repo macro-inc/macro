@@ -310,9 +310,12 @@ describe('routines list', () => {
     it('lays routines out in a section per kind of trigger, each compact card saying how it last ran', () => {
       setup();
       expect(screen.queryByRole('table')).toBeNull();
+      const routines = within(
+        screen.getByRole('region', { name: 'Your routines' })
+      );
       expect(
-        screen
-          .getAllByRole('heading', { level: 2 })
+        routines
+          .getAllByRole('heading', { level: 3 })
           .map((heading) => heading.textContent)
       ).toEqual(['When something happens', 'On a schedule']);
       expect(card('Morning briefing').textContent).toContain(

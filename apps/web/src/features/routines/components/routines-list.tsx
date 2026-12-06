@@ -384,12 +384,15 @@ function RoutinesAbove(props: ListBodyProps) {
 /** Where the cards will be while the routines load: a row of each card's shape. */
 export function RoutineCardsSkeleton() {
   return (
-    <Skeleton.Root label={t('routinesList.loading')}>
+    <Skeleton.Root
+      label={t('routinesList.loading')}
+      class="mx-auto w-full max-w-5xl"
+    >
       <RoutineCardGrid>
         <For each={[0, 1, 2]}>
           {() => (
             <li class="min-w-0">
-              <RoutineSurface class="flex h-16 flex-col justify-center px-3.5">
+              <RoutineSurface class="flex h-20 flex-col justify-center px-3.5">
                 <Skeleton.Line size="sm" width="1/2" />
                 <Skeleton.Line size="xs" width="3/4" />
               </RoutineSurface>
@@ -414,8 +417,7 @@ function RoutineCardsPage(props: ListBodyProps) {
       aria-label={t('routinesList.listLabel')}
       aria-busy={props.loading}
       tabIndex={-1}
-      // Discover's padding (px-4 pt-4 pb-6), so switching tabs moves nothing.
-      class="flex min-w-0 flex-col gap-8 px-4 pt-4 pb-6 outline-none"
+      class="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-7 px-4 pt-5 pb-6 outline-none"
     >
       <RoutinesAbove {...props} />
       <Switch
