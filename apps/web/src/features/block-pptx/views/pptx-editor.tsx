@@ -1910,13 +1910,16 @@ export function PptxEditor() {
     return {
       selection: edit?.bounds
         ? edit.bounds
-        : multiple && bounds
-          ? ({ ...bounds, rotation: 0 } as Box)
-          : list[0]
-            ? boxOf(list[0])
-            : undefined,
+        : multiple && d?.active && d.kind === 'rotate'
+          ? // The group's box turns with the pointer while it is dragged.
+            editor.dragPreview(d)
+          : multiple && bounds
+            ? ({ ...bounds, rotation: 0 } as Box)
+            : list[0]
+              ? boxOf(list[0])
+              : undefined,
       outlines: multiple ? list.map(boxOf) : undefined,
-      rotatable: list.length === 1,
+      rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
           ? d.kind === 'move' && d.shape !== undefined && editor.images().layer

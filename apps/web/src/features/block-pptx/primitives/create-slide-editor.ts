@@ -49,6 +49,7 @@ import {
   hitTest,
   type Point,
   resizeBox,
+  rotateBoxAbout,
   rotationToward,
 } from '../core/geometry';
 import {
@@ -452,7 +453,6 @@ export function createSlideEditor(options: SlideEditorOptions) {
   ) {
     const list = selection();
     if (list.length === 0 || !options.canEdit()) return;
-    if (kind === 'rotate' && list.length !== 1) return;
     beginDrag(kind, list, at, { handle });
   }
 
@@ -555,6 +555,18 @@ export function createSlideEditor(options: SlideEditorOptions) {
         box: { ...s.origin, x: s.origin.x + dx, y: s.origin.y + dy },
       }));
     }
+    if (d.kind === 'rotate') {
+      // Several shapes turn together about their bounds' center.
+      const turn = dragPreview(d).rotation;
+      const pivot = {
+        x: d.origin.x + d.origin.w / 2,
+        y: d.origin.y + d.origin.h / 2,
+      };
+      return d.shapes.map((s) => ({
+        id: s.id,
+        box: rotateBoxAbout(s.origin, pivot, turn),
+      }));
+    }
     const to = dragPreview(d);
     return d.shapes.map((s) => ({
       id: s.id,
@@ -606,7 +618,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
       return;
     }
-    if (d.kind === 'rotate') {
+    if (d.kind === 'rotate' && d.shapes.length === 1) {
       await session.apply([
         {
           op: 'setTransform',
@@ -620,15 +632,24 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const ops: EditOp[] = dragBoxes(d).map(({ id, box }) =>
       d.kind === 'move'
         ? { op: 'setTransform', slide: s.id, shape: id, x: box.x, y: box.y }
-        : {
-            op: 'setTransform',
-            slide: s.id,
-            shape: id,
-            x: box.x,
-            y: box.y,
-            w: box.w,
-            h: box.h,
-          }
+        : d.kind === 'rotate'
+          ? {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              rotation: box.rotation,
+            }
+          : {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              w: box.w,
+              h: box.h,
+            }
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
