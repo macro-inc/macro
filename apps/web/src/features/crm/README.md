@@ -229,9 +229,12 @@ CRM access.
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that
 company, opens a new split with Shift (without selecting), and otherwise opens
-in place, after the contact in the breadcrumb trail. `CrmRoute.open` takes
-`followLink` for this; records opened from lists still open where asked, even
-when another split shows them. The caret opens the picker, with Remove company
+in place, after the contact in the breadcrumb trail. `CrmRoute.open` reuses and
+focuses a split already showing any opened record — from Companies, People,
+pipelines, or links between records — without carrying the source split's list
+tab onto it; modified opens (such as Shift-click) decline inline handling so
+split navigation brings up and focuses an open split or opens a new split
+beside the list. The caret opens the picker, with Remove company
 at its foot. A contact without a company shows the
 empty property (Company in the header, No company in Record details), which
 offers Add company. The picker switches only for a personal-provider primary

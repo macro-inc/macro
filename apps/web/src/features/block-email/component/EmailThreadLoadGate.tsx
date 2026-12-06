@@ -1,3 +1,4 @@
+import type { EmailThread } from '@app/features/email-thread/core/email-thread';
 import {
   EntityLoadGate,
   type EntityLoadResult,
@@ -20,9 +21,10 @@ export type EmailThreadLoadGateProps<Data> = ParentProps<{
 }>;
 
 /** Shared load and read-state policy for every mounted email detail host. */
-export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
-  props: EmailThreadLoadGateProps<Data>
-) {
+export function EmailThreadLoadGate<
+  Data extends Pick<EmailThread, 'is_read'> &
+    Partial<Pick<EmailThread, 'messages'>>,
+>(props: EmailThreadLoadGateProps<Data>) {
   const error = () => {
     const error = props.result.error();
     return error === 'NOT_FOUND' && props.isLocalDraft ? undefined : error;
@@ -53,6 +55,14 @@ export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
               threadId={threadId}
               debounceTime={props.debounceTime}
               unread={() => props.result.data()?.is_read === false}
+              shownUnreadMessageIds={() =>
+                props.result
+                  .data()
+                  ?.messages?.filter(
+                    (message) => !message.is_read && !message.is_draft
+                  )
+                  .map((message) => message.db_id) ?? []
+              }
             />
           )}
         </Show>

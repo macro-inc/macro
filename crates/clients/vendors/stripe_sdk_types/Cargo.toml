@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "stripe_sdk_types"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+async-stripe = { workspace = true, default-features = false, features = [
+  "billing",
+  "checkout",
+  "runtime-tokio-hyper",
+] }
+stripe_provider = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+serde_json = { workspace = true }

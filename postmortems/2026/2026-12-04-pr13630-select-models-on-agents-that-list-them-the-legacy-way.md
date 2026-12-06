@@ -4,16 +4,16 @@ title: "fix(macrod): select models on agents that list them the legacy way"
 date: 2026-12-04
 area: "macrod"
 crates:
-  - "coding_agent_worker"
+  - "macrod"
 paths:
-  - "crates/coding_agent_worker/AGENTS.md"
-  - "crates/coding_agent_worker/src/harness.rs"
-  - "crates/coding_agent_worker/src/harness/test.rs"
-  - "crates/coding_agent_worker/src/legacy_models.rs"
-  - "crates/coding_agent_worker/src/legacy_models/test.rs"
-  - "crates/coding_agent_worker/src/main.rs"
-  - "crates/coding_agent_worker/src/outbound/acp_probe.rs"
-  - "crates/coding_agent_worker/src/outbound/acp_probe/test.rs"
+  - "crates/ai/teammates/macrod/AGENTS.md"
+  - "crates/ai/teammates/macrod/src/harness.rs"
+  - "crates/ai/teammates/macrod/src/harness/test.rs"
+  - "crates/ai/teammates/macrod/src/legacy_models.rs"
+  - "crates/ai/teammates/macrod/src/legacy_models/test.rs"
+  - "crates/ai/teammates/macrod/src/main.rs"
+  - "crates/ai/teammates/macrod/src/outbound/acp_probe.rs"
+  - "crates/ai/teammates/macrod/src/outbound/acp_probe/test.rs"
 severity: user-facing
 source: written
 ---
@@ -42,7 +42,7 @@ it but answers without a `model` option, so the session ended with
 
 ## Fix
 
-`coding_agent_worker/src/legacy_models.rs` builds a `model` select from the
+`macrod/src/legacy_models.rs` builds a `model` select from the
 catalog when the agent advertises no `model` option of its own. The probe
 reads `session/new` as raw JSON and adds it. The bridge adds it to the
 opening answers of such sessions (and keeps it in later option lists), sends
