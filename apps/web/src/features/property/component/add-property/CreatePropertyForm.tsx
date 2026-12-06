@@ -115,32 +115,39 @@ export function CreatePropertyForm(props: {
     });
     setForm('error', undefined);
     props.onBusy(true);
-    mutation.mutate(
-      {
-        body: {
-          scope: owner,
-          display_name: name,
-          data_type: buildPropertyDataType(form.type, {
-            multi: form.multi,
-            optionValues: optionValues(),
-          }),
+    // A form closed by its own success never hears onSettled; each outcome
+    // releases the popover itself.
+    const settle = () => {
+      props.onBusy(false);
+      interaction.end();
+    };
+    // The write runs in the interaction's trace.
+    interaction.span.run(() =>
+      mutation.mutate(
+        {
+          body: {
+            scope: owner,
+            display_name: name,
+            data_type: buildPropertyDataType(form.type, {
+              multi: form.multi,
+              optionValues: optionValues(),
+            }),
+          },
         },
-      },
-      {
-        onSuccess: (definition) => {
-          interaction.span.setAttr('property.definition_id', definition.id);
-          props.onOwnerChosen(owner);
-          props.onCreated(definition.id);
-        },
-        onError: (error) => {
-          interaction.span.error(error);
-          setForm('error', createPropertyErrorMessage(error, name));
-        },
-        onSettled: () => {
-          props.onBusy(false);
-          interaction.end();
-        },
-      }
+        {
+          onSuccess: (definition) => {
+            interaction.span.setAttr('property.definition_id', definition.id);
+            settle();
+            props.onOwnerChosen(owner);
+            props.onCreated(definition.id);
+          },
+          onError: (error) => {
+            interaction.span.error(error);
+            settle();
+            setForm('error', createPropertyErrorMessage(error, name));
+          },
+        }
+      )
     );
   };
 

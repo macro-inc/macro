@@ -198,15 +198,18 @@ it again would clear its value.
 `component/add-property/AddPropertyPopover.tsx`, a 320px popover under its
 button, not the editor modal; the task composer passes `onClick` and keeps the
 editor dialog. Its first step searches the definitions the
-entity takes and doesn't have (`usePropertySelection`, without
-`selectorHiddenDefinitionIds`), the ones added most recently first
+entity takes and doesn't show (`usePropertySelection`, without
+`selectorHiddenDefinitionIds`; a provider with `pinnedPropertyIds` offers its
+unpinned properties, so picking one pins it), the ones added most recently first
 (`recent-properties.ts`, per user and device), and ends with **Create "…"** when
-no definition has the typed name. Picking adds the property through
-`addDefinitions(ids, { openValueEditor: true })`: the provider asks the chip of
-that definition to open its value editor once it shows
-(`core/value-editor-request.ts`, claimed by `Property.Root`), so Escape there
-leaves the property empty. Text, number, link and checkbox chips edit in
-`ValuePopoverEditor`; other types keep `PopoverEditor`.
+no loaded definition has the typed name (the server refuses a taken one). Picking adds the
+property through `addDefinitions(ids, { openValueEditor: true })`: the provider
+asks the chip of that definition to open its value editor once it shows
+(`core/value-editor-request.ts`, claimed by `Property.Root`, which clicks the
+chip's trigger but only focuses a `data-property-toggle` checkbox), so Escape
+there leaves the property empty. Text, number, link and checkbox chips edit in
+`ValuePopoverEditor`; other types keep `PopoverEditor`. A create in flight keeps
+the popover open.
 
 The second step (`CreatePropertyForm.tsx`) takes the name, one of the types in
 a two-column grid, single or multiple values where the type allows, and team or

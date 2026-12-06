@@ -7,6 +7,7 @@ import {
   createMemo,
   createSignal,
   type JSX,
+  onCleanup,
   splitProps,
   untrack,
 } from 'solid-js';
@@ -199,11 +200,15 @@ export function Root(props: PropertyRootProps) {
     if (!trigger) return;
     // Claimed only by a chip still shown a frame later: a chip replaced
     // meanwhile leaves the request to its replacement.
-    requestAnimationFrame(() => {
-      if (trigger.isConnected && valueEditorRequests?.claim(requested)) {
-        trigger.click();
+    const frame = requestAnimationFrame(() => {
+      if (!trigger.isConnected || !valueEditorRequests?.claim(requested)) {
+        return;
       }
+      // A toggle would save a value the user never chose; it takes focus.
+      if (trigger.hasAttribute('data-property-toggle')) trigger.focus();
+      else trigger.click();
     });
+    onCleanup(() => cancelAnimationFrame(frame));
   });
 
   const value: PropertyRootContextValue = {

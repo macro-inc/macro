@@ -225,6 +225,8 @@ test('Back and Escape preserve the search, then Escape restores trigger focus', 
 test('creates a team number property from the keyboard and focuses its value editor', async ({
   page,
 }) => {
+  // Without exit animations the form unmounts as its create lands.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.keyboard.press('Tab');
   await expect(addButton(page)).toBeFocused();
   await page.keyboard.press('Enter');
@@ -257,6 +259,13 @@ test('creates a team number property from the keyboard and focuses its value edi
   const editor = page.getByRole('textbox', { name: 'Estimate' });
   await expect(editor).toBeFocused();
   await expect(editor).toHaveAttribute('inputmode', 'decimal');
+
+  // A finished create leaves the next popover free to close.
+  await page.keyboard.press('Escape');
+  await addButton(page).click();
+  await expect(searchField(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toBeHidden();
 });
 
 test('goes back from options with Escape and creates an option property with both values', async ({

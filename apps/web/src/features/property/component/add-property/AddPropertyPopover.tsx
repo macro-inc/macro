@@ -153,7 +153,8 @@ function AddPropertyBody(props: {
                   ...(ctx.entityId ? { 'entity.id': ctx.entityId } : {}),
                 },
               });
-              added(property.id);
+              // The background add runs in the pick's trace.
+              interaction.span.run(() => added(property.id));
               interaction.end();
             }}
             onCreate={() => setStep({ kind: 'create' })}
@@ -188,8 +189,16 @@ function ChooseStep(props: {
     () => true,
     () => ctx.entityType
   );
+  // A row that pins properties offers its unpinned ones again, to pin them.
+  const shownProperties = () => {
+    const pinned = ctx.pinnedPropertyIds?.();
+    const properties = ctx.properties();
+    return pinned
+      ? properties.filter((property) => pinned.includes(property.propertyId))
+      : properties;
+  };
   const takenIds = () => [
-    ...ctx.properties().map((property) => property.propertyDefinitionId),
+    ...shownProperties().map((property) => property.propertyDefinitionId),
     ...ctx.selectorHiddenDefinitionIds(),
   ];
   const { filteredProperties } = usePropertySelection(
@@ -197,6 +206,7 @@ function ChooseStep(props: {
     allProperties,
     () => props.query
   );
+  const pending = () => allProperties.isPending();
   const name = () => props.query.trim();
   const exactMatch = () => {
     const typed = name().toLowerCase();
@@ -208,6 +218,7 @@ function ChooseStep(props: {
     const properties = sortByRecent(filteredProperties(), props.recentIds).map(
       (property): Row => ({ kind: 'property', property })
     );
+    // Offered while the catalog loads too: the server refuses a taken name.
     return name() && !exactMatch()
       ? [...properties, { kind: 'create', name: name() }]
       : properties;
@@ -236,7 +247,6 @@ function ChooseStep(props: {
   // the property pickers do.
   useSearchInputFocus(() => input);
 
-  const pending = () => allProperties.isPending();
   const propertyRows = () =>
     rows().filter(
       (row): row is Extract<Row, { kind: 'property' }> =>

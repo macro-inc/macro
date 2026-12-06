@@ -13,7 +13,7 @@ import {
 } from 'solid-js';
 import { NUMBER_DECIMAL_PLACES } from '../../constants';
 import { useProperty } from '../../core/context';
-import type { PropertyApiValues } from '../../types';
+import type { Property, PropertyApiValues } from '../../types';
 import { formatPropertyValue } from '../../utils/formatting';
 import {
   addLinkValue,
@@ -78,14 +78,19 @@ function focusOnOpen(element: () => HTMLElement | undefined) {
   });
 }
 
+/** A text or number value as its field shows it for editing. */
+function editableText(property: Property) {
+  if (property.value == null) return '';
+  // Numbers are edited unformatted: the parser takes no grouping commas.
+  if (property.valueType === 'NUMBER') return String(property.value);
+  return formatPropertyValue(property, property.value as string);
+}
+
 function TextValueEditor() {
   const ctx = useProperty();
   const property = ctx.property();
   const isNumber = property.valueType === 'NUMBER';
-  const initial =
-    property.value == null
-      ? ''
-      : formatPropertyValue(property, property.value as string | number);
+  const initial = editableText(property);
   const [text, setText] = createSignal(initial);
   const [error, setError] = createSignal<string>();
   const closeAndSave = useCloseAndSave();
@@ -103,7 +108,7 @@ function TextValueEditor() {
       return;
     }
     const number = Number(trimmed);
-    if (trimmed && Number.isNaN(number)) {
+    if (trimmed && !Number.isFinite(number)) {
       setError(t('propertyPopover.invalidNumber'));
       return;
     }
@@ -211,6 +216,10 @@ function LinkValueEditor() {
                   class="shrink-0 rounded-sm p-1 hover:bg-hover hover:text-ink"
                   aria-label={t('propertyPopover.removeLink', { url })}
                   onClick={() => remove(url)}
+                  // The menu would cancel Tab, trapping focus on this button.
+                  onKeyDown={(event) => {
+                    if (event.key === 'Tab') event.stopPropagation();
+                  }}
                 >
                   <XIcon class="size-3" />
                 </button>
