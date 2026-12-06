@@ -10,6 +10,8 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import type {
   CollabEntries,
   DeckOutline,
@@ -247,6 +249,10 @@ function Fixture() {
     }),
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
+    // Downloads from Google Fonts only when asked, so regressions stay offline.
+    googleFonts: params.has('googleFonts')
+      ? createGoogleFontSource()
+      : undefined,
   });
 
   return (
@@ -322,6 +328,9 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
 // The app mounts blocks under split-layout's Suspense; a resource the
 // editor reads while it loads would replace the whole block with nothing.
 render(

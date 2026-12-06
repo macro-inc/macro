@@ -1,16 +1,46 @@
 //! Rasterizes a display list with tiny-skia.
 
+use super::image::cache::{ImageCache, ImageKey};
 use super::scene::{Effect, Group, LineCap, LineJoin, Node, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
 use crate::path::{Affine, Path, PathEl, Point, Rect};
+use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use tiny_skia as sk;
 
 /// Renders `nodes` (points) into a `width`×`height` image at `scale` pixels per point.
 pub fn rasterize(nodes: &[Node], width: u32, height: u32, scale: f32) -> Raster {
+    rasterize_with(nodes, width, height, scale, None)
+}
+
+/// [`rasterize`], keeping each group's effect layer (shadows, glows,
+/// reflections, soft edges) in `layers` and reusing it while the group,
+/// the scale, and its pixel placement are unchanged.
+pub(crate) fn rasterize_cached(
+    nodes: &[Node],
+    width: u32,
+    height: u32,
+    scale: f32,
+    layers: &mut ImageCache,
+) -> Raster {
+    rasterize_with(nodes, width, height, scale, Some(layers))
+}
+
+fn rasterize_with(
+    nodes: &[Node],
+    width: u32,
+    height: u32,
+    scale: f32,
+    layers: Option<&mut ImageCache>,
+) -> Raster {
     let Some(mut pm) = sk::Pixmap::new(width.max(1), height.max(1)) else {
         return Raster::new(width, height);
     };
-    let r = Rasterizer { scale };
+    let r = Rasterizer {
+        scale,
+        layers: layers.map(RefCell::new),
+    };
     r.draw_nodes(&mut pm, nodes, (0, 0));
     Raster {
         width: pm.width(),
@@ -120,8 +150,9 @@ fn stops(s: &[(f32, Rgba)]) -> Vec<sk::GradientStop> {
         .collect()
 }
 
-struct Rasterizer {
+struct Rasterizer<'c> {
     scale: f32,
+    layers: Option<RefCell<&'c mut ImageCache>>,
 }
 
 /// A rectangle in device pixels.
@@ -133,7 +164,7 @@ struct PxRect {
     y1: i32,
 }
 
-impl Rasterizer {
+impl Rasterizer<'_> {
     /// Scene → device transform for a layer whose origin is at `origin` (device px).
     fn base(&self, origin: (i32, i32)) -> sk::Transform {
         sk::Transform::from_row(
@@ -324,21 +355,10 @@ impl Rasterizer {
             return;
         }
         let (lw, lh) = ((lx1 - lx0) as u32, (ly1 - ly0) as u32);
-        let Some(mut layer) = sk::Pixmap::new(lw, lh) else {
+        let lorigin = (lx0, ly0);
+        let Some(layer) = self.group_layer(g, lorigin, (lw, lh)) else {
             return;
         };
-        let lorigin = (lx0, ly0);
-        self.draw_nodes(&mut layer, &g.children, lorigin);
-
-        if !g.effects.is_empty() {
-            layer = self.apply_effects(layer, &g.effects, lorigin);
-        }
-        if let Some(clip) = &g.clip
-            && let (Some(p), Some(mut mask)) = (to_sk_path(clip), sk::Mask::new(lw, lh))
-        {
-            mask.fill_path(&p, sk::FillRule::Winding, true, self.base(lorigin));
-            layer.apply_mask(&mask);
-        }
         let paint = sk::PixmapPaint {
             opacity: g.opacity.clamp(0.0, 1.0),
             ..Default::default()
@@ -351,6 +371,65 @@ impl Rasterizer {
             sk::Transform::identity(),
             None,
         );
+    }
+
+    /// A group's layer at `lorigin`, `size` pixels: its children, effects
+    /// and clip. Layers with effects come from (and go to) the effect cache.
+    fn group_layer(&self, g: &Group, lorigin: (i32, i32), size: (u32, u32)) -> Option<sk::Pixmap> {
+        let (lw, lh) = size;
+        let key = match (&self.layers, g.effects.is_empty()) {
+            (Some(_), false) => Some(self.layer_key(g, lorigin, size)),
+            _ => None,
+        };
+        if let (Some(layers), Some((key, _))) = (&self.layers, &key)
+            && let Some(Some(cached)) = layers.borrow_mut().get(key)
+        {
+            return sk::Pixmap::from_vec(cached.pixels.clone(), sk::IntSize::from_wh(lw, lh)?);
+        }
+        let mut layer = sk::Pixmap::new(lw, lh)?;
+        self.draw_nodes(&mut layer, &g.children, lorigin);
+        if !g.effects.is_empty() {
+            layer = self.apply_effects(layer, &g.effects, lorigin);
+        }
+        if let Some(clip) = &g.clip
+            && let (Some(p), Some(mut mask)) = (to_sk_path(clip), sk::Mask::new(lw, lh))
+        {
+            mask.fill_path(&p, sk::FillRule::Winding, true, self.base(lorigin));
+            layer.apply_mask(&mask);
+        }
+        if let (Some(layers), Some((key, pins))) = (&self.layers, key) {
+            let raster = Raster {
+                width: lw,
+                height: lh,
+                pixels: layer.data().to_vec(),
+            };
+            layers
+                .borrow_mut()
+                .insert_pinned(key, Some(Arc::new(raster)), pins);
+        }
+        Some(layer)
+    }
+
+    /// The cache key of a group's layer: everything that determines its
+    /// pixels, and the pictures it draws (pinned, as they are keyed by
+    /// address).
+    fn layer_key(
+        &self,
+        g: &Group,
+        lorigin: (i32, i32),
+        size: (u32, u32),
+    ) -> (ImageKey, Vec<Arc<Raster>>) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut pins = Vec::new();
+        self.scale.to_bits().hash(&mut h);
+        lorigin.hash(&mut h);
+        size.hash(&mut h);
+        hash_group(&mut h, g, &mut pins);
+        let key = ImageKey {
+            part: format!("effect layer {:016x}", h.finish()),
+            variant: String::new(),
+        };
+        (key, pins)
     }
 
     /// Applies a group's effects the way PowerPoint composes them: soft
@@ -837,6 +916,225 @@ impl Window {
         }
         for (i, o) in out.iter_mut().enumerate().take(n) {
             *o = self.pick(self.suffix[i], self.prefix[i + size - 1]);
+        }
+    }
+}
+
+/// Feeds everything that determines a group's pixels to `h`; pictures are
+/// fed by address and collected in `pins`.
+fn hash_group(h: &mut impl Hasher, g: &Group, pins: &mut Vec<Arc<Raster>>) {
+    g.opacity.to_bits().hash(h);
+    hash_optional_path(h, g.clip.as_ref());
+    g.effects.len().hash(h);
+    for e in &g.effects {
+        hash_effect(h, e);
+    }
+    hash_nodes(h, &g.children, pins);
+}
+
+fn hash_nodes(h: &mut impl Hasher, nodes: &[Node], pins: &mut Vec<Arc<Raster>>) {
+    nodes.len().hash(h);
+    for n in nodes {
+        match n {
+            Node::Fill {
+                path,
+                paint,
+                even_odd,
+            } => {
+                0u8.hash(h);
+                hash_path(h, path);
+                hash_paint(h, paint, pins);
+                even_odd.hash(h);
+            }
+            Node::Stroke {
+                path,
+                paint,
+                stroke,
+            } => {
+                1u8.hash(h);
+                hash_path(h, path);
+                hash_paint(h, paint, pins);
+                hash_floats(h, &[stroke.width, stroke.miter_limit]);
+                (stroke.cap as u8).hash(h);
+                (stroke.join as u8).hash(h);
+                match &stroke.dash {
+                    Some(d) => {
+                        1u8.hash(h);
+                        hash_floats(h, d);
+                    }
+                    None => 0u8.hash(h),
+                }
+            }
+            Node::Group(g) => {
+                2u8.hash(h);
+                hash_group(h, g, pins);
+            }
+        }
+    }
+}
+
+fn hash_floats(h: &mut impl Hasher, values: &[f32]) {
+    values.len().hash(h);
+    for v in values {
+        v.to_bits().hash(h);
+    }
+}
+
+fn hash_point(h: &mut impl Hasher, p: Point) {
+    hash_floats(h, &[p.x, p.y]);
+}
+
+fn hash_affine(h: &mut impl Hasher, a: &Affine) {
+    for v in [a.a, a.b, a.c, a.d, a.e, a.f] {
+        v.to_bits().hash(h);
+    }
+}
+
+fn hash_color(h: &mut impl Hasher, c: Rgba) {
+    hash_floats(h, &[c.r, c.g, c.b, c.a]);
+}
+
+fn hash_path(h: &mut impl Hasher, p: &Path) {
+    p.els.len().hash(h);
+    for el in &p.els {
+        match *el {
+            PathEl::MoveTo(a) => {
+                0u8.hash(h);
+                hash_point(h, a);
+            }
+            PathEl::LineTo(a) => {
+                1u8.hash(h);
+                hash_point(h, a);
+            }
+            PathEl::QuadTo(c, a) => {
+                2u8.hash(h);
+                hash_point(h, c);
+                hash_point(h, a);
+            }
+            PathEl::CubicTo(c1, c2, a) => {
+                3u8.hash(h);
+                hash_point(h, c1);
+                hash_point(h, c2);
+                hash_point(h, a);
+            }
+            PathEl::Close => 4u8.hash(h),
+        }
+    }
+}
+
+fn hash_optional_path(h: &mut impl Hasher, p: Option<&Path>) {
+    match p {
+        Some(p) => {
+            1u8.hash(h);
+            hash_path(h, p);
+        }
+        None => 0u8.hash(h),
+    }
+}
+
+fn hash_stops(h: &mut impl Hasher, stops: &[(f32, Rgba)]) {
+    stops.len().hash(h);
+    for (at, c) in stops {
+        at.to_bits().hash(h);
+        hash_color(h, *c);
+    }
+}
+
+fn hash_paint(h: &mut impl Hasher, p: &Paint, pins: &mut Vec<Arc<Raster>>) {
+    match p {
+        Paint::Solid(c) => {
+            0u8.hash(h);
+            hash_color(h, *c);
+        }
+        Paint::Linear {
+            start,
+            end,
+            stops,
+            transform,
+        } => {
+            1u8.hash(h);
+            hash_point(h, *start);
+            hash_point(h, *end);
+            hash_stops(h, stops);
+            hash_affine(h, transform);
+        }
+        Paint::Radial { stops, transform } => {
+            2u8.hash(h);
+            hash_stops(h, stops);
+            hash_affine(h, transform);
+        }
+        Paint::Image {
+            image,
+            transform,
+            repeat,
+            opacity,
+        } => {
+            3u8.hash(h);
+            (Arc::as_ptr(image) as usize).hash(h);
+            (image.width, image.height).hash(h);
+            hash_affine(h, transform);
+            repeat.hash(h);
+            opacity.to_bits().hash(h);
+            pins.push(Arc::clone(image));
+        }
+    }
+}
+
+fn hash_effect(h: &mut impl Hasher, e: &Effect) {
+    match e {
+        Effect::OuterShadow {
+            color,
+            blur,
+            offset,
+            transform,
+        } => {
+            0u8.hash(h);
+            hash_color(h, *color);
+            blur.to_bits().hash(h);
+            hash_point(h, *offset);
+            hash_affine(h, transform);
+        }
+        Effect::InnerShadow {
+            color,
+            blur,
+            offset,
+        } => {
+            1u8.hash(h);
+            hash_color(h, *color);
+            blur.to_bits().hash(h);
+            hash_point(h, *offset);
+        }
+        Effect::Glow { color, radius } => {
+            2u8.hash(h);
+            hash_color(h, *color);
+            radius.to_bits().hash(h);
+        }
+        Effect::SoftEdge { radius } => {
+            3u8.hash(h);
+            radius.to_bits().hash(h);
+        }
+        Effect::Reflection {
+            axis,
+            dist,
+            start_alpha,
+            end_alpha,
+            end_pos,
+            height,
+            blur,
+        } => {
+            4u8.hash(h);
+            hash_floats(
+                h,
+                &[
+                    *axis,
+                    *dist,
+                    *start_alpha,
+                    *end_alpha,
+                    *end_pos,
+                    *height,
+                    *blur,
+                ],
+            );
         }
     }
 }
