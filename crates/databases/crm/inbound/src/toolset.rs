@@ -166,7 +166,7 @@ where
             description: "failed to verify access to the CRM company".to_string(),
             internal_error: e.into(),
         })?;
-    let receipt = CrmCompanyReceipt::for_user(
+    let receipt = CrmCompanyReceipt::for_current_id(
         entity_access_service,
         request_context.user_id.clone(),
         company_id,

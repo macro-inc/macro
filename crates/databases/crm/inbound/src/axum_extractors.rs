@@ -88,11 +88,7 @@ where
                 .map_err(ExtractorError::from)?;
         let macro_user_id = authorization.authorization.user.macro_user_id.clone();
 
-        let company_id = service
-            .current_entity_id(&requested_id, EntityType::CrmCompany)
-            .await
-            .map_err(ExtractorError::from)?;
-        let receipt = CrmCompanyReceipt::for_user(&*service, macro_user_id, company_id)
+        let receipt = CrmCompanyReceipt::for_user(&*service, macro_user_id, requested_id)
             .await
             .map_err(|error| ExtractorError::from(error.into_access_error()))?;
 

@@ -120,6 +120,16 @@ impl<T: RequiredPermission> CrmCompanyReceipt<T> {
             .current_entity_id(&entity_id, EntityType::CrmCompany)
             .await
             .map_err(CrmReceiptError::Lookup)?;
+        Self::for_current_id(service, actor, entity_id).await
+    }
+
+    /// [`Self::for_user`] for an id the caller already resolved with
+    /// `current_entity_id`, so the alias lookup runs once.
+    pub async fn for_current_id(
+        service: &impl EntityAccessService,
+        actor: MacroUserIdStr<'static>,
+        entity_id: String,
+    ) -> Result<Self, CrmReceiptError> {
         let (permission, team_id, team_role) = service
             .get_crm_entity_permission_with_team(Some(&actor), &entity_id, EntityType::CrmCompany)
             .await
