@@ -21,8 +21,8 @@ interface Entry {
 }
 
 export function createThumbnails(options: {
-  engine: PresentationEngine;
-  session: PresentationSession;
+  engine: Pick<PresentationEngine, 'render'>;
+  session: Pick<PresentationSession, 'outline' | 'slideVersion'>;
   queue: RenderQueue;
   /** Pixel width of a thumbnail (wider ones replace narrower ones). */
   width: Accessor<number>;
@@ -57,6 +57,8 @@ export function createThumbnails(options: {
       ((entry.version === version && entry.width >= width) || entry.pending)
     )
       return;
+    // The version the bitmap on hand shows; kept when no new bitmap arrives.
+    const shown = entry?.bitmap ? entry.version : -1;
     update(slide.id, {
       version,
       bitmap: entry?.bitmap,
@@ -80,7 +82,8 @@ export function createThumbnails(options: {
       .then((bitmap) => {
         const current = entries().get(slide.id);
         update(slide.id, {
-          version,
+          // A dropped render leaves the old bitmap, which still shows `shown`.
+          version: bitmap ? version : shown,
           bitmap: bitmap ?? current?.bitmap,
           width: bitmap ? width : (current?.width ?? 0),
           pending: false,
@@ -95,6 +98,8 @@ export function createThumbnails(options: {
       })
       .catch(() => {
         const current = entries().get(slide.id);
+        // Marked as tried at this version, so a failing render isn't retried
+        // on every read.
         update(slide.id, {
           version,
           bitmap: current?.bitmap,
