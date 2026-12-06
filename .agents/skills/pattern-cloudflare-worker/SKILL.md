@@ -7,12 +7,12 @@ description: How Cloudflare Workers are built here — TypeScript workers under 
 
 Workers live in `services/<name>/` (`ai-editing-worker`, `mcp-chatgpt-worker`,
 `cla-worker`, `analytics-proxy`, `sync-service`, and the bots under
-`services/bots/`) and in `packages/sdk-docs`. They deploy with `wrangler`, not
+`services/bots_service/`) and in `packages/sdk-docs`. They deploy with `wrangler`, not
 Pulumi, and none of the Rust, ECS, or Doppler steps apply.
 
 ## Role model
 
-`services/mcp-chatgpt-worker`, the smallest complete worker:
+`services/mcp_chatgpt_service`, the smallest complete worker:
 
 - `src/worker.ts`: the default export is
   `instrument({ fetch }, env => createWorkerTraceConfig({…}))` from
@@ -25,9 +25,9 @@ Pulumi, and none of the Rust, ECS, or Doppler steps apply.
 - `.github/workflows/deploy_mcp_chatgpt_worker.yml`: the deploy workflow, per
   environment.
 
-`services/ai-editing-worker` shows a larger one: hono routes in
+`services/ai_editing_service` shows a larger one: hono routes in
 `src/endpoints/`, D1 and Browser bindings, model calls under the `Telemetry`
-facade. `services/cla-worker` is the model the
+facade. `services/cla_service` is the model the
 [new service guide](../../../docs/guides/new-service.md) points at.
 
 ## How we do it

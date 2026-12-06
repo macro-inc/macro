@@ -7,11 +7,11 @@ description: How work runs outside a request here — long-running worker loops 
 
 ## Role model
 
-`crates/slack_integration`: a job table claimed with `SKIP LOCKED`, leases with
-heartbeats, a bounded worker on a `CancellationToken` (`src/inbound/worker.rs`),
+`crates/comms/slack_integration`: a job table claimed with `SKIP LOCKED`, leases with
+heartbeats, a bounded worker on a `CancellationToken` (`inbound/src/worker.rs`),
 and an outbox drained after commit
-(`src/outbound/pg_slack_import_repo/channel_updates.rs`). For a periodic tick,
-copy `crates/calendar_events/src/inbound/dispatch_worker.rs`.
+(`outbound/src/pg_slack_import_repo/channel_updates.rs`). For a periodic tick,
+copy `crates/calendar/calendar_events/inbound/src/dispatch_worker.rs`.
 
 Don't copy: an untracked `tokio::spawn` loop or one `#[tracing::instrument]`
 span around a loop that never ends.
@@ -20,11 +20,11 @@ span around a loop that never ends.
 
 | Need | Shape | Copy |
 | --- | --- | --- |
-| Do X every N minutes | EventBridge rule puts a tick on an SQS queue; a worker fans the tick out into per-item messages on the same queue | `infra/stacks/cloud-storage-service/calendar-reminder-dispatch-queue.ts` + `crates/calendar_events/src/inbound/dispatch_worker.rs` |
-| A sweep that fits in one invocation | Scheduled Lambda | `services/deleted_item_poller`, [pattern-lambda](../pattern-lambda/SKILL.md) |
-| A heavy batch job | EventBridge → Lambda → ECS `RunTask` | `services/worker_trigger` → `services/sha_cleanup_worker` |
-| Jobs with state, progress, and recovery (imports, backfills) | A job table claimed with `FOR UPDATE SKIP LOCKED`, leases with heartbeats, a bounded worker | `crates/slack_integration/src/inbound/worker.rs`, `crates/scheduled_action/src/outbound/pg_event_run_repo.rs` |
-| A side effect that must not be lost when the write commits | Outbox rows written in the write's transaction, drained by a worker | `crates/slack_integration/src/outbound/pg_slack_import_repo/channel_updates.rs`, `crates/email/src/domain/backfill_jobs/outbox.rs` |
+| Do X every N minutes | EventBridge rule puts a tick on an SQS queue; a worker fans the tick out into per-item messages on the same queue | `infra/stacks/cloud-storage-service/calendar-reminder-dispatch-queue.ts` + `crates/calendar/calendar_events/inbound/src/dispatch_worker.rs` |
+| A sweep that fits in one invocation | Scheduled Lambda | `services/deleted_item_poller_service`, [pattern-lambda](../pattern-lambda/SKILL.md) |
+| A heavy batch job | EventBridge → Lambda → ECS `RunTask` | `services/worker_trigger_service` → `services/sha_cleanup_service` |
+| Jobs with state, progress, and recovery (imports, backfills) | A job table claimed with `FOR UPDATE SKIP LOCKED`, leases with heartbeats, a bounded worker | `crates/comms/slack_integration/inbound/src/worker.rs`, `crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo.rs` |
+| A side effect that must not be lost when the write commits | Outbox rows written in the write's transaction, drained by a worker | `crates/comms/slack_integration/outbound/src/pg_slack_import_repo/channel_updates.rs`, `crates/email/email/core/src/backfill_jobs/outbox.rs` |
 | Fire-and-forget work after a request | `TaskTracker`-tracked spawn that captures the request's span and agent correlation | `services/calendar_service/src/main.rs` (`event_broker_tracker`) |
 
 Message transport choices are in [pattern-queues](../pattern-queues/SKILL.md).

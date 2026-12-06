@@ -188,8 +188,10 @@ gh api repos/macro-inc/macro/issues/<pr>/labels -f "labels[]=run-ci"
 ```
 
 A new PR can take `--label run-ci` on `gh pr create`. A new run cancels the
-PR's previous one; draft PRs run too, and other labels never start or cancel
-CI. In a native stack, keep each member on its parent and label each one;
+PR's previous one. A request on a head that already passed runs nothing
+(`Passed on <sha>; add run-ci again to rerun`); add the label again to force a
+run (merge train `train/` branches and re-runs always run). Draft PRs run
+too, and other labels never start or cancel CI. In a native stack, keep each member on its parent and label each one;
 GitHub refuses to retarget them, so if the gate is never requested, report
 that rather than unstacking. A non-native stacked PR whose label starts
 nothing can target `main` for the run
@@ -211,6 +213,7 @@ loop. To read the state once, use the `CI gate` row of `gh pr checks <pr>`.
 | pending, `Not run on this commit` | Add the label |
 | pending, `Running on <sha>` | Wait |
 | pass, `Passed on <sha>` | Done |
+| pass, `Passed on <sha>; add run-ci again to rerun` | Nothing ran on a passed head: done, or add the label again to force a run |
 | fail, `Failed: <jobs>` | Read `gh run view <run-id> --log-failed`, fix, push, run again |
 | fail, `The PR moved on ...` / `The merge commit did not include ...` | Labelled too soon after a push: add the label again |
 | fail, `PR CI can't start` or missing | The PR conflicts with `main` (or predates `PR CI`): merge `main` in, push, add the label |

@@ -13,9 +13,9 @@ touches, in order, with the existing code to copy.
 | A GraphQL field, query, mutation, or subscription | [add-graphql-field.md](add-graphql-field.md) |
 | A notification kind | [add-notification-kind.md](add-notification-kind.md) |
 | A Kafka topic, event, or consumer | [add-kafka-event.md](add-kafka-event.md) |
-| An SQS queue, worker, or scheduled job | [`pattern-queues`](../../.agents/skills/pattern-queues/SKILL.md) and [`pattern-background-jobs`](../../.agents/skills/pattern-background-jobs/SKILL.md) skills |
-| GitHub App webhook subscriptions and permissions | [GitHub registration guide](../../crates/github/README.md) |
+| GitHub App webhook subscriptions and permissions | [GitHub registration guide](../../crates/integrations/github/README.md) |
 | A bot that searches and posts to channels through the SDK | [bots.md](bots.md) |
+| An SQS queue, worker, or scheduled job | [`pattern-queues`](../../.agents/skills/pattern-queues/SKILL.md) and [`pattern-background-jobs`](../../.agents/skills/pattern-background-jobs/SKILL.md) skills |
 | A MacroDB table, column, or query | [database guide](../development/database.md), [`pattern-sqlx` skill](../../.agents/skills/pattern-sqlx/SKILL.md) |
 | An AI tool | [`pattern-ai-tool` skill](../../.agents/skills/pattern-ai-tool/SKILL.md) |
 | A backend endpoint to the TypeScript SDK | [`add-sdk-endpoint` skill](../../.agents/skills/add-sdk-endpoint/SKILL.md) |

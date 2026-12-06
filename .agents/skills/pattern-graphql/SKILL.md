@@ -6,28 +6,28 @@ description: How the GraphQL API is built here — graphql_<domain> adapter crat
 # GraphQL pattern
 
 One schema, built with async-graphql. Every domain exposes it through its own
-adapter crate, `crates/graphql_<domain>`; `crates/complete_graph` composes them;
+adapter crate, `crates/graphql/graphql_<domain>`; `crates/graphql/complete_graph` composes them;
 `document_storage_service` (DSS) serves `/graphql` over HTTP and WebSocket. The
 web client stores responses in a normalized cache keyed by `__typename:id`.
 
 Follow [add-graphql-field](../../../docs/guides/add-graphql-field.md) step by
 step; it lists every file. The schema contract (what `id` means, embedded
 types, view-dependent values) is
-[`complete_graph/AGENTS.md`](../../../crates/complete_graph/AGENTS.md).
+[`complete_graph/AGENTS.md`](../../../crates/graphql/complete_graph/AGENTS.md).
 
 ## Role model
 
-`crates/graphql_calendar`: user-scoped reads (`src/user_query.rs`) and
+`crates/graphql/graphql_calendar`: user-scoped reads (`src/user_query.rs`) and
 mutations with typed errors (`src/mutation.rs`, `src/writes.rs`) in a
 per-domain adapter crate that only calls the domain service. For a
-cross-domain field, copy `crates/graphql_crm/src/loaders.rs`. The crate has no
+cross-domain field, copy `crates/graphql/graphql_crm/src/loaders.rs`. The crate has no
 `AGENTS.md`: keep it exemplary, and change this skill when you change its shape.
 
 ## How we do it
 
 - **Adapter = inbound.** Resolvers parse input, authorize with
   `require_authenticated_user` / `require_authorized_user`
-  (`crates/graphql_common/src/authorization.rs`), call the domain service from a
+  (`crates/graphql/graphql_common/src/authorization.rs`), call the domain service from a
   context struct read with `ctx.data::<…>()`, and map output. No SQL (CS-53), no
   new schema type parameters.
 - **Shape.** `id: ID!` only for a global identity; everything else embedded.
@@ -35,30 +35,30 @@ cross-domain field, copy `crates/graphql_crm/src/loaders.rs`. The crate has no
   `limit`. Every type and field is documented (becomes the SDL description).
   Changes are additive; CI checks compatibility against shipped clients.
 - **N+1.** A field resolved per list row goes through a keyed DataLoader
-  (`crates/graphql_crm/src/loaders.rs`), spawned with
+  (`crates/graphql/graphql_crm/src/loaders.rs`), spawned with
   `|batch| tokio::spawn(batch.in_current_span())` (ast-grep enforced).
 - **Replica or primary.** Reads use the replica (1–9 s behind in production).
   Mutation replies, `soupUpdates` hydration, and read-after-write use a
   primary-backed loader (`AgentSessionEntityLoader` in
-  `crates/graphql_soup/src/loaders.rs`). Local stacks can't show the lag.
+  `crates/graphql/graphql_soup/src/loaders.rs`). Local stacks can't show the lag.
 - **Errors.** Typed `extensions.code`; a hidden or missing entity is `null`, not
   an error; a committed write never returns a retryable error.
-- **Wiring.** Compose in `crates/complete_graph/src/schema.rs`, then insert the
+- **Wiring.** Compose in `crates/graphql/complete_graph/src/schema.rs`, then insert the
   context in DSS `insert_graphql_context_data`
   (`services/document_storage_service/src/api/graphql_soup.rs`). Nothing checks
   that insert at compile time.
 - **Realtime.** Subscriptions are roots on `CompleteSubscriptionRoot`, fed from
-  request data (`crates/complete_graph/src/realtime.rs`); see
+  request data (`crates/graphql/complete_graph/src/realtime.rs`); see
   [pattern-realtime](../pattern-realtime/SKILL.md).
 
 ## Copy from
 
 | Adding | Copy |
 | --- | --- |
-| User-scoped reads | `crates/graphql_calendar/src/user_query.rs` |
-| Mutation with typed errors | `crates/graphql_calendar/src/mutation.rs` + `src/writes.rs` |
-| Cross-domain field on a Soup entity | `crates/graphql_crm/src/loaders.rs` + `SoupCrmRecordEdges` in `crates/complete_graph/src/edges.rs` |
-| Subscription | `agentSessionLogAppended` in `crates/complete_graph/src/realtime.rs` |
+| User-scoped reads | `crates/graphql/graphql_calendar/src/user_query.rs` |
+| Mutation with typed errors | `crates/graphql/graphql_calendar/src/mutation.rs` + `src/writes.rs` |
+| Cross-domain field on a Soup entity | `crates/graphql/graphql_crm/src/loaders.rs` + `SoupCrmRecordEdges` in `crates/graphql/complete_graph/src/edges.rs` |
+| Subscription | `agentSessionLogAppended` in `crates/graphql/complete_graph/src/realtime.rs` |
 
 ## Web side
 
@@ -84,7 +84,7 @@ run gen-graphql` regenerates types. Every mutation needs a cache policy in
 ## Test
 
 Execute operations through the composed schema in
-`crates/complete_graph/src/schema/test/<domain>.rs` and assert SDL lines in
-`crates/complete_graph/src/sdl_test.rs`; `cargo test -p complete_graph` also
+`crates/graphql/complete_graph/src/schema/test/<domain>.rs` and assert SDL lines in
+`crates/graphql/complete_graph/src/sdl_test.rs`; `cargo test -p complete_graph` also
 fails on a stale committed SDL. Any new SQL behind a resolver goes through
 [`query-review`](../query-review/SKILL.md).

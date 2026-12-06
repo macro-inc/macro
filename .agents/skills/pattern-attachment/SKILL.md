@@ -9,20 +9,20 @@ You are adding an `inbound/attachment` module to a domain crate. This module imp
 
 ## Role model
 
-`crates/documents/src/inbound/attachment/`: module layout, the service, and
-a markdown submodule. `crates/chat/src/inbound/attachment/service.rs` shows
+`crates/documents/documents/inbound/src/attachment/`: module layout, the service, and
+a markdown submodule. `crates/comms/ai_chat/inbound/src/attachment.rs` shows
 `fmt::XmlTag` for structured content.
 
 ## Context files to read first
 
 Read these files in order to understand the patterns:
 
-1. `attachment/src/lib.rs` — the `AttachmentService` trait and `Attachable` trait
-2. `attachment/src/models.rs` — `AttachmentContent`, `AttachmentPart`, `Attachments`, `ResolutionError`, `AttachmentError`
-3. `attachment/src/fmt.rs` — `XmlTag`, `ClosedXmlTag`, `Indent` formatting utilities
-4. `attachment/src/attachable.rs` — `Attachable` impls that convert the attachment tree into `FormattedParts`
-5. `documents/src/inbound/attachment/` — reference implementation (module structure, service, markdown submodule)
-6. `chat/src/inbound/attachment/service.rs` — example using `fmt::XmlTag` for structured message formatting
+1. `crates/ai/primitives/attachment/src/lib.rs` — the `AttachmentService` trait and `Attachable` trait
+2. `crates/ai/primitives/attachment/src/models.rs` — `AttachmentContent`, `AttachmentPart`, `Attachments`, `ResolutionError`, `AttachmentError`
+3. `crates/ai/primitives/attachment/src/fmt.rs` — `XmlTag`, `ClosedXmlTag`, `Indent` formatting utilities
+4. `crates/ai/primitives/attachment/src/attachable.rs` — `Attachable` impls that convert the attachment tree into `FormattedParts`
+5. `crates/documents/documents/inbound/src/attachment/` — reference implementation (module structure, service, markdown submodule)
+6. `crates/comms/ai_chat/inbound/src/attachment.rs` — example using `fmt::XmlTag` for structured message formatting
 
 All paths are relative to `crates/`.
 
@@ -62,7 +62,7 @@ It takes entity IDs and returns `Attachments` — a non-empty vec of `Result<Att
 
 ## Steps
 
-### 1. Add dependencies to the crate's Cargo.toml
+### 1. Add dependencies to the inbound package's Cargo.toml
 
 Add an `attachment` feature that pulls in what you need:
 
@@ -70,30 +70,27 @@ Add an `attachment` feature that pulls in what you need:
 [features]
 attachment = [
     "dep:attachment",
-    # add other deps your resolver needs (dep:ai, dep:reqwest, etc.)
-    "ports",  # if the crate gates its domain traits behind a feature
+    # add other deps your resolver needs (dep:ai_toolset, etc.)
 ]
 
 [dependencies]
-attachment = { path = "../attachment", optional = true }
-non_empty = { path = "../non_empty" }
+attachment = { workspace = true, optional = true }
+non_empty = { workspace = true }
 ```
 
 ### 2. Wire up the inbound module
 
-In `src/inbound.rs` (or equivalent), add:
+In the inbound package's `inbound/src/lib.rs`, add:
 
 ```rust
 #[cfg(feature = "attachment")]
 pub mod attachment;
 ```
 
-Make sure `lib.rs` compiles the `inbound` module when the `attachment` feature is active.
-
 ### 3. Create the module structure
 
 ```
-src/inbound/attachment/
+inbound/src/attachment/
 ├── mod.rs      — declares submodules, re-exports the service struct
 └── service.rs  — the AttachmentService implementation
 ```

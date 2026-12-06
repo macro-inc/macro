@@ -7,7 +7,7 @@ description: How Macro calls a third-party HTTP API here — a domain port, one 
 
 A call to a service Macro doesn't run goes through a domain port in the
 domain's terms (`MailProvider`, `SearchProvider`, `UnfurlFetcher`). One adapter
-in `src/outbound/<vendor>.rs` implements it and owns the wire shapes, the
+in `outbound/src/<vendor>.rs` implements it and owns the wire shapes, the
 `reqwest::Client`, the base URL and the key. It turns every answer into a
 domain value or a typed provider error. Tests run the real adapter against
 `wiremock` or a fake vendor, never the provider.
@@ -20,8 +20,8 @@ Not here:
 
 ## Role model
 
-`crates/agent_mailbox`'s `src/outbound/deadsimple.rs`, with its wiremock tests
-and `crates/agent_mailbox_fake_vendor`. It is the one vendor adapter with the
+`crates/ai/teammates/agent_mailbox`'s `outbound/src/deadsimple.rs`, with its wiremock tests
+and `crates/testing/agent_mailbox_fake_vendor`. It is the one vendor adapter with the
 whole shape:
 - a port with a closed `ProviderError`;
 - a typed `DeadSimpleApiUrl` and a redacted `ApiKey`;
@@ -33,10 +33,10 @@ whole shape:
 
 Don't copy:
 - Its own 503/502 mapping. New adapters use `upstream_error::UpstreamError`,
-  as `crates/fusionauth` does.
-- `crates/github` outbound: the base URL is hardcoded in four files with a
+  as `crates/clients/vendors/fusionauth` does.
+- `crates/integrations/github` outbound: the base URL is hardcoded in four files with a
   `#[cfg(test)]` override, every failure is a 500, and the test is a raw TCP mock.
-- `crates/task_dedup/src/outbound/cohere.rs`: `Client::new()` with no timeout,
+- `crates/projects/tasks/task_dedup/outbound/src/cohere.rs`: `Client::new()` with no timeout,
   a hardcoded URL, and `anyhow` errors.
 
 ## How we do it
@@ -65,7 +65,7 @@ Don't copy:
   belong in a job ([pattern-background-jobs](../pattern-background-jobs/SKILL.md)).
 - **Untrusted URLs.** Turn redirects off (or check each hop), use a
   private-address-refusing resolver and `no_proxy()`, and cap the body size.
-  Copy `crates/unfurl/src/outbound/{reqwest_fetcher,resolver,http_safety}.rs`.
+  Copy `crates/integrations/unfurl/outbound/src/{reqwest_fetcher,resolver,http_safety}.rs`.
 - **Spans.** Give each port method
   `#[tracing::instrument(name = "<crate>.<vendor>.<op>", skip_all, err)]`, and
   record ids as fields ([pattern-observability](../pattern-observability/SKILL.md)).
@@ -89,7 +89,7 @@ Don't copy:
 
 ## Test
 
-- Adapter: `wiremock` in `src/outbound/<vendor>/test.rs`. Assert the path,
+- Adapter: `wiremock` in `outbound/src/<vendor>/test.rs`. Assert the path,
   auth, idempotency key and body, with one test per status class.
 - Domain: a hand-written fake of the port ([pattern-testing](../pattern-testing/SKILL.md)).
 - Local stack and end-to-end: an emulator or fake vendor (`gmail_emulator`,

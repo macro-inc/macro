@@ -18,10 +18,10 @@ path metered, and never invent a refusal, price or margin locally.
 
 ## Role model
 
-- **`crates/brain_gateway`** (OpenAI Responses + Gemini for agent teammates) is the model to copy.
+- **`crates/ai/teammates/brain_gateway`** (OpenAI Responses + Gemini for agent teammates) is the model to copy.
   It has hexagonal layers, closed models, a request policy and a typed rejection per wire
   dialect. The provider call runs on the host's `TaskTracker`, so a caller hang-up still drains
-  and bills. Usage is parsed and priced by `crates/agent` (`PassthroughUsage`, `price_call`),
+  and bills. Usage is parsed and priced by `crates/ai/primitives/agent_loop` (`PassthroughUsage`, `price_call`),
   not by hand.
 - **Don't copy**:
   - `agent_harness_service`'s `anthropic_gateway`: it has no request policy, its pump runs on a
@@ -48,13 +48,13 @@ path metered, and never invent a refusal, price or margin locally.
 - **Keys and URLs**:
   - Upstream keys come from `MacroConfig` as sensitive headers.
   - The caller's headers never go upstream.
-  - Prefer a `macro_service_urls` type for the base URL.
+  - Prefer a `service_urls` type for the base URL.
 - **Streaming**:
   - Run the whole answer on the host's tracker.
   - Bound the caller stall and the upstream idle time.
   - Drain after a hang-up for usage (`domain/stream.rs`).
 - **Metering**:
-  - Parse usage with `crates/agent`'s parsers and pick the id with `price_call`
+  - Parse usage with `crates/ai/primitives/agent_loop`'s parsers and pick the id with `price_call`
     (`model:tier[:long]`).
   - Record once through `ai_usage::UsageRecorder` with `AiFeature` and the payer.
   - A tracking-journal row may observe the call, but it never bills.
@@ -70,8 +70,8 @@ path metered, and never invent a refusal, price or margin locally.
 - `.agents/rules/observability.md`, and CS-55 in `rust/code.md` for `gen_ai.*` spans.
 - Skills: `pattern-hex`, `pattern-config`, `pattern-http`, `pattern-observability`,
   `pattern-testing`, `pattern-pure-machine`.
-- Crate docs: `crates/brain_gateway/AGENTS.md`, `crates/ai_usage/AGENTS.md`,
-  `crates/ai_billing/AGENTS.md`.
+- Crate docs: `crates/ai/teammates/brain_gateway/AGENTS.md`, `crates/billing/ai_usage/AGENTS.md`,
+  `crates/billing/ai_billing/AGENTS.md`.
 
 ## Gotchas
 
@@ -93,7 +93,7 @@ path metered, and never invent a refusal, price or margin locally.
 
 ## Test
 
-- `cargo test -p brain_gateway` is the template. Its `axum_router/test.rs` covers:
+- `cargo test -p 'brain_gateway_*'` is the template. Its `axum_router/test.rs` covers:
   - stream billing;
   - hang-up mid-stream and before the answer, still billed;
   - a broken stream journaled;

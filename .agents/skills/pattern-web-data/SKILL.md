@@ -57,7 +57,7 @@ list next to the cache.
 - A mutation never refetches lists the cache maintains (FE-58); it returns the
   changed entity with its `id`. Optimism goes through the cache's mutation
   queue, never a one-off side list.
-- The cache engine is Rust (`crates/client/cache-*`, compiled to wasm for web,
+- The cache engine is Rust (`crates/local_cache/cache_*`, compiled to wasm for web,
   native on desktop/iOS); design notes in
   `apps/web/docs/graphql-normalized-cache-plan.md`. Live updates arrive as Soup
   realtime patches ([pattern-realtime](../pattern-realtime/SKILL.md)).

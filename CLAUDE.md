@@ -5,12 +5,11 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 
 ## Start here
 
-1. Read [CODING.md](CODING.md), then the affected subtree's `AGENTS.md` (if it
-   has one) and only the task-relevant guides below.
-2. Follow the `pattern-*` skills that fit the change and their role model
-   (index: `pattern-pattern`).
-3. Explore the code and callers you will change before editing.
-4. Rules in `.agents/rules/` load automatically for matching paths; prefer them
+1. Read [CODING.md](CODING.md), the subtree's `AGENTS.md`, the `pattern-*`
+   skills that fit (see `pattern-pattern`), and only the guides below the
+   task needs.
+2. Explore the code and callers you will change before editing.
+3. Rules in `.agents/rules/` load automatically for matching paths; prefer them
    over older code patterns. Real files live in `.agents/` (tool dirs symlink).
 
 ## Repository map
@@ -18,12 +17,16 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 | Path | Contents |
 | --- | --- |
 | `apps/web/` | Web & Tauri app ([web guide](apps/web/AGENTS.md)). Other apps/packages live under `apps/`, `packages/`. |
-| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries; MacroDB migrations in `crates/macro_db_client/migrations/`. |
+| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries grouped by feature (`crates/<group>/<crate>`, [index](crates/AGENTS.md)); MacroDB migrations in `crates/macro_db/macro_db_client/migrations/`. |
 | `packages/{muppet,teammate,starter-agent}/` | Hosted agent teammate runtime (`docs/design/agent-teammates.md`). |
 | `infra/`, `tooling/` | Pulumi/local infra and dev scripts / imported `just` recipes. |
 | `checks/`, `rules/ast-grep/` | Python repo checks and ast-grep code rules run by `just check` and CI. |
 | `.agents/{rules,skills,agents,templates}/` | Path-scoped rules, task skills, subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`), and doc templates. |
 | `postmortems/`, `docs/` | Bug-fix postmortems ([format](postmortems/README.md)) and guides/architecture/runbooks ([index](docs/README.md)). |
+
+Hexagonal families live at `crates/<group>[/<subgroup>]/<name>/{core,inbound,outbound,cli}`:
+depend on the layer packages; guidance and shared assets stay at the family
+root. `python3 checks/run.py` verifies placement and boundaries.
 
 ## Read when relevant
 
@@ -67,8 +70,8 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 
 - Follow the `git` skill (Conventional Commit titles, Why/What PR bodies, no
   test plan). Open PRs ready for review (not draft).
-- Run `review` (checks via `auditor`; DB/cache reviews when touching SQL,
-  migrations, or cache queries) before every push and before saying work is done.
+- Run `review` (checks via `auditor`; DB/cache reviews for SQL, migrations or
+  cache queries) before every push and before handing off.
 - Test affected packages/services locally (no root `just test`; PR CI skips web,
   workspace Rust, functional, and browser suites — those run on `main`, see
   [Main tests](docs/development/ci.md#main-tests)). Run `just check` (`just
@@ -91,8 +94,7 @@ stale, or the user gives reusable feedback (tell the user in one line):
   path-scoped conventions → `.agents/rules/<area>/` ([template](.agents/templates/rule.md));
   mechanical checks → `rules/ast-grep/`, `checks/`, or a lint (prefer over prose);
   directory gotchas → that directory's `AGENTS.md` ([template](.agents/templates/AGENTS.md));
-  workflows → `.agents/skills/`; repeated code shapes → a `pattern-<topic>` skill
-  (see `pattern-pattern`); walkthroughs/architecture → `docs/{guides,architecture}/`.
+  workflows and code shapes → `.agents/skills/` (`pattern-*`); walkthroughs/architecture → `docs/{guides,architecture}/`.
 - Edit or delete existing rules instead of duplicating; write one imperative
   line with the next free ID when ID-bearing.
 - Create a subdirectory `AGENTS.md` (with `ln -s AGENTS.md CLAUDE.md`) only when

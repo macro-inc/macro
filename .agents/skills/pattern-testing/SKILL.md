@@ -11,7 +11,7 @@ regression test only where the bug could plausibly return.
 
 ## Role model
 
-`crates/user_api_key`: `src/domain/service/test.rs` drives the service
+`crates/accounts/user_api_key`: `core/src/service/test.rs` drives the service
 through hand-written port fakes with explicit literals, and the repository is
 covered by `#[sqlx::test]` against the real schema.
 
@@ -22,15 +22,15 @@ tests.
 
 | Testing | Tool | Copy |
 | --- | --- | --- |
-| Domain service policy and orchestration | Hand-written fakes implementing the ports; `mockall` only for a narrow interaction assertion (CS-65) | `crates/user_api_key/src/domain/service/test.rs` |
-| Repository SQL | `#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("…"))]` (`macro_db_migrator`), fresh database per test, SQL fixtures beside the test | `crates/access_requests/tests/workflow.rs` + `tests/fixtures/` |
+| Domain service policy and orchestration | Hand-written fakes implementing the ports; `mockall` only for a narrow interaction assertion (CS-65) | `crates/accounts/user_api_key/core/src/service/test.rs` |
+| Repository SQL | `#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("…"))]` (`macro_db_migrator`), fresh database per test, SQL fixtures beside the test | `crates/testing/backend_integration_tests/tests/access_requests/workflow.rs` + `tests/fixtures/` |
 | Outbound HTTP client | `wiremock` | any `*_client` crate's tests |
 | A provider (Gmail, Calendar, Outlook, a model, Capsolver) | The emulator crates: `gmail_emulator`, `outlook_emulator`, `model_emulator`, `capsolver_emulator`, typed URLs overridden per [pattern-config](../pattern-config/SKILL.md) | `cargo test -p gmail_emulator calendar` |
-| Transcripts, replays, large outputs | `insta` snapshots | `crates/codex_cloud_agents/tests/fold.rs` |
-| Wire contracts (Kafka, SQS, HTTP bodies) | Assert a full JSON literal | `crates/messages/src/outbound/broker/test.rs` |
+| Transcripts, replays, large outputs | `insta` snapshots | `crates/ai/cloud_agents/codex_cloud_agents/cli/tests/fold.rs` |
+| Wire contracts (Kafka, SQS, HTTP bodies) | Assert a full JSON literal | `crates/comms/messages/outbound/src/broker/test.rs` |
 | Time, timers, retries | `#[tokio::test(start_paused = true)]`; signal with `oneshot`/`Notify`/`watch`, never `sleep` or `yield_now` (CS-66) | |
-| HTTP handler mapping | Router with fake services, `tower::ServiceExt::oneshot` | `crates/account_manager/src/inbound/axum_router/test.rs` |
-| Several services together | `crates/integration_tests/local_e2e` via `just local-e2e-rust` (isolated named stack); `crates/email_e2e` via `just email-e2e` | their `AGENTS.md` |
+| HTTP handler mapping | Router with fake services, `tower::ServiceExt::oneshot` | `crates/accounts/account_manager/inbound/src/axum_router/test.rs` |
+| Several services together | `crates/testing/local_e2e` via `just local-e2e-rust` (isolated named stack); `crates/testing/email_e2e` via `just email-e2e` | their `AGENTS.md` |
 
 Tests live in a sibling `test.rs` (`src/foo.rs` → `src/foo/test.rs`, CS-49);
 integration tests in the crate's `tests/`.

@@ -10,7 +10,7 @@ note: |-
   files are exempt. 1 legacy use exists (the DynamoDB-backed backfill job
   registry in search_processing_service) — don't add new ones.
 files:
-  - crates/**/src/domain/**
+  - crates/**/core/src/**
   - services/**/src/domain/**
 ignores:
   - '**/test.rs'

@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import {
   AccessRequestError,
   DirectAccessView,
@@ -114,6 +113,7 @@ import {
   Tabs,
   Tooltip,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { Result } from 'neverthrow';
 import {
   type Component,
@@ -613,15 +613,15 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
 
 function LinkSharingSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading link sharing" class="p-4">
+    <Skeleton.Root label="Loading link sharing" class="p-4">
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
-          <ListSkeleton.Bar class="h-3 w-32" />
-          <ListSkeleton.Bar class="h-7 w-48" />
+          <Skeleton.Line size="sm" width={128} />
+          <Skeleton.Box radius="full" class="h-7 w-48" />
         </div>
-        <ListSkeleton.Bar class="h-3 w-64" />
+        <Skeleton.Line size="xs" width={256} />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -653,34 +653,34 @@ function AfterFirstPaint(props: ParentProps<{ fallback: JSX.Element }>) {
 
 function ShareFormSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading share form" class="p-4">
+    <Skeleton.Root label="Loading share form" class="p-4">
       <div class="flex flex-col gap-3">
-        <ListSkeleton.Bar class="h-8 w-full" />
-        <ListSkeleton.Bar class="h-3 w-40" />
-        <ListSkeleton.Bar class="h-16 w-full rounded-xl" />
+        <Skeleton.Box radius="full" class="h-8 w-full" />
+        <Skeleton.Line size="xs" width={160} />
+        <Skeleton.Box radius="xl" class="h-16 w-full" />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
 /** Placeholder rows for the channels an item is shared with. */
 function RecipientsSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading people with access">
+    <Skeleton.Root label="Loading people with access">
       <div class="grid gap-3">
         <For each={[0, 1]}>
           {() => (
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <ListSkeleton.Bar class="size-4 shrink-0" />
-                <ListSkeleton.Bar class="h-3 w-32" />
+                <Skeleton.Box radius="sm" class="size-4" />
+                <Skeleton.Line size="sm" width={128} />
               </div>
-              <ListSkeleton.Bar class="h-3 w-16" />
+              <Skeleton.Line size="xs" width={64} />
             </div>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -1977,6 +1977,7 @@ export function ShareTrigger(props: {
   size?: 'sm' | 'md';
   /** Compact mobile headers keep Copy link in the title drawer. */
   showCopyLink?: boolean;
+  disabled?: boolean;
 }) {
   const isAuthenticated = useIsAuthenticated();
   const inBlock = isInBlock();
@@ -2015,7 +2016,12 @@ export function ShareTrigger(props: {
   // Hovering or focusing Share loads what the dialog shows first, so a click
   // opens it with its roster instead of waiting on the network.
   const warmShareDialog = () => {
-    if (!isAuthenticated() || ['email', 'call'].includes(itemType())) return;
+    if (
+      props.disabled ||
+      !isAuthenticated() ||
+      ['email', 'call'].includes(itemType())
+    )
+      return;
     if (inBlock) {
       const result = permissionsBlockResource[0].latest;
       fireAndForget(
@@ -2034,9 +2040,15 @@ export function ShareTrigger(props: {
 
   const panel = useSplitPanel();
   const requests = useShareRequestTrigger({
-    entity: () => shareEntity(itemType(), blockId()),
-    active: () => !panel?.isInlinePreview && (panel?.isPanelActive() ?? false),
-    open: () => props.onClick(),
+    entity: () =>
+      props.disabled ? undefined : shareEntity(itemType(), blockId()),
+    active: () =>
+      !props.disabled &&
+      !panel?.isInlinePreview &&
+      (panel?.isPanelActive() ?? false),
+    open: () => {
+      if (!props.disabled) props.onClick();
+    },
   });
 
   onMount(() => {
@@ -2046,6 +2058,7 @@ export function ShareTrigger(props: {
 
     const registration = registerHotkey({
       keyDownHandler: () => {
+        if (props.disabled) return false;
         if (!isAuthenticated()) {
           openLoginModal();
         } else {
@@ -2066,6 +2079,7 @@ export function ShareTrigger(props: {
   const copyEntityLink = useCopyLink();
 
   const copyLink = createCallback(() => {
+    if (props.disabled) return false;
     if (props.copyLink) return props.copyLink();
     const result = copyEntityLink(shareUrl(blockType(), blockId()));
     analytics.track('copy_share_link', { blockType: blockType() });
@@ -2138,11 +2152,13 @@ export function ShareTrigger(props: {
           grouped
           size={isTouchDevice() ? undefined : props.size}
           label="Share"
+          disabled={props.disabled}
           tooltip={tooltip()}
           count={requests.count()}
           countLabel={pendingRequestsLabel(requests.count())}
           icon={<IconShared class="size-4" />}
           onClick={() => {
+            if (props.disabled) return;
             if (!isAuthenticated()) {
               openLoginModal();
             } else {
@@ -2157,6 +2173,7 @@ export function ShareTrigger(props: {
             as={ButtonGroup.Button}
             variant="ghost"
             aria-label="Copy Share Link"
+            disabled={props.disabled}
             tooltip={copyLinkTooltip()}
             size={iconSize()}
             onClick={ShareLinkAction().action}

@@ -7,13 +7,13 @@ description: How asynchronous work and events move between services here — SQS
 
 ## Role model
 
-`crates/calendar_events`: the queue is a domain port
-(`CalendarReminderDispatchQueue`), `src/outbound/sqs_dispatch_queue.rs` is the
-SQS adapter, `src/inbound/dispatch_worker.rs` the worker, and the queue name
+`crates/calendar/calendar_events`: the queue is a domain port
+(`CalendarReminderDispatchQueue`), `outbound/src/sqs_dispatch_queue.rs` is the
+SQS adapter, `inbound/src/dispatch_worker.rs` the worker, and the queue name
 comes from `macro_queues`. For a Kafka producer, copy the publisher port over
-`MacroEventBroker` in `crates/messages/src/outbound/broker.rs`.
+`MacroEventBroker` in `crates/comms/messages/outbound/src/broker.rs`.
 
-Don't copy: a new feature module in `crates/sqs_client` (the older producer
+Don't copy: a new feature module in `crates/aws/sqs_client` (the older producer
 style; extend existing ones in place).
 
 ## Pick the transport
@@ -22,7 +22,7 @@ style; extend existing ones in place).
 | --- | --- | --- |
 | A unit of work done once by some worker, retried, dead-lettered | **SQS** queue, named in `macro_queues` | this skill |
 | A fact other domains react to ("message posted", "call archived"), many consumers, replayable | **Kafka** topic via `macro_event_broker` | [add-kafka-event](../../../docs/guides/add-kafka-event.md) |
-| Per-process fan-out of a live feed (GraphQL subscription, SSE) | Ungrouped Kafka consumer, or a Redis Stream (`crates/stream`) | [pattern-realtime](../pattern-realtime/SKILL.md) |
+| Per-process fan-out of a live feed (GraphQL subscription, SSE) | Ungrouped Kafka consumer, or a Redis Stream (`crates/platform/events/stream`) | [pattern-realtime](../pattern-realtime/SKILL.md) |
 | Work that must happen at a time, or be claimed by one of many workers | A Postgres table claimed with `SKIP LOCKED`, or an EventBridge tick onto SQS | [pattern-background-jobs](../pattern-background-jobs/SKILL.md) |
 
 Kafka publishes are after-commit and at most once relative to the write (no
@@ -31,7 +31,7 @@ table in the same transaction and drain it.
 
 ## SQS
 
-- **Name.** Add a type to the `queue!` block in `crates/macro_queues/src/lib.rs`
+- **Name.** Add a type to the `queue!` block in `crates/platform/events/macro_queues/src/lib.rs`
   with `local`/`dev`/`prod` names; code calls `XQueue::new()`. Never a
   `*_QUEUE_URL` env var ([config rule](../../rules/config-and-service-urls.md)).
   `OVERRIDE_X_QUEUE` is the only override.
@@ -42,14 +42,14 @@ table in the same transaction and drain it.
   (LocalStack).
 - **Domain port.** The domain defines the queue as a port
   (`CalendarReminderDispatchQueue`); an outbound adapter implements it over
-  `aws_sdk_sqs`. Copy `crates/calendar_events/src/outbound/sqs_dispatch_queue.rs`
-  (batch send, long-poll receive) and `crates/slack_integration/src/outbound/sqs_queue.rs`
-  (queue + DLQ). Older producers add a feature module to `crates/sqs_client`;
+  `aws_sdk_sqs`. Copy `crates/calendar/calendar_events/outbound/src/sqs_dispatch_queue.rs`
+  (batch send, long-poll receive) and `crates/comms/slack_integration/outbound/src/sqs_queue.rs`
+  (queue + DLQ). Older producers add a feature module to `crates/aws/sqs_client`;
   extend those in place.
 - **Worker.** An inbound worker loops receive → one root span per message →
   call the domain → delete on success. Copy
-  `crates/calendar_events/src/inbound/dispatch_worker.rs` or
-  `crates/contacts/src/inbound/worker.rs` (adopts the sender's `traceparent`,
+  `crates/calendar/calendar_events/inbound/src/dispatch_worker.rs` or
+  `crates/comms/contacts/inbound/src/worker.rs` (adopts the sender's `traceparent`,
   records `receive_count`). `sqs_worker::SQSWorker` is the shared receive/delete
   helper.
 - **Failure.** Leave a message undeleted to retry it; a poison message reaches
@@ -58,13 +58,13 @@ table in the same transaction and drain it.
 
 ## Kafka
 
-Topics are registered in `crates/macro_event_topics` and
+Topics are registered in `crates/platform/events/macro_event_topics` and
 `.github/kafka-cluster-topics.json` (own PR, first). Producers publish through a
 domain publisher port backed by `MacroEventBroker`
-(`crates/messages/src/outbound/broker.rs`). Consumers are `kafka_util`
+(`crates/comms/messages/outbound/src/broker.rs`). Consumers are `kafka_util`
 grouped (durable; commit after work) or ungrouped (fan-out; commit nothing).
 Copy the consumer models in the guide's table, e.g.
-`crates/crm/src/inbound/call_archived.rs`. Every existing consumer of a topic
+`crates/databases/crm/inbound/src/call_archived.rs`. Every existing consumer of a topic
 must learn a new variant before it is produced.
 
 ## Rules
@@ -88,12 +88,12 @@ must learn a new variant before it is produced.
   events inside the request task or `capture` before spawning, or a routine's
   writes re-trigger it.
 - A grouped Kafka consumer's prefetch is per group (`GroupName::PREFETCH`); a
-  backlogged partition delays the others ([kafka_util](../../../crates/kafka_util/AGENTS.md)).
+  backlogged partition delays the others ([kafka_util](../../../crates/platform/events/kafka_util/AGENTS.md)).
 
 ## Test
 
 Domain tests use a hand-written fake of the queue or publisher port. Pin the
-wire format with a full JSON literal (`crates/messages/src/outbound/broker/test.rs`).
+wire format with a full JSON literal (`crates/comms/messages/outbound/src/broker/test.rs`).
 Kafka transport tests use librdkafka's in-process mock broker (`cargo test -p
 kafka_util`). End to end, run the local stack (LocalStack SQS, local Kafka) and
 find the producer → consumer trace in Tempo ([`live-debug`](../live-debug/SKILL.md)).

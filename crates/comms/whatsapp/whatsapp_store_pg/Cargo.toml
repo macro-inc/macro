@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "whatsapp_store_pg"
+publish = false
+version = "0.1.0"
+description = "Postgres implementation of the whatsmeow device stores, with per-account envelope encryption."
+
+[dependencies]
+async-trait = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+macro_kms = { workspace = true }
+postcard = { workspace = true }
+prost = { workspace = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+whatsmeow = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+# Computes the old-writes/new-reads fixture exactly as the hand-written
+# ValueCipher did.
+aes-gcm = { workspace = true }
+futures = { workspace = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

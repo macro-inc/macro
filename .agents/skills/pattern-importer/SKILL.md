@@ -21,11 +21,11 @@ It has two halves:
 
 A new source supplies an inventory and its ledger keys; it never re-implements
 the run. Mechanics and every invariant are in
-[`import`'s AGENTS.md](../../../crates/import/AGENTS.md).
+[`import`'s AGENTS.md](../../../crates/importers/import/AGENTS.md).
 
 ## Role model
 
-`crates/import_attio`, with its half in `import`
+`crates/importers/import_attio`, with its half in `import`
 (`domain/service/attio_workspace.rs` + `plan.rs`,
 `inbound/toolset/import_from_attio.rs`). It is the newest source and the
 cleanest:
@@ -58,7 +58,7 @@ Anti-examples:
   [pattern-external-provider](../pattern-external-provider/SKILL.md).
 - **Source.** An `ImportSource` variant. `rollout_flag` has no default, so
   decide it. Convert the inventory into the neutral shape (`CrmInventory`, or
-  the tracker inventory) in `import/src/domain/service/<vendor>_workspace/plan.rs`.
+  the tracker inventory) in `import/core/src/service/<vendor>_workspace/plan.rs`.
   Register the reader on the host with `with_<vendor>`.
 - **Ledger keys.** Stable, globally unique keys
   (`{workspace}:{object}:{record}`), plus a team unique index built
@@ -107,8 +107,8 @@ Anti-examples:
 ## Test
 
 Client: fixture tests per read, paging, 401/403/429 and a workspace that
-changes mid-read (`cargo test -p import_<vendor>`). Plan and write:
-`cargo test -p import` (`SQLX_OFFLINE` unset) against the stand-in, covering
+changes mid-read (`cargo test -p 'import_<vendor>_*'`). Plan and write:
+`cargo test -p 'import_*'` (`SQLX_OFFLINE` unset) against the stand-in, covering
 replay after a crash, adoption, a teammate's claim and a changed connection
 ([pattern-testing](../pattern-testing/SKILL.md)). Before the flag goes on,
 prove the source once against a real workspace on dev, never prod.

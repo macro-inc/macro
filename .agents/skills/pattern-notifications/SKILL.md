@@ -14,13 +14,13 @@ push and the email digest. The producer never writes notification rows or
 pushes itself. Steps and every registration point are in
 [add-notification-kind.md](../../../docs/guides/add-notification-kind.md);
 mute, snooze and per-channel rules are in
-[`notification`'s AGENTS.md](../../../crates/notification/AGENTS.md).
+[`notification`'s AGENTS.md](../../../crates/notifications/notification/AGENTS.md).
 
 ## Role model
 
 `agent_harness`'s agent-session notifications:
-`crates/agent_harness/src/domain/notifications.rs` (planner) and
-`src/outbound/notifications.rs` (adapter). It is the model because it is the
+`crates/ai/sessions/agent_harness/core/src/notifications.rs` (planner) and
+`outbound/src/notifications.rs` (adapter). It is the model because it is the
 cleanest split:
 - a pure planner from one domain fact to `PlannedNotification`s, with a
   who-hears-what table in its doc comment and tests for every audience rule;
@@ -62,7 +62,7 @@ list in `notification` (`GITHUB_EVENT_TYPES_SQL`). Don't copy that shape.
   `sqs:SendMessage` on it.
 - **Decide two lists by hand:** `BLOCKABLE_NOTIFICATIONS` in
   `notification_service` (must match the web `NOTIFICATION_EVENT_GROUPS`) and
-  the category filter in `notification/src/outbound/repository.rs`.
+  the category filter in `notification/outbound/src/repository.rs`.
 - **Surfaces.** GraphQL union member in `graphql_notification`
   ([pattern-graphql](../pattern-graphql/SKILL.md)), a row placement in
   `notification_inbox`'s `place_event`, and the web matches on

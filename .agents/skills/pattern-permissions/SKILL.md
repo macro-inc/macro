@@ -18,10 +18,10 @@ membership and moves) over `entity_access_db_utils`; team roles are
 
 ## Role model
 
-`crates/github_pull_requests`: `get_github_pull_request_handler` in
-`src/inbound/axum_router.rs` authenticates with a narrow policy, takes the
+`crates/integrations/github_pull_requests`: `get_github_pull_request_handler` in
+`inbound/src/axum_router.rs` authenticates with a narrow policy, takes the
 entity's access extractor, and passes the receipt to the domain. For a tool,
-copy `crates/channels/src/inbound/toolset.rs`.
+copy `crates/comms/channels/inbound/src/toolset.rs`.
 
 Don't copy: handlers that take a raw entity id plus a user id and check access
 by hand.
@@ -29,11 +29,11 @@ by hand.
 ## How we do it
 
 1. **Authenticate at the edge** with the narrowest policy from the table in
-   `crates/macro_authorization/src/lib.rs`: `UserOnly`, `UserOrInternal`,
+   `crates/platform/auth/macro_authorization/inbound/src/lib.rs`: `UserOnly`, `UserOrInternal`,
    `InternalOnly`, `UserOrBot`, … Use `AccountHolderOrInternal` for a route that
    mints a lasting credential, changes sign-in, or deletes the account.
 2. **Authorize by receipt.** Every route keyed by an entity id takes that
-   entity's extractor from `crates/entity_access/src/inbound/axum_extractors/`
+   entity's extractor from `crates/entities/access/entity_access/inbound/src/axum_extractors/`
    (`DocumentAccessExtractor`, `ChannelAccessLevelExtractor`,
    `ForeignEntityAccessLevelExtractor`, …) at the minimum level the use case
    needs: `ViewAccessLevel`, `EditAccessLevel`, `OwnerAccessLevel`, or a team
@@ -46,8 +46,8 @@ by hand.
    typed error; inbound maps that error to 401/403/404.
 
 Copy `get_github_pull_request_handler` in
-`crates/github_pull_requests/src/inbound/axum_router.rs` (route) and
-`crates/channels/src/inbound/toolset.rs` (tool).
+`crates/integrations/github_pull_requests/inbound/src/axum_router.rs` (route) and
+`crates/comms/channels/inbound/src/toolset.rs` (tool).
 
 ```rust
 // Inbound: extract, forward.
@@ -96,13 +96,13 @@ Extractors whose job is minting the receipt are the exception.
   (replica lag) must not be reported as permanent no-access.
 - A new entity kind needs an `AccessRepository` method, and, if its users are
   exactly its grants, an entry in `GRANT_AUDIENCE_KINDS`
-  ([entity_access](../../../crates/entity_access/AGENTS.md)).
+  ([entity_access](../../../crates/entities/access/entity_access/AGENTS.md)).
 - `cargo run -p entity_access --bin explain_access --features explain_binary`
   explains one user's access to one entity.
 
 ## Test
 
 Unit-test allow and deny at the domain service with fake receipts and ports
-(`crates/entity_access/src/inbound/axum_extractors/test_support.rs` has a fake
+(`crates/entities/access/entity_access/inbound/src/axum_extractors/test_support.rs` has a fake
 service). Every authorization change updates regression tests for both
 directions.

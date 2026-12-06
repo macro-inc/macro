@@ -1,4 +1,4 @@
-use hosted_runtimes::domain::guest::command::GuestCommandError;
+use hosted_runtimes_core::guest::command::GuestCommandError;
 use teammate_guest_protocol::command::{Capability, HomeOutcome};
 
 use super::*;

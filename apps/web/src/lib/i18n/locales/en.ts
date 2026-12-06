@@ -29,6 +29,7 @@ import crm from './en/crm';
 import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
+import documentLoading from './en/document-loading';
 import drive from './en/drive';
 import emailConnect from './en/email-connect';
 import emailEmpty from './en/email-empty';
@@ -47,6 +48,7 @@ import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
 import passwords from './en/passwords';
 import planRaise from './en/plan-raise';
+import prPage from './en/pr-page';
 import promptBlock from './en/prompt-block';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
@@ -117,6 +119,7 @@ export default {
   crm,
   databaseAnswers,
   dictation,
+  documentLoading,
   drive,
   emailConnect,
   emailEmpty,
@@ -134,6 +137,7 @@ export default {
   nav,
   notificationsInbox,
   passwords,
+  prPage,
   promptBlock,
   routineDrafts,
   routineFilters,

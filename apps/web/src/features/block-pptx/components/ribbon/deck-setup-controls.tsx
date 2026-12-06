@@ -7,12 +7,13 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import Hash from '@icon/system/regular/hash.svg';
-import { Show } from 'solid-js';
+import { type JSX, Show } from 'solid-js';
 import { presetOf } from '../../core/slide-size';
 import {
   PopoverItem,
   RibbonGroup,
   RibbonPopover,
+  RibbonStack,
   RibbonTextButton,
 } from './controls';
 import { useRibbon } from './ribbon';
@@ -61,6 +62,7 @@ export function HeaderFooterButtons() {
   return (
     <Show when={env.deckSetup}>
       <RibbonTextButton
+        large
         aria-label="Header & Footer"
         disabled={env.readonly()}
         data-testid="pptx-insert-header-footer"
@@ -69,30 +71,32 @@ export function HeaderFooterButtons() {
         <HeaderFooterIcon />
         Header & Footer
       </RibbonTextButton>
-      <RibbonTextButton
-        aria-label="Date & Time"
-        disabled={env.readonly()}
-        data-testid="pptx-insert-date-time"
-        onClick={open}
-      >
-        <CalendarBlank class="size-4" />
-        Date & Time
-      </RibbonTextButton>
-      <RibbonTextButton
-        aria-label="Slide Number"
-        disabled={env.readonly()}
-        data-testid="pptx-insert-slide-number"
-        onClick={open}
-      >
-        <Hash class="size-4" />
-        Slide Number
-      </RibbonTextButton>
+      <RibbonStack>
+        <RibbonTextButton
+          aria-label="Date & Time"
+          disabled={env.readonly()}
+          data-testid="pptx-insert-date-time"
+          onClick={open}
+        >
+          <CalendarBlank class="size-4" />
+          Date & Time
+        </RibbonTextButton>
+        <RibbonTextButton
+          aria-label="Slide Number"
+          disabled={env.readonly()}
+          data-testid="pptx-insert-slide-number"
+          onClick={open}
+        >
+          <Hash class="size-4" />
+          Slide Number
+        </RibbonTextButton>
+      </RibbonStack>
     </Show>
   );
 }
 
 /** Design ▸ Customize ▸ Slide Size. */
-export function SlideSizeGroup() {
+export function SlideSizeGroup(props: { children?: JSX.Element }) {
   const env = useRibbon();
   const preset = () => {
     const deck = env.deck();
@@ -107,6 +111,7 @@ export function SlideSizeGroup() {
       {(setup) => (
         <RibbonGroup label="Customize">
           <RibbonPopover
+            large
             label="Slide Size"
             text="Slide Size"
             icon={<AspectIcon ratio={ratio()} />}
@@ -115,7 +120,7 @@ export function SlideSizeGroup() {
             placement="bottom-end"
           >
             {(close) => (
-              <div class="flex w-56 flex-col">
+              <div class="flex min-w-56 flex-col">
                 <PopoverItem
                   label="Standard (4:3)"
                   icon={<AspectIcon ratio={4 / 3} />}
@@ -148,6 +153,7 @@ export function SlideSizeGroup() {
               </div>
             )}
           </RibbonPopover>
+          {props.children}
         </RibbonGroup>
       )}
     </Show>
@@ -180,7 +186,7 @@ export function SectionMenu() {
             testId="pptx-section-menu"
           >
             {(close) => (
-              <div class="flex w-52 flex-col">
+              <div class="flex min-w-52 flex-col">
                 <PopoverItem
                   label="Add Section"
                   testId="pptx-section-add"

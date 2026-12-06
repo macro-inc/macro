@@ -13,7 +13,7 @@ anything long-running, stateful, or needing a drain
 
 ## Role model
 
-`services/notification_retention_handler`:
+`services/notification_retention_service`:
 
 - `src/main.rs`: `let telemetry = Arc::new(MacroEntrypoint::default().init());`
   kept for the process; after each invocation's handler returns (its root span
@@ -29,7 +29,7 @@ anything long-running, stateful, or needing a drain
   component from `infra/packages/lambda` (reserved concurrency, schedule, scoped
   secret access, Datadog extension).
 
-`services/email_suppression_handler` shows the same split inside one service
+`services/email_suppression_service` shows the same split inside one service
 crate (`domain/`, `outbound/`, `composition.rs`, `handler.rs`).
 
 ## How we do it

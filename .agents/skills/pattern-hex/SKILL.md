@@ -1,6 +1,6 @@
 ---
 name: pattern-hex
-description: The ports-and-adapters (hexagonal) layout every Rust backend crate follows — domain, inbound, outbound, composition root. Load before adding or changing code in crates/ or services/, especially handlers, AI tools, listeners, domain services and ports, repositories, or external clients, and when reviewing a Rust diff for layering.
+description: The ports-and-adapters (hexagonal) layout every Rust backend crate family follows — core, inbound and outbound packages, and a composition root. Load before adding or changing code in crates/ or services/, especially handlers, AI tools, listeners, domain services and ports, repositories, or external clients, and when reviewing a Rust diff for layering.
 ---
 
 # Hexagonal pattern
@@ -15,24 +15,32 @@ composition root ──► inbound + domain service + outbound implementations
 
 ## Role model
 
-`crates/user_api_key`: the smallest crate with every layer (models, ports, a
-service with policy, an axum router, a Postgres repo). `crates/channel_labels` and `crates/github_pull_requests` (adds a broker
-adapter and S3 store) are the same shape at larger sizes.
+`crates/accounts/user_api_key`: the smallest family with every layer (models,
+ports and a service with policy in `core`, an axum router in `inbound`, a
+Postgres repo in `outbound`). `crates/comms/channel_labels` and
+`crates/integrations/github_pull_requests` (adds a broker adapter and S3 store)
+are the same shape at larger sizes.
 
-Don't copy: `crates/macro_db_client` (a shared grab bag of queries, CS-23) or
+Don't copy: `crates/macro_db/macro_db_client` (a shared grab bag of queries, CS-23) or
 handlers under `services/<svc>/src/api/` (pre-hexagonal; extend in place).
 
 ## Layout
 
-| Layer | Path | Holds |
-| --- | --- | --- |
-| Domain | `src/domain.rs` + `src/domain/{models,ports,service}.rs` | models, commands, typed errors, the service trait and its implementation, port traits for everything it needs (repositories, publishers, clients, clocks), all business policy |
-| Inbound | `src/inbound/axum_router.rs`, `src/inbound/toolset.rs`, `src/inbound/<worker>.rs` | axum handlers, AI tools, queue/Kafka consumers: parse, authenticate, call one service method, map the result |
-| Outbound | `src/outbound/pg_<thing>_repo.rs`, `src/outbound/<client>.rs` | SQLx, S3, Redis, HTTP, Kafka/SQS adapters implementing ports |
-| Composition root | `services/<svc>/src/main.rs` / `server.rs` (DSS: `services/document_storage_service/src/api/context.rs`) | builds adapters, injects them into services, mounts routers |
+A family lives at `crates/<group>[/<subgroup>]/<name>/`, one package per
+layer; guidance (`AGENTS.md`) and shared assets stay at the family root.
 
-Adapters sit behind Cargo features (`inbound`, `outbound`, `postgres`, …) so a
-consumer of the models does not compile axum or SQLx.
+| Layer | Package and path | Holds |
+| --- | --- | --- |
+| Domain | `<name>_core`: `core/src/{models,ports,service}.rs` | models, commands, typed errors, the service trait and its implementation, port traits for everything it needs (repositories, publishers, clients, clocks), all business policy |
+| Inbound | `<name>_inbound`: `inbound/src/axum_router.rs`, `inbound/src/toolset.rs`, `inbound/src/<worker>.rs` | axum handlers, AI tools, queue/Kafka consumers: parse, authenticate, call one service method, map the result |
+| Outbound | `<name>_outbound`: `outbound/src/pg_<thing>_repo.rs`, `outbound/src/<client>.rs` | SQLx, S3, Redis, HTTP, Kafka/SQS adapters implementing ports |
+| Operational binaries | `<name>_cli`: `cli/` | one-off and admin tools |
+| Composition root | `services/<name>_service/src/main.rs` / `server.rs` (DSS: `services/document_storage_service/src/api/context.rs`) | builds adapters, injects them into services, mounts routers |
+
+Depend directly on the layers you use. Features switch optional behaviour
+within a layer; record an absent adapter side in
+`checks/checks/python/crate_hex_split.py`. `python3 checks/run.py` checks the
+layout, features and dependency boundaries.
 
 ## Rules
 
@@ -42,8 +50,8 @@ The enforceable rules are in
 [`rust/guardrails.md`](../../rules/rust/guardrails.md) (only a composition root
 constructs another crate's outbound adapters). In short:
 
-- `domain/` imports no axum, HTTP, SQLx, AWS, Redis, reqwest, Kafka,
-  environment variables, or `crate::inbound`/`crate::outbound`.
+- `core/` imports no axum, HTTP, SQLx, AWS, Redis, reqwest, Kafka,
+  environment variables, or either adapter package, not even in tests.
 - `inbound/` makes no business decisions, runs no SQL (CS-53), starts no
   transactions, and calls no outbound implementation directly.
 - `outbound/` imports nothing from `inbound/` and invents no policy; it returns
@@ -64,16 +72,17 @@ first.
 ## Inspect a crate
 
 ```bash
-CRATE=crates/documents
+CRATE=crates/documents/documents
 # Domain must not know transport or infrastructure.
-rg -n "use (axum|http::StatusCode)|IntoResponse|Json<|Router|HeaderMap|sqlx::|PgPool|aws_sdk|redis::|reqwest|crate::inbound|crate::outbound" "$CRATE/src/domain" --glob '*.rs'
+rg -n "use (axum|http::StatusCode)|IntoResponse|Json<|Router|HeaderMap|sqlx::|PgPool|aws_sdk|redis::|reqwest|_(inbound|outbound)::" "$CRATE/core/src" --glob '*.rs'
 # Inbound should not persist or call infrastructure.
-rg -n "sqlx::|query!|query_as!|PgPool|Transaction|aws_sdk|redis::|opensearch|reqwest" "$CRATE/src/inbound" --glob '*.rs'
+rg -n "sqlx::|query!|query_as!|PgPool|Transaction|aws_sdk|redis::|opensearch|reqwest" "$CRATE/inbound/src" --glob '*.rs'
 # Outbound must not depend on inbound transport.
-rg -n "crate::inbound|axum|IntoResponse|Json<|Router|StatusCode" "$CRATE/src/outbound" --glob '*.rs'
+rg -n "_inbound::|axum|IntoResponse|Json<|Router|StatusCode" "$CRATE/outbound/src" --glob '*.rs'
 ```
 
-Every hit needs a reason that fits the layer table. `just check` runs the
+Every hit needs a reason that fits the layer table. `python3 checks/run.py`
+checks the package boundaries; `just check` runs them and the
 ast-grep rules over changed files.
 
 ## Existing violations

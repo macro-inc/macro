@@ -50,9 +50,9 @@ Contracts and incidents:
 
 ## Solid patterns
 
-- `Switch`/`Match` for exclusive render states; resolve reused children with
-  `children(() => props.children)`; omit props instead of overriding a spread with
-  `undefined`.
+- Use `Switch`/`Match` for exclusive states and `children(() => props.children)` for reused children.
+- Omit props instead of overriding a spread with `undefined`.
+- Forward optional prop refs through callbacks; direct JSX bindings can assign into getter-only props.
 - Call hooks in the component body and pass the result, never in a JSX prop
   (`source={useX()}` reruns the hook on every read).
 - Gate `query.data` in a body or eager `createMemo` on `isSuccess` or `queryReadyGate`:

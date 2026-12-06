@@ -13,7 +13,7 @@ that already holds it.
 
 ## Role model
 
-`pattern-queues`: it names one crate on `main` to copy (`crates/calendar_events`),
+`pattern-queues`: it names one crate on `main` to copy (`crates/calendar/calendar_events`),
 says why it is the model, and names what not to copy; the crate's `AGENTS.md`
 carries the role-model line.
 
@@ -23,7 +23,7 @@ carries the role-model line.
   1. **Convention.** The skill and its role model are enough. Most patterns.
   2. **Canonical crate.** Look for logic nested in or copied across crates
      (crypto, retries, egress guards, claim loops) and pull it into one
-     canonical crate (`macro_service_urls`, `kafka_util`); the skill says
+     canonical crate (`service_urls`, `kafka_util`); the skill says
      "use it".
   3. **Extract, then lint.** The lint lands right after the crate, in
      `rules/ast-grep/` or as a clippy ban, with an allowlist of the remaining
@@ -31,11 +31,13 @@ carries the role-model line.
      deletes its line, so the allowlist is the remaining work and new copies
      fail at once.
 - **Role model.** Exactly one crate or file that is the best current example,
-  named by crate (crate paths move; see PR #10111). If it has an `AGENTS.md`,
-  that gets one line: "Role model for `pattern-<name>`; keep it exemplary,
-  change the skill when you change the shape." Don't add an `AGENTS.md` just
-  for that line; the skill naming the crate is enough. If no existing crate is
-  good enough, build or fix one first. A skill that only lists counter-examples isn't done.
+  named by crate (crate paths move; see PR #10111). If it has an `AGENTS.md`
+  with room under its size budget, that gets one line: "Role model for
+  `pattern-<name>`; keep it exemplary, change the skill when you change the
+  shape." (or just "Role model for `pattern-<name>`." when space is tight).
+  Don't add an `AGENTS.md` or overrun its budget for that line; the skill
+  naming the crate is enough. If no existing crate is good enough, build or
+  fix one first. A skill that only lists counter-examples isn't done.
 - **Template.** Frontmatter `name` (the directory name) and `description`
   ("How X is done here … Load before …"). About 60–100 lines:
   1. a one-paragraph summary;
@@ -117,7 +119,7 @@ carries the role-model line.
 - Don't index a pattern that has no role model yet; write the skill when the
   model exists.
 - A crate path in a skill goes stale when crates move into groups; name the
-  crate (`crates/brain_gateway`) and let readers find it.
+  crate (`crates/ai/teammates/brain_gateway`) and let readers find it.
 
 ## Test
 

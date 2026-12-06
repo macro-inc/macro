@@ -91,7 +91,7 @@ It replaced the host's REST API in one cutover, with no REST fallback.
   [observability rule](../../rules/observability.md) and
   [pattern-observability](../pattern-observability/SKILL.md). `macro_rpc`
   already does both; don't add a second layer.
-- Addresses come from `macro_service_urls`, never from an env var: see
+- Addresses come from `service_urls`, never from an env var: see
   [pattern-config](../pattern-config/SKILL.md).
 - The domain and adapter split follows [pattern-hex](../pattern-hex/SKILL.md).
   The RPC server is an inbound adapter, and the client is an outbound adapter
@@ -116,6 +116,6 @@ It replaced the host's REST API in one cutover, with no REST fallback.
 - `src/test.rs`: the client against the server adapter over a real in-process
   gRPC server, with a fake trait implementation.
 - The serving service gets a contract test over gRPC
-  (`services/firecracker_host/src/inbound/grpc/test.rs`).
+  (`services/firecracker_host_service/src/inbound/grpc/test.rs`).
 - `macro_rpc` has its own tests for deadlines, errors and drain. Don't
   re-test them per service.

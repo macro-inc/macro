@@ -12,20 +12,20 @@ The procedure (commands, cache refresh, recovery) lives in the
 
 ## Role model
 
-`crates/user_api_key` (`src/outbound/pg_user_api_keys_repo.rs`): a repository
+`crates/accounts/user_api_key` (`outbound/src/pg_user_api_keys_repo.rs`): a repository
 behind a domain port, `query!` macros only, typed errors (CS-56), and
 `#[sqlx::test]` coverage with fixtures.
 
-Don't copy: query modules in `crates/macro_db_client` (shared queries outside
+Don't copy: query modules in `crates/macro_db/macro_db_client` (shared queries outside
 their owning domain, CS-23).
 
 ## How we do it
 
-- **Schema.** Migrations live in `crates/macro_db_client/migrations/` and are
-  created with `sqlx migrate add -t --source crates/macro_db_client/migrations <name>`
+- **Schema.** Migrations live in `crates/macro_db/macro_db_client/migrations/` and are
+  created with `sqlx migrate add -t --source crates/macro_db/macro_db_client/migrations <name>`
   from the repository root, never by hand-writing a timestamp. Without `-t`,
   SQLx numbers the file last+1, which can collide with a newer migration on `main`. Apply locally with
-  `just crates/macro_db_client/migrate_db`. `macro_db_migrator::MACRO_DB_MIGRATIONS`
+  `just crates/macro_db/macro_db_client/migrate_db`. `macro_db_migrator::MACRO_DB_MIGRATIONS`
   is the migrator tests and services embed.
 - **Queries.** `sqlx::query!`, `query_as!`, `query_scalar!` (compile-time
   checked). The function forms are banned by `clippy.toml`; `QueryBuilder` is for
@@ -34,7 +34,7 @@ their owning domain, CS-23).
 - **Cache.** One `.sqlx/` directory at the workspace root, refreshed with
   `nix develop --command just prepare_db` and committed with the query change.
   Offline builds (`SQLX_OFFLINE=true`) use it; tests never do.
-- **Repositories.** A `Pg<Thing>Repo` in `src/outbound/` implements a domain
+- **Repositories.** A `Pg<Thing>Repo` in `outbound/src/` implements a domain
   port and holds the `PgPool`. New domain logic gets its own crate; do not grow
   `macro_db_client` (CS-23). Shared tables such as `entity_access` are written
   only through their owner (CS-27).
@@ -53,11 +53,11 @@ their owning domain, CS-23).
 
 | Need | File |
 | --- | --- |
-| Small repo with transactions | `crates/channel_labels/src/outbound/pg_channel_labels_repo.rs` |
-| Repo behind a port, typed errors (CS-56 model) | `crates/user_api_key/src/outbound/pg_user_api_keys_repo.rs` |
-| Replica-backed reads | `crates/soup/src/outbound/pg_soup_repo.rs` |
-| `SKIP LOCKED` claim | `crates/scheduled_action/src/outbound/pg_event_run_repo.rs` |
-| DB test with SQL fixtures | `crates/access_requests/tests/workflow.rs` + `tests/fixtures/*.sql` |
+| Small repo with transactions | `crates/comms/channel_labels/outbound/src/pg_channel_labels_repo.rs` |
+| Repo behind a port, typed errors (CS-56 model) | `crates/accounts/user_api_key/outbound/src/pg_user_api_keys_repo.rs` |
+| Replica-backed reads | `crates/search/soup/soup/outbound/src/pg_soup_repo.rs` |
+| `SKIP LOCKED` claim | `crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo.rs` |
+| DB test with SQL fixtures | `crates/testing/backend_integration_tests/tests/access_requests/workflow.rs` + `tests/fixtures/*.sql` |
 
 ## Rules
 

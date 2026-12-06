@@ -14,7 +14,7 @@ simulated with proptest.
 
 ## Role model
 
-`agent_harness`: `src/domain/service/worker.rs`, the session command worker. The machine is in
+`agent_harness`: `core/src/service/worker.rs`, the session command worker. The machine is in
 `worker.rs`, its tests in `worker/test.rs`, and its shell is `run_session_worker` in
 `service/queue.rs`. Copy its shape: a `Phase` enum, an exhaustive `(phase, input)` match,
 `next_deadline()` plus `Input::Tick` for time, an `invariants()` check, and a proptest world
@@ -67,7 +67,7 @@ in `Context`.
   `agent.session.worker.transition`), with only the `input`, `from` and `to` tags and the effect
   count (via `strum::IntoStaticStr`). Never record payloads (CS-55). A persisted machine stores
   the `traceparent` it was born under in `State`, so effects continue the trace.
-- Keep the machine in `src/domain/<area>/<machine>.rs`, with tests in `<machine>/test.rs`. Make a
+- Keep the machine in `core/src/<area>/<machine>.rs`, with tests in `<machine>/test.rs`. Make a
   crate only when a second consumer, such as wasm or macrod, needs it.
 
 ## Rules

@@ -14,7 +14,7 @@ There are two homes for one:
   link, Pipedream, Macro Connect) and which connection counts for an app.
   Consumers ask its three services (`McpConnectionsService`,
   `ApiConnectionsService`, `ConnectionManagementService`) and never see a
-  token. See [its AGENTS.md](../../../crates/connectors/AGENTS.md).
+  token. See [its AGENTS.md](../../../crates/integrations/connectors/AGENTS.md).
 - **A credential a Macro runtime holds for one owner** (Codex, Cursor) gets
   its own small store crate: KMS-encrypted, refreshed under a row lock.
 
@@ -24,7 +24,7 @@ the provider's API with it is
 
 ## Role model
 
-`crates/codex_connection`, for a per-owner OAuth store. It is the model
+`crates/ai/cloud_agents/codex_connection`, for a per-owner OAuth store. It is the model
 because it is small and has every part:
 - `fresh` refreshes 60 s before expiry while holding the owner's row
   (`SELECT … FOR UPDATE`), so two replicas never spend one refresh token;
@@ -55,7 +55,7 @@ Anti-examples:
   Consumers get a new method on one of the three traits, never a path to a
   source.
 - **Sign-in.** OAuth state is one-time, in Redis, apart from the row.
-  Callbacks are fixed public paths (`connectors/src/inbound/callbacks.rs`).
+  Callbacks are fixed public paths (`connectors/inbound/src/callbacks.rs`).
   Redirect URIs and provider hosts are typed URLs
   ([pattern-typed-urls](../pattern-typed-urls/SKILL.md),
   [pattern-config](../pattern-config/SKILL.md)).
@@ -108,7 +108,7 @@ Domain: the refresh policy against a fake provider (expired, rotated,
 account changed, refused) and a fake repository
 ([pattern-testing](../pattern-testing/SKILL.md)). Storage: a round trip and an
 old-writes/new-reads fixture on a migrated MacroDB (`cargo test -p
-codex_connection`, `SQLX_OFFLINE` unset). Consumers of `connectors` test
+'codex_connection_*'`, `SQLX_OFFLINE` unset). Consumers of `connectors` test
 against `FakeConnectors` (feature `test-fakes`), never a hand-written store.
 End to end, connect against an emulator (`gmail_emulator`,
 `outlook_emulator`) on the local stack.

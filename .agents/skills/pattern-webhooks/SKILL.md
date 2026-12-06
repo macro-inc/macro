@@ -17,14 +17,14 @@ ordering key, idempotently, with backoff and a dead state you can replay. The
 handler never calls the vendor and never does domain work, so a slow or
 failing domain never makes the vendor redeliver or give up.
 
-**Outbound.** Customers subscribe to Macro events through `crates/webhook`:
+**Outbound.** Customers subscribe to Macro events through `crates/integrations/webhook`:
 Kafka ingestion → FIFO SQS per webhook → a signed, tracked HTTP delivery with
-retries ([its README](../../../crates/webhook/README.md) is the contract).
+retries ([its README](../../../crates/integrations/webhook/README.md) is the contract).
 Never send Macro events to a user URL from anywhere else.
 
 ## Role model
 
-`crates/stripe_inbox` with its handler,
+`crates/billing/stripe_inbox` with its handler,
 `services/authentication_service/src/api/webhooks/user/stripe_webhook.rs`. It
 is the model because it is the only inbound webhook that does all of it:
 - verify, then `INSERT … ON CONFLICT DO NOTHING`, `NOTIFY`, 200;
@@ -63,7 +63,7 @@ Anti-examples:
   An empty secret never verifies (`webhook_signature::verify` fails closed).
 - **Secret-URL endpoints** (no vendor signature: `database_webhooks`,
   Pipedream's `?secret=`): a random token in the path, stored only as a
-  SHA-256 with a display prefix (`database_webhooks/src/domain/token.rs`),
+  SHA-256 with a display prefix (`database_webhooks/core/src/token.rs`),
   shown once, revocable, and never mintable by an agent's program.
 - **Status codes.** 2xx once stored. 5xx when storage failed, so the vendor
   retries. 400 for a bad signature or body. Some vendors discard a delivery
@@ -72,7 +72,7 @@ Anti-examples:
   ordering key, and handle late events. Outbound writes to the vendor carry
   an idempotency key derived from consumer + event id + action.
 - **Outbound.** A new Macro event for customers is a match rule in
-  `webhook/src/domain/ingestion.rs` plus its consumers. A new agent-trigger
+  `webhook/core/src/ingestion.rs` plus its consumers. A new agent-trigger
   shape needs an arm there, or the SSE fan-out drops it silently. Delivery
   signing is `webhook_signature` (`x-macro-signature`), shared with the SDK's
   `packages/sdk/src/events/verify.ts`. Change both together.
@@ -104,7 +104,7 @@ Anti-examples:
 Signature: a valid, a tampered and an empty-secret case against the
 extractor. Translator: one vendor fixture per event type and API version.
 Worker: duplicate, out-of-order and failing-consumer cases on a migrated
-MacroDB (`cargo test -p stripe_inbox`, `SQLX_OFFLINE` unset;
+MacroDB (`cargo test -p 'stripe_inbox_*'`, `SQLX_OFFLINE` unset;
 [pattern-testing](../pattern-testing/SKILL.md)). Outbound:
-`cargo test -p webhook`, then a delivery to a local receiver with the
+`cargo test -p 'webhook_*'`, then a delivery to a local receiver with the
 signature checked by the SDK verifier.

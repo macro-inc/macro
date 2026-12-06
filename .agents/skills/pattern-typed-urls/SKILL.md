@@ -8,11 +8,11 @@ description: How URLs are typed here today — macro_service_urls for Macro's ow
 A URL is parsed once, where the string enters (an HTTP body, config, a database
 row, user input), and travels as a parsed type. Macro's own services and
 third-party hosts with a local double are never configured as strings at all:
-they are typed per environment in `macro_service_urls`.
+they are typed per environment in `service_urls`.
 
 ## Role model
 
-`crates/macro_service_urls`: the `service_url!` table gives each service a
+`crates/platform/config/service_urls`: the `service_url!` table gives each service a
 newtype with `local`/`dev`/`prod` defaults and an `OVERRIDE_<NAME>` escape
 hatch, read once at startup. Copy it for any new service or third-party host.
 
@@ -47,5 +47,5 @@ Don't copy: config structs with `pub foo_url: String`, or URLs built with
 
 ## Test
 
-`cargo test -p macro_service_urls` (override resolution). For a new use, test
+`cargo test -p service_urls` (override resolution). For a new use, test
 the parse boundary: the invalid string is rejected there.

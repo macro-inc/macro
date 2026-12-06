@@ -12,9 +12,9 @@ and discovery belong to the parent.
 
 ## Role model
 
-`crates/initiative_description`: a parent domain that owns its surface through
+`crates/projects/initiative_description`: a parent domain that owns its surface through
 `OwnedSurfaceService`, chooses the surface id, and authorizes callers before
-touching content. `crates/forms` shows a larger parent.
+touching content. `crates/databases/forms` shows a larger parent.
 
 ## Choose the entry point
 
@@ -45,7 +45,7 @@ by the composition root.
   polymorphic and has no foreign-key cascade. Retirement blocks new connection
   tokens; it does not reclaim the sync-service session.
 
-Read the [domain ports](../../../crates/collab_surface/src/domain/ports.rs) and
-[parent policy](../../../crates/collab_surface/src/domain/models.rs) before wiring
-a consumer. The [initiative adapter](../../../crates/initiative_description/src/lib.rs)
+Read the [domain ports](../../../crates/documents/collab_surface/core/src/ports.rs) and
+[parent policy](../../../crates/documents/collab_surface/core/src/models.rs) before wiring
+a consumer. The [initiative adapter](../../../crates/projects/initiative_description/src/lib.rs)
 shows how a feature reuses the service through its own domain port.

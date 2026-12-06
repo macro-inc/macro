@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import PenNibIcon from '@icon/system/regular/pen-nib.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { readDesignSummary } from './document-tool-summaries';
@@ -35,7 +36,9 @@ export const readDesignHandler = createToolRenderer({
           <div class="min-w-0 flex-1">
             {t('aiToolRows.readDesign')}{' '}
             <span class="text-ink-placeholder">·</span>{' '}
-            <Suspense>
+            <Suspense
+              fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+            >
               <ItemPreview
                 class="inline-flex align-middle ring-0"
                 id={ctx.tool.data.documentId}

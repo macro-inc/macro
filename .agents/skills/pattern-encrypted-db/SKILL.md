@@ -1,11 +1,11 @@
 ---
 name: pattern-encrypted-db
-description: How user and third-party secrets (API keys, OAuth tokens, passwords for upstream services) are stored encrypted in Postgres here, with AWS KMS through `crates/macro_kms`. Load before adding a column that holds a secret, touching a KMS or AES-GCM call, migrating an existing cipher, or changing what a ciphertext is bound to.
+description: How user and third-party secrets (API keys, OAuth tokens, passwords for upstream services) are stored encrypted in Postgres here, with AWS KMS through `crates/platform/auth/macro_kms`. Load before adding a column that holds a secret, touching a KMS or AES-GCM call, migrating an existing cipher, or changing what a ciphertext is bound to.
 ---
 
 # Encrypted DB pattern
 
-A secret at rest is a KMS ciphertext bound to one owner. `crates/macro_kms`
+A secret at rest is a KMS ciphertext bound to one owner. `crates/platform/auth/macro_kms`
 does all of it: the KMS calls, AES-256-GCM for larger secrets, the encryption
 context and associated data, and the column types. A feature declares a
 `Purpose`, says which ids the ciphertext is bound to, and stores what the
@@ -15,11 +15,11 @@ and CloudTrail records every read.
 
 ## Role model
 
-`crates/agent_api_keys`: `src/outbound/kms.rs` (one `context()` builder, a
+`crates/ai/teammates/agent_api_keys`: `outbound/src/kms.rs` (one `context()` builder, a
 `writer` for the service that saves keys, a `reader` for the one that only
-decrypts) and `src/outbound/pg.rs` (columns typed as `KmsCiphertext`,
+decrypts) and `outbound/src/pg.rs` (columns typed as `KmsCiphertext`,
 `SchemeVersion`, `KmsKeyArn`), with the compatibility tests in
-`src/outbound/kms/test.rs` and `src/outbound/pg/test.rs`. Role-model PR: #13195.
+`outbound/src/kms/test.rs` and `outbound/src/pg/test.rs`. Rules PR: #13195.
 
 Every KMS caller is on `macro_kms`. Three of them (`codex_connection`, the
 Microsoft token cipher in `authentication_service`, `team_agents` browser
@@ -87,12 +87,12 @@ owner binding; never copy it.
   KMS: it refuses another key or context and records each call. Assert the
   exact `KmsCall`s with a literal context map, plus "a row moved to another
   owner does not decrypt" and "an unknown version is refused without a KMS
-  call" (`agent_api_keys/src/outbound/kms/test.rs`).
+  call" (`agent_api_keys/outbound/src/kms/test.rs`).
 - Storage: a `#[sqlx::test]` that inserts a row as plain `bytea`/`smallint`/
-  `text` and reads it back byte for byte (`agent_api_keys/src/outbound/pg/test.rs`).
+  `text` and reads it back byte for byte (`agent_api_keys/outbound/src/pg/test.rs`).
 - Changing how a feature encrypts additionally needs the old-writes/new-reads
   gate in that feature's tests: the literal context map and associated data
   bytes, and for an envelope a fixture sealed by the old code with a fixed data
-  key and nonce (`codex_connection/src/outbound/cipher/test.rs`).
+  key and nonce (`codex_connection/outbound/src/cipher/test.rs`).
 - `cargo test -p macro_kms --all-features` and the feature crate's tests with
   `SQLX_OFFLINE` unset ([pattern-sqlx](../pattern-sqlx/SKILL.md)).

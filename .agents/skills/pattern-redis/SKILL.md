@@ -13,7 +13,7 @@ claims are rows, not Redis keys.
 
 ## Role model
 
-`crates/rate_limit`: Redis behind domain ports (`RateLimitPort`,
+`crates/platform/http/rate_limit`: Redis behind domain ports (`RateLimitPort`,
 `TokenBucketPort`, `RateBudgetPort`) and atomic Lua on Redis time.
 
 Don't copy: raw `macro_redis` calls from a domain service, or Redis keys used
@@ -23,14 +23,14 @@ for ownership or locks (those are Postgres rows).
 
 | Use | Copy |
 | --- | --- |
-| Rate limit (fixed window, token bucket, cost budget) | `crates/rate_limit` (`RateLimitPort`, `TokenBucketPort`, `RateBudgetPort`; Lua on Redis time in `src/outbound/redis/token_bucket.lua`) |
-| Auth-flow limits (login codes, sign-up) | `crates/macro_cache_client`, one feature per limiter |
-| Cached provider token with expiry | `crates/google_token/src/lib.rs`, `crates/github/src/outbound/github_auth_client.rs` |
-| Best-effort debounce or activity window | `crates/documents/src/outbound/editing_activity.rs` (`SET NX` with expiry) |
-| Batching or digest windows | `crates/notification/src/outbound/digest_batcher.rs` (sorted set) |
+| Rate limit (fixed window, token bucket, cost budget) | `crates/platform/http/rate_limit` (`RateLimitPort`, `TokenBucketPort`, `RateBudgetPort`; Lua on Redis time in `outbound/src/redis/token_bucket.lua`) |
+| Auth-flow limits (login codes, sign-up) | `crates/clients/services/macro_cache_client`, one feature per limiter |
+| Cached provider token with expiry | `crates/email/google_token/src/lib.rs`, `crates/integrations/github/outbound/src/github_auth_client.rs` |
+| Best-effort debounce or activity window | `crates/documents/documents/outbound/src/editing_activity.rs` (`SET NX` with expiry) |
+| Batching or digest windows | `crates/notifications/notification/outbound/src/digest_batcher.rs` (sorted set) |
 | Cross-instance relay of pushes | `services/connection_gateway_service/src/service/redis.rs` (pub/sub) |
-| Ordered log with consumer groups and acks | `crates/stream`, `crates/agent_session_realtime/src/outbound/redis_stream.rs` |
-| Basic get/set/incr/delete helpers | `crates/macro_redis` |
+| Ordered log with consumer groups and acks | `crates/platform/events/stream`, `crates/ai/sessions/agent_session_realtime/outbound/src/redis_stream.rs` |
+| Basic get/set/incr/delete helpers | `crates/clients/vendors/macro_redis` |
 
 ## How we do it
 
@@ -40,7 +40,7 @@ for ownership or locks (those are Postgres rows).
   `MacroConfig` ([pattern-config](../pattern-config/SKILL.md)).
 - Share a connection: `redis::aio::MultiplexedConnection` or `ConnectionManager`
   built once and cloned. A connection per call made bursts of token-bucket takes
-  wait hundreds of milliseconds each ([rate_limit](../../../crates/rate_limit/AGENTS.md)).
+  wait hundreds of milliseconds each ([rate_limit](../../../crates/platform/http/rate_limit/AGENTS.md)).
 - Every key has a TTL and a namespaced, versioned prefix
   (`agent_session_log:v1`). Hash or omit anything sensitive in key names; keys
   holding a session code or an email call `redis` directly because
@@ -53,7 +53,7 @@ for ownership or locks (those are Postgres rows).
 - Overlapping identical lookups in one process: `single_flight::SingleFlight`
   (permission lookups use it).
 - A short-lived memoized result in one process: the `cached` crate around a
-  private function, as `crates/entity_access/src/outbound/pg_access_repo/queries.rs`
+  private function, as `crates/entities/access/entity_access/outbound/src/pg_access_repo/queries.rs`
   does. Its staleness is a product decision; the channel roster cache is up to
   ten seconds old and callers that need current members read uncached.
 
@@ -71,4 +71,4 @@ for ownership or locks (those are Postgres rows).
 
 Domain code is tested with a fake of the port. Adapter tests that need Redis
 are marked and run against the local instance (`cargo test -p macro_cache_client`,
-`just crates/stream/test_integration` for Streams).
+`just crates/platform/events/stream/test_integration` for Streams).

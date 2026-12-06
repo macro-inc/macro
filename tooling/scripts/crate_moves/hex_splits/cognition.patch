@@ -1,0 +1,30 @@
+diff --git a/crates/ai/cognition/core/Cargo.toml b/crates/ai/cognition/core/Cargo.toml
+index 89f012f9949..dedaf4fe4eb 100644
+--- a/crates/ai/cognition/core/Cargo.toml
++++ b/crates/ai/cognition/core/Cargo.toml
+@@ -7,7 +7,7 @@ publish = false
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+-jev_classifier = { workspace = true, features = ["batches"] }
++jev_classifier_core = { workspace = true, features = ["batches"] }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ schemars = { workspace = true }
+diff --git a/crates/ai/cognition/core/src/lib.rs b/crates/ai/cognition/core/src/lib.rs
+index e384f34798c..4a762e365ec 100644
+--- a/crates/ai/cognition/core/src/lib.rs
++++ b/crates/ai/cognition/core/src/lib.rs
+@@ -7,10 +7,10 @@
+ //! Tool-free generation and classification for an authenticated user.
+ 
+ use async_trait::async_trait;
+-pub use jev_classifier::domain::batches::{
++pub use jev_classifier_core::batches::{
+     Answer, BatchedDecision, BatchedOutcome, decide_in_batches,
+ };
+-pub use jev_classifier::domain::{DecisionRequest, DecisionResponse, MAX_QUESTIONS};
++pub use jev_classifier_core::{DecisionRequest, DecisionResponse, MAX_QUESTIONS};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::Report;
+ use schemars::JsonSchema;

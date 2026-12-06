@@ -2,7 +2,7 @@
 
 Role model for `pattern-config`; keep it exemplary, change the skill when you change the shape.
 
-Composition root for `crates/contacts`: HTTP router, an SQS worker ingesting
+Composition root for `crates/comms/contacts`: HTTP router, an SQS worker ingesting
 connection events, and an outbox worker notifying `connection_gateway`. Routes,
 queries and domain logic live in the crate.
 

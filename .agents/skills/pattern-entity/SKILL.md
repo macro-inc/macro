@@ -6,7 +6,7 @@ description: How a first-class item (document, task, form, CRM pipeline, initiat
 # Entity pattern
 
 An entity is an item with its own id, access grants and lifecycle. The type is
-one `EntityType` variant (`model-entity`), stored as its `snake_case` string in
+one `EntityType` variant (`entity_kind`), stored as its `snake_case` string in
 `entity_access.entity_type`. Behaviour lives in one domain crate per kind. Every
 other system (access, rename/trash/delete, activity, Soup, mentions, search,
 AI tools, the web) learns the kind through its own registration. The compiler
@@ -17,8 +17,8 @@ this skill is the shape and the judgement calls.
 
 ## Role model
 
-`crates/forms` (Forms, `EntityType::Form`). It is the newest end-to-end kind:
-hexagonal domain crate, one `src/wiring.rs` every host builds from,
+`crates/databases/forms` (Forms, `EntityType::Form`). It is the newest end-to-end kind:
+hexagonal domain crate, one `outbound/src/wiring.rs` every host builds from,
 `domain/entity_mutation.rs` implementing the `entity_mutation` capability
 traits, `domain/events.rs` + `domain/activity.rs`, an `AFTER DELETE` grant
 cleanup trigger, `form_access.rs` in `entity_access`, AI tools, an SDK entity
@@ -30,7 +30,7 @@ as `crm_pipeline_entities` does), and its absence from `deleted_item_poller`
 (its trash is never emptied).
 
 Anti-examples, each fixed or still open:
-- **Initiatives** (`crates/initiative`): a hand-written delete route instead
+- **Initiatives** (`crates/projects/project`): a hand-written delete route instead
   of `entity_mutation`, a purge reimplemented in raw SQL that lost content on
   failure, no grant cleanup trigger, and a column dropped without a
   compatibility step.
@@ -108,7 +108,7 @@ Anti-examples, each fixed or still open:
 
 ## Test
 
-`cargo test -p <kind> -p entity_access -p soup -p complete_graph`
+`cargo test -p <kind> -p 'entity_access_*' -p 'soup_*' -p complete_graph`
 (`SQLX_OFFLINE` unset), then the guide's "Verify locally" list. Grep your
 model's spellings and visit every hit outside its own crate. In the browser:
 create, share with a user and a team, mention it in a document and a channel,

@@ -11,7 +11,7 @@ any new endpoint. This skill is the shape to keep in mind.
 
 ## Role model
 
-`crates/channel_labels/src/inbound/axum_router.rs`: handlers in the owning
+`crates/comms/channel_labels/inbound/src/axum_router.rs`: handlers in the owning
 crate, `State` for services, a policy extractor and an access extractor, one
 domain call each, and domain errors mapped by `IntoResponse`, with utoipa paths.
 
@@ -20,8 +20,8 @@ them in place, don't add new ones there).
 
 ## Serving
 
-- **Where.** Handlers live in the owning crate's `src/inbound/axum_router.rs`
-  behind the `inbound` feature and call one domain service method
+- **Where.** Handlers live in the owning family's inbound package
+  (`inbound/src/axum_router.rs`) and call one domain service method
   ([pattern-hex](../pattern-hex/SKILL.md)). The service's
   composition root nests the router (DSS: `services/document_storage_service/src/api.rs`).
   Older services keep handlers in `services/<svc>/src/api/`; extend those in place.
@@ -46,9 +46,9 @@ them in place, don't add new ones there).
   optional fields; never rename or remove in place. Siblings share one DTO shape
   (CS-35), casing matches siblings.
 
-Copy `crates/channel_labels/src/inbound/axum_router.rs` (new router, mounted in
+Copy `crates/comms/channel_labels/inbound/src/axum_router.rs` (new router, mounted in
 DSS) or `get_github_pull_request_handler` in
-`crates/github_pull_requests/src/inbound/axum_router.rs` (one access-checked read).
+`crates/integrations/github_pull_requests/inbound/src/axum_router.rs` (one access-checked read).
 
 ## Calling another service or a provider
 
@@ -57,7 +57,7 @@ DSS) or `get_github_pull_request_handler` in
   `connection_gateway_client`, `document_storage_service_client`,
   `search_service_client`, `static_file_service_client`) or add one beside them.
 - Build one `reqwest::Client` with a timeout in the constructor and keep it;
-  base URL from `macro_service_urls`; call
+  base URL from `service_urls`; call
   `macro_tower_layers::inject_trace_headers` on every request (CS-62).
 - Authenticate service-to-service with `macro_auth::InternalApiKey` (or a
   narrowly scoped minted token, CS-37), never the user's forwarded JWT.
@@ -72,7 +72,7 @@ DSS) or `get_github_pull_request_handler` in
 - Ids that can exceed 2^53 are strings on the wire.
 - Mutations a dropped connection must not cancel use
   `macro_middleware::connection_drop_prevention_handler`.
-- After `Cargo.toml` changes, `just hakari` and commit `crates/workspace-hack`
+- After `Cargo.toml` changes, `just hakari` and commit `crates/workspace_hack`
   (CS-67).
 
 ## Test

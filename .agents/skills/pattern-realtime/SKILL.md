@@ -9,10 +9,10 @@ Pick the path by what the client shows:
 
 | Client shows | Path | Start at |
 | --- | --- | --- |
-| A Soup list or entity (Home, Recent, channels, tasks, email rows) | Domain publishes a Kafka event → `soup_realtime` maps it to recipient-targeted patches on `macro.soup` → the client's `soupUpdates` subscription applies them to the normalized cache | `crates/soup_realtime/src/inbound/kafka_consumer.rs` |
-| A feature-specific refresh or notification ("refetch calendar", a call event) | `connection_gateway_client` pushes to the user's connection-gateway socket | `crates/connection_gateway_client/src/client.rs` |
-| A live log or feed for one open view (agent session log) | Writer appends to a Redis Stream; a per-process consumer fans out to GraphQL subscribers | `crates/agent_session_realtime`, `crates/complete_graph/src/realtime.rs` |
-| A per-process feed of a Kafka topic (activity) | Ungrouped Kafka consumer at `Latest`, commits nothing | `crates/activity/src/outbound/activity_topic_consumer.rs` |
+| A Soup list or entity (Home, Recent, channels, tasks, email rows) | Domain publishes a Kafka event → `soup_realtime` maps it to recipient-targeted patches on `macro.soup` → the client's `soupUpdates` subscription applies them to the normalized cache | `crates/search/soup/soup_realtime/inbound/src/kafka_consumer.rs` |
+| A feature-specific refresh or notification ("refetch calendar", a call event) | `connection_gateway_client` pushes to the user's connection-gateway socket | `crates/clients/services/connection_gateway_client/src/client.rs` |
+| A live log or feed for one open view (agent session log) | Writer appends to a Redis Stream; a per-process consumer fans out to GraphQL subscribers | `crates/ai/sessions/agent_session_realtime`, `crates/graphql/complete_graph/src/realtime.rs` |
+| A per-process feed of a Kafka topic (activity) | Ungrouped Kafka consumer at `Latest`, commits nothing | `crates/search/feeds/activity/inbound/src/activity_topic_consumer.rs` |
 | Collaborative document content | Loro sessions in sync-service (Cloudflare Durable Objects), reached through DSS `/sync/ws` | [sync router](../../../docs/architecture/sync-router.md), [`pattern-collab-surface`](../pattern-collab-surface/SKILL.md) |
 
 Background fill of the local cache (not live updates) is the
@@ -20,7 +20,7 @@ Background fill of the local cache (not live updates) is the
 
 ## Role model
 
-`crates/soup_realtime`: a grouped Kafka consumer maps domain events to
+`crates/search/soup/soup_realtime`: a grouped Kafka consumer maps domain events to
 recipient-targeted Soup patches, so the client's normalized cache updates
 without a refetch. New list or entity updates go through it.
 
@@ -30,7 +30,7 @@ without a refetch. New list or entity updates go through it.
   sure its domain publishes an event and `soup_realtime` maps it; don't add a
   parallel push. Recipients come from current access when the event is
   processed; deletes and membership removals name their recipients explicitly
-  ([soup_realtime](../../../crates/soup_realtime/AGENTS.md)).
+  ([soup_realtime](../../../crates/search/soup/soup_realtime/AGENTS.md)).
 - **Gateway pushes are best effort.** `ConnectionGatewayClient` has a 15 s
   timeout and callers don't wait on delivery; the gateway relays across
   instances through Redis pub/sub and tracks connections in DynamoDB
@@ -58,9 +58,9 @@ without a refetch. New list or entity updates go through it.
 
 ## Test
 
-`cargo test -p soup_realtime` covers event → patch mapping (add a case in
-`src/inbound/kafka_consumer/test/`); `cargo test -p connection_gateway` and
-`cargo test -p agent_session_realtime` cover delivery. End to end, open two
+`cargo test -p 'soup_realtime_*'` covers event → patch mapping (add a case in
+`inbound/src/kafka_consumer/test/`); `cargo test -p connection_gateway` and
+`cargo test -p 'agent_session_realtime_*'` cover delivery. End to end, open two
 browser sessions on a local stack and watch one update from the other's write,
 then find the producer → consumer → subscription trace in Tempo
 ([`live-debug`](../live-debug/SKILL.md)).

@@ -12,10 +12,10 @@ authority; this skill is the recipe.
 | Kind of value | Where it lives | How code reads it |
 | --- | --- | --- |
 | Secret or per-environment setting (DB URL, API key, limits) | Doppler, delivered in ECS as `APP_SECRETS_JSON` | a field of the service's `#[derive(MacroConfig)]` struct |
-| Another Macro service's URL, a public origin | `crates/macro_service_urls` (`service_url!`) | `XServiceUrl::new()` |
-| An SQS queue name | `crates/macro_queues` (`queue!`) | `XQueue::new()` |
-| A third-party host with a local double | a typed URL in `macro_service_urls` | same, `OVERRIDE_<NAME>` locally |
-| A feature switch | PostHog / `crates/feature_flags` | [`pattern-feature-flags`](../pattern-feature-flags/SKILL.md) |
+| Another Macro service's URL, a public origin | `crates/platform/config/service_urls` (`service_url!`) | `XServiceUrl::new()` |
+| An SQS queue name | `crates/platform/events/macro_queues` (`queue!`) | `XQueue::new()` |
+| A third-party host with a local double | a typed URL in `service_urls` | same, `OVERRIDE_<NAME>` locally |
+| A feature switch | PostHog / `crates/platform/config/feature_flags` | [`pattern-feature-flags`](../pattern-feature-flags/SKILL.md) |
 
 ## Role model
 
