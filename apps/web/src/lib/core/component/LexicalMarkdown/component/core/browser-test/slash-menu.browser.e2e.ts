@@ -193,9 +193,11 @@ test('Toggle comes from the Lists section, with its controls', async ({
   await page.keyboard.type('Details');
   const editor = documentEditor(page);
   await expect(editor.locator('.md-toggle-summary')).toHaveText('Details');
+  // The composer shell passes the chevron's click through.
+  await page.getByRole('button', { name: 'Collapse toggle' }).click();
   await expect(
-    page.getByRole('button', { name: 'Collapse toggle' })
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Expand toggle' })
+  ).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('Callout comes from the Text section, with its controls', async ({
@@ -212,9 +214,19 @@ test('Callout comes from the Text section, with its controls', async ({
   await page.keyboard.type('Heads up');
   const editor = documentEditor(page);
   await expect(editor.locator('.md-callout')).toContainText('Heads up');
-  await expect(
-    page.getByRole('button', { name: 'Callout style: Info' })
-  ).toBeVisible();
+  const tone = page.getByRole('button', { name: 'Callout style: Info' });
+  await tone.click();
+  await page.getByRole('menuitemradio', { name: 'Warning' }).click();
+  const warning = page.getByRole('button', { name: 'Callout style: Warning' });
+  await expect(warning).toBeVisible();
+  // And from the keyboard.
+  await warning.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'Info' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitemradio', { name: 'Info' })).toBeHidden();
+  await editor.locator('.md-callout p').last().click();
+  await page.keyboard.press('End');
   // Enter on the empty last line leaves the callout.
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
