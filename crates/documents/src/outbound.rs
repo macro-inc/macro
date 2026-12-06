@@ -1,5 +1,7 @@
 //! Outbound adapters for the documents domain.
 
+#[cfg(feature = "ai_tools")]
+pub mod convert_word_pdf;
 #[cfg(feature = "service")]
 pub mod document_sync;
 

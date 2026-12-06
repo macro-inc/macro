@@ -323,7 +323,11 @@ export function ChartDataEditor(props: {
         cat,
         ...c.series.map((s) => {
           const v = s.values[i];
-          return v === null || v === undefined ? '' : String(v);
+          // Excel shows 15 significant digits, which hides binary float
+          // noise such as 6.478000000000002.
+          return v === null || v === undefined
+            ? ''
+            : String(Number(v.toPrecision(15)));
         }),
       ]),
     ];
@@ -393,7 +397,13 @@ export function ChartDataEditor(props: {
           );
           return;
         }
-        values.push(v);
+        // An untouched value keeps its exact digits, not the shown ones.
+        const original = chart()?.series[c - 1]?.values[r - 1];
+        values.push(
+          typeof original === 'number' && v === Number(original.toPrecision(15))
+            ? original
+            : v
+        );
       }
       series.push({ name: g[0][c] || `Series ${c}`, values });
     }
@@ -618,6 +628,7 @@ export function ChartDesignTab(props: {
     <>
       <RibbonGroup label="Chart layouts">
         <RibbonPopover
+          large
           label="Chart title"
           text="Title"
           icon={<span class="sr-only">Title</span>}
@@ -659,6 +670,7 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonPopover
+          large
           label="Legend"
           text="Legend"
           icon={<span class="sr-only">Legend</span>}
@@ -685,8 +697,8 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Data labels"
-          variant={chart()?.dataLabels ? 'primary' : 'ghost'}
           aria-pressed={!!chart()?.dataLabels}
           disabled={ro()}
           onClick={() =>
@@ -701,6 +713,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Chart styles">
         <RibbonPopover
+          large
           label="Change colors"
           text="Colors"
           icon={
@@ -763,6 +776,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Data">
         <RibbonTextButton
+          large
           aria-label="Edit data"
           disabled={ro()}
           data-testid="pptx-chart-edit-data"
@@ -774,6 +788,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Type">
         <RibbonPopover
+          large
           label="Change chart type"
           text="Change chart type"
           icon={<span class="sr-only">Change chart type</span>}

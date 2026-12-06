@@ -496,6 +496,23 @@ pub enum EditOp {
         /// Series in plot order (one value per category).
         series: Vec<ChartSeriesData>,
     },
+    /// Writes cells of a chart's embedded workbook, as its Edit Data grid
+    /// does, and optionally moves the chart's data to other cells
+    /// (`ranges`, which also adds or removes series). The chart's caches
+    /// are then read back from the workbook. The chart must have `data` in
+    /// the outline.
+    #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]
+    SetChartCells {
+        /// Slide id.
+        slide: u32,
+        /// Graphic frame id.
+        shape: u32,
+        /// Cells to write on the chart's data sheet.
+        cells: Vec<ChartCellEdit>,
+        /// Where the chart's data lives after the edit (kept when omitted).
+        #[serde(default)]
+        ranges: Option<ChartDataRanges>,
+    },
     /// Changes a chart's type (the chart must be `editable` in the outline).
     #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]
     SetChartType {

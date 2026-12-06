@@ -205,6 +205,7 @@ check	pr-ci.yml	sdk/check-package	SDK / SDK Package Check
 check	pr-ci.yml	observability-aws/validate	Observability AWS layer / Render and validate
 check	pr-ci.yml	observability-image/build-image	Observability image / Build observability image
 check	pr-ci.yml	observability-cluster/check-manifests	Observability cluster / Check rendered manifests
+check	pr-ci.yml	macro-box-vm/vm-tests	Macro box VM tests / macro box VM tests
 check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)
@@ -246,6 +247,7 @@ check	reusable_deploy_service.yml	deploy	Deploy ${{ inputs.service-name }}
 check	reusable_preview_service.yml	preview	preview
 check	sdk-check.yml	check-package	SDK Package Check
 check	teammate-runtime-release.yml	release	Publish the teammate runtime release
+check	test_macro_box_vm.yml	vm-tests	macro box VM tests
 check	test_macrod_update.yml	linux	macrod update (linux)
 check	test_macrod_update.yml	macos	macrod update (macos)
 check	test_macrod_update.yml	windows	macrod update (windows)
