@@ -10,7 +10,9 @@ import {
   $createTextNode,
   $getNodeByKey,
   $getRoot,
+  $getSelection,
   $insertNodes,
+  $isRangeSelection,
   $isTextNode,
   $nodesOfType,
   createEditor,
@@ -302,6 +304,44 @@ describe('embedding a chosen database at a pending embed', () => {
     expect(takeDatabaseMountFocus(editor, key ?? '')).toBeUndefined();
   });
 
+  it('leaves focus and a caret placed meanwhile to the person who moved', async () => {
+    const { editor, anchor } = anchored();
+    const root = editor.getRootElement();
+    if (!root) throw new Error('No root');
+    root.contentEditable = 'true';
+    root.tabIndex = 0;
+    document.body.append(root);
+    // jsdom has no layout: Lexical scrolls a focused editor's caret into view.
+    const rect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    // They clicked into a new paragraph while the database was being created.
+    root.focus();
+    editor.update(
+      () => {
+        const elsewhere = $createTextNode('Elsewhere');
+        $getRoot().append($createParagraphNode().append(elsewhere));
+        elsewhere.select(4, 4);
+      },
+      { discrete: true }
+    );
+    const key = await embedDatabase(editor, {
+      anchor,
+      databaseId: 'db-1',
+      name: 'Untitled database',
+      mountFocus: 'title',
+    });
+    root.remove();
+    Range.prototype.getBoundingClientRect = rect;
+    expect(key).toBeDefined();
+    expect(takeDatabaseMountFocus(editor, key ?? '')).toBeUndefined();
+    editor.read(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error('No caret');
+      expect(selection.anchor.getNode().getTextContent()).toBe('Elsewhere');
+      expect(selection.anchor.offset).toBe(4);
+    });
+  });
+
   it('embeds after the block, not at a stale offset, once its text changed', async () => {
     const { editor, anchor } = anchored();
     // A collaborator types before the caret: the saved offset now points mid-word.
@@ -322,6 +362,43 @@ describe('embedding a chosen database at a pending embed', () => {
       const children = $getRoot().getChildren();
       expect(children[0]?.getTextContent()).toBe('Well. Before. After.');
       expect($isDocumentCardNode(children[1])).toBe(true);
+    });
+  });
+
+  it('embeds after the block once the caret node moved to another block', async () => {
+    const editor = documentEditor();
+    let anchor!: PendingEmbedAnchor;
+    editor.update(
+      () => {
+        const bold = $createTextNode('ab').toggleFormat('bold');
+        const plain = $createTextNode('cd');
+        $getRoot().clear().append($createParagraphNode().append(bold, plain));
+        plain.select(1, 1);
+        const captured = $capturePendingEmbedAnchor();
+        if (!captured) throw new Error('No anchor');
+        anchor = captured;
+      },
+      { discrete: true }
+    );
+    // A split before the plain text carries its node, unchanged, to a new block.
+    editor.update(
+      () => {
+        const paragraph = $getRoot().getFirstChildOrThrow<ParagraphNode>();
+        const plain = paragraph.getLastChildOrThrow();
+        paragraph.insertAfter($createParagraphNode().append(plain));
+      },
+      { discrete: true }
+    );
+    await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+    });
+    editor.read(() => {
+      const children = $getRoot().getChildren();
+      expect(children[0]?.getTextContent()).toBe('ab');
+      expect($isDocumentCardNode(children[1])).toBe(true);
+      expect(children[2]?.getTextContent()).toBe('cd');
     });
   });
 

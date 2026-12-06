@@ -23,18 +23,19 @@ export function DatabaseDraftTitle(props: {
   let asked = UNTITLED;
   let exited = false;
 
-  const save = () => {
+  /** `final` sends a typed name again: an earlier save of it may have failed. */
+  const save = (final = false) => {
     rename.clear();
     const next = input.value.trim() || UNTITLED;
-    if (next === asked) return;
+    if (next === asked && !(final && next !== UNTITLED)) return;
     asked = next;
     props.onRename(next);
   };
-  const rename = debounce(save, RENAME_DELAY_MS);
+  const rename = debounce(() => save(), RENAME_DELAY_MS);
   const exit = (how: DraftTitleExit) => {
     if (exited) return;
     exited = true;
-    save();
+    save(true);
     props.onExit(how);
   };
 

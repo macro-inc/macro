@@ -1,5 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
 import { trackMention, untrackMention } from '@core/signal/mention';
+import { isFocusUnclaimed } from '@core/util/unclaimedFocus';
 import {
   $convertMentionToCard,
   $createAwaitNode,
@@ -12,10 +13,13 @@ import {
   $getNodeByKey,
   $getSelection,
   $insertNodes,
+  $isElementNode,
   $isRangeSelection,
+  $isTextNode,
   $setSelection,
   type LexicalEditor,
   type NodeKey,
+  type RangeSelection,
 } from 'lexical';
 import { nanoid } from 'nanoid';
 import {
@@ -30,6 +34,16 @@ import type { ActionContext } from './types';
 
 /** The name a database gets when nobody named it. */
 export const UNTITLED_DATABASE_NAME = 'Untitled database';
+
+/** Whether both ends of `selection` still point inside attached nodes. */
+function $isSelectionAttached(selection: RangeSelection) {
+  return [selection.anchor, selection.focus].every((point) => {
+    const node = $getNodeByKey(point.key);
+    if (!node?.isAttached()) return false;
+    if ($isTextNode(node)) return point.offset <= node.getTextContentSize();
+    return $isElementNode(node) && point.offset <= node.getChildrenSize();
+  });
+}
 
 /** Records the embed as a mention of the hosting document, where it has one. */
 function trackDatabaseMention(
@@ -49,7 +63,8 @@ function trackDatabaseMention(
 /**
  * Embeds `databaseId` where a pending embed was anchored, in one update so a
  * single undo removes it. Answers the card's key, or undefined when the
- * anchor's block is gone or the editor became read-only.
+ * anchor's block is gone or the editor became read-only. When focus moved
+ * while this ran, the card takes no focus and a caret placed since stays.
  */
 export async function embedDatabase(
   editor: LexicalEditor,
@@ -71,9 +86,15 @@ export async function embedDatabase(
     params.databaseId
   );
   let cardKey: NodeKey | undefined;
+  // Someone who moved focus while this ran keeps it, and their caret with it.
+  const claimed = !isFocusUnclaimed(undefined);
   editor.update(
     () => {
       if (!editor.isEditable() || !isWanted()) return;
+      // Only a caret in this editor is theirs; focus elsewhere keeps none here.
+      const typing = editor.getRootElement() === document.activeElement;
+      const prior = $getSelection();
+      const kept = typing && $isRangeSelection(prior) ? prior.clone() : null;
       if (!$restorePendingEmbedSelection(params.anchor)) return;
       const mention = $createDocumentMentionNode({
         documentId: params.databaseId,
@@ -84,15 +105,19 @@ export async function embedDatabase(
       $insertNodes([mention]);
       const card = $convertMentionToCard(mention);
       cardKey = card.getKey();
-      if (params.mountFocus)
-        focusDatabaseOnMount(editor, cardKey, params.mountFocus);
       let next = card.getNextSibling();
       if (!next) {
         next = $createParagraphNode();
         card.insertAfter(next);
       }
-      if (params.mountFocus) $setSelection(null);
-      else next.selectStart();
+      if (claimed) {
+        $setSelection(kept && $isSelectionAttached(kept) ? kept : null);
+        return;
+      }
+      if (params.mountFocus) {
+        focusDatabaseOnMount(editor, cardKey, params.mountFocus);
+        $setSelection(null);
+      } else next.selectStart();
     },
     { discrete: true }
   );

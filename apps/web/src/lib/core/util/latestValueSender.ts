@@ -7,7 +7,7 @@ type Request<T> = { value: T };
  * Sends one value at a time and always ends on the last one asked for, so a
  * slow earlier write can never land after a newer one. Values asked for while
  * a send runs collapse into the latest. A send answers false when it failed,
- * or throws; that value then stays unsent until it is asked for again.
+ * or throws; the value held is then unknown, so the next one is always sent.
  */
 export function createLatestValueSender<T>(options: {
   send: (value: T) => Promise<boolean>;
@@ -27,32 +27,34 @@ export function createLatestValueSender<T>(options: {
   let handled: Request<T> | undefined;
   let applied: Request<T> | undefined =
     options.initial === undefined ? undefined : { value: options.initial };
-  let running = false;
+  let draining = false;
+  let idle = Promise.resolve();
 
-  const converge = async (): Promise<void> => {
-    const next = wanted;
-    if (!next || next === handled) return;
-    handled = next;
-    if (!applied || !same(applied.value, next.value)) {
+  const drain = async () => {
+    for (let next = wanted; next && next !== handled; next = wanted) {
+      handled = next;
+      if (applied && same(applied.value, next.value)) continue;
       const sent = await fromPromise(
         (async () => await options.send(next.value))(),
         (error) => error
       );
       if (sent.isErr())
         Telemetry.error(sent.error, { surface: options.surface });
-      else if (sent.value) applied = next;
+      // A failed send may still have landed: the server's value is unknown.
+      applied = sent.isOk() && sent.value ? next : undefined;
     }
-    await converge();
+    // Nothing newer was asked for since the last check, and no await follows.
+    draining = false;
   };
 
   return {
     /** Asks for `value`; resolves once this sender is idle again. */
-    send: async (value: T) => {
+    send: (value: T): Promise<void> => {
       wanted = { value };
-      if (running) return;
-      running = true;
-      await converge();
-      running = false;
+      if (draining) return idle;
+      draining = true;
+      idle = drain();
+      return idle;
     },
   };
 }

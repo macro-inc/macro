@@ -87,19 +87,29 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>();
   let search: HTMLInputElement | undefined;
   let created: ReturnType<typeof registerCreatedDatabaseUndo> | undefined;
+  /** The newest attempt: running the command again retires every earlier one at once. */
   let attempts = 0;
+  let disposed = false;
+  let opening: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    disposed = true;
+    clearTimeout(opening);
+  });
 
   const open = (anchor: PendingEmbedAnchor, context?: ActionContext) => {
     attempts += 1;
     const attempt = attempts;
+    clearTimeout(opening);
     // The Enter that confirmed the slash command is still being dispatched.
-    setTimeout(
+    opening = setTimeout(
       () => setPending({ attempt, phase: 'picking', anchor, context }),
       0
     );
   };
 
   const isCurrent = (current: Pending) =>
+    !disposed &&
+    current.attempt === attempts &&
     pending()?.attempt === current.attempt;
 
   createEffect(() => {
@@ -469,7 +479,7 @@ function DatabasePickerPanel(props: {
       <MenuLayer>
         <div
           ref={panel}
-          class="menu-surface z-action-menu flex max-h-[360px] w-max min-w-[340px] max-w-[min(480px,calc(100vw-1rem))] flex-col overflow-hidden p-1.5 cursor-default select-none"
+          class="menu-surface z-action-menu flex max-h-[360px] w-max min-w-[min(340px,calc(100vw-1rem))] max-w-[min(480px,calc(100vw-1rem))] flex-col overflow-hidden p-1.5 cursor-default select-none"
           use:floatWithElement={{
             element: () => props.anchor,
             spacing: 8,

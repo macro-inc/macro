@@ -1,7 +1,8 @@
 import { createLatestValueSender } from '@core/util/latestValueSender';
-import { mergeRegister } from '@lexical/utils';
+import { $dfs, mergeRegister } from '@lexical/utils';
 import {
   $isDocumentCardNode,
+  $isDocumentMentionNode,
   COLLABORATION_TAG,
   DocumentCardNode,
 } from '@macro-inc/lexical-core';
@@ -142,13 +143,25 @@ export function registerCreatedDatabaseUndo(
     return false;
   };
 
+  /** Whether a card or a collapsed mention still points at the database. */
+  const isReferenced = (databaseId: string) =>
+    editor
+      .getEditorState()
+      .read(() =>
+        $dfs().some(
+          ({ node }) =>
+            ($isDocumentCardNode(node) || $isDocumentMentionNode(node)) &&
+            node.getBlockName() === 'database' &&
+            node.getDocumentId() === databaseId
+        )
+      );
+
   const settle = (removed: Set<string>, added: Set<string>) => {
     if (!step || now() - step.at > HISTORY_STEP_WINDOW_MS) return;
-    const present = new Set(cards.values());
     if (step.kind === 'undo') {
       for (const databaseId of removed) {
-        if (!created.has(databaseId) || present.has(databaseId)) continue;
-        if (trashed.has(databaseId)) continue;
+        if (!created.has(databaseId) || trashed.has(databaseId)) continue;
+        if (isReferenced(databaseId)) continue;
         trashed.add(databaseId);
         effects.trash(databaseId);
       }

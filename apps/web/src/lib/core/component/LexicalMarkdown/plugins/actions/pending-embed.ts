@@ -82,8 +82,8 @@ export function $pendingEmbedPlacement(
 
 /**
  * Puts the caret back where the command ran, or at the end of its block when
- * what the offset counts has since changed, here or by a collaborator. False
- * when the block is gone.
+ * what the offset counts has since changed or moved to another block, here or
+ * by a collaborator. False when the block is gone.
  */
 export function $restorePendingEmbedSelection(
   anchor: PendingEmbedAnchor
@@ -91,7 +91,11 @@ export function $restorePendingEmbedSelection(
   const block = $getNodeByKey(anchor.blockKey);
   if (!$isElementNode(block) || !block.isAttached()) return false;
   const { key, offset, type } = anchor.point;
-  if ($pointShape(anchor.point) === anchor.shape) {
+  // A split can carry the caret's node, unchanged, into a new block.
+  const unchanged =
+    $pointShape(anchor.point) === anchor.shape &&
+    $blockOf(key)?.getKey() === anchor.blockKey;
+  if (unchanged) {
     const selection = $createRangeSelection();
     selection.anchor.set(key, offset, type);
     selection.focus.set(key, offset, type);

@@ -2,6 +2,7 @@ import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerRichText } from '@lexical/rich-text';
 import {
   $createDocumentCardNode,
+  $createDocumentMentionNode,
   $isDocumentCardNode,
   COLLABORATION_TAG,
   SupportedNodeTypes,
@@ -261,6 +262,36 @@ describe('trashing a created database on undo', () => {
     addCard(editor, 'db-1');
     created.add('db-1');
     editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps the database when Undo of an expand leaves its mention', () => {
+    const { editor, trash, created } = tracked();
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    const swap = (to: 'mention' | 'card') =>
+      editor.update(
+        () => {
+          const [current] = $getRoot().getChildren().slice(-1);
+          const props = {
+            documentId: 'db-1',
+            documentName: 'Untitled database',
+            blockName: 'database' as const,
+          };
+          current.replace(
+            to === 'card'
+              ? $createDocumentCardNode(props)
+              : $createParagraphNode().append($createDocumentMentionNode(props))
+          );
+        },
+        { discrete: true }
+      );
+    swap('mention');
+    swap('card');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
     expect(trash).not.toHaveBeenCalled();
   });
 });

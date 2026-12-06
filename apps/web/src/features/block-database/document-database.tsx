@@ -82,8 +82,20 @@ export function DocumentDatabase(props: {
     const actions = recordActions();
     if (!wantsFirstCell() || !actions) return;
     setWantsFirstCell(false);
-    if (canTakeFocus())
-      fireAndForget(actions.focusFirstCell(canTakeFocus), 'database-view');
+    if (!canTakeFocus()) return;
+    // While rows load the person may move within the card too: only the focus
+    // the handoff started from, or none, is still free once they are in.
+    const from = document.activeElement;
+    const stillFree = () => {
+      const active = document.activeElement;
+      return (
+        active === from ||
+        !active ||
+        active === document.body ||
+        active === card
+      );
+    };
+    fireAndForget(actions.focusFirstCell(stillFree), 'database-view');
   });
   // Both title controls save through one queue, so a slow draft save can
   // never land after a rename made in the title that replaced it.

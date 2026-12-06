@@ -59,4 +59,44 @@ describe('sending the latest value', () => {
     await sender.send('a');
     expect(sent).toEqual(['a', 'a']);
   });
+
+  it('sends a value asked for just as the last request finishes', async () => {
+    const ticks = async (count: number) => {
+      for (let i = 0; i < count; i++) await Promise.resolve();
+    };
+    // Ask for a new value at each microtask while a request with nothing to send unwinds.
+    for (const count of [0, 1, 2, 3, 4, 5, 6]) {
+      const sent: string[] = [];
+      const sender = createLatestValueSender<string>({
+        surface: 'test',
+        initial: 'live',
+        same: (applied, next) => applied === next,
+        send: async (value) => {
+          sent.push(value);
+          return true;
+        },
+      });
+      const first = sender.send('live');
+      await ticks(count);
+      await sender.send('trashed');
+      await first;
+      expect(sent, `asked after ${count} microtasks`).toEqual(['trashed']);
+    }
+  });
+
+  it('sends again after a failed send, since it may have landed anyway', async () => {
+    const sent: string[] = [];
+    const sender = createLatestValueSender<string>({
+      surface: 'test',
+      initial: 'live',
+      same: (applied, next) => applied === next,
+      send: async (value) => {
+        sent.push(value);
+        return value !== 'trashed';
+      },
+    });
+    await sender.send('trashed');
+    await sender.send('live');
+    expect(sent).toEqual(['trashed', 'live']);
+  });
 });
