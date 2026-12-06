@@ -54,7 +54,6 @@ import { trackMention, untrackMention } from '@core/signal/mention';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getScrollParentElement } from '@core/util/scrollParent';
-import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import CheckIcon from '@icon/system/bold/check-bold.svg?component-solid';
 import SparkleIcon from '@icon/system/bold/sparkle-bold.svg?component-solid';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg?component-solid';
@@ -66,11 +65,6 @@ import {
   type NodeIdMappings,
 } from '@macro-inc/lexical-core';
 import { $getId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
-import {
-  DEFAULT_HIGHLIGHT_COLOR,
-  HIGHLIGHT_COLOR_TOKENS,
-  type HighlightColorToken,
-} from '@macro-inc/lexical-core/textStyle';
 import { Telemetry } from '@macro-inc/observability';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, SendButton, Spinner, Toolbar } from '@ui';
@@ -87,6 +81,7 @@ import {
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   on,
   onCleanup,
@@ -96,10 +91,10 @@ import {
   useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { z } from 'zod';
 import type { ComposeTaskSuccess } from '../../task-composer/core/types';
 import { URL_PARAMS } from '../constants';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { createLastHighlight } from '../primitives/create-last-highlight';
 import {
   cancelAiEdit,
   hasActiveAiEdit,
@@ -126,10 +121,6 @@ function $selectionSignature(): string | null {
 }
 /** How long the toolbar waits after a selection settles before it shows. */
 const SHOW_DELAY_MS = 150;
-const LAST_HIGHLIGHT_STORAGE = createUserScopedStorage(
-  'markdown:last-highlight'
-);
-const LAST_HIGHLIGHT_SCHEMA = z.enum(HIGHLIGHT_COLOR_TOKENS);
 export function MarkdownPopup(props: {
   highlightLayerRef: HTMLDivElement;
   lexicalMapping: NodeIdMappings;
@@ -234,31 +225,7 @@ export function MarkdownPopup(props: {
 
   const currentUserId = useUserId();
 
-  // Shift Mod H repeats the last highlight color this account picked. It is
-  // read from storage on each use, so every open document shares it; a pick
-  // storage refused stays with this editor.
-  const [unsavedHighlight, setUnsavedHighlight] = createSignal<{
-    userId: string;
-    token: HighlightColorToken;
-  }>();
-  const lastHighlight = (): HighlightColorToken => {
-    const userId = currentUserId();
-    if (!userId) return DEFAULT_HIGHLIGHT_COLOR;
-    const unsaved = unsavedHighlight();
-    if (unsaved?.userId === userId) return unsaved.token;
-    const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
-      LAST_HIGHLIGHT_STORAGE.read(userId)
-    );
-    return parsed.success ? parsed.data : DEFAULT_HIGHLIGHT_COLOR;
-  };
-  const setLastHighlight = (token: HighlightColorToken) => {
-    const userId = currentUserId();
-    if (!userId) return;
-    LAST_HIGHLIGHT_STORAGE.write(userId, token);
-    const saved = LAST_HIGHLIGHT_STORAGE.read(userId) === token;
-    setUnsavedHighlight(saved ? undefined : { userId, token });
-  };
-  plugins.use(textStylePlugin({ lastHighlight, setLastHighlight }));
+  plugins.use(textStylePlugin(createLastHighlight(currentUserId)));
 
   // The toolbar stays out of the way while the mouse is still selecting, and
   // Esc puts it away until the selection changes.
@@ -342,9 +309,18 @@ export function MarkdownPopup(props: {
   const [contentTopOffset, setContentTopOffset] = createSignal(0);
   const [portalScopeRect, setPortalScopeRect] = createSignal<DOMRect>();
 
+  // Root listeners also run outside this component's owner (when Lexical
+  // attaches a new root), so each root's observers and listeners get their
+  // own owner, disposed when the root changes or the toolbar unmounts.
+  let disposeRootWatchers: (() => void) | undefined;
+  onCleanup(() => disposeRootWatchers?.());
   autoRegister(
     editor.registerRootListener((root) => {
-      if (root) {
+      disposeRootWatchers?.();
+      disposeRootWatchers = undefined;
+      if (!root) return;
+      createRoot((dispose) => {
+        disposeRootWatchers = dispose;
         const blockContent = root.closest('[data-block-content]');
         const portalScope = root.closest<HTMLElement>('.portal-scope');
 
@@ -377,7 +353,7 @@ export function MarkdownPopup(props: {
             scrollParent.removeEventListener('scroll', updateScrollY);
           });
         }
-      }
+      });
     }),
     registerRootEventListener(editor, 'pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
@@ -663,7 +639,8 @@ export function MarkdownPopup(props: {
   const handleShare = async () => {
     const location = editor.read(() => $getLocationUrl('md', blockId));
     if (!location) return;
-    if (!(await copyLink(location))) return;
+    const copied = await copyLink(location);
+    if (copied.isErr()) return;
     // Desktop gets the inline check-icon flip.
     setLocationCopied(true);
     setTimeout(() => setLocationCopied(false), 2000);

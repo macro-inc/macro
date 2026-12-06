@@ -92,8 +92,11 @@ function stayAboveUnlessCramped(minSpace: number): Middleware {
  */
 export function PopupPositioner(props: PopupPositionerProps) {
   const [popupRef, setPopupRef] = createSignal<HTMLDivElement>();
-  const [position, setPosition] = createSignal({ x: 0, y: 0 });
-  const [anchorHidden, setAnchorHidden] = createSignal(false);
+  const [position, setPosition] = createSignal({
+    x: 0,
+    y: 0,
+    anchorHidden: false,
+  });
 
   let boundary: Boundary = 'clippingAncestors';
   if (props.useBlockBoundary && isInBlock()) {
@@ -125,8 +128,11 @@ export function PopupPositioner(props: PopupPositionerProps) {
       ],
     });
 
-    setPosition({ x, y });
-    setAnchorHidden(middlewareData.hide?.referenceHidden ?? false);
+    setPosition({
+      x,
+      y,
+      anchorHidden: middlewareData.hide?.referenceHidden ?? false,
+    });
   };
 
   createEffect(() => {
@@ -146,7 +152,7 @@ export function PopupPositioner(props: PopupPositionerProps) {
           left: `${position().x}px`,
           top: `${position().y}px`,
           'transform-origin': 'top',
-          visibility: anchorHidden() ? 'hidden' : undefined,
+          visibility: position().anchorHidden ? 'hidden' : undefined,
         }}
       >
         {props.children}
