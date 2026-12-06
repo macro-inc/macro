@@ -820,9 +820,35 @@ fn push_page_tail(
     );
 }
 
+/// What a built page statement returns.
+#[derive(Clone, Copy)]
+enum PageOutput {
+    /// The page's rows.
+    Rows,
+    /// How many rows the page holds: the same statement inside
+    /// `SELECT count(*)`, so a number shown beside a list can't count by a
+    /// different rule than the list reads by.
+    RowCount,
+}
+
+/// Opens the statement that counts a page's rows.
+const COUNT_PAGE_OPEN: &str = "SELECT count(*) FROM (";
+/// Closes [`COUNT_PAGE_OPEN`].
+const COUNT_PAGE_CLOSE: &str = "\n        ) AS counted_page";
+
 /// Builds a dynamic email thread query with filters applied.
 /// All user-controlled values are parameterized via `push_bind`.
 fn build_query(
+    view: &PreviewView,
+    email_filter: &Expr<EmailLiteral>,
+    params: QueryParams,
+) -> QueryBuilder<'static, Postgres> {
+    build_query_returning(PageOutput::Rows, view, email_filter, params)
+}
+
+/// [`build_query`], returning the page's rows or their count.
+fn build_query_returning(
+    output: PageOutput,
     view: &PreviewView,
     email_filter: &Expr<EmailLiteral>,
     mut params: QueryParams,
@@ -864,7 +890,10 @@ fn build_query(
         build_matching_threads_ctes(email_filter, &params.resolved, link_scope)
     };
 
-    let mut builder = sqlx::QueryBuilder::new("");
+    let mut builder = sqlx::QueryBuilder::new(match output {
+        PageOutput::Rows => "",
+        PageOutput::RowCount => COUNT_PAGE_OPEN,
+    });
     if needs_shared_cte || matching_threads.is_some() || params.team_id.is_some() {
         builder.push("\n        WITH ");
         let mut needs_comma = false;
@@ -1029,7 +1058,98 @@ fn build_query(
 
     builder.push_bind(params.query_limit);
     push_page_tail(&mut builder, view, email_filter, &params, defer_uh);
+    if matches!(output, PageOutput::RowCount) {
+        builder.push(COUNT_PAGE_CLOSE);
+    }
     builder
+}
+
+/// The SQL that counts the first page of `email_filter` in `view`, as
+/// [`count_first_page`] runs it, for the plan tests.
+#[cfg(test)]
+pub(super) fn debug_count_first_page_sql(
+    view: &PreviewView,
+    email_filter: &Expr<EmailLiteral>,
+) -> String {
+    use sqlx::Execute;
+
+    build_query_returning(
+        PageOutput::RowCount,
+        view,
+        email_filter,
+        first_page_params(view, vec![Uuid::nil()], 50, "test-user"),
+    )
+    .build()
+    .sql()
+    .to_string()
+}
+
+/// The parameters of an owned first page in the default order.
+fn first_page_params(
+    view: &PreviewView,
+    link_ids: Vec<Uuid>,
+    limit: u32,
+    user_id: &str,
+) -> QueryParams {
+    QueryParams {
+        link_ids,
+        sort_method_str: SimpleSortMethod::UpdatedAt.to_string(),
+        query_limit: i64::from(limit),
+        cursor_timestamp: None,
+        cursor_id_str: None,
+        is_important: matches!(
+            view,
+            PreviewView::StandardLabel(PreviewViewStandardLabel::Important)
+        ),
+        shared: SharedEmailFilter::Exclude,
+        user_id: user_id.to_string(),
+        resolved: ResolvedFilters::default(),
+        team_id: None,
+        project_scope: None,
+    }
+}
+
+/// How many threads the first page of `email_filter` in `view` lists across
+/// `link_ids`, never more than `cap`: the list's own statement inside
+/// `SELECT count(*)`, so it reads what a page of `cap` reads and no further.
+///
+/// Only for a filter of thread flags the general builder reads over owned
+/// mail (no addresses, labels, projects, shared or Team scope), which is all
+/// [`crate::domain::models::unread_important_filter`] holds: other filters
+/// resolve addresses or take another read before they reach the builder.
+#[tracing::instrument(
+    name = "email.count_first_page",
+    skip_all,
+    fields(view = view.span_value(), link_count = link_ids.len(), cap, counted = tracing::field::Empty),
+    err
+)]
+pub(crate) async fn count_first_page(
+    pool: &PgPool,
+    link_ids: &[Uuid],
+    cap: u32,
+    view: &PreviewView,
+    email_filter: &Expr<EmailLiteral>,
+    user_id: &str,
+) -> Result<u32, sqlx::Error> {
+    let link_ids = distinct_links(link_ids);
+    if link_ids.is_empty() || cap == 0 {
+        return Ok(0);
+    }
+    let mut builder = build_query_returning(
+        PageOutput::RowCount,
+        view,
+        email_filter,
+        first_page_params(view, link_ids, cap, user_id),
+    );
+    // Unnamed, as the list runs it: planned with the real inboxes each time.
+    let counted: i64 = builder
+        .build_query_scalar()
+        .persistent(false)
+        .fetch_one(pool)
+        .await?;
+    let counted = u32::try_from(counted).unwrap_or(cap).min(cap);
+    tracing::Span::current().record("counted", counted);
+    Ok(counted)
 }
 
 #[cfg(test)]

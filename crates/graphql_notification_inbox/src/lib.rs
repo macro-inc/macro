@@ -13,12 +13,14 @@ mod context;
 mod inputs;
 /// Done, clear, undo and seen mutations.
 mod mutations;
+/// The navigation's unread counts, kept live for one viewer.
+mod navigation_unread;
 /// Page, entry, row, actor, action and patch objects.
 mod objects;
 /// The `notificationInbox` page and `notificationInboxClears` resolvers.
 mod query;
-/// The `notificationInboxUpdates` and `notificationInboxUnreadUpdates`
-/// subscriptions.
+/// The `notificationInboxUpdates`, `notificationInboxUnreadUpdates` and
+/// `navigationUnreadUpdates` subscriptions.
 mod subscriptions;
 
 pub use context::{NotificationInboxGraphqlContext, NotificationInboxGraphqlService};
@@ -36,7 +38,7 @@ pub use mutations::{
     UndoNotificationInboxRowsDonePayload,
 };
 pub use objects::{
-    GraphqlNotificationInboxActor, GraphqlNotificationInboxActorKind,
+    GraphqlNavigationUnread, GraphqlNotificationInboxActor, GraphqlNotificationInboxActorKind,
     GraphqlNotificationInboxClear, GraphqlNotificationInboxClearStatus,
     GraphqlNotificationInboxEntry, GraphqlNotificationInboxPage, GraphqlNotificationInboxPatch,
     GraphqlNotificationInboxRow, GraphqlNotificationInboxRowAction,

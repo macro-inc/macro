@@ -162,3 +162,18 @@ subscription NotificationInboxUnreadUpdatesWithoutChat {
 		count
 	}
 }
+
+# What the navigation shows as unread beside Notifications, Channels and
+# Mail: the current counts at once, then again whenever they change. Each
+# payload replaces the last.
+subscription NavigationUnreadUpdates {
+	navigationUnreadUpdates {
+		inbox {
+			rowType
+			count
+			chatCount
+		}
+		channels
+		mail
+	}
+}

@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use filter_ast::Expr;
 use frecency::domain::models::AggregateFrecency;
+use item_filters::SharedEmailFilter;
 use item_filters::ast::{CrmScope, LiteralTree, email::EmailLiteral};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_pagination::{Identify, Query, SimpleSortMethod, SortOn};
@@ -24,6 +26,30 @@ pub struct PreviewCursorQuery {
     /// user on this team." Populated by the service after a successful
     /// CRM-scope validation (see `validate_crm_scope`).
     pub team_id: Option<Uuid>,
+}
+
+/// The most unread Important threads [`unread_important_filter`]'s count
+/// reads: one past the highest number a badge shows (99), so "99+" is known
+/// without reading further.
+pub const UNREAD_IMPORTANT_COUNTED: u32 = 100;
+
+/// The view Mail's Important tab lists, which the Mail badge counts in.
+pub const UNREAD_IMPORTANT_VIEW: PreviewView =
+    PreviewView::StandardLabel(PreviewViewStandardLabel::Inbox);
+
+/// The filter of Mail's Important tab with its Unread facet on: Important
+/// mail the viewer's own inboxes received, not yet read. The Mail badge counts
+/// the first page of exactly this list, so the web's request for that tab
+/// must keep expanding to this tree (`apps/web` `email-query.ts`,
+/// `tabClause('important')` and the read facet).
+pub fn unread_important_filter() -> Expr<EmailLiteral> {
+    Expr::and(
+        Expr::and(
+            Expr::Literal(EmailLiteral::Importance(true)),
+            Expr::Literal(EmailLiteral::Shared(SharedEmailFilter::Exclude)),
+        ),
+        Expr::Literal(EmailLiteral::Read(false)),
+    )
 }
 
 /// A page of thread previews, and where the list goes on when the read

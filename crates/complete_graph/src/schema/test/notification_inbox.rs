@@ -119,6 +119,8 @@ struct RecordingInboxService {
     unread_fails: Mutex<bool>,
     unread_counts: Mutex<usize>,
     unread_recounts: Mutex<Vec<Vec<FeedKey>>>,
+    /// What a count of Mail's unread Important threads answers.
+    unread_mail: Mutex<u32>,
     /// Signalled after every count and recount.
     unread_answered: tokio::sync::Notify,
 }
@@ -316,6 +318,11 @@ impl NotificationInboxGraphqlService for Recording {
     ) -> BoxFuture<'_, Result<UnreadRows, FeedError>> {
         self.0.unread_recounts.lock().unwrap().push(groups);
         Box::pin(async { self.0.answer_unread() })
+    }
+
+    fn unread_mail(&self, _viewer: FeedViewer) -> BoxFuture<'_, Result<u32, FeedError>> {
+        let mail = *self.0.unread_mail.lock().unwrap();
+        Box::pin(async move { Ok(mail) })
     }
 }
 
@@ -1024,6 +1031,56 @@ async fn notification_inbox_unread_updates_say_how_many_rows_chat_shows() {
         response.data.into_json().unwrap()["notificationInboxUnreadUpdates"],
         serde_json::json!([{ "rowType": "CHANNEL_THREAD", "count": 2, "chatCount": 0 }])
     );
+}
+
+/// One payload holds every navigation count, and a read made anywhere
+/// arrives as the next one.
+#[tokio::test(start_paused = true)]
+async fn navigation_unread_updates_send_every_count_in_one_payload() {
+    let harness = harness();
+    let service = Arc::new(RecordingInboxService::default());
+    let triggers = ManualTriggers::default();
+    let channel =
+        FeedKey::new(ModelEntityType::Channel.with_entity_string(Uuid::from_u128(8).to_string()));
+    let thread = ModelEntityType::EmailThread.with_entity_string(Uuid::from_u128(9).to_string());
+    let row = |row_type, in_chat| UnreadRow { row_type, in_chat };
+    // Two unread rows of one channel: one conversation.
+    *service.unread.lock().unwrap() = UnreadRows::of(std::collections::HashMap::from([(
+        channel,
+        vec![
+            row(InboxRowType::ChannelMention, true),
+            row(InboxRowType::ChannelMessages, true),
+        ],
+    )]));
+    *service.unread_mail.lock().unwrap() = 3;
+
+    let request = async_graphql::Request::new(
+        "subscription { navigationUnreadUpdates { inbox { rowType count chatCount } channels mail } }",
+    )
+    .data(viewer_id())
+    .data(context(&service, &triggers));
+    let responses = harness.schema.execute_stream(request);
+    pin_mut!(responses);
+
+    let response = responses.next().await.expect("the current counts");
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let unread = &response.data.into_json().unwrap()["navigationUnreadUpdates"];
+    assert_eq!(unread["channels"], 1);
+    assert_eq!(unread["mail"], 3);
+    assert_eq!(unread["inbox"].as_array().map(Vec::len), Some(2));
+
+    // A thread is read on another device: its key arrives, Mail is counted
+    // again, and the payload holds every count.
+    let sender = triggers.sender.lock().unwrap().clone().expect("subscribed");
+    *service.unread_mail.lock().unwrap() = 2;
+    sender
+        .send(FeedTrigger::Changed(vec![thread]))
+        .await
+        .unwrap();
+    let response = responses.next().await.expect("the changed counts");
+    let unread = &response.data.into_json().unwrap()["navigationUnreadUpdates"];
+    assert_eq!(unread["mail"], 2);
+    assert_eq!(unread["channels"], 1);
 }
 
 /// The counts already sent are wrong once a recount fails, and no further

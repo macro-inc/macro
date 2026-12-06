@@ -908,6 +908,16 @@ type CompleteSubscriptionRoot {
 	"""
 	notificationInboxUnreadUpdates: [NotificationInboxUnreadCount!]!
 	"""
+	What the navigation shows as unread beside Notifications, Channels
+	and Mail: the current counts at once, then the counts again each
+	time they change, on this device or another. Each payload is
+	complete. Changes within a second arrive as one payload. `mail` is
+	null while Mail cannot be counted. The stream ends with an error when
+	its sources end or the inbox's count fails, after which the client
+	resubscribes.
+	"""
+	navigationUnreadUpdates: NavigationUnread!
+	"""
 	Changes to the removed registered work of `accountIds`. Never sends and
 	never ends, so clients built before the removal neither show work nor
 	resubscribe in a loop.
@@ -14254,6 +14264,30 @@ input MoveEntityInput {
 	Destination project id. Omit or pass null to move to the root.
 	"""
 	projectId: ID
+}
+
+"""
+What the navigation shows as unread beside Notifications, Channels and
+Mail. Each number is the row count of the unread list its view shows.
+Counting stops soon after 100, so present 100 or more as "99+".
+"""
+type NavigationUnread {
+	"""
+	The inbox's unread rows by kind. Their `count`s add up to the number
+	beside Notifications, less any kind the client does not list.
+	"""
+	inbox: [NotificationInboxUnreadCount!]!
+	"""
+	The conversations Chat lists as unread: channels with an unseen
+	top-level message or a mention of the viewer.
+	"""
+	channels: Int!
+	"""
+	The threads Mail lists as unread Important, across every inbox the
+	viewer reads. Null while Mail could not be counted: the other numbers
+	still hold, and a payload with the count follows.
+	"""
+	mail: Int
 }
 
 """

@@ -124,6 +124,9 @@ pub trait NotificationInboxGraphqlService: Send + Sync + 'static {
         unread: UnreadRows,
         groups: Vec<FeedKey>,
     ) -> BoxFuture<'_, Result<UnreadRows, FeedError>>;
+
+    /// See [`NotificationInboxService::unread_mail`].
+    fn unread_mail(&self, viewer: FeedViewer) -> BoxFuture<'_, Result<u32, FeedError>>;
 }
 
 impl<T> NotificationInboxGraphqlService for T
@@ -256,6 +259,10 @@ where
         Box::pin(NotificationInboxService::recount_unread_rows(
             self, viewer, unread, groups,
         ))
+    }
+
+    fn unread_mail(&self, viewer: FeedViewer) -> BoxFuture<'_, Result<u32, FeedError>> {
+        Box::pin(NotificationInboxService::unread_mail(self, viewer))
     }
 }
 

@@ -75,8 +75,16 @@ pub trait FeedNotifications: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<Uuid>, Report>> + Send;
 }
 
-/// Archives email threads; mail's notion of done.
+/// Archives email threads, mail's notion of done, and counts the unread
+/// threads Mail lists.
 pub trait FeedMail: Send + Sync + 'static {
+    /// How many threads the viewer's Mail view lists as unread Important,
+    /// across every inbox they read. Counting stops at the adapter's cap.
+    fn unread_important(
+        &self,
+        user: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<u32, Report>> + Send;
+
     /// Archive or unarchive one of the viewer's threads.
     fn set_archived(
         &self,

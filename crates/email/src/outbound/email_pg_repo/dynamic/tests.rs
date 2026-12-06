@@ -7,6 +7,8 @@ use filter_ast::Expr;
 use item_filters::ast::email::{Email, EmailLiteral};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::email::EmailStr;
+use models_pagination::{Query, SimpleSortMethod};
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// The inbox the single-inbox tests' contacts belong to.
@@ -2088,4 +2090,598 @@ fn test_build_query_keeps_preview_pick_after_limit_when_candidates_are_discarded
             "{case}: the preview must be picked after the candidate LIMIT: {sql}"
         );
     }
+}
+
+/// The Important tab's unread facet (the Mail view's Unread filter and the
+/// navigation's Mail number) must read only unread Important inbox threads.
+/// Here each of two inboxes holds three unread Important threads, its oldest,
+/// behind 20,000 others, and 1,000 unread Important threads the Inbox does
+/// not list: without `idx_email_threads_inbox_signal_unread` each page walks
+/// both whole inboxes to find them, and an index that kept the unlisted ones
+/// would read those first.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn unread_important_page_reads_only_unread_important_threads(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    use chrono::TimeZone;
+
+    let links = [
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0031),
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0032),
+    ];
+    let mut connection = pool.acquire().await?;
+    start_unread_plan_session(&mut connection).await?;
+    for (n, link) in links.iter().enumerate() {
+        insert_unread_plan_link(&mut connection, *link, n).await?;
+        // Even threads up to 19,997 are read Important mail, odd ones unread
+        // Other mail; 19,998 to 20,000 are the unread Important ones. The
+        // second inbox's threads are 30 seconds older than the first's.
+        sqlx::query!(
+            r#"INSERT INTO email_threads
+                   (id, provider_id, link_id, inbox_visible, is_signal, is_read, latest_inbound_message_ts)
+               SELECT md5($2 || i)::uuid, $2 || i, $1, TRUE,
+                      i % 2 = 0 OR i > 19997, i % 2 = 0 AND i <= 19997,
+                      '2026-02-01'::timestamptz - i * interval '1 minute' - $3 * interval '30 seconds'
+               FROM generate_series(1, 20000) i"#,
+            link,
+            unread_plan_prefix(n),
+            n as f64,
+        )
+        .execute(&mut *connection)
+        .await?;
+        // Unread Important threads the Inbox does not list (no message
+        // received, no reminder returned). They have no sort time, so a
+        // descending scan meets them first unless the index leaves them out.
+        sqlx::query!(
+            r#"INSERT INTO email_threads
+                   (id, provider_id, link_id, inbox_visible, is_signal, is_read)
+               SELECT md5($2 || i)::uuid, $2 || i, $1, TRUE, TRUE, FALSE
+               FROM generate_series(20001, 21000) i"#,
+            link,
+            unread_plan_prefix(n),
+        )
+        .execute(&mut *connection)
+        .await?;
+        insert_unread_plan_messages(&mut connection, *link, n, 19998, 20000).await?;
+    }
+    // Newest first: each thread of the first inbox, then its twin in the
+    // second.
+    let unread = sqlx::query_scalar!(
+        r#"SELECT md5('unread-plan-' || n || '-' || i)::uuid AS "id!"
+           FROM generate_series(19998, 20000) i, generate_series(0, 1) n
+           ORDER BY i, n"#
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    let cursor_timestamp = chrono::Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap()
+        - chrono::Duration::minutes(19998);
+    let pages = [
+        ("NULL, NULL, NULL".to_string(), unread.clone()),
+        (
+            format!(
+                "'{ts}', '{ts}', '{id}'",
+                ts = cursor_timestamp.to_rfc3339(),
+                id = unread[0]
+            ),
+            unread[1..].to_vec(),
+        ),
+    ];
+
+    // The first round runs on the statistics of an empty table, the second
+    // on fresh ones.
+    for fresh in [false, true] {
+        if fresh {
+            sqlx::raw_sql("ANALYZE email_threads")
+                .execute(&mut *connection)
+                .await?;
+        }
+        prepare_unread_important(&mut connection).await?;
+        for mode in ["force_custom_plan", "force_generic_plan"] {
+            sqlx::query!("SELECT set_config('plan_cache_mode', $1, false)", mode)
+                .fetch_one(&mut *connection)
+                .await?;
+            for (cursor, expected) in &pages {
+                let (ids, plan) = execute_unread_important(&mut connection, &links, cursor).await?;
+                assert_eq!(&ids, expected, "{fresh} {mode} {cursor}");
+                // Three rows per inbox. Each page also reads the messages,
+                // sender and inbox of at most six threads.
+                let touched = email_thread_rows_touched(&plan);
+                assert!(
+                    touched <= 10.0,
+                    "{fresh} {mode} {cursor}: touched {touched} thread rows: {plan}"
+                );
+                let buffers = plan_buffers(&plan);
+                assert!(
+                    buffers <= UNREAD_PLAN_SPARSE_BUFFERS,
+                    "{fresh} {mode} {cursor}: {buffers} buffers: {plan}"
+                );
+            }
+            let counts = sqlx::query!(
+                "SELECT generic_plans, custom_plans FROM pg_prepared_statements \
+                 WHERE name = 'unread_important'"
+            )
+            .fetch_one(&mut *connection)
+            .await?;
+            if mode == "force_generic_plan" {
+                assert!(counts.generic_plans.unwrap() >= 2);
+            } else {
+                assert!(counts.custom_plans.unwrap() >= 2);
+                assert_eq!(counts.generic_plans, Some(0));
+            }
+        }
+        sqlx::raw_sql("DEALLOCATE unread_important")
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
+}
+
+/// A further page of the same facet starts at its cursor: with 1,000 unread
+/// Important threads, a page from the middle reads only the rows it returns.
+/// Production runs it unprepared (`persistent(false)`), so it is planned with
+/// the cursor's values; a generic plan would filter the cursor instead.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn unread_important_continuation_starts_at_its_cursor(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    use chrono::TimeZone;
+
+    let link = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0033);
+    let mut connection = pool.acquire().await?;
+    start_unread_plan_session(&mut connection).await?;
+    insert_unread_plan_link(&mut connection, link, 0).await?;
+    sqlx::query!(
+        r#"INSERT INTO email_threads
+               (id, provider_id, link_id, inbox_visible, is_signal, is_read, latest_inbound_message_ts)
+           SELECT md5($2 || i)::uuid, $2 || i, $1, TRUE, TRUE, FALSE,
+                  '2026-02-01'::timestamptz - i * interval '1 minute'
+           FROM generate_series(1, 1000) i"#,
+        link,
+        unread_plan_prefix(0),
+    )
+    .execute(&mut *connection)
+    .await?;
+    insert_unread_plan_messages(&mut connection, link, 0, 1, 1000).await?;
+    sqlx::raw_sql("ANALYZE email_threads")
+        .execute(&mut *connection)
+        .await?;
+    let expected = sqlx::query_scalar!(
+        r#"SELECT md5('unread-plan-0-' || i)::uuid AS "id!"
+           FROM generate_series(501, 601) i ORDER BY i"#
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    let cursor_id = sqlx::query_scalar!(r#"SELECT md5('unread-plan-0-500')::uuid AS "id!""#)
+        .fetch_one(&mut *connection)
+        .await?;
+    let cursor_timestamp =
+        chrono::Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap() - chrono::Duration::minutes(500);
+    let cursor = format!(
+        "'{ts}', '{ts}', '{cursor_id}'",
+        ts = cursor_timestamp.to_rfc3339()
+    );
+
+    prepare_unread_important(&mut connection).await?;
+    sqlx::raw_sql("SET plan_cache_mode = force_custom_plan")
+        .execute(&mut *connection)
+        .await?;
+    let (ids, plan) = execute_unread_important(&mut connection, &[link], &cursor).await?;
+    assert_eq!(ids, expected);
+    let touched = email_thread_rows_touched(&plan);
+    assert!(touched <= 101.0, "touched {touched} thread rows: {plan}");
+    let buffers = plan_buffers(&plan);
+    assert!(
+        buffers <= UNREAD_PLAN_DENSE_BUFFERS,
+        "{buffers} buffers: {plan}"
+    );
+    Ok(())
+}
+
+/// The Mail badge is the row count of the Important tab's unread list: both
+/// run one statement, so they agree after mail arrives, is read, is read in
+/// bulk and is archived, and the count stops at its cap however many unread
+/// threads lie below it.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn unread_important_count_is_the_lists_row_count(pool: sqlx::PgPool) -> anyhow::Result<()> {
+    use crate::domain::models::{
+        UNREAD_IMPORTANT_COUNTED, UNREAD_IMPORTANT_VIEW, unread_important_filter,
+    };
+
+    let links = [
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0034),
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0035),
+    ];
+    let mut connection = pool.acquire().await?;
+    for (n, link) in links.iter().enumerate() {
+        insert_unread_plan_link(&mut connection, *link, n).await?;
+    }
+    drop(connection);
+    let user = "macro|unread-plan-0@example.com";
+    let filter = Arc::new(unread_important_filter());
+    // The list's own page of the cap, and the count, over both inboxes.
+    let both = async || -> anyhow::Result<(usize, u32)> {
+        let listed = dynamic_email_thread_cursor(
+            &pool,
+            &links,
+            UNREAD_IMPORTANT_COUNTED,
+            &UNREAD_IMPORTANT_VIEW,
+            Query::Sort(SimpleSortMethod::UpdatedAt, filter.clone()),
+            user,
+            None,
+        )
+        .await?
+        .len();
+        let counted = super::query::count_first_page(
+            &pool,
+            &links,
+            UNREAD_IMPORTANT_COUNTED,
+            &UNREAD_IMPORTANT_VIEW,
+            &filter,
+            user,
+        )
+        .await?;
+        Ok((listed, counted))
+    };
+    // `add(inbox, from, to, important, read)`: threads with one message each.
+    let add = async |inbox: usize, from: i32, to: i32, important: bool, read: bool| {
+        let mut connection = pool.acquire().await?;
+        sqlx::query!(
+            r#"INSERT INTO email_threads
+                   (id, provider_id, link_id, inbox_visible, is_signal, is_read, latest_inbound_message_ts)
+               SELECT md5($2 || i)::uuid, $2 || i, $1, TRUE, $5, $6,
+                      '2026-02-01'::timestamptz - i * interval '1 minute'
+               FROM generate_series($3::int, $4::int) i"#,
+            links[inbox],
+            unread_plan_prefix(inbox),
+            from,
+            to,
+            important,
+            read,
+        )
+        .execute(&mut *connection)
+        .await?;
+        insert_unread_plan_messages(&mut connection, links[inbox], inbox, from, to).await
+    };
+
+    assert_eq!(both().await?, (0, 0), "empty inboxes");
+
+    // New mail: 7 unread Important threads in one inbox, 5 in the other,
+    // among read Important and unread Other mail, which neither counts.
+    add(0, 1, 7, true, false).await?;
+    add(1, 1, 5, true, false).await?;
+    add(0, 8, 40, true, true).await?;
+    add(1, 6, 40, false, false).await?;
+    assert_eq!(both().await?, (12, 12), "new mail");
+
+    // Read one thread, here or on another device: the same column.
+    sqlx::query!(
+        "UPDATE email_threads SET is_read = TRUE WHERE id = md5($1 || '1')::uuid",
+        unread_plan_prefix(0)
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(both().await?, (11, 11), "one read");
+
+    // Archive one: it leaves the Inbox, still unread.
+    sqlx::query!(
+        "UPDATE email_threads SET inbox_visible = FALSE WHERE id = md5($1 || '2')::uuid",
+        unread_plan_prefix(0)
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(both().await?, (10, 10), "one archived");
+
+    // Bulk read: one inbox's whole unread list.
+    sqlx::query!(
+        "UPDATE email_threads SET is_read = TRUE WHERE link_id = $1 AND is_signal",
+        links[1]
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(both().await?, (5, 5), "bulk read");
+
+    // Past the cap: both stop at it.
+    add(0, 41, 400, true, false).await?;
+    assert_eq!(
+        both().await?,
+        (UNREAD_IMPORTANT_COUNTED as usize, UNREAD_IMPORTANT_COUNTED),
+        "capped"
+    );
+    Ok(())
+}
+
+/// The count reads what a page of its cap reads and stops: with 5,000 unread
+/// Important threads in each of two inboxes it touches the cap's worth of
+/// thread rows per inbox at most, not the 10,000, and with three it reads
+/// those three.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn unread_important_count_never_reads_past_its_cap(pool: sqlx::PgPool) -> anyhow::Result<()> {
+    use crate::domain::models::{
+        UNREAD_IMPORTANT_COUNTED, UNREAD_IMPORTANT_VIEW, unread_important_filter,
+    };
+
+    let links = [
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0036),
+        Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0037),
+    ];
+    let mut connection = pool.acquire().await?;
+    start_unread_plan_session(&mut connection).await?;
+    for (n, link) in links.iter().enumerate() {
+        insert_unread_plan_link(&mut connection, *link, n).await?;
+        // 1 to 5,000 unread Important, 5,001 to 25,000 read Important.
+        sqlx::query!(
+            r#"INSERT INTO email_threads
+                   (id, provider_id, link_id, inbox_visible, is_signal, is_read, latest_inbound_message_ts)
+               SELECT md5($2 || i)::uuid, $2 || i, $1, TRUE, TRUE, i > 5000,
+                      '2026-02-01'::timestamptz - i * interval '1 minute' - $3 * interval '30 seconds'
+               FROM generate_series(1, 25000) i"#,
+            link,
+            unread_plan_prefix(n),
+            n as f64,
+        )
+        .execute(&mut *connection)
+        .await?;
+        insert_unread_plan_messages(&mut connection, *link, n, 1, 5000).await?;
+    }
+    sqlx::raw_sql("ANALYZE email_threads; ANALYZE email_messages")
+        .execute(&mut *connection)
+        .await?;
+    let sql = super::query::debug_count_first_page_sql(
+        &UNREAD_IMPORTANT_VIEW,
+        &unread_important_filter(),
+    );
+    sqlx::raw_sql(&format!(
+        "PREPARE unread_important_count(boolean, uuid[], timestamptz, timestamptz, uuid, bigint, bigint) AS {sql}; \
+         SET plan_cache_mode = force_custom_plan"
+    ))
+    .execute(&mut *connection)
+    .await?;
+    let cap = i64::from(UNREAD_IMPORTANT_COUNTED);
+    let run =
+        async |connection: &mut sqlx::PgConnection| -> anyhow::Result<(i64, serde_json::Value)> {
+            let links = links
+                .iter()
+                .map(Uuid::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let execute = format!(
+                "EXECUTE unread_important_count(FALSE, '{{{links}}}', NULL, NULL, NULL, {cap}, {cap})"
+            );
+            let counted: i64 = sqlx::query_scalar(&execute)
+                .fetch_one(&mut *connection)
+                .await?;
+            let plan: serde_json::Value = sqlx::query_scalar(&format!(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {execute}"
+            ))
+            .fetch_one(&mut *connection)
+            .await?;
+            Ok((counted, plan[0]["Plan"].clone()))
+        };
+
+    let (counted, plan) = run(&mut connection).await?;
+    assert_eq!(counted, cap);
+    let touched = email_thread_rows_touched(&plan);
+    // The cap from each inbox in the candidate stage, then the page's own
+    // threads once more where a later stage looks them up.
+    assert!(
+        touched <= (3 * cap) as f64,
+        "touched {touched} thread rows: {plan}"
+    );
+    let buffers = plan_buffers(&plan);
+    assert!(
+        buffers <= UNREAD_PLAN_DENSE_BUFFERS,
+        "{buffers} buffers: {plan}"
+    );
+
+    // Three left unread: the count reads those three.
+    sqlx::query!(
+        "UPDATE email_threads SET is_read = TRUE \
+         WHERE link_id = ANY($1) AND latest_inbound_message_ts < '2026-02-01'::timestamptz - interval '2 minutes'",
+        &links
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::raw_sql("VACUUM ANALYZE email_threads")
+        .execute(&mut *connection)
+        .await?;
+    let (counted, plan) = run(&mut connection).await?;
+    assert_eq!(counted, 3);
+    let touched = email_thread_rows_touched(&plan);
+    assert!(touched <= 10.0, "touched {touched} thread rows: {plan}");
+    let buffers = plan_buffers(&plan);
+    assert!(
+        buffers <= UNREAD_PLAN_SPARSE_BUFFERS,
+        "{buffers} buffers: {plan}"
+    );
+    Ok(())
+}
+
+/// The count runs the list's own statement, so a change to the list's
+/// filter, joins or order changes what the count counts with it.
+#[test]
+fn unread_important_count_wraps_the_lists_own_statement() {
+    use crate::domain::models::{UNREAD_IMPORTANT_VIEW, unread_important_filter};
+
+    let filter = unread_important_filter();
+    let listed = super::query::debug_build_query_sql(&UNREAD_IMPORTANT_VIEW, &filter);
+    let counted = super::query::debug_count_first_page_sql(&UNREAD_IMPORTANT_VIEW, &filter);
+
+    let inner = counted
+        .strip_prefix("SELECT count(*) FROM (")
+        .and_then(|rest| rest.trim_end().strip_suffix(") AS counted_page"))
+        .expect("the count wraps a statement");
+    assert_eq!(inner.trim_end(), listed.trim_end());
+}
+
+/// `filter` as the web sends it in a list request.
+fn as_list_request(filter: &Expr<EmailLiteral>) -> serde_json::Value {
+    use serde_json::json;
+    match filter {
+        Expr::And(left, right) => json!({ "and": {
+            "left": as_list_request(left),
+            "right": as_list_request(right),
+        }}),
+        Expr::Literal(EmailLiteral::Importance(important)) => {
+            json!({ "literal": { "importance": important } })
+        }
+        Expr::Literal(EmailLiteral::Shared(item_filters::SharedEmailFilter::Exclude)) => {
+            json!({ "literal": { "shared": "EXCLUDE" } })
+        }
+        Expr::Literal(EmailLiteral::Read(read)) => json!({ "literal": { "read": read } }),
+        other => panic!("not part of the unread Important filter: {other:?}"),
+    }
+}
+
+/// The Mail badge counts the filter the web's Important tab sends with its
+/// Unread facet on: the request the web pins as a golden is the one counted.
+#[test]
+fn unread_important_filter_is_the_one_the_web_lists_with() {
+    let goldens: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../apps/web/src/lib/queries/soup/graphql/first-page.goldens.json"
+    ))
+    .unwrap();
+    let request = goldens
+        .pointer("/email.presence-unread/request")
+        .and_then(serde_json::Value::as_str)
+        .expect("the unread Important request is pinned");
+    let request: serde_json::Value = serde_json::from_str(request).unwrap();
+    let listed = &request["input"]["initial"];
+
+    assert_eq!(listed["emailView"], "INBOX");
+    assert_eq!(
+        listed["filters"]["emailFilter"]["tree"],
+        as_list_request(&crate::domain::models::unread_important_filter())
+    );
+}
+
+/// Most buffers a page of the sparse fixture may read: about 110 for its six
+/// threads and their messages, senders and inboxes, against about 1,000 for
+/// reading both inboxes' 40,000 threads.
+const UNREAD_PLAN_SPARSE_BUFFERS: f64 = 300.0;
+
+/// Most buffers the dense fixture's page of 101 threads may read: about 1,900
+/// with their messages, senders and inboxes.
+const UNREAD_PLAN_DENSE_BUFFERS: f64 = 4000.0;
+
+/// The unread plan fixtures' thread ids and provider ids start with this,
+/// per inbox.
+fn unread_plan_prefix(inbox: usize) -> String {
+    format!("unread-plan-{inbox}-")
+}
+
+/// Plans like production's (no JIT, SSD page costs), on statistics only the
+/// test changes: autovacuum would analyze the table behind its back.
+async fn start_unread_plan_session(connection: &mut sqlx::PgConnection) -> anyhow::Result<()> {
+    sqlx::raw_sql(
+        "ALTER TABLE email_threads SET (autovacuum_enabled = false); \
+         ANALYZE email_threads; SET random_page_cost = 1.1; \
+         SET work_mem = '16MB'; SET jit = off; SET statement_timeout = '10s';",
+    )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+async fn insert_unread_plan_link(
+    connection: &mut sqlx::PgConnection,
+    link: Uuid,
+    inbox: usize,
+) -> anyhow::Result<()> {
+    let address = format!("unread-plan-{inbox}@example.com");
+    sqlx::query!(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider) \
+         VALUES ($1, $2, $3, $4, 'GMAIL')",
+        link,
+        format!("macro|{address}"),
+        format!("unread-plan-{inbox}"),
+        address,
+    )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// One message for each of the inbox's threads `from..=to`, dated with its
+/// thread.
+async fn insert_unread_plan_messages(
+    connection: &mut sqlx::PgConnection,
+    link: Uuid,
+    inbox: usize,
+    from: i32,
+    to: i32,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, internal_date_ts)
+           SELECT md5($2 || 'message-' || i)::uuid, md5($2 || i)::uuid, $1,
+                  '2026-02-01'::timestamptz - i * interval '1 minute' - $3 * interval '30 seconds'
+           FROM generate_series($4::int, $5::int) i"#,
+        link,
+        unread_plan_prefix(inbox),
+        inbox as f64,
+        from,
+        to,
+    )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Prepares the Important tab's unread page as `unread_important`.
+async fn prepare_unread_important(connection: &mut sqlx::PgConnection) -> anyhow::Result<()> {
+    let view = crate::domain::models::UNREAD_IMPORTANT_VIEW;
+    let filter = crate::domain::models::unread_important_filter();
+    let sql = super::query::debug_build_query_sql(&view, &filter);
+    sqlx::raw_sql(&format!(
+        "PREPARE unread_important(boolean, uuid[], timestamptz, timestamptz, uuid, bigint, bigint) AS {sql}"
+    ))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// A page of 101 from `unread_important` over `links` after `cursor` (three
+/// SQL literals), with the top node of its `EXPLAIN (ANALYZE, BUFFERS)`.
+async fn execute_unread_important(
+    connection: &mut sqlx::PgConnection,
+    links: &[Uuid],
+    cursor: &str,
+) -> anyhow::Result<(Vec<Uuid>, serde_json::Value)> {
+    let links = links
+        .iter()
+        .map(Uuid::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    // EXECUTE accepts SQL literals, not bind parameters. Only typed fixture
+    // UUIDs and the cursor timestamp enter them.
+    let execute = format!("EXECUTE unread_important(FALSE, '{{{links}}}', {cursor}, 101, 101)");
+    let ids: Vec<Uuid> = sqlx::query_scalar(&execute)
+        .fetch_all(&mut *connection)
+        .await?;
+    let plan: serde_json::Value = sqlx::query_scalar(&format!(
+        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {execute}"
+    ))
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok((ids, plan[0]["Plan"].clone()))
+}
+
+/// Rows the plan read from `email_threads`: returned plus filtered out, over
+/// every loop. Postgres 18 reports per-loop rows as fractions.
+fn email_thread_rows_touched(plan: &serde_json::Value) -> f64 {
+    let own = if plan["Relation Name"] == "email_threads" {
+        (plan["Actual Rows"].as_f64().unwrap_or(0.0)
+            + plan["Rows Removed by Filter"].as_f64().unwrap_or(0.0))
+            * plan["Actual Loops"].as_f64().unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    own + plan["Plans"].as_array().map_or(0.0, |children| {
+        children.iter().map(email_thread_rows_touched).sum::<f64>()
+    })
+}
+
+/// Shared buffers a plan's top node read, its children's included.
+fn plan_buffers(plan: &serde_json::Value) -> f64 {
+    plan["Shared Hit Blocks"].as_f64().unwrap_or(0.0)
+        + plan["Shared Read Blocks"].as_f64().unwrap_or(0.0)
 }

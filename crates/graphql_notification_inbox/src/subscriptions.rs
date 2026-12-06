@@ -12,7 +12,10 @@ use graphql_soup::SoupEntityEdges;
 use crate::{
     context::NotificationInboxGraphqlContext,
     inputs::NotificationInboxScopeInput,
-    objects::{GraphqlNotificationInboxPatch, GraphqlNotificationInboxUnreadCount},
+    navigation_unread::{DRIFT_CHECK_EVERY, DRIFT_CHECKED_STREAMS, follow},
+    objects::{
+        GraphqlNavigationUnread, GraphqlNotificationInboxPatch, GraphqlNotificationInboxUnreadCount,
+    },
 };
 
 /// How long triggers are collected before the unread counts are counted
@@ -148,6 +151,56 @@ impl<E: SoupEntityEdges> NotificationInboxSubscriptionRoot<E> {
             }
             yield Err(async_graphql::Error::new(
                 "notification inbox subscription ended; resubscribe",
+            ));
+        })
+    }
+
+    /// What the navigation shows as unread beside Notifications, Channels
+    /// and Mail: the current counts at once, then the counts again each
+    /// time they change, on this device or another. Each payload is
+    /// complete. Changes within a second arrive as one payload. `mail` is
+    /// null while Mail cannot be counted. The stream ends with an error when
+    /// its sources end or the inbox's count fails, after which the client
+    /// resubscribes.
+    async fn navigation_unread_updates(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<
+        impl Stream<Item = async_graphql::Result<GraphqlNavigationUnread>> + 'static,
+    > {
+        let user = require_authenticated_user(ctx)?;
+        let context = ctx.data::<NotificationInboxGraphqlContext>()?.clone();
+        let viewer = context.viewer(user.clone()).await?;
+        // Subscribed before the first count, so a change during it is not
+        // missed.
+        let triggers = context
+            .triggers
+            .subscribe(user, CandidateKeying::FiledEntity, false);
+
+        Ok(async_stream::stream! {
+            // Full counts are the stream's dearest read: a sample of
+            // streams makes them to check for drift.
+            let drift_check_every = rand::random_ratio(1, DRIFT_CHECKED_STREAMS)
+                .then_some(DRIFT_CHECK_EVERY);
+            let counts = follow(
+                context.service.clone(),
+                viewer,
+                triggers,
+                UNREAD_COALESCE_WINDOW,
+                drift_check_every,
+            );
+            futures::pin_mut!(counts);
+            while let Some(unread) = counts.next().await {
+                match unread {
+                    Ok(unread) => yield Ok(GraphqlNavigationUnread::new(&unread.inbox, unread.mail)),
+                    Err(error) => {
+                        tracing::error!(error = ?error, "navigation unread count failed");
+                        break;
+                    }
+                }
+            }
+            yield Err(async_graphql::Error::new(
+                "navigation unread counts are unavailable; resubscribe",
             ));
         })
     }

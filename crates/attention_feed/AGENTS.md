@@ -14,7 +14,9 @@ dropping it, and the reader refills from later candidate pages. Done yields
   clears read the replica; recomputes, undo, seen and done read the primary
   (`SoupCandidateSource::with_committed_reads`), or clients write stale state
   back over the Soup patch that announced the change.
-  `src/outbound/soup/test.rs` pins the routing.
+  `src/outbound/soup/test.rs` pins the routing. Mail's unread count
+  (`outbound/mail.rs`) is not a candidate read: it goes through the email
+  service, which reads the primary, so it sees the read it follows.
 - Revision, cursor and undo-token JSON is a wire format clients hold across
   deploys; `src/domain/models/test.rs` pins it.
 - Undo recomputes every key its token names on the primary, so GraphQL undos

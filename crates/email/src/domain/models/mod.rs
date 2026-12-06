@@ -49,6 +49,7 @@ pub use parsed_message::{ParsedLabel, ParsedMessage, ParsedThread};
 pub use preview::{
     EmailThreadPreview, EnrichedEmailThreadPreview, GetEmailsRequest, MAX_PREVIEW_PAGE,
     PreviewCursorPage, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
+    UNREAD_IMPORTANT_COUNTED, UNREAD_IMPORTANT_VIEW, unread_important_filter,
 };
 pub use sender_policy::SenderPolicy;
 pub use thread::{EmailThreadMetadata, Thread, ThreadRow};

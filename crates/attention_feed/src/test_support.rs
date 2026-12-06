@@ -581,14 +581,20 @@ impl FeedNotifications for FakeNotifications {
     }
 }
 
-/// Records archive and unarchive calls.
+/// Records archive and unarchive calls, and answers the unread Mail count.
 #[derive(Clone, Default)]
 pub struct FakeMail {
     /// Every `(thread, archived)` call, in order.
     pub calls: Arc<Mutex<Vec<(Uuid, bool)>>>,
+    /// What Mail lists as unread Important.
+    pub unread_important: Arc<Mutex<u32>>,
 }
 
 impl FeedMail for FakeMail {
+    async fn unread_important(&self, _user: MacroUserIdStr<'static>) -> Result<u32, Report> {
+        Ok(*self.unread_important.lock().unwrap())
+    }
+
     async fn set_archived(
         &self,
         _user: MacroUserIdStr<'static>,

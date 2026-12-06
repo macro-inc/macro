@@ -677,6 +677,13 @@ impl EmailService for CountingEmailService {
         Err(test_email_err())
     }
 
+    async fn count_unread_important_threads(
+        &self,
+        _macro_id: MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
+        Err(test_email_err())
+    }
+
     async fn set_thread_archived(
         &self,
         user_id: MacroUserIdStr<'static>,

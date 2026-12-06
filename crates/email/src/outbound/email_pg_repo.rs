@@ -308,6 +308,24 @@ impl EmailRepo for EmailPgRepo {
         .map_err(EmailErr::from)
     }
 
+    async fn count_unread_important_threads(
+        &self,
+        link_ids: &[Uuid],
+        cap: u32,
+        user_id: MacroUserIdStr<'_>,
+    ) -> Result<u32, EmailErr> {
+        dynamic::count_first_page(
+            &self.pool,
+            link_ids,
+            cap,
+            &crate::domain::models::UNREAD_IMPORTANT_VIEW,
+            &crate::domain::models::unread_important_filter(),
+            user_id.as_ref(),
+        )
+        .await
+        .map_err(|error| EmailErr::RepoErr(error.into()))
+    }
+
     async fn attachments_by_thread_ids(
         &self,
         thread_ids: &[Uuid],

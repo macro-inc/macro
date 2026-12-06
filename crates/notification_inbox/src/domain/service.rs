@@ -173,6 +173,14 @@ pub trait NotificationInboxService: Send + Sync + 'static {
         unread: UnreadRows,
         groups: Vec<FeedKey>,
     ) -> impl Future<Output = Result<UnreadRows, FeedError>> + Send;
+
+    /// How many threads the viewer's Mail view lists as unread Important:
+    /// the number beside Mail. Mail counts its own list, not inbox rows, so
+    /// the number is the list's row count; counting stops at mail's cap.
+    fn unread_mail(
+        &self,
+        viewer: FeedViewer,
+    ) -> impl Future<Output = Result<u32, FeedError>> + Send;
 }
 
 /// The notification inbox service over the shared feed layer.
@@ -1146,5 +1154,17 @@ where
         groups: Vec<FeedKey>,
     ) -> Result<UnreadRows, FeedError> {
         Ok(self.recount_unread(&viewer, unread, groups).await?)
+    }
+
+    #[tracing::instrument(
+        name = "notification_inbox.unread_mail",
+        skip_all,
+        fields(threads = tracing::field::Empty),
+        err
+    )]
+    async fn unread_mail(&self, viewer: FeedViewer) -> Result<u32, FeedError> {
+        let threads = self.acknowledger.unread_mail(&viewer).await?;
+        tracing::Span::current().record("threads", threads);
+        Ok(threads)
     }
 }
