@@ -13,7 +13,7 @@ use super::chart_format::{self, ChartFormat};
 use super::chart_sheet::Sheet;
 use super::chart_type::{self, Target};
 use super::chart_workbook::{self, SheetData};
-use super::ops::ChartSeriesData;
+use super::ops::{ChartCellEdit, ChartDataRanges, ChartSeriesData};
 use super::parts;
 use super::shapes;
 use super::xmlutil::{LN_ORDER, SP_PR_ORDER, esc, replace_fill, solid_fill};
@@ -486,6 +486,50 @@ pub(crate) fn set_data(
         pres.pkg.write(&book, updated, None);
     }
     Ok(())
+}
+
+/// `setChartCells`: writes cells of a chart's embedded workbook and reads
+/// the chart's caches back from them.
+pub(crate) fn set_cells(
+    pres: &mut Presentation,
+    slide_part: &str,
+    shape: u32,
+    cells: &[ChartCellEdit],
+    ranges: Option<&ChartDataRanges>,
+) -> Result<()> {
+    let part = chart_part(pres, slide_part, shape)?;
+    let sheet_name = {
+        let doc = pres.xml(&part)?;
+        let plot = editable_plot(doc.as_ref())?;
+        chart_cells::data_sheet(doc.as_ref(), plot)
+    }
+    .ok_or_else(|| Error::InvalidEdit("the chart's data is not in its workbook's cells".into()))?;
+    let book = workbook_part(pres, &part)?
+        .ok_or_else(|| Error::InvalidEdit("the chart has no embedded workbook".into()))?;
+    let bytes = pres.pkg.read(&book)?.into_owned();
+    let mut sheet = Sheet::open(&bytes, &sheet_name)?;
+    let doc = pres.xml_mut(&part)?;
+    let plot = editable_plot(doc)?;
+    chart_cells::set_cells(doc, plot, &mut sheet, &sheet_name, cells, ranges)?;
+    pres.pkg.write(&book, sheet.save()?, None);
+    Ok(())
+}
+
+/// Where an editable chart's data lives in its embedded workbook (for the
+/// outline), when its formulas name one sheet's rows or columns.
+pub(crate) fn data_source(
+    pres: &mut Presentation,
+    part: &str,
+    doc: &XmlDoc,
+) -> Option<crate::inspect::ChartDataSource> {
+    let plot = editable_plot(doc).ok()?;
+    let (sheet, ranges) = chart_cells::data_ranges(doc, plot)?;
+    let workbook = workbook_part(pres, part).ok()??;
+    Some(crate::inspect::ChartDataSource {
+        workbook,
+        sheet,
+        ranges,
+    })
 }
 
 /// `setChartType`: rebuilds a chart's plot as another type.

@@ -297,6 +297,13 @@ impl PptxDocument {
         self.pres().media_bytes(part).map_err(js_err)
     }
 
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    #[wasm_bindgen(js_name = embeddedBytes)]
+    pub fn embedded_bytes(&mut self, part: &str) -> Result<Vec<u8>, JsError> {
+        self.pres().embedded_bytes(part).map_err(js_err)
+    }
+
     /// A slide's clickable areas as JSON (`LinkRegion[]`): linked text, then
     /// linked shapes.
     #[wasm_bindgen(js_name = linkRegions)]
