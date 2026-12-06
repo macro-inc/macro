@@ -1,4 +1,4 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -9,14 +9,9 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import BriefcaseIcon from '@macro-inc/entity-icons/svg/briefcase.svg';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { whenSummary } from '../../../core/when-summary';
-import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
-import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
-import { formatReminderOffset } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCalendar } from '../parts/ComposerCalendar';
 import { ComposerConference } from '../parts/ComposerConference';
@@ -32,19 +27,12 @@ import { ComposerGuestsGroup } from '../rows/ComposerGuestsGroup';
 import { ComposerRow } from '../rows/ComposerRow';
 import { ComposerSummary } from '../rows/ComposerSummary';
 import { ComposerTextRow } from '../rows/ComposerTextRow';
+import { useComposerSummaryText } from '../rows/composer-summary-text';
 import { CalendarComposerIdentity } from './CalendarComposerIdentity';
 import { ComposerBusy } from './ComposerBusy';
 import { ComposerReminderSelect } from './ComposerReminderSelect';
 
 type ComposerGroup = 'date' | 'guests' | 'calendar';
-
-function summaryDetails(...parts: (string | undefined)[]) {
-  return parts.filter((part) => part !== undefined && part !== '').join(', ');
-}
-
-function continuingLabel(label: string) {
-  return label.charAt(0).toLocaleLowerCase(formatLocale()) + label.slice(1);
-}
 
 export function DesktopComposerFields(props: {
   pinned?: boolean;
@@ -53,7 +41,6 @@ export function DesktopComposerFields(props: {
   children?: JSX.Element;
 }) {
   const model = useCalendarComposer();
-  const namesPlace = useCalendarTimeZoneSettingFlag();
   const controller = model.controller;
   // The field tree is mounted once for the entire composer session.
   const [openGroups, setOpenGroups] = createStore<
@@ -72,51 +59,8 @@ export function DesktopComposerFields(props: {
         if (region?.isConnected) focusFirstControl(region);
       });
   };
-  const dateTitle = () =>
-    whenSummary(
-      model.state().start,
-      model.state().end,
-      model.state().allDay,
-      model.range.timeFormat ?? '12-hour',
-      formatLocale(),
-      ', '
-    );
-  const dateDetail = () => {
-    const zone = model.state().allDay
-      ? undefined
-      : composerTimeZoneLabel(
-          model.timeZone(),
-          namesPlace(),
-          model.state().start
-        );
-    const repeat = controller.selectedRecurrenceOption().label;
-    return summaryDetails(zone, zone ? continuingLabel(repeat) : repeat);
-  };
-  const guestDetail = () =>
-    summaryDetails(
-      model.guestPolicy.value.canModify ? t('calendar.modifyEvent') : undefined,
-      model.guestPolicy.value.canInviteOthers
-        ? t('calendar.canInviteOthers')
-        : undefined,
-      model.guestPolicy.value.canSeeOtherGuests
-        ? t('calendar.seeGuestList')
-        : undefined
-    );
-  const calendarDetail = () =>
-    summaryDetails(
-      controller.reminderMinutes().length
-        ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
-        : t('calendar.addReminder'),
-      model.transparency() === 'transparent'
-        ? t('calendar.free').toLowerCase()
-        : t('calendar.busy').toLowerCase(),
-      match(model.visibility())
-        .with('private', 'confidential', () =>
-          t('calendar.visibilityPrivate').toLowerCase()
-        )
-        .with('public', () => t('calendar.visibilityPublic').toLowerCase())
-        .otherwise(() => t('calendar.visibilityDefaultSummary'))
-    );
+  const { dateTitle, dateDetail, guestDetail, calendarDetail } =
+    useComposerSummaryText();
   const date = () =>
     openGroups.date ? (
       <div ref={(element) => (groupRegions.date = element)}>

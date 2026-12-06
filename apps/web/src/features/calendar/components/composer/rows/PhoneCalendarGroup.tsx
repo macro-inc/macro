@@ -17,9 +17,11 @@ import { ComposerCustomReminder } from '../parts/ComposerCustomReminder';
 import { PhoneMenu } from '../phone-menu/PhoneMenu';
 import { PhoneMenuChoice } from '../phone-menu/PhoneMenuChoice';
 import { ComposerSummary } from './ComposerSummary';
+import { useComposerSummaryText } from './composer-summary-text';
 
 export function PhoneCalendarGroup() {
   const model = useCalendarComposer();
+  const summary = useComposerSummaryText();
   const menus = usePhoneComposerMenu();
   const [open, setOpen] = createSignal(false);
   const [customReminder, setCustomReminder] = createSignal(false);
@@ -87,7 +89,7 @@ export function PhoneCalendarGroup() {
                       t('calendar.chooseCalendar')}
                   </span>
                 }
-                detail={`${reminderLabel()}, ${busyLabel().toLowerCase()}, ${visibilityLabel().toLowerCase()}`}
+                detail={summary.calendarDetail()}
                 onOpen={() => {
                   setOpen(true);
                   queueMicrotask(() => {

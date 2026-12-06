@@ -1,5 +1,5 @@
 import { splitLocalDateTime } from '@app/components/date-time-range/time-options';
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { SheetRow } from '@components/app/mobile/SheetRow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
@@ -17,9 +17,6 @@ import {
   Show,
 } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { whenSummary } from '../../../core/when-summary';
-import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
-import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 import { revealWhenPicker } from '../../../primitives/reveal-when-picker';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import { useCalendarPreferences } from '../../../utils/preferences';
@@ -30,13 +27,14 @@ import { WhenDate } from '../when/WhenDate';
 import { WhenMonth } from '../when/WhenMonth';
 import { WhenTime } from '../when/WhenTime';
 import { ComposerSummary } from './ComposerSummary';
+import { useComposerSummaryText } from './composer-summary-text';
 
 export function PhoneDateGroup(props: {
   scrollElement: Accessor<HTMLElement | undefined>;
 }) {
   const [preferences] = useCalendarPreferences();
   const model = useCalendarComposer();
-  const namesPlace = useCalendarTimeZoneSettingFlag();
+  const summary = useComposerSummaryText();
   const when = model.when;
   const [open, setOpen] = createSignal(false);
   const startId = createUniqueId();
@@ -102,26 +100,8 @@ export function PhoneDateGroup(props: {
                 disabled={
                   model.fieldIsDisabled('start') && model.fieldIsDisabled('end')
                 }
-                title={whenSummary(
-                  model.state().start,
-                  model.state().end,
-                  model.state().allDay,
-                  model.range.timeFormat ?? '12-hour',
-                  formatLocale(),
-                  ', '
-                )}
-                detail={[
-                  model.state().allDay
-                    ? undefined
-                    : composerTimeZoneLabel(
-                        model.timeZone(),
-                        namesPlace(),
-                        model.state().start
-                      ),
-                  model.controller.selectedRecurrenceOption().label,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
+                title={summary.dateTitle()}
+                detail={summary.dateDetail()}
                 onOpen={() => {
                   setOpen(true);
                   queueMicrotask(() => {

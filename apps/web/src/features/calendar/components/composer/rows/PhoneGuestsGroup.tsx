@@ -16,6 +16,7 @@ import { MobileComposerPeoplePage } from '../../../views/composer/mobile/MobileC
 import { ComposerGuestRows } from '../parts/ComposerGuestRows';
 import { PhoneMenuTrigger } from '../phone-menu/PhoneMenuTrigger';
 import { ComposerSummary } from './ComposerSummary';
+import { useComposerSummaryText } from './composer-summary-text';
 
 export function PhoneGuestsGroup() {
   const model = useCalendarComposer();
@@ -36,12 +37,7 @@ export function PhoneGuestsGroup() {
       picker?.querySelector<HTMLButtonElement>('button')?.click()
     );
   };
-  const selectedPermissions = () =>
-    GUEST_PERMISSIONS.filter(
-      (permission) => model.guestPolicy.value[permission.key]
-    )
-      .map((permission) => t(permission.label))
-      .join(', ');
+  const summary = useComposerSummaryText();
   return (
     <SheetGroup aria-label={t('mobile.people')}>
       <Show
@@ -59,7 +55,7 @@ export function PhoneGuestsGroup() {
                   : t('calendar.guestSummaryEmpty')
               }
               detail={
-                model.guests.selected.length ? selectedPermissions() : undefined
+                model.guests.selected.length ? summary.guestDetail() : undefined
               }
               empty={model.guests.selected.length === 0}
               onOpen={reveal}
