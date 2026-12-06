@@ -1,0 +1,19 @@
+.github/workflows/connect_tests.yml
+  s_e5dd35fcd7f420::t_c3cead9043f0b3 16-18,20-22,25-27,29-34,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2e74c15cbd054a5821f43558466ee65f3f0c338",
+  "prompts": {},
+  "sessions": {
+    "s_e5dd35fcd7f420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee3ba887-a67b-447d-8eb0-52410483dedb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
