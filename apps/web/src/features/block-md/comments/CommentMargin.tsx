@@ -19,6 +19,7 @@ import {
   For,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentThreadDrawer } from './CommentThreadDrawer';
@@ -101,7 +102,12 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
   const hover = createCommentHover({
     editor: () => state.editor.md.editor,
     marks: () => commentState.marks,
-    hasCard: (markId) => !!threadPositions[markId]?.layout,
+    // A card renders for a loaded thread with a layout, not a layout alone.
+    hasCard: (markId) =>
+      !!threadPositions[markId]?.layout &&
+      Object.values(commentState.threads).some(
+        (thread) => thread?.anchorId === markId
+      ),
     enabled: () => !isTouchDevice(),
   });
   const cardHighlight = (thread: Root) => {
@@ -146,6 +152,10 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
             <Show when={thread}>
               {(thread) => {
                 const layout = () => threadPositions[thread().anchorId]?.layout;
+                // A card replaced under a still pointer (a draft becoming a
+                // comment) never gets its pointerleave.
+                const anchorId = untrack(() => thread().anchorId);
+                onCleanup(() => hover.release(anchorId));
                 return (
                   <Show when={layout()}>
                     {(layout) => (

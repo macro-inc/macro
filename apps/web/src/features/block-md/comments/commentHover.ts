@@ -87,5 +87,9 @@ export function createCommentHover(options: {
     setHoveredMarkId: (markId: MarkId | null) => {
       if (options.enabled()) setHoveredMarkId(markId);
     },
+    /** Clears the hover if it belongs to `markId`, as its card unmounts. */
+    release: (markId: MarkId) => {
+      if (hoveredMarkId() === markId) setHoveredMarkId(null);
+    },
   };
 }

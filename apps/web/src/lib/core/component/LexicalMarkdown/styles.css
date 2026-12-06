@@ -635,11 +635,13 @@ mark {
 
 /* Hovering the mark or its margin card. */
 .md-mark.comment.hovered {
-  background: oklch(from var(--color-yellow) l c h / 0.22);
+  background: oklch(from var(--color-yellow) l c h / 0.26);
+  border-bottom-color: oklch(from var(--color-yellow) l c h / 0.7);
 }
 
 .md-mark-overlap.comment.hovered {
-  background: oklch(from var(--color-yellow) l c h / 0.3);
+  background: oklch(from var(--color-yellow) l c h / 0.34);
+  border-bottom-color: oklch(from var(--color-yellow) l c h / 0.8);
 }
 
 .md-mark.selected.comment {
@@ -670,7 +672,8 @@ mark {
   padding-bottom: 0;
 }
 
-.md-mark.selected.comment[data-comment-resolved] {
+.md-mark.selected.comment[data-comment-resolved],
+.md-mark.hovered.comment[data-comment-resolved] {
   border-bottom: 2px dotted oklch(from var(--color-yellow) l c h / 0.5);
   padding-bottom: 2px;
 }

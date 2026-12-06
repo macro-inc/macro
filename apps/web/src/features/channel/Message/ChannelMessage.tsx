@@ -151,10 +151,19 @@ function RegularMessageLayout(props: {
           classList={{ 'flex-wrap': !narrow, 'min-h-6': narrow }}
         >
           <div class="flex items-baseline gap-1 min-w-0">
-            <Message.SenderName />
+            {/* Beside the inline actions the name gives way first (it takes
+                only the room left, up to its own width), then the time,
+                whose tooltip keeps the full date. */}
+            <Message.SenderName
+              class={narrow ? 'min-w-0 grow basis-0 max-w-max' : undefined}
+            />
             <Message.AgentBadge />
-            <Message.Timestamp class="shrink-0" />
-            <Message.EditedIndicator class="shrink-0" />
+            <Message.Timestamp
+              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
+            />
+            <Message.EditedIndicator
+              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
+            />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
           <Show when={narrow}>
@@ -225,7 +234,11 @@ function GroupedMessageLayout(props: {
 
 export function ChannelMessage(props: ChannelMessageProps) {
   const drawerManager = useMessageActionDrawer();
-  const isGrouped = () => props.listMeta?.isGroupedWithPrevious === true;
+  // A narrow card (a document comment) has no room above a grouped row for
+  // its floating toolbar, so every message there keeps its own header.
+  const narrow = useCollapseLongContent();
+  const isGrouped = () =>
+    props.listMeta?.isGroupedWithPrevious === true && !narrow;
 
   return (
     <MaybeSwipeToReplyRow message={props.message} actions={props.actions}>

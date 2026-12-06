@@ -126,6 +126,5 @@ test('narrow comment message actions fit beside the sender and timestamp', async
     expect((await visibleBox(button)).height).toBe(24);
   }
 
-  test.fail(true, 'A full date can extend under the inline toolbar at 280px');
   expect(timestampBox.x + timestampBox.width).toBeLessThanOrEqual(toolbarBox.x);
 });
