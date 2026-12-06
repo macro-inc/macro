@@ -19,8 +19,8 @@ guide](../../docs/development/database.md), `migration-review` and
 
 ## Gotchas
 
-- Preserve oversized dependency backfills, ordered locks and 40001 retries; see [properties](../properties/README.md).
-- `resolve_task_access_scope` is read-only; callers authorize and lock writes.
+- Dependency backfill, locking and retry rules: [properties](../properties/README.md).
+- Immutable task bindings and scope queries: [README](README.md#task-catalog-bindings).
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry `source_items` triggers: DDL locking one stalls writers to all five, so
   set a short `lock_timeout`; batch mass updates, and writers stay READ
