@@ -157,6 +157,44 @@ async fn scanner_recovers_managed_rest_sends_without_resurrecting_legacy_sends(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "test/fixtures", scripts("fetch_pending_scheduled_messages"))
 )]
+async fn scanner_recovers_plain_send_whose_queue_write_was_lost(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let message_id = Uuid::parse_str("00000000-0000-0000-0000-00000000f504")?;
+    sqlx::query!(
+        "UPDATE email_messages SET is_sent = false WHERE id = $1",
+        message_id
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        !fetch_pending_scheduled_messages(&pool)
+            .await?
+            .iter()
+            .any(|row| row.message_id == message_id)
+    );
+
+    // Plain Send commits a non-draft schedule with no attempt and no claim.
+    // If the queue write after the commit is lost, only the sweep can deliver it.
+    sqlx::query!(
+        "UPDATE email_scheduled_messages SET send_recoverable = true WHERE message_id = $1",
+        message_id
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        fetch_pending_scheduled_messages(&pool)
+            .await?
+            .iter()
+            .any(|row| row.message_id == message_id)
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "test/fixtures", scripts("fetch_pending_scheduled_messages"))
+)]
 async fn fetch_pending_returns_correct_link_ids(pool: Pool<Postgres>) -> Result<()> {
     let results = fetch_pending_scheduled_messages(&pool).await?;
 
