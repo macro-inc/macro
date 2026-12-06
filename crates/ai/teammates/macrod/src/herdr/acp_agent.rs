@@ -34,9 +34,16 @@ use super::cli::{AgentLaunch, HerdrCli, HerdrError};
 use super::hub::title_from;
 use super::store::{Record, Store};
 use super::tail::Cursor;
+use crate::acp_line;
 use crate::private_file;
 use agent_client_protocol::schema::v1::{
-    ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo, StopReason,
+    CancelNotification, HttpHeader, InitializeRequest, ListSessionsRequest, ListSessionsResponse,
+    LoadSessionRequest, McpServer, NewSessionRequest, Notification as RpcNotification,
+    PromptRequest, Request as RpcRequest, RequestId, Response as RpcResponse,
+    SessionConfigOptionValue, SessionId, SessionInfo, SetSessionConfigOptionRequest, StopReason,
+};
+use agent_client_protocol::{
+    Error, ErrorCode, JsonRpcMessage as _, RawJsonRpcMessage, RawJsonRpcParams,
 };
 use agent_fold_core::transcript::{Fold, LogEvent};
 use agent_runtime_protocol_core::credential::{
@@ -181,50 +188,51 @@ pub(crate) struct AdapterOptions {
     pub agent_args: Vec<String>,
 }
 
-#[derive(Debug)]
-struct RpcError {
-    code: i64,
-    message: String,
-    data: Option<Value>,
+fn internal_error(message: impl Into<String>) -> Error {
+    Error::new(ErrorCode::InternalError.into(), message)
 }
 
-impl RpcError {
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            code: -32603,
-            message: message.into(),
-            data: None,
-        }
-    }
-
-    fn invalid(message: impl Into<String>) -> Self {
-        Self {
-            code: -32602,
-            message: message.into(),
-            data: None,
-        }
-    }
-
-    /// A prompt that was stopped before it was typed into the TUI. Answering
-    /// `cancelled` would read in Macro as a message the agent saw.
-    fn not_delivered() -> Self {
-        let notice = FailureNotice {
-            kind: FailureNoticeKind::PromptNotDelivered,
-            title: "Message not delivered".to_owned(),
-            body: "The turn running in Herdr was stopped before this message was typed in, so the agent never received it. Send it again.".to_owned(),
-            link: None,
-        };
-        Self {
-            code: -32603,
-            message: "the prompt was stopped before it reached the native agent".to_owned(),
-            data: serde_json::to_value(notice).ok(),
-        }
-    }
+fn invalid_params(message: impl Into<String>) -> Error {
+    Error::new(ErrorCode::InvalidParams.into(), message)
 }
 
-impl From<HerdrError> for RpcError {
+/// A prompt that was stopped before it was typed into the TUI. Answering
+/// `cancelled` would read in Macro as a message the agent saw.
+fn not_delivered() -> Error {
+    let notice = FailureNotice {
+        kind: FailureNoticeKind::PromptNotDelivered,
+        title: "Message not delivered".to_owned(),
+        body: "The turn running in Herdr was stopped before this message was typed in, so the agent never received it. Send it again.".to_owned(),
+        link: None,
+    };
+    internal_error("the prompt was stopped before it reached the native agent")
+        .data(serde_json::to_value(notice).ok())
+}
+
+impl From<HerdrError> for Error {
     fn from(error: HerdrError) -> Self {
-        Self::internal(error.to_string())
+        internal_error(error.to_string())
+    }
+}
+
+/// Decode a request's params as the schema type its method takes.
+fn params<Params: serde::de::DeserializeOwned>(params: Value) -> Result<Params, Error> {
+    serde_json::from_value(params).map_err(|error| invalid_params(error.to_string()))
+}
+
+/// The schema skips `mcpServers` entries it cannot read; a session missing
+/// one of its servers would start without saying so, so refuse it instead.
+fn every_mcp_server_fits(params: &Value, decoded: &[McpServer]) -> Result<(), Error> {
+    let sent = params
+        .get("mcpServers")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    if sent == decoded.len() {
+        Ok(())
+    } else {
+        Err(invalid_params(
+            "an mcpServers entry does not fit the ACP schema",
+        ))
     }
 }
 
@@ -276,41 +284,64 @@ pub async fn run(options: AdapterOptions) -> rootcause::Result<()> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Some(line) = lines.next_line().await? {
         while requests.try_join_next().is_some() {}
-        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+        if line.trim().is_empty() {
             continue;
+        }
+        let message = match serde_json::from_str::<RawJsonRpcMessage>(&line) {
+            Ok(message) => message,
+            Err(error) => {
+                let error = if error.is_data() {
+                    Error::invalid_request()
+                } else {
+                    Error::parse_error()
+                };
+                adapter.respond(RequestId::Null, Err(error));
+                continue;
+            }
         };
-        let id = message.get("id").filter(|id| !id.is_null()).cloned();
-        let params = message.get("params").cloned().unwrap_or(Value::Null);
-        match (message.get("method").and_then(Value::as_str), id) {
-            (Some(method), Some(id)) => {
+        match message {
+            RawJsonRpcMessage::Request(RpcRequest { id, method, params }) => {
                 let adapter = adapter.clone();
-                let method = method.to_owned();
+                let params = params.map_or(Value::Null, RawJsonRpcParams::into_value);
                 requests.spawn(async move {
-                    let prompt_session = if method == "session/prompt" {
-                        adapter.session(&params).ok()
-                    } else {
-                        None
-                    };
+                    // Taken here rather than in the prompt handler, which
+                    // also runs while a prompt already holds it.
+                    let prompt_session = PromptRequest::matches_method(&method)
+                        .then(|| <PromptRequest as serde::Deserialize>::deserialize(&params).ok())
+                        .flatten()
+                        .and_then(|request| adapter.session(&request.session_id).ok());
                     if prompt_session
                         .as_ref()
                         .is_some_and(|session| session.prompt_pending.swap(true, Ordering::SeqCst))
                     {
-                        adapter.respond(
-                            id,
-                            Err(RpcError::invalid("a prompt is already in progress")),
-                        );
+                        adapter.respond(id, Err(invalid_params("a prompt is already in progress")));
                         return;
                     }
+                    let _pending = prompt_session
+                        .as_ref()
+                        .map(|session| PromptPending(&session.prompt_pending));
                     adapter.respond_to_request(id, &method, params).await;
-                    if let Some(session) = prompt_session {
-                        session.prompt_pending.store(false, Ordering::SeqCst);
-                    }
                 });
             }
-            (Some("session/cancel"), None) => adapter.cancel(&params),
-            (Some(_), None) => {}
-            (None, Some(id)) => adapter.answered(&id, message),
-            (None, None) => {}
+            RawJsonRpcMessage::Notification(RpcNotification { method, params })
+                if CancelNotification::matches_method(&method) =>
+            {
+                match self::params::<CancelNotification>(
+                    params.map_or(Value::Null, RawJsonRpcParams::into_value),
+                ) {
+                    Ok(cancel) => adapter.cancel(&cancel.session_id),
+                    Err(error) => {
+                        tracing::warn!(error = %error.message, "session/cancel params do not fit their schema");
+                    }
+                }
+            }
+            RawJsonRpcMessage::Notification(_) => {}
+            RawJsonRpcMessage::Response(RpcResponse::Result { id, result }) => {
+                adapter.answered(&id, Ok(result));
+            }
+            RawJsonRpcMessage::Response(RpcResponse::Error { id, error }) => {
+                adapter.answered(&id, Err(error));
+            }
         }
     }
     shutdown.cancel();
@@ -326,7 +357,7 @@ struct Adapter {
     store: Store,
     shutdown: CancellationToken,
     out: mpsc::UnboundedSender<Value>,
-    pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+    pending: Mutex<HashMap<RequestId, oneshot::Sender<Result<Value, Error>>>>,
     next_id: AtomicU64,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     herdr: Option<HerdrCli>,
@@ -340,7 +371,7 @@ struct Adapter {
 struct Session {
     id: String,
     cwd: PathBuf,
-    mcp_servers: Vec<Value>,
+    mcp_servers: Vec<McpServer>,
     model: Mutex<String>,
     effort: Mutex<Option<String>>,
     native_id: Mutex<Option<String>>,
@@ -359,6 +390,15 @@ struct PermissionEpoch(Arc<AtomicU64>);
 impl Drop for PermissionEpoch {
     fn drop(&mut self) {
         self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Holds [`Session::prompt_pending`] for one Macro prompt.
+struct PromptPending<'a>(&'a AtomicBool);
+
+impl Drop for PromptPending<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -444,17 +484,11 @@ impl Adapter {
         let _ = self.out.send(message);
     }
 
-    fn respond(&self, id: Value, result: Result<Value, RpcError>) {
-        self.send(match result {
-            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-            Err(error) => {
-                let mut body = json!({"code": error.code, "message": error.message});
-                if let Some(data) = error.data {
-                    body["data"] = data;
-                }
-                json!({"jsonrpc": "2.0", "id": id, "error": body})
-            }
-        });
+    fn respond(&self, id: RequestId, result: Result<Value, Error>) {
+        match serde_json::to_value(RawJsonRpcMessage::response(id, result)) {
+            Ok(message) => self.send(message),
+            Err(error) => tracing::warn!(%error, "could not encode an ACP response"),
+        }
     }
 
     fn notify_update(&self, session: &str, update: Value) {
@@ -465,42 +499,39 @@ impl Adapter {
         }));
     }
 
-    /// Send a request to the client and wait for its answer.
-    async fn call(&self, method: &str, params: Value) -> Option<Value> {
-        let id = format!(
+    /// Send a request to the client and wait for its answer: `None` when
+    /// the client went away first.
+    async fn call(&self, method: &str, params: Value) -> Option<Result<Value, Error>> {
+        let id = RequestId::Str(format!(
             "macrod-herdr-{}",
             self.next_id.fetch_add(1, Ordering::Relaxed)
-        );
+        ));
         let (tx, rx) = oneshot::channel();
-        lock(&self.pending).insert(Value::String(id.clone()).to_string(), tx);
+        lock(&self.pending).insert(id.clone(), tx);
         self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
         let answer = tokio::select! {
             answer = rx => answer.ok(),
             () = self.shutdown.cancelled() => None,
         };
-        lock(&self.pending).remove(&Value::String(id).to_string());
+        lock(&self.pending).remove(&id);
         answer
     }
 
-    fn answered(&self, id: &Value, message: Value) {
-        if let Some(waiter) = lock(&self.pending).remove(&id.to_string()) {
-            let _ = waiter.send(message);
+    fn answered(&self, id: &RequestId, answer: Result<Value, Error>) {
+        if let Some(waiter) = lock(&self.pending).remove(id) {
+            let _ = waiter.send(answer);
         }
     }
 
-    fn session(&self, params: &Value) -> Result<Arc<Session>, RpcError> {
-        let id = params
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| RpcError::invalid("missing sessionId"))?;
+    fn session(&self, id: &SessionId) -> Result<Arc<Session>, Error> {
         lock(&self.sessions)
-            .get(id)
+            .get(&*id.0)
             .cloned()
-            .ok_or_else(|| RpcError::invalid(format!("unknown session {id}")))
+            .ok_or_else(|| invalid_params(format!("unknown session {id}")))
     }
 
-    fn cancel(self: &Arc<Self>, params: &Value) {
-        let Ok(session) = self.session(params) else {
+    fn cancel(self: &Arc<Self>, session: &SessionId) {
+        let Ok(session) = self.session(session) else {
             return;
         };
         if let Some(cancel) = lock(&session.cancel).as_ref() {
@@ -543,9 +574,9 @@ impl Adapter {
         });
     }
 
-    async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, RpcError> {
-        match method {
-            "initialize" => Ok(json!({
+    async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, Error> {
+        if InitializeRequest::matches_method(method) {
+            Ok(json!({
                 "protocolVersion": 1,
                 "agentCapabilities": {
                     "loadSession": true,
@@ -555,42 +586,46 @@ impl Adapter {
                 },
                 "authMethods": [],
                 "agentInfo": {"name": "macrod-herdr", "version": env!("CARGO_PKG_VERSION")},
-            })),
-            "session/list" => {
-                let request = serde_json::from_value::<ListSessionsRequest>(params)
-                    .map_err(|error| RpcError::invalid(error.to_string()))?;
-                serde_json::to_value(self.list_sessions(request.cwd.as_deref()).await)
-                    .map_err(|error| RpcError::internal(error.to_string()))
-            }
-            "session/new" => self.new_session(&params),
-            SESSION_CREDENTIAL_METHOD => self.session_credential(&params).await,
-            "session/load" => self.load_session(&params).await,
-            "session/set_config_option" => {
-                let session = self.session(&params)?;
-                let value = params
-                    .get("value")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| RpcError::invalid("missing configuration value"))?;
-                match params.get("configId").and_then(Value::as_str) {
-                    Some(MODEL_CONFIG_ID) => self.set_model(&session, value).await,
-                    Some(effort::CONFIG_ID) if self.options.kind == TuiAgent::Codex => {
-                        self.set_effort(&session, value).await
-                    }
-                    _ => Err(RpcError::invalid("unsupported configuration option")),
+            }))
+        } else if ListSessionsRequest::matches_method(method) {
+            let request: ListSessionsRequest = self::params(params)?;
+            serde_json::to_value(self.list_sessions(request.cwd.as_deref()).await)
+                .map_err(Error::into_internal_error)
+        } else if NewSessionRequest::matches_method(method) {
+            let request: NewSessionRequest = self::params(params.clone())?;
+            every_mcp_server_fits(&params, &request.mcp_servers)?;
+            self.new_session(request)
+        } else if method == SESSION_CREDENTIAL_METHOD {
+            self.session_credential(&self::params(params)?).await
+        } else if LoadSessionRequest::matches_method(method) {
+            let request: LoadSessionRequest = self::params(params.clone())?;
+            every_mcp_server_fits(&params, &request.mcp_servers)?;
+            self.load_session(request).await
+        } else if SetSessionConfigOptionRequest::matches_method(method) {
+            let request: SetSessionConfigOptionRequest = self::params(params)?;
+            let session = self.session(&request.session_id)?;
+            let SessionConfigOptionValue::ValueId { value } = &request.value else {
+                return Err(invalid_params("unsupported configuration value"));
+            };
+            match &*request.config_id.0 {
+                MODEL_CONFIG_ID => self.set_model(&session, &value.0).await,
+                effort::CONFIG_ID if self.options.kind == TuiAgent::Codex => {
+                    self.set_effort(&session, &value.0).await
                 }
+                _ => Err(invalid_params("unsupported configuration option")),
             }
-            "session/prompt" => {
-                let session = self.session(&params)?;
-                let text = prompt_text(params.get("prompt").unwrap_or(&Value::Null));
-                self.prompt(&session, &text)
-                    .await
-                    .map(|stop| json!({"stopReason": stop}))
-            }
-            _ => Err(RpcError {
-                code: -32601,
-                message: format!("{method} is not supported"),
-                data: None,
-            }),
+        } else if PromptRequest::matches_method(method) {
+            let request: PromptRequest = self::params(params)?;
+            let session = self.session(&request.session_id)?;
+            let text = acp_line::prompt_text(&request.prompt);
+            self.prompt(&session, &text)
+                .await
+                .map(|stop| json!({"stopReason": stop}))
+        } else {
+            Err(Error::new(
+                ErrorCode::MethodNotFound.into(),
+                format!("{method} is not supported"),
+            ))
         }
     }
 
@@ -640,21 +675,12 @@ impl Adapter {
         )
     }
 
-    fn new_session(self: &Arc<Self>, params: &Value) -> Result<Value, RpcError> {
+    fn new_session(self: &Arc<Self>, request: NewSessionRequest) -> Result<Value, Error> {
         let id = uuid::Uuid::new_v4().to_string();
-        let cwd = params
-            .get("cwd")
-            .and_then(Value::as_str)
-            .map(PathBuf::from)
-            .ok_or_else(|| RpcError::invalid("missing cwd"))?;
         let session = Arc::new(Session {
             id: id.clone(),
-            cwd,
-            mcp_servers: params
-                .get("mcpServers")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
+            cwd: request.cwd,
+            mcp_servers: request.mcp_servers,
             model: Mutex::new(
                 self.options
                     .model
@@ -675,7 +701,7 @@ impl Adapter {
         Ok(json!({"sessionId": id, "configOptions": self.session_options(&session)}))
     }
 
-    fn save(&self, session: &Session, live: Option<&Live>) -> Result<(), RpcError> {
+    fn save(&self, session: &Session, live: Option<&Live>) -> Result<(), Error> {
         self.store
             .save(&Record {
                 version: 1,
@@ -692,34 +718,28 @@ impl Adapter {
                     .unwrap_or_default()
                     .as_secs(),
             })
-            .map_err(|error| RpcError::internal(format!("could not save native session: {error}")))
+            .map_err(|error| internal_error(format!("could not save native session: {error}")))
     }
 
-    async fn load_session(self: &Arc<Self>, params: &Value) -> Result<Value, RpcError> {
-        let id = params
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| RpcError::invalid("missing sessionId"))?;
+    async fn load_session(self: &Arc<Self>, request: LoadSessionRequest) -> Result<Value, Error> {
+        let id = &*request.session_id.0;
         let existing = lock(&self.sessions).get(id).cloned();
         if let Some(existing) = &existing {
             let mut live = existing
                 .live
                 .try_lock()
-                .map_err(|_| RpcError::invalid("cannot reload during a Macro prompt"))?;
+                .map_err(|_| invalid_params("cannot reload during a Macro prompt"))?;
             if existing.prompt_pending.load(Ordering::SeqCst) {
-                return Err(RpcError::invalid("cannot reload during a Macro prompt"));
+                return Err(invalid_params("cannot reload during a Macro prompt"));
             }
             *live = None;
             lock(&self.sessions).remove(id);
         }
         let record = self.store.load(id).map_err(|error| {
-            RpcError::internal(format!("could not restore native session: {error}"))
+            internal_error(format!("could not restore native session: {error}"))
         })?;
-        if record.kind != self.options.kind
-            || params.get("cwd").and_then(Value::as_str).map(Path::new)
-                != Some(record.cwd.as_path())
-        {
-            return Err(RpcError::invalid(
+        if record.kind != self.options.kind || request.cwd != record.cwd {
+            return Err(invalid_params(
                 "saved session belongs to a different agent or workspace",
             ));
         }
@@ -742,11 +762,7 @@ impl Adapter {
         let session = Arc::new(Session {
             id: id.to_owned(),
             cwd: record.cwd,
-            mcp_servers: params
-                .get("mcpServers")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
+            mcp_servers: request.mcp_servers,
             model: Mutex::new(record.model.clone()),
             effort: Mutex::new(None),
             native_id: Mutex::new(record.native_id),
@@ -901,9 +917,9 @@ impl Adapter {
         self: &Arc<Self>,
         session: &Arc<Session>,
         text: &str,
-    ) -> Result<StopReason, RpcError> {
+    ) -> Result<StopReason, Error> {
         let herdr = self.herdr.as_ref().ok_or_else(|| {
-            RpcError::internal("macrod herdr-acp needs a macrod started inside herdr")
+            internal_error("macrod herdr-acp needs a macrod started inside herdr")
         })?;
         let cancel = CancellationToken::new();
         *lock(&session.cancel) = Some(cancel.clone());
@@ -924,7 +940,7 @@ impl Adapter {
             );
             let mut native_turns = 0u32;
             let mut exit_dismissed = false;
-            let waited: Result<_, RpcError> = async {
+            let waited: Result<_, Error> = async {
                 loop {
                     if cancel.is_cancelled() {
                         return Ok(None);
@@ -967,7 +983,7 @@ impl Adapter {
             })?;
             let Some(info) = waited else {
                 wait.record("outcome", "not_delivered");
-                return Err(RpcError::not_delivered());
+                return Err(not_delivered());
             };
             wait.record("outcome", "ready");
             match info {
@@ -979,7 +995,7 @@ impl Adapter {
                             .zip(lock(&session.native_id).as_ref())
                             .is_some_and(|(actual, expected)| actual != expected)
                     {
-                        return Err(RpcError::invalid(
+                        return Err(invalid_params(
                             "Herdr agent identity no longer matches this session",
                         ));
                     }
@@ -1005,14 +1021,14 @@ impl Adapter {
             self.save(session, guard.as_ref())?;
         }
         let Some(live) = guard.as_mut() else {
-            return Err(RpcError::internal("the Claude Code window did not start"));
+            return Err(internal_error("the Claude Code window did not start"));
         };
 
         // Relay whatever the native session did before this prompt, so a
         // turn end already in the transcript never ends this prompt's turn.
         self.catch_up(session, live)?;
         if cancel.is_cancelled() {
-            return Err(RpcError::not_delivered());
+            return Err(not_delivered());
         }
         // The observer cannot acquire this session until the turn ends. Publish
         // native settings now, while the freshly started composer is visible.
@@ -1024,7 +1040,7 @@ impl Adapter {
             let message = tokio::select! {
                 () = cancel.cancelled() => return Ok(StopReason::Cancelled),
                 result = tokio::time::timeout(Duration::from_secs(20), self.codex_effort(session, live, requested)) => {
-                    result.map_err(|_| RpcError::internal("effort change was not confirmed; check the native session in Herdr"))??
+                    result.map_err(|_| internal_error("effort change was not confirmed; check the native session in Herdr"))??
                 }
             };
             self.notify_update(
@@ -1056,7 +1072,7 @@ impl Adapter {
 
     /// Dismiss the exit confirmation a second Ctrl-C in Herdr leaves behind,
     /// so the prompt waiting on it can run. Returns whether it pressed Esc.
-    async fn stay(&self, herdr: &HerdrCli, name: &str) -> Result<bool, RpcError> {
+    async fn stay(&self, herdr: &HerdrCli, name: &str) -> Result<bool, Error> {
         let before = herdr.agent_info(name).await?;
         let screen = herdr.read_agent(name).await?;
         if !super::controls::exit_confirmation(self.options.kind, &screen) {
@@ -1088,7 +1104,7 @@ impl Adapter {
         herdr: &HerdrCli,
         session: &Session,
         first_prompt: &str,
-    ) -> Result<Live, RpcError> {
+    ) -> Result<Live, Error> {
         let kind = self.options.kind;
         let label = title_from(first_prompt).unwrap_or_else(|| kind.herdr_kind().to_owned());
 
@@ -1129,7 +1145,7 @@ impl Adapter {
                 &self.store.0.join("mcp").join(&session.id),
                 &session.mcp_servers,
             )
-            .map_err(|error| RpcError::internal(error.to_string()))?;
+            .map_err(|error| internal_error(error.to_string()))?;
             args.extend(prepared.args);
             environment = Some(prepared.environment);
         }
@@ -1175,17 +1191,17 @@ impl Adapter {
 
     /// Hand Claude Code the MCP servers Macro gave the session, in a file
     /// only this user can read: the entries carry session credentials.
-    fn write_mcp_config(&self, session: &Session) -> Result<Option<PathBuf>, RpcError> {
+    fn write_mcp_config(&self, session: &Session) -> Result<Option<PathBuf>, Error> {
         let servers = claude_mcp_servers(&session.mcp_servers);
         if servers.is_empty() {
             return Ok(None);
         }
         let dir = self.store.0.join("mcp");
-        std::fs::create_dir_all(&dir).map_err(|error| RpcError::internal(error.to_string()))?;
+        std::fs::create_dir_all(&dir).map_err(|error| internal_error(error.to_string()))?;
         let path = dir.join(format!("{}.mcp.json", session.id));
         let body = json!({"mcpServers": servers}).to_string();
         private_file::write(&path, body.as_bytes())
-            .map_err(|error| RpcError::internal(error.to_string()))?;
+            .map_err(|error| internal_error(error.to_string()))?;
         Ok(Some(path))
     }
 
@@ -1199,7 +1215,7 @@ impl Adapter {
         live: &mut Live,
         cancel: &CancellationToken,
         running: bool,
-    ) -> Result<StopReason, RpcError> {
+    ) -> Result<StopReason, Error> {
         let started = Instant::now();
         let mut ticks = 0u32;
         let mut settled = 0u32;
@@ -1266,7 +1282,7 @@ impl Adapter {
                 Err(error) => {
                     missing += 1;
                     if missing >= MISSING_AGENT_CHECKS {
-                        return Err(RpcError::internal(format!(
+                        return Err(internal_error(format!(
                             "the agent's herdr window is gone: {error}"
                         )));
                     }
@@ -1306,7 +1322,7 @@ impl Adapter {
                         return Ok(StopReason::EndTurn);
                     }
                     if !active && started.elapsed() > QUIET_START {
-                        return Err(RpcError::internal(
+                        return Err(internal_error(
                             "the native TUI did not confirm prompt submission; check its input in Herdr",
                         ));
                     }
@@ -1323,7 +1339,7 @@ impl Adapter {
         session: &Session,
         live: &mut Live,
         open_tool: &mut Option<OpenTool>,
-    ) -> Result<(bool, Option<StopReason>), RpcError> {
+    ) -> Result<(bool, Option<StopReason>), Error> {
         let mut moved = false;
         let mut ended = None;
         if live.pending.is_empty() {
@@ -1368,7 +1384,7 @@ impl Adapter {
     }
 
     /// Relay everything the transcript has recorded so far.
-    fn catch_up(&self, session: &Session, live: &mut Live) -> Result<(), RpcError> {
+    fn catch_up(&self, session: &Session, live: &mut Live) -> Result<(), Error> {
         loop {
             let offset = live.cursor.offset;
             self.forward(session, live, &mut None)?;
@@ -1397,7 +1413,7 @@ impl Adapter {
         session: &Session,
         live: &mut Live,
         open_tool: &mut Option<OpenTool>,
-    ) -> Result<Interrupted, RpcError> {
+    ) -> Result<Interrupted, Error> {
         let mut presses = 0;
         let outcome = 'pressing: loop {
             // A turn end not yet relayed needs no press.
@@ -1446,7 +1462,7 @@ impl Adapter {
     }
 
     /// Read whole new lines from the session's transcript.
-    fn drain(&self, live: &mut Live) -> Result<Vec<LogEvent>, RpcError> {
+    fn drain(&self, live: &mut Live) -> Result<Vec<LogEvent>, Error> {
         if live.path.is_none() {
             live.path = self.locate(live, None);
         }
@@ -1454,7 +1470,7 @@ impl Adapter {
             return Ok(Vec::new());
         };
         let lines = live.cursor.read(path).map_err(|error| {
-            RpcError::internal(format!("could not read native transcript: {error}"))
+            internal_error(format!("could not read native transcript: {error}"))
         })?;
         Ok(lines
             .into_iter()
@@ -1503,54 +1519,38 @@ fn config_options(kind: TuiAgent, current: &str) -> Value {
     }])
 }
 
-pub(crate) fn prompt_text(prompt: &Value) -> String {
-    prompt
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|block| match block.get("type").and_then(Value::as_str)? {
-            "text" => block.get("text").and_then(Value::as_str).map(str::to_owned),
-            "resource_link" => block
-                .get("uri")
-                .and_then(Value::as_str)
-                .map(|uri| format!("@{}", uri.strip_prefix("file://").unwrap_or(uri))),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// ACP `mcpServers` entries in Claude Code's `--mcp-config` shape.
-pub(crate) fn claude_mcp_servers(servers: &[Value]) -> serde_json::Map<String, Value> {
-    let pairs = |list: Option<&Value>| -> serde_json::Map<String, Value> {
-        list.and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|pair| {
-                Some((
-                    pair.get("name")?.as_str()?.to_owned(),
-                    pair.get("value")?.clone(),
-                ))
-            })
+pub(crate) fn claude_mcp_servers(servers: &[McpServer]) -> serde_json::Map<String, Value> {
+    let headers = |headers: &[HttpHeader]| -> serde_json::Map<String, Value> {
+        headers
+            .iter()
+            .map(|header| (header.name.clone(), header.value.clone().into()))
             .collect()
     };
     servers
         .iter()
-        .filter_map(|server| {
-            let name = server.get("name")?.as_str()?.to_owned();
-            let config = match server.get("type").and_then(Value::as_str) {
-                Some(kind @ ("http" | "sse")) => json!({
-                    "type": kind,
-                    "url": server.get("url")?,
-                    "headers": pairs(server.get("headers")),
+        .filter_map(|server| match server {
+            McpServer::Http(http) => Some((
+                http.name.clone(),
+                json!({"type": "http", "url": http.url, "headers": headers(&http.headers)}),
+            )),
+            McpServer::Sse(sse) => Some((
+                sse.name.clone(),
+                json!({"type": "sse", "url": sse.url, "headers": headers(&sse.headers)}),
+            )),
+            McpServer::Stdio(stdio) => Some((
+                stdio.name.clone(),
+                json!({
+                    "command": stdio.command,
+                    "args": stdio.args,
+                    "env": stdio
+                        .env
+                        .iter()
+                        .map(|variable| (variable.name.clone(), Value::from(variable.value.clone())))
+                        .collect::<serde_json::Map<_, _>>(),
                 }),
-                _ => json!({
-                    "command": server.get("command")?,
-                    "args": server.get("args").cloned().unwrap_or_else(|| json!([])),
-                    "env": pairs(server.get("env")),
-                }),
-            };
-            Some((name, config))
+            )),
+            _ => None,
         })
         .collect()
 }
