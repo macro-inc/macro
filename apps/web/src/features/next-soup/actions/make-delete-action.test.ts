@@ -10,6 +10,15 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   restoreFocus: vi.fn(),
   trashEmails: vi.fn(),
+  undoTrashWithNotice: vi.fn(
+    async (
+      _handle: unknown,
+      notice: {
+        restored?: () => void;
+        onQueuedRestore?: (settled: Promise<boolean>) => void;
+      }
+    ) => notice.restored?.()
+  ),
 }));
 
 // The action pulls in the bulk-edit modal, split manager and toast at module
@@ -33,7 +42,7 @@ vi.mock('@entity', () => ({
 vi.mock('../utils', () => ({
   restoreSoupFocus: mocks.restoreFocus,
   trashEmails: mocks.trashEmails,
-  undoTrashWithNotice: vi.fn(async () => {}),
+  undoTrashWithNotice: mocks.undoTrashWithNotice,
 }));
 
 vi.mock('@app/features/next-soup/filters/configs/', () => ({
@@ -644,7 +653,7 @@ describe.each(['legacy', 'controller'] as const)(
 
     const listFocused = vi.fn();
 
-    async function trashed() {
+    async function trashed(focusScope?: () => string | undefined) {
       const live = liveListState(adapter, listed(...ids), 'trashed', (target) =>
         listFocused(target?.entity.id)
       );
@@ -654,15 +663,16 @@ describe.each(['legacy', 'controller'] as const)(
           ? undefined
           : live.soup.items.get(id)?.original.id;
       };
+      const soup = { ...live.soup, focusScope };
       await makeDeleteAction({ userId: () => ME }).executeWithSoup(
         listed('trashed'),
-        live.soup
+        soup
       );
       live.setItems(listed('top', 'next'));
       expect(focused()).toBe('next');
       mocks.restoreFocus.mockClear();
       listFocused.mockClear();
-      return { ...live, focused };
+      return { ...live, focused, soup };
     }
 
     beforeEach(() => {
@@ -686,6 +696,70 @@ describe.each(['legacy', 'controller'] as const)(
       expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed');
       expect(soup.focus.id()).toBeDefined();
     });
+
+    it.each(['direct', 'queued'] as const)(
+      'waits for a %s restore before targeting its optimistic row',
+      async (delivery) => {
+        const { setItems, focused } = await trashed();
+        vi.useFakeTimers();
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        const { promise, resolve } = Promise.withResolvers<boolean>();
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => {
+            if (delivery === 'queued') notice.onQueuedRestore?.(promise);
+            else await promise;
+            notice.restored?.();
+          }
+        );
+
+        clickUndo();
+        setItems(listed(...ids));
+        // The row can appear optimistically, even after queue admission.
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('next');
+
+        setItems(listed('top', 'next'));
+        // Time waiting for the write does not use up the list's row timeout.
+        await vi.advanceTimersByTimeAsync(6_000);
+        resolve(true);
+        setItems(listed(...ids));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('trashed');
+      }
+    );
+
+    it.each([undefined, 'mail:search=agenda'] as const)(
+      'leaves focus alone when the list scope changes to %s during replay',
+      async (nextScope) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        const [scope, setScope] = createSignal<string | undefined>('mail');
+        const { setItems, focused } = await trashed(scope);
+        const { promise, resolve } = Promise.withResolvers<boolean>();
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => {
+            notice.onQueuedRestore?.(promise);
+            notice.restored?.();
+          }
+        );
+
+        clickUndo();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+        setScope(nextScope);
+        await vi.advanceTimersByTimeAsync(0);
+        if (nextScope === undefined) setScope('mail');
+        setItems(listed(...ids));
+        resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('next');
+        expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('moves the cursor past every trashed row, and back to its row on Undo', async () => {
       const block = ['top', 'trashed', 'second', 'next'];

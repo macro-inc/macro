@@ -358,7 +358,9 @@ describe('trashEmails', () => {
     const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
     // The trash is in the queue; then the cache pauses before Undo.
     operationMocks.queues = false;
-    await handle.undo();
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
+    await handle.undo({ onQueuedRestore });
+    await expect(onQueuedRestore.mock.calls[0][0]).resolves.toBe(false);
     answerTrash();
     await handle.done;
 
