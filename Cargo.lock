@@ -22288,6 +22288,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "strum 0.27.2",
  "tar",
  "team_agents",
  "teammate_guest_protocol",

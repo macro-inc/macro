@@ -55,12 +55,15 @@ rootcause = { workspace = true }
 # The guest's `wss` dial: tokio-tungstenite's rustls feature selects no
 # crypto provider.
 rustls = { workspace = true }
-# syncfs, after the runtime transaction stages or selects a bundle.
-rustix = { workspace = true, features = ["fs"] }
+# syncfs, after the runtime transaction stages or selects a bundle; boot
+# time for the browser network's deadlines.
+rustix = { workspace = true, features = ["fs", "time"] }
 semver = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+# The browser network's failure categories (`guest/browser.rs`).
+strum = { workspace = true }
 tar = { workspace = true }
 teammate_guest_protocol = { path = "../../crates/teammate_guest_protocol" }
 teammates_control = { path = "../../crates/teammates_control", optional = true }
