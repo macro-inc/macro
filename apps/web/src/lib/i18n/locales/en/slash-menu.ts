@@ -18,6 +18,7 @@ export default {
   heading4: 'Heading 4',
   quote: 'Quote',
   callout: 'Callout',
+  toggle: 'Toggle',
   code: 'Code',
   divider: 'Divider',
   math: 'Math',
