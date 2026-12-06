@@ -2068,3 +2068,12 @@ input[type="number"] {
   color: var(--color-accent-ink);
   background-color: var(--color-accent-bg);
 }
+
+/* Find's matches (find-highlights.ts), the active one stronger. Scoped to
+   the views that find so other elements never test them. */
+[data-find-highlights] ::highlight(find-match) {
+  background-color: oklch(from var(--color-yellow) l c h / 0.3);
+}
+[data-find-highlights] ::highlight(find-match-active) {
+  background-color: oklch(from var(--color-yellow) l c h / 0.7);
+}

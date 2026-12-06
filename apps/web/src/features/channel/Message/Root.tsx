@@ -1,3 +1,4 @@
+import { findRow } from '@core/find/rendered-text-index';
 import type { MessageActions, MessageData } from '@core/messages/types';
 import { stickyGate } from '@core/util/debounce';
 import { cn } from '@ui';
@@ -83,6 +84,7 @@ export function Root(props: RootProps) {
       class={cn('group/message relative touch:no-select-children', local.class)}
       data-message
       data-message-id={local.message.id}
+      {...findRow(local.message.id, local.message.updated_at)}
       data-selected={local.selected ? '' : undefined}
       data-targeted={local.targeted ? '' : undefined}
       data-targeted-fading={targetFading() ? '' : undefined}

@@ -1009,7 +1009,7 @@ fn name_hits_split_from_message_hits_and_never_become_message_items() {
 }
 
 #[test]
-fn a_channel_search_needs_a_word_unless_it_names_a_sender() {
+fn a_channel_search_needs_a_word_unless_it_names_a_sender_or_mention() {
     assert!(matches!(
         channel_search_terms(None, None, MatchType::Partial, false),
         Err(SearchError::NoQueryOrTermsProvided)

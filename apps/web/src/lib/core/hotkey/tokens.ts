@@ -373,6 +373,7 @@ export const TOKENS = {
     threadEditReply: 'channel.threadEditReply',
     threadDeleteReply: 'channel.threadDeleteReply',
     findInChannel: 'channel.findInChannel',
+    searchInChannel: 'channel.searchInChannel',
   },
 
   // drawer

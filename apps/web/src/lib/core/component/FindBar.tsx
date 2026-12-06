@@ -142,7 +142,7 @@ function FindBarSubmitButton() {
 type FindBarKeys = {
   enter: (event: KeyboardEvent) => void;
   escape: () => void;
-  arrow: (direction: 'up' | 'down') => void;
+  arrow: (direction: 'up' | 'down', event?: KeyboardEvent) => void;
 };
 
 /**
@@ -161,16 +161,17 @@ export function useFindBarField(): {
         if (controller.hasUnsubmittedChanges() && !event.shiftKey) {
           controller.submit();
         } else if (event.shiftKey) {
-          controller.previous();
+          controller.previous({ repeat: event.repeat });
         } else {
-          controller.next();
+          controller.next({ repeat: event.repeat });
         }
       },
       escape: () => controller.close(),
-      arrow: (key) => {
+      arrow: (key, event) => {
         const forward = (key === 'down') === (direction() === 'asc');
-        if (forward) controller.next();
-        else controller.previous();
+        const step = { repeat: event?.repeat };
+        if (forward) controller.next(step);
+        else controller.previous(step);
       },
     },
   };
@@ -206,7 +207,7 @@ function FindBarInput(props: { placeholder?: string; autofocus?: boolean }) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      keys.arrow(e.key === 'ArrowDown' ? 'down' : 'up');
+      keys.arrow(e.key === 'ArrowDown' ? 'down' : 'up', e);
     }
   };
 

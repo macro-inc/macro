@@ -1,3 +1,4 @@
+import { findRow } from '@core/find/rendered-text-index';
 import { type ParentProps, Show } from 'solid-js';
 import {
   ChannelCreatedIndicator,
@@ -14,6 +15,8 @@ type ThreadRowProps = ParentProps & {
   listMeta?: ChannelMessageListMeta;
   /** Discussions reuse the channel thread geometry without channel dividers. */
   showDividers?: boolean;
+  /** The row's message id, so find counts the dividers above it as its text. */
+  findKey?: string;
   onDismissNewMessages?: () => void;
 };
 
@@ -31,18 +34,23 @@ export function ThreadRow(props: ThreadRowProps) {
     >
       <div class="macro-message-width relative">
         <Show when={props.showDividers !== false}>
-          <Show when={channelCreatedId()}>
-            {(id) => <ChannelCreatedIndicator channelId={id()} />}
-          </Show>
-          <NewDivider
-            createdAt={props.message.created_at}
-            listMeta={props.listMeta}
-            onDismiss={props.onDismissNewMessages}
-          />
-          <DateDivider
-            createdAt={props.message.created_at}
-            listMeta={props.listMeta}
-          />
+          <div
+            class="contents"
+            {...(props.findKey ? findRow(props.findKey) : {})}
+          >
+            <Show when={channelCreatedId()}>
+              {(id) => <ChannelCreatedIndicator channelId={id()} />}
+            </Show>
+            <NewDivider
+              createdAt={props.message.created_at}
+              listMeta={props.listMeta}
+              onDismiss={props.onDismissNewMessages}
+            />
+            <DateDivider
+              createdAt={props.message.created_at}
+              listMeta={props.listMeta}
+            />
+          </div>
         </Show>
         <div class="relative isolate">
           {/* Pass-through rail: a later message in this sender run owns a

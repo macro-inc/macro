@@ -712,6 +712,19 @@ export function searchTagOperator(
   };
 }
 
+/**
+ * The `in:#` token Search opens on for a channel, bound to it by id, so a
+ * name the field can't search by (a DM's, a renamed channel's) still scopes
+ * the search to it.
+ */
+export function searchChannelOperator(channel: {
+  id: string;
+  name: string | undefined;
+}): SearchOperatorText {
+  const token = `in:#${shownValue(channel.name || channel.id)}`;
+  return { text: token, bindings: [{ token, channelIds: [channel.id] }] };
+}
+
 /** The `type:` operator that narrows a search to `index`. */
 export const searchTypeOperator = (index: SearchIndexId) =>
   `type:${INDEX_TYPES[index]}`;

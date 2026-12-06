@@ -22,6 +22,10 @@ type CreateChannelHotkeysOptions = {
   isInputEmpty: Accessor<boolean>;
   isEditing: Accessor<boolean>;
   onOpenFindBar: () => void;
+  /** Search, scoped to this channel (Cmd+Shift+F). */
+  onOpenProjectSearch?: () => void;
+  /** Whether Cmd+Shift+F opens it; otherwise the key does what it did. */
+  canOpenProjectSearch?: Accessor<boolean>;
   onGoToBottom: () => void;
   onEscapeToList: () => boolean;
 };
@@ -247,6 +251,19 @@ export function createChannelHotkeys(options: CreateChannelHotkeysOptions) {
       runWithInputFocused: true,
       keyDownHandler: () => {
         options.onOpenFindBar();
+        return true;
+      },
+    });
+    registerHotkey({
+      scopeId,
+      hotkey: 'shift+cmd+f',
+      hotkeyToken: TOKENS.channel.searchInChannel,
+      description: 'Search in channel',
+      runWithInputFocused: true,
+      condition: () => options.canOpenProjectSearch?.() ?? false,
+      keyDownHandler: () => {
+        if (!options.onOpenProjectSearch) return false;
+        options.onOpenProjectSearch();
         return true;
       },
     });

@@ -1,3 +1,4 @@
+import { findSkip } from '@core/find/rendered-text-index';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -83,6 +84,8 @@ export function HoverActions(props: HoverActionsProps) {
         props.class
       )}
       data-message-hover-actions
+      // Controls shown on hover, not what the message says.
+      {...findSkip()}
     >
       {props.children}
     </div>

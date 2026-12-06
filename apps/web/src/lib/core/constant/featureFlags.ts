@@ -188,6 +188,17 @@ export const enableComposerAutoMode = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Cmd+F in a channel finds as you type, highlighting every match on screen
+ * without moving the view, and Cmd+Shift+F opens Search scoped to it. Off,
+ * Cmd+F is the channel search that runs on Enter.
+ */
+export const findInViewChannels = defineFlag({
+  key: 'find-in-view-channels',
+  env: 'FIND_IN_VIEW_CHANNELS',
+  default: onInDev,
+});
+
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
 export const enableTasksReviews = defineFlag({
   key: 'enable-tasks-reviews',

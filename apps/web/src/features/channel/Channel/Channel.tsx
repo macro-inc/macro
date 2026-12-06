@@ -10,9 +10,13 @@ import {
   createChannelNotificationGutter,
 } from '@app/features/channel-notification-stacks/channel-notification-gutter';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
+import { searchChannelOperator } from '@app/features/next-soup/core/search-operator-filters';
+import { createGlobalSearchOpener } from '@app/features/next-soup/open-search';
+import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { useTeamAgentDm } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
@@ -47,9 +51,14 @@ import {
   toEntityLoadError,
 } from '@core/component/EntityLoadGate';
 import { FindBar } from '@core/component/FindBar';
+import {
+  FindBarMatchCount,
+  FindBarSearchButton,
+  FindBarStepKeys,
+} from '@core/component/FindBarLive';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import { ENABLE_CALLS } from '@core/constant/featureFlags';
+import { ENABLE_CALLS, findInViewChannels } from '@core/constant/featureFlags';
 import {
   knownLastView,
   useChannel,
@@ -145,6 +154,7 @@ import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
 import { createChannelHotkeys } from './create-channel-hotkeys';
 import { createChannelKeyboardHandler } from './create-channel-keyboard-handler';
+import { createChannelLiveFind } from './create-channel-live-find';
 import { createChannelMessageActions } from './create-channel-message-actions';
 import { createChannelUnreadNavigation } from './create-channel-unread-navigation';
 import { createDeleteMessageConfirmation } from './create-delete-message-confirmation';
@@ -383,7 +393,7 @@ export function Channel(props: ChannelProps) {
   const threadListInsets = () => {
     const base = threadListScrollInsets();
     const pillBelow =
-      !callPanel && !findBar.isOpen() && unreadChipDirection() === 'below';
+      !callPanel && !find().isOpen() && unreadChipDirection() === 'below';
     return pillBelow
       ? { ...base, end: base.end + BELOW_PILL_RESERVE_PX }
       : base;
@@ -787,6 +797,51 @@ export function Channel(props: ChannelProps) {
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
     focusMessageList: () => focusMessageList(),
   });
+  // Find as you type, behind its flag; off, Cmd+F is the search above.
+  const findInView = useFeatureFlag(findInViewChannels);
+  const findInViewEnabled = () => !!findInView().enabled;
+  const [messageListEl, setMessageListEl] = createSignal<HTMLElement>();
+  const liveFind = createChannelLiveFind({
+    channelId: () => props.channelId,
+    viewerId: userId,
+    members: participants.users,
+    loadedMessages: messages,
+    goToMessage,
+    isMessageLoaded: (id) => messageIndex.keys.includes(id),
+    root: messageListEl,
+    focusMessageList: () => focusMessageList(),
+    // Back to the window on screen, which the step had not left yet.
+    cancelReveal: () => targetMessageController.reset(),
+    readsRenderedText: findInViewEnabled,
+  });
+  const find = () => (findInViewEnabled() ? liveFind : findBar);
+  // Once opened, the bar stays mounted while closed, so opening it again
+  // shows its field at once instead of building its editor anew.
+  const findBarMounted = createMemo<boolean>(
+    (opened) => opened || liveFind.isOpen(),
+    false
+  );
+  // Search, scoped to this channel, on the text find has typed.
+  const openSearch = createGlobalSearchOpener('hotkey');
+  const findSearchScope = () => {
+    const name = channelName();
+    if (!name) return '';
+    return channelType() === ChannelTypeEnum.DirectMessage ? name : `#${name}`;
+  };
+  const openProjectSearch = (typed: string) => {
+    const scope = searchChannelOperator({
+      id: props.channelId,
+      name: channelName(),
+    });
+    const preset = getViewPreset('search');
+    if (liveFind.isOpen()) liveFind.close();
+    openSearch({
+      query: [scope.text, typed].filter(Boolean).join(' '),
+      bindings: scope.bindings,
+      filters: preset?.filters ?? {},
+      clientFilters: preset?.clientFilters ?? {},
+    });
+  };
 
   // A latest request waits for both the query and the rendered list. Keeping
   // its identity prevents a late response from overriding newer navigation.
@@ -873,7 +928,10 @@ export function Channel(props: ChannelProps) {
     isEditing: () => !!messageEditor.state(),
     isInputEmpty: () =>
       (channelInputSnapshot()?.value.trim().length ?? 0) === 0,
-    onOpenFindBar: findBar.open,
+    onOpenFindBar: () => find().open(),
+    onOpenProjectSearch: () =>
+      openProjectSearch(liveFind.isOpen() ? liveFind.query().trim() : ''),
+    canOpenProjectSearch: findInViewEnabled,
     onGoToBottom: goToLatest,
     onEscapeToList: () => props.onEscapeToList?.() ?? false,
   });
@@ -983,7 +1041,7 @@ export function Channel(props: ChannelProps) {
       goToLatest,
       getMessagesStateSnapshot,
       focusInput: () => channelInputHandle()?.focus(),
-      openFind: findBar.open,
+      openFind: () => find().open(),
     });
   });
 
@@ -1011,7 +1069,12 @@ export function Channel(props: ChannelProps) {
           <deleteConfirmation.ConfirmationDialog />
           <StaticMarkdownContext host="channel">
             <SearchHighlightTermsProvider
-              value={findBar.getSearchTermsForMessage}
+              value={(messageId) =>
+                // Find in view highlights without touching message DOM.
+                findInViewEnabled()
+                  ? undefined
+                  : findBar.getSearchTermsForMessage(messageId)
+              }
             >
               <ChannelMessageCardsProvider draftMessage={draftMessage}>
                 <MaybeMessageActionDrawerManager>
@@ -1021,11 +1084,49 @@ export function Channel(props: ChannelProps) {
                       ref={(element) => {
                         attachMessageListRef(element);
                         messagesTarget(element);
+                        setMessageListEl(element);
                       }}
                       tabIndex={-1}
                       data-channel-message-list
+                      data-find-highlights
                     >
-                      <Show when={findBar.isOpen()}>
+                      <Show when={findInViewEnabled() && findBarMounted()}>
+                        <FindBar
+                          class={cn(
+                            'absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] flex-wrap touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]',
+                            !liveFind.isOpen() && 'hidden'
+                          )}
+                          controller={liveFind}
+                          direction="desc"
+                        >
+                          <FindBarStepKeys>
+                            <ChannelFindField
+                              members={participants.users}
+                              viewerId={userId}
+                            />
+                          </FindBarStepKeys>
+                          <FindBarMatchCount />
+                          <FindBar.PreviousButton />
+                          <FindBar.NextButton />
+                          <FindBar.CloseButton />
+                          <Show when={liveFind.loadedOnly() > 0}>
+                            <span class="basis-full px-2 text-xs text-ink-muted">
+                              {t('findBar.loadedOnly', {
+                                count: liveFind.loadedOnly(),
+                              })}
+                            </span>
+                          </Show>
+                          <Show when={findSearchScope()}>
+                            {(scope) => (
+                              <FindBarSearchButton
+                                scope={scope()}
+                                onSearch={openProjectSearch}
+                              />
+                            )}
+                          </Show>
+                        </FindBar>
+                      </Show>
+                      <Show when={!findInViewEnabled() && findBar.isOpen()}>
                         <FindBar
                           class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
                           controller={findBar}
@@ -1213,7 +1314,9 @@ export function Channel(props: ChannelProps) {
                                                 getMessageActions={
                                                   getMessageActions
                                                 }
-                                                isFindBarOpen={findBar.isOpen}
+                                                isFindBarOpen={() =>
+                                                  find().isOpen()
+                                                }
                                                 targetNavigation={{
                                                   targetThreadId:
                                                     targetMessageController.activeTargetMessageId,
@@ -1355,7 +1458,7 @@ export function Channel(props: ChannelProps) {
                             <ChannelNotificationList
                               gutter={notificationGutter}
                             />
-                            <Show when={!callPanel && !findBar.isOpen()}>
+                            <Show when={!callPanel && !find().isOpen()}>
                               <Show when={unread.chip()}>
                                 {(chip) => (
                                   <UnreadNotificationsOverlay

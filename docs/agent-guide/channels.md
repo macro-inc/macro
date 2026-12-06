@@ -1206,6 +1206,56 @@ search keeps their messages in this channel, former members' included. While
 the read answers, the bar shows it is searching and sends nothing; a name
 naming no one matches nothing.
 
+With the `find-in-view-channels` flag on (`createChannelLiveFind`), the bar
+finds as you type and never changes the channel: no scroll, reload, loading
+state or refetch of the timeline while typing. It matches what a message row
+shows: the sender's name, the body with mentions as their names, and the
+items mentioned or attached (by the names the on-device cache gives them,
+through Quick Access), in the loaded timeline messages and their replies
+(each thread's cached replies, else its preview), at once
+(`matchLoadedChannelMessages`; a word's start ignoring case, a phrase for
+several words, `from:` applied). It also matches everything else a row has
+rendered, such as its time, date divider and labels: `createRenderedTextIndex`
+(`lib/core/find`) reads each row's text from the DOM as the row mounts or
+changes (rows mark their element with `findRow(id, updated_at)`; the thread
+row's wrapper carries the root's id, so its dividers are the root's), in idle
+time with a 4 ms budget per chunk, keeps at most 5,000 rows after they
+unmount, and drops a row's text once its revision changes. A row never
+mounted falls back to the data above. Text only the rendered row shows is
+counted as found in loaded messages; rows' text is laid out as the browser
+does (a flex item's text never runs into its neighbour's). 250 ms after typing rests it asks
+`/search/channel` for the first page only of each search the text needs: the
+words, the members whose names match (`sender_ids`), and the messages
+mentioning them or the named items (`mentions`); they merge in the same
+thread order with each message once (`mergeChannelFindHits`). Nothing reads
+further pages until a step within five of the last match known reads the
+next, one page at a time; a step past the last waits for it. The count reads
+`41` until a step and `3 of 41` after, `50+` while more pages exist and the
+total isn't exact (several searches, or 10,000 hits and more), and `No
+matches`; a match only the loaded messages show (an attachment's name, or a
+mention while the server can't list mentions) is counted under the bar as
+found in loaded messages only. Every match on screen is highlighted with the
+CSS Custom Highlight API (`createFindHighlights`, `::highlight(find-match)`
+and `find-match-active` under `[data-find-highlights]`) over the same row
+text the index reads, redrawn when rows mount, without touching message DOM. Enter and Shift+Enter step through
+`goToMessage` (a reply opens its thread), as do `Cmd+G` and `Cmd+Shift+G`
+while the field has the focus; a step whose match isn't rendered shows a
+spinner in the count until it is: rendered and scrolled into view. The
+active match never gets ahead of what's on screen: a held key's repeats that
+arrive while a match is revealed or a page is read are dropped, never queued
+or deferred, so a held key moves as fast as the channel shows matches and
+nothing moves on release. At the end of the known matches a repeat only asks
+for the next page; a press waits for it once. A new press while a match loads
+stops the window load of the match it moved past. Escape closes the bar, stops a step's
+window load and the requests in flight, clears the highlights and gives the
+focus to the message list; reopening on the same text reuses the pages read.
+**Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in the channel,
+open the Search view on `in:#channel` (bound to the channel's id,
+`searchChannelOperator`) and the typed text. With the flag off the bar is
+the search above, run on Enter. Its backend-free large-channel suite (200,000
+messages, every request counted) is
+`bunx playwright test --config src/features/channel/Channel/find-browser-test/playwright.config.ts`.
+
 ## Message scrolling and navigation
 
 Thread rails end at the last reply avatar when there is no inline composer or
