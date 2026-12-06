@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseDraftTitle } from './DatabaseDraftTitle';
 
 /** Renders the draft title with a rename that lands or fails as told. */
-function draft(lands: (name: string) => boolean) {
+function draft(lands: (name: string) => boolean | Promise<boolean>) {
   const renames: string[] = [];
   const view = render(() => (
     <DatabaseDraftTitle
       onRename={async (name) => {
         renames.push(name);
-        return lands(name);
+        return await lands(name);
       }}
       onExit={() => undefined}
       canTakeFocus={() => true}
@@ -45,6 +45,29 @@ describe('the draft database title', () => {
     await type('');
     online = true;
     await enter();
+    expect(renames).toEqual([
+      'Roadmap',
+      'Untitled database',
+      'Untitled database',
+    ]);
+  });
+
+  it('retries a cleared name whose save fails after Enter', async () => {
+    let fail: (landed: boolean) => void = () => undefined;
+    let first = true;
+    const { renames, type, enter } = draft((name) => {
+      if (name !== 'Untitled database' || !first) return true;
+      first = false;
+      return new Promise<boolean>((resolve) => {
+        fail = resolve;
+      });
+    });
+    await type('Roadmap');
+    await type('');
+    // Enter while the reset is still on its way; it then fails.
+    await enter();
+    fail(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(renames).toEqual([
       'Roadmap',
       'Untitled database',

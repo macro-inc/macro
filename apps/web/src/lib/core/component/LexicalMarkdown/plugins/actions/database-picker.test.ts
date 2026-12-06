@@ -92,7 +92,12 @@ function documentEditor() {
   return editor;
 }
 
-function addCard(editor: LexicalEditor, databaseId: string, tag?: string) {
+function addCard(
+  editor: LexicalEditor,
+  databaseId: string,
+  tag?: string,
+  mentionUuid?: string
+) {
   let key = '';
   editor.update(
     () => {
@@ -100,6 +105,7 @@ function addCard(editor: LexicalEditor, databaseId: string, tag?: string) {
         documentId: databaseId,
         documentName: 'Untitled database',
         blockName: 'database',
+        mentionUuid,
       });
       $getRoot().append(card);
       key = card.getKey();
@@ -275,16 +281,44 @@ describe('trashing a created database on undo', () => {
 
   it('trashes the database when Undo removes a creation card a collaborative Undo brought back', () => {
     const { editor, trash, created } = tracked('collaborative');
-    created.add('db-1', addCard(editor, 'db-1'));
+    created.add('db-1', addCard(editor, 'db-1', undefined, 'embed-1'));
     removeCards(editor);
     // Undo of the deletion: the CRDT recreates the card under a new key.
     editor.dispatchCommand(CAN_UNDO_COMMAND, true);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
-    addCard(editor, 'db-1', COLLABORATION_TAG);
+    addCard(editor, 'db-1', COLLABORATION_TAG, 'embed-1');
     expect(trash).not.toHaveBeenCalled();
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     removeCards(editor, COLLABORATION_TAG);
     expect(trash).toHaveBeenCalledWith('db-1');
+  });
+
+  it('keeps the database when collaborative Undo brings back and removes a later embed', () => {
+    const { editor, trash, created } = tracked('collaborative');
+    created.add('db-1', addCard(editor, 'db-1', undefined, 'embed-1'));
+    removeCards(editor);
+    addCard(editor, 'db-1', undefined, 'embed-2');
+    removeCards(editor);
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    addCard(editor, 'db-1', COLLABORATION_TAG, 'embed-2');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps the database when Undo brings back and removes a later embed', () => {
+    const { editor, trash, created } = tracked();
+    created.add('db-1', addCard(editor, 'db-1'));
+    removeCards(editor);
+    addCard(editor, 'db-1');
+    removeCards(editor);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
+    expect(trash).not.toHaveBeenCalled();
   });
 
   it('keeps the database when Undo of an expand leaves its mention', () => {

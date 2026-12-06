@@ -28,18 +28,26 @@ export function DatabaseDraftTitle(props: {
   /** The name known to have landed; a new database starts untitled. */
   let saved: string | undefined = UNTITLED;
   let saving = 0;
+  /** Set on exit while a save runs: if that save fails, send it once more. */
+  let retryIfFailed = false;
   let exited = false;
 
   const send = async (next: string) => {
     saving += 1;
     const landed = await props.onRename(next);
     saving -= 1;
-    if (asked === next) saved = landed ? next : undefined;
+    if (asked !== next || saving > 0) return;
+    saved = landed ? next : undefined;
+    if (landed || !retryIfFailed) return;
+    retryIfFailed = false;
+    fireAndForget(send(next), 'database-view');
   };
   /** `final` sends the name again when an earlier save of it failed. */
   const save = (final = false) => {
     rename.clear();
     const next = input.value.trim() || UNTITLED;
+    if (final && next === asked && saved !== next && saving > 0)
+      retryIfFailed = true;
     const retry = final && saved !== next && saving === 0;
     if (next === asked && !retry) return;
     asked = next;

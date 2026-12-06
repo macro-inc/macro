@@ -107,6 +107,16 @@ function changedNodes(prev: EditorState, next: EditorState) {
   return false;
 }
 
+/** One embed of a database, known across Undo even when its node is recreated. */
+type DatabaseEmbed = { databaseId: string; embed: string };
+
+/**
+ * An embed's identity: its tracked mention, which collaborative history keeps,
+ * or else its node, which Lexical history keeps.
+ */
+const embedIdentity = (key: NodeKey, mentionUuid?: string) =>
+  mentionUuid ? `mention:${mentionUuid}` : `node:${key}`;
+
 /** Tags of the update that applies an Undo or Redo, local or collaborative. */
 const $isHistoryUpdate = (tags: ReadonlySet<string>) =>
   tags.has(HISTORIC_TAG) || tags.has(COLLABORATION_TAG);
@@ -120,8 +130,8 @@ const $isHistoryUpdate = (tags: ReadonlySet<string>) =>
  * for the first history update after it: Lexical history tags that update
  * `historic`, a collaborative document applies it as its next CRDT update.
  * Only the cards that update removed or added count, and Undo only for the
- * card the picker inserted (or one Redo brought back): a later embed of the
- * same database is not its creation.
+ * embed the picker inserted (or one Redo brought back), wherever history puts
+ * it back: a later embed of the same database is not its creation.
  */
 export function registerCreatedDatabaseUndo(
   editor: LexicalEditor,
@@ -133,12 +143,10 @@ export function registerCreatedDatabaseUndo(
 ) {
   const now = effects.now ?? Date.now;
   const created = new Set<string>();
-  /** Cards that hold a creation: the picker's own, and those Redo restored. */
-  const creations = new Set<NodeKey>();
+  /** Embeds that hold a creation: the picker's own, and those Redo restored. */
+  const creations = new Set<string>();
   const trashed = new Set<string>();
-  /** Created databases whose creation card was removed some other way than Undo. */
-  const detached = new Set<string>();
-  const cards = new Map<NodeKey, string>();
+  const cards = new Map<NodeKey, DatabaseEmbed>();
   let step: HistoryStep | undefined;
   let canUndo = false;
   let canRedo = false;
@@ -162,24 +170,21 @@ export function registerCreatedDatabaseUndo(
         )
       );
 
-  const settle = (
-    removed: Map<NodeKey, string>,
-    added: Map<NodeKey, string>
-  ) => {
+  const settle = (removed: DatabaseEmbed[], added: DatabaseEmbed[]) => {
     if (!step || now() - step.at > HISTORY_STEP_WINDOW_MS) return;
     if (step.kind === 'undo') {
-      for (const [key, databaseId] of removed) {
-        if (!creations.has(key) || trashed.has(databaseId)) continue;
+      for (const { embed, databaseId } of removed) {
+        if (!creations.has(embed) || trashed.has(databaseId)) continue;
         if (isReferenced(databaseId)) continue;
         trashed.add(databaseId);
         effects.trash(databaseId);
       }
       return;
     }
-    for (const [key, databaseId] of added) {
+    for (const { embed, databaseId } of added) {
       if (!created.has(databaseId) || !trashed.has(databaseId)) continue;
       trashed.delete(databaseId);
-      creations.add(key);
+      creations.add(embed);
       effects.restore(databaseId);
     }
   };
@@ -214,8 +219,8 @@ export function registerCreatedDatabaseUndo(
     editor.registerMutationListener(
       DocumentCardNode,
       (mutations, { updateTags }) => {
-        const removed = new Map<NodeKey, string>();
-        const added = new Map<NodeKey, string>();
+        const removed: DatabaseEmbed[] = [];
+        const added: DatabaseEmbed[] = [];
         editor.getEditorState().read(() => {
           for (const [key, mutation] of mutations) {
             const before = cards.get(key);
@@ -224,30 +229,27 @@ export function registerCreatedDatabaseUndo(
               mutation !== 'destroyed' &&
               $isDocumentCardNode(node) &&
               node.getBlockName() === 'database'
-                ? node.getDocumentId()
+                ? {
+                    databaseId: node.getDocumentId(),
+                    embed: embedIdentity(key, node.getMentionUuid()),
+                  }
                 : undefined;
-            if (before === after) continue;
+            if (
+              before?.databaseId === after?.databaseId &&
+              before?.embed === after?.embed
+            )
+              continue;
             if (before) {
               cards.delete(key);
-              removed.set(key, before);
+              removed.push(before);
             }
             if (after) {
               cards.set(key, after);
-              added.set(key, after);
+              added.push(after);
             }
           }
         });
-        const historic = $isHistoryUpdate(updateTags);
-        if (historic) settle(removed, added);
-        // A deleted creation card that Undo brings back is the creation again,
-        // even when the collaborative history recreates it under a new key.
-        for (const [key, databaseId] of removed)
-          if (creations.delete(key) && !trashed.has(databaseId))
-            detached.add(databaseId);
-        for (const [key, databaseId] of added) {
-          if (!historic || !detached.delete(databaseId)) continue;
-          creations.add(key);
-        }
+        if ($isHistoryUpdate(updateTags)) settle(removed, added);
       },
       { skipInitialization: false }
     ),
@@ -265,7 +267,7 @@ export function registerCreatedDatabaseUndo(
     /** Marks `databaseId` as created by this editor, once its card `cardKey` went in. */
     add: (databaseId: string, cardKey: NodeKey) => {
       created.add(databaseId);
-      creations.add(cardKey);
+      creations.add(cards.get(cardKey)?.embed ?? embedIdentity(cardKey));
     },
     dispose,
   };
