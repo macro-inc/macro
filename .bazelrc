@@ -1,0 +1,12 @@
+# Bazel experiment (provisional root; the Rust side owns this file).
+#
+# Machine-specific paths (output root, disk and repository caches) live in the
+# untracked `.bazelrc.user`; write it with tooling/bazel-experiment/write-bazelrc-user.sh.
+
+common --enable_bzlmod
+common --lockfile_mode=update
+build --show_result=20
+build --verbose_failures
+
+try-import %workspace%/bazel/js.bazelrc
+try-import %workspace%/.bazelrc.user

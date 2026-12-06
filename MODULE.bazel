@@ -1,0 +1,9 @@
+"""Macro's Bazel module.
+
+Provisional root for the Bazel experiment: the Rust side owns this file and
+replaces it; the JS side only needs the include line below.
+"""
+
+module(name = "macro")
+
+include("//bazel:js.MODULE.bazel")
