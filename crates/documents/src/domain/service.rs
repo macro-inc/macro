@@ -125,6 +125,9 @@ pub struct DocumentServiceImpl<
     /// Whether Word documents are read from their rooms; without it, from
     /// their uploads.
     pub docx_live: Option<std::sync::Arc<dyn crate::domain::ports::DocxLiveFlag>>,
+    /// Renders live Word documents to PDF; without it, their stored PDF
+    /// rendering (of the upload) is the PDF.
+    pub word_pdf: Option<std::sync::Arc<dyn crate::domain::ports::WordPdfConverter>>,
 }
 
 /// Blank native spreadsheets have no object upload; importing workbook bytes is
@@ -385,6 +388,7 @@ impl<
             macro_event_broker,
             audience: None,
             docx_live: None,
+            word_pdf: None,
         }
     }
 
@@ -420,6 +424,16 @@ impl<
             tracing::Span::current().record("chars", text.chars().count());
         }
         Ok(text)
+    }
+
+    /// Render live Word documents to PDF with `converter`.
+    #[must_use]
+    pub fn with_word_pdf(
+        mut self,
+        converter: std::sync::Arc<dyn crate::domain::ports::WordPdfConverter>,
+    ) -> Self {
+        self.word_pdf = Some(converter);
+        self
     }
 
     /// The room's state of a Word document read from its room, or `None`
@@ -1687,6 +1701,45 @@ impl<
             .collect::<Vec<_>>()
             .join(" ");
         Ok((!name.is_empty()).then_some(name))
+    }
+
+    #[tracing::instrument(
+        name = "docx.live_pdf",
+        skip_all,
+        fields(document_id = %entity_access_receipt.entity().entity_id, docx_bytes, pdf_bytes),
+        err
+    )]
+    async fn live_word_pdf(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        let Some(converter) = &self.word_pdf else {
+            return Ok(None);
+        };
+        let document_id = &entity_access_receipt.entity().entity_id;
+        let _read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
+        let Some(snapshot) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let built =
+            tokio::task::spawn_blocking(move || crate::domain::docx_live::room_docx(&snapshot))
+                .await
+                .map_err(|e| DocumentError::Internal(e.into()))?
+                .map_err(DocumentError::Internal)?;
+        let Some(built) = built else {
+            return Ok(None);
+        };
+        let span = tracing::Span::current();
+        span.record("docx_bytes", built.docx.len());
+        let pdf = converter
+            .convert(document_id, built.docx)
+            .await
+            .map_err(DocumentError::Internal)?;
+        span.record("pdf_bytes", pdf.len());
+        Ok(Some(pdf))
     }
 
     async fn get_document_text(

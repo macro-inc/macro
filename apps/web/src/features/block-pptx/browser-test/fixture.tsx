@@ -10,6 +10,7 @@ import '@fontsource-variable/inter';
 import '../../../index.css';
 import type {
   CollabEntries,
+  DeckOutline,
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
@@ -55,7 +56,11 @@ declare global {
       engine: () => PresentationEngine | undefined;
       errors: () => string[];
       notices: () => string[];
-      /** Applies `ops` to the stored copy as another client would, then announces it. */
+      /**
+       * Applies `ops` to the stored copy as another client would, then
+       * announces it; in collaboration mode it stores a version and tells
+       * nobody, as an agent's edit does.
+       */
       externalEdit: (ops: EditOp[]) => Promise<EditResult>;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
@@ -63,6 +68,8 @@ declare global {
         peers: () => PresentationPeer[];
         ready: () => boolean;
         entries: () => CollabEntries;
+        /** The latest stored version's outline (with a `files` store). */
+        storedOutline: () => Promise<DeckOutline>;
       };
     };
   }
@@ -102,8 +109,9 @@ function Fixture() {
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
   const renders: RenderRecord[] = [];
-  /** The "server" copy: what was opened, then each save. */
+  /** The "server" copy: what was opened, then each save, and its version. */
   let stored: Uint8Array = new Uint8Array();
+  let version = 1;
   const watchers = new Set<() => void>();
 
   async function externalEdit(ops: EditOp[]): Promise<EditResult> {
@@ -114,6 +122,7 @@ function Fixture() {
       const { result } = await other.apply(ops);
       if (!result) throw new Error('The edit was refused.');
       stored = await other.save();
+      version++;
       for (const watcher of watchers) watcher();
       return result;
     } finally {
@@ -142,6 +151,7 @@ function Fixture() {
     setError(undefined);
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
+    version = 1;
     try {
       setEngine(logRenders(await openWorkerPresentation(bytes), renders));
     } catch (e) {
@@ -163,12 +173,16 @@ function Fixture() {
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
-    persist: async (bytes) => {
+    persist: async (bytes, expectedVersion) => {
       await new Promise((r) => setTimeout(r, 150));
+      if (expectedVersion !== version) return { conflict: version };
       stored = bytes.slice();
+      version++;
       setSaved(bytes);
       setSaves((n) => n + 1);
+      return { saved: version };
     },
+    storedVersion: version,
     canEdit: () => !readonly,
     fileName: name,
     download: (bytes, fileName) => {
@@ -186,7 +200,10 @@ function Fixture() {
       watchers.add(onChange);
       return () => watchers.delete(onChange);
     },
-    fetchLatest: async () => stored.slice().buffer as ArrayBuffer,
+    fetchLatest: async () => ({
+      bytes: stored.slice().buffer as ArrayBuffer,
+      version,
+    }),
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
   });

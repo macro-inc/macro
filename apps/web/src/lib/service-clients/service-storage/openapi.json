@@ -19084,6 +19084,110 @@
           "404": {
             "description": "Document not found"
           },
+          "409": {
+            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/file": {
+      "put": {
+        "tags": ["document"],
+        "summary": "Store a whole `.pptx` (the request body) as the deck's newest version, as\nthe browser editor saves it, if `expectedVersion` is still the latest\nversion. Otherwise nothing is stored and `409` names the latest version:\nthe caller brings in the changes made since and saves again, so an AI\nedit or another editor's save is never overwritten.",
+        "operationId": "save_presentation_file",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "description": "The document version the saved deck was based on: the one the editor\nopened, or its last save.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The whole .pptx, at most 100 MiB.",
+          "content": {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a PowerPoint presentation, or an empty body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document edit access denied"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "409": {
+            "description": "Saved by someone else after the expected version; nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaveConflict"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 100 MiB"
+          },
           "500": {
             "description": "",
             "content": {
@@ -68774,6 +68878,30 @@
               "$ref": "#/components/schemas/EditOp"
             },
             "description": "Operations validated and committed together, in order: 1 to 100."
+          }
+        }
+      },
+      "PresentationSaveConflict": {
+        "type": "object",
+        "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
+        "required": ["latestVersion"],
+        "properties": {
+          "latestVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest version's id."
+          }
+        }
+      },
+      "PresentationSaved": {
+        "type": "object",
+        "description": "The version a save was stored as.",
+        "required": ["version"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new version's id."
           }
         }
       },
