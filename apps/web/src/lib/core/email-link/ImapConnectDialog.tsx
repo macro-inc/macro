@@ -276,6 +276,8 @@ function connectionRefusal(code?: ImapConnectionErrorCode) {
     .exhaustive();
 }
 
+// The connect request rejects a longer name.
+const SENDER_NAME_LIMIT = 100;
 const DISCOVERY_BUDGET_MS = 20_000;
 // The internal client caps verification at 90 seconds.
 const VERIFICATION_BUDGET_MS = 95_000;
@@ -574,6 +576,9 @@ function ConnectForm(props: ImapConnectProps) {
         },
         // Submitting with the hosts shown confirms them.
         confirmedHosts: hosts(),
+        displayName: props.linkId
+          ? undefined
+          : senderName().trim() || undefined,
       },
     });
   }
@@ -897,6 +902,7 @@ function ConnectForm(props: ImapConnectProps) {
                       <Input
                         id={nameId}
                         autocomplete="name"
+                        maxLength={SENDER_NAME_LIMIT}
                         aria-describedby={nameHintId}
                         value={senderName()}
                         onInput={(event) =>
