@@ -144,14 +144,20 @@ pub fn unwrap(bytes: &[u8], obfuscation_key: Option<&str>) -> Result<Vec<u8>, Un
     if let Some(result) = unwrap_eot(bytes) {
         return result;
     }
-    if is_sfnt(bytes) {
+    // A plain font passes through only when it parses: obfuscation can
+    // leave the first four bytes looking like a font's.
+    if is_sfnt(bytes) && crate::font::has_usable_face(bytes) {
         return Ok(bytes.to_vec());
     }
     if let Some(key) = obfuscation_key.and_then(guid_bytes) {
         let data = deobfuscate(bytes, &key);
-        if is_sfnt(&data) {
+        if is_sfnt(&data) && crate::font::has_usable_face(&data) {
             return Ok(data);
         }
+    }
+    if is_sfnt(bytes) {
+        // Damaged: the caller reports it unreadable.
+        return Ok(bytes.to_vec());
     }
     Err(UnwrapError::Unrecognized)
 }
@@ -172,15 +178,16 @@ pub fn embedding(sfnt: &[u8]) -> Embedding {
         .table_records()
         .iter()
         .any(|record| record.tag() == os2_tag);
-    let fs_type = if has_os2 {
+    let (version, fs_type) = if has_os2 {
         match font.os2() {
-            Ok(os2) => os2.fs_type(),
+            Ok(os2) => (os2.version(), os2.fs_type()),
             Err(_) => return Embedding::Restricted,
         }
     } else {
-        0
+        (0, 0)
     };
-    if fs_type & BITMAP_ONLY != 0 {
+    // Versions 0 and 1 define only bits 0-3; later bits must be ignored.
+    if version >= 2 && fs_type & BITMAP_ONLY != 0 {
         Embedding::Restricted
     } else if fs_type & 0x000F == 0 {
         Embedding::Installable

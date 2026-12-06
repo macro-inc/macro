@@ -26,7 +26,10 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
+bidi                the Unicode Bidirectional Algorithm (embedding levels, line
+                    reordering), shared with docx_engine
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -71,10 +74,20 @@ refused rather than half edited. Charts
 whose series name no cells rewrite the caches and lay the data sheet out
 afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
 give each series' number format and the formats single points override it
-with. Data and type edits apply to single-plot bar, column, line, pie,
-doughnut, and area charts with cached data (the outline's
-`chart.editable`); new charts are built through the same code and come with
-a generated workbook.
+with, and, for a chart whose formulas name one sheet's rows or columns,
+`data`: the embedded workbook, its data sheet and the ranges the chart reads.
+`setChartCells` writes cells of that sheet (formulas with the results the
+editor calculated) and can move those ranges, adding or removing series,
+through the same binding. Data and type edits apply to charts with cached
+data whose every plot is a type the editor makes (the outline's
+`chart.editable`): bar, column, line, pie, doughnut, area, scatter, bubble,
+radar, stock, and surface, combinations included. `setChartType`
+(`edit/chart_type.rs`) rebuilds every plot as one, mapping roles
+(categories and values become scatter and bubble x and y values and back;
+new bubbles get size cells holding 1) and fitting axes and data labels to
+the new type; `setSeriesChartType` moves one series into a bar, column,
+line, or area plot on the primary or secondary axes. New charts are built
+through the same code and come with a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
@@ -164,7 +177,7 @@ Every edit updates the data model and the cached drawing PowerPoint shows.
 
 The engine lays out Basic Block List, Vertical and Horizontal Bullet List,
 Basic Process, Basic Chevron Process, Basic Cycle, Basic Radial, Hierarchy,
-Organization Chart, Basic Venn, and Basic Pyramid itself (shapes,
+Organization Chart, Table Hierarchy, Basic Venn, and Basic Pyramid itself (shapes,
 connectors, and one autofit font size per text level, colored from the color
 and style definitions). Other layouts, and graphics whose shapes were moved
 or restyled in PowerPoint, keep their drawing: text, colors, and style
@@ -186,6 +199,22 @@ random (`opc::IdSource`), so concurrent additions never collide. The corpus
 test checks that every deck renders identically after a round trip through
 the maps.
 
+That is format 1 (`collab::Layout::Shapes`), which a shape's text shares
+whole, so two people typing in one box overwrite each other. Format 2
+(`Layout::Text`, `pptxMeta.format = 2`) moves each slide shape's text body
+into a rich text in `pptxText` (`collab::text_body`: characters with one mark
+per run property, paragraph ends as `\n` carrying the paragraph properties),
+which merges character by character; the shape entry keeps a placeholder.
+Text changes travel as `CollabChange::Text` deltas (counted in UTF-16 units,
+like Loro's JavaScript text). Each shared text keeps the XML it was read from
+and the hash of its content, and writes that XML back while the content is
+unchanged, so the corpus test also checks that format 2 saves the same bytes
+as format 1. The engine reads both formats and refuses newer ones; it writes
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
+
 ### Fonts
 
 The engine bundles metric-compatible fonts (Liberation Sans/Serif/Mono for
@@ -193,8 +222,15 @@ Arial/Times New Roman/Courier New, Carlito for Calibri, Caladea for Cambria,
 DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
-those (`font::SUBSTITUTES`), and hosts can register more font files.
-`Presentation::missing_fonts` reports what a deck asked for but did not get.
+those (`font::SUBSTITUTES`), and hosts can register more font files:
+TrueType, OpenType, collections, and WOFF/WOFF2 (unpacked by `font_db`). A
+variable font is entered once per style it can draw (regular and bold
+weights, upright and italic), each at its place on the font's axes, so its
+bold is real rather than synthetic. `Presentation::missing_fonts` reports what
+a deck asked for but did not get, `FontDb::resolve` (wasm `fontResolution`)
+says how each family is drawn (exact, embedded, substitute, fallback), and
+`font::substitutes_for` (wasm `fontSubstitutes`) names the replacements a
+host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
 `font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
@@ -240,21 +276,25 @@ sources changed).
   compares fingerprints with `tests/corpus/baseline.json`.
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
-  baseline ratchet, and runs edit round-trip checks over the whole corpus.
-  `just pptx-loop` runs all of it with the pinned LibreOffice. See
+  baseline ratchet, runs edit round-trip checks over the whole corpus, and
+  times open, render, edit and save (`bench`). `just pptx-loop` runs the
+  fidelity checks with the pinned LibreOffice. See
   [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
-  `apps/web/src/features/block-pptx/browser-test`.
+  `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
+  benchmark there (`bench.config.ts`).
 
-Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
+Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: text inside a bidi isolate is resolved apart from the text around
+  it rather than as one isolating run sequence; vertical (upright) text is
+  not shaped; no hyphenation, no font-based fallback for CJK beyond the
+  bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.
@@ -268,8 +308,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells. A stock chart keeps its series;
+  only bar, column, line, and area series combine (`setSeriesChartType`).
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

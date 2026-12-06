@@ -5,9 +5,13 @@
  * Every change goes through `apply`/`undo`/`redo`, which keep the outline in
  * step with the engine and bump the render version of each slide whose
  * pixels changed. Saving is automatic after a short pause and on demand.
- * When the stored file changes elsewhere (an AI edit), the session loads it,
- * unless it holds unsaved edits of its own. A collaborative engine merges
- * such changes instead, and reports other people's edits as they arrive.
+ * Each save names the stored version it is based on and is refused when
+ * another was stored since (an AI edit, another editor), so it never
+ * overwrites one. A collaborative engine then brings that version's changes
+ * into the shared presentation and saves again; it does the same when told
+ * the stored file changed, and reports other people's edits as they arrive.
+ * A session that isn't collaborative loads a newer version only while it has
+ * no unsaved edits, and otherwise keeps them unsaved and says so.
  *
  * In Slide Master view the outline's slides are the deck's masters and
  * layouts (read by id), so the slide editor edits them as it edits slides.
@@ -20,22 +24,36 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { type Accessor, batch, createSignal, onCleanup } from 'solid-js';
 import type {
   EditOutcome,
   HistoryState,
   PresentationEngine,
+  PresentationSaveOutcome,
+  StoredPresentation,
 } from '../context/pptx-editor-context';
 import { masterDeck, masterPageIds } from '../core/master-view';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+
+/** Saves refused because others stored versions meanwhile, before giving up. */
+export const MAX_SAVE_ATTEMPTS = 3;
+
+const CHANGED_ELSEWHERE =
+  'This presentation was changed elsewhere. Reload it to see those changes; your edits since were not saved.';
 
 /** Normal editing, or Slide Master view (masters and layouts as the slides). */
 export type SessionView = 'normal' | 'master';
 
 export interface PresentationSessionOptions {
   engine: PresentationEngine;
-  persist: (bytes: Uint8Array) => Promise<void>;
+  persist: (
+    bytes: Uint8Array,
+    expectedVersion: number
+  ) => Promise<PresentationSaveOutcome>;
+  /** The stored version the engine opened. */
+  storedVersion: number;
   canEdit: Accessor<boolean>;
   notifyError: (message: string) => void;
   notifyInfo?: (message: string) => void;
@@ -43,7 +61,7 @@ export interface PresentationSessionOptions {
   /** Subscribes to outside changes of the stored file; returns an unsubscribe. */
   watchStoredFile?: (onChange: () => void) => () => void;
   /** The latest stored version. */
-  fetchLatest?: () => Promise<ArrayBuffer>;
+  fetchLatest?: () => Promise<StoredPresentation>;
   /** Quiet period before an automatic save (ms); `0` disables autosave. */
   autosaveDelay?: number;
 }
@@ -73,6 +91,11 @@ export interface PresentationSession {
   saveState: Accessor<SaveState>;
   /** Applies a batch; resolves with what changed, or `null` when it was refused. */
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
+  /**
+   * Applies a batch like `apply`; resolves with the id of the undo step it
+   * made or joined (`undefined` when it was refused or changed nothing).
+   */
+  applyStep: (ops: EditOp[], group?: string) => Promise<number | undefined>;
   undo: () => Promise<EditResult | null>;
   redo: () => Promise<EditResult | null>;
   /**
@@ -86,6 +109,11 @@ export interface PresentationSession {
   save: () => Promise<void>;
   /** Reloads the outline from the engine. */
   refresh: () => Promise<void>;
+  /**
+   * Draws every slide (and shown master page) again and re-reads the
+   * outlines, after the engine gained fonts.
+   */
+  redraw: () => Promise<void>;
   /**
    * Loads the latest stored version in place of the open one. Returns
    * whether it did: unsaved edits are never discarded.
@@ -125,6 +153,8 @@ export function createPresentationSession(
   /** Counts changes, so a save can tell whether edits arrived while it ran. */
   let changeCount = 0;
   let savedCount = 0;
+  /** The stored version the open presentation is based on. */
+  let basedOn = options.storedVersion;
   let saving: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
@@ -164,6 +194,15 @@ export function createPresentationSession(
         setPages(freshPages);
         setPageIndex((i) => clampIndex(i, freshPages));
       }
+    });
+  }
+
+  async function redraw() {
+    await refresh();
+    batch(() => {
+      // The deck's slides, also while Slide Master view shows its pages.
+      bump(deck()?.slides.map((s) => s.id) ?? []);
+      bump(pages()?.slides.map((s) => s.id) ?? []);
     });
   }
 
@@ -311,15 +350,16 @@ export function createPresentationSession(
     if (changeCount === savedCount) return;
     const target = changeCount;
     setSaveState('saving');
-    saving = (async () => {
+    saving = Telemetry.span('pptx.save', async (span) => {
+      span.setAttr('pptx.save.changes', target - savedCount);
+      span.setAttr('pptx.collaborative', engine.collaborative === true);
       try {
-        const bytes = await engine.save();
-        await options.persist(bytes);
-        engine.onSaved?.(bytes);
+        await store(span);
         savedCount = target;
         if (!disposed)
           setSaveState(changeCount === savedCount ? 'saved' : 'dirty');
       } catch (error) {
+        span.error(error);
         if (!disposed) setSaveState('error');
         options.notifyError(
           error instanceof Error
@@ -330,9 +370,47 @@ export function createPresentationSession(
       } finally {
         saving = undefined;
       }
-    })();
+    });
     await saving;
     if (changeCount !== savedCount) scheduleSave();
+  }
+
+  /**
+   * The version a save is based on. A shared presentation knows which it
+   * holds (not necessarily the one opened, when bringing in a newer one
+   * failed); otherwise it is the one opened or last saved.
+   */
+  const expectedVersion = () => engine.storedVersion?.() ?? basedOn;
+
+  /**
+   * Stores the presentation as a new version on top of the one it is based
+   * on. When another was stored since, a collaborative presentation brings
+   * its changes in and tries again; anything else keeps its edits unsaved.
+   */
+  async function store(span: Span): Promise<void> {
+    for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
+      const expected = expectedVersion();
+      const bytes = await engine.save();
+      const outcome = await span.run(() => options.persist(bytes, expected));
+      if ('saved' in outcome) {
+        span.setAttr('pptx.bytes', bytes.byteLength);
+        span.setAttr('pptx.save.attempts', attempt);
+        span.setAttr('pptx.save.version', outcome.saved);
+        basedOn = outcome.saved;
+        engine.onSaved?.(outcome.saved);
+        return;
+      }
+      if (!engine.collaborative || !options.fetchLatest) {
+        span.setAttr('pptx.save.attempts', attempt);
+        throw new Error(CHANGED_ELSEWHERE);
+      }
+      const latest = await options.fetchLatest();
+      await engine.reopen(latest);
+    }
+    span.setAttr('pptx.save.attempts', MAX_SAVE_ATTEMPTS);
+    throw new Error(
+      'This presentation keeps changing elsewhere; your edits will be saved with the next change.'
+    );
   }
 
   async function reload(): Promise<boolean> {
@@ -344,10 +422,11 @@ export function createPresentationSession(
       return true;
     }
     if (saving || changeCount !== savedCount) return false;
-    const bytes = await fetchLatest();
+    const latest = await fetchLatest();
     // Edits made while downloading win: the next save keeps them.
     if (disposed || saving || changeCount !== savedCount) return false;
-    await engine.reopen(bytes);
+    await engine.reopen(latest);
+    basedOn = latest.version;
     const fresh = await engine.outline();
     const freshPages = view() === 'master' ? await loadPages(fresh) : undefined;
     batch(() => {
@@ -370,9 +449,7 @@ export function createPresentationSession(
       if (await reload()) {
         options.notifyInfo?.('Updated with changes made elsewhere.');
       } else if (!disposed && options.fetchLatest) {
-        options.notifyWarning?.(
-          'This presentation was changed elsewhere. Saving your edits will replace those changes.'
-        );
+        options.notifyWarning?.(CHANGED_ELSEWHERE);
       }
     } catch (error) {
       options.notifyError(
@@ -424,6 +501,24 @@ export function createPresentationSession(
     slideVersion: (id) => versions().get(id) ?? 0,
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
+    applyStep: async (ops, group) => {
+      // What the engine committed, kept even if refreshing the outline
+      // afterwards fails: the step exists either way.
+      const committed: { outcome?: EditOutcome } = {};
+      await run(async () => {
+        committed.outcome = await engine.apply(ops, group);
+        return committed.outcome;
+      });
+      const result = committed.outcome?.result;
+      // A batch that changed nothing made no step: the one on top is older.
+      const changed =
+        result &&
+        (result.changedSlides.length > 0 ||
+          (result.changedLayouts?.length ?? 0) > 0 ||
+          result.structureChanged ||
+          result.created.length > 0);
+      return changed ? committed.outcome?.history.undoStep : undefined;
+    },
     undo: async () => {
       await flushPending();
       return run(() => engine.undo());
@@ -444,6 +539,7 @@ export function createPresentationSession(
     },
     save,
     refresh,
+    redraw,
     reload,
     onReplaced: (listener) => {
       replacedListeners.add(listener);

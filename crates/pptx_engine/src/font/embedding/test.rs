@@ -119,3 +119,33 @@ fn unreadable_permissions_are_restricted() {
         Embedding::Restricted
     );
 }
+
+#[test]
+fn deobfuscates_when_obfuscation_leaves_the_header_tag_alone() {
+    // A GUID whose last four bytes are zero leaves the first four font bytes
+    // as they were, so they still look like a font's.
+    const ZERO_TAIL: &str = "{12345678-1234-4234-8234-123400000000}";
+    let key = [
+        0x12, 0x34, 0x56, 0x78, 0x12, 0x34, 0x42, 0x34, 0x82, 0x34, 0x12, 0x34, 0x00, 0x00, 0x00,
+        0x00,
+    ];
+    let mut obfuscated = CALADEA.to_vec();
+    for (i, b) in obfuscated.iter_mut().take(32).enumerate() {
+        *b ^= key[15 - i % 16];
+    }
+    assert_eq!(&obfuscated[..4], &CALADEA[..4]);
+    assert_eq!(unwrap(&obfuscated, Some(ZERO_TAIL)).unwrap(), CALADEA);
+}
+
+#[test]
+fn legacy_os2_versions_ignore_the_bitmap_only_bit() {
+    let mut font = with_fs_type(CALADEA, 0x0208);
+    let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+    let os2 = (0..tables)
+        .map(|i| 12 + i * 16)
+        .find(|&record| &font[record..record + 4] == b"OS/2")
+        .map(|record| u32::from_be_bytes(font[record + 8..record + 12].try_into().unwrap()))
+        .unwrap() as usize;
+    font[os2..os2 + 2].copy_from_slice(&1u16.to_be_bytes());
+    assert_eq!(embedding(&font), Embedding::Editable);
+}

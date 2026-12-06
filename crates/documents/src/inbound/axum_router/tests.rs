@@ -371,6 +371,13 @@ impl DocumentService for FakeDocumentService {
         Ok("Extracted PDF text".into())
     }
 
+    async fn live_word_pdf(
+        &self,
+        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        Ok(None)
+    }
+
     async fn create_document(
         &self,
         principal: &CreationPrincipal,

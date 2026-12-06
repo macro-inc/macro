@@ -1,6 +1,7 @@
 import { getActiveMeetingPath, getMeetingPath } from '@channel/Call/call-link';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { createMemo, Match, Show, Suspense, Switch } from 'solid-js';
+import { MeetingSkeleton } from './components/meeting-skeleton';
 import { parseMeetingRoute } from './core/meeting-navigation';
 import { MeetingRouteContent } from './meeting-route';
 import { NewMeetingRoute } from './new-meeting-route';
@@ -22,7 +23,7 @@ export function MeetingRouter() {
     returnToApp: (path) => navigate(path, { replace: true }),
   });
   return (
-    <Suspense fallback={<div class="p-6 text-ink-muted">Loading call…</div>}>
+    <Suspense fallback={<MeetingSkeleton class="h-dvh bg-surface" />}>
       <Show when={navigation.entry()} keyed>
         {(entry) => (
           <Switch>

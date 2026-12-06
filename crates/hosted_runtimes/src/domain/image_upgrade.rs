@@ -124,6 +124,14 @@ impl ImageVersion {
     }
 }
 
+impl std::str::FromStr for ImageVersion {
+    type Err = InvalidImageVersion;
+
+    fn from_str(version: &str) -> Result<Self, Self::Err> {
+        Self::try_new(version)
+    }
+}
+
 impl TryFrom<String> for ImageVersion {
     type Error = InvalidImageVersion;
 
@@ -181,6 +189,7 @@ fn image_version(input: &str) -> nom::IResult<&str, ()> {
     strum::Display,
     strum::EnumIter,
 )]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ImageFileName {
     /// The kernel.
     #[serde(rename = "vmlinux")]
@@ -242,10 +251,12 @@ impl From<Sha256> for String {
 
 /// What one file of the image holds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ImageFile {
     /// Which file.
     pub name: ImageFileName,
     /// SHA-256 of its contents.
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub sha256: Sha256,
     /// Its size.
     pub bytes: u64,

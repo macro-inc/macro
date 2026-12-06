@@ -27,6 +27,8 @@ use crate::domain::ports::{
 use crate::domain::service::Clock;
 use crate::domain::spec::ComputerResources;
 
+mod image_catalog;
+pub use image_catalog::{FakeImageCatalog, FakeImageFileUrls};
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;

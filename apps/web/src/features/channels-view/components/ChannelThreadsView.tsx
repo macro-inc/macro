@@ -1,13 +1,20 @@
 import { ViewShell } from '@app/components/view-shell';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { MessageThread, threadListItem } from '@core/messages/MessageThread';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ChannelEntity, ChannelThreadEntity } from '@entity';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import { useMessageThreadQuery } from '@queries/messages/thread-replies';
-import { Button, cn, Scroll } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { Button, cn, Scroll, Skeleton, type SkeletonWidth } from '@ui';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { useChannelThreadsQuery } from '../queries/channel-threads';
 import { ChannelAvatar } from './rail/ChannelRailItems';
@@ -15,24 +22,22 @@ import { ChannelAvatar } from './rail/ChannelRailItems';
 /** Load the next page once the list is within this many pixels of its end. */
 const LOAD_MORE_THRESHOLD = 600;
 const LIST_SKELETON_CARDS = [0, 1, 2];
-/** Reply rows sketched under the root while a card loads, as width classes. */
-const CARD_SKELETON_REPLIES = ['w-2/3', 'w-1/2'];
+/** Reply rows sketched under the root while a card loads. */
+const CARD_SKELETON_REPLIES: readonly SkeletonWidth[] = ['2/3', '1/2'];
 const CARD_CLASS =
   'relative flex flex-col gap-2 rounded-xl border border-edge-muted bg-surface p-3';
 
 /** One sketched message row: avatar, name, and a line of text. */
-function MessageSkeleton(props: { textWidth: string; indent?: boolean }) {
+function MessageSkeleton(props: {
+  textWidth: SkeletonWidth;
+  indent?: boolean;
+}) {
   return (
     <div class={cn('flex items-start gap-2', props.indent && 'pl-8')}>
-      <div class="skeleton-shimmer size-7 shrink-0 rounded-full bg-skeleton" />
-      <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-        <div class="skeleton-shimmer h-2.5 w-24 rounded-full bg-skeleton" />
-        <div
-          class={cn(
-            'skeleton-shimmer h-2.5 rounded-full bg-skeleton',
-            props.textWidth
-          )}
-        />
+      <Skeleton.Box radius="full" class="size-7" />
+      <div class="flex min-w-0 flex-1 flex-col">
+        <Skeleton.Line width={96} />
+        <Skeleton.Line width={props.textWidth} />
       </div>
     </div>
   );
@@ -41,18 +46,18 @@ function MessageSkeleton(props: { textWidth: string; indent?: boolean }) {
 /** The body of a card whose thread is still loading: a root and two replies. */
 function ThreadSkeleton() {
   return (
-    <div aria-hidden="true" class="flex flex-col gap-3">
-      <MessageSkeleton textWidth="w-4/5" />
+    <Skeleton.Root label="Loading thread" class="flex flex-col gap-3">
+      <MessageSkeleton textWidth="4/5" />
       <For each={CARD_SKELETON_REPLIES}>
         {(width) => <MessageSkeleton textWidth={width} indent />}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }
 
 function ThreadListSkeleton() {
   return (
-    <div role="status" aria-label="Loading threads" class="flex flex-col gap-6">
+    <Skeleton.Root label="Loading threads" class="flex flex-col gap-6">
       <For each={LIST_SKELETON_CARDS}>
         {() => (
           <div class={CARD_CLASS}>
@@ -60,7 +65,7 @@ function ThreadListSkeleton() {
           </div>
         )}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }
 
@@ -145,17 +150,14 @@ function ThreadCard(props: {
         <Match when={true}>
           {/* A boundary per card: one around the virtualized list would blank
               every card whenever a newly scrolled one fetched. */}
-          <DebugSuspense
-            name="ChannelThreadsView.card"
-            fallback={<ThreadSkeleton />}
-          >
+          <Suspense fallback={<ThreadSkeleton />}>
             <ThreadCardBody
               query={query}
               // Channels the rail knows about say whether the viewer can post;
               // anything else is left to the server to refuse.
               canWrite={props.channel?.isParticipant !== false}
             />
-          </DebugSuspense>
+          </Suspense>
         </Match>
       </Switch>
       {/* The wrapper carries the position: the button's tooltip anchors to

@@ -154,6 +154,8 @@ fig_engine_wasm_target := justfile_directory() / "../../target/fig-engine-wasm"
 psd_engine_wasm_target := justfile_directory() / "../../target/psd-engine-wasm"
 ai_engine_wasm_target := justfile_directory() / "../../target/ai-engine-wasm"
 password_import_wasm_target := justfile_directory() / "../../target/password-import-wasm"
+sync_service_dir := justfile_directory() / "../../services/sync_service"
+worker_build_root := justfile_directory() / "../../target/worker-build"
 
 [parallel]
 build-wasm: build-cache-wasm build-agent-fold-wasm build-database-sql-wasm build-natural-time-wasm build-pptx-engine-wasm build-docx-engine-wasm build-fig-engine-wasm build-psd-engine-wasm build-ai-engine-wasm build-password-import-wasm
@@ -265,6 +267,13 @@ test-calendar-details-browser *ARGS:
 # the sign-up browser tests above.
 test-agent-screen-browser *ARGS:
     env -u LD_LIBRARY_PATH bunx playwright test --config src/features/agent-screen/browser-test/playwright.config.ts {{ARGS}}
+
+# The presentation editor over the real pptx engine wasm and corpus decks, and
+# its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
+# engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH
+# caveat as the sign-up browser tests above.
+test-pptx-browser *ARGS: ensure-pptx-engine-wasm ensure-sync-worker
+    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
 
 # Optimistic mutations through the real worker/WASM cache in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
@@ -578,6 +587,25 @@ ensure-pptx-engine-wasm:
     CRATE="{{justfile_directory()}}/../../crates/pptx_engine"
     if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/fonts" "$CRATE/assets" "$CRATE/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
         just --justfile "{{justfile()}}" build-pptx-engine-wasm
+    fi
+
+# Build the sync Worker (services/sync_service/build) that browser suites run in
+# Miniflare for collaboration. The pinned worker-build is installed under
+# target/, which the dev shell's PATH doesn't reach, only when the package is
+# not cached.
+build-sync-worker:
+    scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
+
+# Dev fast path: build the sync Worker only when it is missing or any of its
+# sources (with the workspace crates it compiles, the lockfile and the
+# toolchain) is newer than the built shim.
+ensure-sync-worker:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SHIM="{{sync_service_dir}}/build/worker/shim.mjs"
+    ROOT="{{justfile_directory()}}/../.."
+    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop-schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$ROOT/crates/macro_sync_service_jwt" "$ROOT/crates/worker-rs-otel" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" -newer "$SHIM" -print -quit)" ]; then
+        just --justfile "{{justfile()}}" build-sync-worker
     fi
 
 # Build the docx-engine wasm module (DOCX layout, rendering and editing, hosted

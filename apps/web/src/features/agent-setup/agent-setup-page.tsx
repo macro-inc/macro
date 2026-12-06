@@ -1,12 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { useIsAuthenticated } from '@core/auth';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { useAgentSetupMutation } from '@queries/auth/agent-setup';
 import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createEffect,
   For,
@@ -123,7 +124,7 @@ export function AgentSetupPage() {
 
   return (
     <PageFrame>
-      <Switch fallback={<LoadingSpinner class="m-auto size-10 p-2" />}>
+      <Switch fallback={<SetupSkeleton />}>
         <Match when={setup.isError}>
           <p class="text-ink-muted">{t('agentSetup.loadFailed')}</p>
           <Button
@@ -173,7 +174,15 @@ export function AgentSetupDonePage() {
 
   return (
     <PageFrame>
-      <Switch fallback={<LoadingSpinner class="m-auto size-10 p-2" />}>
+      <Switch
+        fallback={
+          <Spinner
+            size="lg"
+            label={t('common.loading')}
+            class="m-auto text-ink-muted"
+          />
+        }
+      >
         <Match when={confirm.isError}>
           <p class="text-ink-muted">{t('agentSetup.confirmFailed')}</p>
           <Button
@@ -187,5 +196,17 @@ export function AgentSetupDonePage() {
         </Match>
       </Switch>
     </PageFrame>
+  );
+}
+
+/** The setup instructions' shape while the token is made. */
+function SetupSkeleton() {
+  return (
+    <Skeleton.Root label={t('common.loading')} class="flex flex-col gap-4">
+      <Skeleton.Line size="title" width="1/2" />
+      <Skeleton.Text lines={3} size="base" />
+      <Skeleton.Box radius="md" class="h-24 w-full" />
+      <Skeleton.Text lines={4} size="base" />
+    </Skeleton.Root>
   );
 }

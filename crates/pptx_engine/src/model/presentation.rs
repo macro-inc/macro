@@ -78,7 +78,7 @@ pub struct Presentation {
     /// The time automatic date fields show; `None` renders their cached text.
     pub(crate) clock: Option<FieldTime>,
     /// Decoded pictures by part name (`None` = undecodable).
-    pub(crate) images: HashMap<String, Option<Arc<crate::render::scene::Raster>>>,
+    pub(crate) images: crate::render::image::cache::ImageCache,
     /// Parsed metafiles by part name (`None` = unparseable).
     pub(crate) metafiles: HashMap<String, Option<Arc<crate::render::metafile::Metafile>>>,
     /// Parts whose cached XML was edited and must be written back to the package.
@@ -112,7 +112,7 @@ impl Presentation {
             size: DEFAULT_SLIDE_SIZE,
             first_slide_number: 1,
             clock: None,
-            images: HashMap::new(),
+            images: Default::default(),
             metafiles: HashMap::new(),
             dirty_xml: BTreeSet::new(),
             dirty_rels: BTreeSet::new(),
@@ -409,7 +409,7 @@ impl Presentation {
         self.xml.remove(part);
         self.rels.remove(part);
         self.themes.remove(part);
-        self.images.remove(part);
+        self.images.forget(part);
         self.metafiles.remove(part);
         self.dirty_xml.remove(part);
         self.dirty_rels.remove(part);

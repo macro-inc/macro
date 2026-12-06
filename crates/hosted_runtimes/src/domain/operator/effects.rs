@@ -585,7 +585,7 @@ impl<Registry: Harnesses, Guests: ComputerRepo> FleetEnrollment
             device_secret: pairing.device_secret,
             name: self.computer.name.clone(),
             deployment,
-            traceparent: crate::domain::telemetry::traceparent(),
+            traceparent: genai_telemetry::propagation::traceparent(),
             role: self.role,
             guest_secret,
         })

@@ -1,8 +1,10 @@
 import { TaskTimePill } from '@app/features/time-tracking/task-time-pill';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { enableTimeTracking } from '@core/constant/featureFlags';
 import { useEntityProperties } from '@property/hooks';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { Skeleton } from '@ui';
 import { type JSX, Show, Suspense } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 
@@ -30,7 +32,13 @@ export function InlineTaskTimeLogged(): JSX.Element {
   const flag = useFeatureFlag(enableTimeTracking);
   return (
     <Show when={kind() === 'task' && flag().enabled}>
-      <Suspense>
+      <Suspense
+        fallback={
+          <Skeleton.Root label={t('documentLoading.timeLogged')}>
+            <Skeleton.Box radius="full" class="h-6 w-16" />
+          </Skeleton.Root>
+        }
+      >
         <TimeLogged taskId={documentId()} canEdit={permissions.canEdit()} />
       </Suspense>
     </Show>

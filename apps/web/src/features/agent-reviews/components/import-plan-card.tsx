@@ -13,6 +13,7 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button } from '@ui/components/Button';
 import { Card } from '@ui/components/Card';
 import { Dialog } from '@ui/components/Dialog';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -325,6 +326,8 @@ type ImportPlanCardProps = {
   progress: ImportProgress | undefined;
   nodes: ImportPlanNode[];
   hasPlan: boolean;
+  /** The plan's objects are still loading, so an empty plan isn't known yet. */
+  planLoading?: boolean;
   isCollapsed: (id: string) => boolean;
   isShowingRows: (id: string) => boolean;
   isExcluded: (id: string) => boolean;
@@ -524,11 +527,33 @@ function PlanContents(
         when={props.hasPlan && !planFailed()}
         fallback={
           <Show when={!planning() && !planFailed()}>
-            <p class="text-xs text-ink-muted">
-              {props.alreadyInMacro.length > 0
-                ? 'Everything shared by this source is already in Macro.'
-                : 'The plan has no items to show.'}
-            </p>
+            <Show
+              when={!props.planLoading}
+              fallback={
+                <Skeleton.Root
+                  label="Loading the import plan"
+                  class="flex flex-col"
+                >
+                  <For each={[160, 120, 200, 140, 96]}>
+                    {(width, index) => (
+                      <span
+                        class="flex h-7 items-center gap-2"
+                        classList={{ 'pl-5': index() % 2 === 1 }}
+                      >
+                        <Skeleton.Box radius="sm" class="size-4" />
+                        <Skeleton.Line size="xs" width={width} />
+                      </span>
+                    )}
+                  </For>
+                </Skeleton.Root>
+              }
+            >
+              <p class="text-xs text-ink-muted">
+                {props.alreadyInMacro.length > 0
+                  ? 'Everything shared by this source is already in Macro.'
+                  : 'The plan has no items to show.'}
+              </p>
+            </Show>
           </Show>
         }
       >

@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { canvasEditSummary } from './document-tool-summaries';
@@ -46,7 +47,9 @@ function CanvasToolRow(props: {
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
           {props.action}{' '}
-          <Suspense>
+          <Suspense
+            fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+          >
             <ItemPreview
               class="inline-flex align-middle ring-0"
               id={props.documentId}

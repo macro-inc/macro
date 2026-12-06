@@ -254,6 +254,7 @@ pkgs.testers.runNixOSTest {
       name = "Boot path";
       role = "person";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";
@@ -534,7 +535,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed("sleep 0.5")
           assert agent.succeed(devtools).strip() == "input=refused evaluate=ok screenshot=ok", "while a person drives"
           # Nothing freezes the agent: its slice isn't frozen, and its display (in it) answers.
-          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup/macro-agent.slice/cgroup.events")
+          # A dash nests a slice (macro.slice/macro-agent.slice): ask systemd where it is.
+          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup$(systemctl show -P ControlGroup macro-agent.slice)/cgroup.events")
           agent.succeed(f"timeout 5 {on_desktop} ${pkgs.lib.getExe pkgs.xdotool} getmouselocation")
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")

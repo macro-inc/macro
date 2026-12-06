@@ -9,6 +9,7 @@ import { onCleanup, onMount, Show } from 'solid-js';
 import { ImageHeader } from '../views/image-header';
 import { MobileImageHeader } from '../views/mobile/image-header';
 import { ImageContent } from './ImageContent';
+import { ImageSkeleton } from './ImageSkeleton';
 
 export default function BlockImage() {
   useBlockEntityCommands();
@@ -30,7 +31,7 @@ export default function BlockImage() {
   });
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<ImageSkeleton />}>
       <div class="size-full select-none overscroll-none overflow-hidden flex flex-col">
         <SidePanel.Layout defaultOpen={false} floating>
           <FileSidePanelSections />
@@ -38,14 +39,7 @@ export default function BlockImage() {
             <Show when={isTouchDevice()} fallback={<ImageHeader />}>
               <MobileImageHeader />
             </Show>
-            <Show
-              when={blockFileSignal()}
-              fallback={
-                <div class="flex size-full items-center justify-center">
-                  {/* Loading state handled by DocumentBlockContainer */}
-                </div>
-              }
-            >
+            <Show when={blockFileSignal()} fallback={<ImageSkeleton />}>
               {(file) => (
                 <ImageContent
                   file={file()}

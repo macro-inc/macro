@@ -30,6 +30,8 @@ pub use goldens::GoldensPass;
 mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;
+pub mod image_convergence;
+pub use image_convergence::ImageConvergence;
 mod moves;
 mod release_rollout;
 pub use release_rollout::ReleaseRollout;

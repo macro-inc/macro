@@ -62,6 +62,7 @@ pub struct AgentProgress {
 
 /// Milestones of one computer's first setup; latched once macrod connects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct SetupTimeline {
     /// The purchase reserved capacity (the reservation's creation).
     pub reserved_at: DateTime<Utc>,

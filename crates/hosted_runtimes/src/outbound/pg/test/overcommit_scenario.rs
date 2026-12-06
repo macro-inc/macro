@@ -705,7 +705,11 @@ async fn a_wake_storm_restores_through_the_hosts_bounded_queue(pool: PgPool) {
     clock.advance(Duration::seconds(10));
     operator.overcommit().await.unwrap();
     for id in &computers {
-        assert!(repo.request_wake(*id, clock.now()).await.unwrap());
+        let request = crate::domain::ports::WakeRequest {
+            cause: crate::domain::overcommit::telemetry::WakeReason::Event,
+            traceparent: None,
+        };
+        assert!(repo.request_wake(*id, &request, clock.now()).await.unwrap());
     }
 
     // Every one is asked to wake at once.

@@ -9,10 +9,11 @@ use chrono::{DateTime, Utc};
 
 use super::{FakeError, FakeRepo};
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{
     self, AwakeAllocation, HostOvercommit, MemoryReport, Refusal, WakeAdmission,
 };
-use crate::domain::ports::OvercommitRepo;
+use crate::domain::ports::{OvercommitRepo, RequestedWake, WakeRequest};
 
 /// Overcommit state the fake keeps beside its computers.
 #[derive(Default)]
@@ -21,8 +22,8 @@ pub struct FakeOvercommit {
     pub hosts: Mutex<HashMap<HostId, HostOvercommit>>,
     /// When each hibernated computer was hibernated.
     pub hibernated: Mutex<HashMap<ComputerId, DateTime<Utc>>>,
-    /// When each wake was first asked for.
-    pub wakes: Mutex<HashMap<ComputerId, DateTime<Utc>>>,
+    /// When each wake was first asked for, and why.
+    pub wakes: Mutex<HashMap<ComputerId, (DateTime<Utc>, WakeRequest)>>,
     /// When each host last admitted a wake.
     pub last_admitted: Mutex<HashMap<HostId, DateTime<Utc>>>,
     /// When each computer's agent next has something scheduled.
@@ -174,6 +175,7 @@ impl OvercommitRepo for FakeRepo {
     async fn request_wake(
         &self,
         computer_id: ComputerId,
+        request: &WakeRequest,
         now: DateTime<Utc>,
     ) -> Result<bool, FakeError> {
         if !self
@@ -190,14 +192,14 @@ impl OvercommitRepo for FakeRepo {
             .lock()
             .unwrap()
             .entry(computer_id)
-            .or_insert(now);
+            .or_insert_with(|| (now, request.clone()));
         Ok(true)
     }
 
-    async fn wakes_requested(&self, host: HostId) -> Result<Vec<ComputerId>, FakeError> {
+    async fn wakes_requested(&self, host: HostId) -> Result<Vec<RequestedWake>, FakeError> {
         let computers = self.computers.lock().unwrap();
         let hibernated = self.overcommit.hibernated.lock().unwrap();
-        let mut wakes: Vec<(DateTime<Utc>, ComputerId)> = self
+        let mut wakes: Vec<(DateTime<Utc>, RequestedWake)> = self
             .overcommit
             .wakes
             .lock()
@@ -209,10 +211,19 @@ impl OvercommitRepo for FakeRepo {
                         .get(id)
                         .is_some_and(|computer| computer.host == host)
             })
-            .map(|(id, at)| (*at, *id))
+            .map(|(id, (at, request))| {
+                (
+                    *at,
+                    RequestedWake {
+                        computer_id: *id,
+                        cause: Some(request.cause),
+                        traceparent: request.traceparent.clone(),
+                    },
+                )
+            })
             .collect();
         wakes.sort_by_key(|(at, _)| *at);
-        Ok(wakes.into_iter().map(|(_, id)| id).collect())
+        Ok(wakes.into_iter().map(|(_, wake)| wake).collect())
     }
 
     async fn set_next_wake(
@@ -246,7 +257,11 @@ impl OvercommitRepo for FakeRepo {
     ) -> Result<std::collections::HashSet<ComputerId>, FakeError> {
         let mut requested = std::collections::HashSet::new();
         for computer_id in self.due_on(host, after, before) {
-            if self.request_wake(computer_id, now).await? {
+            let request = WakeRequest {
+                cause: WakeReason::Schedule,
+                traceparent: None,
+            };
+            if self.request_wake(computer_id, &request, now).await? {
                 requested.insert(computer_id);
             }
         }

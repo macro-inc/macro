@@ -51,13 +51,10 @@ fn outline_lists_shapes_text_tables_and_notes() {
     assert_eq!((tb.x, tb.y, tb.w, tb.h), (72.0, 36.0, 200.0, 100.0));
     assert_eq!(tb.paragraphs.len(), 2);
     assert_eq!(
-        tb.paragraphs[1],
-        ParagraphOutline {
-            text: "Second\u{b}line".into(),
-            level: 1,
-            equations: Vec::new(),
-        }
+        (tb.paragraphs[1].text.as_str(), tb.paragraphs[1].level),
+        ("Second\u{b}line", 1)
     );
+    assert!(tb.paragraphs[1].equations.is_empty());
     let title = slide.shapes.iter().find(|s| s.id == 5).unwrap();
     assert_eq!(title.placeholder.as_deref(), Some("title"));
     // The title inherits its box from the master.
@@ -109,6 +106,38 @@ fn text_layout_reports_caret_stops_in_slide_space() {
         pres.text_layout(0, 99, None, fonts()),
         Err(Error::NotFound(_))
     ));
+}
+
+/// The text extent of a line comes from its font around the baseline, so
+/// line spacing grows the line box but not the text a selection covers.
+#[test]
+fn text_layout_reports_the_text_extent_apart_from_line_spacing() {
+    let line = |spacing: &str| {
+        let body = format!(
+            r#"<a:p><a:pPr>{spacing}</a:pPr><a:r><a:rPr lang="en-US" sz="2800"/><a:t>Slide Title</a:t></a:r></a:p>"#
+        );
+        let mut pres = Presentation::open(deck(&[&text_box(
+            2, 914_400, 457_200, 5_080_000, 1_270_000, &body,
+        )]))
+        .unwrap();
+        let lay = pres.text_layout(0, 2, None, fonts()).unwrap().unwrap();
+        lay.lines[0].clone()
+    };
+    let single = line("");
+    let spaced = line(r#"<a:lnSpc><a:spcPct val="150000"/></a:lnSpc>"#);
+    for l in [&single, &spaced] {
+        assert!(
+            l.text_top < l.baseline && l.baseline < l.text_bottom,
+            "{l:?}"
+        );
+        assert!(l.top <= l.text_top, "{l:?}");
+    }
+    let height = |l: &LineBox| l.text_bottom - l.text_top;
+    assert!((height(&single) - height(&spaced)).abs() < 0.01);
+    assert!(spaced.bottom - spaced.top > single.bottom - single.top + 10.0);
+    // The font's own ascent, not the line model's full font size, is above
+    // the baseline, so the space over capitals matches the space under them.
+    assert!(single.baseline - single.text_top < 28.0 - 1.0, "{single:?}");
 }
 
 /// A 3 × 2 table without a style at (72 pt, 72 pt) with 120 × 30 pt cells:
