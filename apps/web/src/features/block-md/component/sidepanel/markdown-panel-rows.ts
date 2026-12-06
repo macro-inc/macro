@@ -1,5 +1,6 @@
 import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
 import {
+  buildAgentDefaultProperty,
   buildStartDateDefaultProperty,
   buildTaskProjectDefaultProperty,
 } from '@entity/extractors-property';
@@ -19,7 +20,7 @@ export type MarkdownPanelRows = Required<
 /**
  * Spread onto the panel's `EntityPropertiesSection`:
  * - `defaultProperties`: the rows a task shows before they hold a value:
- *   Project, Start Date when start dates are on, and Companies and Contacts for
+ *   Project, Agent, Start Date when start dates are on, and Companies and Contacts for
  *   people who can use CRM, the audience of the composer's Customer / Contact
  *   pill. A plain document gets none.
  * - `hidePropertyDefinitionIds`: Companies and Contacts, set or not, for people
@@ -35,6 +36,7 @@ export function useMarkdownPanelRows(
     isTask()
       ? [
           buildTaskProjectDefaultProperty(),
+          buildAgentDefaultProperty(),
           ...(withStartDate() ? [buildStartDateDefaultProperty()] : []),
           ...crmRecordRows.defaults(),
         ]

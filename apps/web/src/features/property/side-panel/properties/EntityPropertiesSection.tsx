@@ -794,6 +794,7 @@ function EmptyPropertyValue(props: {
     props.getEmptyLabel?.(props.property) ??
     match(props.property.propertyDefinitionId)
       .with(SYSTEM_PROPERTY_IDS.ASSIGNEES, () => 'Unassigned')
+      .with(SYSTEM_PROPERTY_IDS.AGENT, () => t('agentField.assignToAgent'))
       .with(SYSTEM_PROPERTY_IDS.STATUS, () => 'No status')
       .with(SYSTEM_PROPERTY_IDS.PRIORITY, () => 'No priority')
       .with(SYSTEM_PROPERTY_IDS.DUE_DATE, () => 'No due date')
