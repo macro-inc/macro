@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH latest AS (\n            SELECT id, \"createdAt\" AS created_at FROM \"DocumentInstance\"\n            WHERE \"documentId\" = $1\n            ORDER BY \"createdAt\" DESC, id DESC\n            LIMIT 1\n        ), inserted AS (\n            INSERT INTO \"DocumentInstance\" (\"documentId\", \"sha\", \"createdAt\", \"updatedAt\")\n            SELECT\n                $1,\n                '',\n                GREATEST(clock_timestamp()::timestamp, latest.created_at + interval '1 millisecond'),\n                GREATEST(clock_timestamp()::timestamp, latest.created_at + interval '1 millisecond')\n            FROM latest WHERE latest.id = $2\n            RETURNING id\n        )\n        SELECT\n            (SELECT id FROM inserted) AS \"inserted?\",\n            (SELECT id FROM latest) AS \"latest?\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inserted?",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "latest?",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "befe01d538342a518bfd57d0ba2925a856784518f86fb01d9e8a68a2f5776564"
+}

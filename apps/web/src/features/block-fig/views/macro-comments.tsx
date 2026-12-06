@@ -114,6 +114,7 @@ export function useMacroComments(options: {
 
   return {
     threads: source.threads,
+    loading: source.pending,
     me: () => {
       const id = options.userId();
       return id ? { id, name: options.displayName(id) } : undefined;

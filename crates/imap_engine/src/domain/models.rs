@@ -127,7 +127,8 @@ pub struct Login {
 pub struct VerifyRequest {
     /// Authenticated owner, supplied by email_service.
     pub user_id: String,
-    /// Address already verified by Macro sign-in or a mailbox challenge.
+    /// Link address and the only SMTP `From`. Credentials prove access to
+    /// this account on the confirmed hosts, not exclusive ownership of the address.
     pub email: EmailStr<'static>,
     /// IMAP login.
     pub imap: Login,
