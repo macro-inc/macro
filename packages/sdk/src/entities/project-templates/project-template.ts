@@ -142,6 +142,12 @@ export interface ProjectTemplateApplication {
   createdTasks: Task[];
   completedTasks: number;
   totalTasks: number;
+  /**
+   * Agents the template names that you may not put to work (another
+   * person's private agent, a team's you aren't in, a deleted one), left off
+   * the project (no `task`) or a starter task so the rest is still created.
+   */
+  skippedAgents: { agent: Agent; task?: Task }[];
 }
 
 /** Project defaults and starter tasks owned by a person or team. */
@@ -338,6 +344,10 @@ export class ProjectTemplate extends MacroEntity<ProjectTemplateRecord> {
       ),
       completedTasks: response.completedTasks,
       totalTasks: response.totalTasks,
+      skippedAgents: response.skippedAgents.map(({ agent, taskId }) => ({
+        agent: Agent.byId(this.client, agent.replace(/^bot\|/, '')),
+        ...(taskId ? { task: Task.byId(this.client, taskId) } : {}),
+      })),
     };
   }
 }

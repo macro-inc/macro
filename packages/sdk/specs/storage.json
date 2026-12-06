@@ -38957,7 +38957,8 @@
           "totalTasks",
           "projectCreated",
           "createdTaskIds",
-          "templateRevision"
+          "templateRevision",
+          "skippedAgents"
         ],
         "properties": {
           "completedTasks": {
@@ -38981,6 +38982,13 @@
             "type": "string",
             "format": "uuid",
             "description": "Stable project ID."
+          },
+          "skippedAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAgent"
+            },
+            "description": "Agents the template names that were left off because the applier may\nnot use them; the project and its tasks are created without them."
           },
           "state": {
             "$ref": "#/components/schemas/ApplyState",
@@ -73878,6 +73886,22 @@
           "description": {
             "type": ["string", "null"],
             "description": "When to use the skill, in one line starting \"Use when\". Absent for a\nskill created before descriptions existed."
+          }
+        }
+      },
+      "SkippedAgent": {
+        "type": "object",
+        "description": "An agent the template names that the applier may not put to work (another\nperson's private agent, a team's they aren't in, a deleted one), left off\nso the rest of the project is still created.",
+        "required": ["agent"],
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The agent left off, `bot|<uuid>`."
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The starter task it was for; absent for the project's own agent."
           }
         }
       },
