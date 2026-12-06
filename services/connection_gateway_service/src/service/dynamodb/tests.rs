@@ -373,3 +373,62 @@ fn registering_creates_the_entry_and_a_renewal_writes_only_into_one_that_exists(
         "a deleted entry stays deleted, and the instance exits"
     );
 }
+
+/// What DynamoDB answers a write whose condition fails.
+const CONDITION_FAILED: &str = r#"{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}"#;
+
+/// A registry whose DynamoDB answers every request with `status` and
+/// `body`, as the service's JSON protocol does, without retries.
+async fn registry_answered_with(status: u16, body: &'static str) -> DynamoDbGatewayRegistry {
+    let status = axum::http::StatusCode::from_u16(status).unwrap();
+    let app = axum::Router::new().fallback(move || async move {
+        (
+            status,
+            [(
+                axum::http::header::CONTENT_TYPE,
+                "application/x-amz-json-1.0",
+            )],
+            body,
+        )
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let config = aws_sdk_dynamodb::Config::builder()
+        .behavior_version(aws_sdk_dynamodb::config::BehaviorVersion::latest())
+        .region(aws_sdk_dynamodb::config::Region::new("us-east-1"))
+        .endpoint_url(format!("http://{address}"))
+        .credentials_provider(aws_sdk_dynamodb::config::Credentials::new(
+            "test", "test", None, None, "test",
+        ))
+        .retry_config(aws_sdk_dynamodb::config::retry::RetryConfig::disabled())
+        .build();
+    DynamoDbGatewayRegistry {
+        client: aws_sdk_dynamodb::Client::from_conf(config),
+        table_name: "connections".to_owned(),
+    }
+}
+
+async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
+    registry_answered_with(status, body)
+        .await
+        .record_heartbeat(&GatewayId::from("gateway-a"), 1000, 4000)
+        .await
+}
+
+#[tokio::test]
+async fn a_renewal_refused_for_its_condition_reads_as_a_deleted_entry() {
+    assert_eq!(
+        renew_against(400, CONDITION_FAILED).await.unwrap(),
+        Recorded::EntryDeleted,
+        "the instance exits at this heartbeat, not when its lease lapses"
+    );
+}
+
+#[tokio::test]
+async fn a_renewal_dynamodb_accepts_is_held_and_any_other_refusal_is_an_error() {
+    assert_eq!(renew_against(200, "{}").await.unwrap(), Recorded::Held);
+    let throttled = r#"{"__type":"com.amazonaws.dynamodb.v20120810#ProvisionedThroughputExceededException","message":"slow down"}"#;
+    assert!(renew_against(400, throttled).await.is_err());
+    assert!(renew_against(500, "{}").await.is_err());
+}
