@@ -49,7 +49,7 @@ impl Adapter {
         session: &Session,
         live: &Live,
         model: &str,
-    ) -> Result<(), RpcError> {
+    ) -> Result<(), Error> {
         if *lock(&session.model) == model {
             return Ok(());
         }
@@ -62,7 +62,7 @@ impl Adapter {
         live: &Live,
         model: &str,
         effort: Option<&str>,
-    ) -> Result<(), RpcError> {
+    ) -> Result<(), Error> {
         if *lock(&session.model) == model && lock(&session.effort).as_deref() == effort {
             return Ok(());
         }
@@ -105,35 +105,33 @@ impl Adapter {
         &self,
         session: &Arc<Session>,
         model: &str,
-    ) -> Result<Value, RpcError> {
+    ) -> Result<Value, Error> {
         tokio::time::timeout(Duration::from_secs(20), self.apply_model(session, model))
             .await
             .map_err(|_| {
-                RpcError::internal(
-                    "model change was not confirmed; check the native session in Herdr",
-                )
+                internal_error("model change was not confirmed; check the native session in Herdr")
             })?
     }
 
-    async fn apply_model(&self, session: &Arc<Session>, model: &str) -> Result<Value, RpcError> {
+    async fn apply_model(&self, session: &Arc<Session>, model: &str) -> Result<Value, Error> {
         let current = lock(&session.model).clone();
         if !valid_model(model)
             || !self.model_options(&current)[0]["options"]
                 .as_array()
                 .is_some_and(|options| options.iter().any(|option| option["value"] == model))
         {
-            return Err(RpcError::invalid("unsupported model"));
+            return Err(invalid_params("unsupported model"));
         }
         if session.prompt_pending.load(Ordering::SeqCst) {
-            return Err(RpcError::invalid("cannot change model during a turn"));
+            return Err(invalid_params("cannot change model during a turn"));
         }
         // A short observer poll must not cause an otherwise idle model change
         // to fail. Active Macro prompts are rejected before and after waiting.
         let mut guard = tokio::time::timeout(Duration::from_secs(3), session.live.lock())
             .await
-            .map_err(|_| RpcError::invalid("native session is busy; retry the selection"))?;
+            .map_err(|_| invalid_params("native session is busy; retry the selection"))?;
         if session.prompt_pending.load(Ordering::SeqCst) {
-            return Err(RpcError::invalid("cannot change model during a turn"));
+            return Err(invalid_params("cannot change model during a turn"));
         }
         let Some(live) = guard.as_mut() else {
             model.clone_into(&mut lock(&session.model));
@@ -142,17 +140,17 @@ impl Adapter {
             return Ok(json!({"configOptions":self.session_options(session)}));
         };
         if model == DEFAULT_MODEL {
-            return Err(RpcError::invalid(
+            return Err(invalid_params(
                 "choose a specific model for a running native session",
             ));
         }
         let herdr = self
             .herdr
             .as_ref()
-            .ok_or_else(|| RpcError::internal("Herdr is unavailable"))?;
+            .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
         if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
-            return Err(RpcError::invalid(
+            return Err(invalid_params(
                 "finish the current native turn or dialog before changing model",
             ));
         }
@@ -179,14 +177,14 @@ impl Adapter {
         live: &Live,
         model: &str,
         effort: Option<&str>,
-    ) -> Result<Option<String>, RpcError> {
+    ) -> Result<Option<String>, Error> {
         let herdr = self
             .herdr
             .as_ref()
-            .ok_or_else(|| RpcError::internal("Herdr is unavailable"))?;
+            .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
         if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
-            return Err(RpcError::invalid(
+            return Err(invalid_params(
                 "finish the current native turn or dialog before changing settings",
             ));
         }
@@ -196,7 +194,7 @@ impl Adapter {
             || info.state_change_seq != check.state_change_seq
             || !matches!(check.status.as_str(), "idle" | "done")
         {
-            return Err(RpcError::invalid(
+            return Err(invalid_params(
                 "native session changed; retry the selection",
             ));
         }
@@ -217,7 +215,7 @@ impl Adapter {
                 if !same_session(session, &info)
                     || !matches!(info.status.as_str(), "idle" | "done" | "blocked")
                 {
-                    return Err(RpcError::invalid(
+                    return Err(invalid_params(
                         "native session changed while selecting a model",
                     ));
                 }
@@ -241,7 +239,7 @@ impl Adapter {
                         || info.state_change_seq != check.state_change_seq
                         || herdr.read_agent(&live.name).await? != screen
                     {
-                        return Err(RpcError::invalid(
+                        return Err(invalid_params(
                             "native model picker changed; retry the selection",
                         ));
                     }
@@ -252,7 +250,7 @@ impl Adapter {
         })
         .await
         .map_err(|_| {
-            RpcError::internal(
+            internal_error(
                 "model or effort change was not confirmed; check the native picker in Herdr",
             )
         })?
