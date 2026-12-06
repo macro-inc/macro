@@ -15,6 +15,7 @@ import {
   getTaskFacetOption,
   resolveTaskPersonId,
   type TaskFacetContext,
+  type TaskFacetOption,
 } from '../filters/task-facets';
 import type { TaskReferenceScope, TaskTab } from '../types';
 
@@ -64,18 +65,26 @@ const selectedPropertyFilters = (
       const option = getTaskFacetOption(facetId, optionId, context);
       return option ? [option] : [];
     });
-    const propertyDefinitionId = resolved[0]?.propertyDefinitionId;
-    if (!propertyDefinitionId) return [];
 
-    const optionIdsForProperty = resolved.flatMap((option) =>
-      option.propertyOptionId ? [option.propertyOptionId] : []
-    );
-    const entityIdsForProperty = resolved.flatMap((option) =>
-      option.propertyEntityId ? [option.propertyEntityId] : []
-    );
+    // One facet can span properties: the Assignee filter matches picked
+    // agents on the Agent property and people on Assignees.
+    const byProperty = new Map<string, TaskFacetOption[]>();
+    for (const option of resolved) {
+      if (!option.propertyDefinitionId) continue;
+      const options = byProperty.get(option.propertyDefinitionId) ?? [];
+      options.push(option);
+      byProperty.set(option.propertyDefinitionId, options);
+    }
 
-    return [
-      {
+    return [...byProperty].map(([propertyDefinitionId, options]) => {
+      const optionIdsForProperty = options.flatMap((option) =>
+        option.propertyOptionId ? [option.propertyOptionId] : []
+      );
+      const entityIdsForProperty = options.flatMap((option) =>
+        option.propertyEntityId ? [option.propertyEntityId] : []
+      );
+
+      return {
         property_definition_id: propertyDefinitionId,
         entity_type: 'TASK',
         ...(optionIdsForProperty.length > 0
@@ -84,8 +93,8 @@ const selectedPropertyFilters = (
         ...(entityIdsForProperty.length > 0
           ? { entity_ids: entityIdsForProperty }
           : {}),
-      },
-    ];
+      };
+    });
   });
 
 export function buildTaskSearchRequest(options: {

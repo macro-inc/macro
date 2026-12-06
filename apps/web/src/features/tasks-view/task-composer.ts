@@ -31,7 +31,7 @@ export function taskBoardComposerContext(options: {
       valueType: 'SELECT_STRING',
       values: columnId ? [columnId] : null,
     }))
-    .with('assignee', 'project', () => ({
+    .with('assignee', 'agent', 'project', () => ({
       valueType: 'ENTITY',
       refs: columnId
         ? [

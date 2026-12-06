@@ -20,8 +20,8 @@ shared app GraphQL provider.
   `hideTaskProject` / `hideTaskAssignees`.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
-- Filter Assignee uses `features/soup/assignee-picker.tsx`: roster and agents,
-  selected outsiders kept, `Me` as `@viewer`, and `Unassigned`.
+- Filter Assignee: `soup/assignee-picker.tsx` (roster, agents, outsiders,
+  `@viewer`, `Unassigned`); a picked agent filters Agent (`assignee-filter.ts`).
 
 ## Gotchas
 

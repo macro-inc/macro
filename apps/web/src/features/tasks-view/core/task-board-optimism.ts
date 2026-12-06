@@ -45,6 +45,8 @@ export function movedTask(
       return { ...task, priorityId: move.toLane || undefined };
     case 'project':
       return { ...task, projectIds: move.toLane ? [move.toLane] : [] };
+    case 'agent':
+      return { ...task, agentId: move.toLane || undefined };
     case 'assignee':
       return {
         ...task,

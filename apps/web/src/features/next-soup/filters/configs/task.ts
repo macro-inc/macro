@@ -1,9 +1,11 @@
 import {
+  getTaskAgentId,
   getTaskAssigneeIds,
   isTaskEntity,
   type TaskEntityWithProperties,
 } from '@entity';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { assigneePropertyFilters } from '../assignee-filter';
 import {
   hasNoPriority,
   isCanceled,
@@ -206,22 +208,17 @@ export const assigneeFilter = config({
   id: 'assignee',
   predicate: (e, ctx) => {
     if (!ctx.assignees?.length || !isTaskEntity(e)) return true;
-    const ids = getTaskAssigneeIds(e as unknown as TaskEntityWithProperties);
+    const task = e as unknown as TaskEntityWithProperties;
+    const ids = getTaskAssigneeIds(task);
+    const agentId = getTaskAgentId(task);
     return ctx.assignees.some((id: string) =>
-      id === NO_ASSIGNEE ? ids.length === 0 : ids.includes(id)
+      id === NO_ASSIGNEE ? ids.length === 0 : ids.includes(id) || agentId === id
     );
   },
   query: (ctx) => {
     if (!ctx.assignees?.length) return {};
-    const userIds = ctx.assignees.filter((id: string) => id !== NO_ASSIGNEE);
-    if (userIds.length === 0) return isTask;
-    return {
-      ...isTask,
-      include: {
-        properties: userIds.map((id: string) =>
-          propFilter(SYSTEM_PROPERTY_IDS.ASSIGNEES, 'entity', id)
-        ),
-      },
-    };
+    const properties = assigneePropertyFilters(ctx.assignees);
+    if (properties.length === 0) return isTask;
+    return { ...isTask, include: { properties } };
   },
 });

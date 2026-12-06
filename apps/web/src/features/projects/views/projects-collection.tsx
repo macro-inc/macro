@@ -223,7 +223,9 @@ export function ProjectsCollection(props: {
       !property.isMetadata &&
       !commands.pending() &&
       property.valueType ===
-        (collection.groupBy() === 'assignee' ? 'ENTITY' : 'SELECT_STRING')
+        (collection.groupBy() === 'assignee' || collection.groupBy() === 'agent'
+          ? 'ENTITY'
+          : 'SELECT_STRING')
     );
   };
   const resolveGroupMove = (move: GanttGroupMove) => {
@@ -237,6 +239,7 @@ export function ProjectsCollection(props: {
     if (!ganttRows.groups().some((group) => group.id === move.toGroup)) return;
     if (
       collection.groupBy() !== 'assignee' &&
+      collection.groupBy() !== 'agent' &&
       move.toGroup &&
       !property.options?.some((option) => option.id === move.toGroup)
     )

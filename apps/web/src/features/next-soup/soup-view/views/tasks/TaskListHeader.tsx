@@ -2,6 +2,7 @@ import type { SystemSortOption } from '@app/features/next-soup/soup-view/sort-op
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
 import { useListLayout } from '@entity/composed/list-entity/shared';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import StatusInProgress from '@icon/system/regular/task-in-progress.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import PriorityHigh from '@icon/wide-priority-high.svg';
@@ -31,6 +32,7 @@ const COLUMN_PRESENTATION: Record<
     compactClass: '@max-[840px]/u-list:justify-start',
     compactIconClass: '@max-[840px]/u-list:px-1',
   },
+  agent: { icon: () => <SparkleIcon class={HEADER_ICON_CLASS} /> },
 };
 
 /** Which `TASK_GRID_COLUMNS.id` values map to a sort key (others are read-only). */

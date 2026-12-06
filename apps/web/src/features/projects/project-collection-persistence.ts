@@ -13,7 +13,7 @@ const snapshotSchema = z.object({
   dueAfter: z.string(),
   mine: z.boolean(),
   sort: z.enum(['updated', 'created']),
-  groupBy: z.enum(['none', 'status', 'priority', 'assignee']),
+  groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'agent']),
   scrollOffset: z.number().finite().nonnegative(),
   collapsedGroupIds: z.array(z.string()),
   focusKey: z.string().optional(),

@@ -33,6 +33,15 @@ export const TASK_GRID_COLUMNS = [
     specificEntityType: EntityType.USER,
     width: 'var(--task-col-assignees, 7rem)',
   },
+  {
+    id: 'agent',
+    label: 'Agent',
+    defId: SYSTEM_PROPERTY_IDS.AGENT,
+    dataType: DataType.ENTITY,
+    isMultiSelect: false,
+    specificEntityType: EntityType.USER,
+    width: 'var(--task-col-agent, 7rem)',
+  },
 ] as const;
 
 /** Width for the "Created By" column - only shown on wide containers */

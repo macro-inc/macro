@@ -23,6 +23,11 @@ export function MobileProjectRow(props: ProjectRowProps) {
       (property) => property.propertyDefinitionId === id
     ) ??
     props.definitions?.find((property) => property.propertyDefinitionId === id);
+  // A row this narrow shows the agent only once one is set.
+  const agent = () => {
+    const property = propertyFor(SYSTEM_PROPERTY_IDS.AGENT);
+    return property && hasValue(property) ? property : undefined;
+  };
 
   return (
     <Show
@@ -89,6 +94,29 @@ export function MobileProjectRow(props: ProjectRowProps) {
                           class="size-5"
                         />
                       </Show>
+                    </PropertyControl.Pill>
+                    <PropertyControl.PopoverEditor />
+                  </>
+                )}
+              </PropertyControl.Root>
+            )}
+          </Show>
+          <Show when={agent()}>
+            {(property) => (
+              <PropertyControl.Root
+                property={property()}
+                canEdit={canEdit()}
+                onSave={props.onSave}
+              >
+                {(shown) => (
+                  <>
+                    <PropertyControl.Pill
+                      aria-label={t('viewMenus.agent')}
+                      data-blocks-navigation
+                      stopPropagation={canEdit()}
+                      class="flex size-9 items-center justify-center rounded-full border-0"
+                    >
+                      <PropertyControl.Icon property={shown()} class="size-5" />
                     </PropertyControl.Pill>
                     <PropertyControl.PopoverEditor />
                   </>

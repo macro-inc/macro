@@ -46,6 +46,12 @@ export const PROJECT_GROUP_OPTIONS = [
       return t('viewMenus.assignee');
     },
   },
+  {
+    id: 'agent',
+    get label() {
+      return t('viewMenus.agent');
+    },
+  },
 ] as const;
 
 export function ProjectsFilterDrawer(props: {

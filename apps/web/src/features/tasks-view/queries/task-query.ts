@@ -114,6 +114,11 @@ export const taskGroupByField = (
         type: 'property',
         propertyDefinitionId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
       };
+    case 'agent':
+      return {
+        type: 'property',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.AGENT,
+      };
   }
 };
 
