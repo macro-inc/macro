@@ -2731,7 +2731,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     use models_permissions::share_permission::access_level::AccessLevel;
     use models_permissions::share_permission::{LinkShare, TeamLinkShareDefault};
 
-    // Team scope applies; a non-md doc has no entity level so it falls back to View.
+    // Team scope applies; a non-md doc takes it at View.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
         FileType::Txt,
@@ -2740,7 +2740,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     )
     .await;
 
-    // Md keeps its Edit level under a team scope.
+    // Md takes the team scope at Edit.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
         FileType::Md,
@@ -2751,17 +2751,8 @@ async fn create_document_repo_receives_team_derived_share_permission() {
 }
 
 #[tokio::test]
-async fn create_document_repo_receives_entity_default_without_team() {
-    use models_permissions::share_permission::LinkShare;
-    use models_permissions::share_permission::access_level::AccessLevel;
-
-    create_document_with_team_default(
-        None,
-        FileType::Md,
-        Some(LinkShare::Public),
-        Some(AccessLevel::Edit),
-    )
-    .await;
+async fn create_document_repo_receives_disabled_share_without_team() {
+    create_document_with_team_default(None, FileType::Md, None, None).await;
     create_document_with_team_default(None, FileType::Txt, None, None).await;
 }
 
@@ -2774,7 +2765,7 @@ async fn create_document_repo_receives_disabled_share_when_team_turned_link_shar
 }
 
 #[tokio::test]
-async fn exact_initial_link_share_bypasses_md_public_edit_default() {
+async fn exact_initial_link_share_bypasses_team_default() {
     use models_permissions::share_permission::access_level::AccessLevel;
     use models_permissions::share_permission::{LinkShare, LinkShareState};
 
@@ -4367,4 +4358,117 @@ async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
         )
         .await;
     assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+}
+
+/// The live Word rollout flag, on or off for every owner.
+struct DocxLiveFake(bool);
+
+impl crate::domain::ports::DocxLiveFlag for DocxLiveFake {
+    fn enabled<'a>(
+        &'a self,
+        _owner: &'a Owner,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
+        Box::pin(std::future::ready(self.0))
+    }
+}
+
+/// A Word document edited in Macro: the web editor's room of the NDA after a
+/// second peer typed into it (`crates/docx_engine/scripts/loro_fixtures.ts`).
+const EDITED_WORD_ROOM: &[u8] =
+    include_bytes!("../../../../docx_engine/tests/fixtures/loro/nda.loro");
+
+#[tokio::test]
+async fn a_word_copy_copies_the_room_its_edits_live_in() {
+    for (flag, room) in [(true, true), (true, false), (false, true)] {
+        let mut repo = make_mock_repo();
+        let mut original = make_test_metadata();
+        original.project_id = None;
+        original.file_type = Some("docx".to_string());
+        original.document_bom = Some(serde_json::json!([]));
+        repo.expect_get_document_metadata()
+            .returning(move |_| Box::pin(std::future::ready(Ok(original.clone()))));
+        let mut copied = make_test_metadata();
+        copied.document_id = "doc-2".to_string();
+        copied.project_id = None;
+        copied.file_type = Some("docx".to_string());
+        repo.expect_copy_document()
+            .returning(move |_, _| Box::pin(std::future::ready(Ok(copied.clone()))));
+        repo.expect_get_owner_team()
+            .returning(|_| Box::pin(std::future::ready(Ok(None))));
+        repo.expect_set_document_content()
+            .returning(|_, _| Box::pin(std::future::ready(Ok(()))));
+        repo.expect_get_team_task_metadata()
+            .returning(|_| Box::pin(std::future::ready(Ok(None))));
+        let mut sync = crate::domain::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_exists()
+            .withf(|id| id == "doc-1")
+            .times(usize::from(flag))
+            .returning(move |_| Box::pin(std::future::ready(Ok(room))));
+        sync.expect_copy_document()
+            .withf(|from, to, version| {
+                from == "doc-1"
+                    && to == "doc-2"
+                    && version
+                        .as_ref()
+                        .is_some_and(|version| version.counter == 41)
+            })
+            .times(usize::from(flag && room))
+            .returning(|_, _, _| Box::pin(std::future::ready(Ok(()))));
+        let service =
+            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
+        let mut context = task_document_context("doc-1");
+        context.file_type = Some("docx".to_string());
+        context.sub_type = None;
+        service
+            .copy_document(
+                authenticated_receipt("doc-1"),
+                context,
+                &CreationPrincipal::User(test_user()),
+                "copied contract".to_string(),
+                None,
+                Some(model::sync_service::SyncServiceVersionID {
+                    peer: "9".to_string(),
+                    counter: 41,
+                }),
+            )
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn word_text_is_the_rooms_where_it_has_one() {
+    for (flag, room) in [(true, true), (true, false), (false, true)] {
+        let mut repo = make_mock_repo();
+        repo.expect_get_basic_document().returning(|_| {
+            let mut document = task_document_context("doc-1");
+            document.file_type = Some("docx".to_string());
+            Box::pin(std::future::ready(Ok(document)))
+        });
+        repo.expect_get_document_text()
+            .returning(|_| Box::pin(std::future::ready(Ok("text of the upload".to_string()))));
+        let mut sync = crate::domain::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_current_state()
+            .withf(|id| id == "doc-1")
+            .times(usize::from(flag))
+            .returning(move |_| {
+                Box::pin(std::future::ready(Ok(
+                    room.then(|| EDITED_WORD_ROOM.to_vec())
+                )))
+            });
+        let service =
+            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
+
+        let text = service
+            .get_document_text(authenticated_receipt("doc-1"))
+            .await
+            .unwrap();
+
+        if flag && room {
+            assert!(text.contains("Edited in Macro: "), "{text}");
+            assert!(text.contains("A paragraph added in Macro."), "{text}");
+        } else {
+            assert_eq!(text, "text of the upload");
+        }
+    }
 }

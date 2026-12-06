@@ -4,8 +4,10 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { InjectionRisk } from './injectionRisk';
 import type { ProviderMessageId } from './providerMessageId';
+import type { WakeArrivalExpectedFromDomain } from './wakeArrivalExpectedFromDomain';
 
 /**
  * Mail that woke, or will wake, the agent, as the agent reads them back to
@@ -14,6 +16,9 @@ catch up after its event stream was down.
 export interface WakeArrival {
   /** The `mail.received` event's id; also the cursor for the next page. */
   eventId: string;
+  /** The domain the agent said it expects mail from, when only that let
+this automated mail wake it; absent otherwise. */
+  expectedFromDomain?: WakeArrivalExpectedFromDomain;
   /** The provider's verdict. */
   injectionRisk: InjectionRisk;
   /** The message. */

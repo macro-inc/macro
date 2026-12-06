@@ -154,9 +154,17 @@ impl<B> MakeSpan<B> for MakeHttpRequestSpan {
 
 /// Path parameters that carry a bearer credential (a sign-in session code, a
 /// one-time login or merge code, a meeting join or read-receipt token) or
-/// personal data (a Macro user id, which holds the user's email address).
+/// personal data (a Macro user id, which holds the user's email address, an
+/// agent teammate's among them, and the key of a person a teammate knows).
 /// `url.path` shows the route's placeholder in their place.
-const REDACTED_PATH_PARAMS: &[&str] = &["{session_code}", "{code}", "{token}", "{user_id}"];
+const REDACTED_PATH_PARAMS: &[&str] = &[
+    "{session_code}",
+    "{code}",
+    "{token}",
+    "{user_id}",
+    "{agent_user_id}",
+    "{person_key}",
+];
 
 /// The request path for `url.path`, with each redacted segment replaced by
 /// its route placeholder. Segments are matched from the end, because a nested

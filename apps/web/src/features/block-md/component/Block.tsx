@@ -36,6 +36,7 @@ import { MarkdownHeader } from '../views/markdown-header';
 import { MobileMarkdownHeader } from '../views/mobile/markdown-header';
 import { FindAndReplace } from './FindAndReplace';
 import { MarkdownDocument, MarkdownDocumentContent } from './MarkdownDocument';
+import { MarkdownSkeleton } from './MarkdownSkeleton';
 import { ModalsProvider } from './ModalsProvider';
 import { MarkdownSidePanelSections } from './sidepanel/MarkdownSidePanelSections';
 import { useTaskBranchNameHotkey } from './useTaskBranchNameHotkey';
@@ -125,7 +126,7 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
     );
   };
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<MarkdownSkeleton />}>
       <MarkdownDocument
         documentId={documentId}
         kind={kind}
@@ -147,7 +148,7 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
             </Show>
             <div class="flex flex-col size-full">
               <div class="relative shrink-0">
-                <Suspense>
+                <Suspense fallback={null}>
                   <Show
                     when={isTouchDevice()}
                     fallback={
@@ -162,7 +163,7 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
                     />
                   </Show>
                 </Suspense>
-                <Suspense>
+                <Suspense fallback={null}>
                   <div class="absolute right-4 top-1.5 z-action-menu flex justify-end">
                     <FindAndReplace
                       hotkeyScope={blockHotkeyScopeSignal.get()}

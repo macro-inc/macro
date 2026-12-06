@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT outcome, lease_holder IS NOT NULL AS \"leased!\",\n                   (fenced_at IS NOT NULL OR restarted_at IS NOT NULL\n                    OR back_online_at IS NOT NULL OR from_version IS NOT NULL) AS \"started!\"\n            FROM agent_runtime_update WHERE id = $1\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "leased!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "started!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "5dfd36b1b57c1bf69df11a512203a0ebfdf922da902f821554c412f312c00d4c"
+}
