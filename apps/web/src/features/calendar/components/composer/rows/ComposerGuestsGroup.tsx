@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { EditorPopover } from '@property/editors/popover/EditorPopover';
 import { Dropdown, MenuLayer } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   hasComposerGuests,
@@ -22,8 +22,12 @@ import { ComposerGuestRows } from '../parts/ComposerGuestRows';
 export function ComposerGuestsGroup(
   props: {
     pickerOpen?: boolean;
-    /** The picker closed with no one invited: the group goes back to rest. */
-    onEmptyClose?: () => void;
+    /**
+     * The picker closed with no one invited: the group goes back to rest.
+     * `restoreFocus` is false when a press outside closed it, so focus stays
+     * where that press put it.
+     */
+    onEmptyClose?: (restoreFocus: boolean) => void;
   } = {}
 ) {
   const model = useCalendarComposer();
@@ -32,6 +36,23 @@ export function ComposerGuestsGroup(
   );
   const [open, setOpen] = createSignal(props.pickerOpen ?? true);
   let trigger: HTMLButtonElement | undefined;
+  let root: HTMLDivElement | undefined;
+  // Escape, Close and outside presses all close the picker; only a keyboard
+  // close hands focus back, so an outside press keeps the field it hit.
+  let pressedOutside = false;
+  onMount(() => {
+    const pointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      pressedOutside =
+        target instanceof Element &&
+        !root?.contains(target) &&
+        !target.closest('[role="menu"]');
+    };
+    document.addEventListener('pointerdown', pointerDown, true);
+    onCleanup(() =>
+      document.removeEventListener('pointerdown', pointerDown, true)
+    );
+  });
   // The organizer is listed first in the rows and is never a pickable guest.
   const fixed = () => {
     const email = model.guests.organizer?.email;
@@ -49,22 +70,24 @@ export function ComposerGuestsGroup(
   const busyMarks = createGuestBusyMarks();
   const closed = () => {
     setOpen(false);
+    const restoreFocus = !pressedOutside;
     if (hasComposerGuests(model.guests.selected, model.guests.organizer?.email))
-      return false;
-    props.onEmptyClose?.();
-    return props.onEmptyClose !== undefined;
+      return restoreFocus;
+    props.onEmptyClose?.(restoreFocus);
+    return props.onEmptyClose === undefined && restoreFocus;
   };
   const close = () => {
-    if (!closed()) trigger?.focus({ preventScroll: true });
+    if (closed()) trigger?.focus({ preventScroll: true });
   };
   return (
-    <div class="flex min-w-0 flex-col gap-2">
+    <div ref={root} class="flex min-w-0 flex-col gap-2">
       <Show when={!disabled()}>
         <Dropdown
           open={open()}
           onOpenChange={(next) => {
             if (next) {
               beginInteraction('calendar.composer.guests.search').end();
+              pressedOutside = false;
               setOpen(true);
             } else closed();
           }}
@@ -114,7 +137,14 @@ export function ComposerGuestsGroup(
         </Dropdown>
       </Show>
       <ComposerGuestRows selected={model.guests.selected} />
-      <Show when={model.guests.selected.length > 0 && model.showsGuestPolicy()}>
+      <Show
+        when={
+          hasComposerGuests(
+            model.guests.selected,
+            model.guests.organizer?.email
+          ) && model.showsGuestPolicy()
+        }
+      >
         <ComposerGuestPermissions {...model.guestPolicy} />
       </Show>
       <Show when={model.guests.guestListHidden}>

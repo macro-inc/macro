@@ -141,11 +141,12 @@ export function DesktopComposerFields(props: {
                 }
               >
                 <ComposerGuestsGroup
-                  onEmptyClose={() => {
+                  onEmptyClose={(restoreFocus) => {
                     setOpenGroups('guests', false);
-                    queueMicrotask(() =>
-                      guestSummary?.focus({ preventScroll: true })
-                    );
+                    if (restoreFocus)
+                      queueMicrotask(() =>
+                        guestSummary?.focus({ preventScroll: true })
+                      );
                   }}
                 />
               </Show>

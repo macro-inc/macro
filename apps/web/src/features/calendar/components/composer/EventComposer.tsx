@@ -122,9 +122,10 @@ function Guests(props: PartProps) {
   const model = useCalendarComposer();
   const [open, setOpen] = createSignal(props.defaultOpen ?? false);
   let summary: HTMLButtonElement | undefined;
-  const rest = () => {
+  const rest = (restoreFocus: boolean) => {
     setOpen(false);
-    queueMicrotask(() => summary?.focus({ preventScroll: true }));
+    if (restoreFocus)
+      queueMicrotask(() => summary?.focus({ preventScroll: true }));
   };
   const { guestDetail } = useComposerSummaryText();
   const count = () => model.guests.selected.length;
