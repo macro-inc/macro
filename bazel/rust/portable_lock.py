@@ -35,6 +35,14 @@ def probe() -> subprocess.CompletedProcess[str]:
 def main() -> int:
     text = LOCK.read_text()
     relative = text.replace(f'"{REPO}/', '"')
+    # Any other absolute path (another checkout, the home directory, /tmp)
+    # would still make the lock machine-specific: checked before writing, so a
+    # rejected lock is left as the repin wrote it.
+    leftover = [line.strip() for line in relative.splitlines()
+                if str(Path.home()) in line or re.search(r'"/[^"]*"', line)]
+    if leftover:
+        print("portable_lock: machine-specific paths remain:", *leftover[:5], sep="\n  ", file=sys.stderr)
+        return 1
     if relative == text:
         print("portable_lock: no absolute paths", file=sys.stderr)
     else:

@@ -88,11 +88,29 @@ E2E_TESTS = {"email_e2e": "all", "connectors_e2e": "integration"}
 # Checked against a full run: every test that failed without a database is
 # tagged, and one tagged target didn't need it.
 SQLX_TEST = re.compile(r"\bsqlx::test\b")
+# A sqlx query macro: a binary's test modules can use one without
+# #[sqlx::test] (a pool from a test helper), and its query has no .sqlx entry.
+QUERY_MACRO = re.compile(r"\bquery(?:_file)?(?:_as|_scalar)?(?:_unchecked)?!\s*\(")
 
 # Library tests that connect to Redis on 127.0.0.1:6379 (testdb.sh's Redis, as
 # in CI) and have no #[sqlx::test]: tagged `redis`, filtered like `postgres`.
 # Found with a full `bazel test //...` with no services running.
 REDIS_TESTS = {"macro_cache_client", "macro_sha_count_client", "rate_limit"}
+
+# Binaries whose unit tests assume `cargo test`'s surroundings, by binary name:
+# tagged `checkout`, which .bazelrc filters out in every config. Bazel runs a
+# test from its runfiles tree (symlinks, not a git checkout) with the dev
+# shell's /nix/store PATH.
+CHECKOUT_TESTS = {
+    # Read fixtures/ (and pdfium-lib/) relative to the working directory, which
+    # cargo sets to the package.
+    "docx_unzip_handler",
+    "search_processing_service",
+    # Runs `hostname` (not on that PATH) and `git add` in the repository.
+    "xtask_local",
+    # Reads files from across the repository (workflows, app manifests).
+    "xtask_workflows",
+}
 
 # Files a first-party build script reads (cwd = its package dir) that the include
 # scan can't see, as repository paths.
@@ -139,6 +157,8 @@ COMPILE_DATA = {
     "agent_git": ["packages/starter-agent"],
     # Found at run time from CARGO_MANIFEST_DIR (config.rs SEED_DIR_MARKER).
     "local_e2e_test_support": ["tooling/seed_cli/seed"],
+    # entity/gmail.rs looks for the local CA from the working directory up.
+    "seed_cli": ["infra/local/certs/ca.pem"],
     # config/test.rs checks the service's names against the stack and localstack.
     "whatsapp_session_service": [
         "infra/stacks/whatsapp-session-service/Pulumi.yaml",
@@ -157,7 +177,10 @@ def run(*args: str) -> str:
     # GEN_BUILD_CACHE=<dir> reuses cargo's answers while iterating on this script.
     cache_dir = os.environ.get("GEN_BUILD_CACHE") if args[0] == "cargo" else None
     if cache_dir:
-        key = hashlib.sha256(json.dumps(args).encode() + (REPO / "Cargo.lock").read_bytes()).hexdigest()[:16]
+        # Keyed by checkout too: cargo metadata's paths are absolute.
+        key = hashlib.sha256(
+            json.dumps([str(REPO), *args]).encode() + (REPO / "Cargo.lock").read_bytes()
+        ).hexdigest()[:16]
         cached = Path(cache_dir) / key
         if cached.exists():
             return cached.read_text()
@@ -688,6 +711,49 @@ def is_foreign(f: Path, pkg_dir: Path) -> bool:
     return False
 
 
+TEST_ATTR = re.compile(r"#\[\s*(?:[\w:]+::)?(?:test|rstest|test_case)\b")
+# `mod x;` with the attributes on the lines before it (for `#[path]`).
+# The indentation tells a declaration inside a block (rustfmt'd code).
+MOD_DECL = re.compile(r"((?:^[ \t]*#\[[^\n]*\][ \t]*\n)*)^([ \t]*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.M)
+
+
+def crate_texts(root: Path) -> tuple[list[str], bool]:
+    """The text of a crate root and of every file it reaches through `mod x;`,
+    and whether every such module was found.
+
+    Follows Rust's file layout (`x.rs` or `x/mod.rs`; a non-root `y.rs` keeps its
+    children in `y/`) and `#[path]` on the module. A module declared inside a
+    block, such as an inline `mod {}` (openapi binaries pick parts of the tree
+    that way), isn't followed: the walk reports itself incomplete.
+    """
+    seen = set()
+    texts = []
+    complete = True
+    stack = [(root, root.parent)]
+    while stack:
+        f, child_dir = stack.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        text = f.read_text(errors="replace")
+        texts.append(text)
+        for attrs, indent, m in MOD_DECL.findall(text):
+            if indent:
+                complete = False
+                continue
+            if path := PATH_ATTR.search(attrs):
+                # Relative to the declaring file's directory; the file then owns
+                # its directory, as a mod.rs does.
+                cands = [(f.parent / path.group(1), (f.parent / path.group(1)).parent)]
+            else:
+                cands = [(child_dir / f"{m}.rs", child_dir / m),
+                         (child_dir / m / "mod.rs", child_dir / m)]
+            found = [c for c in cands if c[0].is_file()]
+            complete = complete and bool(found)
+            stack.extend(found[:1])
+    return texts, complete
+
+
 def is_test_path(f: Path, pkg_dir: Path) -> bool:
     return f.relative_to(pkg_dir).parts[0] in ("tests", "benches", "examples")
 
@@ -922,6 +988,49 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             tags=(["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else [])
             + (["postgres"] if postgres_tests[pkg.key][0] else [])
             + (["redis"] if pkg.name in REDIS_TESTS else []) or None,
+            target_compatible_with=Raw("TEST_PROFILE_ONLY"),
+        ))
+    # A binary's own unit tests (`cargo test --bins`): only for binaries whose
+    # sources have a test, since a test binary for the others runs nothing and
+    # costs a compile and a link each.
+    for b in pkg.bins:
+        if not b.get("test", True) or not set(b.get("required-features") or []) <= set(test_features):
+            continue
+        # Decided by the binary's own modules where the walk finds them all,
+        # by the package's sources where it doesn't.
+        texts, complete = crate_texts(Path(b["src_path"]))
+        if complete and not any(TEST_ATTR.search(t) for t in texts):
+            continue
+        # A service's main.rs tree rarely holds the library's #[sqlx::test]s.
+        # Postgres: #[sqlx::test], or a query macro (or modules not found) in a
+        # package whose tests use the database.
+        postgres = any(SQLX_TEST.search(t) for t in texts) or (
+            postgres_tests[pkg.key][0] and (not complete or any(QUERY_MACRO.search(t) for t in texts)))
+        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV"})
+        if postgres:
+            loads.add("TEST_RUSTC_ENV")
+        bd = deps_of("test", ["normal", "dev"], False)
+        bpd = deps_of("test", ["normal", "dev"], True)
+        body.append(call(
+            "rust_test",
+            name=f"bin_test_{b['name']}",
+            crate_name=b["name"].replace("-", "_"),
+            srcs=lib_srcs,
+            crate_root=rel(b),
+            edition=b["edition"],
+            version=pkg.version,
+            crate_features=test_features,
+            deps=sorted_labels(bd[0] + build_dep_labels + lib_label),
+            proc_macro_deps=bpd[0] or None,
+            aliases={**bd[1], **bpd[1]} or None,
+            compile_data=test_compile_data,
+            data=test_runfiles,
+            env=Raw("TEST_ENV"),
+            rustc_env=Raw(("_RUSTC_ENV | TEST_RUSTC_ENV" if postgres else "_RUSTC_ENV")
+                          + " | " + starlark({"CARGO_BIN_NAME": b["name"]})),
+            tags=(["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else [])
+            + (["postgres"] if postgres else [])
+            + (["checkout"] if b["name"] in CHECKOUT_TESTS else []) or None,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
     # Cargo sets CARGO_BIN_EXE_<bin> when compiling integration tests and builds

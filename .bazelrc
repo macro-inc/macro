@@ -38,9 +38,10 @@ test --test_summary=terse
 # `bazel test //...` builds only the tests it runs, and leaves out the ones
 # that need Postgres or Redis (tagged `postgres` or `redis` by gen_build.py):
 # most `postgres` tests don't compile without the database, and Bazel retries
-# a failed compile on every run.
+# a failed compile on every run. `checkout` tests need a git checkout as their
+# working directory (gen_build.py CHECKOUT_TESTS); run them with cargo.
 test --build_tests_only
-test --test_tag_filters=-postgres,-redis
+test --test_tag_filters=-postgres,-redis,-checkout
 
 # Tests against the Postgres and Redis tooling/bazel-experiment/testdb.sh
 # starts: `bazel test $(tooling/bazel-experiment/testdb.sh flags) //...`.
@@ -48,7 +49,7 @@ test --test_tag_filters=-postgres,-redis
 # check their sqlx queries against that database, as `cargo test` does;
 # libraries and the other tests keep using the offline cache.
 build:testdb --define=sqlx=online
-test:testdb --test_tag_filters=
+test:testdb --test_tag_filters=-checkout
 # libtest runs as many tests at once as the machine has cores, in every test
 # target: 24 targets at once on 96 cores ran out of Postgres connections
 # (PoolTimedOut). 12 targets of 8 threads keep about 96 tests in flight.

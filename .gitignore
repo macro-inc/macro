@@ -77,3 +77,4 @@ gha-creds-*.json
 # tooling/bazel-experiment/bazel.
 /bazel-*
 /.bazelrc.user
+/..bazelrc.user.*.tmp

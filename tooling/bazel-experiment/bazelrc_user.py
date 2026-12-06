@@ -95,8 +95,18 @@ def dev_env(repo: Path, state: Path) -> dict:
         for name, v in json.loads(out)["variables"].items()
         if v.get("type") == "exported" and isinstance(v.get("value"), str)
     }
-    cache.write_text(json.dumps(variables, sort_keys=True))
+    write_atomic(cache, json.dumps(variables, sort_keys=True))
     return variables
+
+
+def write_atomic(path: Path, content: str) -> None:
+    """Replace a file whole, so a concurrent reader never sees half of it."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(content)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def clean(name: str, value: str, repo: Path) -> str:
@@ -215,7 +225,7 @@ def main() -> None:
 
     target = repo / ".bazelrc.user"
     if not target.exists() or target.read_text() != content:
-        target.write_text(content)
+        write_atomic(target, content)
 
 
 if __name__ == "__main__":
