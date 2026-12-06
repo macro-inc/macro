@@ -97,7 +97,7 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       );
       const outside = [
         ...bar.querySelectorAll<HTMLElement>(
-          'button, .skeleton-shimmer, [data-calendar-header-search], h1'
+          'button, .skeleton, [data-calendar-header-search], h1'
         ),
       ]
         .filter((control) => !control.closest('[data-month-title-width]'))

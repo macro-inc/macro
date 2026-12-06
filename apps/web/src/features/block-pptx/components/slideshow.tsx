@@ -9,18 +9,12 @@ import type { DeckOutline, LinkRegion } from '@core/pptx-engine/types';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import X from '@icon/system/regular/x.svg';
-import {
-  createResource,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import { linkLabel, regionAt } from '../core/links';
 import { mediaShapes } from '../core/media';
 import { createMediaUrls } from '../primitives/create-media-urls';
+import { createSettledResource } from '../primitives/create-settled-resource';
 import { createShow } from '../primitives/create-show';
 import { MediaPlayer } from './media-player';
 import { ShowCanvas } from './show-canvas';
@@ -51,9 +45,10 @@ export function SlideShow(props: {
   });
 
   // Links: a hand and the ScreenTip over them; a click follows one.
-  const [regions] = createResource(
+  const [regions] = createSettledResource(
     () => (props.engine.linkRegions ? show.index() : undefined),
-    async (index) => (await props.engine.linkRegions?.(index)) ?? []
+    async (index) => (await props.engine.linkRegions?.(index)) ?? [],
+    'pptx-slideshow'
   );
   const [overMedia, setOverMedia] = createSignal(false);
   const [hover, setHover] = createSignal<{
@@ -79,7 +74,7 @@ export function SlideShow(props: {
   const showing = () => !show.ended() && show.screen() === 'slide';
   /** The link under a pointer event. */
   const regionAtEvent = (e: MouseEvent) => {
-    const list = regions.latest;
+    const list = regions();
     if (!list?.length || !showing()) return;
     const p = slidePoint(e);
     return regionAt(list, p.x, p.y);
@@ -118,6 +113,34 @@ export function SlideShow(props: {
     if (e.key === 's' || e.key === 'S') setNotes((v) => !v);
   };
 
+  // ---- touch: a swipe turns the slide; a tap on the left third goes back,
+  // as PowerPoint and Google Slides do on phones and tablets.
+  let press: { x: number; y: number } | null = null;
+  /** The click that follows a touch already handled as a swipe or a tap back. */
+  let swallowClick = false;
+  const onTouchPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    press = { x: e.clientX, y: e.clientY };
+  };
+  const onTouchPointerUp = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !press) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    press = null;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('[data-media-player]'))
+      return;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      swallowClick = true;
+      show.go(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (Math.hypot(dx, dy) < 10 && e.clientX < window.innerWidth * 0.3) {
+      swallowClick = true;
+      show.go(-1);
+    }
+  };
+
   const showChrome = () => {
     setChrome(true);
     clearTimeout(chromeTimer);
@@ -130,8 +153,10 @@ export function SlideShow(props: {
     const onResize = () =>
       setSize({ w: window.innerWidth, h: window.innerHeight });
     const onFullscreen = () => {
-      // Leaving full screen with the browser's own Esc ends the show.
-      if (!document.fullscreenElement) show.exit();
+      // Leaving full screen with the browser's own Esc ends the show. The
+      // browser also leaves it when the show leaves the document, which is
+      // no request to end it.
+      if (!document.fullscreenElement && root.isConnected) show.exit();
     };
     window.addEventListener('resize', onResize);
     document.addEventListener('fullscreenchange', onFullscreen);
@@ -150,7 +175,7 @@ export function SlideShow(props: {
       role="dialog"
       aria-label="Slide show"
       data-testid="pptx-slideshow"
-      class="fixed inset-0 z-modal flex items-center justify-center bg-[black] outline-none"
+      class="fixed inset-0 z-modal flex touch-none items-center justify-center bg-[black] outline-none"
       classList={{ 'cursor-none': !chrome() && !hover() && !overMedia() }}
       style={{ cursor: hover() || overMedia() ? 'pointer' : undefined }}
       onKeyDown={onKeyDown}
@@ -160,7 +185,16 @@ export function SlideShow(props: {
         setHover(region ? { region, x: e.clientX, y: e.clientY } : undefined);
         setOverMedia(!region && !!mediaAtEvent(e));
       }}
+      onPointerDown={onTouchPointerDown}
+      onPointerUp={onTouchPointerUp}
+      onPointerCancel={() => {
+        press = null;
+      }}
       onClick={(e) => {
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
         const target = e.target as HTMLElement;
         if (target.closest('button') || target.closest('[data-media-player]'))
           return;

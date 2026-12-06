@@ -88,7 +88,7 @@ impl<R: EventRunRepository, A, E, O, C> EventDispatchService<R, A, E, O, C> {
     }
 
     /// Records the skip with the event that started it, named by `item` when
-    /// the condition check read one, under `run`, the id its condition
+    /// the condition check read one, under `token`, the id its condition
     /// check's AI was recorded under.
     async fn skip(
         &self,

@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import { Button, cn, Tabs } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createMemo,
@@ -104,9 +105,12 @@ function plainTitle(
   return title ?? t('routineRuns.untitled');
 }
 
-/** How a run reads: its title, and its conversation while that can be opened. */
+/**
+ * How a run reads: its title, absent while its conversation's name loads, and
+ * its conversation while that can be opened.
+ */
 type RunNaming = (
-  title: Accessor<string>,
+  title: Accessor<string | undefined>,
   conversation: Accessor<HistoryResource | undefined>
 ) => JSX.Element;
 
@@ -133,7 +137,7 @@ function SessionTitle(props: {
     const item = itemTitle(props.record);
     if (item) return item;
     const current = metadata();
-    if (current.status === 'pending') return t('routineRuns.loading');
+    if (current.status === 'pending') return undefined;
     const name = current.status === 'ready' ? current.entity.name.trim() : '';
     return name || plainTitle(props.record, props.history);
   };
@@ -178,7 +182,7 @@ function RunTitle(props: {
         return resource ? (
           <Suspense
             fallback={props.children(
-              () => itemTitle(props.record) ?? t('routineRuns.loading'),
+              () => itemTitle(props.record),
               () => undefined
             )}
           >
@@ -546,14 +550,20 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
         )}
       >
         <Switch>
+          <Match when={records().length === 0 && props.isPending}>
+            <Skeleton.List
+              label={t('routineRuns.loadingRuns')}
+              variant="entity"
+              count={5}
+              class="mx-auto w-full max-w-3xl"
+            />
+          </Match>
           <Match when={records().length === 0}>
             <div
               role="status"
               class="px-4 py-16 text-center text-sm text-ink-muted"
             >
-              {props.isPending
-                ? t('routineRuns.loading')
-                : t('routineRuns.empty')}
+              {t('routineRuns.empty')}
             </div>
           </Match>
           <Match when={records().length}>

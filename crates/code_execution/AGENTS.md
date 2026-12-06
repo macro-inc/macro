@@ -35,6 +35,8 @@ SDK bundles and declarations → `crates/code_mode_assets`.
   `NODE_BUILTINS`.
 - Keep search concurrency limited (`SEARCHES_IN_FLIGHT`): the search cluster
   queues every user's search behind a program's burst.
+- Unattended runs report at most 128 calls' details, then the full call tally
+  before the terminal frame; attended runs keep the lifecycle-only protocol.
 - Large attended results are outlined; unattended results are never
   summarized (later routine steps read them whole), so oversize fails the run.
 - An early unhandled rejection is reported as the run's error, with the

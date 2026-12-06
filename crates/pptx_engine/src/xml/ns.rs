@@ -61,6 +61,8 @@ impl Ns {
     pub const C14: Ns = Ns(23);
     /// Word processing shapes in drawings (`wps:`), seen in some exports.
     pub const WPS: Ns = Ns(24);
+    /// Office 2016 charts (`cx:`): waterfall, histogram, treemap...
+    pub const CX: Ns = Ns(25);
     /// First identifier assigned to namespaces not listed here.
     pub const FIRST_DYNAMIC: u16 = 64;
 }
@@ -189,6 +191,11 @@ pub(crate) const KNOWN: &[(&str, Ns, &str)] = &[
         "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
         Ns::WPS,
         "wps",
+    ),
+    (
+        "http://schemas.microsoft.com/office/drawing/2014/chartex",
+        Ns::CX,
+        "cx",
     ),
 ];
 

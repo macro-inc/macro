@@ -1,6 +1,6 @@
 import type { Effects } from '../../context/effects.ts';
 import type { Log } from '../../context/log.ts';
-import type { Chat, Posted } from './macro.ts';
+import { type Body, type Chat, type Posted, textOf } from './macro.ts';
 
 type Outgoing = Pick<Chat, 'send' | 'reply' | 'dm'>;
 
@@ -63,8 +63,8 @@ export const observeOutgoing = (
   /** The agent's own function names, from its capability catalog. */
   toolNames: () => Iterable<string>
 ): Outgoing => {
-  const warn = async (text: string) => {
-    const reasons = internalWordingIn(text, toolNames());
+  const warn = async (body: Body) => {
+    const reasons = internalWordingIn(textOf(body), toolNames());
     if (reasons.length === 0) return;
     // Keep only categories: messages can contain private information. This
     // is advisory because a heuristic must not suppress someone's reply.

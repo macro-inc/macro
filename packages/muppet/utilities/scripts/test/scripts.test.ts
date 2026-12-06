@@ -86,6 +86,15 @@ export const main = ({ context }: Script) => greet(context, 1);`,
     );
   });
 
+  test('expands types naming an alias derived from a value, whose values a script must match', () => {
+    expect(check.signatures(greeting, ['send', 'resend'])).toBe(
+      [
+        '/** Sends a greeting, saying whether it got through. */\nsend(context: Context, name: string): Promise<{ readonly delivery: "posted" | "failed"; }>',
+        '/** Greets again unless the last one got through. */\nresend(context: Context, { delivery }: { readonly delivery: "posted" | "failed"; }): Promise<string>',
+      ].join('\n\n')
+    );
+  });
+
   test("says which names a module doesn't export", () => {
     expect(check.signatures(greeting, ['nope'])).toBe(
       `nope: (not exported by ${greeting})`

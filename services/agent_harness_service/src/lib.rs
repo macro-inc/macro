@@ -19,6 +19,8 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_invites;
+mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
 mod api;
@@ -1499,24 +1501,36 @@ pub async fn run() -> anyhow::Result<()> {
     // Each dial also reports which sessions its runtime still serves, which
     // the harness loads once it exists below.
     let (live_sessions, mut live_session_reports) = tokio::sync::mpsc::unbounded_channel();
+    // The commands agent computers' guest daemons are sent, and the outcomes
+    // they answer, whichever replica holds their socket.
+    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_commands = Arc::new(
+        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+            guest_store.clone(),
+            computers::guest::RedisGuestCommandBus::new(redis.clone()),
+        ),
+    );
     // Macro computers: the fleet operator (when this deployment drives a
     // fleet) and presence that turns macrod connects into lifecycle events.
     let computer_operator = computers::operator(
         &config,
         computer_fleet,
         &pool,
-        Arc::new(computers::harness_service(&pool)),
-        Arc::new(computers::default_agent::BotDefaultAgents::new(
-            bots::domain::service::BotServiceImpl::new(
+        computers::HostedHarnesses::new(
+            Arc::new(computers::harness_service(&pool)),
+            Arc::new(computers::default_agent::BotDefaultAgents::new(
+                bots::domain::service::BotServiceImpl::new(
+                    PgBotsRepo::new(pool.clone()),
+                    broker.clone(),
+                    computers::harness_service(&pool),
+                ),
                 PgBotsRepo::new(pool.clone()),
-                broker.clone(),
-                computers::harness_service(&pool),
-            ),
-            PgBotsRepo::new(pool.clone()),
-            pool.clone(),
-        )),
+                pool.clone(),
+            )),
+            redis.clone(),
+        ),
         Arc::clone(&notifications),
-        redis.clone(),
+        Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
     )
     .await?;
     // Agent teammates' computers, woken for messages, mentions and mail.
@@ -1527,17 +1541,18 @@ pub async fn run() -> anyhow::Result<()> {
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
-    let guest_files = computers::screen::guest_files::GuestFiles::new(
-        computer_operator
-            .clone()
-            .map(|operator| computers::screen::guest_files::Guest { exec: operator }),
+    let guest_screen = computers::screen::guest_screen::GuestScreen::new(
+        computer_operator.as_ref().map(|_| {
+            Arc::clone(&guest_commands)
+                as hosted_runtimes::domain::guest::command::SharedGuestCommands
+        }),
         &computer_tasks,
         service_shutdown.clone(),
     );
     let screens: Arc<computers::screen::Screens> =
         Arc::new(computer_screen::domain::service::ScreenService::new(
             computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
-            guest_files,
+            guest_screen,
             computer_screen::outbound::lease_changes::PgLeaseChanges::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -1764,6 +1779,52 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    // Agent computers' guest daemons: their credential claim and socket.
+    let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
+        guest_store,
+    ));
+    let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
+        hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
+    ));
+    computers::guest::spawn_renewal(
+        Arc::clone(&guest_service),
+        Arc::clone(&guest_sockets),
+        &computer_tasks,
+        service_shutdown.clone(),
+    );
+    let forward_guest_command: runtime_commands::ForwardGuestCommandTo = {
+        let sockets = Arc::clone(&guest_sockets);
+        let commands = Arc::clone(&guest_commands);
+        Arc::new(move |request| {
+            let sockets = Arc::clone(&sockets);
+            let commands = Arc::clone(&commands);
+            Box::pin(async move {
+                computers::guest::forward_command(&sockets, &commands, request).await;
+            })
+        })
+    };
+    // The runtime a guest with none installs, where this service drives a fleet.
+    let guest_desired_runtime = match &computer_operator {
+        Some(operator) => {
+            Some(computers::desired_runtime(&config, &pool, Arc::clone(operator)).await)
+        }
+        None => None,
+    };
+    let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
+        guests: guest_service,
+        commands: Arc::clone(&guest_commands),
+        sockets: Arc::clone(&guest_sockets),
+        claims: Arc::default(),
+        dials: Arc::default(),
+        timings: computers::guest::GuestTimings::default(),
+        presence: computer_operator
+            .clone()
+            .map(|operator| operator as Arc<dyn computers::guest::GuestPresenceEvents>),
+        desired_runtime: guest_desired_runtime.clone(),
+        harness_of: computer_operator
+            .is_some()
+            .then(|| computers::harness_of(&pool)),
+    });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
     browser_proxies::spawn_rounds(
@@ -2113,8 +2174,11 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_command_redis = redis.clone();
     let runtime_command_harness = harness.clone();
     let runtime_command_runtimes = Arc::clone(&runtimes);
-    // The replica holding an agent computer's socket issues its agent's
-    // environment; it never crosses the runtime bus. The authentication
+    let runtime_command_guest_sockets = Arc::clone(&guest_sockets);
+    let runtime_command_guest_commands = Arc::clone(&guest_commands);
+    let runtime_command_desired_runtime = guest_desired_runtime.clone();
+    // The replica holding an agent computer's guest socket issues its
+    // agent's environment; the hand-off on the runtime bus carries none. The authentication
     // service checks its own internal key, not ours. Only a deployment that
     // drives a fleet hands agents over, so nothing here can fail startup
     // without one.
@@ -2148,34 +2212,56 @@ pub async fn run() -> anyhow::Result<()> {
                     runtime_command_harness.clone(),
                     runtime_commands_ready.clone(),
                     runtime_command_models.clone(),
-                    {
-                        let runtimes = Arc::clone(&runtime_command_runtimes);
+                    runtime_commands::ComputerBusHandlers {
+                        deliver_agent: {
+                        let sockets = Arc::clone(&runtime_command_guest_sockets);
+                        let commands = Arc::clone(&runtime_command_guest_commands);
+                        let desired = runtime_command_desired_runtime.clone();
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
                         let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
-                                tracing::warn!(computer_id = %request.computer_id,
+                                tracing::warn!(computer_id = %request.deliver_agent_computer,
                                     "an agent hand-off reached a deployment without a fleet; ignoring it");
                                 return Box::pin(async {});
                             };
-                            let connection_of = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness| runtimes.connection_of(harness))
+                            let connection_of: runtime_commands::GuestConnectionOf = {
+                                let sockets = Arc::clone(&sockets);
+                                Arc::new(move |computer| sockets.connection_of(computer))
                             };
+                            // The guest installs its first runtime before its
+                            // agent's environment, so the agent starts on it.
                             let send: runtime_commands::SendAgent = {
-                                let runtimes = Arc::clone(&runtimes);
-                                Arc::new(move |harness, environment, traceparent| {
-                                    let runtimes = Arc::clone(&runtimes);
+                                let sockets = Arc::clone(&sockets);
+                                let commands = Arc::clone(&commands);
+                                let desired = desired.clone();
+                                Arc::new(move |computer, enrollment| {
+                                    let sockets = Arc::clone(&sockets);
+                                    let commands = Arc::clone(&commands);
+                                    let desired = desired.clone();
                                     Box::pin(async move {
-                                        runtimes
-                                            .apply_agent(harness, environment, traceparent)
+                                        let Some(runtime) = sockets.runtime_of(computer) else {
+                                            return false;
+                                        };
+                                        computers::guest::ensure_runtime(
+                                            &commands,
+                                            computer,
+                                            &runtime,
+                                            desired.as_ref(),
+                                        )
+                                        .await
+                                            && computers::guest::deliver_agent(
+                                                &commands,
+                                                computer,
+                                                &enrollment,
+                                            )
                                             .await
                                     })
                                 })
                             };
                             let redelivery = request.redelivery;
-                            let delivering = runtime_commands::deliver_agent_to_runtime(
+                            let delivering = runtime_commands::deliver_agent_to_guest(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
@@ -2197,6 +2283,8 @@ pub async fn run() -> anyhow::Result<()> {
                                 }
                             })
                         })
+                        },
+                        forward_guest_command: Arc::clone(&forward_guest_command),
                     },
                 )
             },
@@ -2380,6 +2468,7 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let proxy_admin = Arc::clone(&browser_proxies);
     let browser_network = browser_proxies::router(
         browser_proxies,
         entity_access.clone(),
@@ -2389,9 +2478,11 @@ pub async fn run() -> anyhow::Result<()> {
         &config,
         &pool,
         computer_operator.clone(),
+        proxy_admin,
+        entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
-    .await;
+    .await?;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2549,6 +2640,7 @@ pub async fn run() -> anyhow::Result<()> {
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();
@@ -2581,7 +2673,7 @@ pub async fn run() -> anyhow::Result<()> {
                 vnc: Arc::new(computers::screen::media::VncMedia {
                     clipboard: Arc::new(
                         computers::screen::clipboard_secrets::GuestClipboardSecrets::new(
-                            Arc::clone(operator) as _,
+                            Arc::clone(&guest_commands) as _,
                         ),
                     ),
                 }),
@@ -2591,6 +2683,24 @@ pub async fn run() -> anyhow::Result<()> {
                 authorization_service.clone(),
             )),
         })
+    });
+    // Who an agent teammate knows, for its owner: read from its awake
+    // computer through the operator's exec, never stored.
+    let people_router = computer_operator.as_ref().map(|operator| {
+        teammates::people_router(
+            Arc::new(team_agents::domain::people::People::new(
+                team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+                teammate_teams.clone(),
+                teammates::TeammateComputers {
+                    teams: teammate_teams.clone(),
+                    computers: browser_proxies::agent_computers(&pool),
+                },
+                teammates::GuestPeople::new(Arc::clone(operator) as _, Arc::clone(operator) as _),
+                feature_flags.clone(),
+                agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
+            )),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        )
     });
     let operational_telemetry = operational_telemetry::router(
         config.macrod_telemetry_signing_key.value(),
@@ -2626,14 +2736,6 @@ pub async fn run() -> anyhow::Result<()> {
                             authorization_service.clone(),
                         )),
                     }))
-                    .merge(computers::moves::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
-                    .merge(computers::agent_redelivery::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
                     .merge(computers::agent_wake::router(
                         Arc::clone(agent_waker),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2642,7 +2744,8 @@ pub async fn run() -> anyhow::Result<()> {
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
-                    .merge(screen_router.unwrap_or_default()),
+                    .merge(screen_router.unwrap_or_default())
+                    .merge(people_router.unwrap_or_default()),
                 _ => computer_claude.merge(teammates::work_log_reads_router(
                     teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),
@@ -2656,6 +2759,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_voices(voices)
             .with_browser_network(browser_network)
             .with_runtime_operations(runtime_operations)
+            .with_guests(guest_routes)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
