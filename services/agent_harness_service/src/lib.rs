@@ -1159,8 +1159,8 @@ pub async fn run() -> anyhow::Result<()> {
     let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
-            agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
-                aws_sdk_kms::Client::new(&aws_config),
+            agent_api_keys::outbound::KmsAgentKeyCipher::reader(macro_kms::AwsKms::new(
+                &aws_config,
             )),
             agent_api_keys::outbound::EntitlementKeyPlans::new(
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
