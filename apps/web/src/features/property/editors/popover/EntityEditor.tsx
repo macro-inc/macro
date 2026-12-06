@@ -5,6 +5,7 @@ import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
@@ -144,9 +145,30 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
  */
 export function EntityEditor(props: EntityEditorProps) {
   const ctx = useProperty();
+  const agentField = useAgentField();
+  // On phones the People-and-Agents menu is the touch sheet, People then
+  // Agents, wherever its pill sits.
+  return (
+    <Show
+      when={
+        agentField &&
+        isMobile() &&
+        isAgentFieldProperty(ctx.property().propertyDefinitionId)
+      }
+      fallback={<EntityPopoverEditor {...props} agentField={agentField} />}
+    >
+      <EntitySheetEditor {...props} />
+    </Show>
+  );
+}
+
+function EntityPopoverEditor(
+  props: EntityEditorProps & { agentField: AgentField | undefined }
+) {
+  const ctx = useProperty();
   const owner = getOwner();
   const taskInvite = createTaskInvite(() => props.selfFilter);
-  const agentField = useAgentField();
+  const agentField = props.agentField;
   return (
     <>
       <Show when={ctx.editorOpen() && isEntityProperty(ctx.property())}>
@@ -560,7 +582,11 @@ function EntityEditorSelector(
 function EntityEditorBody(props: EntityEditorBodyProps) {
   const draft = createDraft(props);
   return (
-    <EditorPopover onClose={draft.closeAndSave}>
+    <EditorPopover
+      onClose={draft.closeAndSave}
+      // The People-and-Agents menu says what each agent does beside its name.
+      class={draft.agent ? 'w-80 max-w-80' : undefined}
+    >
       <EntityEditorSelector
         selfFilter={props.selfFilter}
         entityPicker={props.entityPicker}
