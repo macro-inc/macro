@@ -1,0 +1,1 @@
+https://connect.macro.com/v1/oauth/callback

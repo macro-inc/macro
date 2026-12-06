@@ -1,0 +1,27 @@
+# Two quirks: the user token sits in a nested field, and Slack reports auth
+# errors as HTTP 200 with `ok: false`, so its classifier is a hook.
+id: slack
+name: Slack
+scope_descriptions:
+  channels:history: Read messages in public channels
+  chat:write: Send messages as you
+connect:
+  kind: oauth2_code
+  authorize_url: https://slack.com/oauth/v2/authorize
+  token_url: https://slack.com/api/oauth.v2.access
+  params:
+    user_scope: channels:history,chat:write
+  token_path: authed_user.access_token
+  token_config:
+    team_id: /team/id
+  revoke_url: https://slack.com/api/auth.revoke
+api:
+  hosts: [slack.com]
+  base_path: /api
+  auth: { kind: bearer }
+identify:
+  request: GET /auth.test
+  account_id: /user_id
+  label: /team
+hooks:
+  classify: slack_ok_false

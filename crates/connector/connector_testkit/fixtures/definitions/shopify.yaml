@@ -1,0 +1,19 @@
+# One host per shop: the shop is asked first, kept in the connection's
+# config, and fills the authorize and token URLs, every call and the host lock.
+id: shopify
+name: Shopify
+connect:
+  kind: oauth2_code
+  ask_first:
+    - { name: shop, label: Shop name, config: true }
+  authorize_url: https://{shop}.myshopify.com/admin/oauth/authorize
+  token_url: https://{shop}.myshopify.com/admin/oauth/access_token
+  scopes: [read_orders]
+api:
+  hosts: ["{shop}.myshopify.com"]
+  base_path: /admin/api/2025-10
+  auth: { kind: header, name: X-Shopify-Access-Token, template: "{token}" }
+identify:
+  request: GET /shop.json
+  account_id: /shop/id
+  label: /shop/name
