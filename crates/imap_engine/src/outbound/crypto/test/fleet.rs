@@ -75,21 +75,7 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
             socket.get_mut().flush().await.unwrap();
         }
     });
-    let config = aws_sdk_kms::Config::builder()
-        .behavior_version_latest()
-        .region(aws_sdk_kms::config::Region::new("us-east-1"))
-        .credentials_provider(aws_sdk_kms::config::Credentials::new(
-            "test",
-            "test",
-            None,
-            None,
-            "synthetic",
-        ))
-        .endpoint_url(format!("http://{address}"))
-        .retry_config(aws_sdk_kms::config::retry::RetryConfig::standard().with_max_attempts(1))
-        .build();
-    let client = Client::from_conf(config);
-    let isolated = KmsCipher::new(client.clone(), "alias/synthetic".into());
+    let isolated = aws_cipher(address);
     verification_only.store(true, Ordering::Release);
     for _ in 0..30 {
         assert!(
@@ -107,7 +93,7 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
         isolated.decrypt(account, "owner", &[1, 255]).await,
         Err(Error::CredentialsUnavailable)
     ));
-    let cipher = KmsCipher::new(client, "alias/synthetic".into());
+    let cipher = aws_cipher(address);
     let ids: Vec<_> = (0..25).map(|_| Uuid::now_v7()).collect();
     for id in &ids {
         assert!(cipher.decrypt(*id, "owner", &[1]).await.is_ok());
