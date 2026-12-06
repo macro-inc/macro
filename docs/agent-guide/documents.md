@@ -1244,7 +1244,8 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
@@ -1258,7 +1259,9 @@ Layout and test hooks:
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
   typing) starts editing; a double-click starts it with the word under the
-  pointer selected. Keystrokes go to a hidden textarea
+  pointer selected, on its second press, so a drag from there selects by
+  words. Presses made while the text's first layout loads (a Shift-click, a
+  third press, a drag) apply once it lands. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
   zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
   text is drawn as `pptx-text-selection` polygons, one per line. While
@@ -1267,7 +1270,9 @@ Layout and test hooks:
   words or paragraphs; Shift+click and Shift+arrows extend the selection, and
   Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
   (`core/click-count.ts`): pointer events carry no click count. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
@@ -1577,6 +1582,10 @@ Layout and test hooks:
   to where the same word sits on the next slide (`data-units` = words
   matched; sprites carry `data-shape`, `data-unit`, and `data-morph` =
   `from`/`to`). A click finishes it.
+  On touch, a swipe turns the slide, and a tap shows or hides the controls
+  (`pptx-slideshow-controls`, `data-shown` while up). The controls hide by
+  themselves after 2.5 s, and their buttons turn the slide
+  (`pptx-present-touch.browser.e2e.ts`).
 - **Presenter View** (Slide Show ▸ Presenter view `pptx-present-presenter`,
   Alt+F5): opens the audience show in a pop-up window (`pptx-audience-canvas`;
   double-click it for full screen) and turns the tab into the speaker
@@ -1603,7 +1612,8 @@ Layout and test hooks:
   (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
   one, or before the first with Shift+Tab, it leaves the stage), F6 and
   Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
-  (`data-pptx-region`), PageUp/PageDown
+  (`data-pptx-region`; the rail's tab stop is the current slide's
+  thumbnail, which the arrows move), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).

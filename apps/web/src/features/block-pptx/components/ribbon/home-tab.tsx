@@ -554,7 +554,10 @@ export function HomeTab() {
               disabled={!text()}
               onClick={() => fireAndForget(c.stepSize(1), 'pptx-editor')}
             >
-              <span class="font-semibold text-[13px] leading-none">
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[13px] leading-none"
+              >
                 A<sup>+</sup>
               </span>
             </RibbonButton>
@@ -564,7 +567,10 @@ export function HomeTab() {
               disabled={!text()}
               onClick={() => fireAndForget(c.stepSize(-1), 'pptx-editor')}
             >
-              <span class="font-semibold text-[11px] leading-none">
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[11px] leading-none"
+              >
                 A<sup>−</sup>
               </span>
             </RibbonButton>

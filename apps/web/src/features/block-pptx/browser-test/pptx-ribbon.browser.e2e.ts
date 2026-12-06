@@ -603,6 +603,9 @@ test('shows the ruler and gridlines and snaps moves to the grid', async ({
     return s?.id;
   });
   const to = await screen(page, 177, 281);
+  // A press right after the click would be a double-click's second press,
+  // which starts editing the card's text.
+  await page.waitForTimeout(600);
   await page.mouse.move(card.x, card.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 6 });
