@@ -456,6 +456,7 @@ export function CommentsPane(props: {
           <article
             class="flex flex-col gap-2 rounded-lg border border-accent bg-surface p-2.5 ring-1 ring-accent"
             data-testid="pptx-comment-draft-card"
+            data-comment-draft
           >
             <div class="flex items-center gap-2">
               <Avatar name={c.author().name} initials={c.author().initials} />

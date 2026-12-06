@@ -7,6 +7,8 @@ use std::sync::Mutex;
 use axum::body::Body;
 use axum::http::{Request, header};
 use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::image_admin::{Actor as By, ImageFamily, ImagesOutcome, SourceSha};
+use hosted_runtimes::domain::image_upgrade::{ImageFile, ImageFileName, ImageVersion, Sha256};
 use hosted_runtimes::domain::runtime_admin::{
     RuntimeChoice, RuntimeCommand, RuntimeCommandKind, RuntimeOutcome,
 };
@@ -34,7 +36,7 @@ use crate::domain::areas::proxies::{
 };
 use crate::domain::{
     AdminAudit, AdminCommandKind, AgentsArea, AuditRecord, ComputersArea, ControlPlane, HostsArea,
-    MailArea, ProxiesArea, RuntimeArea,
+    ImagesArea, MailArea, ProxiesArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -58,6 +60,21 @@ impl AdminAudit for Arc<RecordingAudit> {
         _target: &str,
     ) -> Result<Option<crate::domain::AuditedRequest>, Self::Err> {
         Ok(None)
+    }
+}
+
+/// Records each images command; answers with no releases.
+#[derive(Default)]
+struct RecordingImages {
+    received: Mutex<Vec<ImagesCommand>>,
+}
+
+impl ImagesArea for Arc<RecordingImages> {
+    async fn run(&self, command: ImagesCommand) -> Result<ImagesOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(ImagesOutcome::Releases {
+            releases: Vec::new(),
+        })
     }
 }
 
@@ -163,6 +180,7 @@ struct Recording {
     proxies: Arc<RecordingProxies>,
     agents: Arc<RecordingAgents>,
     mail: Arc<RecordingMail>,
+    images: Arc<RecordingImages>,
     router: Router,
 }
 
@@ -176,6 +194,7 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
     let proxies = Arc::new(RecordingProxies::default());
     let agents = Arc::new(RecordingAgents::default());
     let mail = Arc::new(RecordingMail::default());
+    let images = Arc::new(RecordingImages::default());
     let router = router(AdminRouterState {
         control_plane: Arc::new(
             ControlPlane::new(Arc::new(RecordingAudit::default()), Arc::clone(&runtime))
@@ -183,7 +202,8 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
                 .with_computers(Arc::clone(&computers))
                 .with_proxies(Arc::clone(&proxies))
                 .with_agents(Arc::clone(&agents))
-                .with_mail(Arc::clone(&mail)),
+                .with_mail(Arc::clone(&mail))
+                .with_images(Arc::clone(&images)),
         ),
         operator_key: OperatorKey::new(OPERATOR_KEY.to_owned()),
     });
@@ -194,6 +214,7 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
         proxies,
         agents,
         mail,
+        images,
         router,
     }
 }
@@ -236,6 +257,43 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
             id: Uuid::from_u128(7),
             reason: AbandonReason::Recreate,
             confirm: Uuid::from_u128(7),
+        },
+    }
+}
+
+fn image_version(version: &str) -> ImageVersion {
+    ImageVersion::try_new(version).unwrap()
+}
+
+/// One example of each images command. A new command fails to compile
+/// here until it has one.
+fn images_example(kind: ImagesCommandKind) -> ImagesCommand {
+    let by = By::try_new("https://github.com/macro-inc/macro/actions/runs/1").unwrap();
+    match kind {
+        ImagesCommandKind::Status => ImagesCommand::Status {},
+        ImagesCommandKind::Releases => ImagesCommand::Releases {},
+        ImagesCommandKind::Publish => ImagesCommand::Publish {
+            version: image_version("macro-box-agent/2026-12-04a"),
+            source_sha: SourceSha::try_new(&"c".repeat(40)).unwrap(),
+            files: [
+                ImageFileName::Vmlinux,
+                ImageFileName::RootfsExt4,
+                ImageFileName::BootArgs,
+            ]
+            .into_iter()
+            .map(|name| ImageFile {
+                name,
+                sha256: Sha256::try_new(&"d".repeat(64)).unwrap(),
+                bytes: 1024,
+            })
+            .collect(),
+            by,
+        },
+        ImagesCommandKind::SetDesired => ImagesCommand::SetDesired {
+            family: ImageFamily::Agent,
+            version: image_version("macro-box-agent/2026-12-04a"),
+            expected: Some(image_version("macro-box-agent/2026-12-03e")),
+            by,
         },
     }
 }
@@ -377,9 +435,8 @@ fn examples() -> Vec<AdminCommand> {
                 .map(AdminCommand::Runtime)
                 .collect::<Vec<_>>(),
             AdminCommandKind::Images => ImagesCommandKind::iter()
-                .map(|kind| match kind {
-                    ImagesCommandKind::Status => AdminCommand::Images(ImagesCommand::Status),
-                })
+                .map(images_example)
+                .map(AdminCommand::Images)
                 .collect(),
             AdminCommandKind::Hosts => HostCommandKind::iter()
                 .map(hosts_example)
@@ -444,6 +501,7 @@ async fn every_command_round_trips_and_reaches_its_area() {
         proxies,
         agents,
         mail,
+        images,
         router,
     } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
@@ -465,6 +523,16 @@ async fn every_command_round_trips_and_reaches_its_area() {
                     AdminOutcome::Runtime(RuntimeOutcome::Desired { desired: None })
                 );
                 assert_eq!(runtime.received.lock().unwrap().pop(), Some(sent));
+            }
+            AdminCommand::Images(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Images(ImagesOutcome::Releases {
+                        releases: Vec::new()
+                    })
+                );
+                assert_eq!(images.received.lock().unwrap().pop(), Some(sent));
             }
             AdminCommand::Hosts(sent) => {
                 assert_eq!(status, StatusCode::OK, "{body}");
@@ -509,10 +577,6 @@ async fn every_command_round_trips_and_reaches_its_area() {
                     AdminOutcome::Mail(MailOutcome::NothingToRelease)
                 );
                 assert_eq!(mail.received.lock().unwrap().pop(), Some(sent));
-            }
-            AdminCommand::Images(_) => {
-                assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
-                assert_eq!(body["error"], "notYet");
             }
         }
     }
@@ -684,6 +748,53 @@ fn the_openapi_description_names_the_command_outcome_and_error() {
     ] {
         assert!(description.contains(name), "{name}");
     }
+}
+
+#[tokio::test]
+async fn an_images_command_is_flat_json_and_checked_before_its_area() {
+    let Recording { images, router, .. } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
+
+    let (status, body) = send(
+        &router,
+        post(
+            serde_json::json!({
+                "area": "images",
+                "command": "setDesired",
+                "family": "agent",
+                "version": "macro-box-agent/2026-12-04a",
+                "expected": null,
+                "by": "operator",
+            })
+            .to_string(),
+            OPERATOR_KEY,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        images.received.lock().unwrap().pop(),
+        Some(ImagesCommand::SetDesired {
+            family: ImageFamily::Agent,
+            version: image_version("macro-box-agent/2026-12-04a"),
+            expected: None,
+            by: By::try_new("operator").unwrap(),
+        })
+    );
+
+    for body in [
+        serde_json::json!({ "area": "images", "command": "setDesired", "family": "agent",
+            "version": "macro-box-agent/latest", "expected": null, "by": "operator" }),
+        serde_json::json!({ "area": "images", "command": "publish",
+            "version": "macro-box/2026-12-04a", "sourceSha": "main", "files": [], "by": "ci" }),
+        serde_json::json!({ "area": "images", "command": "setDesired", "family": "gpu",
+            "version": "macro-box/2026-12-04a", "expected": null, "by": "operator" }),
+        serde_json::json!({ "area": "images", "command": "status", "family": "agent" }),
+    ] {
+        let (status, answer) = send(&router, post(body.to_string(), OPERATOR_KEY)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(answer["error"], "invalid");
+    }
+    assert!(images.received.lock().unwrap().is_empty());
 }
 
 /// Every command with a `dryRun` field reports it to the audit, so no
