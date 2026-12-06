@@ -242,7 +242,7 @@ export function SlideShowTab() {
           data-testid="pptx-present-start"
           onClick={() => env.present(false)}
         >
-          <Play />
+          <Play class="size-4" />
           From beginning
         </RibbonTextButton>
         <RibbonTextButton
@@ -250,7 +250,7 @@ export function SlideShowTab() {
           tooltip="From current slide (⇧F5)"
           onClick={() => env.present(true)}
         >
-          <ProjectorScreen />
+          <ProjectorScreen class="size-4" />
           From current slide
         </RibbonTextButton>
         <RibbonTextButton
@@ -259,7 +259,7 @@ export function SlideShowTab() {
           data-testid="pptx-present-presenter"
           onClick={() => env.present(true, true)}
         >
-          <Presentation />
+          <Presentation class="size-4" />
           Presenter view
         </RibbonTextButton>
       </RibbonGroup>
@@ -272,7 +272,7 @@ export function SlideShowTab() {
             if (s) fireAndForget(env.commands.toggleHidden(s), 'pptx-editor');
           }}
         >
-          <EyeSlash />
+          <EyeSlash class="size-4" />
           {env.slide()?.hidden ? 'Unhide slide' : 'Hide slide'}
         </RibbonTextButton>
       </RibbonGroup>
@@ -296,7 +296,7 @@ export function ViewTab() {
           variant={env.sorter() ? 'ghost' : 'primary'}
           onClick={() => env.setSorter(false)}
         >
-          <Rectangle />
+          <Rectangle class="size-4" />
           Normal
         </RibbonTextButton>
         <RibbonTextButton
@@ -306,7 +306,7 @@ export function ViewTab() {
           data-testid="pptx-tab-view-sorter"
           onClick={() => env.setSorter(true)}
         >
-          <SquaresFour />
+          <SquaresFour class="size-4" />
           Slide Sorter
         </RibbonTextButton>
       </RibbonGroup>
@@ -319,7 +319,7 @@ export function ViewTab() {
               data-testid="pptx-view-slide-master"
               onClick={() => open()()}
             >
-              <Layout />
+              <Layout class="size-4" />
               Slide Master
             </RibbonTextButton>
           </RibbonGroup>
@@ -359,7 +359,7 @@ export function ViewTab() {
           variant={env.zoom() === 'fit' ? 'primary' : 'ghost'}
           onClick={() => env.setZoom('fit')}
         >
-          <ArrowsOut />
+          <ArrowsOut class="size-4" />
           Fit
         </RibbonTextButton>
       </RibbonGroup>
@@ -371,7 +371,7 @@ export function ViewTab() {
           data-testid="pptx-view-ruler"
           onClick={() => env.view.set({ ruler: !view().ruler })}
         >
-          <Ruler />
+          <Ruler class="size-4" />
           Ruler
         </RibbonTextButton>
         <RibbonTextButton
@@ -381,7 +381,7 @@ export function ViewTab() {
           data-testid="pptx-view-gridlines"
           onClick={() => env.view.set({ gridlines: !view().gridlines })}
         >
-          <GridFour />
+          <GridFour class="size-4" />
           Gridlines
         </RibbonTextButton>
         <RibbonTextButton
@@ -392,12 +392,12 @@ export function ViewTab() {
           data-testid="pptx-view-guides"
           onClick={() => env.view.set({ drawingGuides: !view().drawingGuides })}
         >
-          <GuidesIcon />
+          <GuidesIcon class="size-4" />
           Guides
         </RibbonTextButton>
         <RibbonPopover
           label="Grid settings"
-          icon={<GearSix />}
+          icon={<GearSix class="size-4" />}
           testId="pptx-view-grid-settings"
         >
           {() => (
@@ -474,7 +474,7 @@ export function ViewTab() {
           variant={env.notesVisible() ? 'primary' : 'ghost'}
           onClick={env.toggleNotes}
         >
-          <Notepad />
+          <Notepad class="size-4" />
           Notes
         </RibbonTextButton>
       </RibbonGroup>

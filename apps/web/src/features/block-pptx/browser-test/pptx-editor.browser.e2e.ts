@@ -80,8 +80,8 @@ test('types into a placeholder, undoes, and autosaves', async ({ page }) => {
   await open(page);
   const at = await center(page, TITLE);
   await page.mouse.dblclick(at.x, at.y);
-  // The caret is a zero-width line, which Playwright never calls visible.
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double-click starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type(' (draft)');
   await expect
@@ -221,8 +221,8 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   await open(page, KITCHEN_SINK, '&autosave=0');
   const at = await center(page, TITLE);
   await page.mouse.dblclick(at.x, at.y);
-  // The caret is a zero-width line, which Playwright never calls visible.
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double-click starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect(page.getByTestId('pptx-save-state')).toHaveText(

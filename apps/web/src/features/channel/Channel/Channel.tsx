@@ -116,6 +116,7 @@ import { CallRootLine } from '../Call/discussion/CallRootLine';
 import { OutsideMessagesPopup } from '../Call/discussion/OutsideMessagesPopup';
 import { outsideMessages } from '../Call/discussion/outside-messages';
 import { ChannelAccessDenied } from '../ChannelAccessDenied';
+import { directMessageComposerName } from '../core/composer-name';
 import {
   createInputAttachmentTracker,
   type InputHandle,
@@ -585,7 +586,8 @@ export function Channel(props: ChannelProps) {
   const { popoverSplit } = useSplitLayout();
 
   // Placeholder name: channels render as "#name", a group chat named for its
-  // people by the shortened list, and a 1:1 DM "First Last" by the first name.
+  // people by the shortened list, and a 1:1 DM as `directMessageComposerName`
+  // says (a person by their first name, an agent teammate by its whole name).
   const inputPlaceholderName = () => {
     const name = channelName();
     if (!name) return undefined;
@@ -594,8 +596,9 @@ export function Channel(props: ChannelProps) {
       return groupChatName(name);
     }
     if (channelType() !== ChannelTypeEnum.DirectMessage) return `#${name}`;
-    const parts = name.split(' ');
-    return parts.length === 2 && !parts[0]?.endsWith(',') ? parts[0] : name;
+    return directMessageComposerName(name, {
+      agent: teamAgentDm.agentUserId() !== undefined,
+    });
   };
 
   const inputPlaceholder = () => {

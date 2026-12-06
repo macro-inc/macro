@@ -207,6 +207,16 @@ describe('open event outside press', () => {
 
     expect(consumeSuppressedCalendarDateSelection()).toBe(false);
   });
+
+  it('lets the next press select before the dismissal timer runs', () => {
+    mountGrid();
+    const slot = element('slot');
+    menuPress(slot);
+    slot.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+
+    slot.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(consumeSuppressedCalendarDateSelection()).toBe(false);
+  });
 });
 
 describe('menu outside press', () => {

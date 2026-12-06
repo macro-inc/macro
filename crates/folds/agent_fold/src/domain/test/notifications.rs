@@ -16,9 +16,9 @@ fn system_events_never_become_messages_and_split_noop_never_streams() {
     let mut machine = LifecycleFold::new();
     let action = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "connection".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "connection".into(),
             app: "Calendar".into(),
         },
     }]);
@@ -70,9 +70,9 @@ fn quiet_events_do_not_pollute_real_prompts_and_real_prompts_cannot_noop() {
         prompt.notifications = Some(NotificationInput {
             notifications: vec![Notification {
                 id: macro_uuid::generate_uuid_v7(),
-                subject_id: "app".into(),
                 created_at: "2026-10-21T00:00:00Z".into(),
                 event: NotificationEvent::AppConnected {
+                    app_slug: "app".into(),
                     app: "Calendar".into(),
                 },
             }],
@@ -106,9 +106,9 @@ fn quiet_events_do_not_pollute_real_prompts_and_real_prompts_cannot_noop() {
 fn notification_turn_with_tool_activity_preserves_noop_as_text() {
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -135,9 +135,9 @@ fn interrupted_delivery_keeps_one_event_attached_to_the_retry_turn() {
     use crate::domain::{fold::FoldMachineImpl, ports::FoldMachine};
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -161,25 +161,25 @@ fn interrupted_delivery_keeps_one_event_attached_to_the_retry_turn() {
 fn stored_flat_notification_rows_keep_their_typed_payloads() {
     use crate::domain::model::SessionNotification;
     use agent_runtime_protocol::domain::notification::{
-        DecisionOutcome, DecisionVia, ItemStatus, ReviewSettlement,
+        DecisionOutcome, DecisionVia, ItemStatus, NotificationPayload, ReviewSettlement,
     };
 
     // These are the flat kind/payload rows emitted before the typed fold model.
     let stored = r#"[
       {"id":"connected","subjectId":"notion","kind":"app.connected","createdAt":"2026-10-22T12:00:00Z","payload":{"app":"Notion"},"turn":1,"actionId":"a","systemTurn":true},
-      {"id":"decided","subjectId":"review","kind":"review.decided","createdAt":"2026-10-22T12:00:00Z","payload":{"outcome":"approved","by":"owner","via":"card","items":[{"id":"019a0000-0000-7000-8000-000000000005","status":"submitting","edited":true}]},"turn":2,"actionId":"b","systemTurn":true},
-      {"id":"settled","subjectId":"review","kind":"review.settled","createdAt":"2026-10-22T12:00:00Z","payload":{"outcome":"partial","by":"owner","via":"chat","items":[{"id":"019a0000-0000-7000-8000-000000000005","status":"unknown","edited":false,"error":"Provider rejected"}]},"turn":3,"actionId":"c","systemTurn":false}
+      {"id":"decided","subjectId":"019a0000-0000-7000-8000-000000000003","kind":"review.decided","createdAt":"2026-10-22T12:00:00Z","payload":{"outcome":"approved","by":"owner","via":"card","items":[{"id":"019a0000-0000-7000-8000-000000000005","status":"submitting","edited":true}]},"turn":2,"actionId":"b","systemTurn":true},
+      {"id":"settled","subjectId":"019a0000-0000-7000-8000-000000000003","kind":"review.settled","createdAt":"2026-10-22T12:00:00Z","payload":{"outcome":"partial","by":"owner","via":"chat","items":[{"id":"019a0000-0000-7000-8000-000000000005","status":"unknown","edited":false,"error":"Provider rejected"}]},"turn":3,"actionId":"c","systemTurn":false}
     ]"#;
     let rows: Vec<SessionNotification> = serde_json::from_str(stored).unwrap();
-    assert!(matches!(&rows[0].event, NotificationEvent::AppConnected { app } if app == "Notion"));
-    let NotificationEvent::ReviewDecided(decided) = &rows[1].event else {
+    assert!(matches!(&rows[0].event, NotificationPayload::AppConnected { app } if app == "Notion"));
+    let NotificationPayload::ReviewDecided(decided) = &rows[1].event else {
         panic!("stored decision lost its kind");
     };
     assert_eq!(decided.outcome, DecisionOutcome::Approved);
     assert_eq!(decided.via, DecisionVia::Card);
     assert_eq!(decided.items[0].status, ItemStatus::Submitting);
     assert!(decided.items[0].edited);
-    let NotificationEvent::ReviewSettled(ReviewSettlement::Actions(settled)) = &rows[2].event
+    let NotificationPayload::ReviewSettled(ReviewSettlement::Actions(settled)) = &rows[2].event
     else {
         panic!("stored settlement lost its kind");
     };
@@ -228,9 +228,9 @@ fn successful_notification_noop_does_not_restore_an_older_failure() {
 
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "connection".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "connection".into(),
             app: "Calendar".into(),
         },
     }])
@@ -260,9 +260,9 @@ fn successful_notification_noop_does_not_restore_an_older_failure() {
 fn notification_turn_drops_a_trailing_noop_after_prose() {
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "review".into(),
         created_at: "2026-11-24T18:34:13Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "review".into(),
             app: "Notion".into(),
         },
     }])
@@ -316,9 +316,9 @@ fn notification_turn_drops_a_trailing_noop_after_prose() {
 fn notification_turn_holds_a_trailing_noop_split_across_chunks() {
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -361,9 +361,9 @@ fn notification_turn_holds_a_trailing_noop_split_across_chunks() {
 fn notification_turn_keeps_a_noop_tag_that_is_not_trailing() {
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -407,9 +407,9 @@ fn prompted_and_post_tool_turns_keep_a_trailing_noop_after_prose() {
 "#));
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -444,9 +444,9 @@ fn notification_turn_drops_a_trailing_noop_after_prose_and_reasoning() {
     use crate::domain::model::MessagePart;
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])
@@ -504,9 +504,9 @@ fn notification_turn_keeps_held_reasoning_when_its_response_has_no_stop_reason()
     use crate::domain::model::MessagePart;
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     }])

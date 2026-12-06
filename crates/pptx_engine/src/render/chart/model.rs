@@ -124,6 +124,9 @@ pub(crate) struct DataRef {
     pub nums: Vec<Option<f64>>,
     /// `formatCode` of a numeric cache.
     pub format: Option<String>,
+    /// `formatCode` a point overrides the cache's with (`c:pt/@formatCode`),
+    /// per point; empty when no point has one.
+    pub point_formats: Vec<Option<String>>,
     /// Whether the source is numeric.
     pub numeric: bool,
     /// Outer levels of a multi-level category reference (innermost first).
@@ -139,6 +142,14 @@ impl DataRef {
     /// Text of point `i`.
     pub fn label(&self, i: usize) -> Option<&str> {
         self.text.get(i).and_then(|t| t.as_deref())
+    }
+
+    /// Number format of point `i`: its own, else the cache's.
+    pub fn format_at(&self, i: usize) -> Option<&str> {
+        self.point_formats
+            .get(i)
+            .and_then(|f| f.as_deref())
+            .or(self.format.as_deref())
     }
 }
 
