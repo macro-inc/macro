@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Checks that //apps/web:all_srcs (minus the Bazel-built wasm packages) is
+# exactly the tracked files of the trees the web tools read: a glob that misses
+# a tracked file, or picks up an untracked one, shows up as a diff.
+#
+# usage: tooling/bazel-experiment/js/check-srcs.sh   (bazel on PATH)
+set -euo pipefail
+root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+\cd "$root"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+bazel query --output=label 'kind("source file", deps(//apps/web:all_srcs)) except //bazel/...:*' 2>/dev/null \
+  | grep -v '^@' | sed -E 's#^//##; s#^:##; s#:#/#' | sort -u > "$tmp/bazel"
+{
+  git ls-files apps/web packages services/ai_editing_service | grep -v '^apps/web/tauri/'
+  # The root files and the generated cross-tree inputs (every :web_inputs
+  # target, bazel/js/web_inputs.bzl).
+  bazel query --output=label 'labels(srcs, //:web_root_files + attr(name, "^web_inputs$", //...))' 2>/dev/null \
+    | sed -E 's#^//##; s#^:##; s#:#/#'
+} | sort -u > "$tmp/git"
+# BUILD files are Bazel's, not the tools'.
+grep -v '/BUILD.bazel$' "$tmp/git" > "$tmp/git.f" || true
+if diff -u "$tmp/git.f" "$tmp/bazel"; then
+  echo "check-srcs: $(wc -l < "$tmp/bazel") files, identical to git ls-files"
+else
+  echo "check-srcs: //apps/web:all_srcs differs from the tracked files (- git only, + Bazel only)" >&2
+  exit 1
+fi
