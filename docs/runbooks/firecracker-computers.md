@@ -28,6 +28,7 @@ The service must export as `service:firecracker-host` with the correct `env`.
 | Memory pressure | `computer.host.memory.used_ratio / computer.host.memory.high_watermark_ratio` | Average above 1 for 5 minutes |
 | Hibernate / wake failures | `firecracker_host.operation.failures`, `operation:hibernate` or `operation:wake` | 1 warning, 3 critical attempts in 10 minutes |
 | Unresolved drift | `firecracker_host.reconcile.drift` | Above zero throughout 5 minutes |
+| Storage pool filling | `100 * firecracker_host.storage.used / (used + firecracker_host.storage.available)` | Average above 70 % warning, 85 % critical (team channel) over 15 minutes, per host; a second monitor pages above 95 % |
 
 Agent health, memory pressure and secret refusals page. Other monitors notify
 through GoAlert without paging. Thresholds are initial rollout guardrails, not
@@ -219,6 +220,17 @@ until ownership is established. Never remove a jail or volume just because
 one inventory request omitted it. Use approved repair for the specific object,
 then verify a full reconciliation pass reports zero unresolved drift and
 existing computers remain reachable.
+
+## Storage pool filling
+
+The computers' ZFS pool on the host is past 70 % (warning) or 85 % (critical,
+to the team channel); above 95 % a second monitor pages, because a full pool
+breaks every computer on the host;
+ZFS slows well before it is full, and a full pool fails disk writes and
+hibernation. Grow the host's Hyperdisk and the pool onto it, or delete goldens
+no computer is cloned from (`firecracker-host client --endpoint
+<endpoint.toml> goldens`). Never delete a computer's disks or saved state to
+free space. Close admission on the host if it keeps climbing.
 
 ## Evacuate a host
 
