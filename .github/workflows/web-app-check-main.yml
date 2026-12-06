@@ -1346,8 +1346,9 @@ jobs:
         timeout-minutes: 15
         working-directory: apps/web
       - name: Test changed files
-        run: bun run test --changed origin/main --passWithNoTests
+        run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
         env:
+          NODE_OPTIONS: --max-old-space-size=8192
           VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
         working-directory: apps/web
       - name: Teardown Nix

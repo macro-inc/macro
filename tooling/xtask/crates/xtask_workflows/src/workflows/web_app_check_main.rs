@@ -482,9 +482,14 @@ fn test_changed() -> Job {
 
 /// [`run_tests`] over the files [`test_changed`] picks, with the pull
 /// requests' module cache.
+/// A merge-train batch, or a change to a file most tests import, can select
+/// nearly the whole suite in one unsharded run. Vitest's main process keeps every
+/// file's results, and with passing tests' console output that outgrew Node's
+/// default 4 GB heap; the Mid runner has 32 GB. Passing tests' output is dropped.
 fn run_changed_tests() -> Step<Run> {
     Step::new("Test changed files")
-        .run("bun run test --changed origin/main --passWithNoTests")
+        .run("bun run test --changed origin/main --passWithNoTests --silent=passed-only")
+        .add_env(("NODE_OPTIONS", "--max-old-space-size=8192"))
         .add_env((
             "VITEST_MODULE_CACHE_DIR",
             vars::VITEST_MODULE_CACHE_VOLUME_DIR,
