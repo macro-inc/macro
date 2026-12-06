@@ -332,6 +332,7 @@ async fn domain_denials_are_preserved_as_content_free_error_codes() {
             RoutineSessionError::PersonaUnavailable,
             StatusCode::NOT_FOUND,
         ),
+        (RoutineSessionError::SessionNotFound, StatusCode::NOT_FOUND),
         (
             RoutineSessionError::RuntimeUnavailable,
             StatusCode::SERVICE_UNAVAILABLE,

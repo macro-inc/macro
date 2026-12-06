@@ -1129,7 +1129,7 @@ impl IntoResponse for ScheduledActionApiError {
                 RoutineSessionError::InvalidCommand | RoutineSessionError::ModelMismatch => {
                     (StatusCode::BAD_REQUEST, session.to_string())
                 }
-                RoutineSessionError::PersonaUnavailable => {
+                RoutineSessionError::PersonaUnavailable | RoutineSessionError::SessionNotFound => {
                     (StatusCode::NOT_FOUND, session.to_string())
                 }
                 RoutineSessionError::Forbidden => (StatusCode::FORBIDDEN, session.to_string()),

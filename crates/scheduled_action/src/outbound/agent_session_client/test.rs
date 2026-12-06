@@ -241,6 +241,7 @@ async fn typed_sanitized_domain_errors_are_preserved() {
         (400, RoutineSessionError::InvalidCommand),
         (403, RoutineSessionError::Forbidden),
         (404, RoutineSessionError::PersonaUnavailable),
+        (404, RoutineSessionError::SessionNotFound),
         (503, RoutineSessionError::RuntimeUnavailable),
         (409, RoutineSessionError::SessionMismatch),
         (409, RoutineSessionError::ModelMismatch),

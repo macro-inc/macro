@@ -28,6 +28,10 @@ use crate::domain::routines::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+// Preparing a routine's run refuses a silent runtime before this route
+// cuts it off.
+const _: () =
+    assert!(crate::domain::routines::ROUTINE_PREPARE_BUDGET.as_secs() < REQUEST_TIMEOUT.as_secs());
 const MAX_COMMAND_BYTES: usize = 1024 * 1024;
 
 /// Independent state for the scheduler-facing capability; no public control access.
@@ -115,7 +119,9 @@ impl IntoResponse for ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             RoutineSessionError::Forbidden => StatusCode::FORBIDDEN,
-            RoutineSessionError::PersonaUnavailable => StatusCode::NOT_FOUND,
+            RoutineSessionError::PersonaUnavailable | RoutineSessionError::SessionNotFound => {
+                StatusCode::NOT_FOUND
+            }
             RoutineSessionError::RuntimeUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             RoutineSessionError::SessionMismatch
             | RoutineSessionError::ModelMismatch

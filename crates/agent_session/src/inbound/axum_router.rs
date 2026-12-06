@@ -2560,6 +2560,9 @@ async fn create_agent_session<
                             source: SessionSource::User,
                             visibility: SessionVisibility::Listed,
                             origin,
+                            answer_by: tokio::time::Instant::now()
+                                + crate::domain::ports::RUNTIME_ANSWER_TIMEOUT,
+                            offline: crate::domain::ports::OfflineRuntime::Ask,
                         })
                         .await?;
                     // The caller names the id, so the session found under it

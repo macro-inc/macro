@@ -205,6 +205,10 @@ pub enum RoutineSessionError {
     /// Session already exists or has accepted a first prompt.
     #[error("routine session has already been used")]
     Conflict,
+    /// No session has the requested id: preparation never created it, or it
+    /// was deleted.
+    #[error("routine session was not found")]
+    SessionNotFound,
     /// Prompt admission failed and may already have taken effect. Never replay it.
     #[error("prompt delivery is uncertain; do not retry")]
     PromptDeliveryUnknown,

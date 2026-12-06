@@ -128,6 +128,7 @@ struct Sessions {
     statuses: Mutex<VecDeque<std::result::Result<RoutineActionStatus, RoutineSessionError>>>,
     prepare_error: Option<RoutineSessionError>,
     prompt_error: Option<RoutineSessionError>,
+    cancel_error: Option<RoutineSessionError>,
     wrong_session: bool,
     wrong_action: bool,
     stall_prepare: bool,
@@ -198,7 +199,7 @@ impl RoutineSessions for Sessions {
         command: RoutineSessionAction,
     ) -> std::result::Result<(), RoutineSessionError> {
         self.stops.lock().unwrap().push(command);
-        Ok(())
+        self.cancel_error.map_or(Ok(()), Err)
     }
 }
 
@@ -563,6 +564,34 @@ async fn offline_byoa_and_rejected_overrides_never_fall_back() {
     }
 }
 
+/// A run whose agent's machine never answered has no session: stopping it
+/// finds nothing, and that is not a failure. Any other refusal still is.
+#[tokio::test]
+async fn stopping_a_session_preparation_never_made_succeeds() {
+    for (cancel_error, succeeds) in [
+        (RoutineSessionError::SessionNotFound, true),
+        (RoutineSessionError::OperationFailed, false),
+    ] {
+        let runner = runner(Sessions {
+            prepare_error: Some(RoutineSessionError::RuntimeUnavailable),
+            statuses: Mutex::new([Err(RoutineSessionError::SessionNotFound)].into()),
+            cancel_error: Some(cancel_error),
+            ..Default::default()
+        });
+        let action = action();
+        let mut handle = ExecutionHandle::default();
+        assert!(
+            runner
+                .prepare(&action, &step(&action), &[], &mut handle)
+                .await
+                .is_err()
+        );
+        assert!(handle.resource.is_none());
+        assert_eq!(runner.cancel(&owner(), &handle).await.is_ok(), succeeds);
+        assert_identity(&runner.sessions.stops.lock().unwrap()[0], &action, &handle);
+    }
+}
+
 #[tokio::test]
 async fn ambiguous_prepare_can_establish_resource_with_safe_read_but_never_prompts() {
     let runner = runner(Sessions {
@@ -629,6 +658,8 @@ async fn all_terminal_failures_and_authorization_errors_fail_without_retry() {
         )),
         Err(RoutineSessionError::Forbidden),
         Err(RoutineSessionError::SessionMismatch),
+        // The session went away under the run: nothing to wait on.
+        Err(RoutineSessionError::SessionNotFound),
     ];
     for status in statuses {
         let runner = runner(Sessions {

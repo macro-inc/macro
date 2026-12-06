@@ -38,11 +38,17 @@ fn definitive_admission_failures_survive_routine_preparation_and_prompt_mapping(
     }
 }
 
+/// The persona directory, and how long its lookup takes.
 #[derive(Clone)]
-struct Directory(Arc<Mutex<Option<BotFacts>>>);
+struct Directory(
+    Arc<Mutex<Option<BotFacts>>>,
+    Arc<Mutex<std::time::Duration>>,
+);
 
 impl BotDirectory for Directory {
     async fn bot_facts(&self, _: BotId) -> SessionResult<Option<BotFacts>> {
+        let delay = *self.1.lock().unwrap();
+        tokio::time::sleep(delay).await;
         Ok(self.0.lock().unwrap().clone())
     }
     async fn user_has_team(&self, _: MacroUserIdStr<'static>, _: Uuid) -> SessionResult<bool> {
@@ -62,6 +68,8 @@ struct Openings {
     managed: Arc<Mutex<Vec<OpenManagedSession>>>,
     external: Arc<Mutex<Vec<RequestedExternalSession>>>,
     response: Arc<Mutex<Option<AgentSession>>>,
+    /// How long the sandbox or the runtime takes to answer.
+    answer_after: Arc<Mutex<std::time::Duration>>,
 }
 
 impl SessionOpener for Openings {
@@ -78,6 +86,8 @@ impl SessionOpener for Openings {
         request: OpenManagedSession,
     ) -> SessionResult<AgentSession> {
         self.managed.lock().unwrap().push(request);
+        let delay = *self.answer_after.lock().unwrap();
+        tokio::time::sleep(delay).await;
         Ok(self.response.lock().unwrap().clone().unwrap())
     }
     async fn open_external_session(
@@ -98,6 +108,8 @@ impl SessionOpener for Openings {
 impl ExternalSessionRequester for Openings {
     async fn request(&self, request: RequestedExternalSession) -> SessionResult<AgentSession> {
         self.external.lock().unwrap().push(request);
+        let delay = *self.answer_after.lock().unwrap();
+        tokio::time::sleep(delay).await;
         self.response
             .lock()
             .unwrap()
@@ -218,22 +230,25 @@ struct Fixture {
 impl Fixture {
     fn new(managed: bool) -> Self {
         let session = test_agent_session(AgentSessionId::new());
-        let directory = Directory(Arc::new(Mutex::new(Some(BotFacts {
-            has_agent: true,
-            is_managed: managed,
-            is_system: false,
-            owner_user_id: Some(session.owner_user().unwrap().clone()),
-            owner_team_id: None,
-            harness_id: None,
-            on_team_agent_computer: false,
-            managed_profile: Some(ManagedAgentProfile {
-                model: "persona-default".into(),
-                harness: "persona-runtime".into(),
-                instructions: "Keep persona instructions".into(),
-                mcp_servers: AgentMcpServers::OwnerConnections,
-            }),
-            selected_channels: false,
-        }))));
+        let directory = Directory(
+            Arc::new(Mutex::new(Some(BotFacts {
+                has_agent: true,
+                is_managed: managed,
+                is_system: false,
+                owner_user_id: Some(session.owner_user().unwrap().clone()),
+                owner_team_id: None,
+                harness_id: None,
+                on_team_agent_computer: false,
+                managed_profile: Some(ManagedAgentProfile {
+                    model: "persona-default".into(),
+                    harness: "persona-runtime".into(),
+                    instructions: "Keep persona instructions".into(),
+                    mcp_servers: AgentMcpServers::OwnerConnections,
+                }),
+                selected_channels: false,
+            }))),
+            Arc::default(),
+        );
         let repo = InMemoryAgentSessionRepo::new();
         repo.insert_session(session.clone());
         let sessions = AgentSessionServiceImpl::new(
@@ -337,10 +352,11 @@ async fn managed_preparation_opens_the_session_with_the_openers_instructions() {
     assert_eq!(requests[0].instructions.as_deref(), Some("Draft routines"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn external_preparation_uses_requested_identity_and_model() {
     for override_model in [None, Some("override-model".to_owned())] {
         let fx = Fixture::new(false);
+        let started = tokio::time::Instant::now();
         let mut command = fx.prepare();
         command.selection.model = override_model.clone();
         if let Some(model) = &override_model {
@@ -359,10 +375,116 @@ async fn external_preparation_uses_requested_identity_and_model() {
                 model: override_model,
                 source: SessionSource::Routine,
                 visibility: SessionVisibility::Unlisted,
+                answer_by: started + crate::domain::routines::ROUTINE_PREPARE_BUDGET,
+                offline: crate::domain::ports::OfflineRuntime::Refuse,
             }]
         );
         assert!(fx.openings.managed.lock().unwrap().is_empty());
         assert!(fx.controls.events.lock().unwrap().is_empty());
+    }
+}
+
+/// Only a routine's run is refused at once on an offline machine and held
+/// to the routine route's deadline: an agent's dispatch or a draft has
+/// someone waiting, and waits as the composer does.
+#[tokio::test(start_paused = true)]
+async fn only_a_routine_run_refuses_an_offline_machine() {
+    for (source, answer_within, offline) in [
+        (
+            SessionSource::Routine,
+            crate::domain::routines::ROUTINE_PREPARE_BUDGET,
+            crate::domain::ports::OfflineRuntime::Refuse,
+        ),
+        (
+            SessionSource::Agent,
+            crate::domain::ports::RUNTIME_ANSWER_TIMEOUT,
+            crate::domain::ports::OfflineRuntime::Ask,
+        ),
+        (
+            SessionSource::User,
+            crate::domain::ports::RUNTIME_ANSWER_TIMEOUT,
+            crate::domain::ports::OfflineRuntime::Ask,
+        ),
+    ] {
+        let fx = Fixture::new(false);
+        let started = tokio::time::Instant::now();
+        let mut command = fx.prepare();
+        command.source = source;
+        // The fake runtime answers with the routine's session; only the
+        // request matters here.
+        let _ = fx.service.prepare(command).await;
+        let requests = fx.openings.external.lock().unwrap();
+        assert_eq!(
+            (requests[0].answer_by, requests[0].offline),
+            (started + answer_within, offline),
+            "{source:?}"
+        );
+    }
+}
+
+/// A routine's run has one budget from the moment preparing starts: a slow
+/// persona lookup leaves the runtime less time, never more than the route.
+/// The runtime is handed the run's own deadline, the very instant that cuts
+/// the run off, so the requester's refusal lands on the same timer tick.
+#[tokio::test(start_paused = true)]
+async fn a_slow_lookup_comes_out_of_a_routine_runs_budget() {
+    let fx = Fixture::new(false);
+    *fx.directory.1.lock().unwrap() = std::time::Duration::from_secs(10);
+    let started = tokio::time::Instant::now();
+    fx.service.prepare(fx.prepare()).await.unwrap();
+    assert_eq!(
+        fx.openings.external.lock().unwrap()[0].answer_by,
+        started + crate::domain::routines::ROUTINE_PREPARE_BUDGET
+    );
+}
+
+/// Past the budget the run fails as uncertain, before the route cuts the
+/// scheduler off: in the lookup, or while a late answer is being claimed.
+#[tokio::test(start_paused = true)]
+async fn a_routine_run_fails_at_its_budget_wherever_the_time_went() {
+    let slow = std::time::Duration::from_secs(60);
+    for lookup_is_slow in [true, false] {
+        let fx = Fixture::new(false);
+        if lookup_is_slow {
+            *fx.directory.1.lock().unwrap() = slow;
+        } else {
+            *fx.openings.answer_after.lock().unwrap() = slow;
+        }
+        let started = tokio::time::Instant::now();
+        assert_eq!(
+            fx.service.prepare(fx.prepare()).await.unwrap_err(),
+            RoutineSessionError::OperationFailed,
+            "slow lookup: {lookup_is_slow}"
+        );
+        assert_eq!(
+            started.elapsed(),
+            crate::domain::routines::ROUTINE_PREPARE_BUDGET
+        );
+        assert_eq!(
+            fx.openings.external.lock().unwrap().is_empty(),
+            lookup_is_slow
+        );
+    }
+}
+
+/// The budget is a routine's alone and for an external runtime: a managed
+/// sandbox may take longer to start, and anyone else waits as before.
+#[tokio::test(start_paused = true)]
+async fn only_a_routine_runs_own_runtime_is_held_to_the_budget() {
+    let slow = crate::domain::routines::ROUTINE_PREPARE_BUDGET + std::time::Duration::from_secs(2);
+    for (managed, source) in [
+        (true, SessionSource::Routine),
+        (false, SessionSource::Agent),
+        (false, SessionSource::User),
+    ] {
+        let fx = Fixture::new(managed);
+        *fx.openings.answer_after.lock().unwrap() = slow;
+        let mut command = fx.prepare();
+        command.source = source;
+        fx.service
+            .prepare(command)
+            .await
+            .unwrap_or_else(|error| panic!("{managed} {source:?}: {error:?}"));
     }
 }
 
@@ -461,6 +583,31 @@ async fn offline_external_agent_validates_but_cannot_prepare() {
         fx.service.prepare(fx.prepare()).await.unwrap_err(),
         RoutineSessionError::RuntimeUnavailable
     );
+}
+
+/// A run whose agent's machine never answered has no session, and the
+/// scheduler still asks after it and stops it: it hears the session is not
+/// there, not that the service failed.
+#[tokio::test]
+async fn a_session_preparation_never_made_is_not_found() {
+    let fx = Fixture::new(false);
+    let action = RoutineSessionAction {
+        session_id: AgentSessionId::new(),
+        ..fx.action()
+    };
+    assert_eq!(
+        fx.service.status(action.clone()).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert_eq!(
+        fx.service.cancel(action.clone()).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert_eq!(
+        fx.service.activity(action).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert!(fx.controls.events.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

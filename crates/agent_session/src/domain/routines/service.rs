@@ -6,13 +6,17 @@ use model_owner::Owner;
 use super::status::action_status;
 use super::{ConnectedApps, RoutineSessions, models::*};
 use crate::domain::error::AgentSessionError;
-use crate::domain::model::{AgentMcpServer, AgentMcpServers, AgentSession, AgentSessionId};
+use crate::domain::model::{
+    AgentMcpServer, AgentMcpServers, AgentSession, AgentSessionId, SessionSource,
+};
 use crate::domain::ports::{
     AgentSessionNotificationRecipient, BotDirectory, ControlDisposition, ControlEvent,
-    ExternalSessionRequester, ManagedPersonaError, OpenManagedSession, RequestedExternalSession,
-    SelectedPersona, SessionOpener, persona_for_owner,
+    ExternalSessionRequester, ManagedPersonaError, OfflineRuntime, OpenManagedSession,
+    RUNTIME_ANSWER_TIMEOUT, RequestedExternalSession, SelectedPersona, SessionOpener,
+    persona_for_owner,
 };
 use crate::domain::service::AgentSessionService;
+use tokio::time::Instant;
 
 /// Domain orchestration using the same provisioning and controls as interactive sessions.
 #[derive(Clone)]
@@ -167,7 +171,13 @@ where
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         validate_session_id(command.session_id)?;
-        let persona = self.select(&command.selection).await?;
+        // A routine's run is prepared inside the scheduler's request, which
+        // its route cuts off at 30 s. Until an external runtime has answered,
+        // everything comes out of one budget taken now: a slow lookup shortens
+        // the wait instead of pushing it past the route.
+        let deadline = (command.source == SessionSource::Routine)
+            .then(|| Instant::now() + super::ROUTINE_PREPARE_BUDGET);
+        let persona = within(deadline, self.select(&command.selection)).await?;
         let selection = command.selection;
         let owner = Owner::User(selection.owner.clone());
         let session = match persona {
@@ -175,6 +185,8 @@ where
                 if let Some(managed) = &mut profile.profile {
                     add_routine_apps(&mut managed.mcp_servers, &selection.mcp_servers);
                 }
+                // A managed sandbox keeps the route's own limit: one can take
+                // longer than the budget to start and still answer in time.
                 self.opener
                     .open_managed_session(OpenManagedSession {
                         id: Some(command.session_id),
@@ -191,23 +203,34 @@ where
                         billing: command.billing,
                     })
                     .await
+                    .map_err(session_error)?
             }
             SelectedPersona::External { bot_id } => {
-                self.external
-                    .request(RequestedExternalSession {
-                        session_id: command.session_id,
-                        bot_id,
-                        owner: selection.owner,
-                        repo_url: None,
-                        model: selection.model.clone(),
-                        source: command.source,
-                        visibility: command.visibility,
-                        origin: command.origin,
-                    })
-                    .await
+                // Nobody is watching a routine's run: an offline machine is
+                // refused at once, and the runtime has until the run's own
+                // deadline to answer. An agent's dispatch or a draft waits as
+                // the composer does.
+                let (answer_by, offline) = match deadline {
+                    Some(deadline) => (deadline, OfflineRuntime::Refuse),
+                    None => (Instant::now() + RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask),
+                };
+                let requested = self.external.request(RequestedExternalSession {
+                    session_id: command.session_id,
+                    bot_id,
+                    owner: selection.owner,
+                    repo_url: None,
+                    model: selection.model.clone(),
+                    source: command.source,
+                    visibility: command.visibility,
+                    origin: command.origin,
+                    answer_by,
+                    offline,
+                });
+                // The requester keeps to the deadline itself; this also cuts
+                // off its claim of a session that answered at the last moment.
+                within(deadline, async { requested.await.map_err(session_error) }).await?
             }
-        }
-        .map_err(session_error)?;
+        };
         if session.id != command.session_id
             || session.bot_id != selection.bot_id
             || session.owner_id != owner
@@ -412,6 +435,27 @@ fn prompt_error(error: AgentSessionError) -> RoutineSessionError {
     }
 }
 
+/// Runs `work` until `deadline`, when there is one. Past it the work is
+/// dropped and the run's preparation fails as uncertain: a runtime may still
+/// have created the session, and the scheduler checks for it and stops it.
+async fn within<T>(
+    deadline: Option<Instant>,
+    work: impl Future<Output = Result<T, RoutineSessionError>>,
+) -> Result<T, RoutineSessionError> {
+    let Some(deadline) = deadline else {
+        return work.await;
+    };
+    tokio::time::timeout_at(deadline, work)
+        .await
+        .unwrap_or_else(|_| {
+            tracing::warn!(
+                budget_secs = super::ROUTINE_PREPARE_BUDGET.as_secs(),
+                "a routine's run was not prepared within its budget"
+            );
+            Err(RoutineSessionError::OperationFailed)
+        })
+}
+
 fn session_error(error: AgentSessionError) -> RoutineSessionError {
     match error {
         #[cfg(feature = "admission")]
@@ -420,6 +464,9 @@ fn session_error(error: AgentSessionError) -> RoutineSessionError {
         | AgentSessionError::UnknownOwner
         | AgentSessionError::OwnerNotUser(_) => RoutineSessionError::Forbidden,
         AgentSessionError::SessionIdTaken(_) => RoutineSessionError::Conflict,
+        // No session under the id: a run whose preparation failed never
+        // made one, and the scheduler still asks after it and stops it.
+        AgentSessionError::NotFound(_) => RoutineSessionError::SessionNotFound,
         AgentSessionError::TeamAgentComputer => RoutineSessionError::TeamAgentComputer,
         AgentSessionError::RuntimeUnavailable(_) | AgentSessionError::Disconnected(_) => {
             RoutineSessionError::RuntimeUnavailable
