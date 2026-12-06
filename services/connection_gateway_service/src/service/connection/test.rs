@@ -351,7 +351,11 @@ async fn a_socket_whose_row_fails_to_write_is_let_go() {
         receiver.is_closed(),
         "the manager holds no sender for the socket"
     );
-    assert!(forwarder.await.unwrap_err().is_cancelled());
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(1), forwarder).await;
+    assert!(
+        ended.is_ok_and(|ended| ended.is_err_and(|error| error.is_cancelled())),
+        "the socket's forwarder is aborted"
+    );
 }
 
 #[test]
