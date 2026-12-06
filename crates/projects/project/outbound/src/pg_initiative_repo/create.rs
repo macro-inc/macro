@@ -609,7 +609,7 @@ async fn move_backing_folder_in_tx(
             .collect();
         let entity_ids: Vec<Uuid> = subtree
             .iter()
-            .filter_map(|item| macro_uuid::string_to_uuid(&item.entity_id).ok())
+            .filter_map(|item| Uuid::parse_str(&item.entity_id).ok())
             .collect();
         if !old_ancestors.is_empty() && !entity_ids.is_empty() {
             sqlx::query!(
@@ -656,7 +656,7 @@ async fn move_backing_folder_in_tx(
                 let rows: Vec<_> = subtree
                     .iter()
                     .filter_map(|item| {
-                        macro_uuid::string_to_uuid(&item.entity_id)
+                        Uuid::parse_str(&item.entity_id)
                             .ok()
                             .map(|id| (id, item.entity_type.as_str()))
                     })
@@ -675,7 +675,7 @@ async fn move_backing_folder_in_tx(
                             .push_bind(*entity_type)
                             .push_bind(&source.source_id)
                             .push_bind(source.source_type)
-                            .push_bind(source.access_level)
+                            .push_bind(super::sql_types::AccessLevel::from(source.access_level))
                             .push_bind(source.project_id.to_string());
                     });
                     qb.push(" ON CONFLICT DO NOTHING");

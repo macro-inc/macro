@@ -2996,7 +2996,7 @@ async fn backing_folder_rejects_direct_share_updates_and_soft_delete() {
                 name: None,
                 project_parent_id: None,
                 share_permission: Some(
-                    models_permissions::share_permission::UpdateSharePermissionRequestV2 {
+                    permissions_types::share_permission::UpdateSharePermissionRequestV2 {
                         link_share: Some(Some(LinkShare::Public)),
                         link_share_access_level: Some(Some(AccessLevel::View)),
                         team_share_access_level: None,

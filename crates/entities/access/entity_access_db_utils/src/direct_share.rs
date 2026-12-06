@@ -145,7 +145,7 @@ pub async fn set(
                 VALUES ($1, $2, $3, 'user', $4)
                 ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL
                 DO UPDATE SET access_level = CASE WHEN $5 THEN GREATEST(entity_access.access_level, EXCLUDED.access_level) ELSE EXCLUDED.access_level END, updated_at = now()
-                WHERE entity_access.access_level <> 'owner'"#, mirror_id, mirror_kind.as_ref(), user.as_ref(), level as _, upgrade_only).execute(tx.as_mut()).await?;
+                WHERE entity_access.access_level <> 'owner'"#, mirror_id, mirror_kind.as_ref(), user.as_ref(), AccessLevel::from(level) as _, upgrade_only).execute(tx.as_mut()).await?;
         } else {
             super::delete_user_entity_access_rows(
                 tx,

@@ -532,7 +532,8 @@ async fn sync_initiative_backing_folder_team_share(
                 team_share_team_id = $3, team_share_revision = $4, "updatedAt" = NOW()
             WHERE id = $1"#,
             permission_id,
-            target.map(|g| AccessLevel::from(g.level)) as Option<AccessLevel>,
+            target.map(|g| AccessLevel::from(DomainAccessLevel::from(g.level)))
+                as Option<AccessLevel>,
             target.map(|g| g.team_id),
             revision,
         )

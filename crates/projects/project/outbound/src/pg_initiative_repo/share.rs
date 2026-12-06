@@ -239,7 +239,7 @@ pub(super) async fn mirror_share_patch_to_backing_folder(
         update_link_share,
         link_share,
         update_link_share_access_level,
-        link_share_access_level as _,
+        link_share_access_level.map(AccessLevel::from) as _,
     )
     .execute(tx.as_mut())
     .await
@@ -257,7 +257,7 @@ pub(super) async fn mirror_share_patch_to_backing_folder(
                     tx.as_mut(),
                     backing_share_permission_id,
                     &channel.channel_id,
-                    channel.access_level.unwrap_or(AccessLevel::View),
+                    channel.access_level.unwrap_or(DomainAccessLevel::View),
                 )
                 .await
                 .map_err(AdapterError::Sqlx)
@@ -267,7 +267,7 @@ pub(super) async fn mirror_share_patch_to_backing_folder(
                         tx,
                         backing_share_permission_id,
                         &channel.channel_id,
-                        channel.access_level.unwrap_or(AccessLevel::View),
+                        channel.access_level.unwrap_or(DomainAccessLevel::View),
                     )
                     .await?;
                 }
@@ -291,7 +291,7 @@ pub(super) async fn mirror_share_patch_to_backing_folder(
                     tx,
                     backing_share_permission_id,
                     &channel.channel_id,
-                    channel.access_level.unwrap_or(AccessLevel::View),
+                    channel.access_level.unwrap_or(DomainAccessLevel::View),
                 )
                 .await?;
                 if !updated {
@@ -299,7 +299,7 @@ pub(super) async fn mirror_share_patch_to_backing_folder(
                         tx.as_mut(),
                         backing_share_permission_id,
                         &channel.channel_id,
-                        channel.access_level.unwrap_or(AccessLevel::View),
+                        channel.access_level.unwrap_or(DomainAccessLevel::View),
                     )
                     .await
                     .map_err(AdapterError::Sqlx)

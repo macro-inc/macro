@@ -124,7 +124,7 @@ async fn propagate_member_edit_grants(
         .into_iter()
         .filter(|item| item.entity_id != folder_id_str && item.entity_id != initiative_id_str)
         .filter_map(|item| {
-            let uuid = macro_uuid::string_to_uuid(&item.entity_id).ok()?;
+            let uuid = Uuid::parse_str(&item.entity_id).ok()?;
             Some((uuid, item.entity_type))
         })
         .collect();
@@ -150,7 +150,7 @@ async fn propagate_member_edit_grants(
                 .push_bind(*entity_type)
                 .push_bind(*member_id)
                 .push_bind(EntityAccessSourceType::User)
-                .push_bind(AccessLevel::Edit)
+                .push_bind(super::sql_types::AccessLevel::Edit)
                 .push_bind(&folder_id_str);
         });
         qb.push(
