@@ -19,6 +19,7 @@ pub struct TestDatabase {
 }
 
 impl TestDatabase {
+    /// Creates and migrates a database on the server `DATABASE_URL` names.
     pub async fn new() -> Self {
         #[expect(
             clippy::disallowed_methods,
@@ -49,6 +50,7 @@ impl TestDatabase {
         database
     }
 
+    /// A pool on this test's database.
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }

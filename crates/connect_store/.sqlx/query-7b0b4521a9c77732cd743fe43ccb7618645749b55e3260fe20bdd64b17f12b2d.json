@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.app_id, c.status, c.scopes, c.created_at, c.reauth_reason AS \"reauth_reason?\", c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" FROM connections c LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id NOT LIKE '%:api' ORDER BY c.app_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "reauth_reason?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "oauth_issuer?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "api_status?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "7b0b4521a9c77732cd743fe43ccb7618645749b55e3260fe20bdd64b17f12b2d"
+}

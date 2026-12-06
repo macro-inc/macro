@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH seen AS ( INSERT INTO usage_users (customer_id, period, external_user_id) SELECT $1, date_trunc('month', now() AT TIME ZONE 'utc')::date, $4 WHERE $4::text IS NOT NULL ON CONFLICT DO NOTHING ) INSERT INTO usage_daily (customer_id, api_key_id, day, kind, count) VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, $3, 1) ON CONFLICT (customer_id, api_key_id, day, kind) DO UPDATE SET count = usage_daily.count + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "36dd88ed71368a0a595a3288b1e8dbf89252b92163c5c8a0b892b4385c2a8b1f"
+}

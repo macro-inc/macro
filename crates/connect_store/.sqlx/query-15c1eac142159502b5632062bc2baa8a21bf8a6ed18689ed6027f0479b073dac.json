@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE admin_login_codes SET attempts = attempts + 1, consumed_at = CASE WHEN $2 THEN now() END WHERE email = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "15c1eac142159502b5632062bc2baa8a21bf8a6ed18689ed6027f0479b073dac"
+}

@@ -12,7 +12,6 @@ use connect_core::domain::Error;
 /// app records; a cap so a careless window can't read the table.
 const MAX_ROWS: i64 = 50_000;
 
-#[derive(sqlx::FromRow)]
 struct Row {
     attempt: String,
     customer_id: Uuid,
@@ -25,25 +24,21 @@ struct Row {
     connected_now: bool,
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Connect's own database uses runtime-checked queries per connect/docs/decisions.md"
-)]
 impl PostgresRepository {
     pub(super) async fn insert_funnel_event(&self, event: &FunnelEvent<'_>) -> Result<(), Error> {
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO funnel_events \
              (attempt, customer_id, external_user_id, app_id, step, detail, workspace_id, connection_id) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            event.attempt,
+            event.customer_id,
+            event.user_id,
+            event.app_id,
+            event.step.as_str(),
+            event.detail,
+            event.workspace_id,
+            event.connection_id,
         )
-        .bind(event.attempt)
-        .bind(event.customer_id)
-        .bind(event.user_id)
-        .bind(event.app_id)
-        .bind(event.step.as_str())
-        .bind(event.detail)
-        .bind(event.workspace_id)
-        .bind(event.connection_id)
         .execute(&self.pool)
         .await
         .map_err(storage)?;
@@ -57,7 +52,7 @@ impl PostgresRepository {
         app_id: &str,
         detail: &str,
     ) -> Result<(), Error> {
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO funnel_events \
              (attempt, customer_id, external_user_id, app_id, step, detail, workspace_id, connection_id) \
              SELECT installed.attempt, c.customer_id, c.external_user_id, c.app_id, \
@@ -70,11 +65,11 @@ impl PostgresRepository {
              ) installed ON true \
              WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id = $3 \
              ON CONFLICT (attempt) WHERE step = 'first_tool_call' DO NOTHING",
+            customer_id,
+            user_id,
+            app_id,
+            detail,
         )
-        .bind(customer_id)
-        .bind(user_id)
-        .bind(app_id)
-        .bind(detail)
         .execute(&self.pool)
         .await
         .map_err(storage)?;
@@ -88,25 +83,26 @@ impl PostgresRepository {
         from: DateTime<Utc>,
         to: DateTime<Utc>,
     ) -> Result<Vec<FunnelRow>, Error> {
-        let rows = sqlx::query_as::<_, Row>(
+        let rows = sqlx::query_as!(
+            Row,
             "WITH attempts AS ( \
                  SELECT attempt FROM funnel_events \
                  WHERE app_id = $1 AND ($2::uuid IS NULL OR customer_id = $2) \
                  GROUP BY attempt HAVING min(at) >= $3 AND min(at) < $4 \
              ) \
-             SELECT e.attempt, e.customer_id, e.external_user_id, e.step, e.detail, \
-             e.workspace_id, e.connection_id, e.at, \
+             SELECT e.attempt, e.customer_id, e.external_user_id, e.step, e.detail AS \"detail?\", \
+             e.workspace_id AS \"workspace_id?\", e.connection_id AS \"connection_id?\", e.at, \
              EXISTS (SELECT 1 FROM connections c \
-                 WHERE c.id = e.connection_id AND c.status = 'active') AS connected_now \
+                 WHERE c.id = e.connection_id AND c.status = 'active') AS \"connected_now!\" \
              FROM funnel_events e JOIN attempts USING (attempt) \
              WHERE e.app_id = $1 \
              ORDER BY e.at, e.id LIMIT $5",
+            app_id,
+            customer_id,
+            from,
+            to,
+            MAX_ROWS,
         )
-        .bind(app_id)
-        .bind(customer_id)
-        .bind(from)
-        .bind(to)
-        .bind(MAX_ROWS)
         .fetch_all(&self.pool)
         .await
         .map_err(storage)?;

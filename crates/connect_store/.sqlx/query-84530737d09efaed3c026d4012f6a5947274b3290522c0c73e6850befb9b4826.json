@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tool, ok, called_at FROM tool_calls WHERE connection_id = $1 ORDER BY called_at DESC, id DESC LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tool",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "ok",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "called_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "84530737d09efaed3c026d4012f6a5947274b3290522c0c73e6850befb9b4826"
+}

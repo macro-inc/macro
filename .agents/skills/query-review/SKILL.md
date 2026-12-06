@@ -25,7 +25,7 @@ Never connect to a hosted dev or production database for this. Use a local one.
 ```sh
 base_ref=origin/main                       # for a stacked PR, the branch it is based on
 base=$(git merge-base HEAD "$base_ref")
-git diff --name-status "$base" HEAD -- .sqlx                      # static queries added or removed; each file holds the SQL text
+git diff --name-status "$base" HEAD -- .sqlx '**/.sqlx/**'       # static queries added or removed; each file holds the SQL text
 git diff "$base" HEAD -- '*.rs' | grep -nE '^[+-].*(QueryBuilder|push_bind|\.push\(|format!\(.*(SELECT|WHERE|JOIN))'
 git diff --name-only "$base" HEAD -- '**/migrations/**' '*.sql'   # functions, views, triggers, indexes
 ```
