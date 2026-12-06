@@ -125,7 +125,7 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
         }
         Ok(())
     }
-    async fn claim_catalog(&self, _: Uuid) -> Result<Option<CatalogLease>, MailboxError> {
+    async fn claim_catalog(&self, _: Uuid) -> Result<SyncClaim<CatalogLease>, MailboxError> {
         unreachable!("a message read claims no catalog")
     }
     async fn commit_catalog(
@@ -135,7 +135,7 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
     ) -> Result<Option<ImportCompleted>, MailboxError> {
         unreachable!("a message read commits no catalog")
     }
-    async fn release_catalog(&self, _: &CatalogLease, _: u32) -> Result<(), MailboxError> {
+    async fn release_catalog(&self, _: &CatalogLease, _: SyncRetry) -> Result<(), MailboxError> {
         unreachable!("a message read releases no catalog")
     }
     async fn mark_no_mailbox(&self, _: &CatalogLease) -> Result<u32, MailboxError> {
@@ -145,7 +145,7 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
         &self,
         _: Uuid,
         _: StreamClaim,
-    ) -> Result<Option<StreamLease>, MailboxError> {
+    ) -> Result<SyncClaim<StreamLease>, MailboxError> {
         unreachable!("a message read claims no stream")
     }
     async fn commit_page(
@@ -165,17 +165,17 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
     async fn restart_live_pass(&self, _: &StreamLease) -> Result<(), MailboxError> {
         unreachable!("a message read restarts no live pass")
     }
-    async fn release_stream(&self, _: &StreamLease, _: u32) -> Result<(), MailboxError> {
+    async fn release_stream(&self, _: &StreamLease, _: SyncRetry) -> Result<(), MailboxError> {
         unreachable!("a message read releases no stream")
     }
     async fn pace_import(&self, _: &StreamLease, _: u32, _: u32) -> Result<bool, MailboxError> {
         unreachable!("a message read paces no import")
     }
-    async fn claim_message(&self, _: Uuid) -> Result<Option<MessageLease>, MailboxError> {
+    async fn claim_message(&self, _: Uuid) -> Result<SyncClaim<MessageLease>, MailboxError> {
         if self.claimed.swap(true, Ordering::SeqCst) {
-            return Ok(None);
+            return Ok(SyncClaim::Idle);
         }
-        Ok(Some(LastImportRow::lease()))
+        Ok(SyncClaim::Acquired(LastImportRow::lease()))
     }
     async fn folders(&self, _: MailboxKey) -> Result<Vec<MailFolder>, MailboxError> {
         Ok(Vec::new())
@@ -195,6 +195,17 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
 }
 
 impl MailboxIngest for Arc<LastImportRow> {
+    async fn sender_blocked(&self, _: MailboxKey, _: &str) -> Result<bool, MailboxError> {
+        Ok(false)
+    }
+    async fn ingest_blocked(
+        &self,
+        _: &MessageLease,
+        _: MailboxMessage,
+        _: BlockedSenderDestination,
+    ) -> Result<(), MailboxError> {
+        unreachable!("Graph answers 404 for the row")
+    }
     async fn ingest(&self, _: &MessageLease, _: MailboxMessage) -> Result<(), MailboxError> {
         unreachable!("Graph answers 404 for the row")
     }

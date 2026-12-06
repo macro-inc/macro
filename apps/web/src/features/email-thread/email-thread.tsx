@@ -34,6 +34,7 @@ import type {
   EmailThreadSource,
 } from './context/email-thread-context';
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
+import { createDraftReplyAdapter } from './draft-reply-adapter';
 import { EmailThreadOperations } from './email-thread-operations';
 import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
@@ -74,6 +75,11 @@ export function EmailThread(props: EmailThreadProps) {
     createCommands: (snapshot) =>
       createThreadActionAdapter(source.id, snapshot),
   };
+  const draftReply = createDraftReplyAdapter({
+    threadId: source.id,
+    owned: () => source.thread()?.access_level === 'owner',
+    refresh: source.refresh,
+  });
   const viewContext = {
     copySubject: async (subject: string) => {
       try {
@@ -85,6 +91,7 @@ export function EmailThread(props: EmailThreadProps) {
       }
     },
     thread: threadContext,
+    draftReply: draftReply.capability,
     compose,
     composeHost: createEmailComposeHost(),
     rendering: {
@@ -102,13 +109,17 @@ export function EmailThread(props: EmailThreadProps) {
       renderDraftOrigin: (
         draftId: string,
         actions: { onRewrite: () => void }
-      ) => (
-        <SuggestionDraftOrigin
-          draftId={draftId}
-          thread={{ id: props.threadId(), name: props.title }}
-          onRewrite={actions.onRewrite}
-        />
-      ),
+      ) =>
+        draftReply.renderOrigin(
+          draftId,
+          () => ({ id: props.threadId(), name: props.title }),
+          actions,
+          <SuggestionDraftOrigin
+            draftId={draftId}
+            thread={{ id: props.threadId(), name: props.title }}
+            onRewrite={actions.onRewrite}
+          />
+        ),
       renderTags: () => (
         <Suspense
           fallback={

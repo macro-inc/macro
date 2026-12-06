@@ -240,7 +240,7 @@ mod over_the_wire {
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
     use crate::computers::screen::clipboard_secrets::ClearClipboard;
-    use crate::computers::screen::guest_files::GuestFiles;
+    use crate::computers::screen::guest_screen::GuestScreen;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
 
@@ -446,7 +446,7 @@ mod over_the_wire {
         ));
         let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
-            GuestFiles::new(None, &tasks, shutdown.clone()),
+            GuestScreen::new(None, &tasks, shutdown.clone()),
             PgLeaseChanges::listen(pool.clone(), &tasks, shutdown.clone()).await,
             HarnessScreenAccess::new(
                 Arc::new(harnesses::domain::service::HarnessServiceImpl::new(

@@ -22,6 +22,7 @@ import {
   addCtrlJKMenuNavigation,
   highlightFirstMenuItemOnOpen,
 } from '../utils/menuKeyboardNavigation';
+import { createMenuStack, MenuStackProvider } from '../utils/menuStack';
 import { createMultiSelectIntent } from '../utils/multiSelectSelection';
 import {
   createSelectionDismissal,
@@ -29,7 +30,7 @@ import {
 } from '../utils/selectionDismissal';
 import { Button, type ButtonProps } from './Button';
 import { MultiSelectItemContent } from './MultiSelectItemContent';
-import { Surface, type SurfaceProps } from './Surface';
+import { MenuSurface, type SurfaceProps } from './Surface';
 import { Tooltip } from './Tooltip';
 
 /*
@@ -151,8 +152,7 @@ function resolvePortalMount(
 function DropdownContentFrame(props: SurfaceProps) {
   const [local, rest] = splitProps(props, ['class']);
   return (
-    <Surface
-      depth={2}
+    <MenuSurface
       hideBorder
       {...rest}
       class={cn(
@@ -254,6 +254,7 @@ function callRef<T>(ref: ((el: T) => void) | undefined, el: T) {
 }
 
 function DropdownContent(props: DropdownContentProps) {
+  const stack = createMenuStack();
   let searchRef: HTMLDivElement | undefined;
   let contentRef: HTMLElement | undefined;
   const [backdropZIndex, setBackdropZIndex] = createSignal<string>();
@@ -282,25 +283,30 @@ function DropdownContent(props: DropdownContentProps) {
     installKeyboardNavigation(el);
     installSwipeToDismiss(el);
     contentRef = el;
+    stack.setElement(el);
     callRef(local.ref, el);
   };
 
   return (
-    <>
+    <MenuStackProvider value={stack.context}>
       <div class="hidden" ref={searchRef} />
       <KobalteDropdownMenu.Portal
-        mount={resolvePortalMount(searchRef, local.mount, local.portalScope)}
+        mount={
+          local.mount ??
+          stack.parentMount() ??
+          resolvePortalMount(searchRef, undefined, local.portalScope)
+        }
       >
         <Show when={local.blockingBackdrop}>
           <div
             class="fixed inset-0 z-action-menu pointer-events-auto"
-            style={{ 'z-index': backdropZIndex() }}
+            style={{ 'z-index': stack.context.zIndex() || backdropZIndex() }}
             aria-hidden="true"
           />
         </Show>
         <KobalteDropdownMenu.Content
           class={local.class}
-          depth={local.depth ?? 2}
+          depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           onOpenAutoFocus={handleOpenAutoFocus}
@@ -311,11 +317,12 @@ function DropdownContent(props: DropdownContentProps) {
           </div>
         </KobalteDropdownMenu.Content>
       </KobalteDropdownMenu.Portal>
-    </>
+    </MenuStackProvider>
   );
 }
 
 function DropdownSubContent(props: DropdownSubContentProps) {
+  const stack = createMenuStack();
   let searchRef: HTMLDivElement | undefined;
   const [local, rest] = splitProps(props, [
     'depth',
@@ -328,18 +335,23 @@ function DropdownSubContent(props: DropdownSubContentProps) {
   const setContentRef = (el: HTMLElement) => {
     installKeyboardNavigation(el);
     installSwipeToDismiss(el);
+    stack.setElement(el);
     callRef(local.ref, el);
   };
 
   return (
-    <>
+    <MenuStackProvider value={stack.context}>
       <div class="hidden" ref={searchRef} />
       <KobalteDropdownMenu.Portal
-        mount={resolvePortalMount(searchRef, local.mount, local.portalScope)}
+        mount={
+          local.mount ??
+          stack.parentMount() ??
+          resolvePortalMount(searchRef, undefined, local.portalScope)
+        }
       >
         <KobalteDropdownMenu.SubContent
           class={local.class}
-          depth={local.depth ?? 2}
+          depth={local.depth}
           as={DropdownContentFrame}
           {...rest}
           ref={setContentRef}
@@ -349,7 +361,7 @@ function DropdownSubContent(props: DropdownSubContentProps) {
           </div>
         </KobalteDropdownMenu.SubContent>
       </KobalteDropdownMenu.Portal>
-    </>
+    </MenuStackProvider>
   );
 }
 

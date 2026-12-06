@@ -13,6 +13,10 @@ method.
 
 ## Gotchas
 
+- Batch channel previews parse canonical UUIDs and query at most 500 IDs per
+  statement under a timeout; keep the UUID column uncast and membership EXISTS
+  fenced so generic plans probe only the requested channel and user keys.
+
 - Every message write goes through this crate's domain service; don't add a
   parallel message path elsewhere.
 - Channel deletion is authorized only in `ChannelServiceImpl::delete_channel`,
@@ -34,6 +38,8 @@ method.
 - `EditChannelMessage` / `DeleteChannelMessage` act as the bot only on a message
   that bot posted for the caller (`Message::posted_by_bot_for`).
 - In an agent DM, a mention notifies only the DM's members.
+- An email thread an agent (bot or teammate) links in a message never grants
+  the channel access (`shared_by_posting`); a person's post still does.
 - DM invitation emails stay distinct from channel invites; don't merge templates.
 
 ## Related
