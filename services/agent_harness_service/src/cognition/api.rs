@@ -11,7 +11,6 @@ use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
 mod citations;
-mod completions;
 mod confirmed_actions;
 pub mod context;
 mod decisions;
@@ -138,7 +137,6 @@ fn api_router(api_context: ApiContext) -> Router {
             "/calendar/events/create-confirmed",
             post(confirmed_actions::create_confirmed_calendar_event),
         )
-        .route("/chat/completions", post(completions::handler))
         .route(
             "/database-query",
             post(database_query::generate_database_query),

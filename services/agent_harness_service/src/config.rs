@@ -205,11 +205,10 @@ pub struct Config {
     /// keeping image builds off the first-prompt critical path.
     #[macro_config_default(String::from("macro-agent-harness"))]
     pub daytona_snapshot: String,
-    /// API key sandboxes run Anthropic models with. Injected into the
-    /// sandbox environment at creation, where it activates opencode's
-    /// `anthropic` provider — the only provider
-    /// `crates/agent_harness/container/opencode.json` enables. Empty means
-    /// sandboxes advertise no models and managed sessions cannot prompt.
+    /// Macro's Anthropic key, used only by the Anthropic gateway
+    /// (`/anthropic`, `/brain/anthropic`). It never enters a sandbox or a
+    /// computer: their runtimes call the gateway on a session token. Empty
+    /// refuses every gateway call.
     #[macro_config_default(String::new())]
     pub anthropic_api_key: String,
     /// LiveKit project key for agent call speech.

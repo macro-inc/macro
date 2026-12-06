@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH overdue AS (\n                SELECT id\n                FROM hosted_runtime_guest_command\n                WHERE outcome_at IS NULL\n                    AND sent_at < $1\n                    AND sent_at + deadline_ms * interval '1 millisecond' < $1\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            )\n            UPDATE hosted_runtime_guest_command AS command\n            SET outcome = $3, outcome_at = now()\n            FROM overdue\n            WHERE command.id = overdue.id AND command.outcome_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21e940611596462cdaa132569a855e544491003230e31e43be3dc093a6b3ae6f"
+}

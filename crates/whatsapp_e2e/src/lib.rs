@@ -17,19 +17,19 @@
 #[cfg(test)]
 mod test;
 
-use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use macro_kms::{FakeKms, KmsKeyId};
 use sqlx::postgres::{PgConnectOptions, PgListener, PgPool, PgPoolOptions};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use whatsapp_fake_server::{FakeWhatsApp, test_signal};
 use whatsapp_session_service::domain::pictures::PicturePacing;
 use whatsapp_session_service::replica::{self, ReplicaDeps, Timings};
-use whatsapp_store_pg::kms::{FakeWhatsAppKms, GeneratedDataKey, WhatsAppKms, WhatsAppKmsError};
+use whatsapp_store_pg::kms::WhatsAppDataKeys;
 use whatsmeow::{Dialer, WebSocketDialer};
-use zeroize::Zeroizing;
 
 /// How long a submitted send waits for the server's ack before it is
 /// recorded as unknown. Short, so the unknown path runs within a test.
@@ -56,40 +56,28 @@ pub const TIMINGS: Timings = Timings {
     },
 };
 
-/// One fake KMS shared by every replica, as they share the real KMS key.
+/// One fake KMS key shared by every replica, as they share the real KMS key.
+///
+/// Every `SharedKms` is another key, so a new one cannot unwrap the data keys
+/// an earlier one wrapped: what a replica sees after KMS lost the key.
 #[derive(Clone)]
-pub struct SharedKms(pub Arc<FakeWhatsAppKms>);
+pub struct SharedKms(pub WhatsAppDataKeys<Arc<FakeKms>>);
+
+/// Numbers the fake keys, so each `SharedKms` names its own.
+static NEXT_KEY: AtomicU64 = AtomicU64::new(0);
 
 impl SharedKms {
-    /// A fresh fake KMS.
+    /// A fresh fake KMS key.
     pub fn new() -> SharedKms {
-        SharedKms(Arc::new(FakeWhatsAppKms::new("e2e-kms-key")))
+        let key = format!("e2e-kms-key-{}", NEXT_KEY.fetch_add(1, Ordering::Relaxed));
+        let key = KmsKeyId::new(key).expect("the key id is not blank");
+        SharedKms(WhatsAppDataKeys::new(Arc::new(FakeKms::new()), key))
     }
 }
 
 impl Default for SharedKms {
     fn default() -> Self {
         SharedKms::new()
-    }
-}
-
-impl WhatsAppKms for SharedKms {
-    async fn generate_data_key(
-        &self,
-        encryption_context: HashMap<String, String>,
-    ) -> Result<GeneratedDataKey, WhatsAppKmsError> {
-        self.0.generate_data_key(encryption_context).await
-    }
-
-    async fn decrypt(
-        &self,
-        kms_key_id: &str,
-        ciphertext: &[u8],
-        encryption_context: HashMap<String, String>,
-    ) -> Result<Zeroizing<Vec<u8>>, WhatsAppKmsError> {
-        self.0
-            .decrypt(kms_key_id, ciphertext, encryption_context)
-            .await
     }
 }
 
@@ -192,7 +180,7 @@ async fn run_replica(
             ReplicaDeps {
                 pool,
                 lock_options: database,
-                kms,
+                data_keys: kms.0,
                 signal: test_signal(),
                 dialer,
                 media_base_url: Some(media_base_url),
