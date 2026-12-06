@@ -1,43 +1,26 @@
 # sync_router
 
-## What it is
-
-Document sync routing library hosted by DSS at `/sync/ws`. Each authenticated
-WebSocket owns a router and its downstream connections; there is no separate
-service, Redis subscriber, or Pulumi stack.
-
-## Start here
-
-- `src/domain/router.rs`: document subscriptions, bounded queues, route epochs.
-- `src/domain/ports.rs`: socket delivery and downstream lifecycle contracts.
-- `src/outbound/do_downstream.rs`: scoped-token WebSocket dialing and frame pumps.
-- `src/session.rs`: socket-owned task
-  tracking, cancellation, and local delivery adapter.
-
-## Scope
-
-- Owns routing and cancellation, not document state or authorization.
-- `services/sync_service` validates each document-scoped token and owns CRDT state.
-- Browser envelopes are generated from `services/sync_service/bebop/schema.bop`.
-
-## Checks
-
-- `cargo test -p sync_router` (no live external services required).
-- Session tests exercise real local downstream sockets, isolation, backpressure,
-  cancellation, and byte budgets.
-- After dependency changes, regenerate and check `cargo x deps`.
+Document sync routing hosted by DSS at `/sync/ws`: each authenticated
+WebSocket owns a router and its downstream connections. There is no separate
+service, Redis subscriber or Pulumi stack, and each DSS replica handles only
+its own sockets. `services/sync_service` validates each document-scoped token
+and owns CRDT state; browser envelopes come from
+`services/sync_service/bebop/schema.bop`.
 
 ## Gotchas
 
-- Preserve inner chunk framing byte-for-byte. A full queue must close its route
-  or socket and trigger resync; never drop a chunk and continue the stream.
-- Inbound messages are capped at one MiB; downstream queues share an eight MiB
-  budget per session, retained through the write. Never increase count limits
+- Preserve inner chunk framing byte-for-byte. A full queue closes its route or
+  socket and triggers resync; never drop a chunk and continue the stream.
+- Inbound messages are capped at 1 MiB; downstream queues share an 8 MiB
+  budget per session, held through the write. Never raise count limits
   without checking the byte bound.
-- Select the Rustls provider explicitly in the downstream connector; workspace
-  features enable both providers, so automatic selection panics on `wss://`.
-- Dropping a downstream route cancels its task, including pending dials/writes.
-- Every DSS replica handles only its own sockets. No distributed route
-  ownership or singleton deployment is required.
-- Deploy the updated DSS before enabling PostHog `sync-via-gateway`.
+- Select the Rustls provider explicitly in the downstream connector:
+  workspace features enable both, so automatic selection panics on `wss://`.
+- Dropping a downstream route cancels its task, including pending dials and
+  writes.
+- Deploy the updated DSS before enabling PostHog `sync-via-gateway`;
   `VITE_SYNC_VIA_GATEWAY=true` opts local clients in.
+
+## Checks
+
+- After dependency changes, regenerate and check `cargo x deps`.

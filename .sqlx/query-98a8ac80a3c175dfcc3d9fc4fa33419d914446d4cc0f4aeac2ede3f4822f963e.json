@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- People outside the viewer's team who can open one entity: those it is\n-- shared with by name, and the active members of each channel it is shared\n-- into that the viewer is an active member of too, so no other channel's\n-- roster is read. Agents, deactivated accounts and the viewer are left out.\n--\n-- Named grants come first, the newest first, then channel members by their\n-- channel's newest grant; ties by id.\n--\n-- The entity's grants are read once by its index. The newest $5 named\n-- grants, the $6 channels shared most recently and the first $7 members of\n-- each by id are kept, so the candidates are bounded however widely the\n-- entity is shared; each costs a hash probe against the viewer's team and\n-- one primary key probe into \"User\".\nWITH grants AS MATERIALIZED (\n    SELECT ea.id, ea.source_type, ea.source_id, ea.updated_at\n    FROM entity_access ea\n    WHERE ea.entity_id = $1\n        AND ea.entity_type = $2\n        AND ea.source_type IN ('user', 'channel')\n),\nnamed AS MATERIALIZED (\n    SELECT g.source_id AS user_id, g.updated_at\n    FROM grants g\n    WHERE g.source_type = 'user'\n        AND g.source_id <> $3\n    ORDER BY g.updated_at DESC, g.id\n    LIMIT $5\n),\n-- The CASE casts a source id only when it looks like a uuid.\nshared_channels AS MATERIALIZED (\n    SELECT viewer.channel_id, max(g.updated_at) AS shared_at\n    FROM grants g\n    JOIN comms_channel_participants viewer\n        ON viewer.channel_id = CASE\n            WHEN g.source_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n            THEN g.source_id::uuid\n        END\n        AND viewer.user_id = $3\n        AND viewer.left_at IS NULL\n    WHERE g.source_type = 'channel'\n    GROUP BY viewer.channel_id\n    ORDER BY shared_at DESC, viewer.channel_id\n    LIMIT $6\n),\ncandidates AS MATERIALIZED (\n    SELECT DISTINCT ON (c.user_id) c.user_id, c.via, c.reached_at\n    FROM (\n        SELECT n.user_id, 0 AS via, n.updated_at AS reached_at\n        FROM named n\n        UNION ALL\n        SELECT member.user_id, 1, sc.shared_at\n        FROM shared_channels sc\n        CROSS JOIN LATERAL (\n            SELECT cp.user_id\n            FROM comms_channel_participants cp\n            WHERE cp.channel_id = sc.channel_id\n                AND cp.left_at IS NULL\n                AND cp.user_id <> $3\n            ORDER BY cp.user_id\n            LIMIT $7\n        ) member\n    ) c\n    ORDER BY c.user_id, c.via, c.reached_at DESC\n),\nviewer_team AS MATERIALIZED (\n    SELECT tu.team_id FROM team_user tu WHERE tu.user_id = $3\n)\nSELECT c.user_id AS \"user_id!\"\nFROM candidates c\nJOIN \"User\" account ON account.id = c.user_id\nWHERE NOT account.\"isAgent\"\n    AND account.\"deactivatedAt\" IS NULL\n    AND NOT EXISTS (\n        SELECT 1\n        FROM team_user member_team\n        JOIN viewer_team vt ON vt.team_id = member_team.team_id\n        WHERE member_team.user_id = c.user_id\n    )\nORDER BY c.via, c.reached_at DESC, c.user_id\nLIMIT $4\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "98a8ac80a3c175dfcc3d9fc4fa33419d914446d4cc0f4aeac2ede3f4822f963e"
+}

@@ -1,9 +1,10 @@
-import { inEnglish, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import ResetIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Slider } from '@kobalte/core/slider';
+import { MenuLayer } from '@ui';
 import { cn } from '@ui/utils/classname';
 import { createSignal, For, Show } from 'solid-js';
 import {
@@ -44,8 +45,7 @@ const SLIDER_KEYS = [
 /**
  * Picks a calendar's color. Dragging previews in the picker and saves once on
  * release, so a drag is one save. `compact` draws the trigger as the small
- * square calendar rows show beside a calendar's name. `english` keeps the
- * picker in English on a page not translated yet (Settings → Calendar).
+ * square calendar rows show beside a calendar's name.
  */
 export function CalendarColorPicker(props: {
   label: string;
@@ -53,11 +53,7 @@ export function CalendarColorPicker(props: {
   overridden: boolean;
   onChange: (color: string | undefined) => void;
   compact?: boolean;
-  english?: boolean;
 }) {
-  // `inEnglish` reads untracked: read reactive values before calling it.
-  const say = (read: () => string) =>
-    props.english ? inEnglish(read) : read();
   const [open, setOpen] = createSignal(false);
   const [color, setColor] = createSignal<CalendarColor>({
     hue: 210,
@@ -67,13 +63,11 @@ export function CalendarColorPicker(props: {
   const fieldValue = () => {
     const saturation = Math.round(color().saturation * 100);
     const brightness = Math.round(color().brightness * 100);
-    return say(() =>
-      t('calendar.colorPickerFieldValue', { saturation, brightness })
-    );
+    return t('calendar.colorPickerFieldValue', { saturation, brightness });
   };
   const resetLabel = () => {
     const label = props.label;
-    return say(() => t('calendar.colorPickerResetLabel', { label }));
+    return t('calendar.colorPickerResetLabel', { label });
   };
   const [draft, setDraft] = createSignal<string>();
   const [invalid, setInvalid] = createSignal(false);
@@ -181,205 +175,206 @@ export function CalendarColorPicker(props: {
         </Show>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content
-          class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation"
-          onPointerDownOutside={closeMenuWithoutCreatingEvent}
-        >
-          <div class="mb-3 flex items-start justify-between gap-2 px-1">
-            <div class="min-w-0">
-              <Popover.Title class="text-sm font-medium">
-                {say(() => t('calendar.color'))}
-              </Popover.Title>
-              <Popover.Description
-                class="mt-0.5 truncate text-xs text-ink-muted"
-                title={props.label}
+        <MenuLayer>
+          <Popover.Content
+            class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation"
+            onPointerDownOutside={closeMenuWithoutCreatingEvent}
+          >
+            <div class="mb-3 flex items-start justify-between gap-2 px-1">
+              <div class="min-w-0">
+                <Popover.Title class="text-sm font-medium">
+                  {t('calendar.color')}
+                </Popover.Title>
+                <Popover.Description
+                  class="mt-0.5 truncate text-xs text-ink-muted"
+                  title={props.label}
+                >
+                  {props.label}
+                </Popover.Description>
+              </div>
+              <Popover.CloseButton
+                aria-label={t('calendar.colorPickerClose')}
+                class="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
               >
-                {props.label}
-              </Popover.Description>
+                <CloseIcon class="size-3.5" />
+              </Popover.CloseButton>
             </div>
-            <Popover.CloseButton
-              aria-label={say(() => t('calendar.colorPickerClose'))}
-              class="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <CloseIcon class="size-3.5" />
-            </Popover.CloseButton>
-          </div>
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label={say(() => t('calendar.colorPickerField'))}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(color().saturation * 100)}
-            aria-valuetext={fieldValue()}
-            class="relative h-44 w-full touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu"
-            style={{
-              background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueColor()}`,
-            }}
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              event.preventDefault();
-              event.currentTarget.focus({ preventScroll: true });
-              event.currentTarget.setPointerCapture(event.pointerId);
-              dragging = event.pointerId;
-              previewAtPointer(event);
-            }}
-            onPointerMove={(event) => {
-              if (dragging === event.pointerId) previewAtPointer(event);
-            }}
-            onPointerUp={(event) => {
-              if (dragging !== event.pointerId) return;
-              previewAtPointer(event);
-              commit();
-              dragging = undefined;
-              event.currentTarget.releasePointerCapture(event.pointerId);
-            }}
-            onPointerCancel={() => {
-              dragging = undefined;
-            }}
-            onLostPointerCapture={() => {
-              dragging = undefined;
-            }}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? 0.1 : 0.01;
-              const next = { ...color() };
-              switch (event.key) {
-                case 'ArrowLeft':
-                  next.saturation = Math.max(0, next.saturation - step);
-                  break;
-                case 'ArrowRight':
-                  next.saturation = Math.min(1, next.saturation + step);
-                  break;
-                case 'ArrowUp':
-                  next.brightness = Math.min(1, next.brightness + step);
-                  break;
-                case 'ArrowDown':
-                  next.brightness = Math.max(0, next.brightness - step);
-                  break;
-                default:
-                  return;
-              }
-              event.preventDefault();
-              preview(next);
-            }}
-            onKeyUp={(event) => {
-              if (SLIDER_KEYS.includes(event.key)) commit();
-            }}
-          >
-            <span
-              class="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md"
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label={t('calendar.colorPickerField')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(color().saturation * 100)}
+              aria-valuetext={fieldValue()}
+              class="relative h-44 w-full touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu"
               style={{
-                left: `${color().saturation * 100}%`,
-                top: `${(1 - color().brightness) * 100}%`,
-                'background-color': hex(),
+                background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueColor()}`,
               }}
-            />
-          </div>
-          <Slider
-            minValue={0}
-            maxValue={360}
-            step={1}
-            value={[color().hue]}
-            aria-label={say(() => t('calendar.colorPickerHue'))}
-            onChange={([hue]) => preview({ ...color(), hue: hue ?? 0 })}
-            onChangeEnd={commit}
-            onKeyUp={(event) => {
-              if (SLIDER_KEYS.includes(event.key)) commit();
-            }}
-            class="my-4 flex h-5 touch-none items-center px-1.5"
-          >
-            <Slider.Track
-              class="relative h-2.5 w-full rounded-full"
-              style={{
-                background:
-                  'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)',
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.currentTarget.focus({ preventScroll: true });
+                event.currentTarget.setPointerCapture(event.pointerId);
+                dragging = event.pointerId;
+                previewAtPointer(event);
+              }}
+              onPointerMove={(event) => {
+                if (dragging === event.pointerId) previewAtPointer(event);
+              }}
+              onPointerUp={(event) => {
+                if (dragging !== event.pointerId) return;
+                previewAtPointer(event);
+                commit();
+                dragging = undefined;
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }}
+              onPointerCancel={() => {
+                dragging = undefined;
+              }}
+              onLostPointerCapture={() => {
+                dragging = undefined;
+              }}
+              onKeyDown={(event) => {
+                const step = event.shiftKey ? 0.1 : 0.01;
+                const next = { ...color() };
+                switch (event.key) {
+                  case 'ArrowLeft':
+                    next.saturation = Math.max(0, next.saturation - step);
+                    break;
+                  case 'ArrowRight':
+                    next.saturation = Math.min(1, next.saturation + step);
+                    break;
+                  case 'ArrowUp':
+                    next.brightness = Math.min(1, next.brightness + step);
+                    break;
+                  case 'ArrowDown':
+                    next.brightness = Math.max(0, next.brightness - step);
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                preview(next);
+              }}
+              onKeyUp={(event) => {
+                if (SLIDER_KEYS.includes(event.key)) commit();
               }}
             >
-              <Slider.Thumb
-                aria-label={say(() => t('calendar.colorPickerHue'))}
-                class="top-1/2 size-4 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              <span
+                class="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md"
                 style={{
-                  'background-color': hueColor(),
+                  left: `${color().saturation * 100}%`,
+                  top: `${(1 - color().brightness) * 100}%`,
+                  'background-color': hex(),
+                }}
+              />
+            </div>
+            <Slider
+              minValue={0}
+              maxValue={360}
+              step={1}
+              value={[color().hue]}
+              aria-label={t('calendar.colorPickerHue')}
+              onChange={([hue]) => preview({ ...color(), hue: hue ?? 0 })}
+              onChangeEnd={commit}
+              onKeyUp={(event) => {
+                if (SLIDER_KEYS.includes(event.key)) commit();
+              }}
+              class="my-4 flex h-5 touch-none items-center px-1.5"
+            >
+              <Slider.Track
+                class="relative h-2.5 w-full rounded-full"
+                style={{
+                  background:
+                    'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)',
                 }}
               >
-                <Slider.Input />
-              </Slider.Thumb>
-            </Slider.Track>
-          </Slider>
-          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
-            <span
-              class="size-5 shrink-0 rounded-md border border-border-secondary"
-              style={{ 'background-color': hex() }}
-            />
-            <span class="text-xs text-ink-muted">HEX</span>
-            <input
-              aria-label={say(() => t('calendar.colorPickerHex'))}
-              aria-invalid={invalid()}
-              class="min-w-0 flex-1 bg-transparent text-right font-mono text-sm uppercase outline-none aria-invalid:text-failure"
-              value={draft() ?? hex()}
-              spellcheck={false}
-              maxLength={7}
-              onInput={(event) => {
-                setDraft(event.currentTarget.value);
-                setInvalid(false);
-              }}
-              onBlur={commitHex}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  commitHex();
-                }
-              }}
-            />
-          </div>
-          <div
-            role="group"
-            class="mt-4 grid grid-cols-6 gap-2"
-            aria-label={say(() => t('calendar.colorPickerSuggested'))}
-          >
-            <For each={SWATCHES}>
-              {(item) => (
-                <button
-                  type="button"
-                  aria-label={say(item.name)}
-                  title={say(item.name)}
-                  aria-pressed={hex().toLowerCase() === item.color}
-                  onClick={() => changeHex(item.color)}
-                  class="flex size-8 items-center justify-center justify-self-center rounded-full border border-border-secondary outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2"
+                <Slider.Thumb
+                  aria-label={t('calendar.colorPickerHue')}
+                  class="top-1/2 size-4 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  style={{
+                    'background-color': hueColor(),
+                  }}
                 >
-                  <span
-                    class="flex size-full items-center justify-center rounded-full"
-                    style={{ 'background-color': item.color }}
+                  <Slider.Input />
+                </Slider.Thumb>
+              </Slider.Track>
+            </Slider>
+            <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
+              <span
+                class="size-5 shrink-0 rounded-md border border-border-secondary"
+                style={{ 'background-color': hex() }}
+              />
+              <span class="text-xs text-ink-muted">HEX</span>
+              <input
+                aria-label={t('calendar.colorPickerHex')}
+                aria-invalid={invalid()}
+                class="min-w-0 flex-1 bg-transparent text-right font-mono text-sm uppercase outline-none aria-invalid:text-failure"
+                value={draft() ?? hex()}
+                spellcheck={false}
+                maxLength={7}
+                onInput={(event) => {
+                  setDraft(event.currentTarget.value);
+                  setInvalid(false);
+                }}
+                onBlur={commitHex}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    commitHex();
+                  }
+                }}
+              />
+            </div>
+            <div
+              role="group"
+              class="mt-4 grid grid-cols-6 gap-2"
+              aria-label={t('calendar.colorPickerSuggested')}
+            >
+              <For each={SWATCHES}>
+                {(item) => (
+                  <button
+                    type="button"
+                    aria-label={item.name()}
+                    title={item.name()}
+                    aria-pressed={hex().toLowerCase() === item.color}
+                    onClick={() => changeHex(item.color)}
+                    class="flex size-8 items-center justify-center justify-self-center rounded-full border border-border-secondary outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2"
                   >
-                    <CheckIcon
-                      class="size-4"
-                      style={{
-                        color: '#111',
-                        visibility:
-                          hex().toLowerCase() === item.color
-                            ? 'visible'
-                            : 'hidden',
-                      }}
-                    />
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
-          <button
-            type="button"
-            disabled={!props.overridden}
-            aria-label={resetLabel()}
-            onClick={() => {
-              props.onChange(undefined);
-              setOpen(false);
-            }}
-            class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-ink-muted hover:bg-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ResetIcon class="size-3.5" />{' '}
-            {say(() => t('calendar.colorPickerReset'))}
-          </button>
-        </Popover.Content>
+                    <span
+                      class="flex size-full items-center justify-center rounded-full"
+                      style={{ 'background-color': item.color }}
+                    >
+                      <CheckIcon
+                        class="size-4"
+                        style={{
+                          color: '#111',
+                          visibility:
+                            hex().toLowerCase() === item.color
+                              ? 'visible'
+                              : 'hidden',
+                        }}
+                      />
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+            <button
+              type="button"
+              disabled={!props.overridden}
+              aria-label={resetLabel()}
+              onClick={() => {
+                props.onChange(undefined);
+                setOpen(false);
+              }}
+              class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-ink-muted hover:bg-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <ResetIcon class="size-3.5" /> {t('calendar.colorPickerReset')}
+            </button>
+          </Popover.Content>
+        </MenuLayer>
       </Popover.Portal>
     </Popover>
   );

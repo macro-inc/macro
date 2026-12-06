@@ -48,6 +48,19 @@ async function dimensions(url: string, type: 'image' | 'video') {
     element.src = url;
   });
 }
+/**
+ * Store a picture an artifact shows and return its id, or nothing when the
+ * upload was refused. The shared uploader validates and converts it.
+ */
+export async function uploadCanvasImage(
+  file: File
+): Promise<string | undefined> {
+  const result = await uploadFile(file, 'static', {
+    hideProgressIndicator: true,
+  });
+  return result.failed ? undefined : result.id;
+}
+
 export const canvasAssetSource: CanvasAssetSource = {
   async upload(file, onPreview) {
     const type = fileTypeToBlockName(file.name.split('.').pop());

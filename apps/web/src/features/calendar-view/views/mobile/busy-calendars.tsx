@@ -65,7 +65,7 @@ export function MobileBusyCalendars(props: {
               fireAndForget(props.busy.refetch(), 'calendar-settings')
             }
           >
-            {t('common.retry')}
+            {t('calendar.retry')}
           </Button>
         </p>
       </Show>
@@ -109,7 +109,7 @@ export function MobileBusyCalendars(props: {
                           </span>
                           <Show when={source().isSubscription}>
                             <SubscriptionMark
-                              label={t('calendar.settingsSubscriptionCalendar')}
+                              label={t('calendar.subscriptionCalendar')}
                             />
                           </Show>
                         </Checkbox.Label>

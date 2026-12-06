@@ -13,7 +13,10 @@ the take-over counts), it turns every request that makes input into a
 NoOperation of the same length: XTEST's FakeInput, the core SendEvent and
 WarpPointer, and XInput's SendExtensionEvent and XIWarpPointer. Everything else passes byte for byte, so the agent can still
 look (screenshots, accessibility), and the request's sequence number, which
-the server's replies count by, stays the same.
+the server's replies count by, stays the same. A SendEvent of a
+SelectionNotify passes too: it is how a selection's owner answers the one
+asking for it, so the agent's browser hands a copy to Xvnc, which sends it
+on to the person driving; it makes no input.
 
 It fails closed: when it can't tell (the driver file's directory is gone or
 unreadable) it holds the agent's input back. It logs each change of state,
@@ -29,11 +32,18 @@ import asyncio
 import os
 import struct
 import sys
-import time
+
+# The shared driver state, beside this file (`-I` leaves the script's directory off the path).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from macro_agent_gate import Driver  # noqa: E402
 
 # Core requests that make input (X11 protocol, "Requests").
 SEND_EVENT = 25
 WARP_POINTER = 41
+# The core SelectionNotify event, which SendEvent carries at byte 12 (its top
+# bit marks it as sent).
+SELECTION_NOTIFY = 31
+SEND_EVENT_EVENT = 12
 NO_OPERATION = 127
 # XTEST's FakeInput minor opcode.
 XTEST_FAKE_INPUT = 2
@@ -42,8 +52,6 @@ XTEST_FAKE_INPUT = 2
 XI_SEND_EXTENSION_EVENT = 31
 XI_WARP_POINTER = 41
 QUERY_EXTENSION = 98
-# How long a read of the driver file is trusted: a take-over is seen within this.
-DRIVER_FRESH_SECONDS = 0.1
 READ_CHUNK = 64 * 1024
 
 
@@ -72,7 +80,9 @@ class Requests:
 
     def makes_input(self, request: bytes) -> bool:
         opcode = request[0]
-        if opcode in (SEND_EVENT, WARP_POINTER):
+        if opcode == SEND_EVENT:
+            return request[SEND_EVENT_EVENT] & 0x7F != SELECTION_NOTIFY
+        if opcode == WARP_POINTER:
             return True
         if self.xtest is not None and opcode == self.xtest:
             return request[1] == XTEST_FAKE_INPUT
@@ -112,54 +122,6 @@ class Requests:
                 request[0] = NO_OPERATION
             out += request
         return bytes(out)
-
-
-def log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
-
-
-class Driver:
-    """Whether a person drives, from the harness's file, read at most every DRIVER_FRESH_SECONDS.
-
-    Only a missing file in a directory that is there means nobody drives;
-    anything else holds the agent's input back.
-    """
-
-    def __init__(self, path: str):
-        self.path = path
-        self.checked = float("-inf")
-        self.value = True
-        # What was last logged: "driving", "not driving" or an error's name.
-        self.state: str | None = None
-
-    def read(self) -> tuple[bool, str]:
-        try:
-            os.stat(self.path)
-            return True, "driving"
-        except FileNotFoundError:
-            pass
-        except OSError as error:
-            return True, type(error).__name__
-        try:
-            os.stat(os.path.dirname(self.path))
-            return False, "not driving"
-        except OSError as error:
-            return True, type(error).__name__
-
-    def driving(self) -> bool:
-        now = time.monotonic()
-        if now - self.checked >= DRIVER_FRESH_SECONDS:
-            self.value, state = self.read()
-            self.checked = now
-            if state != self.state:
-                self.state = state
-                if state == "driving":
-                    log("a person drives: the agent's input is held")
-                elif state == "not driving":
-                    log("nobody drives: the agent's input passes")
-                else:
-                    log(f"can't read the driver state ({state}): the agent's input is held")
-        return self.value
 
 
 async def query_extensions(host: str, port: int, names: list[bytes]) -> list[int | None]:

@@ -78,7 +78,7 @@ it('adopts the new local generation when the Undo callback overtakes a restorati
     root.edit('Body before sending');
     await root.sendEmail();
     const toast = vi
-      .mocked(context.notices.feedback.success)
+      .mocked(context.notices.feedback.loading)
       .mock.calls.find((call) =>
         call[1]?.actions?.some((a) => a.label === 'Undo')
       );
@@ -145,7 +145,7 @@ it('reopens an undone reply in the box open on its card after the card shows the
   try {
     setTarget('resolved');
     const toast = vi
-      .mocked(context.notices.feedback.success)
+      .mocked(context.notices.feedback.loading)
       .mock.calls.find((call) =>
         call[1]?.actions?.some((action) => action.label === 'Undo')
       );
