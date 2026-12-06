@@ -1,0 +1,44 @@
+services/connect_service/src/admin.rs
+  h_659b58cf3b37bf 31-33,35-36,71,80,86,152,456,723
+services/connect_service/src/admin/models.rs
+  h_659b58cf3b37bf 1-58
+services/connect_service/src/admin/ports.rs
+  h_659b58cf3b37bf 1-50
+services/connect_service/src/admin/projections.rs
+  h_659b58cf3b37bf 7
+services/connect_service/src/admin/test.rs
+  h_659b58cf3b37bf 23-26,28,121,663,672,1310-1311
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 2068-2075,2091-2093
+services/connect_service/src/mcp/api_connector/test.rs
+  h_659b58cf3b37bf 1605-1607
+services/connect_service/src/outbound.rs
+  h_659b58cf3b37bf 37
+services/connect_service/src/outbound/admin_store.rs
+  h_659b58cf3b37bf 8-18,21-25,29-32,36-39,43-47,49-51,56-62,68-117,120-144,148,161,194,231,283,296,308,324,339,356,381,405,412,437-536
+services/connect_service/src/outbound/slack_home_store.rs
+  h_659b58cf3b37bf 9-33,36-41,44-51,63,67,78,119,138,151,160,172,190,194,205-252
+services/connect_service/src/outbound/slack_home_store/test.rs
+  h_659b58cf3b37bf 9,56,105,135,153
+services/connect_service/src/slack_home.rs
+  h_659b58cf3b37bf 37,40,55-84,134,144-150,154,162,238-239,349
+services/connect_service/src/slack_home/models.rs
+  h_659b58cf3b37bf 1-36
+services/connect_service/src/slack_home/test.rs
+  h_659b58cf3b37bf 24,31,104-106
+services/connect_service/src/slack_home/view.rs
+  h_659b58cf3b37bf 8
+services/connect_service/src/slack_home/view/test.rs
+  h_659b58cf3b37bf 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "259ba9e53499374993c142dcd3d36db583124a6e",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
