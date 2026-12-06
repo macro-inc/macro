@@ -40,7 +40,7 @@ A dev check of #13780 on a phone showed a record name cut mid-letter with no ell
 
 ## Prevention
 
-Browser tests in `merge-activity.browser.e2e.ts` cover the narrow Activity screen at 400, 390, 375 and 360px, on desktop and phone. At each width, every record's name or its ellipsis must end inside the line, with room for the ellipsis, and the count's short form must appear only when needed and never be read aloud. A deleted property's run keeps "a property" whole until the record and the count have given way. On main these fail from 400px.
+Browser tests in `merge-activity.browser.e2e.ts` cover the narrow Activity screen at 400, 390, 375 and 360px, on desktop and phone. At each width, every record's name or its ellipsis must end inside the line, with room for the ellipsis, and the count's short form must appear only when needed and never be read aloud. A deleted property's run keeps "a property" whole until the record and the count have given way, and a person whose whole name is shorter than the record's floor ("Li") keeps it whole down to 320px, the property's name making room. On main these fail from 400px.
 
 ## Prior art
 

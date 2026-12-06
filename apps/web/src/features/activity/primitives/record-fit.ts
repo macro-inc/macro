@@ -56,10 +56,13 @@ export function createRecordFit(
       if (lacking <= 0) return;
     }
     // scrollWidth rounds to whole pixels; one more keeps the ellipsis whole.
-    const room = target.getBoundingClientRect().width - lacking - 1;
+    const whole = target.getBoundingClientRect().width;
+    const room = whole - lacking - 1;
+    // A whole name narrower than the floor keeps its own width.
+    const floor = Math.min(whole, Math.max(least, room));
     target.style.flexShrink = '1';
-    target.style.minWidth = `${Math.max(least, room)}px`;
-    let short = least - room;
+    target.style.minWidth = `${floor}px`;
+    let short = floor - room;
     const spare = lastWords.map((element) =>
       Math.max(0, element.getBoundingClientRect().width - WORD_MIN_EM * em)
     );

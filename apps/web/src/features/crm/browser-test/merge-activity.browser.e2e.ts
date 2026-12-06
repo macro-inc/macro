@@ -612,6 +612,38 @@ for (const device of DEVICES) {
       }
     });
 
+    test("a person's short name stays whole on a narrow Activity screen, the property's name making room", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const feed = page.getByRole('region', {
+        name: 'Activity screen for a short name',
+        exact: true,
+      });
+      const row = feed.locator('[data-activity-action="property-changed"]');
+      await expect(row).toContainText('Li', { timeout: 30_000 });
+      // Down to 320px the property's name has room to give; past that the line clips.
+      for (const width of [400, 360, 340, 320]) {
+        await feed.evaluate((element, px) => {
+          (element as HTMLElement).style.width = `${px}px`;
+        }, width);
+        await expect
+          .poll(() => feed.evaluate((element) => element.clientWidth))
+          .toBe(width);
+        await nextFrame(page);
+        const person = await row
+          .getByText('Li', { exact: true })
+          .evaluate(shownOf);
+        expect(
+          person.inside && !person.clipped,
+          `${width}px: the person's name shows whole inside the line`
+        ).toBe(true);
+      }
+    });
+
     test('screen readers hear an Activity row without its dots', async ({
       page,
     }) => {

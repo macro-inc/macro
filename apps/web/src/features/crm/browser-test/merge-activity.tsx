@@ -26,7 +26,8 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 // that leave a multi-select with four long options, and one option added to
 // another. Below it, the property changes as the full Activity screen lists
 // them, on a wider line that names the person, with two changes to a
-// property since deleted and a merge into a company that names the company, then the same screen in a narrow split, then as an
+// property since deleted and a merge into a company that names the company, then the same screen in a narrow split, then a
+// change on a person whose whole name is shorter than a cut one, then as an
 // AI tool card lists them, without the actor. The records come in as the
 // service sends them, so the screen names them only if it reads their types.
 applyTheme('Macro Light');
@@ -78,12 +79,13 @@ const pointsChange = (
   id: string,
   value: number,
   ago: number,
-  property = 'expected-points'
+  property = 'expected-points',
+  entityId = 'contact-kept'
 ) =>
   ({
     id,
     actorId: 'user-a',
-    entityId: 'contact-kept',
+    entityId,
     entityType: person,
     occurredAt: new Date(Date.now() - ago).toISOString(),
     action: {
@@ -180,14 +182,19 @@ const RECORD_NAMES: Partial<Record<ActivityDisplayEntityType, string>> = {
   COMPANY: 'Acme',
 };
 
+const SHORT_NAMED = 'contact-short';
+
 const context: ActivityContext = {
   graphql: () => ({}) as Client,
   currentUserId: () => 'user-a',
   displayName: () => () => undefined,
   botName: () => () => undefined,
   entityTypeShown: () => true,
-  entityDisplay: (_, entityType) => ({
-    name: () => RECORD_NAMES[entityType()] ?? 'Unknown',
+  entityDisplay: (entityId, entityType) => ({
+    name: () =>
+      entityId() === SHORT_NAMED
+        ? 'Li'
+        : (RECORD_NAMES[entityType()] ?? 'Unknown'),
     icon: () => (
       <EntityIcon
         targetType={entityType() === 'COMPANY' ? 'crm_company' : 'contact'}
@@ -272,6 +279,27 @@ render(
         label="Activity screen in a narrow split"
         class="w-full max-w-[400px]"
       />
+      <section
+        aria-label="Activity screen for a short name"
+        class="w-full max-w-[400px] border-edge-muted border-y py-2"
+      >
+        <ActivityContextProvider value={context}>
+          <ActivityTimelineRow
+            entry={
+              collapseRuns([
+                pointsChange(
+                  'event-short',
+                  6,
+                  30_000,
+                  'expected-points',
+                  SHORT_NAMED
+                ),
+              ])[0]
+            }
+            actorName="You"
+          />
+        </ActivityContextProvider>
+      </section>
       <section
         aria-label="Activity card"
         class="mx-4 max-w-[340px] rounded-lg border border-edge-muted py-2"
