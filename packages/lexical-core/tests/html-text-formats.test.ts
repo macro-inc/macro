@@ -408,6 +408,38 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
+  it.each(['', 'background-color: var(--md-highlight-blue);'])(
+    'preserves a plain backslash directly before highlighted code (%s)',
+    (style) => {
+      const editor = createEditorFromText([
+        { formats: [], text: 'pre\\' },
+        { formats: ['code', 'highlight'], style, text: 'foo' },
+        { formats: ['code'], text: 'bar' },
+      ]);
+
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
+        expect(readTextSpecs(reloaded), markdown).toEqual(
+          readTextSpecs(editor)
+        );
+        expect(
+          reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
+        ).toBe(transformers === INTERNAL_TRANSFORMERS ? style : '');
+      }
+    }
+  );
+
+  it('keeps an escaped highlight opener literal', () => {
+    const editor = importMarkdown(String.raw`pre\==foo==`, ALL_TRANSFORMERS);
+    expect(readTextSpecs(editor)).toEqual([
+      { formats: [], text: 'pre==foo==' },
+    ]);
+  });
+
   it.each(['plain', 'b==c'])(
     'round-trips yellow highlighted code %s',
     (text) => {

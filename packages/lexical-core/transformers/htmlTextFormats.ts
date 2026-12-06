@@ -229,8 +229,9 @@ const LITERAL_ENTITY_IMPORTER: TextMatchTransformer = {
 
 // Attribute assignments contain single equals signs that can interrupt
 // Lexical's delimiter scan for a surrounding ==highlight== run.
+// A highlight opener may follow escaped pairs of backslashes.
 const HIGHLIGHT_RUN = new RegExp(
-  String.raw`(?<![=\\])==(?=\S)((?:${COLOR_SPAN_OPEN.source}|\\.|=(?!=)|[^<=\\\n]|(?!${COLOR_SPAN_OPEN.source})<)+?)(?<!\s)==(?![=])`,
+  String.raw`(?<!=)(?<=(?<!\\)(?:\\\\)*)==(?=\S)((?:${COLOR_SPAN_OPEN.source}|\\.|=(?!=)|[^<=\\\n]|(?!${COLOR_SPAN_OPEN.source})<)+?)(?<!\s)==(?![=])`,
   'i'
 );
 
