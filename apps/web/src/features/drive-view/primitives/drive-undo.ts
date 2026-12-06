@@ -1,45 +1,27 @@
-import { type Accessor, createSignal } from 'solid-js';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Semaphore from 'effect/Semaphore';
+import { type Accessor, createSignal, untrack } from 'solid-js';
+import { match } from 'ts-pattern';
+import { DriveUndoExecutors, DriveUndoStack } from '../context/drive-services';
+import type { DriveWriteError } from '../core/drive-errors';
 import {
   type DriveUndoAction,
+  type DriveUndoResult,
+  hasNewerActionForEntity,
   type MoveUndoItem,
   popLatestUndoAction,
   pushUndoAction,
+  reinsertUndoAction,
   takeUndoActionById,
   type UndoableEntityRef,
 } from '../core/drive-undo';
+import type { DriveRuntime } from './drive-runtime';
 
-export type DriveMoveUndoOutcome =
-  | boolean
-  | { failedItems: MoveUndoItem[]; skipped?: boolean };
+export type { DriveUndoResult } from '../core/drive-undo';
 
-export type DriveTrashUndoOutcome =
-  | boolean
-  | { failedItems: UndoableEntityRef[] };
-
-export type DriveRenameUndoOutcome = boolean | 'skipped';
-
-export type DriveUndoExecutors = {
-  undoMove: (
-    items: readonly MoveUndoItem[],
-    destinationFolderId: string | null
-  ) => Promise<DriveMoveUndoOutcome>;
-  undoTrash: (
-    items: readonly UndoableEntityRef[]
-  ) => Promise<DriveTrashUndoOutcome>;
-  undoRename: (
-    entity: UndoableEntityRef,
-    previousName: string,
-    expectedCurrentName: string
-  ) => Promise<DriveRenameUndoOutcome>;
-};
-
-export type DriveUndoResult =
-  | { status: 'empty' }
-  | { status: 'busy' }
-  | { status: 'undone'; action: DriveUndoAction }
-  | { status: 'skipped'; action: DriveUndoAction }
-  | { status: 'failed'; action: DriveUndoAction };
-
+/** The Promise face of the undo stack, for views and fixtures. */
 export type DriveUndoManager = {
   canUndo: Accessor<boolean>;
   isUndoing: Accessor<boolean>;
@@ -61,221 +43,198 @@ export type DriveUndoManager = {
   clear: () => void;
 };
 
-let nextUndoSequence = 1;
-function createUndoId(): string {
-  const id = `drive-undo-${nextUndoSequence}`;
-  nextUndoSequence += 1;
-  return id;
-}
+type MoveAction = Extract<DriveUndoAction, { kind: 'move' }>;
+type TrashAction = Extract<DriveUndoAction, { kind: 'trash' }>;
+type RenameAction = Extract<DriveUndoAction, { kind: 'rename' }>;
+
+const BUSY: DriveUndoResult = { status: 'busy' };
+const EMPTY: DriveUndoResult = { status: 'empty' };
 
 /**
- * Reactive Drive undo manager supporting both toast Undo buttons (`undoById`)
- * and keyboard `Cmd+Z` (`undoLatest`) without double-applying an entry.
+ * Drive's undo history. One undo runs at a time (a second is `busy`), and an
+ * action that fails to undo, wholly or for some items, goes back where it
+ * was so Undo can try again. The history is a Solid signal, so `canUndo` and
+ * `latest` stay reactive; undoing runs the executors in the caller's fiber,
+ * under the caller's span.
  */
-export function createDriveUndoManager(
-  executors: DriveUndoExecutors
-): DriveUndoManager {
+export const makeDriveUndoStack = Effect.gen(function* () {
+  const executors = yield* DriveUndoExecutors;
+  const permit = yield* Semaphore.make(1);
   const [stack, setStack] = createSignal<DriveUndoAction[]>([]);
   const [isUndoing, setIsUndoing] = createSignal(false);
+  let nextSequence = 1;
+  const nextId = () => `drive-undo-${nextSequence++}`;
 
-  const hasNewerActionForEntity = (
-    laterActions: readonly DriveUndoAction[],
-    kind: 'move' | 'rename',
-    entityId: string
-  ): boolean =>
-    laterActions.some((entry) => {
-      if (entry.kind !== kind) return false;
-      if (entry.kind === 'rename') return entry.entity.id === entityId;
-      return entry.items.some((item) => item.entity.id === entityId);
+  const push = (action: DriveUndoAction) =>
+    Effect.sync(() => {
+      setStack((current) => pushUndoAction(current, action));
+      return action.id;
     });
 
-  const reinsertAtIndex = (
-    current: readonly DriveUndoAction[],
-    entry: DriveUndoAction,
-    originalIndex: number
-  ): DriveUndoAction[] => {
-    const clamped = Math.max(0, Math.min(originalIndex, current.length));
-    const next = [...current];
-    next.splice(clamped, 0, entry);
-    return next.slice(-50);
-  };
+  const reinsert = (action: DriveUndoAction, index: number) =>
+    Effect.sync(() => {
+      setStack((current) => reinsertUndoAction(current, action, index));
+    });
 
-  const executeMoveUndo = async (
-    action: Extract<DriveUndoAction, { kind: 'move' }>,
-    laterActions: readonly DriveUndoAction[],
-    originalIndex: number
-  ): Promise<DriveUndoResult> => {
-    const eligibleItems = action.items.filter(
-      (item) => !hasNewerActionForEntity(laterActions, 'move', item.entity.id)
+  const failed = (action: DriveUndoAction, index: number) =>
+    Effect.as(reinsert(action, index), {
+      status: 'failed',
+      action,
+    } satisfies DriveUndoResult);
+
+  const undoMove = Effect.fnUntraced(function* (
+    action: MoveAction,
+    later: readonly DriveUndoAction[],
+    index: number
+  ) {
+    const eligible = action.items.filter(
+      (item) => !hasNewerActionForEntity(later, 'move', item.entity.id)
     );
-    if (eligibleItems.length === 0) {
-      return { status: 'skipped', action };
+    if (eligible.length === 0) {
+      return { status: 'skipped', action } satisfies DriveUndoResult;
     }
-    const outcome = await executors.undoMove(
-      eligibleItems,
+    const outcome = yield* executors.undoMove(
+      eligible,
       action.destinationFolderId
     );
-    if (typeof outcome === 'boolean') {
-      if (!outcome) {
-        setStack((current) => reinsertAtIndex(current, action, originalIndex));
-        return { status: 'failed', action };
-      }
-      return { status: 'undone', action };
-    }
-    if (outcome.skipped && outcome.failedItems.length === 0) {
-      return { status: 'skipped', action };
-    }
     if (outcome.failedItems.length > 0) {
-      const retryAction: DriveUndoAction = {
-        ...action,
-        items: outcome.failedItems,
-      };
-      setStack((current) =>
-        reinsertAtIndex(current, retryAction, originalIndex)
-      );
-      return { status: 'failed', action: retryAction };
+      return yield* failed({ ...action, items: outcome.failedItems }, index);
     }
-    return { status: 'undone', action };
-  };
+    if (outcome.skipped) {
+      return { status: 'skipped', action } satisfies DriveUndoResult;
+    }
+    return { status: 'undone', action } satisfies DriveUndoResult;
+  });
 
-  const executeTrashUndo = async (
-    action: Extract<DriveUndoAction, { kind: 'trash' }>,
-    originalIndex: number
-  ): Promise<DriveUndoResult> => {
-    const outcome = await executors.undoTrash(action.items);
-    if (typeof outcome === 'boolean') {
-      if (!outcome) {
-        setStack((current) => reinsertAtIndex(current, action, originalIndex));
-        return { status: 'failed', action };
-      }
-      return { status: 'undone', action };
-    }
+  const undoTrash = Effect.fnUntraced(function* (
+    action: TrashAction,
+    index: number
+  ) {
+    const outcome = yield* executors.undoTrash(action.items);
     if (outcome.failedItems.length > 0) {
-      const retryAction: DriveUndoAction = {
-        ...action,
-        items: outcome.failedItems,
-      };
-      setStack((current) =>
-        reinsertAtIndex(current, retryAction, originalIndex)
-      );
-      return { status: 'failed', action: retryAction };
+      return yield* failed({ ...action, items: outcome.failedItems }, index);
     }
-    return { status: 'undone', action };
-  };
+    return { status: 'undone', action } satisfies DriveUndoResult;
+  });
 
-  const executeRenameUndo = async (
-    action: Extract<DriveUndoAction, { kind: 'rename' }>,
-    laterActions: readonly DriveUndoAction[],
-    originalIndex: number
-  ): Promise<DriveUndoResult> => {
-    if (hasNewerActionForEntity(laterActions, 'rename', action.entity.id)) {
-      return { status: 'skipped', action };
+  const undoRename = Effect.fnUntraced(function* (
+    action: RenameAction,
+    later: readonly DriveUndoAction[]
+  ) {
+    if (hasNewerActionForEntity(later, 'rename', action.entity.id)) {
+      return { status: 'skipped', action } satisfies DriveUndoResult;
     }
-    const outcome = await executors.undoRename(
+    const outcome = yield* executors.undoRename(
       action.entity,
       action.previousName,
       action.nextName
     );
-    if (outcome === 'skipped') {
-      return { status: 'skipped', action };
-    }
-    if (!outcome) {
-      setStack((current) => reinsertAtIndex(current, action, originalIndex));
-      return { status: 'failed', action };
-    }
-    return { status: 'undone', action };
-  };
+    return { status: outcome, action } satisfies DriveUndoResult;
+  });
 
-  const executeUndo = async (
+  const execute = (
     action: DriveUndoAction,
-    laterActions: readonly DriveUndoAction[],
-    originalIndex: number
-  ): Promise<DriveUndoResult> => {
-    setIsUndoing(true);
-    try {
-      if (action.kind === 'move') {
-        return await executeMoveUndo(action, laterActions, originalIndex);
-      }
-      if (action.kind === 'trash') {
-        return await executeTrashUndo(action, originalIndex);
-      }
-      return await executeRenameUndo(action, laterActions, originalIndex);
-    } catch {
-      setStack((current) => reinsertAtIndex(current, action, originalIndex));
-      return { status: 'failed', action };
-    } finally {
-      setIsUndoing(false);
-    }
+    later: readonly DriveUndoAction[],
+    index: number
+  ): Effect.Effect<DriveUndoResult> => {
+    const undo: Effect.Effect<DriveUndoResult, DriveWriteError> = match(action)
+      .with({ kind: 'move' }, (move) => undoMove(move, later, index))
+      .with({ kind: 'trash' }, (trash) => undoTrash(trash, index))
+      .with({ kind: 'rename' }, (rename) => undoRename(rename, later))
+      .exhaustive();
+    return undo.pipe(
+      // A write that failed outright, or threw, leaves the whole action.
+      Effect.catchCause(() => failed(action, index)),
+      Effect.ensuring(Effect.sync(() => setIsUndoing(false)))
+    );
   };
 
-  return {
+  /** Takes an action off the history and undoes it, unless one is running. */
+  const undoTaken = (
+    take: (current: readonly DriveUndoAction[]) =>
+      | {
+          action: DriveUndoAction;
+          rest: DriveUndoAction[];
+          later: readonly DriveUndoAction[];
+          index: number;
+        }
+      | undefined
+  ): Effect.Effect<DriveUndoResult> =>
+    permit
+      .withPermitsIfAvailable(1)(
+        Effect.suspend(() => {
+          const taken = take(untrack(stack));
+          if (!taken) return Effect.succeed(EMPTY);
+          setStack(taken.rest);
+          setIsUndoing(true);
+          return execute(taken.action, taken.later, taken.index);
+        })
+      )
+      .pipe(
+        Effect.map(Option.getOrElse(() => BUSY)),
+        // Its writes may already have reached the server: finish the
+        // bookkeeping even when Drive closes meanwhile.
+        Effect.uninterruptible
+      );
+
+  return DriveUndoStack.of({
     canUndo: () => stack().length > 0,
     isUndoing,
     latest: () => stack().at(-1),
     size: () => stack().length,
-
-    recordMove: ({ items, destinationFolderId, destinationName }) => {
-      const id = createUndoId();
-      setStack((current) =>
-        pushUndoAction(current, {
-          id,
+    recordMove: ({ items, destinationFolderId, destinationName }) =>
+      Effect.suspend(() =>
+        push({
+          id: nextId(),
           kind: 'move',
           items,
           destinationFolderId,
           destinationName,
         })
-      );
-      return id;
-    },
-
-    recordTrash: (items) => {
-      const id = createUndoId();
-      setStack((current) =>
-        pushUndoAction(current, { id, kind: 'trash', items })
-      );
-      return id;
-    },
-
-    recordRename: ({ entity, previousName, nextName }) => {
-      const id = createUndoId();
-      setStack((current) =>
-        pushUndoAction(current, {
-          id,
-          kind: 'rename',
-          entity,
-          previousName,
-          nextName,
-        })
-      );
-      return id;
-    },
-
-    undoLatest: async () => {
-      if (isUndoing()) return { status: 'busy' };
-      const current = stack();
+      ),
+    recordTrash: (items) =>
+      Effect.suspend(() => push({ id: nextId(), kind: 'trash', items })),
+    recordRename: ({ entity, previousName, nextName }) =>
+      Effect.suspend(() =>
+        push({ id: nextId(), kind: 'rename', entity, previousName, nextName })
+      ),
+    undoLatest: undoTaken((current) => {
       const { action, rest } = popLatestUndoAction(current);
-      if (!action) return { status: 'empty' };
-      setStack(rest);
-      return executeUndo(action, [], rest.length);
-    },
+      return action
+        ? { action, rest, later: [], index: rest.length }
+        : undefined;
+    }),
+    undoById: (id) =>
+      undoTaken((current) => {
+        const index = current.findIndex((entry) => entry.id === id);
+        const { action, rest } = takeUndoActionById(current, id);
+        if (!action) return undefined;
+        return { action, rest, later: current.slice(index + 1), index };
+      }),
+    clear: Effect.sync(() => setStack([])),
+  });
+});
 
-    undoById: async (id) => {
-      if (isUndoing()) return { status: 'busy' };
-      const current = stack();
-      const index = current.findIndex((entry) => entry.id === id);
-      const { action, rest } = takeUndoActionById(current, id);
-      if (!action) return { status: 'empty' };
-      const laterActions = index >= 0 ? current.slice(index + 1) : [];
-      setStack(rest);
-      return executeUndo(
-        action,
-        laterActions,
-        index >= 0 ? index : rest.length
-      );
-    },
+export const DRIVE_UNDO_STACK_LAYER = Layer.effect(
+  DriveUndoStack,
+  makeDriveUndoStack
+);
 
-    clear: () => {
-      setStack([]);
-    },
+/** The undo stack of a Drive runtime, as Promises and accessors. */
+export function createDriveUndoManager(
+  runtime: DriveRuntime<DriveUndoStack>
+): DriveUndoManager {
+  const stack = runtime.runSync(DriveUndoStack);
+  return {
+    canUndo: stack.canUndo,
+    isUndoing: stack.isUndoing,
+    latest: stack.latest,
+    size: stack.size,
+    recordMove: (params) => runtime.runSync(stack.recordMove(params)),
+    recordTrash: (items) => runtime.runSync(stack.recordTrash(items)),
+    recordRename: (params) => runtime.runSync(stack.recordRename(params)),
+    undoLatest: () => runtime.runOr(stack.undoLatest, EMPTY),
+    undoById: (id) => runtime.runOr(stack.undoById(id), EMPTY),
+    clear: () => runtime.runSync(stack.clear),
   };
 }
