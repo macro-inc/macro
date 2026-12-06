@@ -13,18 +13,24 @@ export function CalendarComposerIdentity() {
   const calendar = () => model.controller.selectedCalendarOption();
   return (
     <Show when={model.isEdit()}>
-      <Tooltip label={calendar()?.label ?? ''} disabled={!calendar()?.label}>
-        <span
+      {/* The swatch is the tooltip's trigger, so keyboard focus names it too. */}
+      <Tooltip.Root disabled={!calendar()?.label}>
+        <Tooltip.Trigger
+          as="span"
           role="img"
           aria-label={calendar()?.label}
-          class="inline-flex shrink-0"
+          tabIndex={0}
+          class="inline-flex shrink-0 rounded-sm outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-focus"
         >
           <CalendarSwatch
             class="size-4 rounded-sm"
             color={calendar()?.color ?? DEFAULT_CALENDAR_SOURCE.color}
           />
-        </span>
-      </Tooltip>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content>{calendar()?.label}</Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
     </Show>
   );
 }
