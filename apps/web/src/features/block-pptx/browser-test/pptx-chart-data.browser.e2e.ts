@@ -33,6 +33,11 @@ async function firstChart(page: Page) {
  * `deck`'s first slide, or of the slide holding a chart of `kind`. */
 async function openChartData(page: Page, deckName = CHARTS, kind?: string) {
   await page.goto(`/?deck=${encodeURIComponent(deckName)}&autosave=0`);
+  await showChartData(page, kind);
+}
+
+/** Opens the data grid of the open deck's first chart (of `kind`). */
+async function showChartData(page: Page, kind?: string) {
   await expect(page.getByTestId('pptx-editor')).toBeVisible();
   await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
   const { deck, shape, slide } = await chartOfKind(page, kind);
@@ -138,4 +143,160 @@ test("edits a scatter chart's x and y values in the grid", async ({ page }) => {
       return [s.x?.[0], s.values[0]];
     })
     .toEqual([0.5, 42]);
+});
+
+test('grid edits, formulas included, are saved into the file', async ({
+  page,
+}) => {
+  await openChartData(page);
+  const { chart: before } = await firstChart(page);
+  const ranges = before.data?.ranges;
+  if (!ranges?.categories) throw new Error('The chart reads no cells.');
+  const values = ranges.series[0].values.split(':');
+  const down = /^([A-Z]+)\d+:\1\d+$/.test(ranges.categories);
+  const second = down
+    ? values[0].replace(/\d+$/, (n) => String(Number(n) + 1))
+    : `${String.fromCharCode(values[0].charCodeAt(0) + 1)}${values[0].replace(/^[A-Z]+/, '')}`;
+  await typeIn(page, values[0], '12.5');
+  await typeIn(page, second, '=2*3');
+  await typeIn(page, after(ranges.categories, down), 'Q5');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.series[0].values.slice(0, 2), chart.categories.at(-1)];
+    })
+    .toEqual([[12.5, 6], 'Q5']);
+  await page.getByTestId('pptx-chart-data-close').click();
+
+  // Save, then open the saved file as a new deck.
+  await page.getByTestId('pptx-save-state').click();
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.saves()))
+    .toBe(1);
+  const bytes = await page.evaluate(() =>
+    Array.from(window.pptxFixture.saved() ?? [])
+  );
+  await page.getByTestId('fixture-open').setInputFiles({
+    name: 'saved.pptx',
+    mimeType:
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from(bytes),
+  });
+  await expect(page.getByText('saved.pptx', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [
+        chart.series[0].values.slice(0, 2),
+        chart.categories.length,
+        chart.categories.at(-1),
+      ];
+    })
+    .toEqual([[12.5, 6], before.categories.length + 1, 'Q5']);
+
+  // The workbook kept the cells, the formula as a formula.
+  const { chart: reopened } = await firstChart(page);
+  expect(reopened.data?.ranges.categories).toBe(
+    `${ranges.categories.split(':')[0]}:${after(ranges.categories, down)}`
+  );
+  await showChartData(page);
+  await expect(page.locator(`[data-address="${values[0]}"]`)).toHaveText(
+    '12.5'
+  );
+  await expect(page.locator(`[data-address="${second}"]`)).toHaveText('6.0');
+  // Editing the cell shows the formula, not its result.
+  await page.locator(`[data-address="${second}"]`).dblclick();
+  await expect(page.locator('textarea:focus')).toHaveValue('=2*3');
+});
+
+/** Runs a row or column header's context-menu item in the data grid. */
+async function headerMenu(
+  page: Page,
+  role: 'rowheader' | 'columnheader',
+  name: string,
+  item: RegExp
+) {
+  await page
+    .getByTestId('pptx-chart-data')
+    .getByRole(role)
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test("inserting and deleting rows and columns moves the chart's ranges", async ({
+  page,
+}) => {
+  await openChartData(page);
+  const ranges = async () => (await firstChart(page)).chart.data?.ranges;
+  const shape = async () => {
+    const { chart } = await firstChart(page);
+    return {
+      categories: chart.categories.length,
+      series: chart.series.length,
+      ranges: chart.data?.ranges,
+    };
+  };
+  const original = await shape();
+  expect(original.ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'B1', values: 'B2:B5' },
+      { name: 'C1', values: 'C2:C5' },
+    ],
+  });
+
+  // A row inserted inside the data adds a category to every range.
+  await headerMenu(page, 'rowheader', '3', /^Insert .*above$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A6',
+    series: [
+      { name: 'B1', values: 'B2:B6' },
+      { name: 'C1', values: 'C2:C6' },
+    ],
+  });
+  await expect
+    .poll(async () => (await shape()).categories)
+    .toBe(original.categories + 1);
+  await headerMenu(page, 'rowheader', '3', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A column inserted before the series moves them right.
+  await headerMenu(page, 'columnheader', 'B', /^Insert .*left$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'C1', values: 'C2:C5' },
+      { name: 'D1', values: 'D2:D5' },
+    ],
+  });
+  await headerMenu(page, 'columnheader', 'B', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A series typed into the next column joins the chart.
+  await typeIn(page, 'D1', 'Forecast');
+  await typeIn(page, 'D2', '7');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.series.length, chart.series.at(-1)?.values[0]];
+    })
+    .toEqual([original.series + 1, 7]);
+  await expect
+    .poll(async () => (await ranges())?.series.at(-1))
+    .toEqual({ name: 'D1', values: 'D2:D5' });
+});
+
+test("edits a bubble chart's sizes in the grid", async ({ page }) => {
+  await openChartData(page, 'generated/charts-advanced.pptx', 'bubble');
+  const { chart } = await chartOfKind(page, 'bubble');
+  const sizes = chart.data?.ranges.series[0].sizes;
+  if (!sizes) throw new Error('The bubble chart reads no size cells.');
+  await typeIn(page, sizes.split(':')[0], '9');
+  await expect
+    .poll(
+      async () => (await chartOfKind(page, 'bubble')).chart.series[0].sizes?.[0]
+    )
+    .toBe(9);
 });

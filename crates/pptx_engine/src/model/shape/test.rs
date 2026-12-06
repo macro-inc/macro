@@ -144,3 +144,17 @@ fn background_and_master_shapes_flag() {
     assert_eq!(background_fill(&ctx), Fill::Solid(Rgba::WHITE));
     assert!(shows_master_shapes(&ctx.slide.doc));
 }
+
+#[test]
+fn use_bg_fill_fills_with_the_slide_background() {
+    // The style matrix would fill it with accent 2; useBgFill takes the
+    // slide's background (white in the test deck) instead.
+    let sp = r#"<p:sp useBgFill="1"><p:nvSpPr><p:cNvPr id="4" name="Wave"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style></p:sp>"#;
+    let (_, shapes) = shapes(sp);
+    assert_eq!(shapes[0].fill, Fill::Solid(Rgba::WHITE));
+    let (_, plain) = self::shapes(&sp.replace(r#" useBgFill="1""#, ""));
+    assert_eq!(
+        plain[0].fill,
+        Fill::Solid(Rgba::from_hex("ED7D31").unwrap())
+    );
+}

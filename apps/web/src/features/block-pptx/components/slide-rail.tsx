@@ -23,6 +23,7 @@ import {
   Show,
 } from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
+import { createTouchReorder } from '../primitives/create-touch-reorder';
 import { BitmapCanvas } from './bitmap-canvas';
 import { MenuContent } from './menu';
 import { SlidePeers } from './peer-presence';
@@ -50,6 +51,8 @@ export interface SlideRailProps {
   selectedIds: number[];
   /** Lays slides out in a grid (the slide sorter) instead of a column. */
   grid?: boolean;
+  /** Lays slides out in one scrolling row (the phone's filmstrip). */
+  strip?: boolean;
   /** Slide aspect ratio (height / width). */
   aspect: number;
   thumbnail: (slide: SlideOutline) => ImageBitmap | undefined;
@@ -157,6 +160,29 @@ export function SlideRail(props: SlideRailProps) {
     return props.slides.findIndex((_, i) => shown(i));
   });
 
+  createTouchReorder({
+    list: () => list,
+    across: () => !!props.grid || !!props.strip,
+    enabled: () => !props.readonly,
+    start: (index) => {
+      const slide = props.slides[index];
+      if (!slide) return;
+      setDragging(isSelected(slide.id) ? props.selectedIds : [slide.id]);
+    },
+    over: setDropAt,
+    drop: () => {
+      const ids = dragging();
+      const at = dropAt();
+      setDragging(null);
+      setDropAt(null);
+      if (ids !== null && at !== null) props.onMove(ids, at);
+    },
+    cancel: () => {
+      setDragging(null);
+      setDropAt(null);
+    },
+  });
+
   /** Thumbnails per row (1 in the rail). */
   const columns = () => {
     if (!props.grid) return 1;
@@ -186,7 +212,9 @@ export function SlideRail(props: SlideRailProps) {
           ArrowUp: -columns(),
           ArrowDown: columns(),
         }
-      : { ArrowUp: -1, ArrowDown: 1 };
+      : props.strip
+        ? { ArrowLeft: -1, ArrowRight: 1 }
+        : { ArrowUp: -1, ArrowDown: 1 };
     const mod = event.metaKey || event.ctrlKey;
     if (
       event.key === 'ContextMenu' ||
@@ -195,7 +223,8 @@ export function SlideRail(props: SlideRailProps) {
       // The menu key opens the current slide's menu (Hide, Duplicate, ...).
       setMenuSection(undefined);
       setMenuSlide(props.slides[props.current]);
-    } else if (event.key in step) {
+    } else if (event.key in step && !mod && !event.altKey) {
+      // Modified arrows are the editor's shortcuts (Ctrl+Up moves the slide).
       event.preventDefault();
       const to = Math.min(
         props.slides.length - 1,
@@ -234,19 +263,25 @@ export function SlideRail(props: SlideRailProps) {
     <nav
       aria-label="Slides"
       data-testid={props.grid ? 'pptx-slide-sorter' : 'pptx-slide-rail'}
-      class="flex h-full shrink-0 flex-col bg-panel"
+      class="flex shrink-0 bg-panel"
       classList={{
-        'w-44 border-edge-muted border-r': !props.grid,
+        'h-full flex-col': !props.strip,
+        'w-44 border-edge-muted border-r': !props.grid && !props.strip,
         'min-w-0 flex-1': !!props.grid,
+        'w-full flex-row items-center border-edge-muted border-t':
+          !!props.strip,
       }}
     >
       <ContextMenu>
         <ContextMenu.Trigger
           as="div"
           ref={list}
-          class="min-h-0 flex-1 overflow-y-auto outline-none"
+          class="min-h-0 flex-1 outline-none"
           classList={{
-            'flex flex-col gap-2 p-2': !props.grid,
+            'overflow-y-auto': !props.strip,
+            'flex flex-col gap-2 p-2': !props.grid && !props.strip,
+            'flex flex-row items-center gap-2 overflow-x-auto overscroll-x-contain px-3 py-2':
+              !!props.strip,
             'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] content-start gap-x-6 gap-y-4 p-6':
               !!props.grid,
           }}
@@ -307,9 +342,10 @@ export function SlideRail(props: SlideRailProps) {
                   if (dragging() === null) return;
                   e.preventDefault();
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const before = props.grid
-                    ? e.clientX < rect.left + rect.width / 2
-                    : e.clientY < rect.top + rect.height / 2;
+                  const before =
+                    props.grid || props.strip
+                      ? e.clientX < rect.left + rect.width / 2
+                      : e.clientY < rect.top + rect.height / 2;
                   setDropAt(before ? i() : i() + 1);
                 }}
                 onDragEnd={() => {
@@ -329,15 +365,20 @@ export function SlideRail(props: SlideRailProps) {
                   <div
                     class="absolute rounded bg-accent"
                     classList={{
-                      '-top-1.5 right-0 left-5 h-0.5': !props.grid,
+                      '-top-1.5 right-0 left-5 h-0.5':
+                        !props.grid && !props.strip,
                       '-left-3.5 top-0 bottom-6 w-0.5': !!props.grid,
+                      '-left-1.5 top-0 bottom-0 w-0.5': !!props.strip,
                     }}
                   />
                 </Show>
                 <Show when={dropAt() === i() + 1 && props.grid}>
                   <div class="absolute top-0 bottom-6 -right-3.5 w-0.5 rounded bg-accent" />
                 </Show>
-                <Show when={!props.grid}>
+                <Show when={dropAt() === i() + 1 && props.strip}>
+                  <div class="absolute top-0 bottom-0 -right-1.5 w-0.5 rounded bg-accent" />
+                </Show>
+                <Show when={!props.grid && !props.strip}>
                   <span class="flex w-4 shrink-0 flex-col items-end gap-1 pt-0.5 text-ink-muted text-xs tabular-nums">
                     {i() + 1}
                     <SlideCommentsBadge slide={slide} />
@@ -353,6 +394,8 @@ export function SlideRail(props: SlideRailProps) {
                   data-pptx-region-focus={i() === entry() || undefined}
                   class="relative min-w-0 flex-1 overflow-hidden rounded-sm border-2 bg-page outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
                   classList={{
+                    'h-14 flex-none': !!props.strip,
+                    'opacity-40 scale-95': !!dragging()?.includes(slide.id),
                     'border-accent': i() === props.current,
                     'border-accent/50':
                       i() !== props.current && isSelected(slide.id),
@@ -395,7 +438,7 @@ export function SlideRail(props: SlideRailProps) {
                     </Show>
                   </div>
                 </Show>
-                <Show when={!props.readonly && !props.grid}>
+                <Show when={!props.readonly && !props.grid && !props.strip}>
                   <div class="absolute top-1 right-1 hidden flex-col gap-0.5 rounded-md bg-surface/90 p-0.5 shadow group-hover:flex group-focus-within:flex">
                     <Button
                       aria-label="Duplicate slide"
@@ -439,7 +482,11 @@ export function SlideRail(props: SlideRailProps) {
             ]}
           </For>
           {props.sectionHeaders?.(() => props.slides.length)}
-          <Show when={dropAt() === props.slides.length && !props.grid}>
+          <Show
+            when={
+              dropAt() === props.slides.length && !props.grid && !props.strip
+            }
+          >
             <div class="ml-5 h-0.5 rounded bg-accent" />
           </Show>
         </ContextMenu.Trigger>
@@ -453,7 +500,7 @@ export function SlideRail(props: SlideRailProps) {
           </ContextMenu.Portal>
         </Show>
       </ContextMenu>
-      <Show when={!props.readonly && !props.grid}>
+      <Show when={!props.readonly && !props.grid && !props.strip}>
         <div class="border-edge-muted border-t p-2">
           <Button
             aria-label="New slide"
@@ -465,6 +512,19 @@ export function SlideRail(props: SlideRailProps) {
           >
             <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
             New slide
+          </Button>
+        </div>
+      </Show>
+      <Show when={!props.readonly && props.strip}>
+        <div class="shrink-0 pr-3">
+          <Button
+            aria-label="New slide"
+            tooltip="New slide"
+            size="icon-md"
+            variant="secondary"
+            onClick={props.onAdd}
+          >
+            <PlusIcon class="size-5 shrink-0 pointer-events-none" />
           </Button>
         </div>
       </Show>

@@ -46,9 +46,20 @@ async function expectEditing(page: Page) {
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
 }
 
-for (const mode of ['local', 'collaborative'] as const) {
+const QUERIES = {
+  local: '',
+  collaborative: '&collab',
+  // Slide text as shared rich text (collaborative format 2).
+  'collaborative shared-text': '&collab=2',
+} as const;
+
+for (const mode of [
+  'local',
+  'collaborative',
+  'collaborative shared-text',
+] as const) {
   test.describe(`${mode} engine`, () => {
-    const query = mode === 'collaborative' ? '&collab' : '';
+    const query = QUERIES[mode];
 
     test.beforeEach(async ({ page }) => {
       await page.goto(

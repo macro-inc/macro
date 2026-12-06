@@ -6,6 +6,7 @@
 
 pub mod arabic;
 pub mod embedding;
+pub mod shaping;
 mod symbols;
 
 use crate::path::{Path, Point};
@@ -105,6 +106,8 @@ pub struct FontDb {
     /// compute one glyph at a time.
     varied_advances: Mutex<HashMap<(u32, u16), f32>>,
     missing: Mutex<Vec<String>>,
+    /// Faces parsed for shaping and compiled shaping plans.
+    shaping: shaping::ShapingCache,
 }
 
 /// Families with metric-compatible (or closest available) replacements,
@@ -504,6 +507,7 @@ impl Default for FontDb {
             kerning: Mutex::default(),
             varied_advances: Mutex::default(),
             missing: Mutex::default(),
+            shaping: shaping::ShapingCache::default(),
         }
     }
 }

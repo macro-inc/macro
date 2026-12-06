@@ -4,7 +4,7 @@
 //! JavaScript side) and pixels as straight-alpha RGBA bytes ready for
 //! `ImageData`.
 
-use crate::collab::{CollabChange, Entries};
+use crate::collab::{CollabChange, Entries, Layout};
 use crate::edit::{CellRef, EditOp, Editor, FindOptions};
 use crate::font::FontDb;
 use crate::model::field::FieldTime;
@@ -148,10 +148,17 @@ impl PptxDocument {
     }
 
     /// Starts collaborative editing of a file opened with the constructor;
-    /// the next `collabChanges` describes the whole presentation.
+    /// the next `collabChanges` describes the whole presentation, in the
+    /// layout `format` names (format 1 when omitted).
     #[wasm_bindgen(js_name = enableCollab)]
-    pub fn enable_collab(&mut self, seed: f64) {
-        self.pres().enable_collab(seed as u64);
+    pub fn enable_collab(&mut self, seed: f64, format: Option<u32>) -> Result<(), JsError> {
+        let layout = match format {
+            None => Layout::default(),
+            Some(format) => Layout::from_format(format)
+                .ok_or_else(|| JsError::new(&format!("unknown collaborative format {format}")))?,
+        };
+        self.pres().enable_collab_with(seed as u64, layout);
+        Ok(())
     }
 
     /// Entry changes the shared maps need after local edits since the last
@@ -398,6 +405,13 @@ impl PptxDocument {
         to_json(&self.pres().font_families())
     }
 
+    /// Every character the document's text uses, each once (a string), so a
+    /// host can load just the parts of a font it needs.
+    #[wasm_bindgen(js_name = textCharacters)]
+    pub fn text_characters(&mut self) -> String {
+        self.pres().text_characters()
+    }
+
     /// How each family (JSON array of names) is drawn: JSON array of
     /// `{family, kind: "exact" | "embedded" | "substitute" | "fallback",
     /// drawnWith?}`, where substitutes and fallbacks name the family drawn.
@@ -406,6 +420,16 @@ impl PptxDocument {
         let families: Vec<String> = serde_json::from_str(families).map_err(js_err)?;
         let resolved = FONTS.with(|f| self.pres().resolve_fonts(&f.borrow(), &families));
         to_json(&resolved)
+    }
+
+    /// The OpenType bytes of the font the document embeds for `family` (its
+    /// regular face when it has one), or `undefined` when it embeds no drawn
+    /// font for it.
+    #[wasm_bindgen(js_name = embeddedFontData)]
+    pub fn embedded_font_data(&mut self, family: &str) -> Option<Vec<u8>> {
+        self.pres()
+            .embedded_font_data(family)
+            .map(|data| data.as_ref().clone())
     }
 
     /// The fonts the document embeds, with whether each is drawn (JSON

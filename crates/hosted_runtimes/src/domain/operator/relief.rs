@@ -20,7 +20,8 @@ use crate::domain::overcommit::telemetry::{
 };
 use crate::domain::overcommit::{self, ActivitySample, ActivityTracker, WakeAdmission};
 use crate::domain::ports::{
-    ComputersInUse, EveryComputerInUse, GuestUsage, HostLimitsState, OvercommitRepo, UsageHistory,
+    ComputersInUse, EveryComputerInUse, GuestUsage, HostLimitsState, OvercommitRepo, RequestedWake,
+    UsageHistory, WakeRequest,
 };
 use crate::domain::usage::{self, UsageSample};
 
@@ -483,18 +484,27 @@ where
             .request_due_wakes(record.id, now - SCHEDULE_STALE, now + SCHEDULE_LEAD, now)
             .await
             .map_err(internal)?;
-        for computer_id in self
+        for requested in self
             .repo
             .wakes_requested(record.id)
             .await
             .map_err(internal)?
         {
-            let reason = if scheduled.contains(&computer_id) {
+            let reason = if scheduled.contains(&requested.computer_id) {
                 WakeReason::Schedule
             } else {
                 WakeReason::Retry
             };
-            if self.try_wake(record, fleet, computer_id, reason).await? == Wake::Waiting {
+            let wake = self
+                .try_wake(
+                    record,
+                    fleet,
+                    requested.computer_id,
+                    reason,
+                    Some(&requested),
+                )
+                .await?;
+            if wake == Wake::Waiting {
                 break;
             }
         }
@@ -598,9 +608,13 @@ where
         computer_id: ComputerId,
         reason: WakeReason,
     ) -> Result<Wake, ComputerError> {
+        let request = WakeRequest {
+            cause: reason,
+            traceparent: genai_telemetry::propagation::traceparent(),
+        };
         if !self
             .repo
-            .request_wake(computer_id, self.clock.now())
+            .request_wake(computer_id, &request, self.clock.now())
             .await
             .map_err(internal)?
         {
@@ -625,17 +639,28 @@ where
                 ComputerError::Internal(rootcause::report!("host {} has no row", computer.host))
             })?;
         let fleet = self.fleet_for(computer.host).await?;
-        self.try_wake(&record, &fleet, computer_id, reason).await
+        self.try_wake(&record, &fleet, computer_id, reason, None)
+            .await
     }
 
+    /// Admit and start one wake. `requested` is the stored request the
+    /// overcommit pass carries out: the wake records its first asker's cause
+    /// and joins its trace.
     async fn try_wake(
         &self,
         record: &HostRecord,
         fleet: &Machines::Fleet,
         computer_id: ComputerId,
         reason: WakeReason,
+        requested: Option<&RequestedWake>,
     ) -> Result<Wake, ComputerError> {
-        let span = tracing::info_span!("computer.overcommit.wake", computer_id = %computer_id, host_id = %record.id, reason = <&'static str>::from(reason), outcome = tracing::field::Empty, otel.status_code = tracing::field::Empty);
+        let span = tracing::info_span!("computer.overcommit.wake", computer_id = %computer_id, host_id = %record.id, reason = <&'static str>::from(reason), cause = tracing::field::Empty, outcome = tracing::field::Empty, otel.status_code = tracing::field::Empty);
+        if let Some(requested) = requested {
+            if let Some(cause) = requested.cause {
+                span.record("cause", <&'static str>::from(cause));
+            }
+            genai_telemetry::propagation::attach(&span, requested.traceparent.as_deref());
+        }
         async {
             let admission = self
                 .repo
@@ -661,7 +686,14 @@ where
                             // Hibernated again, and still asked for.
                             let now = self.clock.now();
                             self.repo.mark_hibernated(computer_id, now).await.map_err(internal)?;
-                            self.repo.request_wake(computer_id, now).await.map_err(internal)?;
+                            let request = WakeRequest {
+                                cause: reason,
+                                traceparent: genai_telemetry::propagation::traceparent(),
+                            };
+                            self.repo
+                                .request_wake(computer_id, &request, now)
+                                .await
+                                .map_err(internal)?;
                             (Wake::Waiting, WakeOutcome::Failed)
                         }
                     }
