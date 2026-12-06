@@ -115,7 +115,6 @@ export function ColorMenu(props: TextStyleMenuProps) {
       <Dropdown.Trigger
         variant="ghost"
         size="sm"
-        class="gap-0.5 px-1.5"
         aria-label="Text color and highlight"
         tooltip={{ content: 'Color', shortcut: 'shift+cmd+h' }}
         disabled={props.disabled}
@@ -207,7 +206,6 @@ export function AlignMenu(props: TextStyleMenuProps) {
       <Dropdown.Trigger
         variant="ghost"
         size="sm"
-        class="gap-0.5 px-1.5"
         aria-label="Align"
         tooltip={{
           content: `Align ${current().label.toLowerCase()}`,

@@ -284,6 +284,7 @@ const InlineFormatButton = (props: {
       }}
       size={props.size ?? 'icon-sm'}
       variant={isActive() ? 'primary' : 'ghost'}
+      aria-pressed={isActive()}
       onClick={(e: MouseEvent | KeyboardEvent) =>
         props.onClick(e as MouseEvent)
       }
@@ -307,7 +308,7 @@ const InlineFormatMenuItem = (props: {
       onSelect={props.onClick}
       disabled={props.buttonIsDisabled()}
       class={isActive() ? 'text-ink' : ''}
-      role="menuitemradio"
+      role="menuitemcheckbox"
       aria-checked={isActive()}
     >
       <Dynamic component={icon} class="size-4 shrink-0" />
