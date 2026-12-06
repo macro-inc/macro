@@ -798,6 +798,8 @@ async fn read_registry(
         gateway_count = tracing::field::Empty,
         dead_gateway_count = tracing::field::Empty,
         heard_of_count = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+        otel.status_description = tracing::field::Empty,
     );
     observer.hear(connections.take_heard_of());
     span.record("heard_of_count", observer.heard_of.len());
@@ -806,7 +808,10 @@ async fn read_registry(
     let records = bounded(registry.gateways())
         .instrument(span.clone())
         .await
-        .inspect_err(|_| observer.read_failed())?;
+        .inspect_err(|error| {
+            record_span_error(&span, error);
+            observer.read_failed();
+        })?;
     let snapshot = observer.observe(read_at, Instant::now(), taken_at, records);
     span.record("gateway_count", snapshot.gateways.len());
     span.record("dead_gateway_count", snapshot.dead.len());
@@ -825,11 +830,14 @@ async fn forget_long_dead(registry: &dyn GatewayRegistry, snapshot: &RegistrySna
     let span = tracing::info_span!(
         "connection_gateway.gateway_heartbeat.forget",
         forgettable_count = forgettable.len(),
+        timed_out = tracing::field::Empty,
         failed_count = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+        otel.status_description = tracing::field::Empty,
     );
     let attempted = forgettable.len();
     // At most [GATEWAY_FORGET_LIMIT_PER_ROUND], so all at once.
-    let results: Vec<Result<()>> = bounded(async {
+    let finished: Result<Vec<Result<()>>> = bounded(async {
         Ok(join_all(
             forgettable
                 .iter()
@@ -838,8 +846,22 @@ async fn forget_long_dead(registry: &dyn GatewayRegistry, snapshot: &RegistrySna
         .await)
     })
     .instrument(span.clone())
-    .await
-    .unwrap_or_else(|timeout| vec![Err(timeout)]);
+    .await;
+    span.record("timed_out", finished.is_err());
+    let results = match finished {
+        Ok(results) => results,
+        // No delete's outcome is known: any of them may have landed.
+        Err(timeout) => {
+            record_span_error(&span, &timeout);
+            tracing::warn!(
+                parent: &span,
+                error = ?timeout,
+                attempted,
+                "forgetting dead gateways timed out; which were forgotten is unknown"
+            );
+            return;
+        }
+    };
 
     let mut errors = results.into_iter().filter_map(Result::err);
     let Some(first_error) = errors.next() else {
@@ -847,6 +869,7 @@ async fn forget_long_dead(registry: &dyn GatewayRegistry, snapshot: &RegistrySna
     };
     let failed = 1 + errors.count();
     span.record("failed_count", failed);
+    record_span_error(&span, &first_error);
     tracing::warn!(
         parent: &span,
         error = ?first_error,
