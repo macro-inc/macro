@@ -136,12 +136,69 @@ export const NATIVE_APP_TAB_ITEM: SettingsTabItem = {
  * and grouping. Consumed by the settings panel's side nav (and bottom tabs) and
  * the app sidebar's settings dropdown. Group ids retain desktop sidebar ordering
  * across translations and availability changes; `flatTabs` keeps the default order.
+ * Your own account comes first, then your team, then the per-block settings.
  *
  * Presentation-free and hook-free: gating lives in {@link useSettingsTabAvailable}.
  * Search keywords live on each item so the nav and the settings search share
  * one definition.
  */
 export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
+  {
+    id: 'personal',
+    get label() {
+      return t('settingsNav.groupPersonal');
+    },
+    items: [
+      tabItem('tabAccount', {
+        tab: 'Account',
+        icon: UserIconPhosphor,
+        keywords: ['profile', 'user', 'email', 'name'],
+      }),
+      tabItem('tabAppearance', {
+        tab: 'Appearance',
+        icon: SwatchesIcon,
+        keywords: ['theme', 'dark', 'light', 'color'],
+      }),
+      tabItem('tabNotifications', {
+        tab: 'Notifications',
+        icon: BellIcon,
+        keywords: ['alerts', 'email', 'sound'],
+      }),
+      tabItem('tabShortcuts', {
+        tab: 'Shortcuts',
+        icon: KeyboardIcon,
+        keywords: ['keyboard', 'hotkey', 'keybinding'],
+      }),
+      tabItem('tabUsage', {
+        tab: 'Usage',
+        icon: GaugeIcon,
+        keywords: ['ai', 'limit', 'credits', 'reload', 'usage'],
+      }),
+      tabItem('tabBilling', {
+        tab: 'Billing',
+        icon: CreditCardIcon,
+        keywords: ['payment', 'subscription', 'invoice', 'plan'],
+      }),
+      tabItem('tabDownloads', {
+        tab: 'Downloads',
+        icon: DownloadIcon,
+        keywords: [
+          'download',
+          'install',
+          'desktop',
+          'mac',
+          'macos',
+          'linux',
+          'mobile',
+          'phone',
+          'ios',
+          'android',
+          'app',
+        ],
+      }),
+      NATIVE_APP_TAB_ITEM,
+    ],
+  },
   {
     id: 'team',
     get label() {
@@ -204,62 +261,6 @@ export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
         icon: BuildingsIcon,
         keywords: ['contacts', 'customers', 'deals'],
       }),
-    ],
-  },
-  {
-    id: 'personal',
-    get label() {
-      return t('settingsNav.groupPersonal');
-    },
-    items: [
-      tabItem('tabAccount', {
-        tab: 'Account',
-        icon: UserIconPhosphor,
-        keywords: ['profile', 'user', 'email', 'name'],
-      }),
-      tabItem('tabAppearance', {
-        tab: 'Appearance',
-        icon: SwatchesIcon,
-        keywords: ['theme', 'dark', 'light', 'color'],
-      }),
-      tabItem('tabNotifications', {
-        tab: 'Notifications',
-        icon: BellIcon,
-        keywords: ['alerts', 'email', 'sound'],
-      }),
-      tabItem('tabShortcuts', {
-        tab: 'Shortcuts',
-        icon: KeyboardIcon,
-        keywords: ['keyboard', 'hotkey', 'keybinding'],
-      }),
-      tabItem('tabUsage', {
-        tab: 'Usage',
-        icon: GaugeIcon,
-        keywords: ['ai', 'limit', 'credits', 'reload', 'usage'],
-      }),
-      tabItem('tabBilling', {
-        tab: 'Billing',
-        icon: CreditCardIcon,
-        keywords: ['payment', 'subscription', 'invoice', 'plan'],
-      }),
-      tabItem('tabDownloads', {
-        tab: 'Downloads',
-        icon: DownloadIcon,
-        keywords: [
-          'download',
-          'install',
-          'desktop',
-          'mac',
-          'macos',
-          'linux',
-          'mobile',
-          'phone',
-          'ios',
-          'android',
-          'app',
-        ],
-      }),
-      NATIVE_APP_TAB_ITEM,
     ],
   },
   {

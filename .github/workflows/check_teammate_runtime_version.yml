@@ -29,7 +29,7 @@ jobs:
           // moves to a greater major or minor at patch 0. It guards the template
           // contract: when
           // the template's dependency fields (the ones the guest updater compares,
-          // `verify_revision` in nix/macro-box/files/agent-runtime-update) or
+          // `compatible_package` in tooling/teammates_admin/src/guest/transaction) or
           // packages/teammate's `muppetApi` change against the base (`BASE_REV`), the
           // teammate's major must go up, since agents on the old contract can't take
           // the new runtime. Ordinary runtime changes need no bump: the Teammate

@@ -98,10 +98,8 @@ fn computer(n: u128) -> ComputerId {
 #[test]
 fn a_request_names_distinct_computers_and_bounded_batches_and_waits() {
     assert!(request(vec![computer(1)]).validate().is_ok());
-    assert_eq!(
-        request(vec![]).validate(),
-        Err(StartUpgradeError::Computers)
-    );
+    // None stages the image and its goldens only.
+    assert!(request(vec![]).validate().is_ok());
     assert_eq!(
         request(vec![computer(1), computer(1)]).validate(),
         Err(StartUpgradeError::Computers)
