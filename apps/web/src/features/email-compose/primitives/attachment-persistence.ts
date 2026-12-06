@@ -133,19 +133,17 @@ export function createAttachmentPersistence(options: {
             // A prior DELETE might have failed after its intent was stored.
             // Verify those files before delivery instead of replaying the POST.
             options.attachments.replace(
-              options.attachments
-                .list()
-                .map((file) =>
-                  file.type === 'forwarded' &&
-                  file.registrationPending &&
-                  removed.has(forwardedAttachmentIntentKey(file))
-                    ? {
-                        ...file,
-                        registrationPending: false,
-                        registrationUnverified: true,
-                      }
-                    : file
-                )
+              options.attachments.list().map((file) =>
+                file.type === 'forwarded' &&
+                file.registrationPending &&
+                removed.has(forwardedAttachmentIntentKey(file))
+                  ? {
+                      ...file,
+                      registrationPending: false,
+                      registrationUnverified: true,
+                    }
+                  : file
+              )
             );
           }
           const attachments = options.attachments
@@ -451,18 +449,16 @@ export function createAttachmentPersistence(options: {
             } catch (error) {
               if (stillCurrent() && options.confirmRemoval)
                 state.replace(
-                  state
-                    .list()
-                    .map((item) =>
-                      item.type === 'forwarded' &&
-                      forwardedAttachmentIntentKey(item) === intent
-                        ? {
-                            ...item,
-                            registrationPending: false,
-                            registrationUnverified: true,
-                          }
-                        : item
-                    )
+                  state.list().map((item) =>
+                    item.type === 'forwarded' &&
+                    forwardedAttachmentIntentKey(item) === intent
+                      ? {
+                          ...item,
+                          registrationPending: false,
+                          registrationUnverified: true,
+                        }
+                      : item
+                  )
                 );
               throw error;
             }

@@ -168,9 +168,10 @@ it('preserves uploaded and forwarded descriptors through retirement, restart, an
       fileSize: 25,
     },
   ]);
-  expect(await drafts.restoreLocalAttachments(restored)).toEqual(
-    restored.attachments
-  );
+  expect(await drafts.restoreLocalAttachments(restored)).toEqual([
+    restored.attachments[0],
+    { ...restored.attachments[1], registrationPending: true },
+  ]);
   expect(restoredArgs).toMatchObject({
     draftId: original.draftId,
     localRevision: restored.revision,

@@ -563,6 +563,48 @@ it('restores forwarded files when only the body save has settled', async () => {
   ]);
 });
 
+it('restores a new forward after a fresh read drops its stale cached association', async () => {
+  const { draftResult } = await setup();
+  const cached = draftResult();
+  const { record } = cached.records[0];
+  record.attachmentsForwarded = [
+    {
+      __typename: 'GraphqlSoupEmailForwardedAttachment',
+      attachmentId: 'provider-file',
+      draftId: serverId,
+      providerAttachmentId: null,
+      messageProviderId: 'server-message',
+      filename: 'menu.txt',
+      mimeType: 'text/plain',
+      sizeBytes: 1,
+    },
+  ];
+  const local = workingCopy('synced');
+  const pending = {
+    type: 'forwarded' as const,
+    attachmentId: 'provider-file',
+    registrationIntent: 'new-forward',
+    registrationPending: true,
+    fileName: 'menu.txt',
+    mimeType: 'text/plain',
+    fileSize: 1,
+  };
+  local.attachments = [pending];
+  local.removedForwardedAttachments = [
+    { attachmentId: pending.attachmentId, registrationIntent: 'old-forward' },
+  ];
+  vi.mocked(readLocalDraft).mockResolvedValue(local);
+  mocks.readRecordsByKeys.mockResolvedValue(cached);
+  mocks.fetchFreshEmailThread.mockResolvedValue({
+    messages: [
+      { ...mapGraphqlEmailMessage(record), attachments_forwarded: [] },
+    ],
+  });
+
+  expect((await readEmailDraft(serverId))?.attachments).toEqual([pending]);
+  expect(clearRemovedForwardedReceipts).not.toHaveBeenCalled();
+});
+
 it.each(['removed', 'sent', 'replaced', 'unavailable', 'denied'] as const)(
   'reopens a draft with an older cache after its server state is %s',
   async (state) => {

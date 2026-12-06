@@ -126,9 +126,12 @@ export async function readEmailDraft(
     let workingCopy = local;
     let attachments;
     if (local && serverDraft && registeredForwarded) {
-      const missing = local.attachments
-        .filter((file) => file.type === 'forwarded')
-        .filter((file) => !registeredForwarded.has(file.attachmentId));
+      const forwarded = local.attachments.filter(
+        (file) => file.type === 'forwarded'
+      );
+      const missing = forwarded.filter(
+        (file) => !registeredForwarded.has(file.attachmentId)
+      );
       const hasReceipt = missing.some(
         (file) => file.registrationPending === false
       );
@@ -194,7 +197,7 @@ export async function readEmailDraft(
         const recoverable = [];
         const removed = new Set<string>();
         if (workingCopy) {
-          for (const file of missing) {
+          for (const file of forwarded) {
             if (savedIds.has(file.attachmentId)) continue;
             const removing = cancelled.has(forwardedAttachmentIntentKey(file));
             if (file.registrationPending === true && !removing)
