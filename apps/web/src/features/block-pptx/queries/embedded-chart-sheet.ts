@@ -1,4 +1,4 @@
-import type { ChartDataSource } from '@core/pptx-engine/types';
+import type { ChartDataRanges, ChartDataSource } from '@core/pptx-engine/types';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   ChartSheetEdit,
@@ -15,6 +15,8 @@ export function embeddedChartSheet(options: {
   embeddedBytes: (part: string) => Promise<Uint8Array>;
   commit: (edit: ChartSheetEdit) => Promise<unknown>;
   finish: () => void;
+  undoStructure: (before: ChartDataRanges, steps: number) => Promise<void>;
+  redoStructure: () => Promise<boolean>;
 }): ChartSheetSource {
   return {
     load: (signal) =>
@@ -41,5 +43,11 @@ export function embeddedChartSheet(options: {
         await options.commit(edit);
       }),
     finish: options.finish,
+    undoStructure: (before, steps) =>
+      Telemetry.span('pptx.chart_data.undo_structure', async (span) => {
+        span.setAttr('pptx.chart.undo_steps', steps);
+        await options.undoStructure(before, steps);
+      }),
+    redoStructure: options.redoStructure,
   };
 }

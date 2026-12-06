@@ -1,5 +1,5 @@
 /**
- * The JSON shapes exchanged with `pptx_engine` (crates/pptx_engine). They
+ * The JSON shapes exchanged with `pptx_engine` (crates/engines/pptx/pptx_engine). They
  * mirror `inspect::{DeckOutline, SlideOutline, ShapeOutline, TextLayoutInfo}`
  * and `edit::{EditOp, EditResult}`; field names are the serde camelCase
  * spellings. Lengths are in points (1/72 inch) in slide coordinates.
@@ -280,7 +280,7 @@ export interface ChartCellEdit {
   value: ChartCellValue;
 }
 
-/** A chart type new charts and setChartType accept. */
+/** A chart type new charts accept. */
 export type EditableChartKind =
   | 'bar'
   | 'column'
@@ -289,9 +289,42 @@ export type EditableChartKind =
   | 'doughnut'
   | 'area';
 
+/** A chart type setChartType accepts. */
+export type ChartTypeKind =
+  | EditableChartKind
+  | 'scatter'
+  | 'bubble'
+  | 'radar'
+  | 'stock'
+  | 'surface';
+
+/** A chart type a series of a combination chart can take. */
+export type CombinedChartKind = 'bar' | 'column' | 'line' | 'area';
+
+/** A scatter, radar, or surface chart's variant. */
+export type ChartStyle =
+  | 'marker'
+  | 'lineMarker'
+  | 'line'
+  | 'smoothMarker'
+  | 'smooth'
+  | 'standard'
+  | 'filled'
+  | '3d'
+  | 'wireframe3d'
+  | 'contour'
+  | 'wireframeContour';
+
 export interface ChartSeriesData {
   name: string;
+  /** One value per category; a scatter or bubble series' y values. */
   values: (number | null)[];
+  /** A scatter or bubble series' x values (kept when omitted). */
+  x?: (number | null)[];
+  /** A bubble series' sizes (kept when omitted). */
+  sizes?: (number | null)[];
+  /** For a new series of a combination: the index of its plot. */
+  plot?: number;
 }
 
 export interface ShapeOutline {
@@ -1092,8 +1125,19 @@ export type EditOp =
     } & ShapeTarget)
   | ({
       op: 'setChartType';
-      kind: EditableChartKind;
+      kind: ChartTypeKind;
       grouping?: ChartGrouping;
+      style?: ChartStyle;
+    } & ShapeTarget)
+  /** Moves one series into a bar, column, line, or area plot (Combo). */
+  | ({
+      op: 'setSeriesChartType';
+      /** Index in the outline's `series`. */
+      series: number;
+      kind: CombinedChartKind;
+      grouping?: ChartGrouping;
+      /** On the secondary axis (kept when omitted). */
+      secondaryAxis?: boolean;
     } & ShapeTarget)
   | ({
       op: 'formatChart';
@@ -1443,10 +1487,41 @@ export interface EditResult {
 }
 
 /**
- * A collaborative presentation's shared maps: container → key → value
- * (`pptx_engine::collab::Entries`).
+ * The collaborative layouts (`pptxMeta.format`): 1 keeps every shape whole;
+ * 2 shares slide shapes' text bodies as rich texts in `pptxText`.
  */
-export type CollabEntries = Record<string, Record<string, string>>;
+export type CollabFormat = 1 | 2;
+
+/** One op of a rich-text delta (Quill's format, as Loro reads and writes it). */
+export type TextDeltaOp =
+  | { insert: string; attributes?: Record<string, string> }
+  | { delete: number }
+  | { retain: number; attributes?: Record<string, string | null> };
+
+/**
+ * A shared text body (format 2): the XML it was first shared as and the
+ * hash of its content then, its element name, its head (`a:bodyPr`,
+ * `a:lstStyle`), and its rich text as a delta of inserts.
+ */
+export interface TextEntry {
+  raw: string;
+  hash: string;
+  tag: string;
+  head: string;
+  text: TextDeltaOp[];
+}
+
+/**
+ * A collaborative presentation's shared maps: container → key → value
+ * (`pptx_engine::collab::Entries`), and in format 2 the shared texts.
+ */
+export interface CollabEntries {
+  [container: string]:
+    | Record<string, string>
+    | Record<string, TextEntry>
+    | undefined;
+  pptxText?: Record<string, TextEntry>;
+}
 
 /** One shared-map entry written, or deleted when `value` is absent or null. */
 export interface EntryChange {
@@ -1454,6 +1529,18 @@ export interface EntryChange {
   key: string;
   value?: string | null;
 }
+
+/**
+ * A change to one shared text (format 2): new or replaced whole, edited (a
+ * delta counted in UTF-16 units, and the head when it changed), or gone.
+ */
+export type TextChange =
+  | { text: string; op: 'set'; entry: TextEntry }
+  | { text: string; op: 'update'; head?: string; delta?: TextDeltaOp[] }
+  | { text: string; op: 'delete' };
+
+/** One change to the shared maps (`pptx_engine::collab::CollabChange`). */
+export type CollabChange = EntryChange | TextChange;
 
 /** One sub-path of a preset shape outline (SVG path data in points). */
 export interface PresetPath {

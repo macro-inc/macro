@@ -6,10 +6,10 @@ area: "agent-egress"
 crates:
   - "agent_egress"
 paths:
-  - "crates/agent_egress/src/domain/service.rs"
-  - "crates/agent_egress/src/domain/service/actor.rs"
-  - "crates/agent_egress/src/domain/service/test.rs"
-  - "crates/agent_egress/src/domain/service/test/actor.rs"
+  - "crates/ai/teammates/agent_egress/core/src/service.rs"
+  - "crates/ai/teammates/agent_egress/core/src/service/actor.rs"
+  - "crates/ai/teammates/agent_egress/core/src/service/test.rs"
+  - "crates/ai/teammates/agent_egress/core/src/service/test/actor.rs"
 severity: user-facing
 source: written
 ---

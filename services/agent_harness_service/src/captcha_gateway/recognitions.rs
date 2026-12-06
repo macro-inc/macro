@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use ai_usage::UsageRecorder;
+use ai_usage_core::UsageRecorder;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;

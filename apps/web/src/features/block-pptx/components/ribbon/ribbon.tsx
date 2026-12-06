@@ -78,6 +78,8 @@ export interface RibbonEnv {
   openFormatPane: (
     section?: 'shape' | 'effects' | 'picture' | 'text' | 'size' | 'background'
   ) => void;
+  /** Whether the format pane is open (a phone shows it as a sheet). */
+  formatPaneOpen: () => boolean;
   /** View ▸ Show: ruler, gridlines, guides, and grid snapping. */
   view: ViewOptionsState;
   /** The Selection Pane (Arrange ▸ Selection Pane, Alt+F10). */
@@ -136,6 +138,18 @@ export interface RibbonEnv {
 
 const RibbonContext = createContext<RibbonEnv>();
 
+/** Gives ribbon tab contents shown outside the ribbon (the phone's ribbon sheet) their env. */
+export function RibbonProvider(props: {
+  env: RibbonEnv;
+  children: JSX.Element;
+}) {
+  return (
+    <RibbonContext.Provider value={props.env}>
+      {props.children}
+    </RibbonContext.Provider>
+  );
+}
+
 export function useRibbon(): RibbonEnv {
   const env = useContext(RibbonContext);
   if (!env) throw new Error('RibbonProvider is required');
@@ -187,7 +201,12 @@ function createRibbonFit(refocus: () => void) {
       .sort(byPosition)
       .reverse()
       .flatMap((group) => STEPS.map((step) => `${group.id}|${step}`));
-  const collapsed = createLabelCollapse(row, steps, { watchContent: true });
+  // A group stays folded or shrunk only while the row needs it: a step taken
+  // for a wider group to its right is undone once later steps made room.
+  const collapsed = createLabelCollapse(row, steps, {
+    watchContent: true,
+    restore: true,
+  });
   const layout: RibbonLayout = {
     refocus,
     register(label, element) {

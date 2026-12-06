@@ -1,5 +1,5 @@
 use super::*;
-use teams::domain::model::{BillingCadence, SubscriptionTerms};
+use {teams_core::model::BillingCadence, teams_core::model::SubscriptionTerms};
 
 /// A team whose subscription read answers with `answer`.
 #[derive(Clone)]

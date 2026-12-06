@@ -4,9 +4,9 @@ import type { MailboxArea } from '../../capabilities/mailbox/context.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 
 /**
- * Where the mailbox's events come from: `mail` is each message that arrived
- * in the agent's own mailbox, and on each (re)open of the stream, the ones
- * missed while it was down.
+ * Where the mailbox's events come from: `mail` is each message Macro let
+ * wake the agent, found by the catch-up at start and the one each
+ * `mail.received` server event runs (`handlers/teammate-events.ts`).
  */
 export const mailboxSources = (context: Pick<MailboxArea, 'incomingMail'>) =>
   behavior().source({
