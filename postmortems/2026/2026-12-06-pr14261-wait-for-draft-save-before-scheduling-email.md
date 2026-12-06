@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14261
 title: "fix(email): wait for the draft save before scheduling"
 date: 2026-12-06
 area: "email"
