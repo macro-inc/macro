@@ -1549,7 +1549,6 @@ export default {
     guestListHidden: 'Elenco invitati nascosto',
     newGuests: 'Nuovi invitati',
     invitedGuests: 'Invitati attuali',
-    removeGuest: 'Rimuovi {{name}}',
     add: 'Aggiungi',
     removeNotification: 'Rimuovi notifica {{offset}}',
     otherNotificationsPreserved: {

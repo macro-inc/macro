@@ -28,6 +28,7 @@ const INPUT_GROUP_SIZE_VARIANTS: Record<InputSize, string> = {
   lg: 'h-9 text-base',
   xl: 'h-12 text-base',
   field: 'h-9 text-base',
+  select: 'h-9 text-sm',
 };
 
 const INPUT_GROUP_ADDON_PADDING: Record<
@@ -64,6 +65,11 @@ const INPUT_GROUP_ADDON_PADDING: Record<
     end: 'pe-3',
     buttonEnd: '[&:has([data-button])]:pe-0.5',
   },
+  select: {
+    start: 'ps-3',
+    end: 'pe-3',
+    buttonEnd: '[&:has([data-button])]:pe-0.5',
+  },
 };
 
 // Touch keeps its original addon inset; desktop matches the pill Input.
@@ -77,6 +83,7 @@ const TOUCH_INPUT_GROUP_ADDON_PADDING: Record<
   lg: { start: 'ps-3', end: 'pe-3' },
   xl: { start: 'ps-4', end: 'pe-4' },
   field: { start: 'ps-3', end: 'pe-3' },
+  select: { start: 'ps-3', end: 'pe-3' },
 };
 
 const INPUT_GROUP_BUTTON_SIZE: Record<InputSize, ButtonSize> = {
@@ -86,6 +93,7 @@ const INPUT_GROUP_BUTTON_SIZE: Record<InputSize, ButtonSize> = {
   lg: 'md',
   xl: 'lg',
   field: 'sm',
+  select: 'sm',
 };
 
 /** Canonical variants for a framed input composition. */
@@ -199,7 +207,9 @@ function InputGroupRoot(props: InputGroupProps) {
             size: size(),
             variant: grouped() ? 'bare' : variant(),
           }),
-          isTouchDevice() ? 'rounded-lg' : 'rounded-full',
+          isTouchDevice() || size() === 'select'
+            ? 'rounded-lg'
+            : 'rounded-full',
           grouped() &&
             'flex-1 rounded-none border-0 bg-transparent outline-none has-[[data-slot=input-group-control]:focus-visible]:ring-0',
           grouped() &&

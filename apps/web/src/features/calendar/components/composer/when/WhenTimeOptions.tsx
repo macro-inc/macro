@@ -54,7 +54,7 @@ export function WhenTimeOptions(props: {
               }
               class={cn(
                 'flex items-center justify-between gap-3',
-                option.id === props.selectedId && 'bg-selected! text-accent'
+                option.id === props.selectedId && 'bg-ink/6! text-ink'
               )}
               onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
@@ -68,7 +68,7 @@ export function WhenTimeOptions(props: {
               </Show>
               <span class="w-4 shrink-0">
                 <Show when={option.id === props.selectedId}>
-                  <CheckIcon class="size-4 text-accent" />
+                  <CheckIcon class="size-3.5 text-accent" />
                 </Show>
               </span>
             </Dropdown.ItemFrame>

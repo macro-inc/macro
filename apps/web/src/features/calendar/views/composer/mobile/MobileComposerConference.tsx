@@ -1,49 +1,36 @@
-import { t } from '@app/lib/i18n';
-import VideoIcon from '@icon/system/regular/video-camera.svg';
-import { For } from 'solid-js';
-import { PhoneMenu } from '../../../components/composer/phone-menu/PhoneMenu';
-import { PhoneMenuChoice } from '../../../components/composer/phone-menu/PhoneMenuChoice';
+import { SheetRow } from '@components/app/mobile/SheetRow';
+import { CallMark } from '../../../components/call/CalendarCallPresentation';
+import { MobileCallEditor } from '../../../components/call/CallEditor';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
-import { createComposerConference } from '../../../primitives/create-composer-conference';
 
 export function MobileComposerConference() {
   const model = useCalendarComposer();
-  const menus = usePhoneComposerMenu();
-  const conference = createComposerConference({
-    provider: () => model.capabilities()?.conferenceProvider,
-    value: () => model.state().conference,
-    canKeepExisting: () =>
-      model.controller.initialConferenceChoice() === 'existing',
-    keepOrRemoveOnly: model.conferenceLocked,
-    disabled: () => model.fieldIsDisabled('conference'),
-    onChange: (value) => model.controller.setField('conference', value),
-  });
+  const existing = () => {
+    const kind = model.controller.initialConferenceChoice();
+    const conference = model.existingConference();
+    if (kind === 'none' || !conference) return undefined;
+    return { kind, url: conference.url };
+  };
+  const kind = () => model.state().conference;
   return (
-    <PhoneMenu
-      menu="call"
-      title={t('calendar.conferencing')}
-      icon={<VideoIcon class="size-4" />}
-      value={
-        model.state().conference === 'none' && !model.conferenceLocked()
-          ? t('calendar.addMeetingLink')
-          : conference.selected()?.label
+    <SheetRow
+      icon={
+        <span class="flex h-8 items-center">
+          <CallMark kind={kind() === 'none' ? undefined : kind()} />
+        </span>
       }
-      placeholder={model.state().conference === 'none'}
-      disabled={model.fieldIsDisabled('conference')}
+      class="items-start py-1.5"
     >
-      <For each={conference.choices()}>
-        {(choice) => (
-          <PhoneMenuChoice
-            label={choice.label}
-            selected={choice.value === model.state().conference}
-            onChoose={() => {
-              conference.choose(choice.value);
-              menus.close();
-            }}
-          />
-        )}
-      </For>
-    </PhoneMenu>
+      <MobileCallEditor
+        provider={model.capabilities()?.conferenceProvider}
+        macroEnabled={model.macroCallsEnabled()}
+        value={model.state().conference}
+        original={model.controller.initialConferenceChoice()}
+        hasChoice={model.controller.conferenceHasChoice()}
+        existing={existing()}
+        disabled={model.fieldIsDisabled('conference')}
+        onChange={(choice) => model.controller.setField('conference', choice)}
+      />
+    </SheetRow>
   );
 }

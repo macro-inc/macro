@@ -1451,7 +1451,6 @@ export default {
     guestListHidden: 'Danh sách khách bị ẩn',
     newGuests: 'Khách mới',
     invitedGuests: 'Khách đã mời',
-    removeGuest: 'Xóa {{name}}',
     add: 'Thêm',
     removeNotification: 'Xóa thông báo: {{offset}}',
     otherNotificationsPreserved: {

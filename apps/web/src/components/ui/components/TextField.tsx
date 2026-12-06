@@ -1,4 +1,6 @@
 import { TextField as KobalteTextField } from '@kobalte/core/text-field';
+import { mergeRefs } from '@solid-primitives/refs';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import type { ComponentProps, ValidComponent } from 'solid-js';
 import { For, Match, Switch, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
@@ -56,7 +58,20 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
   const [local, rest] = splitProps(props as TextFieldTextAreaProps, [
     'class',
     'variant',
+    'ref',
   ]);
+  // Kobalte sizes an auto-resizing textarea only when its value changes, so
+  // one measured before its container had a width stays too tall.
+  let textarea: HTMLTextAreaElement | undefined;
+  let measuredWidth = 0;
+  createResizeObserver(
+    () => (rest.autoResize ? textarea : undefined),
+    ({ width }) => {
+      if (!textarea || width === measuredWidth) return;
+      measuredWidth = width;
+      fitTextAreaHeight(textarea);
+    }
+  );
 
   const treatment = () => {
     if (local.variant === 'title')
@@ -68,6 +83,9 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
   return (
     <KobalteTextField.TextArea
       data-slot="text-field-textarea"
+      ref={mergeRefs((element: HTMLTextAreaElement) => {
+        textarea = element;
+      }, local.ref)}
       class={cn(
         'flex w-full resize-none text-ink caret-current outline-none',
         treatment(),
@@ -80,6 +98,15 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
       {...rest}
     />
   );
+}
+
+/** Kobalte's own measure: the content height plus the borders. */
+function fitTextAreaHeight(element: HTMLTextAreaElement) {
+  const overflow = element.style.overflow;
+  element.style.overflow = 'hidden';
+  element.style.height = 'auto';
+  element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
+  element.style.overflow = overflow;
 }
 
 /** Shared quiet field surface for native and rich-text composer inputs. */

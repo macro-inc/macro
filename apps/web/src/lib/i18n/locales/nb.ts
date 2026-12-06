@@ -1501,7 +1501,6 @@ export default {
     guestListHidden: 'Gjestelisten er skjult',
     newGuests: 'Nye gjester',
     invitedGuests: 'Inviterte gjester',
-    removeGuest: 'Fjern {{name}}',
     add: 'Legg til',
     removeNotification: 'Fjern påminnelsen {{offset}}',
     otherNotificationsPreserved: {

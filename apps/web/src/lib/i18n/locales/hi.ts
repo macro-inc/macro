@@ -1469,7 +1469,6 @@ export default {
     guestListHidden: 'मेहमानों की सूची छिपी है',
     newGuests: 'नए मेहमान',
     invitedGuests: 'आमंत्रित मेहमान',
-    removeGuest: '{{name}} को हटाएं',
     add: 'जोड़ें',
     removeNotification: '{{offset}} वाली सूचना हटाएं',
     otherNotificationsPreserved: {

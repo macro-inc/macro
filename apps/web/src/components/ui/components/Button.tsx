@@ -25,7 +25,8 @@ import { Tooltip } from './Tooltip';
 const buttonFrames = {
   primary:
     'bg-button-primary-bg text-button-primary-ink border-transparent shadow-button',
-  value: 'bg-control text-ink border-transparent shadow-none',
+  value:
+    'bg-control text-ink border-transparent aria-invalid:border-failure shadow-none',
   accent:
     'bg-button-accent-bg text-button-accent-ink border-transparent shadow-button',
   secondary: cn(
@@ -120,7 +121,9 @@ const buttonStyles = createVariants(
       sheet: 'min-h-11 touch:min-h-11 px-4 py-2 text-base',
       'sheet-row': 'min-h-11 touch:min-h-11 px-0 py-2 text-base font-normal',
       field: 'h-9 px-3 text-base font-normal',
-      select: 'h-8 min-w-0 justify-between rounded-lg px-3 text-sm font-normal',
+      select: 'h-9 min-w-0 justify-between rounded-lg px-3 text-sm font-normal',
+      summary:
+        'min-h-9 min-w-0 flex-col items-start justify-center gap-0 whitespace-normal rounded-lg px-3 py-1 text-left text-sm font-normal',
       'icon-lg': iconControlSizes.lg,
       'icon-xl': iconControlSizes.xl,
     },

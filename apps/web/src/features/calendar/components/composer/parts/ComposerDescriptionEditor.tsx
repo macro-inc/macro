@@ -1,8 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Scroll, TextField } from '@ui';
-import { type ComponentProps, Show } from 'solid-js';
+import { cn, TextField } from '@ui';
+import type { ComponentProps } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
@@ -18,6 +18,8 @@ export type ComposerDescriptionEditorProps = Pick<
   inputRef?: (element: HTMLDivElement) => void;
   minLines?: number;
   plain?: boolean;
+  /** Unfilled: the text at rest. It stays editable, so focusing it edits. */
+  resting?: boolean;
 };
 
 export function ComposerDescriptionEditor(
@@ -41,8 +43,10 @@ export function ComposerDescriptionEditor(
         );
       }}
       resolveAppLink={props.resolveAppLink}
-      placeholder={t('calendar.addDescription')}
+      placeholder={t('calendar.descriptionPlaceholder')}
       portalScope="local"
+      // Opening the field continues the text: the caret goes to its end.
+      focusCaret="rootEnd"
       // A form field: Tab and Shift+Tab move to the next or previous control
       // instead of indenting, and Escape steps out to the next control
       // instead of blurring onto the page. On touch, Escape (Android's Back)
@@ -63,11 +67,13 @@ export function ComposerDescriptionEditor(
   );
   return (
     <TextField.Surface
-      class={
-        props.plain
-          ? 'min-h-0 rounded-lg border-0 bg-transparent px-3 py-1 shadow-none hover:bg-hover focus-within:bg-active'
-          : undefined
-      }
+      data-slot="composer-text-surface"
+      data-disabled={model.fieldIsDisabled('description') || undefined}
+      class={cn(
+        // The text's paragraphs carry their own 6px margins.
+        props.plain ? 'min-h-9 px-3 py-0' : 'px-3 py-2',
+        props.resting && 'bg-transparent'
+      )}
       style={{
         '--composer-description-min-height': props.plain
           ? '1.25rem'
@@ -76,20 +82,7 @@ export function ComposerDescriptionEditor(
             : '2.5rem',
       }}
     >
-      <Show when={props.plain} fallback={editor()}>
-        <Scroll
-          fill={false}
-          autoHide={false}
-          class="max-h-30"
-          viewportProps={{
-            class: 'max-h-30',
-            'data-composer-description-scroll': '',
-          }}
-          contentProps={{ class: 'pr-2' }}
-        >
-          {editor()}
-        </Scroll>
-      </Show>
+      {editor()}
     </TextField.Surface>
   );
 }

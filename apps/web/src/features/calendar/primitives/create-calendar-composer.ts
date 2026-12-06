@@ -11,7 +11,10 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { EventEditorDisabledFields } from '../components/composer/event-form-model';
-import { eventDateValidationError } from '../components/composer/event-form-model';
+import {
+  eventDateValidationError,
+  eventRangeErrorField,
+} from '../components/composer/event-form-model';
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
 import type { CalendarComposerOptions } from '../core/composer';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
@@ -57,10 +60,11 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     return pastEventWarning() ? ids.pastEventWarning : undefined;
   };
   const capabilities = () => controller.selectedCalendarOption()?.capabilities;
+  const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
   const conferenceLocked = () => {
     if (!isEdit() || capabilities()?.removeConference !== false) return false;
     const original = controller.initialConferenceChoice();
-    return original === 'microsoft_teams' || original === 'existing';
+    return original === 'microsoft_teams';
   };
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
@@ -84,6 +88,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const timeZoneRangeInvalid = () =>
     controller.canSave() && !preparedSubmission();
   const canSave = () => controller.canSave() && !timeZoneRangeInvalid();
+  // A time a daylight-saving change skips names no single control.
+  const rangeErrorField = () =>
+    eventRangeErrorField(
+      state(),
+      controller.dateRangeIssue() !== undefined &&
+        controller.dateRangeIssue() !== 'skipped-zone-time'
+    );
   const metadataIsDisabled = () => {
     if (formIsDisabled() || detailsLocked()) return true;
     return fieldIsReadOnly('title');
@@ -168,6 +179,12 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const guests = {
     options: controller.guestOptions,
+    get organizer() {
+      return options.organizer;
+    },
+    get attendees() {
+      return options.attendees;
+    },
     get selected() {
       return controller.selectedGuests();
     },
@@ -282,6 +299,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     isDirty,
     canSave,
     timeZoneRangeInvalid,
+    rangeErrorField,
     metadataIsDisabled,
     visibilityIsDisabled,
     timeZoneIsDisabled,
@@ -306,10 +324,12 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     detailsLocked,
     pastEventWarning,
     capabilities,
+    macroCallsEnabled,
     calendarColor: () =>
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    existingConference: () => options.existingConference,
     conferenceRemovalPending,
     undoConferenceRemoval,
     isOutOfOffice,

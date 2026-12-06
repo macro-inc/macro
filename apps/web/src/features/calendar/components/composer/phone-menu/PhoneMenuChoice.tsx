@@ -18,6 +18,7 @@ export function PhoneMenuChoice(props: {
       size="sheet-row"
       fullWidth
       class="justify-start gap-3 px-3 text-left font-normal"
+      classList={{ 'bg-ink/6': props.selected }}
       aria-pressed={props.selected}
       disabled={props.disabled}
       onPointerDown={(event) => event.preventDefault()}
@@ -33,7 +34,7 @@ export function PhoneMenuChoice(props: {
       </span>
       {props.status}
       <Show when={props.selected}>
-        <CheckIcon class="size-4 shrink-0" />
+        <CheckIcon class="size-3.5 shrink-0 text-accent" />
       </Show>
     </Button>
   );

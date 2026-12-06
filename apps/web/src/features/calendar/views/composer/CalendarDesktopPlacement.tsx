@@ -86,7 +86,7 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
     <ComposerTaskTabContext.Provider value={taskTab}>
       <div
         ref={root}
-        class="flex min-h-0 flex-1 flex-col gap-4"
+        class="flex min-h-0 flex-1 flex-col"
         // The basis, not the height: the popover sizes to its content, and a
         // flex item there takes its basis and ignores its height.
         style={heldHeight() ? { 'flex-basis': `${heldHeight()}px` } : undefined}

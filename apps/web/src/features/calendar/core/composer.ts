@@ -1,4 +1,5 @@
 import type { CalendarUpdateScope } from '@service-email/client';
+import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import type { CalendarEventFormController } from '../components/composer/create-calendar-event-form-controller';
 import type {
   EventEditorDisabledFields,
@@ -20,6 +21,11 @@ export interface CreatedCalendarEvent {
 export interface CalendarComposerOptions {
   controller: CalendarEventFormController;
   pending: boolean;
+  macroCallsEnabled?: boolean;
+  /** Original saved link, never a draft link generated before save. */
+  existingConference?: {
+    url: string;
+  };
   disabled?: boolean;
   isEdit?: boolean;
   /** A new event waiting for its first writable calendar to finish importing. */
@@ -30,6 +36,8 @@ export interface CalendarComposerOptions {
   initialMetadata?: ComposerInitialMetadata;
   disabledFields?: EventEditorDisabledFields;
   addOnlyGuests?: boolean;
+  organizer?: { email: string; name?: string };
+  attendees?: CalendarAttendee[];
   guestsReadOnlyReason?: string;
   guestListHidden?: boolean;
   guestPolicyEditable?: boolean;

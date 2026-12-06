@@ -1463,7 +1463,6 @@ export default {
     guestListHidden: 'ゲストリストは非表示です',
     newGuests: '新しいゲスト',
     invitedGuests: '招待済みのゲスト',
-    removeGuest: '{{name}}を削除',
     add: '追加',
     removeNotification: '{{offset}}の通知を削除',
     otherNotificationsPreserved: {

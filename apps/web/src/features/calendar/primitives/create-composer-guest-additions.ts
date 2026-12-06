@@ -9,10 +9,6 @@ export function createComposerGuestAdditions(options: {
   disabled: Accessor<boolean>;
   onChange: (added: SelectedEventEditorGuest[]) => void;
 }) {
-  const isCurrent = (guest: SelectedEventEditorGuest) =>
-    options
-      .current()
-      .some((current) => composerGuestKey(current) === composerGuestKey(guest));
   const replace = (picked: SelectedEventEditorGuest[]) => {
     if (options.disabled()) return;
     const seen = new Set(options.current().map(composerGuestKey));
@@ -31,20 +27,7 @@ export function createComposerGuestAdditions(options: {
       return;
     options.onChange(next);
   };
-  return {
-    excluded: () => [...options.current(), ...options.added()],
-    canRemove: (guest: SelectedEventEditorGuest) => !isCurrent(guest),
-    replace,
-    add: (picked: SelectedEventEditorGuest[]) =>
-      replace([...options.added(), ...picked]),
-    remove: (guest: SelectedEventEditorGuest) => {
-      if (options.disabled() || isCurrent(guest)) return;
-      const key = composerGuestKey(guest);
-      replace(
-        options.added().filter((added) => composerGuestKey(added) !== key)
-      );
-    },
-  };
+  return { replace };
 }
 
 /** Shared projection for fixed guests and editable additions across composer layouts. */

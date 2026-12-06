@@ -23,7 +23,7 @@ export function whenSummary(
   allDay: boolean,
   format: ClockFormat,
   locale?: string,
-  joiner = ' @ '
+  joiner = ', '
 ) {
   const first = whenDateLabel(start, locale);
   const sameDay = start.slice(0, 10) === end.slice(0, 10);
@@ -32,10 +32,9 @@ export function whenSummary(
   const range = timeRangeFromValue({ start, end, allDay });
   if (!range) return first;
   const { start: from, end: to } = range;
-  // Its clock stays the browser's, like the composer's time fields beside it,
-  // until both move to the interface language.
-  if (sameDay) return `${first}${joiner}${formatClockRange(from, to, format)}`;
+  if (sameDay)
+    return `${first}${joiner}${formatClockRange(from, to, format, { locale })}`;
   const clock = (date: Date) =>
-    formatClockTime(date, format, { compact: true });
+    formatClockTime(date, format, { compact: true, locale });
   return `${first}${joiner}${clock(from)} – ${whenDateLabel(end, locale)}${joiner}${clock(to)}`;
 }

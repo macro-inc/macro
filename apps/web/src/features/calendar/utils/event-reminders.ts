@@ -24,6 +24,24 @@ export const REMINDER_PRESET_MINUTES = [
   minutesInWeek,
 ];
 
+/** Parse the inline custom reminder without accepting fractional or unsafe offsets. */
+export function customReminderMinutes(
+  amount: string,
+  unit: 'minutes' | 'hours' | 'days'
+): number | undefined {
+  if (amount.trim() === '') return undefined;
+  const value = Number(amount);
+  const multiplier = { minutes: 1, hours: minutesInHour, days: minutesInDay }[
+    unit
+  ];
+  const minutes = value * multiplier;
+  return Number.isSafeInteger(value) &&
+    value >= 0 &&
+    Number.isSafeInteger(minutes)
+    ? minutes
+    : undefined;
+}
+
 /** A translated label for a single reminder offset. */
 export function formatReminderOffset(minutes: number): string {
   if (minutes === 0) return t('calendar.reminderAtStart');

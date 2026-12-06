@@ -1508,7 +1508,6 @@ export default {
     guestListHidden: 'Vierasluettelo on piilotettu',
     newGuests: 'Uudet vieraat',
     invitedGuests: 'Kutsutut vieraat',
-    removeGuest: 'Poista {{name}}',
     add: 'Lisää',
     removeNotification: 'Poista muistutus ({{offset}})',
     otherNotificationsPreserved: {

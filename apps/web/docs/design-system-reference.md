@@ -246,6 +246,7 @@ mock; prefer not mocking `@ui`.
   toast. Toast "Link copied to clipboard" only for a keyboard shortcut or
   command-menu copy. Copy helpers report failures and resolve to whether they
   copied.
+  Set `CopyButton.copiedTooltip` when the tooltip must show temporary success text.
 - Top-level More-menu actions take one shared interface icon, the same glyph
   for the same action in header, context, and mobile menus, per the
   [canonical action icons](../src/components/icon/system/README.md#menu-action-icons);

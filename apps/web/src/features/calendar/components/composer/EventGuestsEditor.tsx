@@ -5,9 +5,11 @@ import XIcon from '@icon/system/regular/x.svg';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { Button } from '@ui';
 import { type Accessor, createMemo, For, type JSX, Show } from 'solid-js';
+import { BusyIndicator } from '../BusyIndicator';
 import {
   type EventEditorGuestOption,
   guestEmail,
+  initialGuestOptions,
   type SelectedEventEditorGuest,
 } from './event-form-model';
 
@@ -87,6 +89,10 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** Marks a listed person busy during the event. */
+  busy?: (id: string) => boolean;
+  /** Called for each listed person while their row is on screen. */
+  onRowShown?: (id: string) => void;
 }) {
   const known = () => [...(props.excluded ?? []), ...props.selected];
   const users = createMemo((): IUser[] => {
@@ -133,6 +139,24 @@ export function EventGuestPicker(props: {
         );
       }}
       onClose={props.onClose}
+      onPasteText={(text) => {
+        // A pasted list adds every address in it; a single one is a search.
+        if (!/[,;\s]/.test(text.trim())) return false;
+        const listed = new Set(known().map(guestKey));
+        const added = initialGuestOptions(text, props.options()).filter(
+          (guest) => !listed.has(guestKey(guest))
+        );
+        if (added.length === 0) return false;
+        props.onChange([...props.selected, ...added]);
+        return true;
+      }}
+      rowAccessory={
+        props.busy &&
+        ((entity) => {
+          props.onRowShown?.(entity.id);
+          return <BusyIndicator busy={props.busy?.(entity.id) === true} />;
+        })
+      }
     />
   );
 }

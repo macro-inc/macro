@@ -4,7 +4,7 @@ import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { InlineCheckbox } from '@ui';
-import { createEffect, Show } from 'solid-js';
+import { createEffect, type JSX, Show } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -54,6 +54,8 @@ export function PropertyEntityRow(props: {
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
+  /** A status mark after the name. */
+  accessory?: JSX.Element;
   onToggle: () => void;
   onMouseEnter: () => void;
 }) {
@@ -67,7 +69,7 @@ export function PropertyEntityRow(props: {
   return (
     <>
       <Show when={props.divider}>
-        <div class="my-1 border-t border-edge-muted" />
+        <div class="my-1 border-t border-edge-divider" />
       </Show>
       <Show when={props.heading}>
         {(heading) => (
@@ -162,6 +164,7 @@ export function PropertyEntityRow(props: {
               <Entity.Title entity={props.entity.data as EntityData} />
             </Show>
           </span>
+          {props.accessory}
           <Show when={isBotPrincipalId(props.entity.id)}>
             <span class="shrink-0 text-xs text-ink-muted">Agent</span>
           </Show>

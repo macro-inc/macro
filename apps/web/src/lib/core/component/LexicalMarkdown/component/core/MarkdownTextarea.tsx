@@ -54,7 +54,10 @@ import {
   trailingParagraphPlugin,
 } from '../../plugins';
 import { checkboxToTaskPlugin } from '../../plugins/checkbox-to-task';
-import { restoreFocusPlugin } from '../../plugins/restore-focus';
+import {
+  type RestoreFocusDefault,
+  restoreFocusPlugin,
+} from '../../plugins/restore-focus';
 import type { MentionLinkResolver } from '../../plugins/text-paste/textPastePlugin';
 import { createMenuOperations } from '../../shared/inlineMenu';
 import {
@@ -124,6 +127,8 @@ interface MarkdownTextareaProps {
   onTab?: (e: KeyboardEvent) => boolean;
   captureEditor?: (editor: LexicalEditor) => void;
   onInitialized?: (editor: LexicalEditor) => void;
+  /** Where focusing the editor from code puts the caret; the start by default. */
+  focusCaret?: RestoreFocusDefault;
   onFocusReady?: (focusFn: () => void) => void;
   onFocusLeaveStart?: (e: KeyboardEvent) => void;
   onFocusLeaveEnd?: (e: KeyboardEvent) => void;
@@ -262,7 +267,7 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
     .state<string>(setMarkdownState, 'markdown')
     .history(400)
     .use(trailingParagraphPlugin())
-    .use(restoreFocusPlugin())
+    .use(restoreFocusPlugin(props.focusCaret))
     .use(checkboxToTaskPlugin())
     .use(mediaPlugin())
     .use(

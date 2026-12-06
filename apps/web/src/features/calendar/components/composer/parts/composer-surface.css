@@ -1,13 +1,50 @@
 @reference "../../../../../index.css";
 
-/* The outline paints after descendants and bypasses glass's zero-width border
-   and masked rim. Keep it inside the real host without changing card geometry. */
-[data-calendar-composer-surface],
-.elevated-surface:has(.calendar-composer),
-.mobile-sheet:has(.calendar-composer),
-[data-calendar-tool-composer] {
-  @variant dark-mode {
-    outline: 1px solid var(--border-secondary);
-    outline-offset: -1px;
+
+[data-calendar-composer-positioner][data-composer-motion='true'] {
+  transition: transform 160ms ease-out, top 160ms ease-out, left 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-calendar-composer-positioner][data-composer-motion='true'] {
+    transition: none;
   }
+}
+
+.calendar-view .fc .calendar-composer-preview {
+  border-style: dashed;
+}
+
+
+/* Fields, selects, menu triggers and menus draw no focus outline (neutral or
+   accent): a field shows focus by its fill and an open menu by the menu.
+   Keyboard focus on a trigger shows the hover fill instead. An invalid field
+   keeps its failure edge. */
+:is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
+  --color-input-focus: transparent;
+  --composer-hover: var(--button-tertiary-hover);
+
+  & :is(input, [data-slot='input-group'], [data-slot='time-field'], [data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant]), [role='combobox'], [role='menu'], [role='listbox']) {
+    --tw-ring-color: transparent;
+    --tw-inset-ring-color: transparent;
+    outline: none;
+  }
+
+  /* One hover for every interactive field: the row's hover fill, laid over
+     whatever the control rests on (nothing, or its value fill). Rows already
+     take it as their background. */
+  @media (hover: hover) {
+    & :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant]), [data-slot='input']:not([role='combobox']), [data-slot='input-group'], [data-slot='time-field'], [data-slot='composer-text-surface']) {
+      &:not(:disabled, [data-disabled], [aria-disabled='true'], :has(input:disabled)):hover {
+        background-image: linear-gradient(var(--composer-hover), var(--composer-hover));
+      }
+    }
+    & :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([data-variant])):not(:disabled, [data-disabled]):hover {
+      background-color: var(--color-control);
+    }
+  }
+}
+
+:where(html:not([data-modality='mouse']):not([data-modality='touch'])) :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) :is([data-slot='button'][data-variant='value'], button[aria-haspopup]:not([aria-haspopup='false']):not([data-variant])):focus-visible {
+  background-image: linear-gradient(var(--composer-hover), var(--composer-hover));
 }

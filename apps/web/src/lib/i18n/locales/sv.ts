@@ -1504,7 +1504,6 @@ export default {
     guestListHidden: 'Gästlistan är dold',
     newGuests: 'Nya gäster',
     invitedGuests: 'Inbjudna gäster',
-    removeGuest: 'Ta bort {{name}}',
     add: 'Lägg till',
     removeNotification: 'Ta bort påminnelsen {{offset}}',
     otherNotificationsPreserved: {

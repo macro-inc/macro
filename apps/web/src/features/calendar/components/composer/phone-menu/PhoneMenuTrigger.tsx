@@ -1,3 +1,4 @@
+import { SheetRow } from '@components/app/mobile/SheetRow';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
 import { createUniqueId, type JSX } from 'solid-js';
@@ -19,36 +20,38 @@ export function PhoneMenuTrigger(props: PhoneMenuTriggerProps) {
   const opened = () =>
     menus.when.state.active === props.menu && !props.disabled;
   return (
-    <Button
-      variant="row"
-      size="sheet-row"
-      fullWidth
-      class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal"
-      classList={{
-        'text-ink-subtle': props.placeholder,
-      }}
-      aria-label={props.title}
-      aria-describedby={valueId}
-      aria-expanded={opened()}
-      disabled={props.disabled}
-      onPointerDown={(event) => {
-        if (props.menu === 'people' || props.menu === 'time-zone')
-          event.preventDefault();
-      }}
-      onMouseDown={(event) => {
-        if (props.menu === 'people' || props.menu === 'time-zone')
-          event.preventDefault();
-      }}
-      onClick={(event) => {
-        props.onOpen?.();
-        menus.open(props.menu, event.currentTarget);
-      }}
-    >
-      <span class="flex justify-center text-ink-muted">{props.icon}</span>
-      <span id={valueId} class="min-w-0 truncate">
-        {props.value}
-      </span>
-      <CaretIcon class="size-4 text-ink-subtle" />
-    </Button>
+    <SheetRow icon={props.icon}>
+      <Button
+        variant="value"
+        finish="flat"
+        size="select"
+        fullWidth
+        aria-label={props.title}
+        aria-describedby={valueId}
+        aria-expanded={opened()}
+        disabled={props.disabled}
+        onPointerDown={(event) => {
+          if (props.menu === 'people' || props.menu === 'time-zone')
+            event.preventDefault();
+        }}
+        onMouseDown={(event) => {
+          if (props.menu === 'people' || props.menu === 'time-zone')
+            event.preventDefault();
+        }}
+        onClick={(event) => {
+          props.onOpen?.();
+          menus.open(props.menu, event.currentTarget);
+        }}
+      >
+        <span
+          id={valueId}
+          class="min-w-0 flex-1 truncate text-left"
+          classList={{ 'text-ink-extra-muted': props.placeholder }}
+        >
+          {props.value}
+        </span>
+        <CaretIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+      </Button>
+    </SheetRow>
   );
 }

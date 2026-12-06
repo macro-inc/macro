@@ -1415,7 +1415,6 @@ export default {
     guestListHidden: 'รายชื่อผู้เข้าร่วมถูกซ่อนไว้',
     newGuests: 'ผู้เข้าร่วมใหม่',
     invitedGuests: 'ผู้เข้าร่วมที่เชิญแล้ว',
-    removeGuest: 'นำ {{name}} ออก',
     add: 'เพิ่ม',
     removeNotification: 'นำการแจ้งเตือน {{offset}} ออก',
     otherNotificationsPreserved: {

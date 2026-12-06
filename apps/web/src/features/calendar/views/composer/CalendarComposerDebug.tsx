@@ -1,0 +1,324 @@
+/**
+ * Debug page for the event composer's parts: each row at rest (left) and open
+ * (right), per variant. Each pair edits its own local draft; Save records the
+ * submit on the page and writes nothing. Mounted at
+ * `/debug/calendar-composer-debug` in local builds.
+ */
+
+import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
+import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
+import { addDays, format, set } from 'date-fns';
+import { createSignal, For, type JSX } from 'solid-js';
+import { EventComposer } from '../../components/composer/EventComposer';
+import {
+  calendarEventToEditorInitialValues,
+  defaultEditorInitialValues,
+  type EventEditorInitialValues,
+} from '../../components/composer/event-form-model';
+import { useEventEditor } from '../../hooks/use-event-editor';
+import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
+import type { CalendarEvent } from '../../types';
+
+type Variant = 'empty' | 'filled' | 'existing' | 'guest copy' | 'error';
+
+type DebugDraft = {
+  event?: CalendarEvent;
+  values?: Partial<EventEditorInitialValues>;
+  saveError?: string;
+};
+
+const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
+const START = set(addDays(new Date(), 1), {
+  hours: 10,
+  minutes: 0,
+  seconds: 0,
+  milliseconds: 0,
+});
+
+function attendee(
+  email: string,
+  options: Partial<CalendarAttendee> = {}
+): CalendarAttendee {
+  return {
+    email,
+    isOptional: false,
+    isOrganizer: false,
+    isSelf: false,
+    responseStatus: 'accepted',
+    ...options,
+  };
+}
+
+const CALENDAR = { id: 'debug-calendar', name: 'Calendar', color: '#609fe2' };
+
+const EXISTING: CalendarEvent = {
+  id: 'debug-existing',
+  eventId: 'debug-existing',
+  occurrenceKey: START.toISOString(),
+  title: 'Planning review',
+  start: START.toISOString(),
+  end: set(START, { hours: 11 }).toISOString(),
+  allDay: false,
+  isCancelled: false,
+  isReadOnly: false,
+  description: 'Walk through the roadmap and agree on owners.',
+  location: 'Room 4',
+  conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+  conferenceProvider: 'google_meet',
+  recurrenceLines: [],
+  guestPolicy: {
+    canModify: false,
+    canInviteOthers: true,
+    canSeeOtherGuests: true,
+  },
+  viewerCan: {
+    editDetails: true,
+    inviteGuests: true,
+    removeGuests: true,
+    setGuestPolicy: true,
+    rsvp: true,
+    organize: true,
+  },
+  attendees: [
+    attendee('you@example.com', { isOrganizer: true, isSelf: true }),
+    attendee('alex@example.com'),
+    attendee('sam@example.com', { responseStatus: 'needs_action' }),
+  ],
+  organizerEmail: 'you@example.com',
+  sourceCalendarIds: [CALENDAR.id],
+  calendarId: CALENDAR.id,
+  calendar: CALENDAR,
+  visibleCalendars: [CALENDAR],
+};
+
+const GUEST_COPY: CalendarEvent = {
+  ...EXISTING,
+  id: 'debug-guest-copy',
+  eventId: 'debug-guest-copy',
+  title: 'Partner sync',
+  viewerCan: {
+    editDetails: false,
+    inviteGuests: false,
+    removeGuests: false,
+    setGuestPolicy: false,
+    rsvp: true,
+    organize: false,
+  },
+  organizerEmail: 'alex@example.com',
+  attendees: [
+    attendee('alex@example.com', { isOrganizer: true }),
+    attendee('you@example.com', { isSelf: true }),
+    attendee('sam@example.com'),
+  ],
+};
+
+const FILLED: Partial<EventEditorInitialValues> = {
+  title: 'Design review',
+  guests: 'alex@example.com, sam@example.com',
+  location: 'Room 4',
+  description: 'Agenda: review the launch plan.',
+  conference: 'macro',
+};
+
+const DRAFTS: Record<Variant, DebugDraft> = {
+  empty: {},
+  filled: { values: FILLED },
+  existing: { event: EXISTING },
+  'guest copy': { event: GUEST_COPY },
+  error: {
+    values: {
+      ...FILLED,
+      // Ends before it starts.
+      end: format(set(START, { hours: 9 }), DATETIME_VALUE),
+    },
+    saveError: 'Could not save the event. Try again.',
+  },
+};
+
+/** A local draft over the real editor's options and permissions, never saved. */
+function createDebugComposer(draft: DebugDraft) {
+  const [submits, setSubmits] = createSignal(0);
+  const editor = useEventEditor({
+    event: () => draft.event,
+    macroCallsEnabled: () => true,
+    guestInvitesEnabled: () => true,
+    onSaved: () => {},
+  });
+  const isEdit = draft.event !== undefined;
+  const initial: EventEditorInitialValues = draft.event
+    ? calendarEventToEditorInitialValues(draft.event)
+    : {
+        ...defaultEditorInitialValues(START),
+        start: format(START, DATETIME_VALUE),
+        end: format(set(START, { minutes: 30 }), DATETIME_VALUE),
+        ...draft.values,
+      };
+  const { model } = createCalendarComposerSetup(
+    {
+      form: {
+        initialValue: initial,
+        isEdit,
+        conferenceIsDefault: !isEdit && !draft.values?.conference,
+        calendarOptions: editor.calendarOptions,
+        guestOptions: editor.guestOptions,
+        macroCallsEnabled: () => true,
+      },
+    },
+    (controller) => ({
+      pending: false,
+      isEdit,
+      existingConference: draft.event?.conferenceUrl
+        ? { url: draft.event.conferenceUrl }
+        : undefined,
+      initialMetadata: {
+        visibility: draft.event?.visibility,
+        transparency: draft.event?.transparency,
+      },
+      get disabledFields() {
+        return editor.disabledFields();
+      },
+      get organizer() {
+        const event = draft.event;
+        if (!event) {
+          const email = controller.selectedCalendarOption()?.accountLabel;
+          return email ? { email } : undefined;
+        }
+        return event.organizerEmail
+          ? { email: event.organizerEmail }
+          : undefined;
+      },
+      attendees: draft.event?.attendees,
+      get addOnlyGuests() {
+        return editor.addOnlyGuests();
+      },
+      get guestsReadOnlyReason() {
+        return editor.guestsReadOnlyReason();
+      },
+      get guestListHidden() {
+        return editor.guestListHidden();
+      },
+      get guestPolicyEditable() {
+        return editor.guestPolicyEditable();
+      },
+      get detailsReadOnlyReason() {
+        return editor.detailsReadOnlyReason();
+      },
+      showRecurringEditNotice: false,
+      onSubmit: () => setSubmits((count) => count + 1),
+    })
+  );
+  return { model, submits };
+}
+
+/** One variant: its row at rest and open, over one draft. */
+function Pair(props: {
+  row: string;
+  variant: Variant;
+  part: (open: boolean, draft: DebugDraft) => JSX.Element;
+}) {
+  const draft = DRAFTS[props.variant];
+  const { model, submits } = createDebugComposer(draft);
+  return (
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-ink-extra-muted">
+        {props.row} · {props.variant}
+        {submits() ? ` · submitted ${submits()}× (not saved)` : ''}
+      </p>
+      <EventComposer.Root
+        model={model}
+        class="grid grid-cols-2 items-start gap-10"
+      >
+        <div class="w-105 min-w-0">{props.part(false, draft)}</div>
+        <div class="w-105 min-w-0">{props.part(true, draft)}</div>
+      </EventComposer.Root>
+    </div>
+  );
+}
+
+export default function CalendarComposerDebug() {
+  const resolveAppLink = useMacroMentionLinkResolver();
+  const rows: {
+    row: string;
+    variants: Variant[];
+    part: (open: boolean, draft: DebugDraft) => JSX.Element;
+  }[] = [
+    {
+      row: 'Title',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: () => <EventComposer.Title autofocus={false} />,
+    },
+    {
+      row: 'Kind',
+      variants: ['empty', 'existing', 'guest copy'],
+      part: () => <EventComposer.Kind />,
+    },
+    {
+      row: 'When',
+      variants: ['empty', 'filled', 'existing', 'guest copy', 'error'],
+      part: (open) => <EventComposer.When defaultOpen={open} />,
+    },
+    {
+      row: 'Guests',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: (open) => <EventComposer.Guests defaultOpen={open} />,
+    },
+    {
+      row: 'Call',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: (open) => (
+        <div class={open ? 'pb-44' : undefined}>
+          <EventComposer.Call defaultOpen={open} />
+        </div>
+      ),
+    },
+    {
+      row: 'Location',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: (open) => <EventComposer.Location defaultOpen={open} />,
+    },
+    {
+      row: 'Description',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: (open) => (
+        <EventComposer.Description
+          defaultOpen={open}
+          resolveAppLink={resolveAppLink}
+        />
+      ),
+    },
+    {
+      row: 'Calendar',
+      variants: ['empty', 'existing', 'guest copy'],
+      part: (open) => <EventComposer.Calendar defaultOpen={open} />,
+    },
+    {
+      row: 'Notices',
+      variants: ['empty', 'existing', 'guest copy'],
+      part: () => <EventComposer.Notices />,
+    },
+    {
+      row: 'Footer',
+      variants: ['empty', 'existing', 'error'],
+      part: (_open, draft) => (
+        <EventComposer.Footer onCancel={() => {}} saveError={draft.saveError} />
+      ),
+    },
+  ];
+  return (
+    <div class="h-full overflow-y-auto bg-panel text-ink">
+      <div class="flex flex-col gap-10 p-8">
+        <For each={rows}>
+          {(row) => (
+            <section class="flex flex-col gap-6">
+              <For each={row.variants}>
+                {(variant) => (
+                  <Pair row={row.row} variant={variant} part={row.part} />
+                )}
+              </For>
+            </section>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}

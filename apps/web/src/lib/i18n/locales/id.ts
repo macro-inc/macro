@@ -1465,7 +1465,6 @@ export default {
     guestListHidden: 'Daftar tamu disembunyikan',
     newGuests: 'Tamu baru',
     invitedGuests: 'Tamu yang diundang',
-    removeGuest: 'Hapus {{name}}',
     add: 'Tambahkan',
     removeNotification: 'Hapus notifikasi {{offset}}',
     otherNotificationsPreserved: {

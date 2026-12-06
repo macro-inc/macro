@@ -7,9 +7,7 @@ import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-f
 import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
-export function ComposerTimeZone(
-  props: { ghost?: boolean; size?: 'sm' | 'md' } = {}
-) {
+export function ComposerTimeZone() {
   const model = useCalendarComposer();
   const when = model.when;
   const options = createMemo(() => timezoneOptions(undefined, formatLocale()));
@@ -26,13 +24,13 @@ export function ComposerTimeZone(
         disabled={model.timeZoneIsDisabled()}
         label={t('calendar.composerTimeZone')}
         selectionLabel={selectionLabel()}
-        appearance={props.ghost ? 'ghost' : 'value'}
+        appearance="value"
         open={when.state.active === 'time-zone'}
         onOpenChange={(open) => {
           if (open) when.open('time-zone');
           else when.close('time-zone');
         }}
-        size={props.size}
+        size="select"
         portalScope="local"
         onPointerDownOutside={closeMenuWithoutCreatingEvent}
       />

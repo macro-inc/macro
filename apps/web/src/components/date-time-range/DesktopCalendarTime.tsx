@@ -26,6 +26,10 @@ export function DesktopCalendarTime(props: {
   disabled?: boolean;
   open: boolean;
   compact?: boolean;
+  /** Marks the field invalid, as on the end of a range that ends too early. */
+  invalid?: boolean;
+  /** `select` matches the 36px value selects beside it. */
+  size?: 'md' | 'select';
   onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
   onOpen: (reset: () => void) => void;
   onClose: () => void;
@@ -187,9 +191,11 @@ export function DesktopCalendarTime(props: {
     >
       <div
         ref={anchor}
+        data-slot="time-field"
         class={cn(
           'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
-          'h-8 min-w-0 flex-1 rounded-lg text-sm',
+          props.size === 'select' ? 'h-9' : 'h-8',
+          'touch:h-11 min-w-0 flex-1 rounded-lg text-sm',
           props.compact && 'w-24.5 flex-none'
         )}
       >
@@ -205,6 +211,7 @@ export function DesktopCalendarTime(props: {
             aria-controls={id}
             aria-activedescendant={activeDescendant()}
             aria-autocomplete="both"
+            aria-invalid={props.invalid || undefined}
             disabled={props.disabled}
             value={display().time}
             onFocus={() => {
@@ -234,7 +241,7 @@ export function DesktopCalendarTime(props: {
         <ScopedPortal scope="local">
           <MenuLayer>
             <Popover.Content
-              class="menu-surface z-action-menu min-w-48 p-1 outline-none"
+              class="menu-surface z-action-menu min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] p-1 outline-none"
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onPointerDownOutside={props.onPointerDownOutside}

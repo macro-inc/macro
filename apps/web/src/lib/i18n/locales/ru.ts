@@ -1583,7 +1583,6 @@ export default {
     guestListHidden: 'Список гостей скрыт',
     newGuests: 'Новые гости',
     invitedGuests: 'Приглашённые гости',
-    removeGuest: 'Удалить: {{name}}',
     add: 'Добавить',
     removeNotification: 'Удалить уведомление: {{offset}}',
     otherNotificationsPreserved: {
