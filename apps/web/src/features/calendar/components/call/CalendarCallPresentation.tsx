@@ -33,7 +33,46 @@ const STUBS: Record<CalendarCallKind, string> = {
   microsoft_teams: 'teams.microsoft.com/…',
 };
 
-export function callName(kind: CalendarCallKind): string {
+/**
+ * A choice as its row shows it once chosen: the name, then the link (or its
+ * stub before the link exists). No link keeps an empty second line, so every
+ * row and option is two lines tall.
+ */
+export function CallChoiceLines(props: {
+  choice: CalendarCallChoice;
+  call?: CalendarCall;
+  /** The name line for "none": "Add meeting link" on the row. */
+  noneLabel: string;
+}) {
+  const actual = () =>
+    props.call?.kind === props.choice ? props.call : undefined;
+  const detail = () =>
+    props.choice === 'none'
+      ? undefined
+      : (actual()?.url.replace(/^https?:\/\//, '') ?? STUBS[props.choice]);
+  return (
+    <span class="block min-w-0 flex-1 text-left">
+      <span
+        class="block truncate"
+        classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
+      >
+        {props.choice === 'none' ? props.noneLabel : callName(props.choice)}
+      </span>
+      <span
+        class="block truncate text-xs"
+        classList={{
+          'text-ink-extra-muted': !actual(),
+          'text-ink-muted': !!actual(),
+        }}
+        aria-hidden={detail() ? undefined : 'true'}
+      >
+        {detail() ?? '\u00a0'}
+      </span>
+    </span>
+  );
+}
+
+function callName(kind: CalendarCallKind): string {
   if (kind === 'macro') return t('calendar.macroCall');
   if (kind === 'google_meet') return 'Google Meet';
   return 'Microsoft Teams';
@@ -107,10 +146,6 @@ export function CalendarCallSummary(props: {
     props.choice === 'none'
       ? t('calendar.addMeetingLink')
       : callName(props.choice);
-  const detail = () =>
-    props.choice === 'none'
-      ? undefined
-      : (actualCall()?.url.replace(/^https?:\/\//, '') ?? STUBS[props.choice]);
   const label = () =>
     props.editable
       ? `${t('calendar.conferencing')}: ${title()}`
@@ -124,31 +159,17 @@ export function CalendarCallSummary(props: {
         'pr-24': !!actualCall() && !props.editable,
       }}
     >
-      <span
-        class="block truncate"
-        classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
-      >
-        {title()}
-      </span>
-      <Show when={detail()}>
-        {(value) => (
-          <span
-            class="block truncate text-xs"
-            classList={{
-              'text-ink-extra-muted': !actualCall(),
-              'text-ink-muted': !!actualCall(),
-            }}
-          >
-            {value()}
-          </span>
-        )}
-      </Show>
+      <CallChoiceLines
+        choice={props.choice}
+        call={props.call}
+        noneLabel={t('calendar.addMeetingLink')}
+      />
     </span>
   );
   return (
     <div class="flex min-w-0 items-start gap-3">
       <Show when={props.showMark !== false}>
-        <span class="grid h-8 w-5 shrink-0 place-items-center">
+        <span class="grid h-9 w-5 shrink-0 place-items-center">
           <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
         </span>
       </Show>

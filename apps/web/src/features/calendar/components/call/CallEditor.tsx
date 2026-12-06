@@ -8,11 +8,14 @@ import {
   type CalendarCall,
   type CalendarCallChoice,
 } from '../../core/calendar-call';
-import { ComposerMenuContent } from '../composer/parts/ComposerMenu';
+import {
+  ComposerMenuCheck,
+  ComposerMenuContent,
+} from '../composer/parts/ComposerMenu';
 import {
   CalendarCallSummary,
+  CallChoiceLines,
   CallMark,
-  callName,
 } from './CalendarCallPresentation';
 
 type CallEditorProps = {
@@ -103,16 +106,12 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
                   onSelect={() => editor.choose(choice)}
                 >
                   <CallMark kind={choice} />
-                  <span class="flex-1">
-                    {choice === 'none'
-                      ? t('calendar.noMeetingLink')
-                      : callName(choice)}
-                  </span>
-                  <Show
-                    when={props.hasChoice !== false && props.value === choice}
-                  >
-                    <CheckIcon class="ml-auto size-4 text-ink-muted" />
-                  </Show>
+                  <CallChoiceLines
+                    choice={choice}
+                    call={editor.call()}
+                    noneLabel={t('calendar.noMeetingLink')}
+                  />
+                  <ComposerMenuCheck />
                 </Dropdown.RadioItem>
               )}
             </For>
@@ -164,6 +163,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                 <Button
                   variant="row"
                   size="select"
+                  class="h-auto min-h-9 py-1"
                   fullWidth
                   aria-pressed={
                     props.hasChoice !== false && props.value === choice
@@ -175,16 +175,16 @@ export function MobileCallEditor(props: CallEditorProps) {
                 >
                   <span class="flex min-w-0 flex-1 items-center gap-3">
                     <CallMark kind={choice} />
-                    <span class="min-w-0 flex-1 truncate text-left">
-                      {choice === 'none'
-                        ? t('calendar.noMeetingLink')
-                        : callName(choice)}
-                    </span>
+                    <CallChoiceLines
+                      choice={choice}
+                      call={editor.call()}
+                      noneLabel={t('calendar.noMeetingLink')}
+                    />
                   </span>
                   <Show
                     when={props.hasChoice !== false && props.value === choice}
                   >
-                    <CheckIcon class="size-4 text-ink-muted" />
+                    <CheckIcon class="size-3.5 text-accent" />
                   </Show>
                 </Button>
               )}
