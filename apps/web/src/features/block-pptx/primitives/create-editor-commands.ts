@@ -31,6 +31,7 @@ import type {
   TransitionPatch,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createSignal } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
@@ -66,6 +67,8 @@ export interface EditorCommandsOptions {
   refocus: () => void;
   /** Starts typing into a shape (after inserting a text box). */
   startEditing: (shape: number) => void;
+  /** Keys typed until `start` begins editing go into that text, in order. */
+  expectText: (start: Promise<unknown>) => void;
   /** The table cells commands act on: the edited cell or a selected range. */
   tableTarget: () => TableTarget | undefined;
   /** Ids of the slides selected in the rail or sorter (slide commands act on all). */
@@ -579,9 +582,29 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     return result?.created[0]?.shape;
   };
 
-  const insertTextBox = async (box = centered(300, 40)) => {
-    const id = await insert({ kind: 'textBox', text: '' }, box);
-    if (id !== undefined) options.startEditing(id);
+  const insertTextBox = (box = centered(300, 40)) => {
+    const inserted = (async () => {
+      const id = await insert({ kind: 'textBox', text: '' }, box);
+      if (id !== undefined) options.startEditing(id);
+    })();
+    // Keys typed while the box is added go into its text.
+    options.expectText(inserted);
+    return inserted;
+  };
+  /**
+   * Insert ▸ Text box arms this tool, as PowerPoint does: the next click or
+   * drag on the slide places the box (the view turns it into a box) and
+   * starts editing it; Escape or the button again disarms it.
+   */
+  const [textBoxArmed, setTextBoxArmed] = createSignal(false);
+  const textBoxTool = {
+    armed: textBoxArmed,
+    toggle: () => setTextBoxArmed((armed) => !armed),
+    cancel: () => setTextBoxArmed(false),
+    place: async (box: { x: number; y: number; w: number; h: number }) => {
+      setTextBoxArmed(false);
+      await insertTextBox(box);
+    },
   };
   const insertShape = async (preset: string, box = centered(200, 120)) => {
     const id =
@@ -1614,6 +1637,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setThemeColors,
     setThemeFonts,
     insertTextBox,
+    textBoxTool,
     insertShape,
     insertImage,
     insertMedia,
