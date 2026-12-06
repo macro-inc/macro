@@ -10,6 +10,7 @@ import {
   forgetAgentDraft,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
+import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
@@ -312,12 +313,15 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     const found = new Map<string, TeammateDm>();
     if (!viewer || agentIds.size === 0) return found;
     for (const channel of directory.channels()) {
-      if (channel.channelType !== 'direct_message') continue;
-      const members = channel.participants.filter(
-        ({ leftAt }) => leftAt === null
+      const other = dmPartnerId(
+        {
+          channelType: channel.channelType,
+          participantIds: channel.participants
+            .filter(({ leftAt }) => leftAt === null)
+            .map(({ userId }) => userId),
+        },
+        viewer
       );
-      if (members.length !== 2) continue;
-      const other = members.find(({ userId }) => userId !== viewer)?.userId;
       if (!other || !agentIds.has(other) || found.has(other)) continue;
       const message = channel.latestMessage;
       const shown = message && !message.deletedAt ? message : undefined;

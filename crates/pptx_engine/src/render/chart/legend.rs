@@ -124,7 +124,7 @@ pub(crate) fn entries(m: &ChartModel, legend: &LegendModel) -> Vec<Entry> {
 
 /// Text of category `i` of a category reference.
 pub(crate) fn category_text(m: &ChartModel, c: &super::model::DataRef, i: usize) -> String {
-    if let (true, Some(v), Some(f)) = (c.numeric, c.num(i), c.format.as_deref()) {
+    if let (true, Some(v), Some(f)) = (c.numeric, c.num(i), c.format_at(i)) {
         return numfmt::format(v, f, m.date1904);
     }
     c.label(i).map(str::to_owned).unwrap_or_default()
