@@ -31,8 +31,9 @@ pub(super) const STALE_TURN: &str =
 /// that picked it was refused. A `turn_id` other than the turn the session
 /// last dispatched, or one sent before any turn, is refused here, so a
 /// stale call never runs; the current one is dropped, so the call runs on
-/// whichever server the model picked. A call without `turn_id` is left as
-/// it was. Unlike the session server, this does not also require the turn
+/// whichever server the model picked. The turn is compared as a UUID, as
+/// the session server parses it. A call without `turn_id` is left as it
+/// was. Unlike the session server, this does not also require the turn
 /// to be still running: Macro's own `ExecuteCode` never checked turns.
 pub(super) fn take_code_turn(
     request: &mut Value,
@@ -48,9 +49,11 @@ pub(super) fn take_code_turn(
     else {
         return Ok(());
     };
-    let active = prompter.map(|prompter| prompter.action_id.to_string());
-    match (turn.as_str(), active.as_deref()) {
-        (Some(turn), Some(active)) if turn == active => Ok(()),
+    let turn = turn
+        .as_str()
+        .and_then(|turn| uuid::Uuid::parse_str(turn).ok());
+    match (turn, prompter) {
+        (Some(turn), Some(prompter)) if turn == prompter.action_id.as_uuid() => Ok(()),
         _ => Err(STALE_TURN),
     }
 }

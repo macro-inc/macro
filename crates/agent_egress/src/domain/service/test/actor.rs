@@ -683,14 +683,18 @@ async fn the_connect_tool_is_answered_locally_on_the_actor_path_once_connected()
     assert!(!service.forward.was_called());
 }
 
+/// The program the `ExecuteCode` calls below run.
+const PROGRAM: &str =
+    "export async function main(_context: CodeContext) { return { data: { sum: 2 + 3 } }; }";
+
 /// A Macro `ExecuteCode` call carrying `turn_id`, as every prompt tells the
 /// model to send it.
-fn execute_code(turn: &str) -> ProxyRequest {
+fn execute_code(turn: impl Into<serde_json::Value>) -> ProxyRequest {
     json_request(
         &json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"ExecuteCode","arguments":{
             "acting_as": "requester",
-            "turn_id": turn,
-            "source": "export default async function main() {}",
+            "turn_id": turn.into(),
+            "source": PROGRAM,
         }}})
         .to_string(),
     )
@@ -710,7 +714,8 @@ fn active_turn(sessions: &StubSessions) -> String {
 
 /// Macro's own `ExecuteCode` takes no `turn_id` and refuses unknown fields.
 /// The active turn is dropped before the call goes on, in someone else's
-/// turn (the actor's exchange) and in the owner's own (forwarded).
+/// turn (the actor's exchange) and in the owner's own (forwarded), where it
+/// is sent in upper case: it is compared as a UUID.
 #[tokio::test]
 async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
     let sessions = prompted_by(Some(asker()));
@@ -721,7 +726,7 @@ async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
         .proxy(
             &SessionToken::new("session"),
             EgressTarget::McpServer(McpDestination::Macro),
-            execute_code(&turn),
+            execute_code(turn.as_str()),
         )
         .await
         .unwrap();
@@ -731,7 +736,7 @@ async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
     );
     assert_eq!(
         transport.0.lock().unwrap()[0]["params"]["arguments"],
-        json!({"source": "export default async function main() {}"})
+        json!({"source": PROGRAM})
     );
 
     let sessions = prompted_by(Some(owner()));
@@ -742,14 +747,14 @@ async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
         .proxy(
             &SessionToken::new("session"),
             EgressTarget::McpServer(McpDestination::Macro),
-            execute_code(&turn),
+            execute_code(turn.to_uppercase()),
         )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     assert_eq!(
         service.forward.forwarded_json()["params"]["arguments"],
-        json!({"source": "export default async function main() {}"})
+        json!({"source": PROGRAM})
     );
 }
 
@@ -759,9 +764,10 @@ async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
 async fn macro_execute_code_for_a_turn_that_is_not_active_never_runs() {
     let stale = agent_runtime_protocol::domain::action::AgentActionId::mint().to_string();
     for (sessions, turn) in [
-        (prompted_by(Some(asker())), stale.as_str()),
-        (prompted_by(Some(owner())), "not a turn"),
-        (StubSessions::granting_with(selected(&[])), stale.as_str()),
+        (prompted_by(Some(asker())), json!(stale)),
+        (prompted_by(Some(owner())), json!("not a turn")),
+        (prompted_by(Some(owner())), json!(7)),
+        (StubSessions::granting_with(selected(&[])), json!(stale)),
     ] {
         let transport = Arc::new(ActorTransport::default());
         let service = gated(sessions, SpyCredentials::knowing()).with_actor_mcp(transport.clone());
