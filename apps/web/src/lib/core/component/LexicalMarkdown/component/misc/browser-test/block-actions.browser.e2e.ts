@@ -145,6 +145,9 @@ test('Comment anchors one block to the block and several to their text', async (
   ).toHaveCount(1);
   await expect(editor.locator('mark')).toHaveCount(0);
 
+  // The draft composer would take focus here; the fixture has none, so put
+  // the caret back in the text the way a reader would.
+  await editor.getByText('First paragraph').click();
   await openMenuOnFirstTwoParagraphs(page);
   await menu.getByRole('menuitem', { name: 'Comment' }).click();
   await expect(editor.locator('mark')).toHaveText([
