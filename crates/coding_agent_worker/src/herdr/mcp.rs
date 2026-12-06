@@ -1,7 +1,7 @@
 //! Native Codex MCP launch configuration. Credentials stay in private files,
 //! never in the shell command, command arguments, or a user's global config.
 
-use super::store::write_private;
+use crate::private_file;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -86,7 +86,7 @@ pub(crate) fn codex(dir: &Path, servers: &[Value]) -> rootcause::Result<CodexMcp
             }
             script.push_str(&format!("exec {}\n", shell_words::join(&command_line)));
             let launcher = dir.join(format!("mcp-{index}.sh"));
-            write_private(&launcher, script.as_bytes())?;
+            private_file::write(&launcher, script.as_bytes())?;
             config.insert("command", "/bin/sh".into());
             let mut launch_args = toml_edit::Array::new();
             launch_args.push(launcher.to_string_lossy().as_ref());
@@ -103,7 +103,7 @@ pub(crate) fn codex(dir: &Path, servers: &[Value]) -> rootcause::Result<CodexMcp
         ]);
     }
     let environment_path = dir.join("mcp-environment.sh");
-    write_private(&environment_path, environment.as_bytes())?;
+    private_file::write(&environment_path, environment.as_bytes())?;
     Ok(CodexMcp {
         args,
         environment: environment_path,

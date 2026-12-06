@@ -50,20 +50,20 @@ are admitted like starts.
 
 ## Change a live host
 
-Connect to the environment's Postgres (see
-[Database development](../development/database.md)) and update the host's row;
-the CHECK constraints refuse incoherent settings (watermarks must rise, ratios
-be positive):
+Edit the host through the control plane
+([`teammates_admin hosts`](teammates-admin.md#hosts)). An edit
+reads the host, changes only the flags given, asks for the host's name, and
+is refused if the host changed since it was read. Incoherent settings
+(watermarks must rise, ratios and durations be positive) are refused:
 
-```sql
--- Admit more awake memory on one host.
-UPDATE hosted_runtime_host SET ram_allocation_percent = 500 WHERE name = 'fc-host-1';
--- Hibernate earlier and stop admitting sooner.
-UPDATE hosted_runtime_host
-SET memory_low_watermark_percent = 65, memory_high_watermark_percent = 75
-WHERE name = 'fc-host-1';
--- Stop new purchases landing on a host (computers on it keep running).
-UPDATE hosted_runtime_host SET admitting = false WHERE name = 'fc-host-1';
+```bash
+# Admit more awake memory on one host.
+teammates_admin --env <env> hosts edit fc-host-1 --ram-allocation-percent 500
+# Hibernate earlier and stop admitting sooner.
+teammates_admin --env <env> hosts edit fc-host-1 \
+  --memory-low-watermark-percent 65 --memory-high-watermark-percent 75
+# Stop new purchases landing on a host (computers on it keep running).
+teammates_admin --env <env> hosts edit fc-host-1 --admitting false
 ```
 
 - Admission reads the row on every start: watermark and freshness changes

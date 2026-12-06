@@ -60,7 +60,8 @@ export function TableGridPicker(props: {
                 class="size-4 rounded-[3px] border"
                 classList={{
                   'border-accent bg-accent/25': on(),
-                  'border-edge-muted bg-surface': !on(),
+                  // Empty cells must read against the menu in dark mode too.
+                  'border-ink/30 bg-ink/5': !on(),
                 }}
                 onMouseEnter={() => setHover({ rows: row, cols: col })}
                 onClick={() => props.onPick(row, col)}
@@ -159,8 +160,9 @@ export function InsertTab(props: {
           large
           label="Shapes"
           text="Shapes"
-          icon={<ShapesIcon class="size-3.5" />}
+          icon={<ShapesIcon />}
           disabled={ro()}
+          testId="pptx-insert-shape"
         >
           {(close) => (
             <ShapeGallery

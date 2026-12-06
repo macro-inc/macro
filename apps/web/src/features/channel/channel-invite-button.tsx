@@ -36,7 +36,7 @@ export function ChannelInviteButton(props: {
           onClick={() => setOpen(true)}
         />
       </HeaderActionGroup>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={open()}>
           <ChannelInviteDialog
             channelId={props.channelId}

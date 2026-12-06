@@ -1,67 +1,49 @@
 # Email service infrastructure
 
-Owns the email API, pub/sub consumers, focus worker, scheduled handlers, queues,
-attachment storage, and Redis. Runtime code lives in `services/email_service`.
+Owns the email API, pub/sub consumers, focus worker, scheduled handlers, queues, attachment
+storage and Redis; runtime code is `services/email_service`. See the
+[infrastructure guide](../../../docs/development/infrastructure.md) and the
+[Pulumi](../../../.agents/rules/infra/pulumi.md) and
+[configuration](../../../.agents/rules/config-and-service-urls.md) rules.
 
 ## Worker capacity
 
-- Set `pubsub_workers_desired_count`, `pubsub_workers_min_capacity`, and
-  `pubsub_workers_max_capacity` in each `Pulumi.<stack>.yaml`. They control ECS
-  tasks, must be positive integers, and must satisfy min <= desired <= max.
-- Production is pinned to 8 tasks for backfill recovery; dev retains a desired
-  count of 1 and autoscaling bounds of 1–2. Lower the production values after
-  recovery. There is no expiry or automatic scale-down when the queue empties.
-- Keep desired count and autoscaling bounds in sync when changing capacity.
-  Deployments apply configuration changes but do not refresh Pulumi state;
-  manual ECS adjustments can persist when Pulumi sees no change. Refresh state
-  before reconciling out-of-band drift.
-- Per-task `BACKFILL_QUEUE_WORKERS` comes from the email service's Doppler config
-  through `APP_SECRETS_JSON`. At 24 per task, 8 tasks provide 192 backfill
-  workers at steady state; rolling deployments can temporarily overlap old and
-  new tasks. The legacy `backfill_queue_workers` Pulumi key is not wired into
-  the task's runtime configuration.
-- These tasks also consume inbox sync and Gmail operation queues. Changing task
-  count scales their consumers and database connection pools as well.
+- `pubsub_workers_desired_count`, `_min_capacity` and `_max_capacity` in each
+  `Pulumi.<stack>.yaml` set ECS tasks: positive integers with min <= desired <= max.
+  Change desired count and autoscaling bounds together.
+- Production is pinned to 8 tasks for backfill recovery (dev: desired 1, bounds 1–2).
+  Lower it after recovery: nothing expires or scales down when the queue empties.
+- Deploys apply config but don't refresh Pulumi state, so manual ECS changes persist while
+  Pulumi sees no diff; refresh state before reconciling out-of-band drift.
+- Per-task `BACKFILL_QUEUE_WORKERS` comes from Doppler via `APP_SECRETS_JSON` (24 × 8 tasks
+  = 192 at steady state; rolling deploys overlap). The legacy `backfill_queue_workers`
+  Pulumi key is not wired into the task.
+- These tasks also consume the inbox sync and Gmail operation queues: task count scales
+  their consumers and database pools too.
 
 ## Queues
 
-- `email-service-crm-population` is a high-throughput FIFO queue whose
-  message group is the mailbox, so SQS hands out one CRM population per
-  mailbox at a time. Workers back off by hiding a message, and each back-off
-  costs a receive on the next delivery: its redrive limit of 100 only catches
-  a message that never settles. Its 10 s delivery delay is a margin for a
-  backfilled thread to commit before its contacts are read. A message held in
-  back-off stays at the head of its mailbox's group, so the oldest-message
-  alarm (6 h) can fire for one mailbox stuck that long, not only for a
-  backlog nobody receives. Deploy the queue before any `pubsub_workers`
-  release that sends to it.
-- `email-service-refresh` is the link manager's interactive queue and
-  `email-service-link-maintenance` its maintenance queue, both 300 s visibility
-  and one consumer per task. The refresh handler sends only to the maintenance
-  queue but keeps send rights on both, so a handler released before the split
-  still works mid-rollout. Both are created in the same stack update that
-  ships their consumers, so neither waits on a separate deploy.
+- `email-service-crm-population`: high-throughput FIFO grouped by mailbox, so one CRM
+  population per mailbox at a time. Each back-off hides the message and costs a receive,
+  so the redrive limit of 100 catches only a message that never settles. The 10 s delivery
+  delay lets a backfilled thread commit before its contacts are read. A message in
+  back-off stays at its group's head, so the 6 h oldest-message alarm can fire for one
+  stuck mailbox. Deploy the queue before any `pubsub_workers` release that sends to it.
+- `email-service-refresh` (link manager, interactive) and `email-service-link-maintenance`:
+  300 s visibility, one consumer per task, created in the update that ships their
+  consumers. The refresh handler sends only to maintenance but keeps send rights on both,
+  so a handler released before the split still works mid-rollout.
 
-## Attachment CloudFront distribution
+## Attachment CloudFront
 
-- `s3-cloudfront-distribution.ts` aliases the distribution at
-  `email-attachments.macro.com` (prod) / `email-attachments-dev.macro.com`
-  (dev) using `MACRO_SUBDOMAIN_CERT`, and adds wildcard CORS headers via its
-  CloudFront `ResponseHeadersPolicy`. Keeping signed URLs under `*.macro.com`
-  lets Tauri's native HTTP client (`platformFetch`) fetch attachments under its
-  existing `https://*.macro.com` scope without a native app release.
-- `services/email_service` reads `EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`
-  from Doppler (`email-service` project). After deploying the alias, update
-  Doppler to `https://email-attachments[-dev].macro.com` (no trailing slash)
-  and roll `email-service` ECS tasks so `APP_SECRETS_JSON` picks up the new URL.
+- `s3-cloudfront-distribution.ts` aliases `email-attachments[-dev].macro.com`
+  (`MACRO_SUBDOMAIN_CERT`) with wildcard CORS (`ResponseHeadersPolicy`), so Tauri's
+  `platformFetch` fetches signed URLs in its existing `https://*.macro.com` scope with no
+  native release.
+- After deploying the alias, set Doppler `EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`
+  (`email-service`) to `https://email-attachments[-dev].macro.com` (no trailing slash) and
+  roll the ECS tasks so `APP_SECRETS_JSON` picks it up.
 
 ## Checks
 
-- `bun run --cwd infra check` from the repository root.
-- `just check` from the repository root.
-
-## Related
-
-- [Infrastructure guide](../../../docs/development/infrastructure.md)
-- [Pulumi rules](../../../.agents/rules/infra/pulumi.md)
-- [Configuration rules](../../../.agents/rules/config-and-service-urls.md)
+- From the repository root: `bun run --cwd infra check` and `just check`.

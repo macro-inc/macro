@@ -30,6 +30,7 @@ import {
   untrack,
   useContext,
 } from 'solid-js';
+import type { PptxFontSource } from '../../core/font-source';
 import type { Swatch } from '../../core/palette';
 import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
@@ -40,6 +41,7 @@ import {
   RibbonLayoutContext,
   type RibbonLevel,
 } from './controls';
+import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './metrics';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
 
@@ -84,7 +86,8 @@ export interface RibbonEnv {
   /** Starts the slide show; `presenter` opens Presenter View. */
   present: (fromCurrent: boolean, presenter?: boolean) => void;
   find: (replace: boolean) => void;
-  zoom: () => number | 'fit';
+  /** The zoom the slide is drawn at, Fit included (1 = 100%). */
+  zoomLevel: () => number;
   setZoom: (zoom: number | 'fit') => void;
   /** The Animations tab and pane. */
   animation: {
@@ -106,10 +109,10 @@ export interface RibbonEnv {
   notesVisible: () => boolean;
   toggleNotes: () => void;
   download: () => void;
+  /** The fonts the font picker lists, beside the theme's. */
+  fontSource: PptxFontSource;
   /** Gives the keyboard back to the text being edited, or else the slide. */
   refocus: () => void;
-  /** Fonts picked recently, most recent first. */
-  recentFonts: () => string[];
   /** Extra tabs (tables, charts) contributed by the view. */
   extraTabs?: () => RibbonTab[];
   /** Header & Footer, slide size, and sections (dialogs and section view state). */
@@ -314,10 +317,14 @@ export function Ribbon(props: {
         class="relative flex shrink-0 flex-col border-edge-muted border-b bg-panel"
         data-testid="pptx-toolbar"
         data-tabs-only={tabsOnly()}
+        data-pptx-region="ribbon"
         onPointerDown={holdFocus}
         onMouseDown={holdFocus}
       >
-        <div class="flex h-8 items-center gap-1 px-2">
+        <div
+          class="flex items-center gap-1 px-2"
+          style={{ height: `${RIBBON_TAB_ROW_HEIGHT}px` }}
+        >
           <div class="flex shrink-0 items-center">{props.start}</div>
           <div
             ref={setTablist}
@@ -331,6 +338,7 @@ export function Ribbon(props: {
                   type="button"
                   role="tab"
                   aria-selected={current()?.id === tab.id}
+                  data-pptx-region-focus={current()?.id === tab.id || undefined}
                   data-testid={`pptx-tab-${tab.id}`}
                   class="relative h-8 shrink-0 whitespace-nowrap px-2.5 font-medium text-xs"
                   classList={{
@@ -374,7 +382,8 @@ export function Ribbon(props: {
           aria-label={current()?.label}
           data-testid="pptx-ribbon-row"
           hidden={tabsOnly() && !peek()}
-          class="flex h-[6.25rem] items-stretch overflow-x-auto overflow-y-hidden py-1 pr-8 pl-1.5 [scrollbar-width:thin]"
+          style={{ height: `${RIBBON_ROW_HEIGHT}px` }}
+          class="flex items-stretch overflow-x-auto overflow-y-hidden py-1 pr-8 pl-1.5 [scrollbar-width:thin]"
           classList={{
             'absolute inset-x-0 top-full z-20 border-edge-muted border-b bg-panel shadow-lg':
               tabsOnly() && peek(),

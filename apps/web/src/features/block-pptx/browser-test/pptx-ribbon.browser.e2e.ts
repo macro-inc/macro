@@ -17,6 +17,12 @@ function outline(page: Page) {
 }
 
 /** Screen position of a slide point. */
+/** Picks `label` from a design-system select. */
+async function pick(page: Page, testId: string, label: string) {
+  await page.getByTestId(testId).click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+}
+
 async function screen(page: Page, x: number, y: number) {
   const box = await page.getByTestId('pptx-stage').boundingBox();
   if (!box) throw new Error('The stage is not visible.');
@@ -237,10 +243,14 @@ test('inserts a chart and edits its data', async ({ page }) => {
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
+  // The chart's workbook opens in the data grid, at A1.
   await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
-  await page.getByTestId('pptx-chart-cell-0-1').fill('Revenue');
-  await page.getByTestId('pptx-chart-cell-1-1').fill('9.5');
-  await page.getByTestId('pptx-chart-apply').click();
+  await expect(page.getByRole('grid')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('Revenue');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('9.5');
+  await page.keyboard.press('Enter');
   await expect
     .poll(async () => {
       const chart = (await outline(page)).slides[0].shapes.find(
@@ -428,9 +438,9 @@ test('prints and saves notes pages as a PDF', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+p');
   await expect(page.getByTestId('pptx-print')).toBeVisible();
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('8 pages');
-  await page.getByTestId('pptx-print-layout-handouts6').check();
+  await page.getByTestId('pptx-print-layout-handouts6').click();
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('2 pages');
-  await page.getByTestId('pptx-print-layout-notes').check();
+  await page.getByTestId('pptx-print-layout-notes').click();
   await page.getByTestId('pptx-print-range').fill('2-3');
   await expect(page.getByTestId('pptx-print-summary')).toHaveText('2 pages');
   const download = page.waitForEvent('download');
@@ -597,6 +607,9 @@ test('shows the ruler and gridlines and snaps moves to the grid', async ({
     return s?.id;
   });
   const to = await screen(page, 177, 281);
+  // A press right after the click would be a double-click's second press,
+  // which starts editing the card's text.
+  await page.waitForTimeout(600);
   await page.mouse.move(card.x, card.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 6 });
@@ -624,7 +637,7 @@ test('exports slides as pictures and shapes with Save as Picture', async ({
   };
   // One slide: a PNG of the chosen width.
   await page.getByTestId('pptx-export-open').click();
-  await page.getByTestId('pptx-export-width').selectOption('1280');
+  await pick(page, 'pptx-export-width', 'HD (1280 px wide)');
   let download = page.waitForEvent('download');
   await page.getByTestId('pptx-export-run').click();
   let file = await download;
@@ -634,8 +647,8 @@ test('exports slides as pictures and shapes with Save as Picture', async ({
   expect(bytes.readUInt32BE(16)).toBe(1280);
   // Every slide: JPEGs in a zip.
   await page.getByTestId('pptx-export-open').click();
-  await page.getByTestId('pptx-export-jpeg').check();
-  await page.getByTestId('pptx-export-all').check();
+  await page.getByTestId('pptx-export-jpeg').click();
+  await page.getByTestId('pptx-export-all').click();
   download = page.waitForEvent('download');
   await page.getByTestId('pptx-export-run').click();
   file = await download;
