@@ -4,12 +4,11 @@ title: "fix(ci): update the tests that keep Main Tests red on main"
 date: 2026-12-04
 area: "ci"
 crates:
-  - "agent_code_mode"
-  - "ai_tools"
+  - "agent_code_mode_core"
+  - "agent_tools"
   - "graphql_time_tracking"
   - "agent_harness_service"
-  - "soup_filter_cache_adapter"
-  - "soup_sync_stream"
+  - "soup-filter-cache-adapter"
   - "xtask_local"
   - "xtask_workflows"
   - "web"
@@ -17,24 +16,15 @@ paths:
   - ".config/nextest.toml"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/code_check_cloud_storage.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs"
-  - "apps/web/scripts/desktop-signing.test.ts"
   - "apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts"
-  - "apps/web/src/lib/queries/mutation-coverage.test.ts"
-  - "apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx"
-  - "apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.test.tsx"
-  - "apps/web/src/features/routines/views/routine-execution-picker.test.tsx"
-  - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
-  - "apps/web/src/features/email-view/components/EmailEmptyState.connect.test.tsx"
-  - "crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json"
-  - "crates/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs"
-  - "crates/soup_sync_stream/src/catalog/test/client_queries.json"
-  - "crates/agent_code_mode/src/domain/documentation/test.rs"
+  - "crates/local_cache/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs"
+  - "crates/ai/code_mode/agent_code_mode/core/src/documentation/test.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
   - "apps/web/src/lib/i18n/browser-test/menus.tsx"
   - "apps/web/src/features/agent-screen/browser-test/stubs/channels.ts"
-  - "crates/ai_tools/src/tool_context/test/import_link_access.rs"
-  - "crates/graphql_time_tracking/src/objects.rs"
+  - "crates/ai/primitives/agent_tools/src/tool_context/test/import_link_access.rs"
+  - "crates/graphql/graphql_time_tracking/src/objects.rs"
   - "static_assets/schema.graphql"
   - "tooling/xtask/crates/xtask_local/src/local/resources.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout/test.rs"
@@ -136,6 +126,11 @@ once. The `ci` nextest profile sets
 `fail-fast = false`, the Deno and OpenSearch runs go on after a failed
 workspace run, and each browser suite after the first runs once the job's
 setup succeeded, so a run reports every failing test.
+
+While this PR waited, #14303 fixed the Agents sidebar, due date picker,
+routine picker, document panel rows, mutation coverage and IMAP connect
+tests and the two `senderName` query fixtures on `main`, and #14332 the
+signing test, the same way; this PR keeps `main`'s copies of them.
 
 ## How it was found
 
