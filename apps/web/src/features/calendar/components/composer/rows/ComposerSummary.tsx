@@ -4,7 +4,8 @@ import { type JSX, Show } from 'solid-js';
 
 export type ComposerSummaryName = 'date' | 'guests' | 'calendar' | 'location';
 
-function opened(name: ComposerSummaryName, open: () => void) {
+/** Opens a group as a traced interaction. */
+export function opened(name: ComposerSummaryName, open: () => void) {
   const interaction = beginInteraction(`calendar.composer.${name}.open`);
   try {
     open();

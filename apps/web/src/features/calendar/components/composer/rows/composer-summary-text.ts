@@ -4,7 +4,7 @@ import { useCalendarComposer } from '../../../context/calendar-composer-context'
 import { whenSummary } from '../../../core/when-summary';
 import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
 import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
-import { formatReminderOffset } from '../../../utils/event-reminders';
+import { formatReminderList } from '../../../utils/event-reminders';
 
 function summaryDetails(...parts: (string | undefined)[]) {
   return parts.filter((part) => part !== undefined && part !== '').join(', ');
@@ -56,7 +56,7 @@ export function useComposerSummaryText() {
     calendarDetail: () =>
       summaryDetails(
         controller.reminderMinutes().length
-          ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
+          ? formatReminderList(controller.reminderMinutes())
           : t('calendar.addReminder'),
         model.transparency() === 'transparent'
           ? t('calendar.free').toLowerCase()
@@ -68,5 +68,41 @@ export function useComposerSummaryText() {
           .with('public', () => t('calendar.visibilityPublic').toLowerCase())
           .otherwise(() => t('calendar.visibilityDefaultSummary'))
       ),
+    /** A saved event's closed calendar group, one item per setting. */
+    calendarItems: () => ({
+      reminders: {
+        label: controller.reminderMinutes().length
+          ? formatReminderList(controller.reminderMinutes())
+          : t('calendar.addReminder'),
+        isDefault: sameMinutes(
+          controller.reminderMinutes(),
+          controller.defaultReminderMinutes()
+        ),
+      },
+      showAs: {
+        label:
+          model.transparency() === 'transparent'
+            ? t('calendar.free')
+            : t('calendar.busy'),
+        isDefault: model.transparency() !== 'transparent',
+      },
+      visibility: {
+        label: match(model.visibility())
+          .with('private', 'confidential', () =>
+            t('calendar.visibilityPrivate')
+          )
+          .with('public', () => t('calendar.visibilityPublic'))
+          .otherwise(() => t('calendar.visibilityDefault')),
+        isDefault: !['private', 'confidential', 'public'].includes(
+          model.visibility() ?? 'default'
+        ),
+      },
+    }),
   };
+}
+
+function sameMinutes(a: readonly number[], b: readonly number[]) {
+  const sorted = (minutes: readonly number[]) =>
+    [...minutes].sort((x, y) => x - y).join(',');
+  return sorted(a) === sorted(b);
 }

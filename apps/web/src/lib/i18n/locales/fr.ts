@@ -1397,6 +1397,27 @@ export default {
       many: '{{count}} de semaines avant',
       other: '{{count}} semaines avant',
     },
+    reminderMinutesShort: {
+      one: '{{count}} min',
+      many: '{{count}} min',
+      other: '{{count}} min',
+    },
+    reminderHoursShort: {
+      one: '{{count}} heure',
+      many: '{{count}} d’heures',
+      other: '{{count}} heures',
+    },
+    reminderDaysShort: {
+      one: '{{count}} jour',
+      many: '{{count}} de jours',
+      other: '{{count}} jours',
+    },
+    reminderWeeksShort: {
+      one: '{{count}} semaine',
+      many: '{{count}} de semaines',
+      other: '{{count}} semaines',
+    },
+    remindersBefore: '{{offsets}} avant',
     canInviteOthers: 'Peut inviter d’autres personnes',
     pinHere: 'Épingler ici',
     chooseMonth: 'Choisir un mois',
