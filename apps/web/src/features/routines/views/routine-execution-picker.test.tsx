@@ -463,7 +463,12 @@ describe('routine execution picker', () => {
     { availabilityLoading: true },
   ])('does not rewrite saved choices while roster status is %j', (status) => {
     const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
-    expect(screen.getByRole('status')).toBeTruthy();
+    // Only a failed roster warns: one still loading isn't wrong yet.
+    expect(screen.queryByRole('status')?.textContent ?? null).toBe(
+      'rosterError' in status
+        ? 'Could not load agents. Your saved selection is unchanged.'
+        : null
+    );
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -475,7 +480,8 @@ describe('routine execution picker', () => {
     });
     const prompt = screen.getByRole('textbox', { name: 'Routine prompt' });
     fireEvent.input(prompt, { target: { value: 'Keep writing' } });
-    expect(screen.getByRole('status').textContent).toContain('Loading models');
+    // A catalog still loading can't show the saved model missing yet.
+    expect(screen.queryByRole('status')).toBeNull();
     const trigger = openAgents();
     const agent = screen.getByRole('button', { name: /^Researcher/ });
     agent.focus();
