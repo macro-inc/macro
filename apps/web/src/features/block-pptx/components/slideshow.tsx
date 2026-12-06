@@ -113,6 +113,34 @@ export function SlideShow(props: {
     if (e.key === 's' || e.key === 'S') setNotes((v) => !v);
   };
 
+  // ---- touch: a swipe turns the slide; a tap on the left third goes back,
+  // as PowerPoint and Google Slides do on phones and tablets.
+  let press: { x: number; y: number } | null = null;
+  /** The click that follows a touch already handled as a swipe or a tap back. */
+  let swallowClick = false;
+  const onTouchPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    press = { x: e.clientX, y: e.clientY };
+  };
+  const onTouchPointerUp = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !press) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    press = null;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('[data-media-player]'))
+      return;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      swallowClick = true;
+      show.go(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (Math.hypot(dx, dy) < 10 && e.clientX < window.innerWidth * 0.3) {
+      swallowClick = true;
+      show.go(-1);
+    }
+  };
+
   const showChrome = () => {
     setChrome(true);
     clearTimeout(chromeTimer);
@@ -147,7 +175,7 @@ export function SlideShow(props: {
       role="dialog"
       aria-label="Slide show"
       data-testid="pptx-slideshow"
-      class="fixed inset-0 z-modal flex items-center justify-center bg-[black] outline-none"
+      class="fixed inset-0 z-modal flex touch-none items-center justify-center bg-[black] outline-none"
       classList={{ 'cursor-none': !chrome() && !hover() && !overMedia() }}
       style={{ cursor: hover() || overMedia() ? 'pointer' : undefined }}
       onKeyDown={onKeyDown}
@@ -157,7 +185,16 @@ export function SlideShow(props: {
         setHover(region ? { region, x: e.clientX, y: e.clientY } : undefined);
         setOverMedia(!region && !!mediaAtEvent(e));
       }}
+      onPointerDown={onTouchPointerDown}
+      onPointerUp={onTouchPointerUp}
+      onPointerCancel={() => {
+        press = null;
+      }}
       onClick={(e) => {
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
         const target = e.target as HTMLElement;
         if (target.closest('button') || target.closest('[data-media-player]'))
           return;

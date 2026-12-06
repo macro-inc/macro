@@ -37,8 +37,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
   moving a document into a folder calls `project_grants::refuse_filing(_in)` in
   the transaction that writes `projectId`.
-- Imports keep source dates with `NewDocumentMetadata::builder(..)
-  .created_at(..).updated_at(..)`; folders widen to them.
+- Imports keep source dates (`NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`); folders widen to them.
 - Content-location backfills (`src/bin/backfill_markdown_content_location.rs`,
   `justfile` recipes) dry-run by default; a prod apply needs typed
   confirmation.
