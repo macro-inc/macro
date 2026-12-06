@@ -13,6 +13,7 @@ import type {
   ScreenFrame,
   ScreenShare,
 } from '@macro-inc/sdk/calls/node';
+import { mentionLinks } from '../chat/links.ts';
 import {
   type ActiveCall,
   type ActiveMeeting,
@@ -392,11 +393,14 @@ export const sdkCalls = ({
       };
     },
     postChat: async (callId, text) => {
-      const call = (await connect()).calls.byId(callId);
+      const macro = await connect();
+      const call = macro.calls.byId(callId);
       const discussion = await call.discussion();
+      // A Macro item it wrote as a link still shows as a chip.
+      const chips = mentionLinks(text, macro.webAppUrl);
       await ('reply' in discussion
-        ? discussion.reply(text)
-        : call.message(callId).reply(text));
+        ? discussion.reply(chips)
+        : call.message(callId).reply(chips));
     },
     publishScreen: (room, frames, options) => publish(room, frames, options),
     watch: async ({ changed, up }) => {

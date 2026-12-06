@@ -2,9 +2,6 @@
 //! Docker host its control plane's environment configures. There is no
 //! fallback between them.
 
-mod runtime_update;
-pub use runtime_update::RuntimeUpdateTransportError;
-
 use crate::domain::enrollment::EnrollmentGeneration;
 use crate::domain::ids::ComputerId;
 use crate::domain::image::GuestImage;
@@ -52,6 +49,10 @@ impl FleetError for ConfiguredFleetError {
     fn is_permanent(&self) -> bool {
         each_backend!(self, error => error.is_permanent())
     }
+
+    fn is_not_running(&self) -> bool {
+        each_backend!(self, error => error.is_not_running())
+    }
 }
 
 impl Fleet for ConfiguredFleet {
@@ -83,8 +84,12 @@ impl Fleet for ConfiguredFleet {
         each_backend!(self, fleet => Ok(fleet.restart(computer_id).await?))
     }
 
-    async fn restart_macrod(&self, computer_id: ComputerId) -> Result<(), Self::Err> {
-        each_backend!(self, fleet => Ok(fleet.restart_macrod(computer_id).await?))
+    async fn restart_daemon(
+        &self,
+        computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), Self::Err> {
+        each_backend!(self, fleet => Ok(fleet.restart_daemon(computer_id, role).await?))
     }
 
     async fn destroy(&self, computer_id: ComputerId) -> Result<(), Self::Err> {

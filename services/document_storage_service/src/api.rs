@@ -473,12 +473,11 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/webhook",
-            webhook::inbound::axum_router::webhook_router(state.webhook_state.clone()).merge(
-                webhook::inbound::stream_router::webhook_stream_router(
-                    state.sse_stream_state.clone(),
-                ),
-            ),
+            webhook::inbound::axum_router::webhook_router(state.webhook_state.clone()),
         )
+        .merge(event_stream::inbound::stream_router::event_stream_router(
+            state.sse_stream_state.clone(),
+        ))
         .nest(
             "/crm",
             crm::inbound::axum_router::crm_router(state.crm_state.clone())
@@ -547,6 +546,14 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/passwords/agent",
             passwords::inbound::agent_router::agent_router(state.passwords_agent_state.clone()),
+        )
+        .nest(
+            "/agent-approvals/agent",
+            agent_approvals::inbound::router::agent_router(state.agent_approvals_state.clone()),
+        )
+        .nest(
+            "/agent-requests/approvals",
+            agent_approvals::inbound::router::card_router(state.agent_approvals_state.clone()),
         )
         .layer(axum::middleware::from_fn_with_state(
             (
