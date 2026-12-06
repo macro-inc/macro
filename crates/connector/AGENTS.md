@@ -1,0 +1,10 @@
+# crates/connector
+
+The connector service: connects users' third-party apps and calls them on
+their behalf, so Macro never holds a credential for a user's app. It is
+deployed on its own, on its own infrastructure, and shares Macro's Rust code.
+
+Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
+lists what this group may depend on. `cargo x deps` reports edges that break it.
+
+Crates: [`connector`](connector/AGENTS.md).

@@ -252,6 +252,9 @@ members = [
   "crates/comms/whatsapp/whatsmeow",
   "crates/comms/whatsapp/whatsmeow_proto",
   "crates/comms/whatsapp/whatsmeow_signal",
+  "crates/connector/connector/core",
+  "crates/connector/connector/inbound",
+  "crates/connector/connector/outbound",
   "crates/databases/crm/core",
   "crates/databases/crm/inbound",
   "crates/databases/crm/outbound",
@@ -1140,6 +1143,7 @@ connection_gateway = { path = "services/connection_gateway_service" }
 connection_gateway_client = { path = "crates/clients/services/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/models/connection_gateway_models" }
 connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
+connector_core = { path = "crates/connector/connector/core" }
 connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
 connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
 connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }

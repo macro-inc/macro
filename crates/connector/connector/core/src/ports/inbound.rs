@@ -1,0 +1,67 @@
+//! Inbound ports: what drives the core. The core implements every one; the
+//! HTTP edge, the scheduler and tests call them. Each takes the Macro user it
+//! acts for, already verified by whoever calls.
+
+use async_trait::async_trait;
+use bytes::Bytes;
+
+use crate::model::{
+    Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
+    MacroUserId, Provider, Result, Screen, SessionId, SessionOutcome,
+};
+
+/// Connecting an app. Used by Macro's web app.
+#[async_trait]
+pub trait Connect: Send + Sync {
+    async fn providers(&self) -> Result<Vec<Provider>>;
+    /// Start a flow; returns a link to the hosted connect page.
+    async fn begin(&self, user: &MacroUserId, target: ConnectTarget, opts: ConnectOptions)
+        -> Result<ConnectSession>;
+    /// How a flow ended. The only trustworthy result of a flow.
+    async fn session(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome>;
+}
+
+/// Seeing and removing connections.
+#[async_trait]
+pub trait Connections: Send + Sync {
+    async fn list(&self, user: &MacroUserId) -> Result<Vec<Connection>>;
+    async fn get(&self, user: &MacroUserId, id: &ConnectionId) -> Result<Connection>;
+    /// Revokes upstream where possible, then deletes the credential.
+    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()>;
+}
+
+/// Calling a connected app.
+///
+/// `req`'s URI is either a path and query ("/v1/search?q=x", sent to the
+/// provider's main host) or an absolute `https` URL on one of the provider's
+/// allowed hosts (Google's per-API hosts). Anything else is `Invalid`. Any
+/// `Authorization` header is replaced. Returns once the provider's response
+/// head is in and checked; the body then streams. Every `Err` is decided
+/// before the response is returned.
+#[async_trait]
+pub trait Proxy: Send + Sync {
+    async fn call(&self, user: &MacroUserId, id: &ConnectionId, req: http::Request<Bytes>)
+        -> Result<http::Response<Body>>;
+}
+
+/// The hosted connect page. The edge serves `/connect/{session}` and the OAuth
+/// callback, and turns each request into one call here. No Macro user token:
+/// the session (or the `state` on a callback) identifies the flow.
+#[async_trait]
+pub trait HostedFlow: Send + Sync {
+    /// The page was opened, or a form on it was submitted.
+    async fn page(&self, session: &SessionId, input: Input) -> Result<Screen>;
+    /// The browser came back to the service's callback URL with these query
+    /// parameters; the session is found from `state`.
+    async fn callback(&self, query: std::collections::BTreeMap<String, String>) -> Result<Screen>;
+}
+
+/// Background work, driven by a scheduler.
+#[async_trait]
+pub trait Housekeeping: Send + Sync {
+    /// Refresh tokens that expire before `horizon_secs` from now; returns how
+    /// many were refreshed. Keeps idle grants on short-lived refresh tokens alive.
+    async fn refresh_due(&self, horizon_secs: u64, limit: usize) -> Result<usize>;
+    /// Mark pending sessions past their expiry as `Expired`.
+    async fn expire_sessions(&self) -> Result<usize>;
+}

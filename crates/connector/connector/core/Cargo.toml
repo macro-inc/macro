@@ -1,0 +1,15 @@
+[package]
+edition = "2024"
+name = "connector_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+url = { workspace = true }

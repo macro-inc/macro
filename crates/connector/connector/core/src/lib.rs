@@ -1,0 +1,11 @@
+//! The connector service's domain: models, ports and provider parts. No I/O.
+//!
+//! - `ports::inbound`: what drives the core (the HTTP edge, the scheduler, tests).
+//! - `ports::outbound`: what the core needs (network, storage, keys, time, randomness).
+//! - `provider`: the parts a provider is built from, and the catalog.
+//! - `provider_def`: a provider as data.
+//! - `model`: the data they exchange.
+pub mod model;
+pub mod ports;
+pub mod provider;
+pub mod provider_def;
