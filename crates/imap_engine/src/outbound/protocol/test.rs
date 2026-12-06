@@ -181,10 +181,41 @@ fn a_uid_fetch_answer_ignores_an_unsolicited_fetch_for_another_message() {
 
 #[test]
 fn an_unguarded_keyword_write_changes_only_keywords() {
-    let current = ["\\Seen".to_owned(), "$Label1".to_owned(), "old".to_owned()];
-    let (added, removed) = super::keyword_changes(&current, vec!["$Label1".into(), "new".into()]);
+    let current = ["\\Seen".to_owned(), "kept".to_owned(), "old".to_owned()];
+    let (added, removed) = super::keyword_changes(&current, vec!["kept".into(), "new".into()]);
     assert_eq!(added, ["new"]);
     assert_eq!(removed, ["old"]);
+}
+
+#[test]
+fn editing_a_tag_never_adds_or_removes_the_servers_dollar_keywords() {
+    let current = [
+        "\\Seen".to_owned(),
+        "$HasAttachment".to_owned(),
+        "$X-ME-Annot-2".to_owned(),
+        "hello".to_owned(),
+    ];
+    let (added, removed) =
+        super::keyword_changes(&current, vec!["hello2".into(), "$IsTrusted".into()]);
+    assert_eq!(added, ["hello2"]);
+    assert_eq!(removed, ["hello"]);
+}
+
+#[test]
+fn a_guarded_tag_replacement_keeps_system_flags_and_dollar_keywords() {
+    let current = [
+        "\\Seen",
+        "\\Recent",
+        "$HasAttachment",
+        "$X-ME-Annot-2",
+        "hello",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(
+        super::keyword_replacement(current, vec!["hello2".into(), "$Junk".into()]),
+        ["\\Seen", "$HasAttachment", "$X-ME-Annot-2", "hello2"]
+    );
 }
 
 #[test]
@@ -209,19 +240,19 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
         addresses: BTreeMap::from([
             (
                 "maillab.example.net:993".into(),
-                "127.0.0.1:35993".parse().unwrap(),
+                "127.0.0.1:19993".parse().unwrap(),
             ),
             (
                 "maillab.example.net:465".into(),
-                "127.0.0.1:35465".parse().unwrap(),
+                "127.0.0.1:19465".parse().unwrap(),
             ),
             (
                 "maillab.example.net:143".into(),
-                "127.0.0.1:35143".parse().unwrap(),
+                "127.0.0.1:19143".parse().unwrap(),
             ),
             (
                 "maillab.example.net:587".into(),
-                "127.0.0.1:35587".parse().unwrap(),
+                "127.0.0.1:19587".parse().unwrap(),
             ),
         ]),
         trust_root_pem: Some(ca),
@@ -416,7 +447,7 @@ async fn smtp_pool_reuses_one_connection_but_never_another_binding() {
             }
             let done = stopped.clone();
             forwards.spawn(async move {
-                let mut upstream = tokio::net::TcpStream::connect("127.0.0.1:35465")
+                let mut upstream = tokio::net::TcpStream::connect("127.0.0.1:19465")
                     .await
                     .unwrap();
                 tokio::select! {
@@ -738,11 +769,11 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             addresses: BTreeMap::from([
                 (
                     "maillab.example.net:993".into(),
-                    "127.0.0.1:36993".parse().unwrap(),
+                    "127.0.0.1:17993".parse().unwrap(),
                 ),
                 (
                     "maillab.example.net:465".into(),
-                    "127.0.0.1:36465".parse().unwrap(),
+                    "127.0.0.1:17465".parse().unwrap(),
                 ),
             ]),
             trust_root_pem: Some(ca),
@@ -913,7 +944,7 @@ async fn imap_spare_connection_reuses_only_the_same_binding_and_disconnect_evict
             recorded.fetch_add(1, Ordering::AcqRel);
             let done = stopped.clone();
             children.spawn(async move {
-                let mut upstream = tokio::net::TcpStream::connect("127.0.0.1:35993")
+                let mut upstream = tokio::net::TcpStream::connect("127.0.0.1:19993")
                     .await
                     .unwrap();
                 tokio::select! {

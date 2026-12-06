@@ -30,8 +30,8 @@ fn rollout_batch(
 }
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
-    RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult,
-    RuntimeUpdates,
+    RuntimeUpdateDowntime, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateResult, RuntimeUpdates,
 };
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -771,6 +771,59 @@ impl RuntimeUpdates for PgComputerRepo {
         }
         tx.commit().await?;
         Ok(RuntimeUpdateAbandoned::Abandoned)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.clear_hold_stored", skip_all, fields(update_id = %id), err)]
+    async fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateHoldCleared, PgComputerError> {
+        let mut tx = self.pool.begin().await?;
+        // The computer's row first, in the order every runtime update write
+        // takes them, then the request's.
+        let computer = sqlx::query_scalar!(
+            r#"
+            SELECT computer.id FROM hosted_runtime computer
+            JOIN agent_runtime_update request ON request.computer_id = computer.id
+            WHERE request.id = $1
+            FOR UPDATE OF computer
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if computer.is_none() {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        }
+        let Some(request) = sqlx::query!(
+            "SELECT outcome FROM agent_runtime_update WHERE id = $1 FOR UPDATE",
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        };
+        let outcome = request
+            .outcome
+            .map(|outcome| {
+                outcome.parse::<RuntimeUpdateOutcome>().map_err(|_| {
+                    PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+                })
+            })
+            .transpose()?;
+        if outcome != Some(RuntimeUpdateOutcome::NeedsOperator) {
+            return Ok(RuntimeUpdateHoldCleared::NotHeld(outcome));
+        }
+        // A hold cleared before keeps when it was cleared.
+        sqlx::query!(
+            "UPDATE agent_runtime_update SET cleared_at = now() WHERE id = $1 AND cleared_at IS NULL",
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(RuntimeUpdateHoldCleared::Cleared)
     }
 
     async fn forget_runtime_version(

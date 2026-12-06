@@ -389,6 +389,7 @@ export function EmailList(props: EmailListProps) {
 
   const restoreListFocus = () => grid()?.focus();
   registerListFocus(restoreListFocus);
+  onCleanup(() => setGrid(undefined));
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -413,6 +414,19 @@ export function EmailList(props: EmailListProps) {
     },
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,
+    focusScope: () => {
+      if (!listActive() || !panel.isPanelActive() || !grid()?.isConnected)
+        return;
+      const search = canSearchEmailTab(state.tab) ? parsedSearch() : undefined;
+      return JSON.stringify([
+        listScope(),
+        state.facets,
+        state.conditions,
+        search?.query,
+        search?.scope,
+        search?.unsearched,
+      ]);
+    },
   });
 
   const listInteractions = useListInteractions({

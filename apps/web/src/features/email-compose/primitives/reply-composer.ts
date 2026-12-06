@@ -792,7 +792,8 @@ export function createReplyComposer(
     completingThread,
     generation,
     revision,
-  }: ReturnType<typeof captureSave>) {
+    waitForCommit,
+  }: ReturnType<typeof captureSave> & { waitForCommit?: boolean }) {
     if (generation !== identityVersion) return;
     try {
       if (!draft) {
@@ -816,6 +817,7 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
+        waitForCommit,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
@@ -827,7 +829,10 @@ export function createReplyComposer(
     }
   }
 
-  const autosave = createDraftAutosave({
+  const autosave = createDraftAutosave<
+    Parameters<typeof persistDraft>[0],
+    string | undefined
+  >({
     ...createDraftSaveNotice(props.notices.feedback),
     capture: captureSave,
     persist: persistDraft,
@@ -1021,7 +1026,10 @@ export function createReplyComposer(
     );
     try {
       return persistence.confirmed(
-        await autosave.save(captureSave(false, true))
+        await autosave.save({
+          ...captureSave(false, true),
+          waitForCommit: true,
+        })
       );
     } finally {
       cleanupWatermark();

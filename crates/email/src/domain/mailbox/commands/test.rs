@@ -94,6 +94,18 @@ struct State {
     generation: Option<i64>,
     applies: u32,
     confirmations: u32,
+    /// The flag state each confirmation recorded.
+    confirmed_flagged: Option<bool>,
+    /// The owner takes the flag off at the provider as soon as Macro's
+    /// write lands, before anything reads it back.
+    owner_unflags_after_write: bool,
+    /// Reads after the write that fail, as when the connection drops.
+    failing_reads_after_write: u32,
+    /// Reads after the write that still answer the version it replaced.
+    stale_reads_after_write: u32,
+    /// Reads after the write that don't find the message.
+    missing_reads_after_write: u32,
+    failures: u32,
     /// Write-version records that time out on a busy mailbox.
     locked_records: u32,
     record_attempts: u32,
@@ -138,9 +150,11 @@ impl MailboxCommandRepository for Harness {
         Ok(())
     }
     async fn command_context(&self, _: &CommandLease) -> Result<CommandContext, MailboxError> {
+        // A confirmed target is no longer pending.
+        let confirmed = self.0.lock().unwrap().confirmations > 0;
         Ok(CommandContext {
             authorized: true,
-            target: Some(CommandTarget {
+            target: (!confirmed).then(|| CommandTarget {
                 message_id: Uuid::nil(),
                 provider_id: Some(ProviderId::try_from("draft".to_string()).unwrap()),
                 pending: PendingMailboxState::default(),
@@ -176,9 +190,11 @@ impl MailboxCommandRepository for Harness {
         &self,
         _: &CommandLease,
         _: &CommandTarget,
-        _: Option<&MailboxOrganization>,
+        snapshot: Option<&MailboxOrganization>,
     ) -> Result<(), MailboxError> {
-        self.0.lock().unwrap().confirmations += 1;
+        let mut s = self.0.lock().unwrap();
+        s.confirmations += 1;
+        s.confirmed_flagged = snapshot.map(|snapshot| snapshot.state.is_flagged);
         Ok(())
     }
     async fn fail_target(
@@ -187,6 +203,7 @@ impl MailboxCommandRepository for Harness {
         _: &CommandTarget,
         _: bool,
     ) -> Result<(), MailboxError> {
+        self.0.lock().unwrap().failures += 1;
         Ok(())
     }
     async fn release_command(&self, _: &CommandLease, seconds: u32) -> Result<(), MailboxError> {
@@ -205,8 +222,10 @@ impl MailboxCommandRepository for Harness {
 #[tokio::test]
 async fn a_reclaimed_command_confirms_an_applied_write_after_reconnect() {
     let harness = Harness::default();
+    // The connection drops after the write, before it is read back.
+    harness.0.lock().unwrap().failing_reads_after_write = 1;
     let service = MailboxCommandService::new(harness.clone(), harness.clone());
-    service.execute_once().await.unwrap();
+    service.execute_once().await.unwrap_err();
     {
         let mut state = harness.0.lock().unwrap();
         assert_eq!(state.applies, 1);
@@ -218,6 +237,75 @@ async fn a_reclaimed_command_confirms_an_applied_write_after_reconnect() {
     let state = harness.0.lock().unwrap();
     assert_eq!(state.applies, 1);
     assert_eq!(state.confirmations, 1);
+    assert_eq!(state.confirmed_flagged, Some(true));
+}
+
+/// The owner takes a flag off in Outlook right after Macro's write set it.
+/// If the command only read the message on its next attempt, it would find
+/// the flag off, take that for a write that never landed, and flag the
+/// message again over the owner's change.
+#[tokio::test]
+async fn a_change_the_owner_makes_right_after_the_write_is_kept() {
+    let harness = Harness::default();
+    harness.0.lock().unwrap().owner_unflags_after_write = true;
+    let service = MailboxCommandService::new(harness.clone(), harness.clone());
+    service.execute_once().await.unwrap();
+    harness.0.lock().unwrap().claimed = false;
+    service.execute_once().await.unwrap();
+    let state = harness.0.lock().unwrap();
+    assert_eq!(
+        state.applies, 1,
+        "the command wrote over the owner's change"
+    );
+    assert_eq!(state.confirmations, 1);
+    assert_eq!(state.confirmed_flagged, Some(false));
+}
+
+/// A read back that still shows the version the write replaced can't tell
+/// whether the write landed: the next attempt reads again, finds the write
+/// and confirms it without writing twice.
+#[tokio::test]
+async fn a_read_back_from_before_the_write_leaves_it_to_the_next_attempt() {
+    let harness = Harness::default();
+    harness.0.lock().unwrap().stale_reads_after_write = 1;
+    let service = MailboxCommandService::new(harness.clone(), harness.clone());
+    service.execute_once().await.unwrap();
+    {
+        let mut state = harness.0.lock().unwrap();
+        assert_eq!(state.confirmations, 0);
+        assert_eq!(state.released, Some(0));
+        state.claimed = false;
+    }
+    service.execute_once().await.unwrap();
+    let state = harness.0.lock().unwrap();
+    assert_eq!(state.applies, 1);
+    assert_eq!(state.confirmations, 1);
+    assert_eq!(state.confirmed_flagged, Some(true));
+}
+
+/// A read back that doesn't find the message takes the command's usual
+/// path for a missing message: retried a few seconds later, not failed,
+/// and the retry confirms the write without making it again.
+#[tokio::test]
+async fn a_message_missing_at_the_read_back_is_retried_not_failed() {
+    let harness = Harness::default();
+    harness.0.lock().unwrap().missing_reads_after_write = 1;
+    let service = MailboxCommandService::new(harness.clone(), harness.clone());
+    service.execute_once().await.unwrap();
+    {
+        let mut state = harness.0.lock().unwrap();
+        assert_eq!(state.applies, 1);
+        assert_eq!(state.confirmations, 0);
+        assert_eq!(state.failures, 0);
+        assert_eq!(state.released, Some(5));
+        state.claimed = false;
+    }
+    service.execute_once().await.unwrap();
+    let state = harness.0.lock().unwrap();
+    assert_eq!(state.applies, 1);
+    assert_eq!(state.confirmations, 1);
+    assert_eq!(state.failures, 0);
+    assert_eq!(state.confirmed_flagged, Some(true));
 }
 
 impl MailboxGateway for Harness {
@@ -246,7 +334,8 @@ impl MailboxGateway for Harness {
     }
 }
 
-/// A draft the command flags: `v1` until the write, `v2` after it.
+/// A draft the command flags: `v1` until the write, `v2` after it, or `v3`
+/// once its owner has taken the flag off again.
 impl MailboxCommandGateway for Harness {
     async fn organization(
         &self,
@@ -254,7 +343,27 @@ impl MailboxCommandGateway for Harness {
         _: &ProviderId,
         _: &[MailFolder],
     ) -> Result<Option<MailboxOrganization>, EmailApiError> {
-        let flagged = self.0.lock().unwrap().applies > 0;
+        let mut s = self.0.lock().unwrap();
+        let written = s.applies > 0;
+        if written && s.failing_reads_after_write > 0 {
+            s.failing_reads_after_write -= 1;
+            return Err(EmailApiError::Transient {
+                message: "connection closed".into(),
+            });
+        }
+        if written && s.missing_reads_after_write > 0 {
+            s.missing_reads_after_write -= 1;
+            return Ok(None);
+        }
+        let stale = written && s.stale_reads_after_write > 0;
+        if stale {
+            s.stale_reads_after_write -= 1;
+        }
+        let (flagged, version) = match (written && !stale, s.owner_unflags_after_write) {
+            (false, _) => (false, "v1"),
+            (true, false) => (true, "v2"),
+            (true, true) => (false, "v3"),
+        };
         Ok(Some(MailboxOrganization {
             state: MailboxState {
                 is_draft: true,
@@ -263,7 +372,7 @@ impl MailboxCommandGateway for Harness {
             },
             folder_id: None,
             tags: vec![],
-            version: Some(if flagged { "v2" } else { "v1" }.into()),
+            version: Some(version.into()),
             is_sent: false,
         }))
     }

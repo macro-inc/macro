@@ -5,6 +5,7 @@ resolver = "2"
 exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/metering_core",
   "crates/pg_conflict_retry",
   "crates/egress_guard",
   "crates/imap_engine",
@@ -28,6 +29,7 @@ members = [
   "crates/teammates_control",
   "crates/teammate_guest_protocol",
   "crates/agent_wake",
+  "crates/teammate_events",
   "crates/teammate_billing",
   "crates/teammate_work_log",
   "crates/agent_mailbox",
@@ -115,6 +117,7 @@ members = [
   "crates/gmail_emulator",
   "crates/google_token",
   "crates/graphql_activity",
+  "crates/graphql_ai_usage",
   "crates/graphql_calendar",
   "crates/graphql_contacts",
   "crates/graphql_channel",
@@ -172,6 +175,7 @@ members = [
   "crates/macro_config",
   "crates/macro_event_broker",
   "crates/macro_event_topics",
+  "crates/macro_kms",
   "crates/macro_queues",
   "crates/macro_sync_service_jwt",
   "crates/maybe_send",
@@ -507,6 +511,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 rmcp = "3.9.0"
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
+harfrust = { version = "0.14", default-features = false, features = ["std"] }
+unicode-script = "0.5.8"
 sse-stream = "0.2"
 rrule = "0.14.0"
 rsa = "0.9.10"

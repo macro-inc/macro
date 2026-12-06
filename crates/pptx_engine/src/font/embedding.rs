@@ -4,8 +4,9 @@
 //! A presentation's `p:embeddedFontLst` points at `.fntdata` parts, which
 //! come in three shapes:
 //! - Embedded OpenType (EOT), which PowerPoint writes: a header, then the
-//!   font, optionally XOR-encrypted with `0x50` or MicroType Express
-//!   compressed (<https://www.w3.org/submissions/EOT/>).
+//!   font, optionally XOR-encrypted with `0x50` and MicroType Express
+//!   compressed (<https://www.w3.org/submissions/EOT/>; decompressed by
+//!   `font_db::mtx`).
 //! - A plain TrueType or OpenType file, which Google Slides and most
 //!   generators write.
 //! - The ECMA-376 obfuscation Word uses for `.odttf`: the first 32 bytes
@@ -33,9 +34,7 @@ pub enum Embedding {
 /// Why an embedded font file could not be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnwrapError {
-    /// MicroType Express compressed EOT, which the engine does not decode.
-    Compressed,
-    /// Not a font in any of the known shapes.
+    /// Not a font in any of the known shapes, or a damaged one.
     Unrecognized,
 }
 
@@ -87,14 +86,18 @@ fn unwrap_eot(bytes: &[u8]) -> Option<Result<Vec<u8>, UnwrapError>> {
     if start < EOT_FIXED_HEADER {
         return Some(Err(UnwrapError::Unrecognized));
     }
-    if flags & EOT_COMPRESSED != 0 {
-        return Some(Err(UnwrapError::Compressed));
-    }
     let mut data = bytes.get(start..end)?.to_vec();
     if flags & EOT_XOR_ENCRYPTED != 0 {
         for b in &mut data {
             *b ^= EOT_XOR_KEY;
         }
+    }
+    // Compressed after the XOR is undone.
+    if flags & EOT_COMPRESSED != 0 {
+        let Some(sfnt) = font_db::mtx::decompress(&data) else {
+            return Some(Err(UnwrapError::Unrecognized));
+        };
+        data = sfnt;
     }
     Some(if is_sfnt(&data) {
         Ok(data)

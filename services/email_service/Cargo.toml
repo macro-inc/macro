@@ -103,8 +103,9 @@ mailparse = { workspace = true }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
 agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
+hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = ["outbound"] }
+teammate_events = { path = "../../crates/teammate_events" }
 calendar_events = { path = "../../crates/calendar_events", features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
-computer_wake_client = { path = "../../crates/computer_wake_client" }
 anyhow = { workspace = true }
 authentication_service_client = { path = "../../crates/authentication_service_client" }
 macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3", "sqs"] }

@@ -4,7 +4,8 @@
  *
  * The engine renders; this primitive decides what to ask for. While a shape
  * is dragged or typed into, the stage shows two layers (everything else, and
- * the shape alone) so feedback never waits for a full-slide render.
+ * the shape alone, with the shapes above it on top) so feedback never waits
+ * for a full-slide render.
  */
 
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
@@ -33,8 +34,10 @@ import {
   lineEdge,
   logicalArrow,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
+  orderRange,
   positionAt,
   type SelectUnit,
   textEnd,
@@ -139,10 +142,15 @@ interface TextStep {
 export interface StageImages {
   /** The whole slide. */
   base?: ImageBitmap;
-  /** Everything but the active shape (while dragging or editing). */
+  /**
+   * What is under the active shape (while dragging or editing); everything
+   * but it when `front` is absent.
+   */
   backdrop?: ImageBitmap;
   /** The active shape alone. */
   layer?: ImageBitmap;
+  /** The shapes above the active one, drawn over it so it keeps its place. */
+  front?: ImageBitmap;
   /** Offset of `layer` in points (move drags). */
   layerOffset: Point;
 }
@@ -221,7 +229,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   const replaceImages = (next: Partial<StageImages>) =>
     setImages((current) => {
-      for (const key of ['base', 'backdrop', 'layer'] as const) {
+      for (const key of ['base', 'backdrop', 'layer', 'front'] as const) {
         if (key in next && current[key] && current[key] !== next[key])
           current[key]?.close();
       }
@@ -256,6 +264,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
               base: bitmap,
               backdrop: undefined,
               layer: undefined,
+              front: undefined,
               layerOffset: { x: 0, y: 0 },
             }
       );
@@ -284,25 +293,87 @@ export function createSlideEditor(options: SlideEditorOptions) {
     )
   );
 
+  /**
+   * The active shape's layer, and with `withBackdrop` what goes around it:
+   * the slide under it and, for a top-level shape, the shapes above it, so a
+   * shape low in the stack (a full-slide box) does not cover the rest.
+   */
+  /** Counts full layer renders (with what surrounds the shape). */
+  let layersRequest = 0;
   async function renderLayers(shape: number, withBackdrop: boolean) {
+    const request = withBackdrop ? ++layersRequest : layersRequest;
     const s = untrack(slide);
     const width = untrack(options.renderWidth);
     if (!s || width <= 0) return;
-    const [backdrop, layer] = await Promise.all([
-      withBackdrop
-        ? queue.urgent(() =>
-            engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
-          )
-        : undefined,
+    const at = s.shapes.findIndex((x) => x.id === shape);
+    const renderSpan = engine.renderSpan;
+    const split = withBackdrop && at >= 0 && !!renderSpan;
+    const around = async () => {
+      if (!withBackdrop) return {};
+      if (!split || !renderSpan) {
+        const backdrop = await queue.urgent(() =>
+          engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
+        );
+        return { backdrop, front: undefined };
+      }
+      const above = at < s.shapes.length - 1;
+      const [backdrop, front] = await Promise.all([
+        queue.urgent(() =>
+          renderSpan(s.index, width, 0, at, true, STAGE_RENDER)
+        ),
+        above
+          ? queue.urgent(() =>
+              renderSpan(
+                s.index,
+                width,
+                at + 1,
+                s.shapes.length,
+                false,
+                STAGE_RENDER
+              )
+            )
+          : undefined,
+      ]);
+      return { backdrop, front };
+    };
+    const [images, layer] = await Promise.all([
+      around(),
       queue.urgent(() =>
         engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
       ),
     ]);
-    replaceImages(withBackdrop ? { backdrop, layer } : { layer });
+    // A later full render (a fresher outline) wins over one still in flight.
+    if (withBackdrop && request !== layersRequest) {
+      for (const bitmap of [layer, ...Object.values(images)]) bitmap?.close();
+      return;
+    }
+    replaceImages({ ...images, layer });
   }
 
+  // The split around the edited shape follows the slide's shapes: one added
+  // or reordered by someone else lands in the outline after their change
+  // arrives, so the layers are redrawn once it does.
+  createEffect(
+    on(
+      () =>
+        slide()
+          ?.shapes.map((x) => x.id)
+          .join(','),
+      () => {
+        const edit = untrack(editing);
+        if (edit) fireAndForget(renderLayers(edit.shape, true), 'pptx-editor');
+      },
+      { defer: true }
+    )
+  );
+
   onCleanup(() =>
-    replaceImages({ base: undefined, backdrop: undefined, layer: undefined })
+    replaceImages({
+      base: undefined,
+      backdrop: undefined,
+      layer: undefined,
+      front: undefined,
+    })
   );
 
   // ---- selection ----------------------------------------------------------
@@ -713,16 +784,24 @@ export function createSlideEditor(options: SlideEditorOptions) {
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
-      replaceImages({ backdrop: undefined, layer: undefined });
+      replaceImages({
+        backdrop: undefined,
+        layer: undefined,
+        front: undefined,
+      });
     await session.apply(ops);
   }
 
   function cancelDrag() {
-    setDrag(null);
     setGuides(null);
+    // No drag under way (a touch press handed to a word hold, say): the
+    // layers belong to the text being edited and stay.
+    if (!drag()) return;
+    setDrag(null);
     replaceImages({
       backdrop: undefined,
       layer: undefined,
+      front: undefined,
       layerOffset: { x: 0, y: 0 },
     });
   }
@@ -1209,6 +1288,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
       }
       let focus = selection.focus;
       let goalX: number | undefined;
+      // Ctrl+Up/Down (Option on a Mac) moves by paragraph; Cmd+Up/Down and
+      // Ctrl+Home/End go to the start or end of all the text.
+      const vertical = key === 'up' || key === 'down';
+      const edge = key === 'home' || key === 'end';
+      const toTextEdge = (vertical && opts.line) || (edge && opts.word);
+      if (toTextEdge || (vertical && opts.word)) {
+        const forward = key === 'down' || key === 'end';
+        const start = { paragraph: 0, offset: 0 };
+        if (!toTextEdge) focus = moveParagraph(layout, focus, forward ? 1 : -1);
+        else focus = forward ? textEnd(layout) : start;
+        setEditingSelection({
+          anchor: opts.extend ? selection.anchor : focus,
+          focus,
+        });
+        return;
+      }
       switch (key) {
         case 'left':
         case 'right': {
@@ -1300,6 +1395,33 @@ export function createSlideEditor(options: SlideEditorOptions) {
         props: { link, linkTip: link ? (tip ?? '') : undefined },
       });
       await runText(ops, to, undefined);
+    });
+  }
+
+  /** Applies a command built for the selected text, then selects what it says. */
+  function editSelection(
+    build: (
+      target: TextTarget,
+      layout: TextLayoutInfo,
+      range: [TextPos, TextPos]
+    ) => { ops: EditOp[]; select: TextSelection } | null
+  ) {
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const s = slide();
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!s || !edit?.layout || !t || isCollapsed(edit.selection)) return;
+      const command = build(
+        t,
+        edit.layout,
+        orderRange(edit.selection.anchor, edit.selection.focus)
+      );
+      if (!command || command.ops.length === 0) return;
+      const step = await session.applyStep(command.ops);
+      await refreshEditing();
+      setEditingSelection(command.select);
+      noteTextStep(step, s.id, edit, edit.selection);
     });
   }
 
@@ -1417,6 +1539,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     expectEditing,
     inTurn,
     selectText,
+    editSelection,
     selectedText,
     formatWith,
     formatSource,

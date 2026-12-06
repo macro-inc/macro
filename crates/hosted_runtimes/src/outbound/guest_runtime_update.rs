@@ -127,7 +127,20 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
                 result: RuntimeUpdateOutcome::Refused.into(),
                 from_version: None,
             },
-            Err(error) => return Err(error.into()),
+            // A retry of a command that already expired: the guest sent no
+            // outcome, and the update's id can never be sent again.
+            Err(GuestCommandError::Expired) => GuestRuntimeUpdateReport {
+                result: RuntimeUpdateOutcome::Expired.into(),
+                from_version: None,
+            },
+            // The result is unknown: the operator's lease holds the computer
+            // through recovery and tries again.
+            Err(
+                error @ (GuestCommandError::NotConnected
+                | GuestCommandError::TimedOut
+                | GuestCommandError::IdReused
+                | GuestCommandError::Internal(_)),
+            ) => return Err(error.into()),
         };
         let span = tracing::Span::current();
         if let Some(from) = &report.from_version {

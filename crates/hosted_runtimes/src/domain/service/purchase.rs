@@ -99,7 +99,7 @@ where
                     resources: entry.resources,
                     catalog_entry: entry.id.clone(),
                     created_by: request.created_by,
-                    provision_traceparent: crate::domain::telemetry::traceparent(),
+                    provision_traceparent: genai_telemetry::propagation::traceparent(),
                     agent,
                 },
                 now,
