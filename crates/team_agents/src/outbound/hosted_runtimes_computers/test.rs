@@ -75,6 +75,16 @@ fn removing_an_agent_while_its_purchase_confirms_is_refused_until_it_settles() {
 }
 
 #[test]
+fn removing_an_agent_while_a_runtime_update_holds_its_computer_is_busy() {
+    assert!(matches!(
+        released::<()>(Err(ComputerError::Rejected(
+            Rejected::RuntimeUpdateInProgress
+        ))),
+        Err(TeamAgentError::ComputerBusy)
+    ));
+}
+
+#[test]
 fn a_purchase_still_confirming_lists_as_purchasing() {
     assert_eq!(
         roster_error(ComputerError::NotPurchased).unwrap(),

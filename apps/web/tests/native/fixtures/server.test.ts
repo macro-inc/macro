@@ -164,6 +164,28 @@ test('real generated backfill document validates, pages each signal class, and i
   expect(server.expectedMetadataPages).toBe(4);
 });
 
+test('a refetched metadata page counts as one page served', async () => {
+  server = startFixtureServer();
+  const first = await requestMetadata({
+    initial: {
+      limit: 100,
+      emailView: 'ALL',
+      filters: { emailFilter: { tree: recencyTree(true) } },
+    },
+  });
+  const cursor = first.data!.user.soup.nextCursor!;
+  // The app refetches a page whose cache hydration a foreground write
+  // superseded; the fixture serves the same page again.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const page = await requestMetadata({
+      continuation: { cursor, emailView: 'ALL' },
+    });
+    expect(page.errors).toBeUndefined();
+  }
+  expect(server.metadataPagesServed).toBe(2);
+  expect(server.metadataPageRequests).toBe(3);
+});
+
 test('metadata backfill without a recency-bounded signal class fails', async () => {
   server = startFixtureServer();
   const result = await requestMetadata({

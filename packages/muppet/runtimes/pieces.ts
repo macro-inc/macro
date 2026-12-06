@@ -104,7 +104,13 @@ export const wakeAgent =
       );
     if (woke.kind === 'done')
       await run.fire.postReply({ wake, reply: woke.reply });
-    else await run.fire.failed({ kind: 'wake', wake, error: woke.error });
+    else
+      await run.fire.failed({
+        kind: 'wake',
+        wake,
+        error: woke.error,
+        reason: woke.reason,
+      });
     return woke;
   };
 
