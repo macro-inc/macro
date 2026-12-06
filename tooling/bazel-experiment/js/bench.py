@@ -12,8 +12,9 @@ and after, timestamp. Output goes to <state>/js-bench/logs/.
 
 Cache states, as in the bench worker's scenarios.py:
   cold        nothing reusable: the tool's caches removed; for Bazel a new,
-              empty disk cache and a `bazel clean` output base (repositories
-              and the Bun package cache kept, see `install.*` for those)
+              empty disk cache, a `bazel clean` output base and no Vitest
+              module cache (repositories, the Bun package cache and the
+              machine wasm cache kept, see `install.*` for the first two)
   warm        nothing changed since the previous run
   incremental one real edit to apps/web/src/lib/core/block.ts (the bench
               worker's TS file: imported by 215 web modules) applied before
@@ -89,7 +90,7 @@ def bz_cold(targets: str) -> str:
     return f"{BAZEL} build --disk_cache={COLD_DISK_CACHE} {targets}"
 
 
-COLD_BZ_SETUP = f"{BAZEL} clean && rm -rf {COLD_DISK_CACHE}"
+COLD_BZ_SETUP = f"{BAZEL} clean && rm -rf {COLD_DISK_CACHE} {STATE}/vitest-modules"
 
 # A new worktree of HEAD next to the state directory, sharing its caches: the
 # Bun package cache, the repository (contents) cache, the disk cache and the
