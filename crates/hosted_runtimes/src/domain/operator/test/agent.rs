@@ -6,7 +6,7 @@ fn ada() -> MacroUserIdStr<'static> {
 }
 
 /// An agent computer's enrollment says only that it is one: the agent's
-/// credentials never ride in it, they arrive over macrod's socket.
+/// credentials never ride in it, they arrive in `agent.deliver`.
 #[tokio::test]
 async fn an_agent_computer_enrolls_as_an_agent_computer_without_credentials() {
     let operator = operator(FakeFleet::default()).await;
@@ -56,7 +56,7 @@ async fn a_person_computer_enrolls_as_a_person_computer() {
     assert!(operator.repo.guest_secrets.lock().unwrap().is_empty());
 }
 
-/// A booting agent computer whose macrod just connected on [`HARNESS`].
+/// A booting agent computer whose guest daemon just connected.
 async fn connected_agent_computer(
     operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
 ) -> ComputerId {
@@ -66,16 +66,44 @@ async fn connected_agent_computer(
     {
         let mut computers = operator.repo.computers.lock().unwrap();
         let computer = computers.get_mut(&id).unwrap();
+
+        computer.state.awaiting_agent = true;
+        computer.state.phase = crate::domain::lifecycle::Phase::Booting;
+    }
+    operator.guest_connected(id).await.unwrap();
+    id
+}
+
+/// An agent's computer runs no macrod: one connecting there is not its
+/// presence and hands nothing over.
+#[tokio::test]
+async fn macrod_on_an_agent_computer_changes_nothing() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    operator.repo.agents.lock().unwrap().insert(id, ada());
+    operator.run_fleet_effects().await.unwrap();
+    {
+        let mut computers = operator.repo.computers.lock().unwrap();
+        let computer = computers.get_mut(&id).unwrap();
         computer.harness_id = Some(HARNESS);
         computer.state.awaiting_agent = true;
         computer.state.phase = crate::domain::lifecycle::Phase::Booting;
     }
-    operator
-        .repo
-        .apply(id, crate::domain::lifecycle::Event::MacrodConnected, now())
-        .await
-        .unwrap();
-    id
+
+    operator.macrod_connected(HARNESS).await.unwrap();
+    operator.run_fleet_effects().await.unwrap();
+
+    let computer = operator.repo.computers.lock().unwrap()[&id].clone();
+    assert!(!computer.state.daemon_connected);
+    assert_eq!(computer.enrolled_at, None);
+    assert!(
+        operator
+            .harnesses
+            .delivered_agents
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -88,14 +116,14 @@ async fn a_connected_agent_computer_gets_its_agent_handed_over() {
     let generation = operator.repo.computers.lock().unwrap()[&id].enrollment_generation;
     assert_eq!(
         *operator.harnesses.delivered_agents.lock().unwrap(),
-        vec![(HARNESS, id, generation)]
+        vec![(id, generation)]
     );
 }
 
-/// The hand-off is timed to when macrod took the agent, not to when the
-/// hand-off was queued on the connection.
+/// The hand-off is timed to when it was sent, not to when it was
+/// queued on the connection.
 #[tokio::test]
-async fn the_agent_counts_as_delivered_once_macrod_took_it() {
+async fn the_agent_counts_as_delivered_once_its_hand_off_is_sent() {
     let operator = operator(FakeFleet::default()).await;
     let id = connected_agent_computer(&operator).await;
     let delivered_at = || {
@@ -141,48 +169,8 @@ async fn an_agent_already_online_is_not_handed_over_again() {
     );
 }
 
-/// A macrod too old to take an agent fails the agent computer's start the
-/// moment it connects, instead of at the agent's start deadline.
-#[tokio::test]
-async fn an_agent_computer_whose_macrod_cannot_take_an_agent_gives_up_on_connect() {
-    let operator = operator(FakeFleet::default()).await;
-    let id = paid_computer(&operator).await;
-    operator.repo.agents.lock().unwrap().insert(id, ada());
-    operator.run_fleet_effects().await.unwrap();
-    {
-        let mut computers = operator.repo.computers.lock().unwrap();
-        let computer = computers.get_mut(&id).unwrap();
-        computer.harness_id = Some(HARNESS);
-        computer.state.awaiting_agent = true;
-        computer.state.phase = crate::domain::lifecycle::Phase::Booting;
-    }
-
-    assert!(
-        operator
-            .macrod_connected(HARNESS, false)
-            .await
-            .unwrap()
-            .is_computer()
-    );
-    operator.run_fleet_effects().await.unwrap();
-
-    let state = operator.repo.computers.lock().unwrap()[&id].state.clone();
-    assert_eq!(
-        state.failure,
-        Some(crate::domain::lifecycle::Failure::AgentUnsupported)
-    );
-    assert!(
-        operator
-            .harnesses
-            .delivered_agents
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-/// An agent computer whose agent reported online: running, macrod connected
-/// on [`HARNESS`], its first start over.
+/// An agent computer whose agent reported online: running, its guest daemon connected,
+/// its first start over.
 async fn running_agent_computer(
     operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
 ) -> ComputerId {
@@ -197,8 +185,8 @@ async fn running_agent_computer(
     id
 }
 
-/// A redelivery hands the running guest's own generation to macrod's
-/// harness, and says the previous key goes once the agent runs on the new one.
+/// A redelivery hands the running guest's own generation to its guest
+/// daemon, and says the previous key goes once the agent runs on the new one.
 #[tokio::test]
 async fn a_running_agent_is_redelivered_its_environment_for_its_running_guest() {
     use crate::domain::agent_redelivery::{AgentRedeliveries as _, Revocation};
@@ -213,7 +201,7 @@ async fn a_running_agent_is_redelivered_its_environment_for_its_running_guest() 
     assert_eq!(redelivered.revocation, Revocation::Pending);
     assert_eq!(
         *operator.harnesses.redelivered_agents.lock().unwrap(),
-        vec![(HARNESS, id, generation)]
+        vec![(id, generation)]
     );
     // An operator's redelivery changes nothing in the computer's lifecycle.
     assert!(
@@ -226,7 +214,7 @@ async fn a_running_agent_is_redelivered_its_environment_for_its_running_guest() 
     );
 }
 
-/// macrod's socket never took it: the agent keeps its previous key.
+/// The guest daemon never installed it: the agent keeps its previous key.
 #[tokio::test]
 async fn an_unsent_redelivery_keeps_the_previous_key() {
     use crate::domain::agent_redelivery::{AgentRedeliveries as _, Revocation};
@@ -314,14 +302,14 @@ async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
         .repo
         .apply(
             away,
-            crate::domain::lifecycle::Event::MacrodDisconnected,
+            crate::domain::lifecycle::Event::GuestDisconnected,
             now(),
         )
         .await
         .unwrap();
     assert_eq!(
         refused(operator.redeliver_agent(away).await),
-        NotRedeliverable::MacrodDisconnected
+        NotRedeliverable::GuestDisconnected
     );
 
     let operator = super::operator(FakeFleet::default()).await;

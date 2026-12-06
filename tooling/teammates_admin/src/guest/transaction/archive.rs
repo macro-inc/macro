@@ -1,13 +1,15 @@
 //! A bundle's archive: its digest, and its bounded extraction
 //! (`runtime.tar.zst`: plain files, directories and symlinks that stay
-//! inside it, at most 2 GiB unpacked), as the script's
-//! `agent-runtime-files.py` extracts with Python's `data` filter. Blocking.
+//! inside it, at most 2 GiB unpacked), as Python's tarfile `data` filter
+//! would extract it, and dropping what it wrote from the page cache.
+//! Blocking.
 
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path};
 
 use sha2::Digest as _;
+use teammate_guest_protocol::runtime::RuntimeRefusal;
 
 /// The most a bundle unpacks to, archive and entries alike.
 const UNPACKED_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
@@ -24,12 +26,12 @@ pub(crate) enum ArchiveError {
 }
 
 impl ArchiveError {
-    /// The transaction's reason for it.
-    pub fn reason(&self) -> &'static str {
+    /// The refusal it is.
+    pub fn refusal(&self) -> RuntimeRefusal {
         match self {
-            Self::Io(_) => "bundle decompression failed",
-            Self::TooLarge => "bundle exceeds the size limit",
-            Self::Entry(_) => "invalid archive entries",
+            Self::Io(_) => RuntimeRefusal::ArchiveUnreadable,
+            Self::TooLarge => RuntimeRefusal::ArchiveTooLarge,
+            Self::Entry(_) => RuntimeRefusal::ArchiveEntryRefused,
         }
     }
 }
@@ -187,4 +189,27 @@ fn seal(path: &Path) -> std::io::Result<()> {
         seal_contents(path)?;
     }
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(sealed))
+}
+
+/// Write every regular file under `directory` back to disk and drop its
+/// pages from the page cache, returning how many files it dropped. A
+/// computer's cached pages stay charged to its VM (only freed guest pages
+/// go back to the host), and a bundle the agent hasn't read yet need not
+/// hold any; what the agent reads is cached again.
+pub(crate) fn drop_from_cache(directory: &Path) -> std::io::Result<u64> {
+    let mut dropped = 0;
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            dropped += drop_from_cache(&entry.path())?;
+        } else if kind.is_file() {
+            // Only clean pages can be dropped: write them back first.
+            let file = std::fs::File::open(entry.path())?;
+            file.sync_data()?;
+            rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed)?;
+            dropped += 1;
+        }
+    }
+    Ok(dropped)
 }

@@ -1,15 +1,15 @@
-//! The transaction's own files, root's, in the formats the script reads and
-//! writes:
+//! The transaction's own files, root's, in their on-disk formats:
 //!
 //! - under the bundles directory: `<version>/` (a staged bundle, read-only,
 //!   with its `identity`), `current` (the selection: a symlink to a version,
-//!   absent for the image's runtime), `transaction.json` (the journal),
+//!   absent while none is installed), `transaction.json` (the journal),
 //!   `image-system` (the system the selection was made on), `lock`, and
 //!   `.stage.*` (a bundle being staged);
 //! - under the control directory: `fence` (the token, readable by the
 //!   agent's group), `replay-schedules`, the agent's `receipts/`, and
 //!   `inspection.git` (a bare view of the agent's refs and objects).
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::Write as _;
@@ -34,30 +34,31 @@ const REPLAY_SCHEDULES: &str = "replay-schedules";
 const RECEIPTS: &str = "receipts";
 const GIT_METADATA: &str = "inspection.git";
 const RECOVERED: &str = "guest-recovered";
-/// What the image's runtime is called in the journal and progress.
-const IMAGE: &str = "image";
+/// What no selection is called in the journal.
+const NONE: &str = "none";
 
 /// The selected runtime.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub(crate) enum Selection {
-    /// The image's own runtime.
-    Image,
+    /// No runtime is installed: the image carries none, so the agent
+    /// doesn't start until `runtime.install` selects one.
+    None,
     /// A staged bundle.
     Bundle(Commit),
 }
 
 /// A selection that names neither.
 #[derive(Debug, thiserror::Error)]
-#[error("a runtime selection is `image` or a bundle version")]
+#[error("a runtime selection is `none` or a bundle version")]
 pub(crate) struct InvalidSelection;
 
 impl TryFrom<String> for Selection {
     type Error = InvalidSelection;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        if value == IMAGE {
-            return Ok(Self::Image);
+        if value == NONE {
+            return Ok(Self::None);
         }
         Commit::parse(&value)
             .map(Self::Bundle)
@@ -74,7 +75,7 @@ impl From<Selection> for String {
 impl fmt::Display for Selection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Image => f.write_str(IMAGE),
+            Self::None => f.write_str(NONE),
             Self::Bundle(version) => f.write_str(version.as_str()),
         }
     }
@@ -191,7 +192,7 @@ impl Bundles {
         }
     }
 
-    /// The selection: `current`'s target, or the image's runtime without one.
+    /// The selection: `current`'s target, or none without one.
     pub fn selection(&self) -> Result<Selection, InvalidSelection> {
         match std::fs::read_link(self.root.join(SELECTION)) {
             Ok(target) => target
@@ -199,14 +200,14 @@ impl Bundles {
                 .and_then(Commit::parse)
                 .map(Selection::Bundle)
                 .ok_or(InvalidSelection),
-            Err(_) => Ok(Selection::Image),
+            Err(_) => Ok(Selection::None),
         }
     }
 
     /// Select `selection` atomically, and flush it.
     pub fn select(&self, selection: &Selection) -> std::io::Result<()> {
         match selection {
-            Selection::Image => ignore_missing(std::fs::remove_file(self.root.join(SELECTION)))?,
+            Selection::None => ignore_missing(std::fs::remove_file(self.root.join(SELECTION)))?,
             Selection::Bundle(version) => {
                 let next = self.root.join(NEXT_SELECTION);
                 ignore_missing(std::fs::remove_file(&next))?;
@@ -217,11 +218,13 @@ impl Bundles {
         sync(&self.root)
     }
 
-    /// A runtime's identity: `image`, or the staged bundle's
-    /// `<version>:<digest>`.
+    /// The staged bundle's `<version>:<digest>`; no selection has none.
     pub fn identity(&self, selection: &Selection) -> std::io::Result<String> {
         match selection {
-            Selection::Image => Ok(IMAGE.to_owned()),
+            Selection::None => Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "no runtime is selected",
+            )),
             Selection::Bundle(version) => {
                 let identity =
                     std::fs::read_to_string(self.root.join(version.as_str()).join(IDENTITY))?;
@@ -334,8 +337,9 @@ impl Bundles {
     }
 
     /// A system other than the one the selection was made on retires it:
-    /// no selection from the old image overrides its new baked runtime, even
-    /// if the two runtimes are the same. Whether it changed.
+    /// the new image may need a newer runtime, so the agent stays down until
+    /// the harness installs the desired one (`runtime.install`, sent when
+    /// the hello reports none). Whether it changed.
     pub fn initialize_image(&self, system: &Path) -> std::io::Result<bool> {
         let image = std::fs::canonicalize(system)?;
         let image = format!("{}\n", image.display());
@@ -343,7 +347,7 @@ impl Bundles {
         if std::fs::read_to_string(&marker).is_ok_and(|previous| previous == image) {
             return Ok(false);
         }
-        self.select(&Selection::Image)?;
+        self.select(&Selection::None)?;
         self.clear()?;
         replace_file(&marker, image.as_bytes(), 0o600)?;
         sync(&self.root)?;
@@ -370,35 +374,80 @@ impl Bundles {
         Ok(())
     }
 
-    /// Remove every staged bundle but the selected one, only while no
-    /// process is left in the agent's cgroup (a service-only restart leaves
-    /// children that could still use one).
-    pub fn prune(&self, agent_cgroup: &Path) {
-        let events = agent_cgroup.join("cgroup.events");
-        if events.exists() {
-            let empty = std::fs::read_to_string(&events)
-                .is_ok_and(|events| events.lines().any(|line| line == "populated 0"));
-            if !empty {
-                return;
-            }
+    /// Remove every staged bundle but the selected one, a journaled
+    /// transaction's previous one, and those in `in_use` (an agent's
+    /// process runs from them: the agent's unit restarts only its main
+    /// process, so an earlier runtime's children can outlive it). Nothing
+    /// is removed if the selection or the journal can't be read.
+    pub fn prune(&self, in_use: &HashSet<Commit>) -> Result<Pruned, rootcause::Report> {
+        let mut keep = HashSet::new();
+        if let Selection::Bundle(version) = self.selection()? {
+            keep.insert(version);
         }
-        let keep = self.selection().ok();
-        let Ok(entries) = std::fs::read_dir(&self.root) else {
-            return;
-        };
-        for entry in entries.flatten() {
+        if let Some(Journal {
+            previous: Selection::Bundle(version),
+            ..
+        }) = self.journal()?
+        {
+            keep.insert(version);
+        }
+
+        let mut pruned = Pruned::default();
+        for entry in std::fs::read_dir(&self.root)?.flatten() {
             let Some(version) = entry.file_name().to_str().and_then(Commit::parse) else {
                 continue;
             };
             let directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            if directory
-                && keep != Some(Selection::Bundle(version))
-                && let Err(error) = std::fs::remove_dir_all(entry.path())
-            {
-                tracing::warn!(error = %error, "a retired bundle could not be removed");
+            if !directory || keep.contains(&version) {
+                continue;
+            }
+            if in_use.contains(&version) {
+                pruned.in_use += 1;
+                continue;
+            }
+            match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => pruned.removed += 1,
+                Err(error) => {
+                    tracing::warn!(error = %error, "a retired bundle could not be removed");
+                    pruned.failed += 1;
+                }
             }
         }
+        Ok(pruned)
     }
+}
+
+/// What a prune did with the retired bundles.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pruned {
+    pub removed: u32,
+    /// Kept: a process in the agent's cgroup runs from it.
+    pub in_use: u32,
+    /// Kept: its removal failed.
+    pub failed: u32,
+}
+
+/// The processes in `cgroup` and every cgroup below it. A cgroup that
+/// doesn't exist (systemd removes a stopped unit's) has none.
+pub(crate) fn cgroup_processes(cgroup: &Path, pids: &mut Vec<u32>) -> std::io::Result<()> {
+    let procs = match std::fs::read_to_string(cgroup.join("cgroup.procs")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        procs => procs?,
+    };
+    for line in procs.lines() {
+        pids.push(line.trim().parse().map_err(std::io::Error::other)?);
+    }
+    let entries = match std::fs::read_dir(cgroup) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            cgroup_processes(&entry.path(), pids)?;
+        }
+    }
+    Ok(())
 }
 
 /// An exclusive `flock` on `path`, or `None` while another holds it.

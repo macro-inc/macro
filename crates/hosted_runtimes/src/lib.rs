@@ -9,5 +9,5 @@
 pub mod domain;
 #[cfg(feature = "inbound")]
 pub mod inbound;
-#[cfg(feature = "outbound")]
+#[cfg(any(feature = "outbound", feature = "release-bucket"))]
 pub mod outbound;

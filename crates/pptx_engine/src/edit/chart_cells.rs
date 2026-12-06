@@ -21,8 +21,8 @@ use super::ops::{
     ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesData,
     ChartSeriesRange,
 };
+use crate::chart::numfmt;
 use crate::error::{Error, Result};
-use crate::render::chart::numfmt;
 use crate::xml::{NodeId, Ns, XmlDoc};
 
 /// How far past the data a new series looks for a free row or column.
@@ -150,7 +150,20 @@ fn shown_numbers(doc: &XmlDoc, data: NodeId) -> Vec<Option<f64>> {
 
 /// The sheet the chart's data lives on, when any series names one.
 pub(crate) fn data_sheet(doc: &XmlDoc, area: NodeId) -> Option<String> {
-    chart::all_series(doc, area)
+    let series = chart::all_series(doc, area);
+    // Values the chart holds itself (`c:numLit`) have no cells: such a chart
+    // keeps its data in the chart, and edits rewrite that.
+    let values_in_cells = series.iter().all(|&s| {
+        ["val", "yVal"].iter().any(|tag| {
+            doc.child(s, Ns::C, tag)
+                .and_then(|d| formula_of(doc, d))
+                .is_some()
+        })
+    });
+    if !values_in_cells {
+        return None;
+    }
+    series
         .into_iter()
         .filter_map(|s| super::chart_data::first_formula(doc, s))
         .find_map(|f| parse_range(&f).map(|r| r.sheet))
@@ -169,7 +182,19 @@ fn on_sheet(f: &str, sheet: &str, what: &str) -> Result<SheetRange> {
             range.sheet
         )));
     }
+    check_span(range.start, range.end, what, f)?;
     Ok(range)
+}
+
+/// Refuses a range longer than a chart can be, before its cells are listed.
+fn check_span(start: CellRef, end: CellRef, what: &str, text: &str) -> Result<()> {
+    let along = start.row.abs_diff(end.row).max(start.col.abs_diff(end.col)) as usize + 1;
+    if along > MAX_CATEGORIES {
+        return Err(Error::InvalidEdit(format!(
+            "the chart's {what} (`{text}`) run longer than {MAX_CATEGORIES} cells"
+        )));
+    }
+    Ok(())
 }
 
 /// The cells of one line-shaped role of a series (`c:xVal`, `c:bubbleSize`…),
@@ -252,6 +277,22 @@ fn bind_categories(
         return Ok(None);
     };
     let range = on_sheet(&f, sheet, "categories")?;
+    // One category range is written to every series: plots that read
+    // different ones would all end up reading the first.
+    for &s in series {
+        let Some(other) = doc.child(s, Ns::C, "cat").and_then(|c| formula_of(doc, c)) else {
+            continue;
+        };
+        let same = parse_range(&other).is_some_and(|r| {
+            (r.start, r.end) == (range.start, range.end)
+                && r.sheet.eq_ignore_ascii_case(&range.sheet)
+        });
+        if !same {
+            return Err(Error::InvalidEdit(format!(
+                "the chart's series read different categories (`{f}` and `{other}`), so its data can't be edited here"
+            )));
+        }
+    }
     let multi_level = doc.children(cat).any(|r| doc.local(r) == "multiLvlStrRef");
     let cells = match range.line() {
         Some(cells) if !multi_level => cells,
@@ -481,11 +522,22 @@ impl Binding {
 /// chart binds as one table).
 fn bind(doc: &XmlDoc, area: NodeId, sheet_name: &str) -> Result<Binding> {
     let existing = chart::all_series(doc, area);
-    let bound = existing
-        .iter()
-        .enumerate()
-        .map(|(i, &s)| bind_series(doc, s, i, sheet_name))
-        .collect::<Result<Vec<_>>>()?;
+    let mut bound = Vec::with_capacity(existing.len());
+    let mut total = 0usize;
+    for (i, &s) in existing.iter().enumerate() {
+        let b = bind_series(doc, s, i, sheet_name)?;
+        // Many series can read the same long range: the cells they list
+        // together stay bounded too.
+        total += b.values.len()
+            + b.x.as_ref().map_or(0, Vec::len)
+            + b.sizes.as_ref().map_or(0, Vec::len);
+        if total > MAX_CELL_EDITS {
+            return Err(Error::InvalidEdit(format!(
+                "the chart reads more than {MAX_CELL_EDITS} cells"
+            )));
+        }
+        bound.push(b);
+    }
     let sheet_written = existing
         .iter()
         .filter_map(|&s| super::chart_data::first_formula(doc, s))
@@ -550,6 +602,7 @@ pub(crate) fn data_ranges(doc: &XmlDoc, area: NodeId) -> Option<(String, ChartDa
                 values: a1_range(&s.values)?,
                 x: s.x.as_deref().and_then(a1_range),
                 sizes: s.sizes.as_deref().and_then(a1_range),
+                series: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -622,6 +675,8 @@ fn write_caches(
             } else {
                 set_reference(doc, t.node, "cat", "strRef", &f, &str_cache(sheet, cells))?;
             }
+        } else if let (true, Some(range)) = (b.multi_level(), &b.cat_range) {
+            refresh_levels(doc, sheet, t.node, range, b.axis)?;
         } else if let Some(labels) = literal_labels.filter(|_| b.literal_categories) {
             let points: String = labels
                 .iter()
@@ -664,6 +719,56 @@ fn write_caches(
     plots.dedup();
     for plot in plots {
         trim_points(doc, plot, count);
+    }
+    Ok(())
+}
+
+/// Reads a multi-level category cache's labels back from its cells, level
+/// by level (the innermost, the range's last row or column, first),
+/// keeping its range and hierarchy.
+fn refresh_levels(
+    doc: &mut XmlDoc,
+    sheet: &Sheet,
+    ser: NodeId,
+    range: &SheetRange,
+    axis: Axis,
+) -> Result<()> {
+    let Some(cache) = doc
+        .child(ser, Ns::C, "cat")
+        .and_then(|c| doc.child(c, Ns::C, "multiLvlStrRef"))
+        .and_then(|r| doc.child(r, Ns::C, "multiLvlStrCache"))
+    else {
+        return Ok(());
+    };
+    let levels: Vec<NodeId> = doc.children_named(cache, Ns::C, "lvl").collect();
+    let (a, b) = (range.start, range.end);
+    for (k, &lvl) in levels.iter().enumerate() {
+        let k = u32::try_from(k).unwrap_or(u32::MAX);
+        let cells: Vec<CellRef> = match axis {
+            Axis::Rows => match b.row.checked_sub(k).filter(|&r| r >= a.row) {
+                Some(row) => (a.col..=b.col).map(|col| CellRef { col, row }).collect(),
+                None => break,
+            },
+            Axis::Columns => match b.col.checked_sub(k).filter(|&c| c >= a.col) {
+                Some(col) => (a.row..=b.row).map(|row| CellRef { col, row }).collect(),
+                None => break,
+            },
+        };
+        let old: Vec<NodeId> = doc.children_named(lvl, Ns::C, "pt").collect();
+        for pt in old {
+            doc.detach(pt);
+        }
+        let ext = doc.child(lvl, Ns::C, "extLst");
+        for (i, &cell) in cells.iter().enumerate() {
+            let Some(text) = sheet.display(cell).filter(|t| !t.is_empty()) else {
+                continue;
+            };
+            let pt = import_chart_fragment(doc, &point(i, &text, None))?;
+            match ext {
+                Some(e) => doc.insert_before(e, pt),
+                None => doc.append_child(lvl, pt),
+            }
+        }
     }
     Ok(())
 }
@@ -1062,6 +1167,7 @@ pub(crate) fn rewrite(
 fn line_of(a1: &str, what: &str) -> Result<Vec<CellRef>> {
     let bad = || Error::InvalidEdit(format!("{what} `{a1}` is not one row or column of cells"));
     let (start, end) = parse_cells(a1).ok_or_else(bad)?;
+    check_span(start, end, what, a1)?;
     SheetRange {
         sheet_written: String::new(),
         sheet: String::new(),
@@ -1077,6 +1183,28 @@ fn cell_of(a1: &str) -> Result<CellRef> {
         Some((a, b)) if a == b => Ok(a),
         _ => Err(Error::InvalidEdit(format!("`{a1}` is not one cell"))),
     }
+}
+
+/// A range edit that leaves out a series' x values or bubble sizes: cells
+/// the series read for them are no longer read (x values become 1, 2, 3…),
+/// and a bubble series, which needs sizes, is refused. Values the chart
+/// holds itself stay.
+fn drop_omitted_roles(doc: &mut XmlDoc, t: &Target) -> Result<()> {
+    let bound = |doc: &XmlDoc, tag: &str| {
+        doc.child(t.node, Ns::C, tag)
+            .filter(|&d| formula_of(doc, d).is_some())
+    };
+    if t.sizes.is_none() && bound(doc, "bubbleSize").is_some() {
+        return Err(Error::InvalidEdit(
+            "a bubble series needs the cells of its bubble sizes".into(),
+        ));
+    }
+    if t.x.is_none()
+        && let Some(x) = bound(doc, "xVal")
+    {
+        doc.detach(x);
+    }
+    Ok(())
 }
 
 /// `setChartCells`: writes cells of the chart's data sheet, moves the
@@ -1175,6 +1303,9 @@ pub(crate) fn set_cells(
             // New series follow the last one, in its plot.
             let mut anchor = template.node;
             let mut targets = Vec::new();
+            // Ranges that name their series keep it, wherever they stand.
+            let by_series = r.series.iter().any(|sr| sr.series.is_some());
+            let mut kept = vec![false; b.bound.len()];
             for (i, sr) in r.series.iter().enumerate() {
                 let values = line_of(&sr.values, "a series' values")?;
                 let name_cell = sr.name.as_deref().map(cell_of).transpose()?;
@@ -1187,7 +1318,25 @@ pub(crate) fn set_cells(
                     .as_deref()
                     .map(|a1| line_of(a1, "a series' bubble sizes"))
                     .transpose()?;
-                let (node, plot, values_tag) = match b.bound.get(i) {
+                let index = if by_series {
+                    sr.series.map(|n| n as usize)
+                } else {
+                    (i < b.bound.len()).then_some(i)
+                };
+                if let Some(n) = index {
+                    match kept.get_mut(n) {
+                        Some(seen) if !*seen => *seen = true,
+                        Some(_) => {
+                            return Err(Error::InvalidEdit(format!(
+                                "two ranges are for series {n}"
+                            )));
+                        }
+                        None => {
+                            return Err(Error::InvalidEdit(format!("the chart has no series {n}")));
+                        }
+                    }
+                }
+                let (node, plot, values_tag) = match index.and_then(|n| b.bound.get(n)) {
                     Some(bs) => (bs.node, bs.plot, bs.values_tag),
                     None => {
                         let node = clone_series(doc, template.plot, template.node, next_index)?;
@@ -1208,8 +1357,11 @@ pub(crate) fn set_cells(
                     literal_name: None,
                 });
             }
-            for bs in b.bound.iter().skip(r.series.len()) {
+            for (bs, _) in b.bound.iter().zip(&kept).filter(|(_, kept)| !**kept) {
                 doc.detach(bs.node);
+            }
+            for t in &targets {
+                drop_omitted_roles(doc, t)?;
             }
             (cat_cells, targets)
         }

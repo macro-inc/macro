@@ -1,7 +1,7 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { Key } from '@solid-primitives/keyed';
 import { Checkbox } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { MAX_INBOXES } from '../core/routine-triggers';
 
@@ -74,14 +74,13 @@ export function RoutineInboxPicker(props: {
       <span class="text-xs font-medium">{t('routineFilters.inboxes')}</span>
       <Switch>
         <Match when={props.choices.state === 'pending'}>
-          <div
-            class="grid gap-2.5 rounded-lg border border-edge-muted p-2.5"
-            role="status"
-            aria-label={t('routineFilters.loadingInboxes')}
+          <Skeleton.Root
+            label={t('routineFilters.loadingInboxes')}
+            class="grid rounded-lg border border-edge-muted p-2.5"
           >
-            <ListSkeleton.Bar class="h-3 w-3/5" />
-            <ListSkeleton.Bar class="h-3 w-2/5" />
-          </div>
+            <Skeleton.Line size="xs" width="3/5" />
+            <Skeleton.Line size="xs" width="2/5" />
+          </Skeleton.Root>
         </Match>
         <Match when={props.choices.state === 'failed'}>
           <p class="text-xs text-failure">

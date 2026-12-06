@@ -77,7 +77,7 @@ it('keeps the list mounted and scrolled while a folder preview resolves', async 
   viewport.scrollTop = 128;
   expect(view.container.contains(listItem)).toBe(true);
   expect(view.container.contains(fallback)).toBe(false);
-  expect(viewport.querySelector('.skeleton-shimmer')).not.toBeNull();
+  expect(viewport.querySelector('.skeleton')).not.toBeNull();
   expect(viewport.scrollTop).toBe(128);
   expect(request).toHaveBeenCalledOnce();
 
@@ -150,7 +150,7 @@ it('keeps a failed preview non-interactive without suspending the list', async (
     ).toBe('true')
   );
   await waitFor(() =>
-    expect(view.container.querySelector('.skeleton-shimmer')).toBeNull()
+    expect(view.container.querySelector('.skeleton')).toBeNull()
   );
   expect(view.container.contains(fallback)).toBe(false);
   view.getByRole('button').click();

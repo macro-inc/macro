@@ -3093,8 +3093,8 @@ export type NewShape =
        * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        * Cycle), `radial1` (Basic Radial: the first item is the center,
        * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-       * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-       * Pyramid).
+       * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+       * (Basic Venn), or `pyramid1` (Basic Pyramid).
        */
       layout: string;
       /**
@@ -3445,8 +3445,8 @@ export type SmartArtEdit =
        * List), `hList1` (Horizontal Bullet List), `process1` (Basic
        * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-       * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-       * `pyramid1` (Basic Pyramid); a full id
+       * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+       * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
        * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
        * the display name also works.
        */
@@ -10124,6 +10124,13 @@ export interface ChartSeriesRange {
    * A bubble series' sizes, as long as its values.
    */
   sizes?: string | null;
+  /**
+   * The chart's series this range is for (0-based, in plot order), so a
+   * series keeps its plot and formatting when an earlier one is removed.
+   * Once any range names one, ranges without it are new series and series
+   * no range names are removed; with none, series match by position.
+   */
+  series?: number | null;
 }
 /**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).

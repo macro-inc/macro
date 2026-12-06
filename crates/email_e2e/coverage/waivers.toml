@@ -172,6 +172,10 @@ entry = "http DELETE /internal/agent-mailboxes/user/{user_id}"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
 [[entry_point]]
+entry = "http POST /internal/admin/mail"
+reason = "the teammates control plane's operator commands over agent teammates' own mailboxes at the mail vendor (crates/agent_mailbox's admin service and route have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
 entry = "http GET /email/agent-mailbox/arrivals"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
