@@ -302,6 +302,35 @@ pub(crate) struct SeriesModel {
     /// Floating bars: each point's `(from, to)` on the value axis, drawn in
     /// place of stacking (waterfall steps). Labels still show `val`.
     pub spans: Option<Vec<Option<(f64, f64)>>>,
+    /// Box and whisker marks drawn over the floating bars (the boxes).
+    pub boxes: Option<BoxSeries>,
+}
+
+/// A box and whisker series: per category, the marks around its box.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BoxSeries {
+    pub points: Vec<Option<BoxMarks>>,
+    /// A line through the means of neighboring categories.
+    pub mean_line: bool,
+    /// An X at each box's mean.
+    pub mean_marker: bool,
+    /// Whiskers, caps, the mean line and the dots' outline.
+    pub whisker: LineProps,
+    /// The median line and the mean marker, drawn over the box.
+    pub inner: LineProps,
+    /// The dots' fill.
+    pub dot_fill: Fill,
+}
+
+/// One box's whiskers, median, mean and dots (values on the value axis).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct BoxMarks {
+    pub low: f64,
+    pub high: f64,
+    pub median: f64,
+    pub mean: f64,
+    /// Points drawn as dots: outliers, and inner points when shown.
+    pub dots: Vec<f64>,
 }
 
 /// Most trendlines drawn per series.
