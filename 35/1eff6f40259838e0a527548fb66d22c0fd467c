@@ -1,0 +1,92 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5333-5342,5394
+Cargo.lock
+  h_659b58cf3b37bf 5557-5586,5752
+Cargo.toml
+  h_659b58cf3b37bf 77
+crates/connect_api_connectors/Cargo.toml
+  h_659b58cf3b37bf 1-64
+crates/connect_api_connectors/src/domain.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_api_connectors/src/domain/ports.rs
+  h_659b58cf3b37bf 1-36
+crates/connect_api_connectors/src/inbound.rs
+  h_659b58cf3b37bf 1-6
+crates/connect_api_connectors/src/inbound/mcp_server/google_forms.rs
+  h_659b58cf3b37bf 387
+crates/connect_api_connectors/src/inbound/mcp_server/google_forms/test.rs
+  h_659b58cf3b37bf 1-272
+crates/connect_api_connectors/src/inbound/mcp_server/google_meet.rs
+  h_659b58cf3b37bf 344
+crates/connect_api_connectors/src/inbound/mcp_server/google_meet/test.rs
+  h_659b58cf3b37bf 1-298
+crates/connect_api_connectors/src/inbound/mcp_server/google_tasks.rs
+  h_659b58cf3b37bf 479
+crates/connect_api_connectors/src/inbound/mcp_server/google_tasks/test.rs
+  h_659b58cf3b37bf 1-356
+crates/connect_api_connectors/src/inbound/mcp_server/highlevel.rs
+  h_659b58cf3b37bf 810
+crates/connect_api_connectors/src/inbound/mcp_server/highlevel/test.rs
+  h_659b58cf3b37bf 1-768
+crates/connect_api_connectors/src/inbound/mcp_server/slack.rs
+  h_659b58cf3b37bf 515
+crates/connect_api_connectors/src/inbound/mcp_server/slack/test.rs
+  h_659b58cf3b37bf 1-533
+crates/connect_api_connectors/src/inbound/mcp_server/test.rs
+  h_659b58cf3b37bf 2,14
+crates/connect_api_connectors/src/inbound/mcp_server/youtube.rs
+  h_659b58cf3b37bf 447
+crates/connect_api_connectors/src/inbound/mcp_server/youtube/test.rs
+  h_659b58cf3b37bf 1-251
+crates/connect_api_connectors/src/lib.rs
+  h_659b58cf3b37bf 1-13
+crates/connect_api_connectors/src/outbound.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  h_659b58cf3b37bf 401
+crates/connect_api_connectors/src/outbound/google_drive/test.rs
+  h_659b58cf3b37bf 1-8
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  h_659b58cf3b37bf 187
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  h_659b58cf3b37bf 373
+crates/connect_api_connectors/src/outbound/highlevel/test.rs
+  h_659b58cf3b37bf 1-262
+crates/connect_api_connectors/src/slack_home.rs
+  h_659b58cf3b37bf 35,290-291
+crates/connect_api_connectors/src/slack_home/view.rs
+  h_659b58cf3b37bf 8-9
+crates/connect_api_connectors/src/slack_home/view/test.rs
+  h_659b58cf3b37bf 6
+crates/connect_api_connectors/src/test_support.rs
+  h_659b58cf3b37bf 1-3
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 24,56
+services/connect_service/src/api_connector_test.rs
+  h_659b58cf3b37bf 1-594
+services/connect_service/src/funnel_test.rs
+  h_659b58cf3b37bf 145
+services/connect_service/src/load_test.rs
+  h_659b58cf3b37bf 25-26,104,108
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 13-18,42,557-559,725-726,896-897,916-917
+services/connect_service/src/outbound/slack_home_store.rs
+  h_659b58cf3b37bf 10
+services/connect_service/src/slack_home_test.rs
+  h_659b58cf3b37bf 33-36,98,114-116,118,132,236,380,413
+services/connect_service/src/vendor_mock_test.rs
+  h_659b58cf3b37bf 44-45,335,339,343,347
+services/connect_service/src/vendor_mocks.rs
+  h_659b58cf3b37bf 14-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "351eff6f40259838e0a527548fb66d22c0fd467c",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
