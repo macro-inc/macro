@@ -26,6 +26,7 @@ import {
 import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
 import {
   assigneeOptions,
   assigneeSections,
@@ -402,23 +403,30 @@ export function EntityPropertyEditor(props: {
           <Show
             when={waitsForSavedValue()}
             fallback={
-              <CommandMenuEmptyState>
-                <Switch
-                  fallback={
-                    props.searchValue().trim()
-                      ? 'No matching entities found'
-                      : 'No entities available'
-                  }
-                >
-                  <Match when={isAssignees() && team.isLoading()}>
-                    {t('viewMenus.loadingTeamMembers')}
-                  </Match>
-                  <Match when={isAssignees() && team.isError()}>
-                    {t('viewMenus.teamMembersUnavailable')}
-                  </Match>
-                  <Match when={addressStatus()}>{addressStatus()}</Match>
-                </Switch>
-              </CommandMenuEmptyState>
+              <Show
+                when={!(isAssignees() && team.isLoading())}
+                fallback={
+                  <PickerRowsSkeleton
+                    label={t('viewMenus.loadingTeamMembers')}
+                    leading="avatar"
+                  />
+                }
+              >
+                <CommandMenuEmptyState>
+                  <Switch
+                    fallback={
+                      props.searchValue().trim()
+                        ? 'No matching entities found'
+                        : 'No entities available'
+                    }
+                  >
+                    <Match when={isAssignees() && team.isError()}>
+                      {t('viewMenus.teamMembersUnavailable')}
+                    </Match>
+                    <Match when={addressStatus()}>{addressStatus()}</Match>
+                  </Switch>
+                </CommandMenuEmptyState>
+              </Show>
             }
           >
             <SavedValueStatus
@@ -430,11 +438,16 @@ export function EntityPropertyEditor(props: {
           </Show>
         }
       >
-        <Show when={isAssignees() && (team.isLoading() || team.isError())}>
+        <Show when={isAssignees() && team.isLoading()}>
+          <PickerRowsSkeleton
+            label={t('viewMenus.loadingTeamMembers')}
+            leading="avatar"
+            count={2}
+          />
+        </Show>
+        <Show when={isAssignees() && team.isError()}>
           <div role="status" class="px-3 py-2 text-sm text-ink-muted">
-            {team.isLoading()
-              ? t('viewMenus.loadingTeamMembers')
-              : t('viewMenus.teamMembersUnavailable')}
+            {t('viewMenus.teamMembersUnavailable')}
           </div>
         </Show>
         {/* Only Clear all is left, so the typed address needs its answer. */}

@@ -36,7 +36,7 @@ import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
 } from '@service-storage/generated/schemas';
-import { buttonClasses, CopyButton, cn, Surface } from '@ui';
+import { buttonClasses, CopyButton, cn, Skeleton, Surface } from '@ui';
 import {
   $getNodeByKey,
   COMMAND_PRIORITY_NORMAL,
@@ -436,9 +436,16 @@ export function PullRequestPreviewCard(props: {
       <Surface depth={3} hideBorder class="menu-surface rounded-xl">
         <Suspense
           fallback={
-            <div class="p-3 flex items-center justify-center text-sm text-ink-muted">
-              Fetching PR...
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.pullRequests')}
+              class="flex items-start gap-2 p-3"
+            >
+              <Skeleton.Circle size={4} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <Skeleton.Line size="sm" width="4/5" />
+                <Skeleton.Line size="xs" width="1/2" />
+              </span>
+            </Skeleton.Root>
           }
         >
           <PullRequestPreviewBody

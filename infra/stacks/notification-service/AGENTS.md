@@ -19,6 +19,10 @@ Rust.
   its spans. Its config is the `GRAFANA_COLLECTOR_CONFIG` env var, with a
   reference to the ingest token's ARN, never the token. The collector failing
   to start fails the function's init.
+- Prod's SES configuration set (`NotificationEmailEvents`) must be deployed
+  before `SES_CONFIGURATION_SET` is put in Doppler; SES rejects sends that name
+  a missing set. The name is a stack output, not written to Doppler here (the
+  stack has no Doppler provider token).
 - Extension log shipping is off: the shared Lambda helper already forwards
   CloudWatch logs through Firehose. Monitoring deploys separately from
   `infra/stacks/monitoring`.

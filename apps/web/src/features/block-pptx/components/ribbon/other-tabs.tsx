@@ -36,6 +36,8 @@ import {
   NumberField,
   PopoverItem,
   PopoverLabel,
+  PopoverRow,
+  PopoverSeparator,
   RibbonButton,
   RibbonGroup,
   RibbonPopover,
@@ -69,8 +71,11 @@ export function DesignTab() {
                 noneLabel="Reset to layout background"
                 onPick={(v) => {
                   close();
-                  env.commands.setBackground(
-                    v ? { kind: 'solid', color: v } : null
+                  fireAndForget(
+                    env.commands.setBackground(
+                      v ? { kind: 'solid', color: v } : null
+                    ),
+                    'pptx-editor'
                   );
                 }}
               />
@@ -105,14 +110,12 @@ export function DesignTab() {
           testId="pptx-theme-colors"
         >
           {(close) => (
-            <div class="flex max-h-[60vh] w-64 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-64 flex-col overflow-y-auto">
               <For each={COLOR_SETS}>
                 {(colorSet) => (
-                  <button
-                    type="button"
-                    class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-ink/5"
-                    classList={{ 'bg-accent-bg': isCurrentSet(env, colorSet) }}
-                    data-testid={`pptx-theme-colors-${colorSet.name}`}
+                  <PopoverRow
+                    active={isCurrentSet(env, colorSet)}
+                    testId={`pptx-theme-colors-${colorSet.name}`}
                     onClick={() => {
                       close();
                       fireAndForget(
@@ -146,7 +149,7 @@ export function DesignTab() {
                       </For>
                     </span>
                     {colorSet.name}
-                  </button>
+                  </PopoverRow>
                 )}
               </For>
             </div>
@@ -160,18 +163,15 @@ export function DesignTab() {
           testId="pptx-theme-fonts"
         >
           {(close) => (
-            <div class="flex max-h-[60vh] w-64 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-64 flex-col overflow-y-auto">
               <For each={FONT_PAIRS}>
                 {(pair) => (
-                  <button
-                    type="button"
-                    class="flex flex-col rounded-md px-2 py-1.5 text-left hover:bg-ink/5"
-                    classList={{
-                      'bg-accent-bg':
-                        env.deck()?.themeFonts?.major === pair.major &&
-                        env.deck()?.themeFonts?.minor === pair.minor,
-                    }}
-                    data-testid={`pptx-theme-fonts-${pair.name}`}
+                  <PopoverRow
+                    active={
+                      env.deck()?.themeFonts?.major === pair.major &&
+                      env.deck()?.themeFonts?.minor === pair.minor
+                    }
+                    testId={`pptx-theme-fonts-${pair.name}`}
                     onClick={() => {
                       close();
                       fireAndForget(
@@ -184,20 +184,22 @@ export function DesignTab() {
                       );
                     }}
                   >
-                    <span class="text-ink-muted text-xs">{pair.name}</span>
-                    <span
-                      class="text-base"
-                      style={{ 'font-family': `"${pair.major}", serif` }}
-                    >
-                      {pair.major}
+                    <span class="flex flex-col">
+                      <span class="text-ink-muted text-xs">{pair.name}</span>
+                      <span
+                        class="text-base"
+                        style={{ 'font-family': `"${pair.major}", serif` }}
+                      >
+                        {pair.major}
+                      </span>
+                      <span
+                        class="text-xs"
+                        style={{ 'font-family': `"${pair.minor}", sans-serif` }}
+                      >
+                        {pair.minor}
+                      </span>
                     </span>
-                    <span
-                      class="text-xs"
-                      style={{ 'font-family': `"${pair.minor}", sans-serif` }}
-                    >
-                      {pair.minor}
-                    </span>
-                  </button>
+                  </PopoverRow>
                 )}
               </For>
             </div>
@@ -242,7 +244,7 @@ export function SlideShowTab() {
           data-testid="pptx-present-start"
           onClick={() => env.present(false)}
         >
-          <Play />
+          <Play class="size-4" />
           From beginning
         </RibbonTextButton>
         <RibbonTextButton
@@ -250,7 +252,7 @@ export function SlideShowTab() {
           tooltip="From current slide (⇧F5)"
           onClick={() => env.present(true)}
         >
-          <ProjectorScreen />
+          <ProjectorScreen class="size-4" />
           From current slide
         </RibbonTextButton>
         <RibbonTextButton
@@ -259,7 +261,7 @@ export function SlideShowTab() {
           data-testid="pptx-present-presenter"
           onClick={() => env.present(true, true)}
         >
-          <Presentation />
+          <Presentation class="size-4" />
           Presenter view
         </RibbonTextButton>
       </RibbonGroup>
@@ -272,7 +274,7 @@ export function SlideShowTab() {
             if (s) fireAndForget(env.commands.toggleHidden(s), 'pptx-editor');
           }}
         >
-          <EyeSlash />
+          <EyeSlash class="size-4" />
           {env.slide()?.hidden ? 'Unhide slide' : 'Hide slide'}
         </RibbonTextButton>
       </RibbonGroup>
@@ -296,7 +298,7 @@ export function ViewTab() {
           variant={env.sorter() ? 'ghost' : 'primary'}
           onClick={() => env.setSorter(false)}
         >
-          <Rectangle />
+          <Rectangle class="size-4" />
           Normal
         </RibbonTextButton>
         <RibbonTextButton
@@ -306,7 +308,7 @@ export function ViewTab() {
           data-testid="pptx-tab-view-sorter"
           onClick={() => env.setSorter(true)}
         >
-          <SquaresFour />
+          <SquaresFour class="size-4" />
           Slide Sorter
         </RibbonTextButton>
       </RibbonGroup>
@@ -319,7 +321,7 @@ export function ViewTab() {
               data-testid="pptx-view-slide-master"
               onClick={() => open()()}
             >
-              <Layout />
+              <Layout class="size-4" />
               Slide Master
             </RibbonTextButton>
           </RibbonGroup>
@@ -359,7 +361,7 @@ export function ViewTab() {
           variant={env.zoom() === 'fit' ? 'primary' : 'ghost'}
           onClick={() => env.setZoom('fit')}
         >
-          <ArrowsOut />
+          <ArrowsOut class="size-4" />
           Fit
         </RibbonTextButton>
       </RibbonGroup>
@@ -371,7 +373,7 @@ export function ViewTab() {
           data-testid="pptx-view-ruler"
           onClick={() => env.view.set({ ruler: !view().ruler })}
         >
-          <Ruler />
+          <Ruler class="size-4" />
           Ruler
         </RibbonTextButton>
         <RibbonTextButton
@@ -381,7 +383,7 @@ export function ViewTab() {
           data-testid="pptx-view-gridlines"
           onClick={() => env.view.set({ gridlines: !view().gridlines })}
         >
-          <GridFour />
+          <GridFour class="size-4" />
           Gridlines
         </RibbonTextButton>
         <RibbonTextButton
@@ -392,30 +394,27 @@ export function ViewTab() {
           data-testid="pptx-view-guides"
           onClick={() => env.view.set({ drawingGuides: !view().drawingGuides })}
         >
-          <GuidesIcon />
+          <GuidesIcon class="size-4" />
           Guides
         </RibbonTextButton>
         <RibbonPopover
           label="Grid settings"
-          icon={<GearSix />}
+          icon={<GearSix class="size-4" />}
           testId="pptx-view-grid-settings"
         >
           {() => (
-            <div class="flex w-60 flex-col gap-2 p-1 text-ink text-xs">
+            <div class="flex min-w-60 flex-col text-ink text-xs">
               <PopoverLabel>Snap to</PopoverLabel>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={view().snapToGrid}
-                  data-testid="pptx-view-snap-grid"
-                  onChange={(e) =>
-                    env.view.set({ snapToGrid: e.currentTarget.checked })
-                  }
-                />
-                Snap objects to grid
-              </label>
+              <PopoverItem
+                label="Snap objects to grid"
+                checkbox
+                active={view().snapToGrid}
+                testId="pptx-view-snap-grid"
+                onClick={() => env.view.set({ snapToGrid: !view().snapToGrid })}
+              />
+              <PopoverSeparator />
               <PopoverLabel>Grid settings</PopoverLabel>
-              <label class="flex items-center justify-between gap-2">
+              <label class="flex items-center justify-between gap-2 px-2 py-1">
                 Spacing
                 <select
                   class="h-7 rounded-md border border-edge-muted bg-input px-1 text-ink text-xs"
@@ -432,39 +431,30 @@ export function ViewTab() {
                   </For>
                 </select>
               </label>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={view().gridlines}
-                  onChange={(e) =>
-                    env.view.set({ gridlines: e.currentTarget.checked })
-                  }
-                />
-                Display grid on screen
-              </label>
+              <PopoverItem
+                label="Display grid on screen"
+                checkbox
+                active={view().gridlines}
+                onClick={() => env.view.set({ gridlines: !view().gridlines })}
+              />
+              <PopoverSeparator />
               <PopoverLabel>Guide settings</PopoverLabel>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={view().drawingGuides}
-                  data-testid="pptx-view-drawing-guides"
-                  onChange={(e) =>
-                    env.view.set({ drawingGuides: e.currentTarget.checked })
-                  }
-                />
-                Display drawing guides on screen
-              </label>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={view().guides}
-                  data-testid="pptx-view-smart-guides"
-                  onChange={(e) =>
-                    env.view.set({ guides: e.currentTarget.checked })
-                  }
-                />
-                Display smart guides when shapes are aligned
-              </label>
+              <PopoverItem
+                label="Display drawing guides on screen"
+                checkbox
+                active={view().drawingGuides}
+                testId="pptx-view-drawing-guides"
+                onClick={() =>
+                  env.view.set({ drawingGuides: !view().drawingGuides })
+                }
+              />
+              <PopoverItem
+                label="Display smart guides when shapes are aligned"
+                checkbox
+                active={view().guides}
+                testId="pptx-view-smart-guides"
+                onClick={() => env.view.set({ guides: !view().guides })}
+              />
             </div>
           )}
         </RibbonPopover>
@@ -474,7 +464,7 @@ export function ViewTab() {
           variant={env.notesVisible() ? 'primary' : 'ghost'}
           onClick={env.toggleNotes}
         >
-          <Notepad />
+          <Notepad class="size-4" />
           Notes
         </RibbonTextButton>
       </RibbonGroup>
@@ -870,7 +860,7 @@ export function TransitionsTab() {
               disabled={ro()}
             >
               {(close) => (
-                <div class="flex w-44 flex-col">
+                <div class="flex min-w-44 flex-col">
                   <For each={list()}>
                     {([direction, label]) => (
                       <PopoverItem

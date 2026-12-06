@@ -21,6 +21,7 @@ import {
   newMessageId,
   useSendMessageMutation,
 } from '@queries/messages/mutations';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -51,9 +52,7 @@ export default function CallChat(props: CallChatProps) {
     <Suspense
       fallback={
         <CallChatBody open={props.open} composer={null}>
-          <p role="status" class="text-sm text-ink-muted">
-            Loading chat…
-          </p>
+          <Skeleton.List label="Loading chat" variant="message" count={3} />
         </CallChatBody>
       }
     >
@@ -246,9 +245,7 @@ function CallChatView(props: ChatViewProps) {
             }
           >
             <Show when={chat.loading()}>
-              <p role="status" class="text-sm text-ink-muted">
-                Loading chat…
-              </p>
+              <Skeleton.List label="Loading chat" variant="message" count={3} />
             </Show>
             <Show when={chat.empty()}>
               <CallChatEmptyState />

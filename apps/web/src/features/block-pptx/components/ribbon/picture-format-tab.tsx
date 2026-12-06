@@ -44,6 +44,7 @@ import {
   NumberField,
   PopoverItem,
   RibbonButton,
+  RibbonCaption,
   RibbonGroup,
   RibbonPopover,
   RibbonTextButton,
@@ -238,7 +239,6 @@ function ColorGallery(props: {
         <PopoverItem
           label="More Variations"
           hint="›"
-          active={more()}
           icon={
             <span class="block size-3.5 rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" />
           }
@@ -368,9 +368,9 @@ function CropButton(props: { crop: CropMode }) {
       <Button
         aria-label="Crop"
         variant="ghost"
-        size="icon-sm"
+        size="sm"
         class={cn(
-          'h-7 gap-1 rounded-r-none rounded-l-md px-1.5 text-xs',
+          'h-7 min-h-0 gap-1 rounded-r-none rounded-l-md px-1.5 text-xs',
           props.crop.active() && 'text-accent'
         )}
         tooltip="Crop: drag the black handles; Enter or Esc finishes"
@@ -380,7 +380,7 @@ function CropButton(props: { crop: CropMode }) {
         onClick={() => fireAndForget(props.crop.toggle(), 'pptx-editor')}
       >
         <CropIcon class="size-3.5" />
-        <span>Crop</span>
+        <RibbonCaption>Crop</RibbonCaption>
       </Button>
       <Popover
         open={open()}
@@ -392,8 +392,8 @@ function CropButton(props: { crop: CropMode }) {
           aria-label="Crop options"
           as={Button}
           variant="ghost"
-          size="icon-sm"
-          class="h-7 rounded-r-md rounded-l-none px-0.5"
+          size="sm"
+          class="h-7 min-h-0 rounded-r-md rounded-l-none px-0.5"
           tooltip="Crop to shape, aspect ratio, fill, or fit"
           disabled={disabled()}
           data-testid="pptx-picture-crop-menu"
@@ -405,7 +405,7 @@ function CropButton(props: { crop: CropMode }) {
             class="menu-surface z-action-menu p-2 text-xs outline-none"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <PopoverItem
                 label="Crop"
                 icon={<CropIcon />}
@@ -443,7 +443,7 @@ function CropButton(props: { crop: CropMode }) {
                     label: 'Aspect Ratio',
                     testId: 'pptx-crop-aspect',
                     content: () => (
-                      <div class="flex w-32 flex-col">
+                      <div class="flex min-w-32 flex-col">
                         <For each={ASPECT_RATIOS}>
                           {(group) => (
                             <>
@@ -559,7 +559,7 @@ export function PictureFormatTab(props: {
           testId="pptx-picture-reset"
         >
           {(close) => (
-            <div class="flex w-52 flex-col">
+            <div class="flex min-w-52 flex-col">
               <PopoverItem
                 label="Reset Picture"
                 hint="keeps the crop"

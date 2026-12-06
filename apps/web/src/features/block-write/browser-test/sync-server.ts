@@ -65,7 +65,8 @@ export async function startSyncServer() {
   });
   const url = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  // Every migration, in order, as `wrangler d1 migrations apply` runs them.
+  // Every migration, in order, as `wrangler d1 migrations apply` runs them: a
+  // Worker that writes a column a newer migration added fails every request.
   const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
   for (const file of readdirSync(migrations)
     .filter((name) => name.endsWith('.sql'))
