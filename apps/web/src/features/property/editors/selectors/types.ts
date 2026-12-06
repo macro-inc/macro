@@ -63,7 +63,8 @@ export type EntitySelectorConfig = {
    * `users`: one with a Macro account is offered to pick, and one without is
    * offered to `invite` when given (Share's invite) and never picked. */
   addressLookup?: { invite?: (email: string) => void };
-  /** Show every row's checkbox, not only the checked one's. */
+  /** Show every row's checkbox, not only the checked one's: the app's menu
+   * checkbox, as in filter menus. */
   visibleCheckboxes?: boolean;
   /** Let the list fill a sized container, such as a sheet, instead of
    * capping it at the popover height. */

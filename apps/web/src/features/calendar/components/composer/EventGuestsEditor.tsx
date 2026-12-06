@@ -117,6 +117,8 @@ export function EventGuestPicker(props: {
         additionalUsers: users,
         excludedIds,
         allowCustomEmail: true,
+        // Every row shows the app's menu checkbox, as the filter menus do.
+        visibleCheckboxes: true,
         fillHeight: props.fillHeight,
       }}
       selectedOptions={() => new Set(props.selected.map(guestKey))}

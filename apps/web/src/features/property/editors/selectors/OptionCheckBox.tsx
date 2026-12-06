@@ -11,8 +11,6 @@ import type { Component } from 'solid-js';
 export const OptionCheckBox: Component<{
   checked: boolean;
   multiselect?: boolean;
-  /** Draw the box while unchecked, with the checkbox's own border. */
-  visible?: boolean;
 }> = (props) => {
   return (
     <Checkbox
@@ -21,12 +19,8 @@ export const OptionCheckBox: Component<{
       class="shrink-0"
     >
       <Checkbox.Control
-        class={`size-3.5 bg-transparent hover:border-accent data-checked:bg-accent data-checked:border-accent ${
-          props.visible ? '' : 'border-transparent'
-        } ${
-          props.checked || props.visible
-            ? ''
-            : 'group-hover:not-hover:border-edge-muted'
+        class={`size-3.5 bg-transparent border-transparent hover:border-accent data-checked:bg-accent data-checked:border-accent ${
+          props.checked ? '' : 'group-hover:not-hover:border-edge-muted'
         } ${props.multiselect === false ? 'rounded-full' : 'rounded-sm'}`}
       />
     </Checkbox>
