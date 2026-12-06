@@ -339,6 +339,29 @@ export function buildStartDateDefaultProperty(): Property {
   });
 }
 
+/**
+ * Placeholder for a task's Due Date where it has none yet, as
+ * `buildStartDateDefaultProperty` is for its Start Date: setting a value
+ * upserts the real row.
+ */
+export function buildDueDateDefaultProperty(): Property {
+  return soupPropertyToProperty({
+    id: `pending:${SYSTEM_PROPERTY_IDS.DUE_DATE}`,
+    definition: {
+      id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+      display_name: 'Due Date',
+      data_type: 'DATE',
+      is_metadata: false,
+      is_multi_select: false,
+      is_system: true,
+      owner: { scope: 'system' },
+      specific_entity_type: null,
+      created_at: EPOCH_ZERO.toISOString(),
+      updated_at: EPOCH_ZERO.toISOString(),
+    },
+  });
+}
+
 /** Definition stubs for the CRM records a task or project links to. */
 const CRM_RECORD_DEFAULT_PROPERTY_DEFS = [
   {

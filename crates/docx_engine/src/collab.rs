@@ -23,6 +23,7 @@ use crate::document::{Document, Shell};
 use crate::edit::{BlockRecord, Change};
 use crate::error::{Error, Result};
 use crate::model::block::{IdGen, Story};
+use crate::model::content::DeltaOp;
 use crate::xml::XmlTree;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -65,6 +66,52 @@ pub struct CollabState {
     pub rels: BTreeMap<String, String>,
     /// `wordBlocks`, parents before children.
     pub blocks: Vec<BlockRecord>,
+}
+
+impl CollabState {
+    /// The text of every body paragraph in document order (inside tables
+    /// too), as the blocks' parent and position keys order them.
+    pub fn paragraph_texts(&self) -> Vec<String> {
+        let mut children: HashMap<&str, Vec<&BlockRecord>> = HashMap::new();
+        for block in &self.blocks {
+            children.entry(block.p.as_str()).or_default().push(block);
+        }
+        for list in children.values_mut() {
+            list.sort_by(|a, b| a.o.cmp(&b.o).then_with(|| a.id.cmp(&b.id)));
+        }
+        // Depth first from the top level; a block is visited once, so a
+        // cycle left by concurrent moves cannot loop.
+        let mut out = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut stack: Vec<&BlockRecord> = children
+            .get("")
+            .into_iter()
+            .flatten()
+            .rev()
+            .copied()
+            .collect();
+        while let Some(block) = stack.pop() {
+            if !visited.insert(block.id.as_str()) {
+                continue;
+            }
+            if block.k == "p" {
+                let text: String = block
+                    .t
+                    .iter()
+                    .flatten()
+                    .map(|op| match op {
+                        DeltaOp::Insert { insert, .. } => insert.as_str(),
+                        DeltaOp::Delete { .. } | DeltaOp::Retain { .. } => "",
+                    })
+                    .collect();
+                out.push(text);
+            }
+            if let Some(list) = children.get(block.id.as_str()) {
+                stack.extend(list.iter().rev().copied());
+            }
+        }
+        out
+    }
 }
 
 /// Whether `name` is a relationships part.
@@ -717,6 +764,8 @@ fn assemble(state: &CollabState) -> Result<Vec<u8>> {
     Ok(w.finish()?)
 }
 
+#[cfg(feature = "loro")]
+pub mod loro;
 #[cfg(test)]
 mod test;
 mod v1;

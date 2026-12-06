@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH revoked AS (\n                UPDATE hosted_runtime_guest_credential SET revoked_at = now()\n                WHERE computer_id = $1 AND revoked_at IS NULL\n            )\n            DELETE FROM hosted_runtime_guest_claim WHERE computer_id = $1 AND claimed_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ada08dfcf367bc0711e7128e580bb3db81d8930d033511ddeb554a66712d834"
+}

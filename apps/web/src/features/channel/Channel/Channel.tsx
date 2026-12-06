@@ -10,11 +10,7 @@ import {
   createChannelNotificationGutter,
 } from '@app/features/channel-notification-stacks/channel-notification-gutter';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
-import {
-  TeamAgentDmBanner,
-  TeamAgentDmComposer,
-  TeamAgentDmSetup,
-} from '@app/features/settings/views/team-agent-dm-status';
+import { useTeamAgentDm } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
 import { t } from '@app/lib/i18n';
@@ -120,6 +116,7 @@ import { CallRootLine } from '../Call/discussion/CallRootLine';
 import { OutsideMessagesPopup } from '../Call/discussion/OutsideMessagesPopup';
 import { outsideMessages } from '../Call/discussion/outside-messages';
 import { ChannelAccessDenied } from '../ChannelAccessDenied';
+import { directMessageComposerName } from '../core/composer-name';
 import {
   createInputAttachmentTracker,
   type InputHandle,
@@ -406,6 +403,7 @@ export function Channel(props: ChannelProps) {
   }));
 
   const channel = useChannel(props.channelId);
+  const teamAgentDm = useTeamAgentDm(() => props.channelId);
   const directory = useChannelDirectory();
   const lastViewed = useChannelLastViewed(props.channelId);
 
@@ -588,7 +586,8 @@ export function Channel(props: ChannelProps) {
   const { popoverSplit } = useSplitLayout();
 
   // Placeholder name: channels render as "#name", a group chat named for its
-  // people by the shortened list, and a 1:1 DM "First Last" by the first name.
+  // people by the shortened list, and a 1:1 DM as `directMessageComposerName`
+  // says (a person by their first name, an agent teammate by its whole name).
   const inputPlaceholderName = () => {
     const name = channelName();
     if (!name) return undefined;
@@ -597,8 +596,9 @@ export function Channel(props: ChannelProps) {
       return groupChatName(name);
     }
     if (channelType() !== ChannelTypeEnum.DirectMessage) return `#${name}`;
-    const parts = name.split(' ');
-    return parts.length === 2 && !parts[0]?.endsWith(',') ? parts[0] : name;
+    return directMessageComposerName(name, {
+      agent: teamAgentDm.agentUserId() !== undefined,
+    });
   };
 
   const inputPlaceholder = () => {
@@ -1052,8 +1052,7 @@ export function Channel(props: ChannelProps) {
                           >
                             {/* A DM with an agent teammate shows its setup
                               while it is added; other agents show nothing. */}
-                            <TeamAgentDmSetup
-                              channelId={props.channelId}
+                            <teamAgentDm.Setup
                               fallback={
                                 <Show when={!channel()?.agentDm}>
                                   <DirectMessageEmptyState />
@@ -1389,8 +1388,7 @@ export function Channel(props: ChannelProps) {
                             <ActiveCallMessage channelId={props.channelId} />
                           </DebugSuspense>
                           <DebugSuspense name="Channel.agent-status">
-                            <TeamAgentDmBanner
-                              channelId={props.channelId}
+                            <teamAgentDm.Banner
                               setupShown={
                                 messagesQuery.isSuccess &&
                                 channelType() ===
@@ -1412,7 +1410,7 @@ export function Channel(props: ChannelProps) {
                           }}
                         >
                           {/* A removed agent teammate's DM is read only. */}
-                          <TeamAgentDmComposer channelId={props.channelId}>
+                          <teamAgentDm.Composer>
                             <Switch>
                               <Match
                                 when={
@@ -1561,7 +1559,7 @@ export function Channel(props: ChannelProps) {
                                 </AgentDmComposer>
                               </Match>
                             </Switch>
-                          </TeamAgentDmComposer>
+                          </teamAgentDm.Composer>
                         </ChannelInputContainer>
                       </Dynamic>
                     </DebugSuspense>
