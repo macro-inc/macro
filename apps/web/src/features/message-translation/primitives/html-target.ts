@@ -24,20 +24,44 @@ function isKeyedWrapper(element: Element) {
   return !isFormatTag(element.localName) || element.attributes.length > 0;
 }
 
+/** A link around a styled span is one keyed unit: follow wrappers that hold only the next. */
+function innermostWrapper(element: Element): Element {
+  const child = element.firstElementChild;
+  const chained =
+    element.childNodes.length === 1 &&
+    child !== null &&
+    !ruleFor(child) &&
+    INLINE_TAGS.has(child.localName) &&
+    isKeyedWrapper(child);
+  return chained ? innermostWrapper(child) : element;
+}
+
+/** Shallow copies of a wrapper chain, with the translated label in the innermost one. */
+function cloneWrapper(original: Element, label: Node[]): Node {
+  const copy = original.cloneNode(false);
+  const next = original.firstElementChild;
+  const chained = next !== null && innermostWrapper(original) !== original;
+  const content = chained ? [cloneWrapper(next, label)] : label;
+  for (const node of content) copy.appendChild(node);
+  return copy;
+}
+
 /**
- * Keyed wrappers never nest: nested anchors would be split by every HTML
- * parser, so an element holding two is structure and its parts are leaves.
+ * Keyed wrappers never nest otherwise: HTML parsers split nested anchors, so
+ * an element holding two is structure and its parts are leaves.
  */
 function isInline(node: Node, insideWrapper = false): boolean {
   if (!(node instanceof Element)) return true;
   const rule = ruleFor(node);
   if (rule) return rule.mode === 'atom';
-  const wrapper = isKeyedWrapper(node);
-  if (!INLINE_TAGS.has(node.localName) || (wrapper && insideWrapper))
-    return false;
-  return [...node.childNodes].every((child) =>
-    isInline(child, insideWrapper || wrapper)
-  );
+  if (!INLINE_TAGS.has(node.localName)) return false;
+  if (!isKeyedWrapper(node))
+    return [...node.childNodes].every((child) =>
+      isInline(child, insideWrapper)
+    );
+  if (insideWrapper) return false;
+  const label = innermostWrapper(node).childNodes;
+  return [...label].every((child) => isInline(child, true));
 }
 
 /**
@@ -69,11 +93,14 @@ export function htmlTranslationTarget(
       countExclusion(exclusions, rule.id, 'atom');
       return [keyed('span', node)];
     }
-    const element = isKeyedWrapper(node)
-      ? keyed('a', node)
-      : doc.createElement(node.localName);
-    element.append(...[...node.childNodes].flatMap(wire));
-    return [element];
+    if (!isKeyedWrapper(node)) {
+      const format = doc.createElement(node.localName);
+      format.append(...[...node.childNodes].flatMap(wire));
+      return [format];
+    }
+    const link = keyed('a', node);
+    link.append(...[...innermostWrapper(node).childNodes].flatMap(wire));
+    return [link];
   };
 
   const addLeaf = (leaf: Element) => {
@@ -117,19 +144,21 @@ export function htmlTranslationTarget(
   };
   collect(doc.body);
 
-  // A keyed link is a shallow clone of its original wrapper; unknown keys keep only their text.
-  const linkOrFormat = (tag: string, original: Node | undefined): Node => {
-    if (tag !== 'a') return doc.createElement(tag);
-    return original?.cloneNode(false) ?? doc.createDocumentFragment();
-  };
+  // Unknown keys keep only their text.
   const rebuild = (node: Node): Node => {
     if (!(node instanceof Element))
       return doc.createTextNode(node.textContent ?? '');
     const original = originals.get(node.getAttribute('k') ?? '');
     if (node.localName === 'span')
       return original?.cloneNode(true) ?? doc.createTextNode('');
-    const copy = linkOrFormat(node.localName, original);
-    for (const child of node.childNodes) copy.appendChild(rebuild(child));
+    const children = [...node.childNodes].map(rebuild);
+    if (node.localName === 'a' && original instanceof Element)
+      return cloneWrapper(original, children);
+    const copy =
+      node.localName === 'a'
+        ? doc.createDocumentFragment()
+        : doc.createElement(node.localName);
+    copy.append(...children);
     return copy;
   };
 

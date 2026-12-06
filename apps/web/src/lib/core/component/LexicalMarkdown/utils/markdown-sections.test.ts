@@ -200,16 +200,20 @@ describe('keyed translation blocks', () => {
     expect(rendered().textContent).toBe('Hello,Merci');
   });
 
-  it('never nests keyed wrappers, so styled link text stays inside its link', () => {
+  it('keys a link around a styled span once and never nests keyed wrappers', () => {
     const { target, rendered } = emailTarget(
-      '<p>Voir <a href="https://example.com"><span style="color:blue">ici</span></a> merci</p>'
+      '<p>Voir <a href="https://example.com"><span style="color:blue">ici</span></a> merci</p><p><span style="color:red">Va <a href="https://example.org">là</a></span></p>'
     );
-    expect(target.blocks).toEqual(['Voir ', '<a k="0">ici</a>', ' merci']);
-    target.apply(['See ', '<a k="0">here</a>', ' thanks']);
+    expect(target.blocks).toEqual([
+      'Voir <a k="0">ici</a> merci',
+      'Va <a k="1">là</a>',
+    ]);
+    target.apply(['See <a k="0">here</a> thanks', null]);
     const link = rendered().querySelector('a');
     expect(link?.getAttribute('href')).toBe('https://example.com');
     expect(link?.querySelector('span[style]')?.textContent).toBe('here');
-    expect(rendered().textContent).toBe('See here thanks');
+    expect(rendered().textContent).toBe('See here thanksVa là');
+    expect(rendered().querySelector('span[style] a')?.textContent).toBe('là');
   });
 
   it('leaves Outlook history, signature delimiters and empty anchors original', () => {

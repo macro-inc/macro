@@ -6,6 +6,8 @@ use scraper::{ElementRef, Html, Node};
 /// Each keyed element: its tag, nearest keyed link ancestor and whether it has content.
 type KeyTree = HashMap<String, (String, Option<String>, bool)>;
 
+const MAX_KEY_DIGITS: usize = 12;
+
 fn parse(html: &str) -> Option<Html> {
     let fragment = email_utils::bounded_html::parse_fragment(html);
     (!fragment.clipped).then_some(fragment.html)
@@ -23,6 +25,11 @@ pub fn normalized_text(text: &str) -> String {
         .join(" ")
 }
 
+/// Keys are short decimal ids (Lexical node keys or email indexes), never text.
+fn is_key(value: &str) -> bool {
+    (1..=MAX_KEY_DIGITS).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Text, b/i/s/u, empty `span k` and `a k` only, so no comment or attribute
 /// carries text past the stored-source check.
 fn is_wire_format(html: &Html) -> bool {
@@ -32,11 +39,11 @@ fn is_wire_format(html: &Html) -> bool {
         .all(|node| match node.value() {
             Node::Text(_) => true,
             Node::Element(element) => {
-                let attributes = element.attrs().map(|(name, _)| name).collect::<Vec<_>>();
+                let keyed = element.attrs().count() == 1 && element.attr("k").is_some_and(is_key);
                 match element.name() {
-                    "b" | "i" | "s" | "u" => attributes.is_empty(),
-                    "span" => attributes == ["k"] && !node.has_children(),
-                    "a" => attributes == ["k"],
+                    "b" | "i" | "s" | "u" => element.attrs().next().is_none(),
+                    "span" => keyed && !node.has_children(),
+                    "a" => keyed,
                     _ => false,
                 }
             }
@@ -47,7 +54,10 @@ fn is_wire_format(html: &Html) -> bool {
 /// A link label with visible text or a placeholder.
 fn has_content(element: ElementRef<'_>) -> bool {
     element.text().any(|text| !text.trim().is_empty())
-        || element.children().any(|child| child.value().is_element())
+        || element
+            .descendants()
+            .filter_map(ElementRef::wrap)
+            .any(is_atom)
 }
 
 /// `None` when a key repeats.
