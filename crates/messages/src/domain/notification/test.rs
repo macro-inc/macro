@@ -66,3 +66,25 @@ fn initiative_recipients_follow_mentions_replies_assignments_and_live_access() {
     assert!(!recipients.contains_key("revoked"));
     assert!(!recipients.contains_key("actor"));
 }
+
+#[test]
+fn agents_are_never_recipients() {
+    let agent = bot_id::CODEX_BOT_ID.into_storage_id().as_ref().to_owned();
+    let recipients = comment_recipients(
+        &MessageParent::parse("document", "task").unwrap(),
+        "actor",
+        true,
+        &CommentAudience {
+            mentioned: vec![agent.clone()],
+            participants: vec![agent.clone()],
+            assignees: vec![agent.clone(), "assignee".into()],
+            owners: vec![agent.clone()],
+            authorized: [agent.as_str(), "assignee"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        },
+    );
+    assert_eq!(recipients.len(), 1);
+    assert_eq!(recipients["assignee"], CommentNotificationReason::Assignee);
+}

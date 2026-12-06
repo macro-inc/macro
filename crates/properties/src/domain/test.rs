@@ -1,5 +1,6 @@
 //! Unit tests for PropertiesServiceImpl using mockall-generated repo.
 
+mod agent_field;
 mod company_deal_fields;
 mod database_rows;
 mod initiatives;

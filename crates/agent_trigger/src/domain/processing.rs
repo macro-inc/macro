@@ -56,6 +56,10 @@ pub enum ProcessMessageEventError {
     /// The publication task stopped before reporting its result.
     #[error("agent event publication task failed")]
     PublishTask(#[source] tokio::task::JoinError),
+    /// The harness may not have stopped the session of an agent the task no
+    /// longer has.
+    #[error("failed to stop a replaced agent's session")]
+    StopSession(#[source] agent_session::domain::tool_actions::SessionActionError),
 }
 
 /// Evaluate and publish all agent triggers yielded by one committed post.

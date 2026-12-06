@@ -632,6 +632,11 @@ async fn run_server() -> anyhow::Result<()> {
             initiative::domain::assignees::InitiativeAssignees::new(PgInitiativeRepo::new(
                 db.clone(),
             )),
+        ))
+        .with_agent_eligibility(Arc::new(
+            bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(PgBotsRepo::new(
+                db.clone(),
+            )),
         )),
     );
 

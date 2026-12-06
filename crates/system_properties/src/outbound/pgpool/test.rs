@@ -408,6 +408,44 @@ async fn test_copy_task_properties_does_not_join_the_project(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("system_properties"))
 )]
+async fn test_copy_task_properties_does_not_take_the_agent(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PgSystemPropertiesRepository::new(pool.clone());
+    let from_task_id = "source-task-with-props";
+    let to_task_id = "dest-task-agent";
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES (gen_random_uuid(), $1, 'TASK', $2, $3)
+        "#,
+        from_task_id,
+        SystemPropertyKey::AGENT_UUID,
+        serde_json::json!({
+            "type": "EntityReference",
+            "value": [{"entity_id": "bot|00000000-0000-0000-0000-00000000c0de", "entity_type": "USER"}]
+        }),
+    )
+    .execute(&pool)
+    .await?;
+
+    repo.copy_task_properties(from_task_id, to_task_id).await?;
+
+    let properties = get_task_property_values(&pool, to_task_id).await;
+    assert!(!properties.is_empty(), "other properties are copied");
+    assert!(
+        properties
+            .iter()
+            .all(|(id, _)| *id != SystemPropertyKey::AGENT_UUID),
+        "setting an agent starts it, so a copy takes none"
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("system_properties"))
+)]
 async fn test_copy_task_properties_starts_the_copy_with_no_time_logged(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

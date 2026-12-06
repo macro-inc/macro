@@ -56,8 +56,8 @@ use tracing;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID, PropertyInput,
-    STATUS_PROPERTY_ID,
+    AGENT_PROPERTY_ID, ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID,
+    PropertyInput, STATUS_PROPERTY_ID,
 };
 
 use super::branch_name::{build_task_branch_name, user_branch_prefix};
@@ -1174,8 +1174,14 @@ impl<
                 .collect::<Vec<_>>()
         };
 
+        // The task's own agent lands before its project: joining a project
+        // gives a task the project's agent only while it has none, so an
+        // agent written afterwards would replace one already started. The
+        // defaults never name an agent; one is set only when asked for.
+        let mut ordered = properties.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|input| !input.property_id.eq_ignore_ascii_case(AGENT_PROPERTY_ID));
         let mut assigned = std::collections::HashSet::new();
-        for property_input in properties {
+        for property_input in ordered {
             let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
                 Ok(id) => id,
                 Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),

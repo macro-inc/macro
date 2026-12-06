@@ -1,4 +1,4 @@
-//! Inherit project agents when a task enters a project.
+//! A task entering a project takes the project's agent when it has none.
 
 use std::collections::HashMap;
 
@@ -32,7 +32,7 @@ pub struct ProjectTaskAdded {
     /// Who set the property.
     pub actor: InitiativeEventActor,
     /// The agent invocation that set the property, from its event. In an
-    /// agent teammate's chain the assignments the task inherits carry it on,
+    /// agent teammate's chain the agent the task inherits carries it on,
     /// so the sessions they start know which session caused them.
     pub correlation: Option<Uuid>,
 }
@@ -92,7 +92,7 @@ pub enum ProjectAssignmentError {
     /// Current access could not be checked.
     #[error(transparent)]
     Access(#[from] AccessError),
-    /// Assignees could not be inherited.
+    /// The project's agent could not be inherited.
     #[error(transparent)]
     Properties(#[from] PropertiesErr),
     /// Which chain the move is in could not be read.
@@ -200,10 +200,11 @@ fn current_access<T>(result: Result<T, AccessError>) -> Result<Option<T>, Access
     }
 }
 
-/// The property domain's atomic merge of project agents into task assignees.
+/// The property domain's atomic default of a task's Agent from its project's.
 #[cfg_attr(test, mockall::automock)]
 pub trait ProjectAgentInheritance: Send + Sync {
-    /// Preserve existing assignees and publish the committed assignment delta.
+    /// Give the task the project's agent unless it has one, and publish the
+    /// change.
     fn inherit(
         &self,
         project: &ViewReceipt,
@@ -217,7 +218,7 @@ impl<P: PropertiesService> ProjectAgentInheritance for P {
         project: &ViewReceipt,
         task: &EditReceipt,
     ) -> Result<(), PropertiesErr> {
-        self.inherit_project_agent_assignees(project, task).await
+        self.inherit_project_agent(project, task).await
     }
 }
 
@@ -240,7 +241,7 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
         }
     }
 
-    /// Recheck a queued addition before inheriting the destination's agents.
+    /// Recheck a queued addition before inheriting the destination's agent.
     /// `fanout` says whether the move is in an agent teammate's chain.
     #[tracing::instrument(err, skip_all)]
     pub async fn process<Lineage: SessionLineageRepo>(

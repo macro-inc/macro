@@ -1441,7 +1441,12 @@ fn properties_service_with_events(
         )
         .with_initiative_assignees(Arc::new(
             initiative::domain::assignees::InitiativeAssignees::new(
-                initiative::outbound::PgInitiativeRepo::new(pool),
+                initiative::outbound::PgInitiativeRepo::new(pool.clone()),
+            ),
+        ))
+        .with_agent_eligibility(Arc::new(
+            bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(
+                bots::outbound::pg_bots_repo::PgBotsRepo::new(pool),
             ),
         ))
         .with_event_broker(broker),

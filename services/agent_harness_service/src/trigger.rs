@@ -1,6 +1,8 @@
 //! Committed-post consumer that emits agent-session trigger events.
 
+use agent_session::domain::assignment_sessions::AssignmentSessionRepo;
 use agent_session::domain::lineage::SessionLineageRepo;
+use agent_session::outbound::coding_agents_client::CodingAgentsClient;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
 use agent_trigger::domain::context::{DiscussionReader, PeopleDirectory};
 use agent_trigger::domain::fanout::{FanoutGuard, MAX_FANOUT_DEPTH};
@@ -8,6 +10,7 @@ use agent_trigger::domain::processing::process_message_event;
 use agent_trigger::domain::project_assignment::ProjectAssignmentService;
 use agent_trigger::domain::service::AgentTriggerService;
 use agent_trigger::domain::sources::{MessageTriggerEvents, TriggerEvents};
+use agent_trigger::domain::task_agent::ReplacedAgentStopper;
 use agent_trigger::domain::task_assignment::{
     ProjectTaskAssignmentContext, TaskAssignmentContext, process_task_assignment,
 };
@@ -29,7 +32,9 @@ use macro_event_broker::{
     KafkaConsumerAdapter, KafkaEventPublisher, MacroEventBrokerService, MacroEventCollection,
     MacroEventConsumerService,
 };
-use macro_service_urls::{DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl};
+use macro_service_urls::{
+    AgentHarnessServiceUrl, DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
+};
 use messages::domain::api::MessageServiceApi;
 use messages::outbound::pg_message_repo::PgMessageRepository;
 use properties::{
@@ -75,7 +80,7 @@ type ChannelTypes = ChannelRepoTypeLookup<PgChannelsRepo>;
 type TriggerKafkaAdapter<M> = KafkaConsumerAdapter<AgentTriggerConsumerGroup, M>;
 type TriggerConsumer<M> = MacroEventConsumerService<M, TriggerKafkaAdapter<M>>;
 
-// Project inheritance adds agents only, which do not receive human notifications.
+// Project inheritance sets only the Agent field, which notifies nobody.
 struct SilentAssignmentNotifications;
 
 impl properties::NotificationService for SilentAssignmentNotifications {
@@ -154,6 +159,18 @@ async fn run(
         admission,
         messages,
     } = services;
+    // Stops go through the harness's internal routes, which find the replica
+    // running the session.
+    let stops = ReplacedAgentStopper::new(
+        PgAgentSessionRepo::new(
+            pool.clone(),
+            OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone()))),
+        ),
+        Arc::new(
+            CodingAgentsClient::new(AgentHarnessServiceUrl::new()?.as_ref(), &internal_api_key)
+                .map_err(|error| anyhow::anyhow!("{error}"))?,
+        ),
+    );
     let lexical = LexicalClient::new(internal_api_key, LexicalServiceUrl::new()?.to_string());
     let documents = DocumentStorageServiceClient::new(
         document_storage_service_auth_key,
@@ -256,6 +273,11 @@ async fn run(
             )),
             None::<SilentAssignmentNotifications>,
         )
+        .with_agent_eligibility(Arc::new(
+            bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(PgBotsRepo::new(
+                pool.clone(),
+            )),
+        ))
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
@@ -280,6 +302,7 @@ async fn run(
                 ),
                 MAX_FANOUT_DEPTH,
             ),
+            stops,
         },
         messages.as_ref(),
         &task_context,
@@ -289,12 +312,14 @@ async fn run(
 }
 
 /// What the trigger reads beside the post to describe the agents it calls.
-struct ContextReaders<Discussions, People, Lineage> {
+struct ContextReaders<Discussions, People, Lineage, Assignments> {
     channel_types: ChannelTypes,
     discussions: Discussions,
     people: People,
     /// Attributes and depth-limits the sessions agents open.
     fanout: FanoutGuard<Lineage>,
+    /// Stops the agent a task's Agent no longer names.
+    stops: ReplacedAgentStopper<Assignments>,
 }
 
 /// Read the trigger topic until it fails, evaluating every committed post.
@@ -302,7 +327,12 @@ async fn consume<Events: TriggerEvents>(
     consumer: KafkaConsumerAdapter<AgentTriggerConsumerGroup, ()>,
     trigger: &Trigger,
     publisher: &Publisher,
-    readers: &ContextReaders<impl DiscussionReader, impl PeopleDirectory, impl SessionLineageRepo>,
+    readers: &ContextReaders<
+        impl DiscussionReader,
+        impl PeopleDirectory,
+        impl SessionLineageRepo,
+        impl AssignmentSessionRepo,
+    >,
     messages: &dyn MessageServiceApi,
     task_context: &impl TaskAssignmentContext,
     project_assignments: &ProjectAssignmentService<
@@ -361,6 +391,9 @@ async fn consume<Events: TriggerEvents>(
                     posted,
                 )
                 .await?;
+            }
+            if let Some(change) = &decoded.agent_change {
+                readers.stops.stop(change).await?;
             }
             if let Some(assignment) = &decoded.assignment {
                 process_task_assignment(

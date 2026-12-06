@@ -160,18 +160,21 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
 
         // Step 1: Fetch all properties from source task. A copy doesn't join
         // the source's project: that needs edit access to the project. Nor does
-        // it take the source's Time logged: the copy has no time entries.
+        // it take the source's Time logged: the copy has no time entries. Nor
+        // its Agent: an agent works on a task only when someone sets it there,
+        // which starts it, and this copy starts nothing.
         let source_properties = sqlx::query!(
             r#"
             SELECT property_definition_id, values
             FROM entity_properties
             WHERE entity_id = $1
               AND entity_type = 'TASK'
-              AND property_definition_id NOT IN ($2, $3)
+              AND property_definition_id NOT IN ($2, $3, $4)
             "#,
             from_task_id,
             SystemPropertyKey::PROJECT_UUID,
-            SystemPropertyKey::TIME_LOGGED_UUID
+            SystemPropertyKey::TIME_LOGGED_UUID,
+            SystemPropertyKey::AGENT_UUID
         )
         .fetch_all(&self.pool)
         .await?;
