@@ -2610,10 +2610,13 @@ dependencies = [
  "ai_admission",
  "ai_usage_core",
  "anyhow",
+ "async-trait",
  "chrono",
+ "futures",
  "macro_user_id",
  "macro_uuid",
  "roles_and_permissions_core",
+ "rootcause",
  "serde",
  "serde_json",
  "strum 0.27.2",
@@ -2654,8 +2657,10 @@ dependencies = [
  "ai_usage_outbound",
  "anyhow",
  "async-stripe",
+ "async-trait",
  "authentication_service_client",
  "chrono",
+ "futures",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
@@ -2665,6 +2670,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "teams_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -2805,6 +2811,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-macros",
+ "base64 0.22.1",
  "bot_id",
  "genai_telemetry",
  "macro_user_id",
@@ -2870,11 +2877,15 @@ dependencies = [
  "macro_env_var",
  "macro_user_id",
  "macro_uuid",
+ "opentelemetry",
  "rootcause",
  "serde",
  "serde_json",
  "sqlx",
+ "thiserror 2.0.18",
  "tokio",
+ "tracing",
+ "tracing-opentelemetry",
  "workspace-hack",
 ]
 
@@ -7295,6 +7306,7 @@ dependencies = [
  "favorites_core",
  "filter_ast",
  "graphql_activity",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_channel",
  "graphql_common",
@@ -9872,6 +9884,7 @@ dependencies = [
  "github_pull_requests_inbound",
  "github_pull_requests_outbound",
  "gmail_client",
+ "graphql_ai_usage",
  "graphql_calendar",
  "graphql_contacts",
  "graphql_crm",
@@ -10411,6 +10424,7 @@ dependencies = [
  "shared_types",
  "sqlx",
  "sqs_client",
+ "static_file_service_client",
  "sync_service_client",
  "thiserror 2.0.18",
  "tokio",
@@ -13841,6 +13855,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_ai_usage"
+version = "0.1.0"
+dependencies = [
+ "ai_billing_core",
+ "ai_usage_outbound",
+ "async-graphql",
+ "chrono",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "graphql_calendar"
 version = "0.1.0"
 dependencies = [
@@ -14558,6 +14588,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "harfrust"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86aa776d6d32b072119e1f1650f4db843ff4382a4aaa6a2c9c4e35703cd377cb"
+dependencies = [
+ "bitflags 2.11.1",
+ "bytemuck",
+ "read-fonts",
+ "smallvec",
 ]
 
 [[package]]
@@ -21512,6 +21554,7 @@ dependencies = [
  "crc32fast",
  "font_db",
  "gif",
+ "harfrust",
  "js-sys",
  "miniz_oxide",
  "nom 8.0.0",
@@ -21523,6 +21566,7 @@ dependencies = [
  "skrifa",
  "thiserror 2.0.18",
  "tiny-skia",
+ "unicode-script",
  "utoipa",
  "wasm-bindgen",
  "zune-core",
@@ -26409,6 +26453,7 @@ dependencies = [
  "macro_env",
  "macro_env_var",
  "macro_queues",
+ "macro_tower_layers",
  "s3_key",
  "secretsmanager_client",
  "serde",
@@ -29143,6 +29188,12 @@ name = "unicode-properties"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7df058c713841ad818f1dc5d3fd88063241cc61f49f5fbea4b951e8cf5a8d71d"
+
+[[package]]
+name = "unicode-script"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
 
 [[package]]
 name = "unicode-segmentation"
