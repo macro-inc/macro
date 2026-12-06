@@ -309,7 +309,7 @@ use email_policy::EmailPolicySchemas;
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`call_inbound::...` was `call_inbound::...`); the SDK and
+/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
