@@ -157,15 +157,18 @@ macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004          <
   run it (`CONVERGED`) and how many don't (`DRIFTED`), and the upgrade under
   way.
 - `releases` lists the newest published images.
-- `publish --version macro-box-agent/<version> --manifest files.json --by
-  <you>` publishes an uploaded image. `files.json` is the image workflow's
+- `publish --version <image>/<date><letter> --manifest files.json --by <you>`
+  publishes an uploaded image (`macro-box/...` for `regular`,
+  `macro-box-agent/...` for `agent`). `files.json` is the image workflow's
   manifest, `{source_sha, files}`, at
   `s3://macro-nix-cache/firecracker-images/<version>/files.json`. `--by` takes
   your name or the workflow run's URL.
-- `set-desired <regular|agent> <version> --by <you>` moves every computer of
-  that family to a published image. It asks for the version typed again
-  (`--yes` skips that), and is refused if the desired image changed since it
-  read it; `--expected <version|unset>` names the one you read yourself.
+- `set-desired <regular|agent> <version> --by <you>` makes a published image
+  the family's desired one; the harness's convergence pass then upgrades its
+  computers (`status` counts them as drifted until it does). It asks for the
+  version typed again (`--yes` skips that). It reads the current desired image
+  and is refused if that changed before the write; `--expected <version|unset>`
+  names the one you read yourself (`unset` when the family has none yet).
 
 ### hosts
 
