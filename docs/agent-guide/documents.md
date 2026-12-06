@@ -2889,6 +2889,10 @@ table cells is preserved in paragraphs when the editor opens the document.
 Bullet, numbered, and check lists stay in table cells; converting a cell
 paragraph to a list keeps the text.
 
+New Markdown tables start with header cells in the first row and column. An
+accent ring follows the caret in a single cell. Selecting across cells
+highlights those cells.
+
 `@` opens the mention menu wherever the caret starts a word, including directly
 in front of existing text — the menu opens empty there instead of searching for
 the word ahead of the caret. It also opens immediately after a soft line break:

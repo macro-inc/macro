@@ -374,7 +374,7 @@ sup > .md-superscript {
 
 .md-table-scrollable-wrapper {
   overflow-x: auto;
-  margin: 1.5rem 0rem;
+  margin: 1rem 0;
   padding-bottom: 0.5rem;
   width: 100%;
 }
@@ -392,7 +392,6 @@ sup > .md-superscript {
   border-collapse: collapse;
   border-spacing: 0;
   table-layout: fixed;
-  background-color: rgb(from var(--color-failure-bg) l c h / 0.5);
   width: 100%;
   word-break: break-word;
   margin: 0;
@@ -407,7 +406,7 @@ sup > .md-superscript {
 
 .md-table-frozen-row tr:nth-of-type(1) > th {
   overflow: clip;
-  background-color: #f2f3f5;
+  background-color: var(--color-surface-2);
   position: sticky;
   z-index: 2;
   top: 44px;
@@ -443,10 +442,6 @@ sup > .md-superscript {
   height: 100%;
 }
 
-.md-table tr:nth-child(even) {
-  background-color: oklch(from var(--color-edge) l c h / 0.15);
-}
-
 .md-table-selection *::selection {
   background-color: transparent;
 }
@@ -456,13 +451,11 @@ sup > .md-superscript {
 }
 
 .md-table-cell {
-  border: 1px solid var(--color-edge);
+  border: 1px solid var(--border-primary);
   width: fit-content;
   vertical-align: top;
   text-align: start;
-  /* Roomy enough that the floating insert/delete buttons on cell edges don't
-     cover text. */
-  padding: 0.75rem;
+  padding: 0.5rem 0.625rem;
   position: relative;
   outline: none;
   overflow: auto;
@@ -474,6 +467,18 @@ ref: https://bugzilla.mozilla.org/show_bug.cgi?id=1904159
 */
 .md-table-cell > * {
   overflow: inherit;
+}
+
+.md-table-cell > .md-p {
+  line-height: 1.4;
+}
+
+.md-table-cell > .md-p:first-child {
+  margin-block-start: 0;
+}
+
+.md-table-cell > .md-p:last-child {
+  margin-block-end: 0;
 }
 
 /*
@@ -504,6 +509,12 @@ in a cell — move the indent inside the box so markers stay visible.
 
 .md-table-cell-header {
   text-align: start;
+  font-weight: 600;
+  background-color: oklab(from var(--color-edge) l a b / 25%);
+}
+
+.md-table-cell-focused {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
 .md-table-cell-selected {
