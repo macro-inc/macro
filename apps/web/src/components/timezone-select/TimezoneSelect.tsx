@@ -153,7 +153,7 @@ export function TimezoneSelect(props: {
               }}
               class="w-[24rem] max-w-[90vw] overflow-hidden"
             >
-              <div class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
+              <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
                 <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
                 <Combobox.Input
                   ref={searchRef}

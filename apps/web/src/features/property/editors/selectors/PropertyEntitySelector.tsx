@@ -836,7 +836,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         <div
           class={cn(
             'flex w-full items-center gap-2',
-            inSheet() ? 'px-4 pb-4' : 'py-2 px-2 border-b border-edge-muted'
+            inSheet() ? 'px-4 pb-4' : 'py-2 px-2 border-b border-edge-divider'
           )}
         >
           <Show when={!inSheet()}>

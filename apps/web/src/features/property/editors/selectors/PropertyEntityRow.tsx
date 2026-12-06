@@ -69,7 +69,7 @@ export function PropertyEntityRow(props: {
   return (
     <>
       <Show when={props.divider}>
-        <div class="my-1 border-t border-edge-muted" />
+        <div class="my-1 border-t border-edge-divider" />
       </Show>
       <Show when={props.heading}>
         {(heading) => (
