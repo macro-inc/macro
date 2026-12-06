@@ -1461,7 +1461,9 @@ Layout and test hooks:
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell; on phones every
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones every
   pane opens as a bottom sheet (the fixture's `?phone`).
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
