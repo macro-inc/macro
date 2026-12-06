@@ -1,7 +1,7 @@
 //! Chart outlines and chart edits: data, type, format, and new charts.
 
 use super::*;
-use crate::collab::{Entries, container};
+use crate::collab::{CollabChange, Entries, container};
 use crate::inspect::{ChartOutline, ShapeKindName, ShapeOutline};
 use crate::opc::{Package, Relationships};
 use crate::test_support::{deck, fonts};
@@ -1144,6 +1144,231 @@ fn set_chart_data_refuses_to_grow_over_other_cells() {
     assert_integrity(&mut pres);
 }
 
+// ---- setChartCells -----------------------------------------------------------
+
+fn cell(at: &str, value: ChartCellValue) -> ChartCellEdit {
+    ChartCellEdit {
+        cell: at.into(),
+        value,
+    }
+}
+
+fn range(name: Option<&str>, values: &str) -> ChartSeriesRange {
+    ChartSeriesRange {
+        name: name.map(str::to_owned),
+        values: values.into(),
+    }
+}
+
+#[test]
+fn outlines_say_where_a_charts_data_lives() {
+    let (mut pres, shape, _, book) = rows_chart();
+    let c = chart(&mut pres, 0, shape);
+    let data = c.data.unwrap();
+    assert_eq!(data.workbook, book);
+    assert_eq!(data.sheet, "Sheet1");
+    assert_eq!(
+        data.ranges,
+        ChartDataRanges {
+            categories: Some("B1:E1".into()),
+            series: vec![range(Some("A2"), "B2:E2"), range(Some("A3"), "B3:E3")],
+        }
+    );
+    assert_eq!(
+        pres.embedded_bytes(&data.workbook).unwrap(),
+        pres.pkg.read(&book).unwrap().into_owned()
+    );
+    assert!(pres.embedded_bytes("/ppt/slides/slide1.xml").is_err());
+}
+
+#[test]
+fn set_chart_cells_writes_values_and_formula_results() {
+    let (mut pres, shape, _, book) = rows_chart();
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![
+                cell("C2", ChartCellValue::Number { value: 0.5 }),
+                cell(
+                    "C3",
+                    ChartCellValue::Formula {
+                        formula: "6.288-C2".into(),
+                        result: ChartCellResult::Number { value: 5.788 },
+                    },
+                ),
+                cell(
+                    "C4",
+                    ChartCellValue::Formula {
+                        formula: "=SUM(C2:C3)".into(),
+                        result: ChartCellResult::Number { value: 6.288 },
+                    },
+                ),
+                cell(
+                    "A3",
+                    ChartCellValue::Text {
+                        text: "Rest".into(),
+                    },
+                ),
+            ],
+            ranges: None,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    for expected in [
+        "<c r=\"C2\" s=\"1\"><v>0.5</v></c>",
+        "<c r=\"C3\" s=\"1\"><f>6.288-C2</f><v>5.788</v></c>",
+        "<c r=\"C4\" s=\"1\"><f>SUM(C2:C3)</f><v>6.288</v></c>",
+        "<c r=\"A3\" t=\"inlineStr\"><is><t>Rest</t></is></c>",
+        "<c r=\"D3\" s=\"1\"><f>7.356-D2</f>",
+    ] {
+        assert!(sheet.contains(expected), "{expected} in {sheet}");
+    }
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(names(&c), ["Graph information", "Rest"]);
+    assert_eq!(c.series[0].values[1], Some(0.5));
+    assert_eq!(c.series[1].values[1], Some(5.788));
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_cells_moves_the_data_to_new_ranges() {
+    let (mut pres, shape, part, book) = rows_chart();
+    // A third series in row 5 and a fifth category in column F.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![
+                cell("F1", ChartCellValue::Number { value: 2013.0 }),
+                cell(
+                    "A5",
+                    ChartCellValue::Text {
+                        text: "Target".into(),
+                    },
+                ),
+                cell("B5", ChartCellValue::Number { value: 1.0 }),
+                cell("F5", ChartCellValue::Number { value: 5.0 }),
+            ],
+            ranges: Some(ChartDataRanges {
+                categories: Some("B1:F1".into()),
+                series: vec![
+                    range(Some("A2"), "B2:F2"),
+                    range(Some("A3"), "B3:F3"),
+                    range(Some("A5"), "B5:F5"),
+                ],
+            }),
+        }],
+    );
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(
+        c.categories,
+        ["2009", "2010", "2011", "2012 (Proj)", "2013"]
+    );
+    assert_eq!(
+        names(&c),
+        ["Graph information", "Graph information", "Target"]
+    );
+    assert_eq!(c.series[2].values, [Some(1.0), None, None, None, Some(5.0)]);
+    assert!(text_of(&pres, &part).contains("<c:f>Sheet1!$B$5:$F$5</c:f>"));
+    assert!(c.series[2].color.is_some(), "a new series gets a color");
+
+    // Dropping series keeps their cells: the grid empties what it removes.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![],
+            ranges: Some(ChartDataRanges {
+                categories: Some("B1:C1".into()),
+                series: vec![range(None, "B3:C3")],
+            }),
+        }],
+    );
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.categories, ["2009", "2010"]);
+    assert_eq!(c.series.len(), 1);
+    assert_eq!(c.series[0].values, [Some(-1.0), Some(5.833)]);
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("Target"), "{sheet}");
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_cells_refuses_mismatched_ranges() {
+    let (mut pres, shape, _, _) = rows_chart();
+    for (ranges, expected) in [
+        (
+            ChartDataRanges {
+                categories: Some("B1:E1".into()),
+                series: vec![range(None, "B2:D2")],
+            },
+            "every series needs 4 values",
+        ),
+        (
+            ChartDataRanges {
+                categories: Some("B1:C2".into()),
+                series: vec![range(None, "B2:C2")],
+            },
+            "not one row or column",
+        ),
+        (
+            ChartDataRanges {
+                categories: None,
+                series: vec![],
+            },
+            "at least one series",
+        ),
+        (
+            ChartDataRanges {
+                categories: Some("B1:E1".into()),
+                series: vec![range(Some("A2:A3"), "B2:E2")],
+            },
+            "not one cell",
+        ),
+    ] {
+        let err = pres
+            .apply(
+                &[EditOp::SetChartCells {
+                    slide: 256,
+                    shape,
+                    cells: vec![],
+                    ranges: Some(ranges),
+                }],
+                fonts(),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains(expected), "{expected}: {err}");
+    }
+    let err = pres
+        .apply(
+            &[EditOp::SetChartCells {
+                slide: 256,
+                shape,
+                cells: vec![cell("B2:B3", ChartCellValue::Empty)],
+                ranges: None,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("not one cell"), "{err}");
+}
+
+#[test]
+fn chart_cell_ops_read_their_json() {
+    let op: EditOp = serde_json::from_str(
+        r#"{"op":"setChartCells","slide":256,"shape":4,"cells":[{"cell":"B2","value":{"type":"number","value":1.5}},{"cell":"C2","value":{"type":"formula","formula":"B2*2","result":{"type":"number","value":3}}},{"cell":"D2","value":{"type":"empty"}}],"ranges":{"categories":"B1:D1","series":[{"name":"A2","values":"B2:D2"}]}}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        op,
+        EditOp::SetChartCells { ref cells, ranges: Some(_), .. } if cells.len() == 3
+    ));
+}
+
 // ---- setChartType ------------------------------------------------------------
 
 #[test]
@@ -1678,7 +1903,14 @@ fn duplicated_charts_get_their_own_parts() {
     );
     let copy = r.created[0].shape.unwrap();
     let edited = chart(&mut pres, COLUMN_SLIDE, shape);
-    assert_eq!(chart(&mut pres, COLUMN_SLIDE, copy), edited);
+    let copied = chart(&mut pres, COLUMN_SLIDE, copy);
+    assert_ne!(
+        copied.data.as_ref().map(|d| &d.workbook),
+        edited.data.as_ref().map(|d| &d.workbook),
+        "the copy has its own workbook"
+    );
+    let same_data = |c: ChartOutline| ChartOutline { data: None, ..c };
+    assert_eq!(same_data(copied), same_data(edited.clone()));
     assert_ne!(edited, original);
     let (a, b) = (
         chart_part_of(&mut pres, COLUMN_SLIDE, shape),
@@ -1799,7 +2031,7 @@ fn chart_edits_undo_and_redo() {
 fn new_charts_travel_through_the_collaboration_maps() {
     let mut seeding = Presentation::open(deck(&[""])).unwrap();
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     // The peer that enabled collaboration adds a chart.
     let mut a = seeding;
     let r = apply(&mut a, vec![new_chart("line", None)]);
@@ -1808,19 +2040,25 @@ fn new_charts_travel_through_the_collaboration_maps() {
     let part_change = |prefix: &str| {
         changes
             .iter()
+            .filter_map(CollabChange::entry)
             .find(|c| c.container == container::PARTS && c.key.starts_with(prefix))
             .and_then(|c| c.value.clone())
             .unwrap_or_else(|| panic!("no {prefix} entry in {changes:#?}"))
     };
     assert!(part_change("/ppt/charts/chart").contains("<c:lineChart>"));
     assert!(part_change("/ppt/embeddings/Microsoft_Excel_Worksheet").starts_with("b64:"));
-    assert!(changes.iter().any(|c| c.container == container::TYPES
-        && c.value.as_deref() == Some(chart::CHART_CONTENT_TYPE)));
+    assert!(
+        changes
+            .iter()
+            .filter_map(CollabChange::entry)
+            .any(|c| c.container == container::TYPES
+                && c.value.as_deref() == Some(chart::CHART_CONTENT_TYPE))
+    );
     let expected = chart(&mut a, 0, shape);
 
     // A peer opening the merged maps sees the chart.
     let mut merged = entries.clone();
-    merged.apply(&changes);
+    merged.apply(&changes).unwrap();
     let mut b = Presentation::from_entries(merged, 3).unwrap();
     assert_eq!(chart(&mut b, 0, shape), expected);
     assert_integrity(&mut b);
@@ -1841,7 +2079,11 @@ fn new_charts_travel_through_the_collaboration_maps() {
         }],
     );
     let changes = a.collab_changes().unwrap();
-    let keys: Vec<&str> = changes.iter().map(|c| c.key.as_str()).collect();
+    let keys: Vec<&str> = changes
+        .iter()
+        .filter_map(CollabChange::entry)
+        .map(|c| c.key.as_str())
+        .collect();
     assert_eq!(changes.len(), 2, "{keys:?}");
     c.apply_collab_changes(&changes).unwrap();
     assert_eq!(chart(&mut c, 0, shape).categories, ["X"]);
