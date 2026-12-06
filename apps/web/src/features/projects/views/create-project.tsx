@@ -2,11 +2,19 @@ import { t } from '@app/lib/i18n';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
 import { setEditorStateFromMarkdown } from '@core/component/LexicalMarkdown/utils';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { buildStartDateDefaultProperty } from '@entity/extractors-property';
+import {
+  buildAgentDefaultProperty,
+  buildAssigneesDefaultProperty,
+  buildStartDateDefaultProperty,
+} from '@entity/extractors-property';
+import { agentIdOf } from '@property/agent-field/agent-field';
+import { AgentFieldProvider } from '@property/agent-field/agent-field-context';
+import { confirmProjectAgent } from '@property/agent-field/confirm-project-agent';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import type { Property } from '@property/types';
+import { useAgentAssignees } from '@property/queries/agent-assignees';
+import type { Property, PropertyApiValues } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import {
   type DateField,
@@ -16,7 +24,7 @@ import {
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { $getRoot } from 'lexical';
-import { createMemo, For, onMount, Show } from 'solid-js';
+import { createMemo, For, getOwner, onMount, Show } from 'solid-js';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
 import { projectTemplateContents } from '../../project-templates/primitives/editor';
 import { ProjectTemplateControls } from '../../project-templates/views/project-template-controls';
@@ -83,8 +91,36 @@ export function CreateProject(props: {
     const property = due && drafted(due);
     return property && isDateProperty(property) ? property : undefined;
   };
+  const definitionOf = (definitionId: string) =>
+    definitions
+      .properties()
+      .find((property) => property.propertyDefinitionId === definitionId);
+  const draftedAgent = () =>
+    drafted(
+      definitionOf(SYSTEM_PROPERTY_IDS.AGENT) ?? buildAgentDefaultProperty()
+    );
+  // The Assignees and Agent pills are one People-and-Agents menu. A project
+  // being composed has no tasks, so giving it an agent asks nothing here.
+  const agentField = {
+    entityType: 'INITIATIVE',
+    assignees: () =>
+      drafted(
+        definitionOf(SYSTEM_PROPERTY_IDS.ASSIGNEES) ??
+          buildAssigneesDefaultProperty()
+      ),
+    agent: draftedAgent,
+    save: async (property: Property, value: PropertyApiValues) =>
+      composer.saveDraft(property, value),
+    project: () => ({ name: composer.name(), taskCount: async () => 0 }),
+  };
   const offeredPills = createMemo(() => {
-    const shown = definitions.properties();
+    const shown = definitions
+      .properties()
+      // The project's agent ends the row.
+      .filter(
+        (property) =>
+          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.AGENT
+      );
     if (!startDateEnabled()) return shown;
     return withStartDateBeforeDue(shown, buildStartDateDefaultProperty());
   });
@@ -99,11 +135,12 @@ export function CreateProject(props: {
       .filter(
         (property) =>
           !offered.includes(property.propertyDefinitionId) &&
-          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
+          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE &&
+          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.AGENT
       );
   });
   const pills = () => {
-    const values = [...offeredPills(), ...draftOnlyPills()];
+    const values = [...offeredPills(), ...draftOnlyPills(), draftedAgent()];
     return props.templateEditor && draftedStart()
       ? values.filter(
           (property) =>
@@ -170,6 +207,35 @@ export function CreateProject(props: {
         'project-templates'
       );
       return;
+    }
+    fireAndForget(createProject(), 'projects');
+  };
+  const dialogOwner = getOwner();
+  // Names the template's agent; read only while a template is applied.
+  const agents = useAgentAssignees(() => Boolean(composer.template()));
+  const agentName = (agentId: string) =>
+    agents().find((agent) => agent.id === agentId)?.name ??
+    t('agentField.agent');
+  // A template that gives the project an agent asks first: the agent then
+  // works on every task created in the project, its starter tasks included.
+  const createProject = async () => {
+    const agentId = agentIdOf(draftedAgent());
+    const templateAgent =
+      composer.template()?.contents.propertyDefaults[SYSTEM_PROPERTY_IDS.AGENT];
+    if (
+      agentId &&
+      templateAgent?.valueType === 'ENTITY' &&
+      templateAgent.refs?.length
+    ) {
+      const confirmed = await confirmProjectAgent(
+        {
+          agentName: agentName(agentId),
+          projectName: composer.name().trim(),
+          taskCount: 0,
+        },
+        dialogOwner
+      );
+      if (!confirmed) return;
     }
     const submission = composer.submit();
     if (submission) props.onSubmit(submission);
@@ -313,61 +379,63 @@ export function CreateProject(props: {
             />
           </EntityComposer.Body>
           <div>
-            <EntityComposer.Properties>
-              <For each={pills()}>
-                {(property) => {
-                  const templateDate = () => {
-                    const value = drafted(property);
-                    const field = dateFieldOf(value.propertyDefinitionId);
-                    return props.templateEditor &&
-                      isDateProperty(value) &&
-                      field
-                      ? { value, field }
-                      : undefined;
-                  };
-                  return (
-                    <Show
-                      when={templateDate()}
-                      fallback={
-                        <PropertyValuePill
-                          variant="secondary"
-                          size="xs"
-                          property={drafted(property)}
-                          prefix={datePrefix(property)}
-                          editor={editorFor(property)}
-                          canEdit={!fieldsDisabled()}
-                          entitySelfFilter={{ entityType: 'INITIATIVE' }}
-                          onSave={async (_, value) => {
-                            composer.saveDraft(property, value);
-                          }}
-                        />
-                      }
-                    >
-                      {(date) => (
-                        <Show
-                          when={date().field === 'start'}
-                          fallback={
-                            <TemplateDatePill
-                              property={date().value}
-                              field={date().field}
+            <AgentFieldProvider field={agentField}>
+              <EntityComposer.Properties>
+                <For each={pills()}>
+                  {(property) => {
+                    const templateDate = () => {
+                      const value = drafted(property);
+                      const field = dateFieldOf(value.propertyDefinitionId);
+                      return props.templateEditor &&
+                        isDateProperty(value) &&
+                        field
+                        ? { value, field }
+                        : undefined;
+                    };
+                    return (
+                      <Show
+                        when={templateDate()}
+                        fallback={
+                          <PropertyValuePill
+                            variant="secondary"
+                            size="xs"
+                            property={drafted(property)}
+                            prefix={datePrefix(property)}
+                            editor={editorFor(property)}
+                            canEdit={!fieldsDisabled()}
+                            entitySelfFilter={{ entityType: 'INITIATIVE' }}
+                            onSave={async (_, value) => {
+                              composer.saveDraft(property, value);
+                            }}
+                          />
+                        }
+                      >
+                        {(date) => (
+                          <Show
+                            when={date().field === 'start'}
+                            fallback={
+                              <TemplateDatePill
+                                property={date().value}
+                                field={date().field}
+                                defaults={composer.dateDefaults}
+                                disabled={fieldsDisabled()}
+                              />
+                            }
+                          >
+                            <TemplateDatePair
+                              start={date().value}
+                              due={draftedDue()}
                               defaults={composer.dateDefaults}
                               disabled={fieldsDisabled()}
                             />
-                          }
-                        >
-                          <TemplateDatePair
-                            start={date().value}
-                            due={draftedDue()}
-                            defaults={composer.dateDefaults}
-                            disabled={fieldsDisabled()}
-                          />
-                        </Show>
-                      )}
-                    </Show>
-                  );
-                }}
-              </For>
-            </EntityComposer.Properties>
+                          </Show>
+                        )}
+                      </Show>
+                    );
+                  }}
+                </For>
+              </EntityComposer.Properties>
+            </AgentFieldProvider>
             <Show when={definitions.loading()}>
               <Skeleton.Root
                 label="Loading properties"

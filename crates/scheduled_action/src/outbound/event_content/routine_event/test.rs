@@ -309,6 +309,20 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                 options: Vec::new(),
             },
             EntityPropertyInfo {
+                property_definition_id: SystemPropertyKey::AGENT_UUID,
+                owner: PropertyOwner::System,
+                display_name: "Agent".into(),
+                data_type: DataType::Entity,
+                is_multi_select: false,
+                is_system: true,
+                value: Some(PropertyValue::EntityRef(vec![EntityReference {
+                    entity_id: "bot|01928f3e-6a2b-7c3d-8e4f-00000000b075".into(),
+                    entity_type: PropertyEntityType::User,
+                    specific_message_id: None,
+                }])),
+                options: Vec::new(),
+            },
+            EntityPropertyInfo {
                 property_definition_id: Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0000000eff01")
                     .unwrap(),
                 owner: PropertyOwner::System,
@@ -339,6 +353,11 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                     name: "sam@example.com".into(),
                     email: Some("sam@example.com".into()),
                 }],
+                agent: Some(ContextPerson {
+                    id: "bot|01928f3e-6a2b-7c3d-8e4f-00000000b075".into(),
+                    name: "bot|01928f3e-6a2b-7c3d-8e4f-00000000b075".into(),
+                    email: None,
+                }),
                 project: None,
             },
             pull_request: None,

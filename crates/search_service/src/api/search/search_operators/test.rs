@@ -1838,3 +1838,96 @@ fn an_organizer_alone_lists_their_events_with_no_word() {
         "tasks still need a word"
     );
 }
+
+fn agents(named: &[(&str, &[&str])]) -> NamedIds {
+    NamedIds::default().with_agents(
+        named
+            .iter()
+            .map(|(name, ids)| {
+                (
+                    name.to_string(),
+                    ids.iter().map(|id| id.to_string()).collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+const TRIAGE: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a001";
+const REVIEW: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a002";
+
+#[test]
+fn an_agent_by_name_finds_the_tasks_whose_agent_it_names() {
+    let (filters, read, conditions) = apply("agent:Triage budget");
+    assert_eq!(read.operators, 1);
+    assert_eq!(read.terms, ["budget"]);
+    assert!(
+        conditions.property_filters.is_empty(),
+        "known once it resolves"
+    );
+    assert_eq!(read.names().agents, ["Triage"]);
+    assert_eq!(kinds(&filters), ["documents"]);
+    assert_eq!(filters.document_filters.sub_types, ["task"]);
+
+    let names = agents(&[("triage", &[TRIAGE]), ("review", &[REVIEW])]);
+    let (mut filters, read, _) = apply("agent:triage agent:review budget");
+    let (_, property_filters) =
+        apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(property_filters.len(), 1, "a task has one agent");
+    assert_eq!(
+        property_filters[0].definition_id,
+        SystemPropertyKey::AGENT_UUID.to_string()
+    );
+    assert_eq!(property_filters[0].values, [TRIAGE, REVIEW]);
+    assert_eq!(kinds(&filters), ["documents"]);
+}
+
+#[test]
+fn an_agent_naming_none_of_the_callers_agents_matches_nothing() {
+    let (mut filters, read, _) = apply("agent:nobody budget");
+    let (_, property_filters) = apply_names(
+        &read,
+        &agents(&[]),
+        &mut filters,
+        TagFilter::default(),
+        VIEWER,
+    );
+    assert!(property_filters.is_empty());
+    assert!(kinds(&filters).is_empty());
+}
+
+#[test]
+fn a_minus_before_agent_leaves_out_the_word() {
+    let (_, read, _) = apply("-agent:triage budget");
+    assert_eq!(read.operators, 0);
+}
+
+#[test]
+fn an_assignee_naming_an_agent_and_no_person_finds_the_agents_tasks() {
+    let (_, read, _) = apply("assignee:triage budget");
+    assert_eq!(read.names().people, ["triage"]);
+    assert_eq!(read.names().agents, ["triage"]);
+
+    let names = agents(&[("triage", &[TRIAGE])]);
+    let (mut filters, read, _) = apply("assignee:triage budget");
+    let (_, property_filters) =
+        apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(property_filters.len(), 1);
+    assert_eq!(
+        property_filters[0].definition_id,
+        SystemPropertyKey::AGENT_UUID.to_string()
+    );
+    assert_eq!(property_filters[0].values, [TRIAGE]);
+    assert_eq!(kinds(&filters), ["documents"]);
+
+    // A name naming a person stays on Assignees.
+    let names = people(&[("triage", &["macro|triage@example.com"])])
+        .with_agents(vec![("triage".into(), vec![TRIAGE.into()])]);
+    let (mut filters, read, _) = apply("assignee:triage budget");
+    let (_, property_filters) =
+        apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(
+        property_filters[0].definition_id,
+        SystemPropertyKey::ASSIGNEES_UUID.to_string()
+    );
+}

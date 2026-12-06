@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { buildAgentDefaultProperty } from '@entity/extractors-property';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
@@ -198,6 +199,16 @@ function StarterTaskFields(props: {
     !items().some((item) => item.key === props.task().taskTemplate?.id);
   const save = (property: Property, value: PropertyApiValues) => {
     if (
+      property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT &&
+      value.valueType === 'ENTITY'
+    ) {
+      props.onChange({
+        ...props.task(),
+        agentId: value.refs?.[0]?.entity_id,
+      });
+      return;
+    }
+    if (
       property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES &&
       value.valueType === 'ENTITY'
     ) {
@@ -228,6 +239,13 @@ function StarterTaskFields(props: {
         valueType: 'DATE',
         value: dates()[field],
       });
+    if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT) {
+      const agentId = props.task().agentId;
+      return withProjectPropertyValue(property, {
+        valueType: 'ENTITY',
+        refs: agentId ? [{ entity_type: 'USER', entity_id: agentId }] : [],
+      });
+    }
     if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES) {
       const assignee = props.task().assignee;
       return withProjectPropertyValue(property, {
@@ -243,9 +261,18 @@ function StarterTaskFields(props: {
       props.task().contents.propertyDefaults[property.propertyDefinitionId]
     );
   };
+  // A starter task's agent is its own setting: its pill ends the row.
+  const agentProperty = () =>
+    props.session
+      .taskProperties()
+      .find(
+        (property) =>
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+      ) ?? buildAgentDefaultProperty();
   const shownProperties = () =>
     props.session.taskProperties().filter((property) => {
       const id = property.propertyDefinitionId;
+      if (id === SYSTEM_PROPERTY_IDS.AGENT) return false;
       if (id === SYSTEM_PROPERTY_IDS.ASSIGNEES)
         return props.task().assignee.kind === 'person';
       return (
@@ -385,6 +412,13 @@ function StarterTaskFields(props: {
             );
           }}
         </Key>
+        <PropertyValuePill
+          property={propertyValue(agentProperty())}
+          variant="secondary"
+          size="xs"
+          canEdit={!props.session.saving()}
+          onSave={async (value, next) => save(value, next)}
+        />
         <Dropdown>
           <Dropdown.Trigger
             variant="secondary"
@@ -408,7 +442,8 @@ function StarterTaskFields(props: {
                         property.propertyDefinitionId
                     ) &&
                     property.propertyDefinitionId !==
-                      SYSTEM_PROPERTY_IDS.ASSIGNEES
+                      SYSTEM_PROPERTY_IDS.ASSIGNEES &&
+                    property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.AGENT
                 )}
             >
               {(property) => (

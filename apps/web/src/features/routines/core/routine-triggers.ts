@@ -200,6 +200,14 @@ export const routineEvents: {
   },
   {
     value: 'task.property_changed',
+    label: 'Agent changed',
+    group: 'Tasks',
+    description:
+      'An agent is set to work on a task, replaced, or taken off it.',
+    preset: taskProperty(SYSTEM_PROPERTY_IDS.AGENT),
+  },
+  {
+    value: 'task.property_changed',
     label: 'Due date changed',
     group: 'Tasks',
     description: 'A task’s due date is set, moved, or cleared.',
@@ -411,6 +419,11 @@ const TASK_TRIGGER_PROPERTIES: TaskTriggerProperty[] = [
     entityType: 'USER',
     specificLabel: 'Specific people',
     placeholder: 'Search people…',
+  },
+  {
+    definitionId: SYSTEM_PROPERTY_IDS.AGENT,
+    anyLabel: 'Any agent',
+    kind: 'none',
   },
   {
     definitionId: SYSTEM_PROPERTY_IDS.PROJECT,

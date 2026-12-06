@@ -22,6 +22,9 @@ Composition with the initiative, document and property services lives in
   `PreparedTask::calendar_days`), local midnight in the request's zone
   otherwise. Read dates with `DateValue::day_in` when applying and capturing.
   Legacy untagged defaults keep their instants.
+- Bring legacy content up to date on read, in `domain::Service::get`/`list`
+  and when a stored plan resumes (`move_agents_out_of_assignees`): agents once
+  sat in Assignees. `validate` still refuses them in writes.
 - Cap starters at 100, page template lists by creation order in batches of
   100, and keep inline fields when a task-template reference disappears.
 

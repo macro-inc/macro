@@ -92,6 +92,7 @@ const groupBySchema = z.enum([
   'status',
   'priority',
   'assignee',
+  'agent',
   'project',
   'date',
   'due_date',

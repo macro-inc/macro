@@ -18,19 +18,28 @@ import {
 } from '@app/components/view-shell/ListHeader';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
+import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { compareDateDesc } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
+import { confirmProjectAgent } from '@property/agent-field/confirm-project-agent';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
+import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
-import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import {
+  type Accessor,
+  createSignal,
+  getOwner,
+  type JSX,
+  Show,
+} from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
 import { ProjectRowsSkeleton } from '../components/project-skeletons';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
@@ -48,9 +57,11 @@ import type {
 } from '../primitives/project-collection';
 import { createProjectGanttRows } from '../primitives/project-gantt-rows';
 import {
+  confirmAgentGroupMove,
   projectGroupMoveValue,
   projectGroupPropertyId,
 } from '../queries/project-group-move';
+import { countLiveProjectTasks } from '../queries/project-live-task-count';
 import {
   projectTimelineDates,
   projectTimelineRescheduledEnds,
@@ -223,7 +234,9 @@ export function ProjectsCollection(props: {
       !property.isMetadata &&
       !commands.pending() &&
       property.valueType ===
-        (collection.groupBy() === 'assignee' ? 'ENTITY' : 'SELECT_STRING')
+        (collection.groupBy() === 'assignee' || collection.groupBy() === 'agent'
+          ? 'ENTITY'
+          : 'SELECT_STRING')
     );
   };
   const resolveGroupMove = (move: GanttGroupMove) => {
@@ -237,6 +250,7 @@ export function ProjectsCollection(props: {
     if (!ganttRows.groups().some((group) => group.id === move.toGroup)) return;
     if (
       collection.groupBy() !== 'assignee' &&
+      collection.groupBy() !== 'agent' &&
       move.toGroup &&
       !property.options?.some((option) => option.id === move.toGroup)
     )
@@ -295,10 +309,23 @@ export function ProjectsCollection(props: {
       }))
     );
   };
+  // Names the destination agent when a drag asks before giving a project one.
+  const agents = useAgentAssignees(() => collection.groupBy() === 'agent');
+  const dialogOwner = getOwner();
   const moveProjectGroup = async (move: GanttGroupMove) => {
     const update = resolveGroupMove(move);
     if (!update)
       throw new Error('Project or destination is no longer editable');
+    const proceed = await confirmAgentGroupMove(collection.groupBy(), move, {
+      projectName: projectRow(move.id)?.project.name ?? '',
+      agentName: (id) =>
+        agents().find((agent) => agent.id === id)?.name ??
+        t('agentField.agent'),
+      taskCount: countLiveProjectTasks,
+      confirm: (confirmation) => confirmProjectAgent(confirmation, dialogOwner),
+    });
+    // Cancel leaves the project in its group.
+    if (!proceed) return;
     await commands.saveProperty(move.id, update.property, update.apiValues);
   };
   const createOnTimeline = (date: Date) => {

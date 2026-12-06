@@ -55,6 +55,7 @@ function rowDetail(row: SearchOperatorCompletion): string | undefined {
         .with('type', () => t('searchOperators.type'))
         .with('from', () => t('searchOperators.from'))
         .with('assignee', () => t('searchOperators.assignee'))
+        .with('agent', () => t('searchOperators.agent'))
         .with('author', () => t('searchOperators.author'))
         .with('status', () => t('searchOperators.status'))
         .with('priority', () => t('searchOperators.priority'))

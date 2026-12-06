@@ -57,7 +57,8 @@ use connection::{
 };
 use connection_gateway_client::client::ConnectionGatewayClient;
 use documents_hex::domain::ports::{
-    TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt,
+    TaskPropertiesPort, TaskPropertyWriteError, credited_task_edit_receipt,
+    task_property_edit_receipt,
 };
 use documents_hex::domain::purge::DocumentPurger;
 use documents_hex::domain::service::DocumentServiceImpl;
@@ -448,17 +449,47 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         entity_id: &str,
         property_definition_id: uuid::Uuid,
         value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), TaskPropertyWriteError> {
         use properties::PropertiesService as _;
 
         let entity_access_receipt =
             task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
-                .await?;
+                .await
+                .map_err(anyhow::Error::from)?;
         self.properties
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
-            .map_err(Into::into)
+            .map_err(|error| match error {
+                // The caller hears why its value was refused.
+                properties::PropertiesErr::Validation(reason) => {
+                    TaskPropertyWriteError::Refused(reason)
+                }
+                error => TaskPropertyWriteError::Internal(error.into()),
+            })
+    }
+
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> Result<(), TaskPropertyWriteError> {
+        use properties::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await
+                .map_err(anyhow::Error::from)?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
+            .map_err(|error| match error {
+                properties::PropertiesErr::Validation(reason) => {
+                    TaskPropertyWriteError::Refused(reason)
+                }
+                error => TaskPropertyWriteError::Internal(error.into()),
+            })
     }
 
     async fn copy_task_properties(
@@ -1070,6 +1101,9 @@ pub(crate) struct ApiContext {
     /// The people a name typed after a search operator names, by the same
     /// per-viewer directory reads as `contactsNamedBy`.
     pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
+    /// The agents a name typed after `agent:` (or `assignee:`) can name: the
+    /// viewer's own, team and channel agents.
+    pub search_agent_names: Arc<dyn search_service::SearchAgentNames>,
     pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
@@ -1281,6 +1315,7 @@ impl From<&ApiContext> for SearchHandlerState {
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
             people_names: ctx.search_people_names.clone(),
+            agent_names: ctx.search_agent_names.clone(),
         }
     }
 }

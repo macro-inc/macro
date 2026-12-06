@@ -34,14 +34,14 @@ pub enum TriggerOrigin {
         /// The message.
         message_id: Uuid,
     },
-    /// The agent was added to a task's assignees.
+    /// The agent was set as a task's Agent.
     TaskAssigned {
         /// Who assigned it.
         by: Caller,
         /// The task.
         task: String,
     },
-    /// The task joined a project, and inherited the project's agents.
+    /// The task joined a project, and took the project's Agent as its own.
     ProjectInherited {
         /// Who added the task to the project.
         by: Caller,

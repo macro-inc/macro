@@ -1,6 +1,7 @@
 //! Service implementation for properties.
 
 mod activity_visibility;
+mod agent_field;
 mod helpers;
 mod options;
 mod start_and_due;
@@ -11,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use activity::Actor;
-use bot_id::BotIdStr;
 use document_sub_type::DocumentSubType;
 use entity_access::domain::models::{
     BotReceiptScope, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
@@ -54,7 +54,8 @@ use super::model::{
     UpdatePropertyOptionOutcome, ViewReceipt,
 };
 use super::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentEligibility, InitiativeAssigneeService, NotificationService, PermissionService,
+    PropertiesRepo,
 };
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
@@ -116,7 +117,7 @@ fn published_event_actors(access: &EditReceipt) -> PublishedEventActors {
 fn inheritance_error(error: PropertiesErr) -> PropertiesErr {
     match error {
         PropertiesErr::Repo(error) if error.is::<InvalidStoredPropertyValue>() => {
-            PropertiesErr::Validation("Stored assignees are invalid".to_string())
+            PropertiesErr::Validation("The stored agent is invalid".to_string())
         }
         error => error,
     }
@@ -137,6 +138,7 @@ where
     notification_service: Option<N>,
     event_broker: B,
     initiative_assignees: Option<Arc<dyn InitiativeAssigneeService>>,
+    agent_eligibility: Option<Arc<dyn AgentEligibility>>,
 }
 
 impl<R, P, N> PropertiesServiceImpl<R, P, N>
@@ -157,6 +159,7 @@ where
             notification_service,
             event_broker: NoopMacroEventBroker,
             initiative_assignees: None,
+            agent_eligibility: None,
         }
     }
 }
@@ -179,6 +182,7 @@ where
             notification_service: self.notification_service,
             event_broker,
             initiative_assignees: self.initiative_assignees,
+            agent_eligibility: self.agent_eligibility,
         }
     }
 
@@ -188,6 +192,13 @@ where
         initiative_assignees: Arc<dyn InitiativeAssigneeService>,
     ) -> Self {
         self.initiative_assignees = Some(initiative_assignees);
+        self
+    }
+
+    /// Supply the bots domain's answer to which agents a setter may put in
+    /// the Agent field. Without it, every write naming an agent is refused.
+    pub fn with_agent_eligibility(mut self, agent_eligibility: Arc<dyn AgentEligibility>) -> Self {
+        self.agent_eligibility = Some(agent_eligibility);
         self
     }
 
@@ -410,6 +421,38 @@ where
             }
             None => Err(PropertiesErr::NotFound),
         }
+    }
+
+    /// The storage type of the entity `access` names and the definition of
+    /// `property_definition_id`, once the writer may write that property on
+    /// it: not a derived property or a company deal field, a definition the
+    /// writer may use, on an entity that takes generic properties.
+    async fn writable_definition(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> Result<(EntityType, PropertyDefinition), PropertiesErr>
+    where
+        anyhow::Error: From<R::Err> + From<P::Err>,
+    {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
+        let subject = self.resolve_subject(access).await?;
+        let property_definition = self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation(format!(
+                    "Property definition not found: {}",
+                    property_definition_id
+                ))
+            })?;
+        reject_company_deal_field(&property_definition)?;
+        self.require_definition_access(access.auth(), &property_definition)
+            .await?;
+        Ok((subject.storage_entity_type, property_definition))
     }
 
     /// Resolve one canonical access receipt to its internal storage key.
@@ -846,27 +889,10 @@ where
         value: Option<SetPropertyValue>,
         source: Option<PropertyChangeSource>,
     ) -> Result<EntityPropertyWithDefinition, PropertiesErr> {
-        reject_derived_property(property_definition_id)?;
-        require_generic_property_target(access.entity_type())?;
-        let subject = self.resolve_subject(access).await?;
-        let entity_id = access.entity_id();
-        let entity_type = subject.storage_entity_type;
-
-        // Get property definition to validate it exists and for validation
-        let property_definition = self
-            .repository
-            .get_property_definition(property_definition_id)
-            .await
-            .map_err(anyhow::Error::from)?
-            .ok_or_else(|| {
-                PropertiesErr::Validation(format!(
-                    "Property definition not found: {}",
-                    property_definition_id
-                ))
-            })?;
-        reject_company_deal_field(&property_definition)?;
-        self.require_definition_access(access.auth(), &property_definition)
+        let (entity_type, property_definition) = self
+            .writable_definition(access, property_definition_id)
             .await?;
+        let entity_id = access.entity_id();
 
         // Determine the value to set (if any) and validate
         let property_value = match &value {
@@ -928,6 +954,15 @@ where
                 "This property cannot be attached to this entity type".to_string(),
             ));
         }
+
+        if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID {
+            agent_field::reject_agents_in_assignees(property_value.as_ref())?;
+        }
+        let property_value = if property_definition_id == SystemPropertyKey::AGENT_UUID {
+            self.validate_agent(access, property_value).await?
+        } else {
+            property_value
+        };
 
         // Relationship writes update both sides transactionally and return the
         // primary entity's canonical assignment from that transaction.
@@ -1018,8 +1053,46 @@ where
         })
     }
 
-    #[tracing::instrument(skip_all, err)]
-    async fn inherit_project_agent_assignees(
+    #[tracing::instrument(
+        skip(self, access),
+        fields(
+            entity_id = %access.entity_id(),
+            entity_type = ?access.entity_type(),
+            property_definition_id = %property_definition_id,
+            attached = tracing::field::Empty
+        ),
+        err
+    )]
+    async fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> Result<(), PropertiesErr> {
+        let (entity_type, _) = self
+            .writable_definition(access, property_definition_id)
+            .await?;
+        if !is_property_applicable_to(property_definition_id, entity_type) {
+            return Err(PropertiesErr::Validation(
+                "This property cannot be attached to this entity type".to_string(),
+            ));
+        }
+        let attached = self
+            .repository
+            .attach_entity_property_if_absent(
+                access.entity_id(),
+                entity_type,
+                property_definition_id,
+            )
+            .await
+            .map_err(anyhow::Error::from)?;
+        // No event: attaching changes no value, and an update with no value
+        // would read as a clear to consumers such as the agent trigger.
+        tracing::Span::current().record("attached", attached);
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(inherited = tracing::field::Empty), err)]
+    async fn inherit_project_agent(
         &self,
         project: &ViewReceipt,
         task: &EditReceipt,
@@ -1047,44 +1120,46 @@ where
             return Ok(());
         }
 
-        let Some(PropertyValue::EntityRef(references)) = self
-            .get_system_property_value(project, SystemPropertyKey::Assignees)
+        let project_agent = self
+            .get_system_property_value(project, SystemPropertyKey::Agent)
             .await
+            .map_err(inheritance_error)?;
+        if agent_field::agent_of(project_agent.as_ref())
             .map_err(inheritance_error)?
-        else {
+            .is_none()
+        {
+            return Ok(());
+        }
+        // The task takes the project's agent as whoever moved it would set
+        // it: an agent they may not use stays off the task.
+        let Some(agent) = self.validate_agent(task, project_agent).await? else {
             return Ok(());
         };
-        let agents = references
-            .into_iter()
-            .filter(|reference| {
-                reference.entity_type == EntityType::User
-                    && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
-            })
-            .collect::<Vec<_>>();
-        if agents.is_empty() {
-            return Ok(());
-        }
 
-        let mutation = self
+        let Some(mutation) = self
             .repository
-            .add_entity_property_references(
+            .set_entity_property_if_empty(
                 task.entity_id(),
                 EntityType::Task,
-                SystemPropertyKey::ASSIGNEES_UUID,
-                agents,
+                SystemPropertyKey::AGENT_UUID,
+                agent,
             )
             .await
-            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?;
-        if mutation.value != mutation.previous_value {
-            self.publish_property_event(Self::entity_property_updated_event(
-                &mutation.property,
-                &mutation.value,
-                &mutation.previous_value,
-                task,
-                None,
-                Uuid::parse_str(project.entity_id()).ok(),
-            ));
-        }
+            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?
+        else {
+            // The task keeps the agent it already has.
+            tracing::Span::current().record("inherited", false);
+            return Ok(());
+        };
+        tracing::Span::current().record("inherited", true);
+        self.publish_property_event(Self::entity_property_updated_event(
+            &mutation.property,
+            &mutation.value,
+            &mutation.previous_value,
+            task,
+            None,
+            Uuid::parse_str(project.entity_id()).ok(),
+        ));
         Ok(())
     }
 

@@ -12,6 +12,7 @@ import { namesMailView } from '@app/features/email-view/search/email-search-oper
 import { memberAddressMatch } from '@core/util/member-address-match';
 import { match } from 'ts-pattern';
 import {
+  namesSearchOperatorAgent,
   readSearchOperators,
   SEARCH_OPERATOR_CALL_STATUSES,
   SEARCH_OPERATOR_FILE_TYPES,
@@ -72,6 +73,8 @@ export type SearchOperatorValues = {
   channels: readonly SearchOperatorChannel[];
   /** The caller's mail labels' names, where a search's fix can offer one. */
   labels?: readonly string[];
+  /** The caller's agents, which `agent:` names by name or `@handle`. */
+  agents?: readonly { name: string; handle: string }[];
 };
 
 export type SearchOperatorCompletion =
@@ -479,6 +482,22 @@ function offeredRows(
               kind: 'tag',
               text: tag,
               insert: `tag:${asSearchValue(nameAsTyped(tag))}`,
+            })
+          )
+      )
+      .with('agent', () =>
+        (values.agents ?? [])
+          // By the start of its handle as it is typed, or its name.
+          .filter(
+            (agent) =>
+              startsWith(agent.handle, value.replace(/^@/, '')) ||
+              namesSearchOperatorAgent(value.toLowerCase(), agent)
+          )
+          .map(
+            (agent): SearchOperatorCompletion => ({
+              kind: 'value',
+              text: agent.name,
+              insert: `agent:@${agent.handle}`,
             })
           )
       )

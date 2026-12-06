@@ -56,8 +56,8 @@ use tracing;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID, PropertyInput,
-    STATUS_PROPERTY_ID,
+    AGENT_PROPERTY_ID, ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID,
+    PropertyInput, STATUS_PROPERTY_ID,
 };
 
 use super::branch_name::{build_task_branch_name, user_branch_prefix};
@@ -78,7 +78,7 @@ use super::models::{
 use super::ports::create::DocumentCreationService;
 use super::ports::{
     DocumentContentEventService, DocumentRepo, DocumentService, PresignedUploadUrlPort,
-    TaskPropertiesPort,
+    TaskPropertiesPort, TaskPropertyWriteError,
 };
 use super::response::{
     CreateDocumentResponseData, DocumentMetadataWithContent, DocumentResponse,
@@ -1174,8 +1174,14 @@ impl<
                 .collect::<Vec<_>>()
         };
 
+        // The task's own agent lands before its project: joining a project
+        // gives a task the project's agent only while it has none, so an
+        // agent written afterwards would replace one already started. The
+        // defaults never name an agent; one is set only when asked for.
+        let mut ordered = properties.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|input| !input.property_id.eq_ignore_ascii_case(AGENT_PROPERTY_ID));
         let mut assigned = std::collections::HashSet::new();
-        for property_input in properties {
+        for property_input in ordered {
             let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
                 Ok(id) => id,
                 Err(error) if strict => return Err(DocumentError::BadRequest(error.to_string())),
@@ -1195,16 +1201,30 @@ impl<
                     Some(property_input.value.clone()),
                 )
                 .await;
-            if strict {
-                result.map_err(DocumentError::Internal)?;
-            } else if let Err(error) = result {
-                tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+            // A refused Agent (an agent the creator may not use) refuses the
+            // task, on every path: it is written first, so nothing else was.
+            let is_agent = property_input
+                .property_id
+                .eq_ignore_ascii_case(AGENT_PROPERTY_ID);
+            match result {
+                Ok(()) => {}
+                Err(TaskPropertyWriteError::Refused(reason)) if strict || is_agent => {
+                    return Err(DocumentError::BadRequest(reason));
+                }
+                Err(TaskPropertyWriteError::Internal(error)) if strict => {
+                    return Err(DocumentError::Internal(error));
+                }
+                Err(error) => {
+                    tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+                }
             }
         }
 
         // An empty selected field still belongs to the task. Persist its assignment
         // so every authorized viewer reads the definition through this entity,
-        // rather than depending on the creator's personal definition list.
+        // rather than depending on the creator's personal definition list. It is
+        // only attached where absent: a value written since (joining the Project
+        // above can fill the Agent with the project's) is kept, not cleared.
         for definition_id in request.pinned_property_definition_ids.iter().flatten() {
             let property_uuid = match uuid::Uuid::parse_str(definition_id) {
                 Ok(id) => id,
@@ -1216,10 +1236,13 @@ impl<
             }
             let result = self
                 .task_properties_service
-                .set_entity_property(principal, document_id, property_uuid, None)
+                .attach_entity_property(principal, document_id, property_uuid)
                 .await;
             if strict {
-                result.map_err(DocumentError::Internal)?;
+                result.map_err(|error| match error {
+                    TaskPropertyWriteError::Refused(reason) => DocumentError::BadRequest(reason),
+                    TaskPropertyWriteError::Internal(error) => DocumentError::Internal(error),
+                })?;
             } else if let Err(error) = result {
                 tracing::warn!(?error, %property_uuid, "unable to assign empty task property");
             }

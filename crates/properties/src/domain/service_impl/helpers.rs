@@ -103,6 +103,11 @@ pub fn is_property_applicable_to(property_id: Uuid, entity_type: EntityType) -> 
         return entity_type == EntityType::Task;
     }
 
+    // Agent: the in-app agent that works on a task or project
+    if property_id == SystemPropertyKey::AGENT_UUID {
+        return matches!(entity_type, EntityType::Task | EntityType::Initiative);
+    }
+
     // A company's own Stage, Owner and Revenue: deals live on pipeline
     // entries now, and nothing else ever held them.
     if is_system_company_deal_field(property_id) {

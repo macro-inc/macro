@@ -208,6 +208,7 @@ fn a_task_assignment_has_a_stable_wire_shape() {
                 name: "Cursor".to_owned(),
                 email: None,
             }],
+            agent: None,
             project: Some(ProjectRef {
                 id: Uuid::parse_str("00000000-0000-0000-0000-0000000000a1").unwrap(),
                 name: "Calendar polish".to_owned(),

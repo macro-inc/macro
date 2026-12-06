@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { InitiativePropertySnapshotAgent } from './initiativePropertySnapshotAgent';
 import type { InitiativePropertySnapshotDueDate } from './initiativePropertySnapshotDueDate';
 import type { InitiativePropertySnapshotPriority } from './initiativePropertySnapshotPriority';
 import type { InitiativePropertySnapshotStartDate } from './initiativePropertySnapshotStartDate';
@@ -13,6 +14,9 @@ import type { InitiativePropertySnapshotStatus } from './initiativePropertySnaps
  * Snapshot of canonical property values, never a second writable store.
  */
 export interface InitiativePropertySnapshot {
+  /** The project's agent (`bot|<uuid>`): tasks created in or moved into
+the project get it when their own Agent is empty. */
+  agent?: InitiativePropertySnapshotAgent;
   /** Assigned user ids, independent of sharing membership. */
   assignees: string[];
   /** Whether the canonical task status represents completion. */

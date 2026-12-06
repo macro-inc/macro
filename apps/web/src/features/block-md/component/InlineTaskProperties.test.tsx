@@ -345,6 +345,7 @@ it("shows a task's Start pill right before its Due pill, each named by a word", 
       'Unpin Start Date (Start)',
       'Unpin Due Date (Due)',
       'Unpin Project',
+      'Unpin Agent',
     ])
   );
 });
@@ -359,6 +360,7 @@ it('shows an empty Start pill beside a due date until a start is set', async () 
       'Unpin Start Date (Start)',
       'Unpin Due Date (Due)',
       'Unpin Project',
+      'Unpin Agent',
     ])
   );
 });
@@ -374,6 +376,7 @@ it('shows the Start pill beside a Due pill pinned before start dates', async () 
     expect(pillNames()).toEqual([
       'Unpin Start Date (Start)',
       'Unpin Due Date (Due)',
+      'Unpin Agent',
     ])
   );
 });
@@ -387,7 +390,9 @@ it('unpins the Start and Due pills together', async () => {
     await screen.findByRole('button', { name: 'Unpin Start Date (Start)' })
   );
 
-  await waitFor(() => expect(pillNames()).toEqual(['Unpin Project']));
+  await waitFor(() =>
+    expect(pillNames()).toEqual(['Unpin Project', 'Unpin Agent'])
+  );
   const stored = editor.getEditorState().read($getStoredPinnedProperties);
   expect(stored).not.toContain(dueDate.propertyId);
   expect(stored).not.toContain(startDate.propertyId);
@@ -419,7 +424,11 @@ it("keeps a task's one Due date pill as it was without start dates", async () =>
   mocks.kind = 'task';
   setup([dueDate, startDate]);
   await waitFor(() =>
-    expect(pillNames()).toEqual(['Unpin Due Date', 'Unpin Project'])
+    expect(pillNames()).toEqual([
+      'Unpin Due Date',
+      'Unpin Project',
+      'Unpin Agent',
+    ])
   );
 });
 
@@ -669,7 +678,8 @@ it('keeps all task title pins cleared after serialization and reopening', async 
   expect(reopened.getEditorState().read($getStoredPinnedProperties)).toEqual(
     []
   );
-  expect(screen.queryByRole('button', { name: /^Unpin / })).toBeNull();
+  // Only the Agent pill, which ends a task's row pinned or not, is left.
+  expect(pillNames()).toEqual(['Unpin Agent']);
   expect(mocks.properties()).toEqual(taskProperties);
 });
 

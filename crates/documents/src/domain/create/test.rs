@@ -174,6 +174,11 @@ impl DocumentCreationService for FakeCreationService {
     ) -> Result<(), DocumentError> {
         self.task_principals.lock().unwrap().push(principal.clone());
         self.lifecycle.lock().unwrap().push("properties");
+        if self.fail_task_properties.load(Ordering::SeqCst) {
+            return Err(DocumentError::BadRequest(
+                "You can't use that agent".to_string(),
+            ));
+        }
         Ok(())
     }
 
@@ -1073,4 +1078,126 @@ async fn an_import_pending_create_never_records_the_importing_user() {
         fields.iter().all(|field| !field.contains("span-probe")),
         "{fields:?}"
     );
+}
+
+/// A task whose Assignees name an in-app agent, with the agent in the Agent
+/// property instead when it isn't.
+fn task_assigned_to(assignee: &str) -> NewMarkdownTextDocument {
+    use crate::domain::models::{ASSIGNEES_PROPERTY_ID, PropertyInput};
+    use models_properties::EntityReference;
+    use models_properties::api::requests::SetPropertyValue;
+
+    let mut task = task_document("Do the assigned work");
+    if let MarkdownSubtype::Task {
+        property_values, ..
+    } = &mut task.subtype
+    {
+        *property_values = Some(vec![PropertyInput {
+            property_id: ASSIGNEES_PROPERTY_ID.to_owned(),
+            value: SetPropertyValue::MultiEntityReference {
+                references: vec![
+                    EntityReference::new(owner().as_ref(), models_properties::EntityType::User),
+                    EntityReference::new(assignee, models_properties::EntityType::User),
+                ],
+            },
+        }]);
+    }
+    task
+}
+
+/// Creating a task with an agent in Assignees is refused before anything is
+/// created, with the error a property write gives, rather than creating the
+/// task and dropping the agent.
+#[tokio::test]
+async fn a_task_with_an_agent_in_assignees_is_refused_before_it_is_created() {
+    let agent = bot_id::BotIdStr::from(BotId::TEST_A).to_string();
+    for replay_safe in [false, true] {
+        let lifecycle = Arc::new(Mutex::new(Vec::new()));
+        let tracker = RecordingMentionTracker::default();
+        let creator = DocumentCreator::new(
+            FakeCreationService {
+                lifecycle: lifecycle.clone(),
+                ..Default::default()
+            },
+            RecordingMarkdownInitializer {
+                lifecycle: lifecycle.clone(),
+                received_pins: Arc::new(Mutex::new(Vec::new())),
+                fail: false,
+            },
+            FakeBytesUploader,
+            &tracker,
+        );
+        let principal = CreationPrincipal::User(owner());
+        let mut task = task_assigned_to(&agent);
+        let result = if replay_safe {
+            task.metadata = NewDocumentMetadata::builder("task")
+                .id(uuid::Uuid::now_v7())
+                .build();
+            creator
+                .create_task_replay_safe(&principal, task)
+                .await
+                .map(drop)
+        } else {
+            creator
+                .create_markdown_text(&principal, task)
+                .await
+                .map(drop)
+        };
+        let Err(DocumentError::BadRequest(message)) = result else {
+            panic!("an agent in Assignees was accepted (replay safe: {replay_safe})");
+        };
+        assert_eq!(
+            message,
+            models_properties::api::requests::AGENTS_ARE_NOT_ASSIGNEES
+        );
+        assert!(
+            lifecycle.lock().unwrap().is_empty(),
+            "something was created"
+        );
+    }
+
+    // People and agent teammates (person-like users) are still assignees.
+    let tracker = RecordingMentionTracker::default();
+    creator(&tracker)
+        .create_markdown_text(
+            &CreationPrincipal::User(owner()),
+            task_assigned_to("macro|teammate@example.invalid"),
+        )
+        .await
+        .unwrap();
+}
+
+/// A task whose properties are refused (an agent its creator may not use) is
+/// removed again, and the caller hears why.
+#[tokio::test]
+async fn a_task_with_refused_properties_is_removed_and_refused() {
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            fail_task_properties: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let result = creator
+        .create_markdown_text(
+            &CreationPrincipal::User(owner()),
+            task_document("Do the assigned work"),
+        )
+        .await;
+    assert!(
+        matches!(&result, Err(DocumentError::BadRequest(reason)) if reason == "You can't use that agent"),
+        "{:?}",
+        result.map(drop)
+    );
+    assert_eq!(lifecycle.lock().unwrap().last(), Some(&"cleanup"));
+    assert!(tracker.calls().is_empty());
 }

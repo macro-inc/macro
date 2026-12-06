@@ -41,10 +41,10 @@ for**, `;` types a semicolon: the field offers people but no snippets menu.
 
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
-`priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
+`priority:high`, `assignee:me`, `agent:`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same service operator joins them (Mail's never join),
-and a repeated `type:`, `status:` or `priority:` joins as alternatives
+and a repeated `type:`, `status:`, `priority:` or `agent:` joins as alternatives
 (`type:task type:doc`). Anywhere else `OR` is no search word (the service
 drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
@@ -68,7 +68,13 @@ after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
 names the people in the person's contacts and team it names by word starts,
 any of them, by the server's rule: the service resolves it, and the web asks
 the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
-which wait while a name's answer is coming. In the universal input a name
+which wait while a name's answer is coming. `agent:` takes an agent's
+name or `@handle` (`agent:triage`, `agent:@triage-bot`) and finds the tasks
+whose Agent field holds one of the person's own, team or channel agents it
+names (`names_agent`, `namesSearchOperatorAgent`); the field offers those
+agents by handle. Agents are never assignees, so an `assignee:` name that
+names no person but names an agent finds that agent's tasks the same way. In
+the universal input a name
 typed into **Search for** searches the same way, while a person the extraction
 names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
@@ -424,8 +430,9 @@ window and resets its virtual focus/scroll instead of retaining the directory.
 CRM aliases resolve against personal contacts for only their current window;
 late resolution must preserve the row's UI identity. Sender/speaker/creator facets
 search local contact windows while open and retain selected labels independently.
-Assignee facets keep their team/agent roster, the outsiders you assigned on
-this device, and selected outsiders.
+Assignee facets keep their team roster, the outsiders you assigned on this
+device, selected outsiders, and agents; picking an agent filters on the task's
+Agent field, and a person and an agent picked together match either.
 Verify off-page selection and Only on desktop and phone. A short/empty window
 may still offer Next; it is not proof that the directory is exhausted.
 Returning to a previously paged query or exclusion policy restarts at its first

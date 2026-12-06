@@ -445,20 +445,36 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await?)
     }
 
-    #[tracing::instrument(skip(self, references), err)]
-    async fn add_entity_property_references(
+    #[tracing::instrument(skip(self), err)]
+    async fn attach_entity_property_if_absent(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> Result<EntityPropertyMutationSnapshot, Self::Err> {
-        entity_property_queries::add_entity_property_references(
+    ) -> Result<bool, Self::Err> {
+        Ok(entity_property_queries::attach_entity_property_if_absent(
             &self.pool,
             entity_id,
             entity_type,
             property_definition_id,
-            references,
+        )
+        .await?)
+    }
+
+    #[tracing::instrument(skip(self, value), err)]
+    async fn set_entity_property_if_empty(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+        value: PropertyValue,
+    ) -> Result<Option<EntityPropertyMutationSnapshot>, Self::Err> {
+        entity_property_queries::set_entity_property_if_empty(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_definition_id,
+            value,
         )
         .await
     }

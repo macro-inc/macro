@@ -2,6 +2,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { Property } from '@property';
+import { AgentGlyph } from '@property/agent-field/AgentGlyph';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { UserFilterActions } from '@property/component/UserFilterActions';
 import type { PropertySaveFn } from '@property/core/context';
@@ -61,6 +62,13 @@ export function TaskBoardColumnIcon(props: {
       </Match>
       <Match
         when={
+          props.id && props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+        }
+      >
+        <AgentGlyph id={props.id} class="size-4" />
+      </Match>
+      <Match
+        when={
           props.id &&
           props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
         }
@@ -98,6 +106,8 @@ export function TaskBoardProperty(props: {
       onSave={props.onSave}
     >
       {(shown) => {
+        const isAgent = () =>
+          shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT;
         const isAssignee = () =>
           shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES;
         const isProject = () =>
@@ -139,6 +149,9 @@ export function TaskBoardProperty(props: {
                     />
                   }
                 >
+                  <Match when={isAgent() && hasValue(shown())}>
+                    <Property.Icon property={shown()} />
+                  </Match>
                   <Match when={isAssignee() && hasValue(shown())}>
                     <Property.UserStack
                       property={shown()}

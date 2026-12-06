@@ -291,15 +291,26 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
-    /// Append entity references atomically while preserving current references.
-    /// Duplicates are ignored and the snapshot captures the locked previous value.
-    fn add_entity_property_references(
+    /// Attach the property to the entity without a value, only where it is not
+    /// attached yet; a stored value, null or not, is never touched. True when
+    /// it attached the property.
+    fn attach_entity_property_if_absent(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Set a value only where the entity holds none (no assignment, a null
+    /// value, or an empty reference list), serialized with concurrent writers.
+    /// `None`, writing nothing, where it already holds one.
+    fn set_entity_property_if_empty(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+        value: PropertyValue,
+    ) -> impl Future<Output = Result<Option<EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Atomically add one option to a multi-select entity property value,
     /// attaching the property if needed. Re-adding a present option is deduped.
@@ -593,4 +604,30 @@ impl WholeDayDates for WholeDayDatesOn {
     ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
         Box::pin(std::future::ready(true))
     }
+}
+
+/// Whether an in-app agent may go in a task's or project's Agent field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentEligibilityVerdict {
+    /// A runnable agent the setter may use.
+    Eligible,
+    /// A bot that doesn't run as an agent, such as classic Macro.
+    NotAnAgent,
+    /// No such bot, or it was deleted.
+    Unavailable,
+    /// Private to another person, or to a team the setter isn't in.
+    NotYours,
+}
+
+/// The bots domain's answer to which agents a person may put to work on a
+/// task or project: the agents the assignment picker offers and the trigger
+/// starts. Hosts hold it as `Arc<dyn AgentEligibility>`, hence the boxed future.
+pub trait AgentEligibility: std::fmt::Debug + Send + Sync + 'static {
+    /// `setter` is the person setting the field, or `None` for an internal
+    /// write, which only needs a runnable agent.
+    fn eligibility<'a>(
+        &'a self,
+        setter: Option<&'a MacroUserIdStr<'static>>,
+        agent: bot_id::BotId,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<AgentEligibilityVerdict>> + Send + 'a>>;
 }

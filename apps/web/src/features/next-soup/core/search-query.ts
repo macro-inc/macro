@@ -1,4 +1,5 @@
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { assigneePropertyFilters } from '../filters/assignee-filter';
 import {
   defineQueryFilters,
   NIL_UUID,
@@ -140,11 +141,7 @@ export function compileSearchQuery(state: SearchFiltersState): Query {
         type: 'select' as const,
         value,
       })),
-      ...state.task.assignees.map((value) => ({
-        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-        type: 'entity' as const,
-        value,
-      })),
+      ...assigneePropertyFilters(state.task.assignees),
     ];
     if (properties.length) include.properties = properties;
     if (state.task.createdBy.length) {

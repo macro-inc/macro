@@ -284,15 +284,50 @@ pub async fn upsert_entity_property_in_transaction(
     .await
 }
 
-/// Append references under the same locks as replacement writes so concurrent
-/// task assignments cannot overwrite each other's assignees.
-pub async fn add_entity_property_references(
+/// Attach the property to the entity with a JSON null value, as an upsert of
+/// no value stores it, only where it is not attached yet. A stored value, null or not, is left as it is, so a writer
+/// that committed first (a project's agent inherited on creation) keeps its
+/// value. True when the row was inserted.
+pub async fn attach_entity_property_if_absent(
     pool: &Pool<Postgres>,
     entity_id: &str,
     entity_type: EntityType,
     property_definition_id: Uuid,
-    references: Vec<EntityReference>,
-) -> anyhow::Result<EntityPropertyMutationSnapshot> {
+) -> Result<bool, PropertyQueryError> {
+    let inserted = sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, $2, $3, $4, 'null'::jsonb)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type as EntityType,
+        property_definition_id,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(inserted > 0)
+}
+
+/// The entity already holds a value, so [`set_entity_property_if_empty`]
+/// writes nothing.
+#[derive(Debug, thiserror::Error)]
+#[error("the entity property already holds a value")]
+struct AlreadySet;
+
+/// Set the reference `value` only where the entity holds none: no
+/// assignment, a null value, or an empty reference list. `None`, writing
+/// nothing, where it already holds references; an error where it holds
+/// something else. Serialized with every other writer of the assignment.
+pub async fn set_entity_property_if_empty(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+    value: PropertyValue,
+) -> anyhow::Result<Option<EntityPropertyMutationSnapshot>> {
     let mut tx = pool.begin().await?;
     let snapshot = mutate_entity_property_in_transaction(
         &mut tx,
@@ -300,22 +335,26 @@ pub async fn add_entity_property_references(
         entity_type,
         property_definition_id,
         |previous| -> anyhow::Result<Option<PropertyValue>> {
-            let mut current = match decode_stored_property_value(previous)? {
-                Some(PropertyValue::EntityRef(current)) => current,
-                None => Vec::new(),
-                Some(_) => return Err(InvalidStoredPropertyValue.into()),
-            };
-            for reference in references {
-                if !current.contains(&reference) {
-                    current.push(reference);
+            match decode_stored_property_value(previous)? {
+                None => Ok(Some(value)),
+                Some(PropertyValue::EntityRef(references)) if references.is_empty() => {
+                    Ok(Some(value))
                 }
+                Some(PropertyValue::EntityRef(_)) => Err(AlreadySet.into()),
+                Some(_) => Err(InvalidStoredPropertyValue.into()),
             }
-            Ok(Some(PropertyValue::EntityRef(current)))
         },
     )
-    .await?;
-    tx.commit().await?;
-    Ok(snapshot)
+    .await;
+    match snapshot {
+        Ok(snapshot) => {
+            tx.commit().await?;
+            Ok(Some(snapshot))
+        }
+        // Dropping the transaction releases its locks; nothing was written.
+        Err(error) if error.is::<AlreadySet>() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 async fn mutate_entity_property_in_transaction<Error>(

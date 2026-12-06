@@ -4,6 +4,7 @@
 mod test;
 
 use crate::domain::{Error, ProjectTemplateConfiguration, StarterAssignee, StarterTask};
+use bot_id::BotIdStr;
 use chrono::{NaiveDate, Utc};
 use chrono_tz::Tz;
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
@@ -97,6 +98,8 @@ impl<S: Source> Service<S> {
             capture_dates(start, due, today, start.unwrap_or(today)).map_err(|_| Error::Invalid)?,
         );
         let (property_ids, defaults) = values(&project.properties, true);
+        // The project's Agent is an ordinary project default.
+        let project_agent = agent(&project.properties);
         let mut configuration = ProjectTemplateConfiguration {
             title: Some(project.title),
             share_with_team: None,
@@ -123,18 +126,7 @@ impl<S: Source> Service<S> {
         for (id, properties) in open_tasks {
             let task = self.0.task(&receipt, id).await?;
             let (property_ids, defaults) = values(properties, false);
-            let assignee = properties
-                .iter()
-                .find(|property| property.id == SystemPropertyKey::ASSIGNEES_UUID)
-                .and_then(|property| match &property.value {
-                    Some(PropertyValue::EntityRef(references)) => {
-                        references.first().map(|reference| StarterAssignee::Person {
-                            user_id: reference.entity_id.clone(),
-                        })
-                    }
-                    _ => None,
-                })
-                .unwrap_or(StarterAssignee::Unassigned);
+            let (assignee, task_agent) = starter_people(properties, project_agent.as_ref());
             configuration.starter_tasks.push(StarterTask {
                 task_template_id: None,
                 configuration: TaskTemplateConfiguration {
@@ -154,11 +146,49 @@ impl<S: Source> Service<S> {
                     description_markdown: task.markdown,
                 },
                 assignee,
+                agent: task_agent,
             });
         }
         configuration.validate()?;
         Ok(configuration)
     }
+}
+
+/// A captured task's assignee, its first person, and its own agent. A task
+/// working under the project's agent takes it again by joining the project,
+/// so only a different agent is its own.
+fn starter_people(
+    properties: &[CapturedProperty],
+    project_agent: Option<&BotIdStr<'static>>,
+) -> (StarterAssignee, Option<BotIdStr<'static>>) {
+    let assignee = properties
+        .iter()
+        .find(|property| property.id == SystemPropertyKey::ASSIGNEES_UUID)
+        .and_then(|property| match &property.value {
+            Some(PropertyValue::EntityRef(references)) => references
+                .iter()
+                .find(|reference| BotIdStr::parse_from_str(&reference.entity_id).is_err())
+                .map(|reference| StarterAssignee::Person {
+                    user_id: reference.entity_id.clone(),
+                }),
+            _ => None,
+        })
+        .unwrap_or(StarterAssignee::Unassigned);
+    let own = agent(properties).filter(|agent| Some(agent) != project_agent);
+    (assignee, own)
+}
+
+/// The agent a task's or project's Agent property names, if any.
+fn agent(properties: &[CapturedProperty]) -> Option<BotIdStr<'static>> {
+    properties
+        .iter()
+        .find(|property| property.id == SystemPropertyKey::AGENT_UUID)
+        .and_then(|property| match &property.value {
+            Some(PropertyValue::EntityRef(references)) => references
+                .first()
+                .and_then(|reference| BotIdStr::try_from(reference.entity_id.clone()).ok()),
+            _ => None,
+        })
 }
 
 fn day(properties: &[CapturedProperty], id: Uuid, zone: Tz) -> Option<NaiveDate> {
@@ -185,6 +215,8 @@ fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<Pro
             continue;
         }
         ids.push(property.id);
+        // A starter's agent is its own setting (`StarterTask::agent`), never
+        // a default; the project's is an ordinary default.
         if [
             SystemPropertyKey::START_DATE_UUID,
             SystemPropertyKey::DUE_DATE_UUID,
@@ -194,6 +226,7 @@ fn values(properties: &[CapturedProperty], project: bool) -> (Vec<Uuid>, Vec<Pro
                 && [
                     SystemPropertyKey::PROJECT_UUID,
                     SystemPropertyKey::ASSIGNEES_UUID,
+                    SystemPropertyKey::AGENT_UUID,
                 ]
                 .contains(&property.id))
         {

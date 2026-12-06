@@ -126,6 +126,10 @@ fn a_task_property_change_reads_by_its_property() {
         "Assignees changed"
     );
     assert_eq!(
+        property("00000001-0000-0000-0000-000000000017"),
+        "Agent changed"
+    );
+    assert_eq!(
         property("00000001-0000-0000-0000-000000000014"),
         "Project changed"
     );

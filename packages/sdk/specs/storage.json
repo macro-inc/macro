@@ -24982,6 +24982,15 @@
             }
           },
           {
+            "name": "agent",
+            "in": "query",
+            "description": "Required project agent (`bot|<uuid>`).",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
             "name": "dueAfter",
             "in": "query",
             "description": "Inclusive due-date lower bound.",
@@ -39013,7 +39022,8 @@
           "totalTasks",
           "projectCreated",
           "createdTaskIds",
-          "templateRevision"
+          "templateRevision",
+          "skippedAgents"
         ],
         "properties": {
           "completedTasks": {
@@ -39037,6 +39047,13 @@
             "type": "string",
             "format": "uuid",
             "description": "Stable project ID."
+          },
+          "skippedAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAgent"
+            },
+            "description": "Agents the template names that were left off because the applier may\nnot use them; the project and its tasks are created without them."
           },
           "state": {
             "$ref": "#/components/schemas/ApplyState",
@@ -61337,6 +61354,10 @@
         "description": "Snapshot of canonical property values, never a second writable store.",
         "required": ["assignees", "completed"],
         "properties": {
+          "agent": {
+            "type": ["string", "null"],
+            "description": "The project's agent (`bot|<uuid>`): tasks created in or moved into\nthe project get it when their own Agent is empty."
+          },
           "assignees": {
             "type": "array",
             "items": {
@@ -74006,6 +74027,22 @@
           }
         }
       },
+      "SkippedAgent": {
+        "type": "object",
+        "description": "An agent the template names that the applier may not put to work (another\nperson's private agent, a team's they aren't in, a deleted one), left off\nso the rest of the project is still created.",
+        "required": ["agent"],
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The agent left off, `bot|<uuid>`."
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The starter task it was for; absent for the project's own agent."
+          }
+        }
+      },
       "SkippedCell": {
         "type": "object",
         "description": "A cell an undo left alone, because someone changed it after the change\nbeing undone.",
@@ -78525,6 +78562,10 @@
         "description": "One ordered snapshot with an optional task-template reference.",
         "required": ["configuration", "assignee"],
         "properties": {
+          "agent": {
+            "type": ["string", "null"],
+            "description": "The task's own agent (`bot|<uuid>`), set before it joins the project\nso it is kept over the project's agent."
+          },
           "assignee": {
             "$ref": "#/components/schemas/StarterAssignee",
             "description": "Assignee choice for the newly created task."

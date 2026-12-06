@@ -7,6 +7,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import Plus from '@icon/system/regular/plus.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { Property as PropertyNS, useProperty } from '@property';
+import { usePeopleAndAgentsEditor } from '@property/agent-field/people-and-agents-editor';
 import { AddPropertyButton } from '@property/component/AddPropertyButton';
 import { EntityLinkPill } from '@property/component/EntityLinkPill';
 import { Modals } from '@property/component/modal';
@@ -54,6 +55,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { EntityDisplayName } from '../../component/EntityDisplayName';
 import {
@@ -675,6 +677,7 @@ function SidePanelPropertyRow(props: {
   const ctx = usePropertiesContext();
   const t = () => props.property.valueType;
   const isMulti = () => !!props.property.isMultiSelect;
+  const hostEditor = usePeopleAndAgentsEditor();
 
   const isMultiValueRow = () =>
     isMulti() &&
@@ -746,7 +749,11 @@ function SidePanelPropertyRow(props: {
                 <Show
                   when={props.dateField?.()}
                   fallback={
-                    <PropertyNS.PopoverEditor
+                    <Dynamic
+                      component={
+                        hostEditor(props.property.propertyDefinitionId) ??
+                        PropertyNS.PopoverEditor
+                      }
                       entitySelfFilter={{
                         entityType: ctx.entityType,
                         blockId: props.entityId,
@@ -794,6 +801,7 @@ function EmptyPropertyValue(props: {
     props.getEmptyLabel?.(props.property) ??
     match(props.property.propertyDefinitionId)
       .with(SYSTEM_PROPERTY_IDS.ASSIGNEES, () => 'Unassigned')
+      .with(SYSTEM_PROPERTY_IDS.AGENT, () => t('agentField.assignToAgent'))
       .with(SYSTEM_PROPERTY_IDS.STATUS, () => 'No status')
       .with(SYSTEM_PROPERTY_IDS.PRIORITY, () => 'No priority')
       .with(SYSTEM_PROPERTY_IDS.DUE_DATE, () => 'No due date')

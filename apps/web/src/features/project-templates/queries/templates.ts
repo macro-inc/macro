@@ -154,6 +154,7 @@ export function useProjectTemplates(): ProjectTemplates {
         task.assignee.kind === 'person'
           ? { kind: 'person', userId: task.assignee.user_id }
           : task.assignee,
+      ...(task.agent ? { agentId: task.agent } : {}),
     })),
   });
   const saved = (template: ProjectTemplate): SavedProjectTemplate => ({
@@ -371,6 +372,7 @@ export function useProjectTemplates(): ProjectTemplates {
             task.assignee.kind === 'person'
               ? { kind: 'person', user_id: task.assignee.userId }
               : task.assignee,
+          agent: task.agentId ?? null,
         })),
       };
       const result = await Telemetry.span('project_template.save', () =>

@@ -96,7 +96,9 @@ export function EntityPropertyEditor(props: {
     return property.id;
   };
   const isAssignees = () => definitionId() === SYSTEM_PROPERTY_IDS.ASSIGNEES;
-  const agents = useAgentAssignees(isAssignees);
+  // Agents fill the Agent property, never Assignees.
+  const isAgent = () => definitionId() === SYSTEM_PROPERTY_IDS.AGENT;
+  const agents = useAgentAssignees(isAgent);
   const team = useTeamMembers(isAssignees);
   const [localSelectedRefs, setLocalSelectedRefs] = createSignal(
     props.property ? selectedEntityRefs(props.property) : []
@@ -193,6 +195,7 @@ export function EntityPropertyEditor(props: {
   >([]);
   const users = createMemo(
     () => {
+      if (isAgent()) return agents();
       if (!isAssignees()) return undefined;
       const picked = pickedOutsiders(pickedPeople(), {
         team: team.users(),
@@ -200,7 +203,7 @@ export function EntityPropertyEditor(props: {
       });
       return assigneeOptions({
         team: team.users(),
-        agents: agents(),
+        agents: [],
         outsideIds: [...outside.ids(), ...picked.map((user) => user.id)],
         named: [...people(), ...outside.named(), ...picked],
         retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],

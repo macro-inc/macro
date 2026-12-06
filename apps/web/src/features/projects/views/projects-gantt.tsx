@@ -259,7 +259,10 @@ export function ProjectsGantt(props: {
                                     />
                                   </Match>
                                   <Match
-                                    when={collection.groupBy() === 'assignee'}
+                                    when={
+                                      collection.groupBy() === 'assignee' ||
+                                      collection.groupBy() === 'agent'
+                                    }
                                   >
                                     <UserIcon
                                       id={group().groupId}
@@ -272,7 +275,8 @@ export function ProjectsGantt(props: {
                                 <span class="truncate">
                                   <Show
                                     when={
-                                      collection.groupBy() === 'assignee' &&
+                                      (collection.groupBy() === 'assignee' ||
+                                        collection.groupBy() === 'agent') &&
                                       group().groupId
                                     }
                                     fallback={group().label}

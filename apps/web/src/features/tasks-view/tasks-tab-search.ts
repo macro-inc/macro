@@ -39,6 +39,7 @@ export const tasksTabSearch = {
         'status',
         'priority',
         'assignee',
+        'agent',
         'project',
         'date',
         'due_date',

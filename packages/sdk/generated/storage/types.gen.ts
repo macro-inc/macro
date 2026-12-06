@@ -1696,6 +1696,11 @@ export type ApplyResponse = {
      */
     projectId: string;
     /**
+     * Agents the template names that were left off because the applier may
+     * not use them; the project and its tasks are created without them.
+     */
+    skippedAgents: Array<SkippedAgent>;
+    /**
      * Current state.
      */
     state: ApplyState;
@@ -16025,6 +16030,11 @@ export type InitiativePageRow = InitiativeSummary & {
  */
 export type InitiativePropertySnapshot = {
     /**
+     * The project's agent (`bot|<uuid>`): tasks created in or moved into
+     * the project get it when their own Agent is empty.
+     */
+    agent?: string | null;
+    /**
      * Assigned user ids, independent of sharing membership.
      */
     assignees: Array<string>;
@@ -24153,6 +24163,22 @@ export type SkillDescriptionBody = {
 };
 
 /**
+ * An agent the template names that the applier may not put to work (another
+ * person's private agent, a team's they aren't in, a deleted one), left off
+ * so the rest of the project is still created.
+ */
+export type SkippedAgent = {
+    /**
+     * The agent left off, `bot|<uuid>`.
+     */
+    agent: string;
+    /**
+     * The starter task it was for; absent for the project's own agent.
+     */
+    taskId?: string | null;
+};
+
+/**
  * A cell an undo left alone, because someone changed it after the change
  * being undone.
  */
@@ -27022,6 +27048,11 @@ export type StarterDocumentsResponse = {
  * One ordered snapshot with an optional task-template reference.
  */
 export type StarterTask = {
+    /**
+     * The task's own agent (`bot|<uuid>`), set before it joins the project
+     * so it is kept over the project's agent.
+     */
+    agent?: string | null;
     /**
      * Assignee choice for the newly created task.
      */
@@ -41194,6 +41225,10 @@ export type PageInitiativesData = {
          * Required assignee user id.
          */
         assignee?: string | null;
+        /**
+         * Required project agent (`bot|<uuid>`).
+         */
+        agent?: string | null;
         /**
          * Inclusive due-date lower bound.
          */

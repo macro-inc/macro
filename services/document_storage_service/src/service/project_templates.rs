@@ -55,6 +55,35 @@ impl TaskConfigurations for Configurations {
     }
 }
 
+/// The bots domain's answer to which agents the applier may put to work.
+struct ApplierAgents(
+    bots::outbound::agent_eligibility::BotRepoAgentEligibility<
+        bots::outbound::pg_bots_repo::PgBotsRepo,
+    >,
+);
+
+impl application::Agents for ApplierAgents {
+    type Err = std::io::Error;
+
+    async fn usable(
+        &self,
+        user: &str,
+        agent: &bot_id::BotIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        use macro_user_id::cowlike::CowLike;
+        use properties::{AgentEligibility, AgentEligibilityVerdict};
+        let setter = macro_user_id::user_id::MacroUserIdStr::parse_from_str(user)
+            .map_err(|error| std::io::Error::other(error.to_string()))?
+            .into_owned();
+        let verdict = self
+            .0
+            .eligibility(Some(&setter), agent.bot_id())
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        Ok(verdict == AgentEligibilityVerdict::Eligible)
+    }
+}
+
 struct ProjectEntities<'a> {
     initiative: &'a InitiativeServiceType,
     documents: &'a DocumentsState,
@@ -83,6 +112,7 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
             ![
                 SystemPropertyKey::PROJECT_UUID,
                 SystemPropertyKey::ASSIGNEES_UUID,
+                SystemPropertyKey::AGENT_UUID,
                 SystemPropertyKey::START_DATE_UUID,
                 SystemPropertyKey::DUE_DATE_UUID,
             ]
@@ -93,6 +123,14 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
             value: default.value.clone(),
         })
         .collect();
+    // The task's own agent goes before its project, so joining the project
+    // keeps it rather than giving it the project's agent.
+    if let Some(agent) = &task.agent {
+        values.push(PropertyInput {
+            property_id: SystemPropertyKey::AGENT_UUID.to_string(),
+            value: application::agent_value(agent),
+        });
+    }
     values.push(PropertyInput {
         property_id: SystemPropertyKey::PROJECT_UUID.to_string(),
         value: SetPropertyValue::EntityReference {
@@ -254,7 +292,12 @@ pub async fn apply(
         zone,
     };
     let attribution = Attribution::from(principal);
-    let application = application::Service::new(repository, &configurations, &entities);
+    let agents = ApplierAgents(
+        bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(
+            bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+        ),
+    );
+    let application = application::Service::new(repository, &configurations, &entities, &agents);
     match application
         .resume(user.as_ref(), request.clone(), &attribution)
         .await

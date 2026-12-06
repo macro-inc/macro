@@ -1,7 +1,5 @@
 //! Start work for newly assigned agents in a task's discussion.
 
-use std::collections::HashSet;
-
 use agent_session::domain::error::{AgentSessionError, Result as AgentResult};
 use chrono::{DateTime, Utc};
 use trigger_context::origin::{AgentActor, Caller, Lineage};
@@ -20,13 +18,14 @@ use messages::domain::{
     models::{MessageAttribution, MessageParent, PostMessage, PostMessageNotificationPolicy},
     service::MessageWrite,
 };
-use models_properties::{EntityType, service::property_value::PropertyValue};
+use models_properties::EntityType;
 use properties::domain::events::EntityPropertyUpdatedMetadata;
 use system_properties::SystemPropertyKey;
 
 mod project_context;
 pub use project_context::ProjectTaskAssignmentContext;
 
+use super::task_agent::agent_in;
 use super::{
     broker_events::{AgentAssignedToTaskEvent, AgentSessionMacroEvent, NewAgentSessionEvent},
     processing::ProcessMessageEventError,
@@ -54,10 +53,22 @@ pub struct TaskBrief {
     pub start: Option<chrono::DateTime<chrono::Utc>>,
     /// Current due date.
     pub due: Option<chrono::DateTime<chrono::Utc>>,
-    /// User and bot ids in the Assignees property, people and agents alike.
+    /// User ids in the Assignees property: the people assigned.
     pub assignee_ids: Vec<String>,
+    /// The bot id in the Agent property: the agent working on the task.
+    pub agent_id: Option<String>,
     /// Current project, only when the assigning principal can view it.
     pub project: Option<trigger_context::ProjectRef>,
+}
+
+impl TaskBrief {
+    /// Whether the task's Agent names `bot` now.
+    pub fn names_agent(&self, bot: BotId) -> bool {
+        self.agent_id
+            .as_deref()
+            .and_then(|agent| BotIdStr::parse_from_str(agent).ok())
+            .is_some_and(|agent| agent.bot_id() == bot)
+    }
 }
 
 /// Reads the task through its owning service under a verified document capability.
@@ -70,7 +81,7 @@ pub trait TaskAssignmentContext: Send + Sync + 'static {
     ) -> impl Future<Output = AgentResult<Option<TaskBrief>>> + Send;
 }
 
-/// One committed assignment change, with only the newly assigned agents.
+/// One committed change of a task's Agent field to a new agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskAssignment {
     /// The source event id identifies this assignment, including on replay.
@@ -79,7 +90,7 @@ pub struct TaskAssignment {
     pub parent: MessageParent,
     /// User whose assignment starts the work.
     pub actor: MacroUserIdStr<'static>,
-    /// Agents added by this change, in stable order.
+    /// The agent this change put in the task's Agent field.
     pub bots: Vec<BotId>,
     /// Who made the assignment, and how.
     pub origin: TriggerOrigin,
@@ -89,25 +100,22 @@ pub struct TaskAssignment {
 }
 
 impl TaskAssignment {
-    /// Ignore other properties, human assignees, removals, and unchanged saves.
-    /// `correlation` is the agent invocation the event's envelope names.
+    /// A task's Agent newly naming an agent starts it; other properties,
+    /// clearing the field and unchanged saves start nothing. Assignees never
+    /// start an agent. `correlation` is the agent invocation the event's
+    /// envelope names.
     pub fn from_update(
         event_id: Uuid,
         updated: &EntityPropertyUpdatedMetadata,
         correlation: Option<Uuid>,
     ) -> Option<Self> {
         if updated.entity_type != EntityType::Task
-            || updated.property_definition_id != SystemPropertyKey::Assignees.uuid()
+            || updated.property_definition_id != SystemPropertyKey::AGENT_UUID
         {
             return None;
         }
-        let previous = assigned_bots(updated.previous_value.as_ref());
-        let mut bots: Vec<_> = assigned_bots(updated.value.as_ref())
-            .difference(&previous)
-            .copied()
-            .collect();
-        bots.sort_by_key(ToString::to_string);
-        if bots.is_empty() {
+        let agent = agent_in(updated.value.as_ref())?;
+        if agent_in(updated.previous_value.as_ref()) == Some(agent) {
             return None;
         }
         let actor = updated
@@ -119,7 +127,7 @@ impl TaskAssignment {
             parent: MessageParent::parse("document", &updated.entity_id).ok()?,
             origin: assignment_origin(updated, actor.clone()),
             actor,
-            bots,
+            bots: vec![agent],
             correlation,
         })
     }
@@ -145,18 +153,6 @@ fn assignment_origin(
         Some(project) => TriggerOrigin::ProjectInherited { by, task, project },
         None => TriggerOrigin::TaskAssigned { by, task },
     }
-}
-
-fn assigned_bots(value: Option<&PropertyValue>) -> HashSet<BotId> {
-    let Some(PropertyValue::EntityRef(references)) = value else {
-        return HashSet::new();
-    };
-    references
-        .iter()
-        .filter(|reference| reference.entity_type == EntityType::User)
-        .filter_map(|reference| BotIdStr::parse_from_str(&reference.entity_id).ok())
-        .map(|id| id.bot_id())
-        .collect()
 }
 
 /// Open a real discussion before publishing a session trigger. The common
@@ -237,6 +233,18 @@ where
         let Some(brief) = context.task_brief(invocation.access().clone()).await? else {
             continue;
         };
+        // The Agent may have changed since this assignment was written. A
+        // clear or replacement written before now stopped nothing, since this
+        // session didn't exist yet, so the agent the task no longer names
+        // isn't started.
+        if !brief.names_agent(bot_id) {
+            tracing::info!(
+                task_id = %assignment.parent.entity_id(),
+                %bot_id,
+                "the task's Agent no longer names the assigned agent; not starting it"
+            );
+            continue;
+        }
         let Some(message) = assignment_discussion(
             assignment,
             bot_id,
@@ -280,6 +288,7 @@ async fn assigned_context(
         .people(
             std::iter::once(assignment.actor.as_ref().to_owned())
                 .chain(brief.assignee_ids.iter().cloned())
+                .chain(brief.agent_id.iter().cloned())
                 .collect(),
         )
         .await?
@@ -287,6 +296,8 @@ async fn assigned_context(
     let assigned_by = named.next().ok_or_else(|| {
         AgentSessionError::Unknown(anyhow::anyhow!("the people directory named nobody"))
     })?;
+    let assignees = named.by_ref().take(brief.assignee_ids.len()).collect();
+    let agent = brief.agent_id.as_ref().and_then(|_| named.next());
     Ok(TriggerContext::TaskAssigned(TaskAssignedContext {
         task: TaskSnapshot {
             id: assignment.parent.entity_id(),
@@ -296,7 +307,8 @@ async fn assigned_context(
             priority: brief.priority.clone(),
             start: brief.start,
             due: brief.due,
-            assignees: named.collect(),
+            assignees,
+            agent,
             project: brief.project.clone(),
         },
         assigned_by,
@@ -389,8 +401,8 @@ fn too_deep_reply(max_depth: u8) -> String {
     format!(
         "I didn't start on this task: it was assigned from a chain of agent runs an \
          agent teammate started, already {max_depth} deep, the most a teammate's work may \
-         start. To start it, mention me here, or remove me from the task's assignees and \
-         add me again."
+         start. To start it, mention me here, or clear the task's Agent field and set me \
+         again."
     )
 }
 

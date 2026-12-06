@@ -4,7 +4,9 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { StarterAssignee } from './starterAssignee';
+import type { StarterTaskAgent } from './starterTaskAgent';
 import type { StarterTaskTaskTemplateId } from './starterTaskTaskTemplateId';
 import type { TaskTemplateConfiguration } from './taskTemplateConfiguration';
 
@@ -12,6 +14,9 @@ import type { TaskTemplateConfiguration } from './taskTemplateConfiguration';
  * One ordered snapshot with an optional task-template reference.
  */
 export interface StarterTask {
+  /** The task's own agent (`bot|<uuid>`), set before it joins the project
+so it is kept over the project's agent. */
+  agent?: StarterTaskAgent;
   /** Assignee choice for the newly created task. */
   assignee: StarterAssignee;
   /** Task fields and description used when the reference is unavailable. */

@@ -4,7 +4,9 @@
 //! `assignee:` or `author:` to the people it names in their directory, and
 //! `me` as an event's organizer to the organizers of the events the caller
 //! made: their own inboxes' addresses, and the Google group calendars those
-//! can write, whose events are theirs when they created them.
+//! can write, whose events are theirs when they created them. A name after
+//! `agent:` (or after `assignee:` naming no person) names the caller's agents
+//! it names by handle or name.
 //! Each read runs only when a search typed a name it resolves.
 
 use std::future::Future;
@@ -43,6 +45,45 @@ pub trait SearchPeopleNames: Send + Sync + 'static {
         name: &str,
         limit: usize,
     ) -> Result<Vec<String>, Report>;
+}
+
+/// An agent the caller can see, as `agent:` names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedAgent {
+    /// Its principal, `bot|<uuid>`, as the Agent field stores it.
+    pub id: String,
+    /// Its display name.
+    pub name: String,
+    /// Its mention handle, without the `@`.
+    pub handle: String,
+}
+
+/// The agents a viewer can see: their own, their teams', and those in
+/// channels they are in. The app that mounts search provides it, as it
+/// composes the bots service.
+// Object-safe so `SearchHandlerState` can hold it without a type parameter.
+#[async_trait::async_trait]
+pub trait SearchAgentNames: Send + Sync + 'static {
+    /// Every agent `viewer` can see.
+    async fn agents(&self, viewer: MacroUserIdStr<'_>) -> Result<Vec<NamedAgent>, Report>;
+}
+
+/// Whether the lowercased `typed` names `agent`: its handle, with or without
+/// the `@`, its whole name, or each typed word starts a word of its name.
+pub(crate) fn names_agent(typed: &str, agent: &NamedAgent) -> bool {
+    let typed = typed.trim();
+    let handle = typed.strip_prefix('@').unwrap_or(typed);
+    if handle.eq_ignore_ascii_case(&agent.handle) {
+        return true;
+    }
+    let name = agent.name.to_lowercase();
+    if name == typed {
+        return true;
+    }
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let mut typed_words = typed.split_whitespace().peekable();
+    typed_words.peek().is_some()
+        && typed_words.all(|word| words.iter().any(|candidate| candidate.starts_with(word)))
 }
 
 /// An inbox the caller reads, with its address.
@@ -103,6 +144,12 @@ pub(crate) trait OperatorNameSource: Send + Sync {
         name: &str,
         limit: usize,
     ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
+
+    /// The agents the caller can see ([`SearchAgentNames`]).
+    fn agents(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<Vec<NamedAgent>, Report>> + Send;
 }
 
 /// The names a search's operators typed.
@@ -112,6 +159,9 @@ pub(crate) struct TypedNames {
     pub inboxes: Vec<String>,
     pub channels: Vec<String>,
     pub people: Vec<String>,
+    /// Names of agents: after `agent:`, and the person names after
+    /// `assignee:`, which name an agent when they name no person.
+    pub agents: Vec<String>,
     /// `me` named an event's organizer: one of the caller's own inboxes, or a
     /// group calendar one can write for the events the caller made there.
     pub own_organizers: bool,
@@ -123,6 +173,7 @@ impl TypedNames {
             && self.inboxes.is_empty()
             && self.channels.is_empty()
             && self.people.is_empty()
+            && self.agents.is_empty()
             && !self.own_organizers
     }
 }
@@ -135,6 +186,7 @@ pub(crate) struct NamedIds {
     inboxes: Vec<(String, Vec<Uuid>)>,
     channels: Vec<(String, Vec<Uuid>)>,
     people: Vec<(String, Vec<String>)>,
+    agents: Vec<(String, Vec<String>)>,
     own_organizers: OwnOrganizers,
 }
 
@@ -167,6 +219,11 @@ impl NamedIds {
         ids_named(&self.people, name)
     }
 
+    /// The `bot|<uuid>` ids of the agents `name` names.
+    pub(crate) fn agents(&self, name: &str) -> &[String] {
+        ids_named(&self.agents, name)
+    }
+
     /// The organizers of the events the caller made, lowercased and
     /// distinct, when the search asked for them.
     pub(crate) fn own_organizers(&self) -> &OwnOrganizers {
@@ -187,8 +244,14 @@ impl NamedIds {
             inboxes,
             channels,
             people: Vec::new(),
+            agents: Vec::new(),
             own_organizers: OwnOrganizers::default(),
         }
+    }
+
+    /// These names with `agents` resolved too, lowercased.
+    pub(crate) fn with_agents(self, agents: Vec<(String, Vec<String>)>) -> Self {
+        Self { agents, ..self }
     }
 
     /// These names with `people` resolved too, lowercased.
@@ -242,6 +305,7 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             search.inbox_names = names.inboxes.len(),
             search.channel_names = names.channels.len(),
             search.people_names = names.people.len(),
+            search.agent_names = names.agents.len(),
             search.own_organizers = names.own_organizers,
             search.people_names_failed = tracing::field::Empty,
         ),
@@ -256,6 +320,7 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
         let inbox_names = distinct(&names.inboxes);
         let channel_names = distinct(&names.channels);
         let people_names = distinct(&names.people);
+        let agent_names = distinct(&names.agents);
 
         let tags = async {
             if tag_names.is_empty() {
@@ -342,13 +407,35 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             Ok::<_, Report>(named)
         };
 
-        let (tags, inboxes, own_organizers, channels, people) =
-            tokio::try_join!(tags, inboxes, own_organizers, channels, people)?;
+        // One read lists the caller's agents for every name.
+        let agents = async {
+            if agent_names.is_empty() {
+                return Ok(Vec::new());
+            }
+            let agents = self.0.agents(user).await?;
+            Ok::<_, Report>(
+                agent_names
+                    .iter()
+                    .map(|name| {
+                        let ids = agents
+                            .iter()
+                            .filter(|agent| names_agent(name, agent))
+                            .map(|agent| agent.id.clone())
+                            .collect();
+                        (name.clone(), ids)
+                    })
+                    .collect(),
+            )
+        };
+
+        let (tags, inboxes, own_organizers, channels, people, agents) =
+            tokio::try_join!(tags, inboxes, own_organizers, channels, people, agents)?;
         Ok(NamedIds {
             tags,
             inboxes,
             channels,
             people,
+            agents,
             own_organizers,
         })
     }

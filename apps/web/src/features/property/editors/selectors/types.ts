@@ -37,6 +37,26 @@ export type EntityCreation = {
   openComposer: () => void;
 };
 
+/**
+ * The People-and-Agents menu: people rows toggle the selection, and agent
+ * rows fill the item's one Agent field instead, replacing its agent.
+ */
+export type AgentSlot = {
+  /** The agent picked so far, if any. */
+  selected: Accessor<{ id: string; name: string } | undefined>;
+  /** Picks an agent, or clears the field when it is the picked one. */
+  toggle: (agent: { id: string; name: string }) => void;
+  /**
+   * Whether the person has an agent of their own or their team's; without
+   * one the Agents section offers `createAgent` after the built-in agents.
+   */
+  hasOwnAgents: Accessor<boolean>;
+  /** Opens the existing agent setup, from the Agents section. */
+  createAgent?: () => void;
+  /** Open with the Agents section in view and its first agent highlighted. */
+  startAtAgents?: boolean;
+};
+
 export type EntitySelectorConfig = {
   isMultiSelect: boolean;
   placeholder: string;
@@ -73,4 +93,6 @@ export type EntitySelectorConfig = {
   initialSearch?: string;
   /** Offers to create an entity at the end of the list. */
   creation?: EntityCreation;
+  /** Lists agents as the item's Agent; see `AgentSlot`. */
+  agentSlot?: AgentSlot;
 };

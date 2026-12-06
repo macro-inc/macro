@@ -540,12 +540,12 @@ An agent's finished turns and questions (`agent_session_settled`,
 who prompted it, each on the session's agent row. A session started from a
 thread is hidden, and its rows show only for people who follow it: anyone who
 types a prompt into the session itself, and, from the moment it opens, the
-owner of a session a task assignment opened (an agent added to a task's
-Assignees, by a person or by an agent acting for them, or a task taking a
-Project's agents when it joins the Project; the owner is the person behind
-that change). A session started by mentioning an agent in a thread stays
+owner of a session a task assignment opened (an agent set as a task's Agent,
+by a person or by an agent acting for them, or a task with an empty Agent
+taking its Project's agent when it joins the Project; the owner is the person
+behind that change). A session started by mentioning an agent in a thread stays
 hidden until someone prompts it directly; its replies land in the thread.
-Verify by assigning an agent to a task: without prompting the session, it is
+Verify by setting a task's Agent: without prompting the session, it is
 in your Agents list, its turn end reaches your inbox under your notification
 settings, and the agent can ping you about it.
 

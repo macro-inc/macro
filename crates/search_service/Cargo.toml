@@ -18,6 +18,8 @@ async-trait = { workspace = true }
 rootcause = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
+bot_id = { path = "../bot_id" }
+bots = { path = "../bots", default-features = false, features = ["ports"] }
 calendar_events = { path = "../calendar_events" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -66,7 +68,6 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
-bot_id = { path = "../bot_id" }
 macro_auth = { path = "../macro_auth", features = ["testing"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
 tower = { workspace = true }

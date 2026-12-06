@@ -37,5 +37,12 @@ state → `agent_session`.
 - `FanoutGuard::admit` refuses task-assignment sessions only in chains rooted at an agent
   teammate and past `MAX_FANOUT_DEPTH`; the refusal is the agent's reply in the task's
   discussion (span `agent.fanout.admit_depth`).
-- A task joining a project inherits its agents under the moving invocation only when that
+- A task's agent is its Agent property (`SystemPropertyKey::Agent`), never Assignees:
+  setting it starts the agent (`TaskAssignment`); replacing or clearing it stops the old
+  agent's running assignment session (`task_agent::ReplacedAgentStopper`, sent to the
+  harness as the session's owner). An assignment starts only if the task's Agent still
+  names the agent when it is read (`TaskBrief::names_agent`): a clear written before then
+  had no session to stop.
+- A task joining a project takes the project's Agent only when its own is empty
+  (`PropertiesService::inherit_project_agent`), under the moving invocation only when that
   invocation is in a teammate's chain (`FanoutGuard::teammate_invocation`).

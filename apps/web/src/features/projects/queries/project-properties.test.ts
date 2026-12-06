@@ -59,6 +59,7 @@ it('orders composer properties like tasks while preserving supported status and 
   const result = projectDefinitionProperties([
     definition(SYSTEM_PROPERTY_IDS.ASSIGNEES, 'Assignees', 'ENTITY'),
     definition(SYSTEM_PROPERTY_IDS.DUE_DATE, 'Due date', 'DATE'),
+    definition(SYSTEM_PROPERTY_IDS.AGENT, 'Agent', 'ENTITY'),
     priorityWithOption,
     statusWithOption,
     definition('unrelated', 'Other', 'STRING'),
@@ -67,6 +68,7 @@ it('orders composer properties like tasks while preserving supported status and 
     'Status',
     'Priority',
     'Assignees',
+    'Agent',
     'Due date',
   ]);
   expect(result[0].options).toEqual(statusWithOption.property_options);

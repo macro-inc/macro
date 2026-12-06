@@ -1,4 +1,5 @@
 import type { MacroClient } from '../../utils/client';
+import type { Agent } from '../agents/agent';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
 import type { SearchOpts } from '../search/options';
@@ -16,6 +17,9 @@ import { type SimilarTask, Task, type TaskSummary } from './task';
  *
  * @agent
  * Never edit, merge or delete the tasks `findSimilar` matches unless the user asks.
+ * Assignees are people only; an agent goes in the task's single Agent field
+ * (`agent` on create, `task.setAgent`), and setting it starts that agent
+ * working by itself on the setter's AI allowance, so set one only when asked.
  * When changing both of a task's dates, set the Due Date before the Start Date:
  * a start after the current due date is saved as that due date.
  * Give a day without a time as a `'YYYY-MM-DD'` string (`dueDate: '2026-12-05'`);
@@ -36,8 +40,8 @@ export class TaskNamespace {
   }
 
   /**
-   * Create a task, with its initiative, assignees, start and due dates in the
-   * same request. The task starts Not started.
+   * Create a task, with its initiative, assignees, agent, start and due
+   * dates in the same request. The task starts Not started.
    *
    * @write
    */
@@ -48,8 +52,19 @@ export class TaskNamespace {
     project?: Project;
     /** The initiative (shown as the task's Project in the app) it belongs to. */
     initiative?: Initiative;
-    /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
+    /**
+     * People assigned; defaults to the person the caller acts for (an agent
+     * creating a task assigns its person, never itself). Pass `[]` to leave
+     * it unassigned. Agents go in `agent`, never here.
+     */
     assignees?: User[];
+    /**
+     * The agent that works on the task: it starts by itself as soon as the
+     * task exists, using the AI allowance of whoever set it. Set it only when
+     * the user asks for an agent to work on the task. Left out, the task gets
+     * none of its own (it takes its initiative's agent, if that has one).
+     */
+    agent?: Agent;
     /**
      * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
      * (`'2026-12-05'`), sent as that date at 00:00 UTC, or a Date, sent as

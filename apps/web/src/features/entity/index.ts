@@ -71,6 +71,7 @@ export {
 export { useIsShared } from './utils/shared';
 export {
   getPropertyOptionLabel,
+  getTaskAgentId,
   getTaskAssigneeIds,
   getTaskDueDate,
   getTaskPriorityOptionId,

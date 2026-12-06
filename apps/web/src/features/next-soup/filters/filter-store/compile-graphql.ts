@@ -434,8 +434,30 @@ function pushGraphqlPropertyFilters(
     return map;
   };
 
-  const includeByPropId = groupByPropId(state.include.properties ?? []);
+  // Included filters that share an `anyOf` key form one group across their
+  // properties: (Assignees has X) or (Agent is Y).
+  const includes = state.include.properties ?? [];
+  const groups = new Map<string, PropertyFilter[]>();
+  for (const p of includes) {
+    if (p.anyOf === undefined) continue;
+    groups.set(p.anyOf, [...(groups.get(p.anyOf) ?? []), p]);
+  }
+  for (const group of groups.values()) {
+    const byProperty = [...groupByPropId(group).values()];
+    lists.propf.push(
+      chainTrees(
+        'or',
+        byProperty.map((values) => chainTrees('or', values.map(propertyTree)))
+      )
+    );
+  }
+
+  const includeByPropId = groupByPropId(
+    includes.filter((p) => p.anyOf === undefined)
+  );
   const excludeByPropId = groupByPropId(state.exclude.properties ?? []);
+  const groupedIncludes = (propId: string) =>
+    includes.filter((p) => p.anyOf !== undefined && p.propertyId === propId);
 
   for (const propId of new Set([
     ...includeByPropId.keys(),
@@ -449,9 +471,10 @@ function pushGraphqlPropertyFilters(
     }
 
     if (excludeVals?.length) {
-      const filtered = includeVals?.length
+      const included = [...(includeVals ?? []), ...groupedIncludes(propId)];
+      const filtered = included.length
         ? excludeVals.filter(
-            (ev) => !includeVals.some((iv) => propertyEquals(iv, ev))
+            (ev) => !included.some((iv) => propertyEquals(iv, ev))
           )
         : excludeVals;
 

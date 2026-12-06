@@ -43,6 +43,7 @@ messages = { path = "../messages", features = ["broker", "ports"] }
 properties = { path = "../properties", default-features = false }
 initiative = { path = "../initiative", default-features = false, features = ["ports"] }
 models_properties = { path = "../models_properties" }
+model_owner = { path = "../model_owner" }
 system_properties = { path = "../system_properties" }
 rootcause = { workspace = true }
 # Domain vocabulary: channel-parent trigger events keep the channel-only post
@@ -67,5 +68,4 @@ agent_session = { path = "../agent_session", features = ["test-utils"] }
 bot_id = { path = "../bot_id", features = ["test-utils"] }
 mime = "0.3"
 mockall = { workspace = true }
-model_owner = { path = "../model_owner" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

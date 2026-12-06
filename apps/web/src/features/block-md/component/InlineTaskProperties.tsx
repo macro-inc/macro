@@ -6,6 +6,7 @@ import {
   buildStartDateDefaultProperty,
   buildTaskProjectDefaultProperty,
 } from '@entity/extractors-property';
+import { agentPropertyIn } from '@property/agent-field/agent-field-context';
 import { AddPropertyButton } from '@property/component/AddPropertyButton';
 import { Modals } from '@property/component/modal';
 import {
@@ -144,6 +145,11 @@ export function InlineTaskProperties() {
         selected.includes(property.propertyId) &&
         !property.isMetadata &&
         property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.TIME_LOGGED &&
+        // A task's agent always ends the row, pinned or not.
+        !(
+          documentKind === 'task' &&
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+        ) &&
         !tagDefinitionIds().has(property.propertyDefinitionId)
     );
     if (documentKind !== 'task') return visible;
@@ -293,6 +299,13 @@ export function InlineTaskProperties() {
               );
             }}
           </Key>
+          <Show when={documentKind === 'task'}>
+            <InlinePropertyValue
+              property={agentPropertyIn(properties())}
+              entityId={blockId}
+              class="touch:min-h-9"
+            />
+          </Show>
           <Show when={documentKind === 'document' && canEdit()}>
             <AddPropertyButton variant="secondary" size="xs" class="gap-1.5" />
           </Show>

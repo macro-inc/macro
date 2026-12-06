@@ -3,6 +3,7 @@ export default {
   type: 'Kind of item',
   from: 'Who sent or posted it',
   assignee: 'Assigned to',
+  agent: 'Agent working on it',
   author: 'Created by',
   status: 'Task or call status',
   priority: 'Task priority',

@@ -127,6 +127,7 @@ export function makeGroupComparator(
     }
     if (
       groupBy.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
+      groupBy.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT ||
       groupBy.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT
     ) {
       return notSetLastByLabel;
@@ -151,7 +152,7 @@ export function makeGroupComparator(
   return defaultOrder;
 }
 
-/** People and projects sort by name; the unassigned group closes the list. */
+/** People, agents and projects sort by name; the unassigned group closes the list. */
 function notSetLastByLabel(a: GroupMeta, b: GroupMeta): number {
   const aNotSet = a.key === NOT_SET_GROUP_KEY;
   const bNotSet = b.key === NOT_SET_GROUP_KEY;

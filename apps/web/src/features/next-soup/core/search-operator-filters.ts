@@ -1,6 +1,7 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { assigneePropertyFilters } from '../filters/assignee-filter';
 import {
   buildDocumentTypeQuery,
   type DocumentTypeFilterId,
@@ -104,6 +105,12 @@ export type SearchOperatorLookup = {
    * reaches no channel is not called missing.
    */
   labels?: (name: string) => readonly string[] | undefined;
+  /**
+   * The `bot|<uuid>` ids of the caller's agents a name names by its handle
+   * or name, as the search service resolves `agent:`, or undefined while the
+   * agents load. Undefined: no name names an agent.
+   */
+  agents?: (name: string) => readonly string[] | undefined;
 };
 
 /** The kinds of name a lookup resolves. */
@@ -169,6 +176,11 @@ export type SearchOperatorFilters = {
    * out, whichever operator names them.
    */
   leftOut: { createdBy: string[]; assignees: string[]; from: string[] };
+  /**
+   * The agents a task's Agent field must hold one of: those `agent:` names,
+   * and those an `assignee:` name names when it names no person.
+   */
+  agents: string[];
 };
 
 /** Drive's file type filter for each file type `type:` names. */
@@ -352,12 +364,44 @@ export function searchOperatorFilters(
       )
     )
   );
+  // The agents `names` name; undefined while the agents load.
+  const agentsNamed = (names: string[]) => {
+    const ids: string[] = [];
+    for (const name of names) {
+      const named = lookup.agents ? lookup.agents(name.toLowerCase()) : [];
+      if (named === undefined) return undefined;
+      ids.push(...named);
+    }
+    return unique(ids);
+  };
+  // Agents are never assignees: an `assignee:` whose names name no person
+  // but an agent finds that agent's tasks through their Agent field.
+  const agentGroups: string[][] = [];
+  const assigneeAgents = (group: SearchOperatorGroup) => {
+    if (group.name !== 'assignee' || group.exclude) return undefined;
+    const named = group.values.flatMap((value) =>
+      value.kind === 'person' && !value.person.me && 'name' in value.person
+        ? [value.person.name]
+        : []
+    );
+    if (named.length === 0) return undefined;
+    const agents = agentsNamed(named);
+    if (agents === undefined) namesPending = true;
+    return agents?.length ? agents : undefined;
+  };
   // A group whose people a name hasn't answered for yet waits for them.
   const people = (name: SearchOperatorName, exclude: boolean) =>
     groupsOf(name).flatMap((group) => {
       if (!!group.exclude !== exclude) return [];
       const ids = userIds(group, lookup);
       if (ids === undefined) namesPending = true;
+      if (ids?.length === 0) {
+        const agents = assigneeAgents(group);
+        if (agents) {
+          agentGroups.push(agents);
+          return [];
+        }
+      }
       return ids === undefined ? [] : [ids];
     });
   // A minus leaves out each person it names, and the people required that
@@ -372,6 +416,12 @@ export function searchOperatorFilters(
     return left;
   };
   const assignees = kept('assignee');
+  for (const group of groupsOf('agent')) {
+    const agents = agentsNamed(names(group));
+    if (agents === undefined) namesPending = true;
+    else agentGroups.push(agents);
+  }
+  const agents = narrowed(agentGroups);
   const createdBy = kept('author');
   const from = kept('from');
   const inGroups = groupsOf('in').flatMap((group) =>
@@ -458,6 +508,7 @@ export function searchOperatorFilters(
       assignees: leftOut('assignee'),
       from: leftOut('from'),
     },
+    agents,
   };
 }
 
@@ -530,11 +581,7 @@ function withPeopleLeftOut(
   if (leftOut.assignees.length)
     joined.properties = [
       ...(joined.properties ?? []),
-      ...leftOut.assignees.map((value) => ({
-        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-        type: 'entity' as const,
-        value,
-      })),
+      ...assigneePropertyFilters(leftOut.assignees),
     ];
   return joined;
 }
@@ -554,6 +601,7 @@ export function searchOperatorQuery({
   labelsMail,
   documentTypes,
   leftOut,
+  agents,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -610,8 +658,9 @@ export function searchOperatorQuery({
       type: 'select' as const,
       value,
     })),
-    ...state.task.assignees.map((value) => ({
-      propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+    ...assigneePropertyFilters(state.task.assignees),
+    ...agents.map((value) => ({
+      propertyId: SYSTEM_PROPERTY_IDS.AGENT,
       type: 'entity' as const,
       value,
     })),

@@ -43,7 +43,9 @@ nested model specifies otherwise.
 | `entity_properties.cleared` | `delete_entity_properties` successfully wipes all property values for an entity, including the document-deletion path. One clear event replaces per-value deletion events. | `entity_id`, `entity_type`, `actor_user_id` |
 
 `entity_property.updated.value` is the complete new value and may be `null` when
-the row remains attached without a value. UUID and timestamp fields serialize as
+the row remains attached without a value. Attaching a property only where the
+entity lacks it (`attach_entity_property`, used for a new task's pinned empty
+fields) changes no value and publishes nothing; a value already stored stays. UUID and timestamp fields serialize as
 strings.
 
 ### Keys and ordering
@@ -142,6 +144,11 @@ Parent Task and Subtasks writes update reciprocal task relationships in the
 same transaction. Version 1 emits `entity_property.updated` only for the entity
 targeted by the API call; it omits a separate event for each reciprocally
 updated task.
+
+A task joining a project takes the project's Agent when the task has none:
+that write emits one `entity_property.updated` for the task's Agent with
+`inherited_from_project` set. A task that already has an agent emits nothing.
+The Agent holds one in-app agent (`bot|<uuid>`); Assignees never holds one.
 
 There is no `property.updated` event because no endpoint currently edits a
 property definition. A future definition-edit operation can add that event as a

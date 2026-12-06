@@ -19,6 +19,7 @@ export type TaskGroupBy =
   | 'status'
   | 'priority'
   | 'assignee'
+  | 'agent'
   | 'project'
   | 'date'
   | 'due_date'

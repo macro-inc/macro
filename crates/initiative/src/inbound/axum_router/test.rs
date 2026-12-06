@@ -104,6 +104,8 @@ fn sample_list() -> InitiativeList {
     }
 }
 
+const AGENT_ID: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a001";
+
 fn sample_page() -> crate::domain::reads::InitiativePage {
     crate::domain::reads::InitiativePage {
         initiatives: vec![crate::domain::reads::InitiativePageRow {
@@ -113,6 +115,7 @@ fn sample_page() -> crate::domain::reads::InitiativePage {
                 status: Some(Uuid::from_u128(7)),
                 priority: None,
                 assignees: vec![USER_ID.to_string()],
+                agent: Some(AGENT_ID.to_string()),
                 start_date: None,
                 due_date: Some(now()),
                 completed: false,
@@ -827,6 +830,7 @@ async fn page_passes_filters_and_returns_rows_with_progress() {
         build_router(service.clone(), FakeEntityAccessService::default()),
         authed(axum::http::Request::get(format!(
             "/page?query=launch&status={status}&assignee=macro%7Cother%40macro.com\
+             &agent=bot%7C01928f3e-6a2b-7c3d-8e4f-00000000a001\
              &dueBefore=2026-09-15T12%3A00%3A00Z&sort=due&descending=false&limit=10&cursor=abc"
         )))
         .body(axum::body::Body::empty())
@@ -847,6 +851,7 @@ async fn page_passes_filters_and_returns_rows_with_progress() {
                     "status": status.to_string(),
                     "priority": null,
                     "assignees": [USER_ID],
+                    "agent": AGENT_ID,
                     "startDate": null,
                     "dueDate": "2026-09-15T12:00:00Z",
                     "completed": false,
@@ -867,6 +872,7 @@ async fn page_passes_filters_and_returns_rows_with_progress() {
                 status: Some(status),
                 priority: None,
                 assignee: Some("macro|other@macro.com".to_string()),
+                agent: Some(AGENT_ID.to_string()),
                 due_after: None,
                 due_before: Some(now()),
                 sort: crate::domain::reads::InitiativeSort::Due,

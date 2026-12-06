@@ -8504,7 +8504,7 @@ export interface ImportEntityView {
   importedByTeammate: boolean;
 }
 /**
- * Create a project for coordinating tasks (called an initiative in the API). Projects have status, priority, assignees, due dates, discussions and activity. Shares with the owner's team by default. This is different from CreateProject, which creates a folder. Use property tools with entity_type='initiative' to set project properties.
+ * Create a project for coordinating tasks (called an initiative in the API). Projects have status, priority, assignees, due dates, discussions and activity. Shares with the owner's team by default. This is different from CreateProject, which creates a folder. Use property tools with entity_type='initiative' to set project properties. A project's agent (its Agent property) works on every task later created in or moved into the project whose own Agent is empty: it starts by itself and uses the AI allowance of whoever set it. Tasks already in the project are never touched, neither when the agent is set nor when it is cleared.
  */
 export interface CreateInitiative {
   /**
@@ -13014,7 +13014,7 @@ export interface ToolTableSummary {
   sqlName: string;
 }
 /**
- * Browse the user's Macro workspace to see recent items they have access to. Returns Macro documents, agent sessions, projects, emails, chat channels, call records, and foreign entities. Use this to get an overview of what the user has been working on or to find items by type. Start here for activity-summary questions such as "what happened today", "what's going on", "catch me up", or "what happened in standup today"; apply precise time, type, channel, or mailbox filters when the user gives that scope. For Macro task requests such as "list my tasks", "tasks assigned to me", or "tasks I completed yesterday", prefer this tool over external task trackers such as Linear unless the user explicitly asks for Linear. Macro tasks are document items with df subtype {"l":{"dst":"task"}} and includeTypes ["document"]. Filter task Status and Assignees through propf using entity_type TASK: Status property 00000001-0000-0000-0000-000000000002, Completed option 00000001-0000-0000-0002-000000000004, Assignees property 00000001-0000-0000-0000-000000000001. The current user's assignee entity id is their Macro user id, usually macro|<their email address from context>. For "completed yesterday", combine status Completed, assigned-to-me, and a df updatedAt yesterday window with ua gte/lt ISO timestamps. Returned documents, projects, emails, and call records include the tags visible to the user as {label, scope} pairs. To filter by tag (e.g. "my items tagged bug-report"), pass the tag labels in the tags argument — ListTags shows which tags exist. For finding specific items by name or content, use the search tool instead.
+ * Browse the user's Macro workspace to see recent items they have access to. Returns Macro documents, agent sessions, projects, emails, chat channels, call records, and foreign entities. Use this to get an overview of what the user has been working on or to find items by type. Start here for activity-summary questions such as "what happened today", "what's going on", "catch me up", or "what happened in standup today"; apply precise time, type, channel, or mailbox filters when the user gives that scope. For Macro task requests such as "list my tasks", "tasks assigned to me", or "tasks I completed yesterday", prefer this tool over external task trackers such as Linear unless the user explicitly asks for Linear. Macro tasks are document items with df subtype {"l":{"dst":"task"}} and includeTypes ["document"]. Filter task Status and Assignees through propf using entity_type TASK: Status property 00000001-0000-0000-0000-000000000002, Completed option 00000001-0000-0000-0002-000000000004, Assignees property 00000001-0000-0000-0000-000000000001 (people only). The current user's assignee entity id is their Macro user id, usually macro|<their email address from context>. The agent working on a task by itself is its single Agent property 00000001-0000-0000-0000-000000000017, entity id bot|<agent UUID>; projects (initiatives) have one too. For "completed yesterday", combine status Completed, assigned-to-me, and a df updatedAt yesterday window with ua gte/lt ISO timestamps. Returned documents, projects, emails, and call records include the tags visible to the user as {label, scope} pairs. To filter by tag (e.g. "my items tagged bug-report"), pass the tag labels in the tags argument — ListTags shows which tags exist. For finding specific items by name or content, use the search tool instead.
  */
 export interface ListEntities {
   /**
@@ -13079,7 +13079,7 @@ export interface ListEntities {
     [k: string]: unknown;
   };
   /**
-   * Full soup AST property filter (propf). Use this for Macro task Status, Assignees, Priority, and other entity properties. For task Status Completed: {"l":{"pd":"00000001-0000-0000-0000-000000000002","et":"TASK","v":{"so":"00000001-0000-0000-0002-000000000004"}}}. For tasks assigned to the current user: {"l":{"pd":"00000001-0000-0000-0000-000000000001","et":"TASK","v":{"er":"macro|user@example.com"}}}. Combine both with &: {"&":[statusCompleted, assignedToMe]}. Prefer this over Linear tools for unqualified task requests.
+   * Full soup AST property filter (propf). Use this for Macro task Status, Assignees, Priority, and other entity properties. For task Status Completed: {"l":{"pd":"00000001-0000-0000-0000-000000000002","et":"TASK","v":{"so":"00000001-0000-0000-0002-000000000004"}}}. For tasks assigned to the current user: {"l":{"pd":"00000001-0000-0000-0000-000000000001","et":"TASK","v":{"er":"macro|user@example.com"}}}. For tasks an agent works on, filter its Agent property: {"l":{"pd":"00000001-0000-0000-0000-000000000017","et":"TASK","v":{"er":"bot|<agent UUID>"}}}; Assignees never hold agents. Combine both with &: {"&":[statusCompleted, assignedToMe]}. Prefer this over Linear tools for unqualified task requests.
    */
   propf?: {
     [k: string]: unknown;
@@ -13232,7 +13232,7 @@ export interface ToolInbox {
   isDelegated: boolean;
 }
 /**
- * Find projects (initiatives), with canonical properties and progress over tasks you can view. Returns at most 100 recently updated matches per page. Pass nextCursor back as cursor with the same filters to read more. Filter by name, status, priority, assignee, or due date. Project folders use ReadProject instead.
+ * Find projects (initiatives), with canonical properties and progress over tasks you can view. Returns at most 100 recently updated matches per page. Pass nextCursor back as cursor with the same filters to read more. Filter by name, status, priority, assignee, agent, or due date. Project folders use ReadProject instead.
  */
 export interface ListInitiatives {
   /**
@@ -13251,6 +13251,10 @@ export interface ListInitiatives {
    * Assigned user id.
    */
   assignee?: string | null;
+  /**
+   * The project's agent, as 'bot|<agent UUID>'.
+   */
+  agent?: string | null;
   /**
    * Earliest inclusive due timestamp.
    */
@@ -13327,6 +13331,11 @@ export interface ProjectPropertyValues {
    * Assigned users, independent from sharing membership.
    */
   assignees: string[];
+  /**
+   * The project's agent (`bot|<uuid>`), which tasks created in or moved
+   * into the project get when their own Agent is empty.
+   */
+  agent?: string | null;
   /**
    * Start timestamp, or unset.
    */
@@ -15627,7 +15636,7 @@ export interface ReadIllustratorDocumentResponse {
   content: string;
 }
 /**
- * Read a project, its sharing, canonical status/priority/assignees/due date, and a bounded page of associated task ids that you can view, with their total count. Pass nextTaskCursor back as taskCursor to read more task ids. Requires view access. The description field is the project's description as Markdown. Use entity_type='initiative' with property tools. ReadInitiativeActivity returns the project's activity history.
+ * Read a project, its sharing, canonical status/priority/assignees/agent/due date, and a bounded page of associated task ids that you can view, with their total count. Pass nextTaskCursor back as taskCursor to read more task ids. Requires view access. The description field is the project's description as Markdown. Use entity_type='initiative' with property tools. ReadInitiativeActivity returns the project's activity history.
  */
 export interface ReadInitiative {
   /**
@@ -16742,12 +16751,13 @@ export interface SendEmail {
   attachments?: EmailAttachment[];
 }
 /**
- * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
+ * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Agent, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
  *
  * For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
  *
  * Tasks always have these system properties (use these property_definition_id values directly):
- * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|email@domain.com' for people or 'bot|<agent UUID>' for agents. Adding an agent starts its session and replies in the task discussion.
+ * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select, people only. Use entity_refs with entity_type='user' and entity_id='macro|name@example.com'. Agents ('bot|...') are refused here: they go in Agent.
+ * - Agent (00000001-0000-0000-0000-000000000017): entity type, single. The one in-app agent that works on the task by itself. Use entity_ref with entity_type='user' and entity_id='bot|<agent UUID>' of an agent the user may use; send no value field to clear it. Setting it starts that agent working right away and uses the AI allowance of whoever set it, so set it only when the user asks for an agent; replacing it stops the previous agent's session and starts the new one's, and clearing it stops the running session. On a project (entity_type='initiative') it is the project's agent: every task later created in or moved into the project whose own Agent is empty gets it, on the setter's AI allowance; tasks already in the project are never touched, neither when it is set nor when it is cleared.
  * - Status (00000001-0000-0000-0000-000000000002): select_string, single. Options: Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), In Review (...0003), Completed (...0004), Canceled (...0005).
  * - Priority (00000001-0000-0000-0000-000000000003): select_string, single. Options: Low (...0001), Medium (...0002), High (...0003), Urgent (...0004). Option IDs: 00000001-0000-0000-0003-0000000000XX.
  * - Due Date (00000001-0000-0000-0000-000000000004): date, single. Use date_value with ISO 8601, and date_has_time true when the user gave a time of day (see date_has_time for the time zone).
@@ -16758,7 +16768,7 @@ export interface SendEmail {
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
- * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
+ * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the task gets the project's agent when its own Agent is empty.
  *
  * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
@@ -17164,7 +17174,7 @@ export interface UpdateCallRecordResponse {
   summary: string;
 }
 /**
- * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'.
+ * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees, agent and due date use SetEntityProperty with entity_type='initiative'.
  */
 export interface UpdateInitiative {
   /**

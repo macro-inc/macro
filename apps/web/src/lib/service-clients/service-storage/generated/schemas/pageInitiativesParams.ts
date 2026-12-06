@@ -33,6 +33,10 @@ export type PageInitiativesParams = {
    */
   assignee?: string | null;
   /**
+   * Required project agent (`bot|<uuid>`).
+   */
+  agent?: string | null;
+  /**
    * Inclusive due-date lower bound.
    */
   dueAfter?: string | null;

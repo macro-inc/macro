@@ -5,6 +5,7 @@ import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { InlineCheckbox } from '@ui';
 import { createEffect, Show } from 'solid-js';
+import { AgentGlyphView } from '../../agent-field/AgentGlyph';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -51,6 +52,8 @@ export function PropertyEntityRow(props: {
   divider: boolean;
   /** A section's heading above the row. */
   heading?: string;
+  /** Muted text after the name in place of "Agent", for agent rows. */
+  detail?: string;
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
@@ -117,16 +120,13 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
-                <UserIcon
+                <AgentGlyphView
                   id={props.entity.id}
                   name={
                     props.entity.kind === 'user'
                       ? props.entity.data.name
                       : undefined
                   }
-                  size="sm"
-                  isDeleted={false}
-                  suppressClick={true}
                   photoUrl={
                     props.entity.kind === 'user'
                       ? props.entity.data.photoUrl
@@ -138,7 +138,11 @@ export function PropertyEntityRow(props: {
               <Entity.Icon entity={props.entity.data as EntityData} />
             </Show>
           </div>
-          <span class="truncate min-w-0 max-w-full">
+          {/* An agent's name keeps its room; its detail truncates first. */}
+          <span
+            class="truncate min-w-0 max-w-full"
+            classList={{ 'shrink-0 max-w-[60%]': !!props.detail }}
+          >
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
@@ -149,7 +153,8 @@ export function PropertyEntityRow(props: {
                   {(parts) => (
                     <>
                       {parts().name}
-                      <Show when={parts().email}>
+                      {/* An agent row's detail stands in for its handle. */}
+                      <Show when={!props.detail && parts().email}>
                         {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
                         {' '}
                         <span class="opacity-50">{parts().email}</span>
@@ -163,7 +168,9 @@ export function PropertyEntityRow(props: {
             </Show>
           </span>
           <Show when={isBotPrincipalId(props.entity.id)}>
-            <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+            <span class="min-w-0 truncate text-xs text-ink-muted">
+              {props.detail ?? 'Agent'}
+            </span>
           </Show>
         </div>
         <Show when={!props.multiselect && props.selected}>

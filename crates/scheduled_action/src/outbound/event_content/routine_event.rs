@@ -210,6 +210,7 @@ fn task_snapshot(
         due: None,
         assignees: Vec::new(),
         // Projects are read under their own access, which the run does not carry.
+        agent: None,
         project: None,
     };
     for property in properties {
@@ -234,6 +235,11 @@ fn task_snapshot(
                     .iter()
                     .map(|reference| principal(&reference.entity_id))
                     .collect();
+            }
+            (Some(SystemPropertyKey::Agent), Some(PropertyValue::EntityRef(references))) => {
+                task.agent = references
+                    .first()
+                    .map(|reference| principal(&reference.entity_id));
             }
             _ => {}
         }

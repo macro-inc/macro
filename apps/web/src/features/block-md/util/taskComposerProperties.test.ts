@@ -37,6 +37,7 @@ vi.mock('@queries/properties/tags', () => ({
 import {
   createTaskComposerProperties,
   createTaskWithProperties,
+  defaultTaskPropertyValues,
   taskComposerProjectValue,
 } from './taskComposerProperties';
 
@@ -614,4 +615,22 @@ it('keeps a message source through composer edits and the task create payload', 
   } finally {
     dispose();
   }
+});
+
+it('starts a composer with people as assignees and an agent as its Agent', () => {
+  const person = 'macro|person@example.com';
+  const agent = 'bot|00000000-0000-0000-0000-000000000001';
+  const other = 'bot|00000000-0000-0000-0000-000000000002';
+  const values = defaultTaskPropertyValues([agent, person, other, person]);
+  expect(values[SYSTEM_PROPERTY_IDS.ASSIGNEES]).toEqual({
+    valueType: 'ENTITY',
+    refs: [{ entity_id: person, entity_type: 'USER' }],
+  });
+  expect(values[SYSTEM_PROPERTY_IDS.AGENT]).toEqual({
+    valueType: 'ENTITY',
+    refs: [{ entity_id: agent, entity_type: 'USER' }],
+  });
+  expect(defaultTaskPropertyValues([person])).not.toHaveProperty(
+    SYSTEM_PROPERTY_IDS.AGENT
+  );
 });

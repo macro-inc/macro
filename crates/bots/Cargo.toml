@@ -13,7 +13,7 @@ ai_tools = [
   "entity_access/ports",
   "ports",
 ]
-default = ["inbound", "outbound", "ports"]
+default = ["inbound", "outbound", "ports", "properties"]
 inbound = [
   "dep:axum",
   "dep:axum-extra",
@@ -44,6 +44,9 @@ realtime = [
   "macro_event_broker/outbound",
   "outbound",
 ]
+# Answers the properties domain's question of which agents may go in a task's
+# or project's Agent field.
+properties = ["dep:properties", "outbound"]
 ports = ["dep:channels", "dep:entity_access", "entity_access/ports", "dep:rootcause", "dep:tokio", "messages/ports"]
 test-utils = ["dep:mockall", "ports"]
 
@@ -75,6 +78,7 @@ macro_event_topics = { path = "../macro_event_topics" }
 macro_user_id = { path = "../macro_user_id" }
 macro_uuid = { path = "../macro_uuid", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
+properties = { path = "../properties", default-features = false, features = ["ports"], optional = true }
 rand = { workspace = true }
 rdkafka = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }

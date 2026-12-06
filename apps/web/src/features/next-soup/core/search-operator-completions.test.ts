@@ -42,6 +42,20 @@ describe('searchOperatorCompletions', () => {
     ]);
   });
 
+  it('offers the agents an agent: being typed names, by their handle', () => {
+    const values: SearchOperatorValues = {
+      ...VALUES,
+      agents: [
+        { name: 'Bug Triage', handle: 'triage-bot' },
+        { name: 'Code Review', handle: 'reviewer' },
+      ],
+    };
+    const agents = (text: string) =>
+      searchOperatorCompletions(text, values).map((row) => row.insert);
+    expect(agents('agent:tri')).toEqual(['agent:@triage-bot']);
+    expect(agents('agent:@rev')).toEqual(['agent:@reviewer']);
+  });
+
   it('offers a kind by the other name it takes that is being typed', () => {
     expect(inserts('type:mee')).toEqual(['type:meeting']);
     expect(inserts('type:Ev')).toEqual(['type:event']);

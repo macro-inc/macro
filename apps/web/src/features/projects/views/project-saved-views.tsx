@@ -67,6 +67,7 @@ function ProjectViewSummary(props: {
             status: t('viewMenus.status'),
             priority: t('viewMenus.priority'),
             assignee: t('viewMenus.assignee'),
+            agent: t('viewMenus.agent'),
           }[props.config.settings.groupBy],
         })}
       </p>

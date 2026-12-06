@@ -632,6 +632,11 @@ async fn run_server() -> anyhow::Result<()> {
             initiative::domain::assignees::InitiativeAssignees::new(PgInitiativeRepo::new(
                 db.clone(),
             )),
+        ))
+        .with_agent_eligibility(Arc::new(
+            bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(PgBotsRepo::new(
+                db.clone(),
+            )),
         )),
     );
 
@@ -3149,6 +3154,9 @@ async fn run_server() -> anyhow::Result<()> {
         )),
         api_key_search_buckets,
         search_people_names,
+        search_agent_names: Arc::new(search_service::BotAgentNames(Arc::new(
+            bots_service.clone(),
+        ))),
         saved_views,
         sync_sessions,
         dictation_state,

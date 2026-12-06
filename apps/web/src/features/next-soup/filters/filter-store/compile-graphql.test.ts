@@ -479,6 +479,61 @@ describe('soupInputFromQuery', () => {
   });
 });
 
+describe('assignee filters', () => {
+  const ASSIGNEES = '00000001-0000-0000-0000-000000000001';
+  const AGENT = '00000001-0000-0000-0000-000000000017';
+  const person = 'macro|person@example.com';
+  const agent = 'bot|00000000-0000-0000-0000-000000000001';
+  const propertiesOf = (
+    properties: NonNullable<Query['include']>['properties']
+  ) =>
+    compileGraphqlFilters(
+      queryStateFrom(defineQueryFilters({ include: { properties } }))
+    ).propertiesFilter;
+
+  it('matches a person or an agent picked in one assignee filter', () => {
+    expect(
+      propertiesOf([
+        { propertyId: ASSIGNEES, type: 'entity', value: person, anyOf: 'a' },
+        { propertyId: AGENT, type: 'entity', value: agent, anyOf: 'a' },
+      ])
+    ).toEqual({
+      or: {
+        left: {
+          literal: {
+            propertyDefinitionId: ASSIGNEES,
+            value: { entityRef: person },
+          },
+        },
+        right: {
+          literal: { propertyDefinitionId: AGENT, value: { entityRef: agent } },
+        },
+      },
+    });
+  });
+
+  it('still requires every property filtered without a group', () => {
+    expect(
+      propertiesOf([
+        { propertyId: ASSIGNEES, type: 'entity', value: person },
+        { propertyId: AGENT, type: 'entity', value: agent },
+      ])
+    ).toEqual({
+      and: {
+        left: {
+          literal: {
+            propertyDefinitionId: ASSIGNEES,
+            value: { entityRef: person },
+          },
+        },
+        right: {
+          literal: { propertyDefinitionId: AGENT, value: { entityRef: agent } },
+        },
+      },
+    });
+  });
+});
+
 const corpus = readInputCorpus();
 
 describe('mapped field values', () => {

@@ -1,3 +1,5 @@
+import { isBotPrincipalId } from '@core/constant/macroAgent';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { z } from 'zod';
 
@@ -48,6 +50,45 @@ const propertyValue = z.discriminatedUnion('valueType', [
   }),
 ]);
 
+type StoredPropertyValue = z.output<typeof propertyValue>;
+
+/**
+ * Drafts and template buffers saved before agents moved to the Agent field
+ * can hold an agent (`bot|`) in Assignees, which the server now refuses. The
+ * first one moves to Agent unless Agent is already set; the rest are dropped.
+ */
+export function moveAgentsOutOfAssignees<
+  Values extends Record<string, StoredPropertyValue>,
+>(values: Values): Values {
+  const assignees = values[SYSTEM_PROPERTY_IDS.ASSIGNEES];
+  if (assignees?.valueType !== 'ENTITY' || !assignees.refs) return values;
+  const agentId = assignees.refs.find((ref) =>
+    isBotPrincipalId(ref.entity_id)
+  )?.entity_id;
+  if (!agentId) return values;
+  const agent = values[SYSTEM_PROPERTY_IDS.AGENT];
+  const hasAgent = agent?.valueType === 'ENTITY' && !!agent.refs?.length;
+  return {
+    ...values,
+    [SYSTEM_PROPERTY_IDS.ASSIGNEES]: {
+      valueType: 'ENTITY',
+      refs: assignees.refs.filter((ref) => !isBotPrincipalId(ref.entity_id)),
+    },
+    ...(hasAgent
+      ? {}
+      : {
+          [SYSTEM_PROPERTY_IDS.AGENT]: {
+            valueType: 'ENTITY',
+            refs: [{ entity_id: agentId, entity_type: 'USER' }],
+          },
+        }),
+  };
+}
+
+const propertyValues = z
+  .record(z.string(), propertyValue)
+  .transform(moveAgentsOutOfAssignees);
+
 // Preserve each Lexical node's additional payload. Malformed editor envelopes
 // fall back to the saved Markdown instead of making the draft unrecoverable.
 const editorState = z.object({
@@ -76,14 +117,25 @@ const templateDateState = z.object({
   dates: templateDates.optional(),
   appliedAt: z.iso.datetime(),
 });
-const templateContents = z.object({
-  title: z.string().optional(),
-  shareWithTeam: z.boolean().optional(),
-  dates: templateDates.optional(),
-  propertyIds: z.array(z.string()),
-  propertyDefaults: z.record(z.string(), propertyValue),
-  descriptionMarkdown: z.string(),
-});
+const templateContents = z
+  .object({
+    title: z.string().optional(),
+    shareWithTeam: z.boolean().optional(),
+    dates: templateDates.optional(),
+    propertyIds: z.array(z.string()),
+    propertyDefaults: propertyValues,
+    descriptionMarkdown: z.string(),
+  })
+  .transform((contents) =>
+    // A template that now sets Agent lists it among its properties.
+    contents.propertyDefaults[SYSTEM_PROPERTY_IDS.AGENT] &&
+    !contents.propertyIds.includes(SYSTEM_PROPERTY_IDS.AGENT)
+      ? {
+          ...contents,
+          propertyIds: [...contents.propertyIds, SYSTEM_PROPERTY_IDS.AGENT],
+        }
+      : contents
+  );
 
 const savedTemplate = z.object({
   id: z.string(),
@@ -136,7 +188,7 @@ export const taskComposerDraftSchema = z.object({
   templateDateState: templateDateState.optional(),
   content: z.string(),
   editorState: editorState.optional().catch(undefined),
-  propertyValues: z.record(z.string(), propertyValue),
+  propertyValues,
   visiblePropertyIds: z.array(z.string()).optional(),
 });
 

@@ -6,6 +6,7 @@ import type {
 } from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { Agent } from '../agents/agent';
 import { MacroEntity } from '../entity';
 import { Initiative } from '../initiatives/initiative';
 import { PropertyDefinition } from '../properties/property-definition';
@@ -36,6 +37,12 @@ export interface ProjectStarterConfiguration {
 /** A task blueprint with an optional reusable task-template reference. */
 export interface ProjectStarterTask {
   assignee: StarterAssignee;
+  /**
+   * The task's own agent, which starts working on it when the template is
+   * applied, on the applier's AI allowance. Left out, the task takes the
+   * project's agent (its Agent property default), if the template has one.
+   */
+  agent?: Agent;
   taskTemplate?: TaskTemplate;
   configuration: ProjectStarterConfiguration;
 }
@@ -69,6 +76,7 @@ function starterWire(starter: ProjectStarterTask): StarterTask {
       starter.assignee.kind === 'person'
         ? { kind: 'person', user_id: starter.assignee.user.id }
         : { kind: starter.assignee.kind },
+    ...(starter.agent ? { agent: `bot|${starter.agent.id}` } : {}),
     taskTemplateId: starter.taskTemplate?.id,
     configuration: templateConfiguration(
       starter.configuration.properties ?? [],
@@ -89,6 +97,9 @@ export function starterHandle(
       starter.assignee.kind === 'person'
         ? { kind: 'person', user: User.byId(client, starter.assignee.user_id) }
         : { kind: starter.assignee.kind },
+    agent: starter.agent?.startsWith('bot|')
+      ? Agent.byId(client, starter.agent.slice('bot|'.length))
+      : undefined,
     taskTemplate: starter.taskTemplateId
       ? TaskTemplate.byId(client, starter.taskTemplateId)
       : undefined,
@@ -131,6 +142,12 @@ export interface ProjectTemplateApplication {
   createdTasks: Task[];
   completedTasks: number;
   totalTasks: number;
+  /**
+   * Agents the template names that you may not put to work (another
+   * person's private agent, a team's you aren't in, a deleted one), left off
+   * the project (no `task`) or a starter task so the rest is still created.
+   */
+  skippedAgents: { agent: Agent; task?: Task }[];
 }
 
 /** Project defaults and starter tasks owned by a person or team. */
@@ -327,6 +344,10 @@ export class ProjectTemplate extends MacroEntity<ProjectTemplateRecord> {
       ),
       completedTasks: response.completedTasks,
       totalTasks: response.totalTasks,
+      skippedAgents: response.skippedAgents.map(({ agent, taskId }) => ({
+        agent: Agent.byId(this.client, agent.replace(/^bot\|/, '')),
+        ...(taskId ? { task: Task.byId(this.client, taskId) } : {}),
+      })),
     };
   }
 }

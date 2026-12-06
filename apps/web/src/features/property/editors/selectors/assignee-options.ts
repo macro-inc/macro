@@ -124,3 +124,27 @@ export function assigneeSections(
   );
   return { outside, agents };
 }
+
+/** The rows that start the People-and-Agents menu's sections, or -1 for none. */
+export type AgentMenuSections = AssigneeSections & { people: number };
+
+/**
+ * Where the People-and-Agents menu, browsed without a search, starts its
+ * sections: People above the first person, then, past the first `pinned`
+ * rows (people already assigned), a heading above the first person outside
+ * the team and Agents above the first agent, whatever else is listed.
+ */
+export function agentMenuSections(
+  ids: readonly string[],
+  pinned: number,
+  isOutside: ((id: string) => boolean) | undefined
+): AgentMenuSections {
+  const first = (test: (id: string) => boolean, from = pinned) =>
+    ids.findIndex((id, index) => index >= from && test(id));
+  const people = first((id) => !isBotPrincipalId(id), 0);
+  const outside = isOutside
+    ? first((id) => !isBotPrincipalId(id) && isOutside(id))
+    : -1;
+  const agents = first(isBotPrincipalId);
+  return { people: people === outside ? -1 : people, outside, agents };
+}

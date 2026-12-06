@@ -1,12 +1,15 @@
 import type { GroupHeaderProps } from '@app/features/next-soup/create-soup-state';
 import { SoupSectionHeader } from '@app/features/next-soup/soup-view/section-header';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { getDisplayName, type MacroId, tryMacroId } from '@core/user';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashed from '@icon/system/regular/circle-dashed.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AgentGlyphView } from '@property/agent-field/AgentGlyph';
 import { PropertyValueIcon } from '@property/component/propertyValue';
+import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import { cn, Layer } from '@ui';
 import { createMemo, Match, Switch } from 'solid-js';
 
@@ -27,6 +30,16 @@ const AssigneeGroupContent = (props: {
       <span class="truncate">
         {assigneeName() || props.assigneeId || props.fallbackLabel}
       </span>
+    </>
+  );
+};
+
+const AgentGroupContent = (props: { agentId: string }) => {
+  const agent = usePropertyUserDisplay(() => props.agentId);
+  return (
+    <>
+      <AgentGlyphView id={props.agentId} photoUrl={agent.photoUrl()} />
+      <span class="truncate">{agent.name()}</span>
     </>
   );
 };
@@ -60,6 +73,14 @@ export const TaskGroupHeader = (
     return tryMacroId(props.group.key);
   });
 
+  const groupsByAgent = () => {
+    const field = groupByField();
+    return (
+      field?.type === 'property' &&
+      field.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+    );
+  };
+
   const statusTint = createMemo(() => {
     const field = groupByField();
     if (
@@ -91,6 +112,13 @@ export const TaskGroupHeader = (
         </div>
       </Layer>
       <Switch>
+        <Match when={groupsByAgent() && props.group.key}>
+          {(id) => <AgentGroupContent agentId={id()} />}
+        </Match>
+        <Match when={groupsByAgent()}>
+          <CircleDashed class="size-3.5 text-ink-extra-muted" />
+          <span class="truncate">{t('viewMenus.noAgent')}</span>
+        </Match>
         <Match when={assigneeId()}>
           {(id) => (
             <AssigneeGroupContent

@@ -1,5 +1,6 @@
 import { DEFAULT_TASK_COMPOSER_PROPERTY_IDS } from '@app/features/task-composer/property-defaults';
 import { toast } from '@core/component/Toast/Toast';
+import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { createTaskWithInitialSnapshot } from '@core/util/create';
 import { filterMap } from '@core/util/list';
 import {
@@ -74,18 +75,34 @@ export function taskComposerProjectValue(projectId: string): PropertyApiValues {
   };
 }
 
-/** The default property values a fresh task composer starts from. */
+/**
+ * The default property values a fresh task composer starts from. People go
+ * to Assignees; an agent among them (one @mentioned, or whose card started
+ * the task) goes to Agent instead, the first one only.
+ */
 export function defaultTaskPropertyValues(
   assigneeIds: string[]
 ): Record<string, PropertyApiValues> {
+  const ids = [...new Set(assigneeIds)];
+  const agentId = ids.find(isBotPrincipalId);
   return {
     [SYSTEM_PROPERTY_IDS.ASSIGNEES]: {
       valueType: 'ENTITY' as const,
-      refs: [...new Set(assigneeIds)].map((entity_id) => ({
-        entity_id,
-        entity_type: 'USER' as const,
-      })),
+      refs: ids
+        .filter((id) => !isBotPrincipalId(id))
+        .map((entity_id) => ({
+          entity_id,
+          entity_type: 'USER' as const,
+        })),
     },
+    ...(agentId
+      ? {
+          [SYSTEM_PROPERTY_IDS.AGENT]: {
+            valueType: 'ENTITY' as const,
+            refs: [{ entity_id: agentId, entity_type: 'USER' as const }],
+          },
+        }
+      : {}),
     [SYSTEM_PROPERTY_IDS.STATUS]: {
       valueType: 'SELECT_STRING' as const,
       values: [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED],

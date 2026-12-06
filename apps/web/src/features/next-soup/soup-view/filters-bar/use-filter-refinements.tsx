@@ -5,6 +5,7 @@ import {
   type FilterID,
   NO_ASSIGNEE,
 } from '@app/features/next-soup/filters';
+import { assigneePropertyFilters } from '@app/features/next-soup/filters/assignee-filter';
 import {
   buildDocumentTypeQuery,
   getActiveDocumentTypeFilterIds,
@@ -33,7 +34,6 @@ import {
   useContactFilterOptions,
 } from '@core/user/use-contact-filter-options';
 import { deepEqual } from '@core/util/compareUtils';
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { batch, createMemo, createSignal } from 'solid-js';
 import { unassignedFilterOption } from './assignee-filter-source';
 import type {
@@ -181,16 +181,6 @@ export function useFilterRefinements() {
     const toAdd = ids.filter((id) => !current.includes(id));
     const toRemove = current.filter((id) => !ids.includes(id));
 
-    // Exclude NO_ASSIGNEE from backend queries - it's handled client-side only
-    const toProps = (list: string[]) =>
-      list
-        .filter((id) => id !== NO_ASSIGNEE)
-        .map((id) => ({
-          propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-          type: 'entity' as const,
-          value: id,
-        }));
-
     batch(() => {
       setAssigneeFilter(ids);
 
@@ -200,8 +190,8 @@ export function useFilterRefinements() {
         soup.predicates.toggle({ and: ['assignee'] });
       }
 
-      const removeProps = toProps(toRemove);
-      const addProps = toProps(toAdd);
+      const removeProps = assigneePropertyFilters(toRemove);
+      const addProps = assigneePropertyFilters(toAdd);
       if (removeProps.length)
         queryFilters.remove({ include: { properties: removeProps } });
       if (addProps.length)

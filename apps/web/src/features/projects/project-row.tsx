@@ -1,5 +1,11 @@
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
+import {
+  AgentFieldProvider,
+  agentPropertyIn,
+  assigneesPropertyIn,
+} from '@property/agent-field/agent-field-context';
 import { useProjectsContext } from './context/projects-context';
+import { countLiveProjectTasks } from './queries/project-live-task-count';
 import '@app/features/tasks-view/components/task-list/task-list.css';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -7,6 +13,7 @@ import CalendarIcon from '@icon/system/regular/calendar.svg';
 import PriorityIcon from '@icon/system/regular/chart-bar.svg';
 import StatusIcon from '@icon/system/regular/circle-dashed.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { Modals } from '@property/component/modal';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
@@ -63,6 +70,11 @@ export function ProjectListHeader(props: {
           narrowIcon={<UsersIcon class="size-4" />}
         />
         <ListColumnHeader
+          label="Agent"
+          area="agent"
+          narrowIcon={<SparkleIcon class="size-4" />}
+        />
+        <ListColumnHeader
           label="Due date"
           area="dueDate"
           narrowIcon={<CalendarIcon class="size-4" />}
@@ -98,52 +110,66 @@ export type ProjectRowProps = {
 export function ProjectRow(props: ProjectRowProps) {
   const canEdit = () => canEditProject(props.row.project);
   const properties = () => [...props.row.properties];
+  // The row's Assignees and Agent cells name the project and count its live
+  // tasks when giving it an agent asks first, as the project page does.
+  const agentField = {
+    entityType: 'INITIATIVE',
+    assignees: () => assigneesPropertyIn(props.row.properties),
+    agent: () => agentPropertyIn(props.row.properties),
+    save: props.onSave,
+    project: () => ({
+      name: props.row.project.name,
+      taskCount: () => countLiveProjectTasks(props.row.project.id),
+    }),
+  };
   return (
-    <PropertiesProvider
-      entityId={props.row.project.id}
-      entityType="INITIATIVE"
-      canEdit={canEdit()}
-      properties={properties}
-      onRefresh={() => {}}
-      onPropertyAdded={() => {}}
-      onPropertyDeleted={() => {}}
-      saveHandler={{
-        saveProperty: props.onSave,
-        saveDate: (property, date) =>
-          props.onSave(property, { valueType: 'DATE', value: date }),
-      }}
-    >
-      <div
-        id={props.rowId}
-        role="row"
-        aria-selected={props.checked}
-        tabIndex={-1}
-        onClick={props.onOpen}
-        onMouseMove={props.onFocus}
-        data-press-surface
-        class={cn(
-          'soup-list-entity @container/entity relative flex min-h-10 w-[calc(100%-0.5rem)] flex-col rounded-xl py-0.5 mx-1 mobile:mx-0 mobile:py-0',
-          {
-            'bg-list-selected': props.checked,
-            'bg-list-selected-highlighted':
-              props.checked && props.highlighted && !isMobile(),
-            'bg-list-highlighted':
-              props.highlighted && !props.checked && !isMobile(),
-            'not-touch:hover:bg-list-hover':
-              !props.highlighted && !props.checked,
-          }
-        )}
+    <AgentFieldProvider field={agentField}>
+      <PropertiesProvider
+        entityId={props.row.project.id}
+        entityType="INITIATIVE"
+        canEdit={canEdit()}
+        properties={properties}
+        onRefresh={() => {}}
+        onPropertyAdded={() => {}}
+        onPropertyDeleted={() => {}}
+        saveHandler={{
+          saveProperty: props.onSave,
+          saveDate: (property, date) =>
+            props.onSave(property, { valueType: 'DATE', value: date }),
+        }}
       >
-        <Show
-          when={isTouchDevice()}
-          fallback={<DesktopProjectRow {...props} />}
+        <div
+          id={props.rowId}
+          role="row"
+          aria-selected={props.checked}
+          tabIndex={-1}
+          onClick={props.onOpen}
+          onMouseMove={props.onFocus}
+          data-press-surface
+          class={cn(
+            'soup-list-entity @container/entity relative flex min-h-10 w-[calc(100%-0.5rem)] flex-col rounded-xl py-0.5 mx-1 mobile:mx-0 mobile:py-0',
+            {
+              'bg-list-selected': props.checked,
+              'bg-list-selected-highlighted':
+                props.checked && props.highlighted && !isMobile(),
+              'bg-list-highlighted':
+                props.highlighted && !props.checked && !isMobile(),
+              'not-touch:hover:bg-list-hover':
+                !props.highlighted && !props.checked,
+            }
+          )}
         >
-          <MobileProjectRow {...props} />
-        </Show>
-      </div>
-      <Suspense fallback={null}>
-        <Modals />
-      </Suspense>
-    </PropertiesProvider>
+          <Show
+            when={isTouchDevice()}
+            fallback={<DesktopProjectRow {...props} />}
+          >
+            <MobileProjectRow {...props} />
+          </Show>
+        </div>
+        <Suspense fallback={null}>
+          <Modals />
+        </Suspense>
+      </PropertiesProvider>
+    </AgentFieldProvider>
   );
 }
