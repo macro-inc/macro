@@ -13,7 +13,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   type PptxEditorContext,
@@ -46,6 +46,8 @@ declare global {
       /** Bytes of the last save, or null. */
       saved: () => Uint8Array | null;
       saves: () => number;
+      /** Every slide render the editor asked for, finished, in order. */
+      renders: () => RenderRecord[];
       engine: () => PresentationEngine | undefined;
       errors: () => string[];
       notices: () => string[];
@@ -62,6 +64,28 @@ declare global {
   }
 }
 
+/** A slide render: which slide, how wide, and when it finished (ms). */
+interface RenderRecord {
+  index: number;
+  width: number;
+  done: number;
+}
+
+/** `engine` with each finished `render` appended to `log`. */
+function logRenders(
+  engine: PresentationEngine,
+  log: RenderRecord[]
+): PresentationEngine {
+  return {
+    ...engine,
+    render: async (index, width) => {
+      const bitmap = await engine.render(index, width);
+      log.push({ index, width, done: performance.now() });
+      return bitmap;
+    },
+  };
+}
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
@@ -73,6 +97,7 @@ function Fixture() {
   const [saves, setSaves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
+  const renders: RenderRecord[] = [];
   /** The "server" copy: what was opened, then each save. */
   let stored: Uint8Array = new Uint8Array();
   const watchers = new Set<() => void>();
@@ -99,6 +124,7 @@ function Fixture() {
     errors,
     notices,
     externalEdit,
+    renders: () => renders,
   };
 
   const showError = (e: unknown) =>
@@ -111,7 +137,7 @@ function Fixture() {
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
     try {
-      setEngine(await openWorkerPresentation(bytes));
+      setEngine(logRenders(await openWorkerPresentation(bytes), renders));
     } catch (e) {
       showError(e);
     }
@@ -223,17 +249,22 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// The app mounts blocks under split-layout's Suspense; a resource the
+// editor reads while it loads would replace the whole block with nothing.
 render(
-  () =>
-    params.has('socket') ? (
-      <CollabFixture
-        params={params}
-        deckUrl={
-          CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
-        }
-      />
-    ) : (
-      <Fixture />
-    ),
+  () => (
+    <Suspense>
+      {params.has('socket') ? (
+        <CollabFixture
+          params={params}
+          deckUrl={
+            CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
+          }
+        />
+      ) : (
+        <Fixture />
+      )}
+    </Suspense>
+  ),
   document.getElementById('root')!
 );

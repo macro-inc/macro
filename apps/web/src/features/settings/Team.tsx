@@ -1,11 +1,9 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -22,6 +20,7 @@ import {
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
 import { Button, cn, Dialog, Panel, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   type Accessor,
   createMemo,
@@ -35,6 +34,7 @@ import {
   Switch,
 } from 'solid-js';
 import { z } from 'zod';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 import {
   CopyTeamInviteLinkButton,
@@ -236,7 +236,7 @@ function UserInviteRow(props: {
           onClick={props.onDecline}
         >
           <Show when={props.isDeclining} fallback="Decline">
-            <SpinnerIcon class="size-4 animate-spin" />
+            <Spinner size="sm" decorative />
           </Show>
         </Button>
         <Button
@@ -246,7 +246,7 @@ function UserInviteRow(props: {
           onClick={props.onAccept}
         >
           <Show when={props.isAccepting} fallback="Join">
-            <SpinnerIcon class="size-4 animate-spin" />
+            <Spinner size="sm" decorative />
           </Show>
         </Button>
       </div>
@@ -459,7 +459,7 @@ export function CreateTeamDialog(props: {
               onClick={handleCreate}
             >
               <Show when={createTeamMutation.isPending} fallback="Create Team">
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
               </Show>
             </Button>
           </div>
@@ -602,7 +602,7 @@ export function InviteToTeamDialog(props: {
                     : 'Send invite'
                 }
               >
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
               </Show>
             </Button>
           </Panel.Footer>
@@ -756,7 +756,7 @@ export function TeamPage(props: {
   return (
     // Each state renders its own SettingsPage (scrolling, centered column) so
     // Team matches the Account/Appearance layout.
-    <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
+    <Suspense fallback={<SettingsPageSkeleton label="Loading team" />}>
       <TeamContent>{props.children}</TeamContent>
     </Suspense>
   );

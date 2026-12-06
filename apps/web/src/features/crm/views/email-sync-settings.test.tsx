@@ -93,9 +93,6 @@ vi.mock('../../settings/primitives', () => ({
   SettingsSection: (props: ParentProps) => <div>{props.children}</div>,
   SettingsRow: (props: ParentProps) => <div>{props.children}</div>,
 }));
-vi.mock('@app/components/view-shell/ListSkeleton', () => ({
-  ListSkeleton: { Bar: () => null },
-}));
 vi.mock('@ui', () => ({
   Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props} />
