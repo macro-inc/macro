@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE agent_browser_proxies\n            SET lease_renewed_at = $2\n            WHERE lease_agent_id = $1\n            RETURNING id, scheme, host, port, country, credentials_ciphertext, kms_key_id,\n                      encryption_version, expires_at, generation\n            ",
+  "query": "\n            UPDATE agent_browser_proxies\n            SET lease_renewed_at = $2\n            WHERE lease_agent_id = $1\n            RETURNING id, scheme, host, port, country,\n                      credentials_ciphertext AS \"credentials_ciphertext: KmsCiphertext\",\n                      kms_key_id AS \"kms_key_id: KmsKeyArn\",\n                      encryption_version AS \"encryption_version: SchemeVersion\",\n                      expires_at, generation\n            ",
   "describe": {
     "columns": [
       {
@@ -30,17 +30,17 @@
       },
       {
         "ordinal": 5,
-        "name": "credentials_ciphertext",
+        "name": "credentials_ciphertext: KmsCiphertext",
         "type_info": "Bytea"
       },
       {
         "ordinal": 6,
-        "name": "kms_key_id",
+        "name": "kms_key_id: KmsKeyArn",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "encryption_version",
+        "name": "encryption_version: SchemeVersion",
         "type_info": "Int2"
       },
       {
@@ -73,5 +73,5 @@
       false
     ]
   },
-  "hash": "16508024f2259cec229b08889ed17bfa2cef3517c1661ac0a8808ad5609de4c3"
+  "hash": "8fdcbb6a86a3951f2048dd5bf6bb5266e2717eccc62446f0f8e5fd0de6a852c8"
 }

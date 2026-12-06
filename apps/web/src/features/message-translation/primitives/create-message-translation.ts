@@ -22,26 +22,36 @@ export function createMessageTranslation(options: {
   surface?: 'channel' | 'email';
 }) {
   const owner = getOwner();
-  const { capabilities, enabled } = createTranslationCapabilities();
   const [translatedState, setTranslatedState] = createSignal<string>();
   const content = createMemo(() => options.message().content);
-  const translation = createTranslation({
-    ...capabilities,
-    surface: options.surface ?? 'channel',
-    target: () => undefined,
-    content,
-    enabled: () => enabled() && options.enabled(),
-    message: () => ({
-      type: options.surface ?? 'channel',
-      id: options.message().id,
-    }),
-    sourceLanguage: () => options.message().detected_language,
-    prepare: () =>
-      runWithOwner(owner, () =>
-        prepareMessageTranslation(content(), setTranslatedState)
-      ),
+  const translation = createMemo(() => {
+    if (!options.enabled()) return;
+    const { capabilities, enabled } = createTranslationCapabilities();
+    return createTranslation({
+      ...capabilities,
+      surface: options.surface ?? 'channel',
+      target: () => undefined,
+      content,
+      enabled,
+      message: () => ({
+        type: options.surface ?? 'channel',
+        id: options.message().id,
+      }),
+      sourceLanguage: () => options.message().detected_language,
+      prepare: () =>
+        runWithOwner(owner, () =>
+          prepareMessageTranslation(content(), setTranslatedState)
+        ),
+    });
   });
-  return { ...translation, translatedState };
+  return {
+    visible: () => translation()?.visible() ?? false,
+    pending: () => translation()?.pending() ?? false,
+    translated: () => translation()?.translated() ?? false,
+    toggle: (event?: Event) =>
+      translation()?.toggle(event) ?? Promise.resolve(),
+    translatedState,
+  };
 }
 
 export type MessageTranslation = ReturnType<typeof createMessageTranslation>;

@@ -656,6 +656,7 @@ dependencies = [
  "macro_env",
  "macro_env_var",
  "macro_event_broker",
+ "macro_kms",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -6455,10 +6456,9 @@ name = "cursor_api_key"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "async-trait",
- "aws-sdk-kms",
  "chrono",
  "macro_db_migrator",
+ "macro_kms",
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
@@ -15126,18 +15126,17 @@ dependencies = [
  "ai_toolset",
  "anyhow",
  "askama",
- "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",
  "bot_id",
  "chrono",
- "cursor_api_key",
  "fusionauth",
  "jsonwebtoken 10.3.0",
  "macro_auth",
  "macro_authorization",
  "macro_db_migrator",
+ "macro_kms",
  "macro_tower_layers",
  "macro_user_id",
  "model",
@@ -15161,7 +15160,6 @@ dependencies = [
  "uuid",
  "wiremock",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -15403,6 +15401,20 @@ dependencies = [
  "utoipa",
  "uuid",
  "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "metering_core"
+version = "0.1.0"
+dependencies = [
+ "ai_billing",
+ "ai_usage",
+ "chrono",
+ "macro_user_id",
+ "proptest",
+ "strum 0.27.2",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -23112,7 +23124,6 @@ dependencies = [
  "agent_mail_events",
  "agent_mailbox",
  "ai_billing",
- "aws-sdk-kms",
  "axum",
  "bot_id",
  "calendar_events",
@@ -23127,6 +23138,7 @@ dependencies = [
  "isocountry",
  "macro_authorization",
  "macro_db_migrator",
+ "macro_kms",
  "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
