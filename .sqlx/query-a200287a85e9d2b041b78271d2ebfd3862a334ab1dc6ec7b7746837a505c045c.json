@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                count(*) FILTER (WHERE updated_at < now() - make_interval(secs => $1)) AS \"aged!\",\n                COALESCE(floor(extract(epoch FROM now() - min(updated_at))), 0)::bigint AS \"oldest_seconds!\"\n            FROM\n                email_mailbox_drafts\n            WHERE\n                state = 'unknown'\n                AND provider = 'IMAP'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aged!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest_seconds!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "a200287a85e9d2b041b78271d2ebfd3862a334ab1dc6ec7b7746837a505c045c"
+}

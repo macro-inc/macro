@@ -340,12 +340,34 @@ impl Cx<'_> {
             .kid(cache, "formatCode")
             .map(|f| doc.text(f))
             .filter(|f| !f.trim().is_empty());
+        let mut point_formats = Vec::new();
+        if numeric {
+            for pt in self.kids_named(cache, "pt") {
+                let Some(code) = doc.attr(pt, "formatCode").filter(|f| !f.trim().is_empty()) else {
+                    continue;
+                };
+                let Some(idx) = doc
+                    .attr_i64(pt, "idx")
+                    .and_then(|i| usize::try_from(i).ok())
+                else {
+                    continue;
+                };
+                if idx >= count {
+                    continue;
+                }
+                point_formats.resize(count, None);
+                if let Some(slot) = point_formats.get_mut(idx) {
+                    *slot = Some(code.to_owned());
+                }
+            }
+        }
         let outer = levels.iter().skip(1).map(|l| to_vec(l)).collect();
         Some(DataRef {
             count,
             text,
             nums,
             format,
+            point_formats,
             numeric,
             outer,
         })

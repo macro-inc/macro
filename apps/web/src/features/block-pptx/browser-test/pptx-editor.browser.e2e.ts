@@ -144,6 +144,53 @@ test('moves a shape by dragging and resizes it with a handle', async ({
     .toBeCloseTo(SUBTITLE.w + 40, 0);
 });
 
+test('turns several selected shapes together with the rotation handle', async ({
+  page,
+}) => {
+  await open(page);
+  const title = await center(page, TITLE);
+  const subtitle = await center(page, SUBTITLE);
+  await page.mouse.click(title.x, title.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(subtitle.x, subtitle.y);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('pptx-selection-outline')).toHaveCount(2);
+  const handle = await page.getByTestId('pptx-rotate-handle').boundingBox();
+  if (!handle) throw new Error('No rotation handle on the selection.');
+  // The two shapes' bounds center on (480, 306); due right is a quarter turn.
+  const right = await screen(page, 480 + 300, 306);
+  await page.mouse.move(
+    handle.x + handle.width / 2,
+    handle.y + handle.height / 2
+  );
+  await page.mouse.down();
+  await page.mouse.move(right.x, right.y, { steps: 8 });
+  await page.mouse.up();
+  const turned = async (id: number) => {
+    const s = await shapeOn(page, 0, id);
+    return (
+      s && {
+        rotation: s.rotation,
+        cx: Math.round(s.x + s.w / 2),
+        cy: Math.round(s.y + s.h / 2),
+      }
+    );
+  };
+  // Each turns a quarter and its center swings about the group's center.
+  await expect
+    .poll(() => turned(TITLE.shape))
+    .toEqual({
+      rotation: 90,
+      cx: 560,
+      cy: 306,
+    });
+  expect(await turned(SUBTITLE.shape)).toEqual({
+    rotation: 90,
+    cx: 411,
+    cy: 306,
+  });
+});
+
 test('inserts a text box and types into it', async ({ page }) => {
   await open(page);
   const before = (await outline(page)).slides[0]?.shapes.length ?? 0;
