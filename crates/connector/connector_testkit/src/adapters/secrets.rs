@@ -1,10 +1,10 @@
 //! `Secrets` in memory.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
-use connector_core::model::{ProviderId, ProviderSecrets, Result};
+use connector_core::model::{Error, ProviderId, ProviderSecrets, Result};
 use connector_core::ports::outbound::Secrets;
 
 /// `Secrets` in memory. An unknown provider is `NotFound`.
@@ -21,14 +21,21 @@ impl MemSecrets {
 
     /// Stores (or replaces) a provider's secrets.
     pub fn put(&self, id: ProviderId, secrets: ProviderSecrets) {
-        let _ = (id, secrets, &self.by_provider);
-        todo!("MemSecrets::put")
+        self.by_provider
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, secrets);
     }
 }
 
 #[async_trait]
 impl Secrets for MemSecrets {
-    async fn provider(&self, _id: &ProviderId) -> Result<ProviderSecrets> {
-        todo!("MemSecrets::provider")
+    async fn provider(&self, id: &ProviderId) -> Result<ProviderSecrets> {
+        self.by_provider
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .cloned()
+            .ok_or(Error::NotFound)
     }
 }
