@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app_id, COUNT(*) FILTER (WHERE status = 'active') AS \"active!\", COUNT(*) FILTER (WHERE status = 'needs_reauth') AS \"needs_reauth!\" FROM connections WHERE customer_id = $1 AND app_id NOT LIKE '%:api' GROUP BY app_id ORDER BY app_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "active!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "needs_reauth!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "ee5c6062153a4ef59948028bfb72f7575b016f05ed8875a83d829b43e5c40649"
+}

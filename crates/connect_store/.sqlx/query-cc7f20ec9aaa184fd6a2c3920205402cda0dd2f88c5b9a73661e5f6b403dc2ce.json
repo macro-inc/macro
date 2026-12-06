@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tool_calls (connection_id, tool, ok) SELECT id, $4, $5 FROM connections WHERE customer_id = $1 AND external_user_id = $2 AND app_id = $3 RETURNING connection_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "connection_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cc7f20ec9aaa184fd6a2c3920205402cda0dd2f88c5b9a73661e5f6b403dc2ce"
+}

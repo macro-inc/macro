@@ -35,19 +35,18 @@ pub(crate) fn new_key() -> Result<(Uuid, CustomerApiKey, [u8; 32]), Error> {
 }
 
 impl PostgresRepository {
+    /// The repository over `pool`.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 
+    /// A customer with no redirect origins, and its first key.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn create_customer(&self, name: &str) -> Result<CustomerApiKey, Error> {
         self.create_customer_with_origins(name, &[]).await
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Connect's own database uses runtime-checked queries per connect/docs/decisions.md"
-    )]
+    /// A customer allowed to redirect to `origins`, and its first key.
     pub async fn create_customer_with_origins(
         &self,
         name: &str,
@@ -56,18 +55,25 @@ impl PostgresRepository {
         let customer_id = Uuid::now_v7();
         let (key_id, key, hash) = new_key()?;
         let mut transaction = self.pool.begin().await.map_err(storage)?;
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO customers (id, name, allowed_redirect_origins) VALUES ($1, $2, $3)",
+            customer_id,
+            name,
+            origins,
         )
-        .bind(customer_id)
-        .bind(name)
-        .bind(origins)
         .execute(&mut *transaction)
         .await
         .map_err(storage)?;
-        sqlx::query("INSERT INTO customer_api_keys (id, customer_id, key_hash, prefix) VALUES ($1, $2, $3, $4)")
-            .bind(key_id).bind(customer_id).bind(&hash[..]).bind(&key.as_str()[..8])
-            .execute(&mut *transaction).await.map_err(storage)?;
+        sqlx::query!(
+            "INSERT INTO customer_api_keys (id, customer_id, key_hash, prefix) VALUES ($1, $2, $3, $4)",
+            key_id,
+            customer_id,
+            &hash[..],
+            &key.as_str()[..8],
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage)?;
         transaction.commit().await.map_err(storage)?;
         Ok(key)
     }
@@ -75,10 +81,6 @@ impl PostgresRepository {
     /// Makes a customer declared in deploy config exist with exactly this
     /// name and these origins. The key's id names the customer on first
     /// seed; a key id already stored with another secret is refused.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Connect's own database uses runtime-checked queries per connect/docs/decisions.md"
-    )]
     pub async fn seed_customer(
         &self,
         name: &str,
@@ -93,10 +95,11 @@ impl PostgresRepository {
         let key_id = Uuid::parse_str(key_id).map_err(|_| Error::InvalidKey)?;
         let hash = Sha256::digest(secret.as_bytes());
         let mut transaction = self.pool.begin().await.map_err(storage)?;
-        let existing = sqlx::query_as::<_, KeyRow>(
+        let existing = sqlx::query_as!(
+            KeyRow,
             "SELECT customer_id, key_hash FROM customer_api_keys WHERE id = $1",
+            key_id,
         )
-        .bind(key_id)
         .fetch_optional(&mut *transaction)
         .await
         .map_err(storage)?;
@@ -104,37 +107,40 @@ impl PostgresRepository {
             if !bool::from(hash[..].ct_eq(&row.key_hash)) {
                 return Err(Error::InvalidKey);
             }
-            sqlx::query(
+            sqlx::query!(
                 "UPDATE customers SET name = $2, allowed_redirect_origins = $3 WHERE id = $1",
+                row.customer_id,
+                name,
+                origins,
             )
-            .bind(row.customer_id)
-            .bind(name)
-            .bind(origins)
             .execute(&mut *transaction)
             .await
             .map_err(storage)?;
         } else {
-            sqlx::query(
+            sqlx::query!(
                 "INSERT INTO customers (id, name, allowed_redirect_origins) VALUES ($1, $2, $3)",
+                key_id,
+                name,
+                origins,
             )
-            .bind(key_id)
-            .bind(name)
-            .bind(origins)
             .execute(&mut *transaction)
             .await
             .map_err(storage)?;
-            sqlx::query("INSERT INTO customer_api_keys (id, customer_id, key_hash, prefix) VALUES ($1, $1, $2, $3)")
-                .bind(key_id).bind(&hash[..]).bind(&key.as_str()[..8])
-                .execute(&mut *transaction).await.map_err(storage)?;
+            sqlx::query!(
+                "INSERT INTO customer_api_keys (id, customer_id, key_hash, prefix) VALUES ($1, $1, $2, $3)",
+                key_id,
+                &hash[..],
+                &key.as_str()[..8],
+            )
+            .execute(&mut *transaction)
+            .await
+            .map_err(storage)?;
         }
         transaction.commit().await.map_err(storage)?;
         Ok(())
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Connect has its own database and uses runtime-checked SQLx queries per connect/docs/decisions.md"
-    )]
+    /// An active connection and its sealed grant, written together.
     pub async fn insert_connection(
         &self,
         id: Uuid,
@@ -145,13 +151,30 @@ impl PostgresRepository {
         envelope: &Envelope,
     ) -> Result<(), Error> {
         let mut transaction = self.pool.begin().await.map_err(storage)?;
-        sqlx::query("INSERT INTO connections (id, customer_id, external_user_id, app_id, status, scopes) VALUES ($1, $2, $3, $4, 'active', $5)")
-            .bind(id).bind(customer_id).bind(user_id).bind(app_id).bind(scopes)
-            .execute(&mut *transaction).await.map_err(storage)?;
-        sqlx::query("INSERT INTO grants (connection_id, ciphertext, nonce, encrypted_data_key, kms_key_id, encryption_version, access_token_expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
-            .bind(id).bind(&envelope.ciphertext).bind(&envelope.nonce).bind(&envelope.encrypted_data_key)
-            .bind(&envelope.kms_key_id).bind(envelope.encryption_version).bind(envelope.access_token_expires_at)
-            .execute(&mut *transaction).await.map_err(storage)?;
+        sqlx::query!(
+            "INSERT INTO connections (id, customer_id, external_user_id, app_id, status, scopes) VALUES ($1, $2, $3, $4, 'active', $5)",
+            id,
+            customer_id,
+            user_id,
+            app_id,
+            scopes,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage)?;
+        sqlx::query!(
+            "INSERT INTO grants (connection_id, ciphertext, nonce, encrypted_data_key, kms_key_id, encryption_version, access_token_expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            id,
+            &envelope.ciphertext,
+            &envelope.nonce,
+            &envelope.encrypted_data_key,
+            &envelope.kms_key_id,
+            envelope.encryption_version,
+            envelope.access_token_expires_at,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(storage)?;
         transaction.commit().await.map_err(storage)?;
         Ok(())
     }
@@ -169,13 +192,11 @@ fn api_leg(issuer: Option<String>, api_status: Option<&str>) -> Result<ApiLeg, E
     })
 }
 
-#[derive(sqlx::FromRow)]
 struct KeyRow {
     customer_id: Uuid,
     key_hash: Vec<u8>,
 }
 
-#[derive(sqlx::FromRow)]
 struct ConnectionRow {
     app_id: String,
     status: String,
@@ -186,7 +207,6 @@ struct ConnectionRow {
     api_status: Option<String>,
 }
 
-#[derive(sqlx::FromRow)]
 struct ListedConnectionRow {
     id: Uuid,
     external_user_id: String,
@@ -201,7 +221,6 @@ struct ListedConnectionRow {
     api_status: Option<String>,
 }
 
-#[derive(sqlx::FromRow)]
 struct ListedUserRow {
     first_connected_at: DateTime<Utc>,
     id: Uuid,
@@ -217,14 +236,12 @@ struct ListedUserRow {
     api_status: Option<String>,
 }
 
-#[derive(sqlx::FromRow)]
 struct SummaryRow {
     users: i64,
     connections: i64,
     needs_reauth: i64,
 }
 
-#[derive(sqlx::FromRow)]
 struct AppSummaryRow {
     app_id: String,
     active: i64,
@@ -244,14 +261,17 @@ struct GrantRow {
 }
 
 #[async_trait::async_trait]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Connect has its own database and uses runtime-checked SQLx queries per connect/docs/decisions.md"
-)]
 impl Repository for PostgresRepository {
     async fn list(&self, customer_id: Uuid, user_id: &str) -> Result<Vec<Connection>, Error> {
-        let rows = sqlx::query_as::<_, ConnectionRow>("SELECT c.app_id, c.status, c.scopes, c.created_at, c.reauth_reason, c.oauth_issuer, a.status AS api_status FROM connections c LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id NOT LIKE '%:api' ORDER BY c.app_id")
-            .bind(customer_id).bind(user_id).fetch_all(&self.pool).await.map_err(storage)?;
+        let rows = sqlx::query_as!(
+            ConnectionRow,
+            "SELECT c.app_id, c.status, c.scopes, c.created_at, c.reauth_reason AS \"reauth_reason?\", c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" FROM connections c LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id NOT LIKE '%:api' ORDER BY c.app_id",
+            customer_id,
+            user_id,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage)?;
         rows.into_iter()
             .map(|row| {
                 Ok(Connection {
@@ -280,16 +300,25 @@ impl Repository for PostgresRepository {
         let time = position.as_ref().map(|position| position.created_at);
         let id = position.as_ref().map(|position| position.id);
         let status = status.map(|status| status.to_string());
-        let rows = sqlx::query_as::<_, ListedConnectionRow>(
-            "SELECT c.id, c.external_user_id, c.app_id, c.status, c.scopes, c.created_at, c.updated_at, g.access_token_expires_at, c.reauth_reason, \
-             c.oauth_issuer, a.status AS api_status \
+        let rows = sqlx::query_as!(
+            ListedConnectionRow,
+            "SELECT c.id, c.external_user_id, c.app_id, c.status, c.scopes, c.created_at, c.updated_at, g.access_token_expires_at AS \"access_token_expires_at?\", c.reauth_reason AS \"reauth_reason?\", \
+             c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" \
              FROM connections c LEFT JOIN grants g ON g.connection_id = c.id \
              LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' \
              WHERE c.customer_id = $1 AND c.app_id NOT LIKE '%:api' AND ($2::timestamptz IS NULL OR (c.created_at, c.id) < ($2, $3)) \
              AND ($4::text IS NULL OR c.app_id = $4) AND ($5::text IS NULL OR c.status = $5) \
-             ORDER BY c.created_at DESC, c.id DESC LIMIT $6"
-        ).bind(customer_id).bind(time).bind(id).bind(app_id).bind(status).bind(limit)
-            .fetch_all(&self.pool).await.map_err(storage)?;
+             ORDER BY c.created_at DESC, c.id DESC LIMIT $6",
+            customer_id,
+            time,
+            id,
+            app_id,
+            status,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage)?;
         tracing::Span::current().record("count", rows.len());
         rows.into_iter()
             .map(|row| {
@@ -327,7 +356,8 @@ impl Repository for PostgresRepository {
             .as_ref()
             .map(|position| position.external_user_id.as_str());
         let status = status.map(|status| status.to_string());
-        let rows = sqlx::query_as::<_, ListedUserRow>(
+        let rows = sqlx::query_as!(
+            ListedUserRow,
             "WITH matching AS ( \
                SELECT external_user_id, MIN(created_at) AS first_connected_at \
                FROM connections WHERE customer_id = $1 AND app_id NOT LIKE '%:api' \
@@ -338,16 +368,24 @@ impl Repository for PostgresRepository {
                WHERE $2::timestamptz IS NULL OR (first_connected_at, external_user_id) < ($2, $3) \
                ORDER BY first_connected_at DESC, external_user_id DESC LIMIT $6 \
              ) \
-             SELECT page.first_connected_at, c.id, c.external_user_id, c.app_id, c.status, c.scopes, \
-                    c.created_at, c.updated_at, g.access_token_expires_at, c.reauth_reason, \
-                    c.oauth_issuer, a.status AS api_status \
+             SELECT page.first_connected_at AS \"first_connected_at!\", c.id, c.external_user_id, c.app_id, c.status, c.scopes, \
+                    c.created_at, c.updated_at, g.access_token_expires_at AS \"access_token_expires_at?\", c.reauth_reason AS \"reauth_reason?\", \
+                    c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" \
              FROM page JOIN connections c ON c.customer_id = $1 AND c.external_user_id = page.external_user_id \
                AND c.app_id NOT LIKE '%:api' \
              LEFT JOIN grants g ON g.connection_id = c.id \
              LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' \
-             ORDER BY page.first_connected_at DESC, page.external_user_id DESC, c.app_id"
-        ).bind(customer_id).bind(time).bind(user_id).bind(app_id).bind(status).bind(limit)
-            .fetch_all(&self.pool).await.map_err(storage)?;
+             ORDER BY page.first_connected_at DESC, page.external_user_id DESC, c.app_id",
+            customer_id,
+            time,
+            user_id,
+            app_id,
+            status,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage)?;
         let mut users: Vec<ListedUser> = Vec::new();
         for row in rows {
             if users
@@ -383,21 +421,23 @@ impl Repository for PostgresRepository {
 
     #[tracing::instrument(name = "connect.db.connections_summary", skip_all, fields(customer_id = %customer_id), err)]
     async fn connections_summary(&self, customer_id: Uuid) -> Result<ConnectionsSummary, Error> {
-        let row = sqlx::query_as::<_, SummaryRow>(
-            "SELECT COUNT(DISTINCT external_user_id) AS users, COUNT(*) AS connections, \
-             COUNT(*) FILTER (WHERE status = 'needs_reauth') AS needs_reauth \
+        let row = sqlx::query_as!(
+            SummaryRow,
+            "SELECT COUNT(DISTINCT external_user_id) AS \"users!\", COUNT(*) AS \"connections!\", \
+             COUNT(*) FILTER (WHERE status = 'needs_reauth') AS \"needs_reauth!\" \
              FROM connections WHERE customer_id = $1 AND app_id NOT LIKE '%:api'",
+            customer_id,
         )
-        .bind(customer_id)
         .fetch_one(&self.pool)
         .await
         .map_err(storage)?;
-        let apps = sqlx::query_as::<_, AppSummaryRow>(
-            "SELECT app_id, COUNT(*) FILTER (WHERE status = 'active') AS active, \
-             COUNT(*) FILTER (WHERE status = 'needs_reauth') AS needs_reauth \
+        let apps = sqlx::query_as!(
+            AppSummaryRow,
+            "SELECT app_id, COUNT(*) FILTER (WHERE status = 'active') AS \"active!\", \
+             COUNT(*) FILTER (WHERE status = 'needs_reauth') AS \"needs_reauth!\" \
              FROM connections WHERE customer_id = $1 AND app_id NOT LIKE '%:api' GROUP BY app_id ORDER BY app_id",
+            customer_id,
         )
-        .bind(customer_id)
         .fetch_all(&self.pool)
         .await
         .map_err(storage)?;
@@ -427,7 +467,7 @@ impl Repository for PostgresRepository {
 #[cfg(any(test, feature = "test-support"))]
 #[expect(
     clippy::disallowed_methods,
-    reason = "Connect has its own database and uses runtime-checked SQLx queries per connect/docs/decisions.md"
+    reason = "test-only query: connect_store compiles offline and its cache holds production queries only"
 )]
 impl PostgresRepository {
     /// The key's customer. Requests authenticate through `authenticate_key`.
@@ -436,6 +476,7 @@ impl PostgresRepository {
         Ok(self.authenticate_key(key).await?.customer_id)
     }
 
+    /// The sealed grant on the user's connection to `app_id`, if any.
     pub async fn grant(
         &self,
         customer_id: Uuid,

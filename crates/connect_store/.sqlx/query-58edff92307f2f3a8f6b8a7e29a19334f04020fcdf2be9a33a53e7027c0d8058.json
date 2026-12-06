@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app_id, count(*) FILTER (WHERE status = 'active') AS \"active!\", count(*) FILTER (WHERE status = 'needs_reauth') AS \"needs_reauth!\" FROM connections GROUP BY app_id ORDER BY count(*) DESC, app_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "active!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "needs_reauth!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "58edff92307f2f3a8f6b8a7e29a19334f04020fcdf2be9a33a53e7027c0d8058"
+}
