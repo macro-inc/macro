@@ -353,6 +353,9 @@ fn remote_action(
                         .collect(),
                 }
             } else {
+                if tags.iter().any(|tag| tag.starts_with('\\')) {
+                    return Err(Error::Invalid);
+                }
                 // A `$` keyword is never a person's tag: dropping it keeps a tag
                 // list that still carries one from blocking the edit.
                 RemoteAction::Keywords(

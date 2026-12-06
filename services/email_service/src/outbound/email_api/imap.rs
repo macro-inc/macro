@@ -255,7 +255,7 @@ impl MailboxGateway for ImapMailboxGateway {
             calendar_parts_unavailable: false,
             state: mailbox_state(&source.flags, role),
             folder_id: Some(folder),
-            tags: user_tags(source.tags, &source.flags),
+            tags: source.tags,
             version: Some(source.version),
             // Per-version draft content is an Outlook baseline; IMAP drafts
             // keep comparing versions.
@@ -412,15 +412,6 @@ pub(crate) fn error(error: models::Error) -> EmailApiError {
     }
 }
 
-/// Tags without the `$` keywords an engine read before recognizing them as the
-/// server's. A tag that is also a flag is a keyword; a Gmail label is not one,
-/// so Gmail labels pass unchanged.
-fn user_tags(tags: Vec<String>, flags: &[String]) -> Vec<String> {
-    tags.into_iter()
-        .filter(|tag| !(tag.starts_with('$') && flags.contains(tag)))
-        .collect()
-}
-
 fn imap_organization_snapshot(
     source: models::Message,
     folders: &[MailFolder],
@@ -430,7 +421,7 @@ fn imap_organization_snapshot(
     Ok(MailboxOrganization {
         state: mailbox_state(&source.flags, role),
         folder_id: Some(folder),
-        tags: user_tags(source.tags, &source.flags),
+        tags: source.tags,
         version: Some(source.version),
         is_sent: source.is_sent,
     })

@@ -135,6 +135,16 @@ fn plain_imap_tag_edits_and_reads_leave_dollar_keywords_to_the_server() {
     let desired = MessageAction::SetTags(vec!["hello2".into(), "$IsTrusted".into()]);
     let (action, _) = remote_action(&desired, &inbox, None, &facts(None)).unwrap();
     assert!(matches!(action, RemoteAction::Keywords(tags) if tags == ["hello2"]));
+    // A system flag is not a tag: refused before any write, not dropped.
+    assert!(matches!(
+        remote_action(
+            &MessageAction::SetTags(vec!["hello".into(), "\\Trash".into()]),
+            &inbox,
+            None,
+            &facts(None)
+        ),
+        Err(Error::Invalid)
+    ));
     // Gmail labels are not keywords: a `$` label stays a label.
     let (action, _) = remote_action(
         &MessageAction::SetTags(vec!["$money".into()]),

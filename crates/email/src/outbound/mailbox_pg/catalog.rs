@@ -408,6 +408,8 @@ impl PgMailboxSync {
 
 /// Message-label rows one cleanup transaction removes.
 const INTERNAL_KEYWORD_BATCH: i64 = 100;
+/// Unused catalog labels one catalog pass removes.
+const INTERNAL_KEYWORD_LABEL_PAGE: i64 = 500;
 /// Cleanup transactions one catalog pass runs.
 const INTERNAL_KEYWORD_BATCHES: usize = 20;
 
@@ -435,6 +437,37 @@ impl PgMailboxSync {
         .map_err(db_error)
     }
 
+    /// Hold the inbox at the generations its server was checked for: a
+    /// reconnect may change the server, so a stale cleanup stops and the next
+    /// pass checks again.
+    async fn cleanup_still_current(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        mailbox: MailboxKey,
+    ) -> Result<bool, MailboxError> {
+        Ok(sqlx::query_scalar!(
+            r#"
+            SELECT
+                1 AS "held!"
+            FROM
+                email_links
+            WHERE
+                id = $1
+                AND provider = 'IMAP'
+                AND sync_generation = $2
+                AND grant_generation = $3
+                AND is_sync_active
+            FOR UPDATE
+            "#,
+            mailbox.link_id,
+            mailbox.sync_generation,
+            mailbox.grant_generation,
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_error)?
+        .is_some())
+    }
+
     /// Remove `$` keywords an IMAP inbox imported as tags before they were
     /// recognized as the server's (`$HasAttachment`, Fastmail `$X-ME-*`).
     /// Local rows only: nothing is written to the server. Small transactions,
@@ -452,6 +485,9 @@ impl PgMailboxSync {
         let mut message_labels = 0;
         for _ in 0..INTERNAL_KEYWORD_BATCHES {
             let mut tx = self.begin().await.map_err(db_error)?;
+            if !Self::cleanup_still_current(&mut tx, mailbox).await? {
+                return Ok(());
+            }
             let threads = sqlx::query_scalar!(
                 r#"
                 WITH removed AS (
@@ -462,11 +498,9 @@ impl PgMailboxSync {
                             m.label_id
                         FROM
                             email_labels l
-                            JOIN email_links k ON k.id = l.link_id
                             JOIN email_message_labels m ON m.label_id = l.id
                         WHERE
                             l.link_id = $1
-                            AND k.provider = 'IMAP'
                             AND left(l.provider_label_id, 1) = '$'
                         ORDER BY
                             m.label_id,
@@ -505,29 +539,40 @@ impl PgMailboxSync {
                 break;
             }
         }
+        let mut tx = self.begin().await.map_err(db_error)?;
+        if !Self::cleanup_still_current(&mut tx, mailbox).await? {
+            return Ok(());
+        }
         let labels = sqlx::query!(
             r#"
-            DELETE FROM email_labels l
-            USING email_links k
-            WHERE
-                k.id = l.link_id
-                AND l.link_id = $1
-                AND k.provider = 'IMAP'
-                AND left(l.provider_label_id, 1) = '$'
-                AND NOT EXISTS (
+            DELETE FROM email_labels
+            WHERE id IN (
                     SELECT
-                        1
+                        l.id
                     FROM
-                        email_message_labels m
+                        email_labels l
                     WHERE
-                        m.label_id = l.id)
+                        l.link_id = $1
+                        AND left(l.provider_label_id, 1) = '$'
+                        AND NOT EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                email_message_labels m
+                            WHERE
+                                m.label_id = l.id)
+                    ORDER BY
+                        l.id
+                    LIMIT $2)
             "#,
             link_id,
+            INTERNAL_KEYWORD_LABEL_PAGE,
         )
-        .execute(&self.db)
+        .execute(&mut *tx)
         .await
         .map_err(db_error)?
         .rows_affected();
+        tx.commit().await.map_err(db_error)?;
         let span = tracing::Span::current();
         span.record("cleanup.message_labels", message_labels);
         span.record("cleanup.labels", labels);

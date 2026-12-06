@@ -204,20 +204,6 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
     assert_eq!(engine.calls_to("recent_inbox").len(), 1);
 }
 
-#[test]
-fn a_dollar_tag_that_is_a_flag_is_the_servers_keyword_but_a_gmail_label_stays() {
-    let flags = ["\\Seen", "$HasAttachment", "hello"].map(String::from);
-    assert_eq!(
-        user_tags(
-            ["$HasAttachment", "hello", "$money"]
-                .map(String::from)
-                .to_vec(),
-            &flags
-        ),
-        ["hello", "$money"]
-    );
-}
-
 async fn imap_link_with_tags(db: &PgPool) -> (Uuid, Uuid) {
     let link = Uuid::now_v7();
     sqlx::query!(
@@ -383,4 +369,24 @@ async fn a_gmail_inbox_keeps_its_dollar_labels_and_its_server_is_read_once(db: P
         .to_vec();
     assert_eq!(tag_names(&db, link, message).await, (all.clone(), all));
     assert_eq!(engine.calls_to("mail_settings").len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_cleanup_for_replaced_credentials_removes_nothing(db: PgPool) {
+    let (link, message) = imap_link_with_tags(&db).await;
+    let engine = FakeImapEngine::new();
+    engine.reply("mail_settings", Ok(settings(false)));
+    // A reconnect moved the inbox to grant generation 1 after this pass read
+    // the server for generation 5.
+    gateway(engine.clone(), db.clone())
+        .after_catalog(MailboxKey {
+            link_id: link,
+            sync_generation: 1,
+            grant_generation: 5,
+        })
+        .await;
+    let all = ["$HasAttachment", "$X-ME-Annot-2", "hello"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(tag_names(&db, link, message).await, (all.clone(), all));
 }
