@@ -259,6 +259,12 @@ deck.apply(
 std::fs::write("edited.pptx", deck.save()?)?;
 ```
 
+A new deck comes from `Presentation::blank()` (or its bytes from
+`blank::blank_deck()`): 16:9, the Office theme, one master with PowerPoint's
+eleven standard layouts, and one empty Title Slide (id 256, title shape 2,
+subtitle shape 3). It is written from the text templates in `src/blank/` and a
+layout table, never a stored binary, and every call gives the same bytes.
+
 The browser build: `just build-pptx-engine-wasm` from `apps/web` (wasm-pack,
 `--target web`, SIMD enabled; `ensure-pptx-engine-wasm` rebuilds only when
 sources changed).

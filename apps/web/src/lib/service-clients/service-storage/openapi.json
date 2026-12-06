@@ -16070,6 +16070,71 @@
         }
       }
     },
+    "/documents/create_presentation": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Create a new, empty PowerPoint presentation: 16:9, the Office theme, the\nstandard eleven layouts and one empty Title Slide, stored as an ordinary\n`.pptx` the caller owns.",
+        "operationId": "create_presentation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePresentationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePresentationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project edit access denied, or the caller cannot create documents"
+          },
+          "422": {
+            "description": "Document name exceeds the maximum length"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/create_skill": {
       "post": {
         "tags": ["document"],
@@ -46181,6 +46246,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreatePresentationRequest": {
+        "type": "object",
+        "description": "A new, empty presentation to create.",
+        "required": ["documentName"],
+        "properties": {
+          "documentName": {
+            "type": "string",
+            "description": "Presentation name, without the `.pptx` extension.",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Project to create it in; the caller needs edit access to it."
+          }
+        }
+      },
+      "CreatePresentationResponse": {
+        "type": "object",
+        "description": "A created presentation.",
+        "required": ["documentId"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+          }
+        }
       },
       "CreateProjectRequest": {
         "type": "object",

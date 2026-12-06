@@ -7948,7 +7948,7 @@ export interface CreateContactResponse {
   name?: string | null;
 }
 /**
- * Create a plaintext document or a native Macro spreadsheet or canvas. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and decks from EditPresentation, not from this tool.
+ * Create a plaintext document, a native Macro spreadsheet or canvas, or a PowerPoint presentation. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. For a new deck use fileExtension pptx, empty fileContent, and isTask false: it starts as one empty Title Slide (16:9, Office theme, the standard layouts such as Title and Content, Section Header, Two Content, Title Only and Blank); then ReadPresentation for its ids, EditPresentation to fill the title slide and add slides, and check the slide images EditPresentation returns (or RenderPresentation). Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and new decks based on an existing one from EditPresentation with saveAs, not from this tool.
  */
 export interface CreateDocument {
   /**
@@ -7956,11 +7956,11 @@ export interface CreateDocument {
    */
   documentName: string;
   /**
-   * The string content of a text document. Must be empty for a native spreadsheet or canvas.
+   * The string content of a text document. Must be empty for a native spreadsheet or canvas, or a pptx presentation.
    */
   fileContent: string;
   /**
-   * The extension of a plaintext file, or spreadsheet or canvas for a native collaborative document.
+   * The extension of a plaintext file, spreadsheet or canvas for a native collaborative document, or pptx for a PowerPoint presentation.
    */
   fileExtension: string;
   /**

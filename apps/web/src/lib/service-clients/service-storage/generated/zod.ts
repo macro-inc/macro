@@ -28432,6 +28432,35 @@ export const createMarkdownHandlerResponse = zod
   .describe('Response for creating a markdown document.');
 
 /**
+ * @summary Create a new, empty PowerPoint presentation: 16:9, the Office theme, the
+standard eleven layouts and one empty Title Slide, stored as an ordinary
+`.pptx` the caller owns.
+ */
+
+export const createPresentationBody = zod
+  .object({
+    documentName: zod
+      .string()
+      .min(1)
+      .describe('Presentation name, without the `.pptx` extension.'),
+    projectId: zod
+      .uuid()
+      .nullish()
+      .describe('Project to create it in; the caller needs edit access to it.'),
+  })
+  .describe('A new, empty presentation to create.');
+
+export const createPresentationResponse = zod
+  .object({
+    documentId: zod
+      .string()
+      .describe(
+        "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+      ),
+  })
+  .describe('A created presentation.');
+
+/**
  * @summary Creates a skill document with initialized markdown content and its
 routing description in one backend-owned lifecycle. Skills are markdown documents containing
 instructions that AI reads and follows when the skill is referenced in an

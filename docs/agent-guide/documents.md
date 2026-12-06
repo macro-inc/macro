@@ -1829,6 +1829,13 @@ the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{file
 with the viewer's access to the deck. SDK programs render with
 `document.renderPresentation({ slides })`.
 
+New decks come from `POST /documents/create_presentation`
+(`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
+`fileExtension: "pptx"` and empty content, or the SDK's
+`macro.documents.createPresentation({ name })`. Each stores the engine's blank
+deck (16:9, Office theme, the eleven standard layouts, one empty Title Slide)
+as an ordinary `.pptx` that opens at `/app/pptx/<documentId>`.
+
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
 
