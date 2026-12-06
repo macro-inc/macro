@@ -3,11 +3,14 @@
  * no authentication, routes, or document storage. Saving keeps the bytes in
  * memory; `window.pptxFixture` exposes them to tests, and `externalEdit`
  * stands in for an edit saved elsewhere (an AI tool call) by applying
- * operations to the stored copy with a second engine instance.
+ * operations to the stored copy with a second engine instance. With
+ * `?collab`, the deck opens over shared maps on a local Loro document, as the
+ * app opens it (its undo history included), without a sync service.
  */
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import type {
   CollabEntries,
@@ -15,6 +18,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
+import { LoroDoc } from 'loro-crdt';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import { PptxSkeleton } from '../components/pptx-skeleton';
@@ -24,7 +28,11 @@ import {
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
-import { openWorkerPresentation } from '../queries/presentation-engine';
+import {
+  buildPresentationSeed,
+  openCollaborativePresentation,
+  openWorkerPresentation,
+} from '../queries/presentation-engine';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
@@ -59,10 +67,15 @@ declare global {
       notices: () => string[];
       /**
        * Applies `ops` to the stored copy as another client would, then
-       * announces it; in collaboration mode it stores a version and tells
-       * nobody, as an agent's edit does.
+       * announces it (unless `announce` is false); in collaboration mode it
+       * stores a version and tells nobody, as an agent's edit does.
        */
-      externalEdit: (ops: EditOp[]) => Promise<EditResult>;
+      externalEdit: (
+        ops: EditOp[],
+        options?: { announce?: boolean }
+      ) => Promise<EditResult>;
+      /** The stored copy's outline (single-user mode). */
+      storedOutline: () => Promise<DeckOutline>;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
         status: () => string;
@@ -74,6 +87,18 @@ declare global {
       };
     };
   }
+}
+
+/** The app's collaborative engine over a document no one else shares. */
+async function openLocalCollab(bytes: ArrayBuffer) {
+  const doc = new LoroDoc();
+  // One stored version, the one opened.
+  const stored = { bytes: bytes.slice(0), version: 1 };
+  doc.import(await buildPresentationSeed(stored, () => new LoroDoc()));
+  return openCollaborativePresentation(doc, {
+    stored,
+    fetchVersion: async () => bytes.slice(0),
+  });
 }
 
 /** A slide render: which slide, how wide, and when it finished (ms). */
@@ -102,6 +127,7 @@ function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
+  const collab = params.has('collab');
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -115,7 +141,10 @@ function Fixture() {
   let version = 1;
   const watchers = new Set<() => void>();
 
-  async function externalEdit(ops: EditOp[]): Promise<EditResult> {
+  async function externalEdit(
+    ops: EditOp[],
+    { announce = true }: { announce?: boolean } = {}
+  ): Promise<EditResult> {
     const other = await openWorkerPresentation(
       stored.slice().buffer as ArrayBuffer
     );
@@ -124,7 +153,7 @@ function Fixture() {
       if (!result) throw new Error('The edit was refused.');
       stored = await other.save();
       version++;
-      for (const watcher of watchers) watcher();
+      if (announce) for (const watcher of watchers) watcher();
       return result;
     } finally {
       other.close();
@@ -140,6 +169,16 @@ function Fixture() {
     errors,
     notices,
     externalEdit,
+    storedOutline: async () => {
+      const copy = await openWorkerPresentation(
+        stored.slice().buffer as ArrayBuffer
+      );
+      try {
+        return await copy.outline();
+      } finally {
+        copy.close();
+      }
+    },
     renders: () => renders,
   };
 
@@ -154,7 +193,10 @@ function Fixture() {
     stored = new Uint8Array(bytes.slice(0));
     version = 1;
     try {
-      setEngine(logRenders(await openWorkerPresentation(bytes), renders));
+      const opened = collab
+        ? await openLocalCollab(bytes)
+        : await openWorkerPresentation(bytes);
+      setEngine(logRenders(opened, renders));
     } catch (e) {
       showError(e);
     }
@@ -295,6 +337,9 @@ function HotkeyHost(props: { children: JSX.Element }) {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
 // The app mounts blocks under split-layout's Suspense; a resource the
 // editor reads while it loads would replace the whole block with nothing.
 render(

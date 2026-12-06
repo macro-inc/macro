@@ -314,6 +314,18 @@ test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
   const fit = Number.parseInt((await status.textContent()) ?? '', 10);
   expect(fit).toBeGreaterThan(0);
   await expect(box).toHaveValue(String(fit));
+  // Typing the shown percentage sets that zoom: Fit no longer follows the
+  // window.
+  await box.fill(String(fit));
+  await box.press('Enter');
+  const size = page.viewportSize();
+  if (!size) throw new Error('No viewport.');
+  await page.setViewportSize({
+    width: size.width - 300,
+    height: size.height - 200,
+  });
+  await expect(status).toHaveText(new RegExp(`^${fit}`));
+  await page.setViewportSize(size);
   // Zooming in steps from that, not from 100%.
   await page.getByRole('button', { name: 'Zoom in' }).first().click();
   await expect

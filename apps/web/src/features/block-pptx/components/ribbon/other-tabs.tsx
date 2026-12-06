@@ -361,6 +361,7 @@ export function ViewTab() {
               max={400}
               step={10}
               precision={0}
+              commitUnchanged
               onCommit={(v) => env.setZoom(v / 100)}
             />
             <RibbonButton
