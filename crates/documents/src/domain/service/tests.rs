@@ -3106,6 +3106,73 @@ async fn default_task_properties_assign_the_acting_user_and_never_a_team_bot() {
 }
 
 #[tokio::test]
+async fn a_new_task_s_agent_is_written_before_its_project() {
+    let task_properties = RecordingTaskPropertiesPort::default();
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        task_properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let reference = |entity_id: &str, entity_type| SetPropertyValue::EntityReference {
+        reference: EntityReference {
+            entity_id: entity_id.to_string(),
+            entity_type,
+            specific_message_id: None,
+        },
+    };
+    let project_property = "00000001-0000-0000-0000-000000000014";
+    crate::domain::ports::DocumentService::handle_task_properties(
+        &service,
+        &CreationPrincipal::User(test_user()),
+        "task-1",
+        &CreateTaskRequest {
+            task_name: "Intro to tasks".to_string(),
+            markdown: None,
+            project_id: None,
+            team_id: None,
+            property_values: Some(vec![
+                PropertyInput {
+                    property_id: project_property.to_string(),
+                    value: reference(
+                        "0e1e0000-0000-4000-8000-000000000001",
+                        models_properties::EntityType::Initiative,
+                    ),
+                },
+                PropertyInput {
+                    property_id: AGENT_PROPERTY_ID.to_string(),
+                    value: reference(
+                        bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
+                        models_properties::EntityType::User,
+                    ),
+                },
+            ]),
+            pinned_property_definition_ids: None,
+            share_with_team: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let written = task_properties
+        .writes
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, property, _)| property.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(written, [AGENT_PROPERTY_ID, project_property]);
+}
+
+#[tokio::test]
 async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values() {
     let task_properties = RecordingTaskPropertiesPort::default();
     let service = DocumentServiceImpl::new(
