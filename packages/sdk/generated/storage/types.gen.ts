@@ -37134,6 +37134,10 @@ export type PresaveDocumentHandlerData = {
 export type PresaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37413,6 +37417,10 @@ export type SaveDocumentHandlerData = {
 export type SaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
