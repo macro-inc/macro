@@ -71,6 +71,9 @@ export function CalloutToneMenu(props: {
           variant="ghost"
           size="icon-xs"
           aria-label={label()}
+          // Composer shells pass events only to marked controls.
+          data-lexical-interactive
+          data-block-control
           tooltip={label()}
           onPointerDown={keepEditorFocus}
           onMouseDown={keepEditorFocus}
@@ -78,6 +81,7 @@ export function CalloutToneMenu(props: {
           <CalloutToneIcon tone={props.tone} />
         </Dropdown.Trigger>
         <Dropdown.Content
+          data-block-control
           class="min-w-40 max-w-64"
           // Kobalte focuses the trigger right after this handler, whatever
           // it does, so focus moves back to the editor after that.

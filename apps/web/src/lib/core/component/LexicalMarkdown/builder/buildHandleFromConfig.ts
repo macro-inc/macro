@@ -114,7 +114,9 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
       ? createMenuOperations()
       : undefined;
 
-  const accessoryStoreResult = config.code ? createAccessoryStore() : undefined;
+  // Code blocks, callouts and toggles render their controls in this layer.
+  const accessoryStoreResult =
+    config.type !== 'plain-text' ? createAccessoryStore() : undefined;
   const accessoryStore = accessoryStoreResult?.[0];
   const setAccessoryStore = accessoryStoreResult?.[1];
 
@@ -317,8 +319,7 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
     );
   }
 
-  // Callout and toggle controls share the code blocks' accessory layer. Each
-  // plugin does nothing in an editor without its nodes (chat, calendar).
+  // Each plugin does nothing in an editor without its nodes (chat, calendar).
   if (accessoryStore && setAccessoryStore) {
     const blockControls = {
       accessories: accessoryStore,
