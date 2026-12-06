@@ -135,8 +135,7 @@ impl Presentation {
         let list = font_list(&main.doc, &main.rels);
         self.document_fonts.list.clone_from(&list);
         // Each part is decoded once, however many slots name it.
-        let mut decoded: HashMap<String, (EmbeddedFontStatus, Option<Arc<Vec<u8>>>)> =
-            HashMap::new();
+        let mut decoded: HashMap<String, Decoded> = HashMap::new();
         Ok(list
             .into_iter()
             .map(|(typeface, slot, part)| {
@@ -373,8 +372,11 @@ fn font_list(doc: &XmlDoc, rels: &Relationships) -> Vec<(String, FontSlot, Strin
     slots
 }
 
+/// An embedded font part's status, and its OpenType bytes when it is drawn.
+type Decoded = (EmbeddedFontStatus, Option<Arc<Vec<u8>>>);
+
 /// The status and OpenType bytes of an embedded font part.
-fn decode(bytes: &[u8], part: &str) -> (EmbeddedFontStatus, Option<Arc<Vec<u8>>>) {
+fn decode(bytes: &[u8], part: &str) -> Decoded {
     match embedding::unwrap(bytes, Some(embedding::part_name_key(part))) {
         Ok(sfnt) if !crate::font::has_usable_face(&sfnt) => (EmbeddedFontStatus::Unreadable, None),
         Ok(sfnt) => {
