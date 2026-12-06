@@ -17,8 +17,8 @@ All published ports bind loopback. Each username gets its own Dovecot mail home.
 - Generated keys are local disposable test fixtures and stay ignored.
 - Only stop the Compose project started for this task; other stacks are shared.
 - Dovecot's rootless internal listeners use 31143, 31993, 31587 and 31465.
-- Fixed host ports stay below 20000, clear of Linux's ephemeral range and the
-  local stack windows (`checks/checks/python/compose_host_ports.py`).
+- Fixed host ports stay below 20000: clear of the local stack windows, and of
+  the ephemeral range (`checks/checks/python/compose_host_ports.py` enforces).
 - The independent oracle confirms a missing UID with SEARCH and restarts its
   entire scan, bounded by one ten-second deadline. It never publishes a partial
   scan; the API scenario still requires the message exactly once in Archive.

@@ -16,15 +16,17 @@ import re
 import sys
 from pathlib import Path
 
-EPHEMERAL = range(32768, 61000)
+EPHEMERAL_FIRST, EPHEMERAL_LAST = 32768, 60999
 SKIP_DIRS = {".git", "node_modules", "target", "vendor", ".direnv", "dist", "result"}
 COMPOSE_NAME = re.compile(r"^(?:.*[.-])?compose(?:[.-].*)?\.ya?ml$")
-# A `${VAR:-default}` host port publishes its default unless the variable is set.
-DEFAULTED = re.compile(r"\$\{\w+:-(\d+)\}")
-HOST_PORT = r"(\d+)(?:-(\d+))?"
-SHORT_ENTRY = re.compile(rf"^(?:\[?[\w.:]*\]?:)?{HOST_PORT}:\d+(?:-\d+)?(?:/\w+)?$")
-PUBLISHED = re.compile(rf"^\s*-?\s*published:\s*[\"']?{HOST_PORT}[\"']?\s*(?:#.*)?$")
-PORTS_KEY = re.compile(r"^(\s*)ports:\s*(.*)$")
+# `${VAR:-N}` and `${VAR-N}` publish N unless the variable is set; any other
+# interpolation is unknown here (`V`), so a host port written that way is skipped.
+DEFAULTED = re.compile(r"\$\{\w+:?-(\d+)\}")
+INTERPOLATED = re.compile(r"\$\{[^}]*\}")
+COMMENT = re.compile(r"(?:^|\s+)#.*$")
+SHORT_ENTRY = re.compile(r"^(?:.*:)?(\d+)(?:-(\d+))?:(?:\d+|V)(?:-\d+)?(?:/\w+)?$")
+PUBLISHED = re.compile(r"(?:^|[{,\s])[\"']?published[\"']?:\s*[\"']?(\d+)(?:-(\d+))?[\"']?")
+PORTS_KEY = re.compile(r"^(\s*)[\"']?ports[\"']?:\s*(.*)$")
 
 
 def compose_files() -> list[Path]:
@@ -35,51 +37,52 @@ def compose_files() -> list[Path]:
     return found
 
 
-def host_ports(entry: str) -> list[int]:
-    """The fixed host ports a short-syntax `ports` entry publishes."""
-    entry = DEFAULTED.sub(r"\1", entry.split(" #", 1)[0].strip().strip("\"'"))
-    # Strip a host IP so `127.0.0.1:35456:4566` and `35456:4566` read the same.
-    parts = entry.rsplit(":", 2)
-    if len(parts) == 3:
-        entry = f"{parts[1]}:{parts[2]}"
-    match = SHORT_ENTRY.match(entry)
-    if not match:
-        return []
-    return [int(port) for port in match.groups() if port]
+def normalize(text: str) -> str:
+    return INTERPOLATED.sub("V", DEFAULTED.sub(r"\1", COMMENT.sub("", text))).strip()
+
+
+def host_ports(entry: str) -> list[tuple[int, int]]:
+    """The fixed host port ranges one `ports` entry publishes, short or long syntax."""
+    entry = entry.strip().removeprefix("-").strip()
+    ranges = [match.groups() for match in PUBLISHED.finditer(entry)]
+    short = SHORT_ENTRY.match(entry.strip("\"'"))
+    if short:
+        ranges.append(short.groups())
+    return [(int(first), int(last or first)) for first, last in ranges]
 
 
 def findings(path: Path) -> list[str]:
-    lines = path.read_text(encoding="utf-8").splitlines()
     out = []
-    in_ports: int | None = None
-    for number, line in enumerate(lines, 1):
+    block: int | None = None
+    flow: list[str] | None = None
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = normalize(raw)
+        indent = len(raw) - len(raw.lstrip())
         entries: list[str] = []
-        key = PORTS_KEY.match(line)
-        if key:
-            indent, rest = key.groups()
-            in_ports = None
-            if rest.startswith("["):
-                entries = [part for part in rest.strip("[] ").split(",") if part.strip()]
+        key = PORTS_KEY.match(raw)
+        if flow is not None:
+            flow.append(line)
+            if "]" in line:
+                entries, flow = re.split(r",(?![^{]*})", " ".join(flow).strip("[] ")), None
+        elif key:
+            rest = normalize(key.group(2))
+            block = None
+            if rest.startswith("[") and "]" not in rest:
+                flow = [rest]
+            elif rest.startswith("["):
+                entries = re.split(r",(?![^{]*})", rest.strip("[] "))
             elif not rest:
-                in_ports = len(indent)
-        elif in_ports is not None:
-            stripped = line.strip()
-            indent = len(line) - len(line.lstrip())
-            if not stripped or stripped.startswith("#"):
-                pass
-            elif indent > in_ports or (indent == in_ports and stripped.startswith("-")):
-                if stripped.startswith("-"):
-                    entries = [stripped[1:]]
+                block = len(key.group(1))
+        elif block is not None and line:
+            if indent > block or (indent == block and line.startswith("-")):
+                entries = [line]
             else:
-                in_ports = None
-        published = PUBLISHED.match(DEFAULTED.sub(r"\1", line))
-        ports = [port for entry in entries for port in host_ports(entry)]
-        if published:
-            ports.extend(int(port) for port in published.groups() if port)
-        for port in ports:
-            if port in EPHEMERAL:
+                block = None
+        for first, last in (port for entry in entries for port in host_ports(entry)):
+            if first <= EPHEMERAL_LAST and last >= EPHEMERAL_FIRST:
+                shown = first if first == last else f"range {first}-{last}"
                 out.append(
-                    f"{path.as_posix().removeprefix('./')}:{number}: host port {port} is in Linux's ephemeral "
+                    f"{path.as_posix().removeprefix('./')}:{number}: host port {shown} is in Linux's ephemeral "
                     "range 32768-60999, so an outbound connection can hold it; publish a port below 32768 "
                     "(clear of the 20000-31999 local stack windows) or let Docker pick one"
                 )

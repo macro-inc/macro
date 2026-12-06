@@ -28,6 +28,9 @@ services:
     ports:
       - target: 80
         published: 8080
+  env:
+    environment:
+      published: "40001"
 """
 
 
@@ -69,6 +72,23 @@ class ComposeHostPorts(unittest.TestCase):
         code, out = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("compose.yml:5: host port 45000", out)
+
+    def test_other_spellings_of_a_port_in_the_range_fail(self) -> None:
+        self.write(
+            "compose.yaml",
+            "services:\n"
+            "  a:\n    ports: # HTTP\n      - 40001:80\n"
+            '  b:\n    "ports": ["40002:80"]\n'
+            '  c:\n    ports: [\n      "40003:80",\n    ]\n'
+            '  d:\n    ports: [{target: 80, published: "40004"}]\n'
+            "  e:\n    ports:\n      - ${HOST_PORT-40005}:80\n      - 40006:${TARGET_PORT}\n"
+            "  f:\n    ports:\n      - 32000-61000:80\n",
+        )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        for line, port in [(4, "40001"), (6, "40002"), (10, "40003"), (12, "40004"), (15, "40005"), (16, "40006")]:
+            self.assertIn(f"compose.yaml:{line}: host port {port} ", out)
+        self.assertIn("compose.yaml:19: host port range 32000-61000 ", out)
 
     def test_files_that_are_not_compose_files_are_ignored(self) -> None:
         self.write("values.yaml", "ports:\n  - 40000:80\n")
