@@ -46,6 +46,15 @@ fn api(server: &MockServer) -> GoogleDriveApi {
 }
 
 async fn gateway_fixture(pool: sqlx::PgPool, vendor: &MockServer) -> (axum::Router, String) {
+    gateway_fixture_with_homes(pool, vendor, None).await
+}
+
+/// [`gateway_fixture`] with Slack Homes recording each tool call.
+async fn gateway_fixture_with_homes(
+    pool: sqlx::PgPool,
+    vendor: &MockServer,
+    slack_homes: Option<connect_api_connectors::domain::slack_home::SlackHomes>,
+) -> (axum::Router, String) {
     let scopes = vec![DRIVE_SCOPE.to_owned()];
     let app = App {
         id: AppId::parse("google_drive").unwrap(),
@@ -125,6 +134,7 @@ async fn gateway_fixture(pool: sqlx::PgPool, vendor: &MockServer) -> (axum::Rout
             Url::parse(&vendor.uri()).unwrap(),
         )
         .unwrap(),
+        slack_homes,
         ..Components::new(apps, repository.clone(), oauth).unwrap()
     });
     let key = repository
@@ -543,19 +553,21 @@ async fn gateway_records_each_tool_call_and_never_its_arguments() {
         )
         .mount(&vendor)
         .await;
-    let (router, key) = gateway_fixture(database.pool().clone(), &vendor).await;
-    let homes = connect_api_connectors::slack_home::SlackHomes::new(
+    let homes = connect_api_connectors::domain::slack_home::SlackHomes::new(
         Arc::new(connect_store::PgSlackHomeStore::new(
             database.pool().clone(),
         )),
-        connect_api_connectors::outbound::slack::SlackApi::with_base_url(
-            Url::parse(&vendor.uri()).unwrap(),
-        )
-        .unwrap(),
+        Arc::new(
+            connect_api_connectors::outbound::slack::SlackApi::with_base_url(
+                Url::parse(&vendor.uri()).unwrap(),
+            )
+            .unwrap(),
+        ),
         Arc::new(NoBots),
         &Url::parse("https://connect.example/").unwrap(),
     );
-    let router = router.layer(axum::Extension(homes));
+    let (router, key) =
+        gateway_fixture_with_homes(database.pool().clone(), &vendor, Some(homes)).await;
     connect(&router, &key).await;
 
     for (id, file) in [(1, "a"), (2, "missing")] {
@@ -593,4 +605,65 @@ async fn gateway_records_each_tool_call_and_never_its_arguments() {
             ("get_file_metadata".to_owned(), false)
         ]
     );
+}
+
+/// Every answered API connector request is one `mcp_request`, a tool's
+/// failure and a notification included; a refused one isn't.
+#[tokio::test]
+async fn each_api_connector_request_is_metered_once() {
+    let database = TestDatabase::new().await;
+    let vendor = MockServer::start().await;
+    Mock::given(path("/token"))
+        .respond_with(token_response("drive-token"))
+        .mount(&vendor)
+        .await;
+    Mock::given(path("/drive/v3/files/a"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id": "a"})))
+        .mount(&vendor)
+        .await;
+    Mock::given(path("/drive/v3/files/missing"))
+        .respond_with(
+            ResponseTemplate::new(404).set_body_json(json!({"error": {"message": "nope"}})),
+        )
+        .mount(&vendor)
+        .await;
+    let (router, key) = gateway_fixture(database.pool().clone(), &vendor).await;
+    connect(&router, &key).await;
+    let call = |id: u32, file: &str| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+            "name": "get_file_metadata", "arguments": {"fileId": file},
+        }})
+    };
+
+    for (expected, status, message) in [
+        (
+            1,
+            StatusCode::OK,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        ),
+        (2, StatusCode::OK, call(2, "a")),
+        (3, StatusCode::OK, call(3, "missing")),
+        (
+            4,
+            StatusCode::ACCEPTED,
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        ),
+    ] {
+        let (answered, _) = rpc(&router, &key, message.clone()).await;
+        assert_eq!(answered, status, "{message}");
+        assert_eq!(
+            crate::gateway_test::mcp_requests(&router, &key).await,
+            expected,
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_connection_that_needs_reauth_is_not_metered() {
+    let (_database, _vendor, router, key) = gateway_with_grant(OLD_SCOPES).await;
+    let (status, body) = list_tools(&router, &key).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "needs_reauth");
+    assert_eq!(crate::gateway_test::mcp_requests(&router, &key).await, 0);
 }

@@ -392,3 +392,131 @@ async fn initialize_past_the_handshake_is_asked_at_the_last_version_with_one() {
         "2025-06-18"
     );
 }
+
+/// The customer's `mcp_request` usage so far this period.
+pub(crate) async fn mcp_requests(app: &axum::Router, key: &str) -> u64 {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/account/usage")
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    json_response(response).await["totals"]["mcp_request"]
+        .as_u64()
+        .unwrap_or(0)
+}
+
+/// Every answered vendor request is one `mcp_request`: JSON, an event
+/// stream, and a request sent again after a refresh (one, not two).
+#[tokio::test]
+async fn each_vendor_mcp_request_is_metered_once() {
+    let database = TestDatabase::new().await;
+    let pool = database.pool().clone();
+    let vendor = vendor_server(ClientRegistration::OwnApp, 3600, false, 1).await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .and(header_matcher("authorization", "Bearer first-token"))
+        .and(body_string_contains("tools/list"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result": {"tools": []}})))
+        .expect(1)
+        .mount(&vendor)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .and(header_matcher("authorization", "Bearer first-token"))
+        .and(body_string_contains("ping"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string("event: message\ndata: {\"result\":{}}\n\n"),
+        )
+        .expect(1)
+        .mount(&vendor)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .and(header_matcher("authorization", "Bearer first-token"))
+        .and(body_string_contains("tools/call"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1)
+        .mount(&vendor)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .and(header_matcher("authorization", "Bearer refreshed-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result": {}})))
+        .expect(1)
+        .mount(&vendor)
+        .await;
+    let (app, key, _) = connected(pool, &vendor).await;
+    assert_eq!(mcp_requests(&app, &key).await, 0);
+
+    for (expected, message) in [
+        (
+            1,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        ),
+        (2, json!({"jsonrpc": "2.0", "id": 2, "method": "ping"})),
+        (
+            3,
+            json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "read"}}),
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(request(Method::POST, &key, Body::from(message.to_string())))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{message}");
+        response.into_body().collect().await.unwrap();
+        assert_eq!(mcp_requests(&app, &key).await, expected, "{message}");
+    }
+    vendor.verify().await;
+}
+
+/// A request the gateway answers with its own error is not metered: no
+/// connection (404), and a vendor that refuses the refreshed token too (502).
+#[tokio::test]
+async fn failed_vendor_mcp_requests_are_not_metered() {
+    let database = TestDatabase::new().await;
+    let pool = database.pool().clone();
+    let vendor = vendor_server(ClientRegistration::OwnApp, 3600, false, 1).await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(2)
+        .mount(&vendor)
+        .await;
+    let (app, key, _) = connected(pool, &vendor).await;
+    let body =
+        || Body::from(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string());
+
+    let not_connected = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/users/user-b/mcp/testapp")
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(body())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(not_connected.status(), StatusCode::NOT_FOUND);
+    let refused = app
+        .clone()
+        .oneshot(request(Method::POST, &key, body()))
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(mcp_requests(&app, &key).await, 0);
+    vendor.verify().await;
+}
