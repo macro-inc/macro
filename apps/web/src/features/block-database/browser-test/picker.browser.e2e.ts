@@ -119,6 +119,11 @@ async function fixture(page: Page, createGate?: Promise<void>) {
       const id = /\/databases\/([^/]+)$/.exec(path)?.[1];
       if (id) {
         const detail = details.get(id);
+        if (detail?.database.trashed_at) {
+          // As the service does: a trashed database has no detail.
+          await route.fulfill({ status: 404, json: { message: 'not found' } });
+          return;
+        }
         if (detail) {
           await route.fulfill({ json: detail });
           return;
@@ -373,6 +378,8 @@ test('undo trashes a newly created database and redo restores it', async ({
     { kind: 'trash', id: databaseId },
     { kind: 'restore', id: databaseId },
   ]);
+  // The restored database loads again, not a missing-database fallback.
+  await expect(card.getByRole('grid')).toBeVisible();
 });
 
 test('arrow keys highlight an existing row and Enter embeds it', async ({

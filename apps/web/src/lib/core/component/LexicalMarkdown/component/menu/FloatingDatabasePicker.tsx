@@ -273,7 +273,8 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
       if (result.isErr()) {
         span.setAttr('error', 'create_failed');
         toast.failure(t('markdownEditor.databasePickerCreateFailed'));
-        if (isCurrent(saving)) cancel(true);
+        // Put the caret back only if nobody took focus while this ran.
+        if (isCurrent(saving)) cancel(isFocusUnclaimed(undefined));
         return;
       }
       const databaseId = result.value;
@@ -303,7 +304,7 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
         return;
       }
       span.setAttr('embed.inserted', true);
-      created?.add(databaseId);
+      created?.add(databaseId, embedded.value);
     });
   };
 

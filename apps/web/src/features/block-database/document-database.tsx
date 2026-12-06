@@ -66,41 +66,46 @@ export function DocumentDatabase(props: {
   const detail = useDatabaseDetailQuery(() => databaseId);
   const location = () => props.params ?? {};
   const [drafting, setDrafting] = createSignal(props.mountFocus === 'title');
-  const [wantsFirstCell, setWantsFirstCell] = createSignal(
-    props.mountFocus === 'firstCell'
-  );
+  /** A pending first-cell handoff, and where focus was when it was asked for. */
+  const [firstCellRequest, setFirstCellRequest] = createSignal<{
+    from: Element | null;
+  }>();
+  if (props.mountFocus === 'firstCell')
+    setFirstCellRequest({ from: document.activeElement });
   let card: HTMLDivElement | undefined;
   const editor = useContext(LexicalWrapperContext)?.editor;
-  // Only take focus nobody else has. Inserting the card clears the editor's
-  // selection, but its root keeps DOM focus: that still counts as free.
-  const canTakeFocus = () =>
-    isFocusUnclaimed(card) ||
-    (!!editor &&
-      editor.getRootElement() === document.activeElement &&
-      editor.getEditorState().read(() => $getSelection() === null));
+  // Inserting the card clears the editor's selection, but its root keeps DOM
+  // focus: that still counts as free.
+  const isEditorRootFree = () =>
+    !!editor &&
+    editor.getRootElement() === document.activeElement &&
+    editor.getEditorState().read(() => $getSelection() === null);
+  // Only take focus nobody else has.
+  const canTakeFocus = () => isFocusUnclaimed(card) || isEditorRootFree();
+  /** Focus is still where the handoff was asked from, or nowhere. */
+  const isFreeSince = (from: Element | null) => () => {
+    const active = document.activeElement;
+    return (
+      active === from ||
+      !active ||
+      active === document.body ||
+      active === card ||
+      isEditorRootFree()
+    );
+  };
   const owner = getOwner();
-  // The grid hands over its actions once it mounts, after the title focus.
-  // By then the person may be elsewhere: only take focus nobody else has.
+  // The grid hands over its actions once it mounts, and its rows load after
+  // that: the person may have moved, even within the card, at either point.
   createEffect(() => {
     const actions = recordActions();
-    if (!wantsFirstCell() || !actions) return;
-    setWantsFirstCell(false);
-    if (!canTakeFocus()) return;
-    // While rows load the person may move within the card too: only the focus
-    // the handoff started from, or none, is still free once they are in.
-    const from = document.activeElement;
-    const stillFree = () => {
-      const active = document.activeElement;
-      return (
-        active === from ||
-        !active ||
-        active === document.body ||
-        active === card
-      );
-    };
+    const request = firstCellRequest();
+    if (!request || !actions) return;
+    setFirstCellRequest(undefined);
+    const isFree = isFreeSince(request.from);
+    if (!isFree()) return;
     // The wait for rows must outlive this effect, which reruns right away.
     fireAndForget(
-      runWithOwner(owner, () => actions.focusFirstCell(stillFree)) ??
+      runWithOwner(owner, () => actions.focusFirstCell(isFree)) ??
         Promise.resolve(),
       'database-view'
     );
@@ -123,7 +128,9 @@ export function DocumentDatabase(props: {
   const exitDraft = (exit: DraftTitleExit) => {
     setDrafting(false);
     match(exit)
-      .with('firstCell', () => setWantsFirstCell(true))
+      .with('firstCell', () =>
+        setFirstCellRequest({ from: document.activeElement })
+      )
       .with('leave', () => props.onLeave?.())
       .with('blur', () => undefined)
       .exhaustive();

@@ -21,13 +21,14 @@ export function DatabaseDraftTitle(props: {
 }) {
   let input!: HTMLInputElement;
   let asked = UNTITLED;
+  let edited = false;
   let exited = false;
 
-  /** `final` sends a typed name again: an earlier save of it may have failed. */
+  /** `final` sends an edited name again: an earlier save of it may have failed. */
   const save = (final = false) => {
     rename.clear();
     const next = input.value.trim() || UNTITLED;
-    if (next === asked && !(final && next !== UNTITLED)) return;
+    if (next === asked && !(final && edited)) return;
     asked = next;
     props.onRename(next);
   };
@@ -54,7 +55,10 @@ export function DatabaseDraftTitle(props: {
       data-1p-ignore
       class="field-sizing-content w-full min-w-0 truncate bg-transparent text-[15px] leading-5 font-semibold outline-none placeholder:text-ink-placeholder"
       placeholder={UNTITLED}
-      onInput={() => rename()}
+      onInput={() => {
+        edited = true;
+        rename();
+      }}
       onBlur={() => exit('blur')}
       onKeyDown={(event) => {
         if (event.isComposing) return;

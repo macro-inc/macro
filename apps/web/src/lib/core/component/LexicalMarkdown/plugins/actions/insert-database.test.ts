@@ -342,6 +342,41 @@ describe('embedding a chosen database at a pending embed', () => {
     });
   });
 
+  it('keeps a caret placed meanwhile in the text the card splits off', async () => {
+    const { editor, anchor } = anchored();
+    const root = editor.getRootElement();
+    if (!root) throw new Error('No root');
+    root.contentEditable = 'true';
+    root.tabIndex = 0;
+    document.body.append(root);
+    const rect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    root.focus();
+    // "Before. |After." was captured; they moved on to "Before. Af|ter.".
+    editor.update(
+      () => {
+        const text = $getRoot().getFirstDescendant();
+        if (!$isTextNode(text)) throw new Error('Missing text');
+        text.select(10, 10);
+      },
+      { discrete: true }
+    );
+    await embedDatabase(editor, {
+      anchor,
+      databaseId: 'db-1',
+      name: 'Untitled database',
+      mountFocus: 'title',
+    });
+    root.remove();
+    Range.prototype.getBoundingClientRect = rect;
+    editor.read(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) throw new Error('No caret');
+      expect(selection.anchor.getNode().getTextContent()).toBe('After.');
+      expect(selection.anchor.offset).toBe(2);
+    });
+  });
+
   it('embeds after the block, not at a stale offset, once its text changed', async () => {
     const { editor, anchor } = anchored();
     // A collaborator types before the caret: the saved offset now points mid-word.

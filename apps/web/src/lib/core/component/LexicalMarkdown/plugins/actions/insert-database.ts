@@ -96,6 +96,10 @@ export async function embedDatabase(
       const prior = $getSelection();
       const kept = typing && $isRangeSelection(prior) ? prior.clone() : null;
       if (!$restorePendingEmbedSelection(params.anchor)) return;
+      const at = $getSelection();
+      const split = $isRangeSelection(at)
+        ? { key: at.anchor.key, offset: at.anchor.offset }
+        : undefined;
       const mention = $createDocumentMentionNode({
         documentId: params.databaseId,
         documentName: params.name,
@@ -111,6 +115,19 @@ export async function embedDatabase(
         card.insertAfter(next);
       }
       if (claimed) {
+        if (kept && split) {
+          // Text after the card moved into the block that follows it.
+          const tail = $isElementNode(next) ? next.getFirstDescendant() : null;
+          for (const point of [kept.anchor, kept.focus]) {
+            const moved =
+              point.type === 'text' &&
+              point.key === split.key &&
+              point.offset > split.offset &&
+              $isTextNode(tail);
+            if (moved)
+              point.set(tail.getKey(), point.offset - split.offset, 'text');
+          }
+        }
         $setSelection(kept && $isSelectionAttached(kept) ? kept : null);
         return;
       }

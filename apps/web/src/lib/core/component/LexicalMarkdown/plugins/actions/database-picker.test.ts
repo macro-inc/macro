@@ -93,18 +93,20 @@ function documentEditor() {
 }
 
 function addCard(editor: LexicalEditor, databaseId: string) {
+  let key = '';
   editor.update(
     () => {
-      $getRoot().append(
-        $createDocumentCardNode({
-          documentId: databaseId,
-          documentName: 'Untitled database',
-          blockName: 'database',
-        })
-      );
+      const card = $createDocumentCardNode({
+        documentId: databaseId,
+        documentName: 'Untitled database',
+        blockName: 'database',
+      });
+      $getRoot().append(card);
+      key = card.getKey();
     },
     { discrete: true }
   );
+  return key;
 }
 
 function removeCards(editor: LexicalEditor, tag?: string) {
@@ -181,8 +183,7 @@ describe('trashing a created database on undo', () => {
 
   it('trashes when Undo removes the embed and restores when Redo returns it', async () => {
     const { editor, trash, restore, created } = tracked();
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     expect(
       editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
@@ -196,8 +197,7 @@ describe('trashing a created database on undo', () => {
 
   it('trashes when a collaborative Undo removes the embed in its next update', () => {
     const { editor, trash, created } = tracked('collaborative');
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.dispatchCommand(CAN_UNDO_COMMAND, true);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     removeCards(editor, COLLABORATION_TAG);
@@ -206,16 +206,14 @@ describe('trashing a created database on undo', () => {
 
   it('leaves the database alone when the embed is deleted without Undo', () => {
     const { editor, trash, created } = tracked();
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     removeCards(editor);
     expect(trash).not.toHaveBeenCalled();
   });
 
   it('ignores a collaborator removing the embed after an Undo of something else', async () => {
     const { editor, trash, created } = tracked();
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.update(
       () =>
         $getRoot().append($createParagraphNode().append($createTextNode('x'))),
@@ -230,8 +228,7 @@ describe('trashing a created database on undo', () => {
 
   it('ignores a collaborator removing the embed after an Undo with nothing to undo', () => {
     const { editor, trash, created } = tracked('collaborative');
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.dispatchCommand(CAN_UNDO_COMMAND, false);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     removeCards(editor, COLLABORATION_TAG);
@@ -240,8 +237,7 @@ describe('trashing a created database on undo', () => {
 
   it('ignores a step whose update never arrived in time', () => {
     const { editor, trash, created, advance } = tracked('collaborative');
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.dispatchCommand(CAN_UNDO_COMMAND, true);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     advance(5000);
@@ -259,16 +255,27 @@ describe('trashing a created database on undo', () => {
   it('keeps the database while another embed of it remains', () => {
     const { editor, trash, created } = tracked();
     addCard(editor, 'db-1');
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps the database when Undo removes a later embed of it', () => {
+    const { editor, trash, created } = tracked();
+    created.add('db-1', addCard(editor, 'db-1'));
+    removeCards(editor);
+    // Picked again as an existing database: a new embed, not its creation.
+    addCard(editor, 'db-1');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
     expect(trash).not.toHaveBeenCalled();
   });
 
   it('keeps the database when Undo of an expand leaves its mention', () => {
     const { editor, trash, created } = tracked();
-    addCard(editor, 'db-1');
-    created.add('db-1');
+    created.add('db-1', addCard(editor, 'db-1'));
     const swap = (to: 'mention' | 'card') =>
       editor.update(
         () => {
