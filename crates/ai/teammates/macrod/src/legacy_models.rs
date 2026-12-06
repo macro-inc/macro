@@ -18,7 +18,7 @@ use agent_client_protocol::schema::v1::{
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption,
     SessionConfigValueId,
 };
-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
+use agent_runtime_protocol_core::action::MODEL_CONFIG_ID;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
