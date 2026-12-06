@@ -11,6 +11,7 @@ const port = process.env.PPTX_BROWSER_PORT ?? '3018';
 export default defineConfig({
   testDir: directory,
   testMatch: '*.browser.e2e.ts',
+  globalSetup: './wasm-check.ts',
   outputDir: `${directory}/test-results`,
   timeout: 90_000,
   expect: { timeout: 20_000 },
