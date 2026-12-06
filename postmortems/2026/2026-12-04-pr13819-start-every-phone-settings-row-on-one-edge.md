@@ -6,10 +6,8 @@ area: "calendar"
 crates:
   - "web"
 paths:
-  - "apps/web/AGENTS.md"
   - "apps/web/src/features/calendar-view/views/mobile/calendar-settings-page.tsx"
   - "apps/web/src/features/calendar-view/views/mobile/calendar-settings-parts.tsx"
-  - "apps/web/src/features/calendar/AGENTS.md"
   - "apps/web/src/features/calendar/browser-test/settings-language.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/settings-routes.ts"
   - "apps/web/src/features/calendar/browser-test/settings-rows.browser.e2e.ts"
@@ -57,7 +55,7 @@ A dev walk of the phone settings page at 390px.
 390px with touch and measures where each card row's first word, icon or
 checkbox starts, on the page and on its Busy calendars page; it fails naming
 any row off the shared edge. It failed on the five rows above before the fix.
-The calendar `AGENTS.md` says a single-button row is a
+The Calendar agent guide says a single-button row is a
 `CalendarSettingsButtonRow`, never a button nested in a `CalendarSettingsRow`.
 
 ## Prior art
