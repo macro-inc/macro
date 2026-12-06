@@ -157,6 +157,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/engines/docx_engine_wasm": "wasm",
     "crates/engines/fig_engine": "not_hexagonal",
     "crates/engines/fig_engine_wasm": "wasm",
+    "crates/engines/font_db": "not_hexagonal",
     "crates/engines/illustrator_engine": "not_hexagonal",
     "crates/engines/pptx_engine": "not_hexagonal",
     "crates/engines/pptx_engine_wasm": "wasm",
