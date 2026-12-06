@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE agent_browser_proxies p\n            SET last_checked_at = now()\n            FROM (\n                SELECT id\n                FROM agent_browser_proxies\n                WHERE status IN ('healthy', 'bad')\n                  AND (expires_at IS NULL OR expires_at > now())\n                  AND (\n                      last_checked_at IS NULL\n                      OR last_checked_at < now() - $1::bigint * interval '1 second'\n                  )\n                ORDER BY last_checked_at NULLS FIRST, id\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            ) due\n            WHERE p.id = due.id\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
+  "query": "\n            SELECT id, scheme, host, port, country,\n                   credentials_ciphertext AS \"credentials_ciphertext: KmsCiphertext\",\n                   kms_key_id AS \"kms_key_id: KmsKeyArn\",\n                   encryption_version AS \"encryption_version: SchemeVersion\",\n                   expires_at, generation\n            FROM agent_browser_proxies\n            WHERE lease_agent_id = $1\n              AND status = 'healthy'\n              AND (expires_at IS NULL OR expires_at > now())\n            ",
   "describe": {
     "columns": [
       {
@@ -30,17 +30,17 @@
       },
       {
         "ordinal": 5,
-        "name": "credentials_ciphertext",
+        "name": "credentials_ciphertext: KmsCiphertext",
         "type_info": "Bytea"
       },
       {
         "ordinal": 6,
-        "name": "kms_key_id",
+        "name": "kms_key_id: KmsKeyArn",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "encryption_version",
+        "name": "encryption_version: SchemeVersion",
         "type_info": "Int2"
       },
       {
@@ -56,8 +56,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -73,5 +72,5 @@
       false
     ]
   },
-  "hash": "63bfd9ed4f0bda44fe035703fe62924c37419e0338704c2ed7396732b2ccb25b"
+  "hash": "c5d2c2792ef9e58a8bf054a8433fe4dbe4679c9609b907e8af885fdc33a6d511"
 }
