@@ -6,6 +6,7 @@
  */
 
 import type {
+  BackgroundOutline,
   FillKind,
   FillSpec,
   GradientOutline,
@@ -67,4 +68,20 @@ export function mergeFill(patch: FillPatch, current: CurrentFill): FillSpec {
 /** Transparency in percent, as the pane shows it: 0 for an opaque fill. */
 export function transparencyOf(alpha: number | undefined) {
   return alpha === undefined ? 0 : Math.round((1 - alpha) * 100);
+}
+
+/**
+ * A slide background as `setBackground` takes it: `null` when the slide
+ * follows its layout, `undefined` for a picture, pattern or radial gradient,
+ * which a fill spec cannot express.
+ */
+export function backgroundFill(
+  bg: BackgroundOutline
+): FillSpec | null | undefined {
+  if (!bg.own) return null;
+  if (bg.kind === 'none') return { kind: 'none' };
+  if (bg.kind === 'solid' && bg.color) return mergeFill({ kind: 'solid' }, bg);
+  if (bg.kind === 'gradient' && bg.gradient?.angle !== undefined)
+    return mergeFill({ kind: 'gradient' }, bg);
+  return undefined;
 }

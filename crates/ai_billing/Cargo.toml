@@ -16,9 +16,11 @@ async-stripe = { workspace = true, default-features = false, features = [
   "checkout",
   "runtime-tokio-hyper",
 ] }
+async-trait = { workspace = true }
 authentication_service_client = { path = "../authentication_service_client" }
 axum = { workspace = true }
 chrono = { workspace = true }
+futures = { workspace = true }
 macro_authorization = { path = "../macro_authorization", default-features = false, features = [
   "axum",
 ] }

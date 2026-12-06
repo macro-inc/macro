@@ -28,6 +28,53 @@ pub struct ImapMailboxGateway {
     pub health: email::outbound::mailbox_pg::PgMailboxSync,
 }
 
+/// Inbox credentials whose `$` tags stay, so their server is read only once.
+static KEYWORD_CLEANUP_SKIPPED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<(uuid::Uuid, i64)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+impl ImapMailboxGateway {
+    /// Drop the `$` keywords this inbox imported as tags before they were
+    /// recognized as the server's. Gmail labels are tags even when they start
+    /// with `$`, so a Gmail account, or one whose server is unknown, is left as is.
+    #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
+    async fn prune_internal_keyword_tags(&self, mailbox: MailboxKey) -> Result<(), EmailApiError> {
+        let unavailable = |_| EmailApiError::Transient {
+            message: "IMAP keyword cleanup unavailable".into(),
+        };
+        let credentials = (mailbox.link_id, mailbox.grant_generation);
+        if KEYWORD_CLEANUP_SKIPPED
+            .lock()
+            .is_ok_and(|set| set.contains(&credentials))
+        {
+            return Ok(());
+        }
+        if !self
+            .health
+            .has_internal_keyword_labels(mailbox.link_id)
+            .await
+            .map_err(unavailable)?
+        {
+            return Ok(());
+        }
+        let settings = self.engine.mail_settings(binding(mailbox)).await;
+        let settings = self.record(mailbox, settings).await?;
+        if settings
+            .features
+            .is_none_or(|features| features.gmail_extensions)
+        {
+            if let Ok(mut set) = KEYWORD_CLEANUP_SKIPPED.lock() {
+                set.insert(credentials);
+            }
+            return Ok(());
+        }
+        self.health
+            .prune_internal_keyword_labels(mailbox)
+            .await
+            .map_err(unavailable)
+    }
+}
+
 pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
     models::Binding {
         link_id: mailbox.link_id,
@@ -217,6 +264,10 @@ impl MailboxGateway for ImapMailboxGateway {
     }
     async fn admitted_requests(&self, _mailbox: MailboxKey) -> Option<u64> {
         None
+    }
+    async fn after_catalog(&self, mailbox: MailboxKey) {
+        // Convergent cleanup; a failure is retried by the next catalog pass.
+        let _ = self.prune_internal_keyword_tags(mailbox).await;
     }
 }
 

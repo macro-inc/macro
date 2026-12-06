@@ -4,8 +4,9 @@
 //! A presentation's `p:embeddedFontLst` points at `.fntdata` parts, which
 //! come in three shapes:
 //! - Embedded OpenType (EOT), which PowerPoint writes: a header, then the
-//!   font, optionally XOR-encrypted with `0x50` or MicroType Express
-//!   compressed (<https://www.w3.org/submissions/EOT/>).
+//!   font, optionally XOR-encrypted with `0x50` and MicroType Express
+//!   compressed (<https://www.w3.org/submissions/EOT/>; decompressed by
+//!   `font_db::mtx`).
 //! - A plain TrueType or OpenType file, which Google Slides and most
 //!   generators write.
 //! - The ECMA-376 obfuscation Word uses for `.odttf`: the first 32 bytes
@@ -33,9 +34,7 @@ pub enum Embedding {
 /// Why an embedded font file could not be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnwrapError {
-    /// MicroType Express compressed EOT, which the engine does not decode.
-    Compressed,
-    /// Not a font in any of the known shapes.
+    /// Not a font in any of the known shapes, or a damaged one.
     Unrecognized,
 }
 
@@ -87,14 +86,18 @@ fn unwrap_eot(bytes: &[u8]) -> Option<Result<Vec<u8>, UnwrapError>> {
     if start < EOT_FIXED_HEADER {
         return Some(Err(UnwrapError::Unrecognized));
     }
-    if flags & EOT_COMPRESSED != 0 {
-        return Some(Err(UnwrapError::Compressed));
-    }
     let mut data = bytes.get(start..end)?.to_vec();
     if flags & EOT_XOR_ENCRYPTED != 0 {
         for b in &mut data {
             *b ^= EOT_XOR_KEY;
         }
+    }
+    // Compressed after the XOR is undone.
+    if flags & EOT_COMPRESSED != 0 {
+        let Some(sfnt) = font_db::mtx::decompress(&data) else {
+            return Some(Err(UnwrapError::Unrecognized));
+        };
+        data = sfnt;
     }
     Some(if is_sfnt(&data) {
         Ok(data)
@@ -144,14 +147,20 @@ pub fn unwrap(bytes: &[u8], obfuscation_key: Option<&str>) -> Result<Vec<u8>, Un
     if let Some(result) = unwrap_eot(bytes) {
         return result;
     }
-    if is_sfnt(bytes) {
+    // A plain font passes through only when it parses: obfuscation can
+    // leave the first four bytes looking like a font's.
+    if is_sfnt(bytes) && crate::font::has_usable_face(bytes) {
         return Ok(bytes.to_vec());
     }
     if let Some(key) = obfuscation_key.and_then(guid_bytes) {
         let data = deobfuscate(bytes, &key);
-        if is_sfnt(&data) {
+        if is_sfnt(&data) && crate::font::has_usable_face(&data) {
             return Ok(data);
         }
+    }
+    if is_sfnt(bytes) {
+        // Damaged: the caller reports it unreadable.
+        return Ok(bytes.to_vec());
     }
     Err(UnwrapError::Unrecognized)
 }
@@ -172,15 +181,16 @@ pub fn embedding(sfnt: &[u8]) -> Embedding {
         .table_records()
         .iter()
         .any(|record| record.tag() == os2_tag);
-    let fs_type = if has_os2 {
+    let (version, fs_type) = if has_os2 {
         match font.os2() {
-            Ok(os2) => os2.fs_type(),
+            Ok(os2) => (os2.version(), os2.fs_type()),
             Err(_) => return Embedding::Restricted,
         }
     } else {
-        0
+        (0, 0)
     };
-    if fs_type & BITMAP_ONLY != 0 {
+    // Versions 0 and 1 define only bits 0-3; later bits must be ignored.
+    if version >= 2 && fs_type & BITMAP_ONLY != 0 {
         Embedding::Restricted
     } else if fs_type & 0x000F == 0 {
         Embedding::Installable
