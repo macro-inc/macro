@@ -13,6 +13,7 @@ import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { createGoogleFontSource } from '@core/fonts/google-source';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   CollabEntries,
   CollabFormat,
@@ -23,6 +24,10 @@ import type {
 import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from '../components/editor-layout';
 import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
@@ -37,6 +42,7 @@ import {
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../queries/presentation-engine';
+import { PhoneEditorLayout } from '../views/mobile/editor-layout';
 import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
@@ -366,9 +372,15 @@ function Fixture() {
             <PaneFrameContext.Provider
               value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
             >
-              <PptxEditorProvider context={context(e)}>
-                <PptxEditor />
-              </PptxEditorProvider>
+              <EditorLayoutContext.Provider
+                value={
+                  params.has('phone') ? PhoneEditorLayout : DesktopEditorLayout
+                }
+              >
+                <PptxEditorProvider context={context(e)}>
+                  <PptxEditor />
+                </PptxEditorProvider>
+              </EditorLayoutContext.Provider>
             </PaneFrameContext.Provider>
           )}
         </Show>
@@ -391,6 +403,9 @@ function HotkeyHost(props: { children: JSX.Element }) {
 }
 
 const params = new URLSearchParams(location.search);
+// As the app's boot does, so `touch:` styles apply under touch emulation.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
 // `?theme=Macro Light` (or another theme's name) draws the editor in it.
 const theme = params.get('theme');
 if (theme) applyTheme(theme);

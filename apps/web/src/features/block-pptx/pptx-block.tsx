@@ -43,6 +43,10 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from './components/editor-layout';
 import { PaneFrameContext, SidePaneFrame } from './components/pane-controls';
 import { PptxSkeleton } from './components/pptx-skeleton';
 import {
@@ -70,6 +74,7 @@ import {
   initializePresentationSync,
   presentationSyncExists,
 } from './queries/presentation-sync';
+import { PhoneEditorLayout } from './views/mobile/editor-layout';
 import { SheetPaneFrame } from './views/mobile/pane-sheet';
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
@@ -381,33 +386,37 @@ export default function PptxBlock(props: { share?: string }) {
           <PaneFrameContext.Provider
             value={isMobile() ? SheetPaneFrame : SidePaneFrame}
           >
-            <Show when={data()} keyed>
-              {(d) => (
-                <Show
-                  when={d.bytes}
-                  fallback={
-                    <DownloadOnly
-                      onDownload={() =>
-                        fireAndForget(downloadCurrent(), 'pptx-download')
-                      }
-                    />
-                  }
-                >
-                  {(bytes) => (
-                    <CollaborativePresentationHost
-                      documentId={documentId}
-                      stored={{
-                        bytes: bytes(),
-                        version: d.documentMetadata.documentVersionId,
-                      }}
-                      canEdit={canEdit}
-                      fileName={downloadName}
-                      onEngine={setEngine}
-                    />
-                  )}
-                </Show>
-              )}
-            </Show>
+            <EditorLayoutContext.Provider
+              value={isMobile() ? PhoneEditorLayout : DesktopEditorLayout}
+            >
+              <Show when={data()} keyed>
+                {(d) => (
+                  <Show
+                    when={d.bytes}
+                    fallback={
+                      <DownloadOnly
+                        onDownload={() =>
+                          fireAndForget(downloadCurrent(), 'pptx-download')
+                        }
+                      />
+                    }
+                  >
+                    {(bytes) => (
+                      <CollaborativePresentationHost
+                        documentId={documentId}
+                        stored={{
+                          bytes: bytes(),
+                          version: d.documentMetadata.documentVersionId,
+                        }}
+                        canEdit={canEdit}
+                        fileName={downloadName}
+                        onEngine={setEngine}
+                      />
+                    )}
+                  </Show>
+                )}
+              </Show>
+            </EditorLayoutContext.Provider>
           </PaneFrameContext.Provider>
         </div>
       </div>

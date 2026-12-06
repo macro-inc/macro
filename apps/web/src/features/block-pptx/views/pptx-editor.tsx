@@ -56,7 +56,9 @@ import {
   onMount,
   Show,
   untrack,
+  useContext,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import {
   AnimationPane,
   AnimationPreview,
@@ -74,6 +76,7 @@ import { CommentsPane } from '../components/comments-pane';
 import { CropOverlay } from '../components/crop-overlay';
 import { DeckSetupDialogs } from '../components/deck-setup-dialogs';
 import { EditPointsOverlay } from '../components/edit-points-overlay';
+import { EditorLayoutContext } from '../components/editor-layout';
 import { EquationEditorPanel } from '../components/equation-editor';
 import { ExportDialog } from '../components/export-dialog';
 import { FindReplace } from '../components/find-replace';
@@ -289,6 +292,8 @@ const ChartDataPanel = lazy(() => import('./chart-data-panel'));
 
 export function PptxEditor() {
   const context = usePptxEditorContext();
+  // The arrangement of the regions: desktop, or the phone's (chosen by the block's entry).
+  const layout = useContext(EditorLayoutContext);
   const { engine } = context;
   const readonly = () => !context.canEdit();
 
@@ -593,8 +598,11 @@ export function PptxEditor() {
 
   // ---- equations -------------------------------------------------------------
 
-  /** Switches the ribbon to a tab (set once the ribbon is built). */
-  let showRibbonTab: (id: string) => void = () => {};
+  /**
+   * Switches the ribbon to a tab. The ribbon replaces this once it is built;
+   * a layout without one (phones) follows `ribbonTab` instead.
+   */
+  let showRibbonTab: (id: string) => void = (id) => setRibbonTab(id);
   /** The equation the text selection covers, as laid out. */
   const selectedEq = createMemo(
     () => {
@@ -3043,7 +3051,7 @@ export function PptxEditor() {
   // ---- slide rail menu -----------------------------------------------------
 
   /** The slide rail, or with `grid` the slide sorter. */
-  const Slides = (props: { grid?: boolean }) => (
+  const Slides = (props: { grid?: boolean; strip?: boolean }) => (
     <>
       <Show when={session.outline()}>
         {(deck) => (
@@ -3057,6 +3065,7 @@ export function PptxEditor() {
             readonly={readonly()}
             selectedIds={selectedSlideIds()}
             grid={props.grid}
+            strip={props.strip}
             onSelect={selectSlide}
             onSelectAll={selectAllSlides}
             onOpen={props.grid ? openFromSorter : undefined}
@@ -3299,130 +3308,161 @@ export function PptxEditor() {
           />
         </div>
       </Show>
-      <Ribbon
+      <Dynamic
+        component={layout}
         env={env}
         tabs={tabs()}
-        active={ribbonTab()}
-        keepFocus={!!editor.editing()}
-        tabsOnlyStorage={context.ribbonTabsOnly}
+        readonly={readonly()}
+        sorterActive={sorter()}
+        canUndo={session.history().canUndo}
+        canRedo={session.history().canRedo}
+        onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        activeTab={ribbonTab()}
         onTabChange={setRibbonTab}
-        controller={(set) => {
-          showRibbonTab = set;
+        masterActive={!!masterActive()}
+        keepFocus={!!editor.editing()}
+        onNewSlide={() =>
+          fireAndForget(
+            masterActive() ? master.insertLayout() : commands.addSlide(),
+            'pptx-editor'
+          )
+        }
+        saveLabel={saveLabel()}
+        saveFailed={session.saveState() === 'error'}
+        onSave={() => {
+          session.save().catch(() => {});
         }}
-        start={
-          <Show when={!readonly()}>
-            <RibbonButton
-              aria-label="Undo"
-              tooltip="Undo (⌘Z)"
-              disabled={!session.history().canUndo}
-              onClick={() => fireAndForget(undo(), 'pptx-editor')}
-            >
-              <ArrowCounterClockwise />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Redo"
-              tooltip="Redo (⇧⌘Z)"
-              disabled={!session.history().canRedo}
-              onClick={() => fireAndForget(redo(), 'pptx-editor')}
-            >
-              <ArrowClockwise />
-            </RibbonButton>
-            <div class="mx-1 h-4 w-px bg-edge-muted" />
+        onPrint={() => setPrinting(true)}
+        onExport={() => setExporting(true)}
+        onDownload={() => fireAndForget(download(), 'pptx-download')}
+        onRedo={() => fireAndForget(redo(), 'pptx-editor')}
+        ribbon={
+          <Ribbon
+            env={env}
+            tabs={tabs()}
+            active={ribbonTab()}
+            keepFocus={!!editor.editing()}
+            tabsOnlyStorage={context.ribbonTabsOnly}
+            onTabChange={setRibbonTab}
+            controller={(set) => {
+              showRibbonTab = set;
+            }}
+            start={
+              <Show when={!readonly()}>
+                <RibbonButton
+                  aria-label="Undo"
+                  tooltip="Undo (⌘Z)"
+                  disabled={!session.history().canUndo}
+                  onClick={() => fireAndForget(undo(), 'pptx-editor')}
+                >
+                  <ArrowCounterClockwise />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Redo"
+                  tooltip="Redo (⇧⌘Z)"
+                  disabled={!session.history().canRedo}
+                  onClick={() => fireAndForget(redo(), 'pptx-editor')}
+                >
+                  <ArrowClockwise />
+                </RibbonButton>
+                <div class="mx-1 h-4 w-px bg-edge-muted" />
+              </Show>
+            }
+            end={
+              <div class="flex items-center gap-1">
+                <Show when={!readonly()}>
+                  <button
+                    type="button"
+                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
+                    data-testid="pptx-save-state"
+                    title="Save (⌘S)"
+                    onClick={() => {
+                      session.save().catch(() => {});
+                    }}
+                  >
+                    <Show
+                      when={session.saveState() === 'error'}
+                      fallback={<CloudCheck class="size-3.5" />}
+                    >
+                      <WarningIcon class="size-3.5 text-failure" />
+                    </Show>
+                    {saveLabel()}
+                  </button>
+                </Show>
+                <RibbonButton
+                  aria-label="Print"
+                  tooltip="Print or save as PDF (⌘P)"
+                  data-testid="pptx-print-open"
+                  onClick={() => setPrinting(true)}
+                >
+                  <Printer />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Export"
+                  tooltip="Export slides as pictures"
+                  data-testid="pptx-export-open"
+                  onClick={() => setExporting(true)}
+                >
+                  <ImageSquare />
+                </RibbonButton>
+                <RibbonButton
+                  aria-label="Download"
+                  tooltip="Download .pptx"
+                  onClick={() => fireAndForget(download(), 'pptx-download')}
+                >
+                  <DownloadSimple />
+                </RibbonButton>
+                <Button
+                  aria-label="Present"
+                  size="sm"
+                  variant="primary"
+                  class="h-6 gap-1 px-2 text-xs"
+                  tooltip="Present from current slide (⇧F5)"
+                  data-testid="pptx-present"
+                  onClick={() => present(true)}
+                >
+                  <Play class="size-3" />
+                  Present
+                </Button>
+              </div>
+            }
+          />
+        }
+        rail={
+          <Show
+            when={masterActive() && session.deck()}
+            fallback={
+              <Show when={!sorter()}>
+                <Slides />
+              </Show>
+            }
+          >
+            {(deck) => (
+              <MasterRail
+                deck={deck()}
+                pages={session.outline()?.slides ?? []}
+                current={session.slideIndex()}
+                aspect={slideH() / slideW()}
+                thumbnail={thumbnails.thumbnail}
+                thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
+                readonly={readonly()}
+                onSelect={(index) => editor.goToSlide(index)}
+                onDelete={(page) =>
+                  fireAndForget(master.deletePage(page), 'pptx-editor')
+                }
+                menu={masterMenu}
+              />
+            )}
           </Show>
         }
-        end={
-          <div class="flex items-center gap-1">
-            <Show when={!readonly()}>
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
-                data-testid="pptx-save-state"
-                title="Save (⌘S)"
-                onClick={() => {
-                  session.save().catch(() => {});
-                }}
-              >
-                <Show
-                  when={session.saveState() === 'error'}
-                  fallback={<CloudCheck class="size-3.5" />}
-                >
-                  <WarningIcon class="size-3.5 text-failure" />
-                </Show>
-                {saveLabel()}
-              </button>
-            </Show>
-            <RibbonButton
-              aria-label="Print"
-              tooltip="Print or save as PDF (⌘P)"
-              data-testid="pptx-print-open"
-              onClick={() => setPrinting(true)}
-            >
-              <Printer />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Export"
-              tooltip="Export slides as pictures"
-              data-testid="pptx-export-open"
-              onClick={() => setExporting(true)}
-            >
-              <ImageSquare />
-            </RibbonButton>
-            <RibbonButton
-              aria-label="Download"
-              tooltip="Download .pptx"
-              onClick={() => fireAndForget(download(), 'pptx-download')}
-            >
-              <DownloadSimple />
-            </RibbonButton>
-            <Button
-              aria-label="Present"
-              size="sm"
-              variant="primary"
-              class="h-6 gap-1 px-2 text-xs"
-              tooltip="Present from current slide (⇧F5)"
-              data-testid="pptx-present"
-              onClick={() => present(true)}
-            >
-              <Play class="size-3" />
-              Present
-            </Button>
-          </div>
-        }
-      />
-      <div class="flex min-h-0 flex-1">
-        <Show
-          when={masterActive() && session.deck()}
-          fallback={
-            <Show when={!sorter()}>
-              <Slides />
-            </Show>
-          }
-        >
-          {(deck) => (
-            <MasterRail
-              deck={deck()}
-              pages={session.outline()?.slides ?? []}
-              current={session.slideIndex()}
-              aspect={slideH() / slideW()}
-              thumbnail={thumbnails.thumbnail}
-              thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
-              readonly={readonly()}
-              onSelect={(index) => editor.goToSlide(index)}
-              onDelete={(page) =>
-                fireAndForget(master.deletePage(page), 'pptx-editor')
-              }
-              menu={masterMenu}
-            />
-          )}
-        </Show>
-        <div class="flex min-w-0 flex-1 flex-col">
+        strip={<Slides strip />}
+        sorter={
           <Show when={sorter()}>
             <Slides grid />
           </Show>
-          <div
-            class="relative flex min-h-0 flex-1"
-            classList={{ hidden: sorter() }}
-          >
+        }
+        stage={
+          <>
             <Show
               when={previewing() && session.outline() && session.currentSlide()}
             >
@@ -3994,6 +4034,10 @@ export function PptxEditor() {
                 </Show>
               </div>
             </div>
+          </>
+        }
+        panes={
+          <>
             <Show when={spellingPane.open()}>
               <SpellingPane
                 pane={spellingPane}
@@ -4080,7 +4124,9 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-          </div>
+          </>
+        }
+        dataPanel={
           <Show when={chartDataSource()} keyed>
             {(open) => (
               <ChartDataPanel
@@ -4100,6 +4146,8 @@ export function PptxEditor() {
               />
             )}
           </Show>
+        }
+        notes={
           <Show
             when={
               notesVisible() &&
@@ -4118,15 +4166,8 @@ export function PptxEditor() {
               />
             )}
           </Show>
-          {/* Screen readers hear the selection, or the slide with none. */}
-          <div
-            class="sr-only"
-            role="status"
-            aria-live="polite"
-            data-testid="pptx-announcer"
-          >
-            {selectionAnnouncement(editor.selection(), stageName())}
-          </div>
+        }
+        status={
           <div
             class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
             data-testid="pptx-status-bar"
@@ -4227,7 +4268,17 @@ export function PptxEditor() {
               </button>
             </Show>
           </div>
-        </div>
+        }
+      />
+      {/* Screen readers hear the selection, or the slide with none; outside
+          the layout, so the slide sorter (which hides the stage) keeps it. */}
+      <div
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        data-testid="pptx-announcer"
+      >
+        {selectionAnnouncement(editor.selection(), stageName())}
       </div>
       <input
         ref={replacePictureInput}
