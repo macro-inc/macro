@@ -112,7 +112,7 @@ macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3", "
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs = { workspace = true }
-aws-sdk-kms = { workspace = true }
+macro_kms = { path = "../../crates/macro_kms" }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 base64 = { workspace = true }
@@ -218,6 +218,7 @@ macro_service_urls = { path = "../../crates/macro_service_urls" }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
 [dev-dependencies]
+macro_kms = { path = "../../crates/macro_kms", features = ["fake"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-opentelemetry = { workspace = true }

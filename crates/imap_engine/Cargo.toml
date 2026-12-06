@@ -17,7 +17,7 @@ reqwest = { workspace = true }
 egress_guard = { workspace = true }
 async-imap = { workspace = true }
 async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
+macro_kms = { path = "../macro_kms" }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 email_api_client = { path = "../email_api_client" }
@@ -44,6 +44,9 @@ zeroize = { workspace = true, features = ["derive"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+aws-sdk-kms = { workspace = true }
+macro_aws_config = { path = "../macro_aws_config" }
+macro_kms = { path = "../macro_kms", features = ["fake"] }
 proptest = { workspace = true }
 macro_env_var = { path = "../macro_env_var" }
 tokio = { workspace = true, features = ["test-util"] }
