@@ -7,6 +7,7 @@ import {
   availableCalendarCalls,
   type CalendarCall,
   type CalendarCallChoice,
+  type CalendarCallKind,
 } from '../../core/calendar-call';
 import {
   ComposerMenuCheck,
@@ -25,6 +26,8 @@ type CallEditorProps = {
   value: CalendarCallChoice;
   hasChoice?: boolean;
   original: CalendarCallChoice;
+  /** Offers only keeping the event's call or none, as on an Outlook Teams meeting. */
+  keepOrRemoveOnly?: boolean;
   existing?: CalendarCall;
   disabled?: boolean;
   onChange: (choice: CalendarCallChoice) => void;
@@ -33,8 +36,10 @@ type CallEditorProps = {
 };
 
 function createCallChoices(props: CallEditorProps) {
-  const available = () =>
-    availableCalendarCalls(props.macroEnabled, props.provider);
+  const available = (): CalendarCallKind[] =>
+    props.keepOrRemoveOnly && props.original !== 'none'
+      ? [props.original]
+      : availableCalendarCalls(props.macroEnabled, props.provider);
   const choices = (): CalendarCallChoice[] => [...available(), 'none'];
   const call = () =>
     props.original === props.value ? props.existing : undefined;
@@ -73,6 +78,22 @@ function createCallChoices(props: CallEditorProps) {
 export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
   const editor = createCallChoices(props);
   let trigger: HTMLButtonElement | undefined;
+  let directRow: HTMLButtonElement | undefined;
+  // "No meeting link" on a calendar with one call swaps the menu for the
+  // direct row. It applies once the menu has closed and handed focus back to
+  // its trigger, so focus can then move to the row that replaces it.
+  const chooseFromMenu = (choice: CalendarCallChoice) => {
+    if (choice !== 'none' || !soleCalendarCall(editor.available())) {
+      editor.choose(choice);
+      return;
+    }
+    editor.changeOpen(false);
+    requestAnimationFrame(() => {
+      editor.choose(choice);
+      directRow?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     <Show when={editor.available().length}>
       <Show
@@ -116,7 +137,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
                     <Dropdown.RadioItem
                       value={choice}
                       closeOnSelect
-                      onSelect={() => editor.choose(choice)}
+                      onSelect={() => chooseFromMenu(choice)}
                     >
                       <CallMark kind={choice} />
                       <CallChoiceLines
@@ -140,6 +161,9 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
             available={editor.available()}
             editable
             disabled={props.disabled}
+            triggerRef={(element) => {
+              directRow = element;
+            }}
             onOpen={() => {
               editor.choose(kind());
               // The added call's row is the menu trigger now: keep focus there.

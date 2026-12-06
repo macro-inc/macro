@@ -7,6 +7,7 @@ export interface ComposerConferenceProps {
   value: CalendarCallChoice;
   hasChoice?: boolean;
   original: CalendarCallChoice;
+  keepOrRemoveOnly?: boolean;
   existing?: { url: string };
   onChange: (value: CalendarCallChoice) => void;
   disabled?: boolean;
@@ -26,6 +27,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
       value={props.value}
       hasChoice={props.hasChoice}
       original={props.original}
+      keepOrRemoveOnly={props.keepOrRemoveOnly}
       existing={existing()}
       disabled={props.disabled}
       onChange={props.onChange}

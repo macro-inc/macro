@@ -180,6 +180,7 @@ function Call(props: PartProps) {
       value={model.state().conference}
       hasChoice={model.controller.conferenceHasChoice()}
       original={model.controller.initialConferenceChoice()}
+      keepOrRemoveOnly={model.conferenceLocked()}
       existing={model.existingConference()}
       wide
       defaultOpen={props.defaultOpen}

@@ -26,6 +26,7 @@ export function MobileComposerConference() {
         macroEnabled={model.macroCallsEnabled()}
         value={model.state().conference}
         original={model.controller.initialConferenceChoice()}
+        keepOrRemoveOnly={model.conferenceLocked()}
         hasChoice={model.controller.conferenceHasChoice()}
         existing={existing()}
         disabled={model.fieldIsDisabled('conference')}

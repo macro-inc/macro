@@ -158,6 +158,7 @@ export function DesktopComposerFields(props: {
                 value={model.state().conference}
                 hasChoice={controller.conferenceHasChoice()}
                 original={controller.initialConferenceChoice()}
+                keepOrRemoveOnly={model.conferenceLocked()}
                 existing={model.existingConference()}
                 wide
                 onChange={(value) => controller.setField('conference', value)}
