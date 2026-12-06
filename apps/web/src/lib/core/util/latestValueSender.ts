@@ -28,7 +28,13 @@ export function createLatestValueSender<T>(options: {
   let applied: Request<T> | undefined =
     options.initial === undefined ? undefined : { value: options.initial };
   let draining = false;
-  let idle = Promise.resolve();
+  let idle = Promise.resolve(true);
+
+  /** Whether the value asked for last is the one the server holds. */
+  const isSettled = () =>
+    !!applied &&
+    !!handled &&
+    (applied === handled || same(applied.value, handled.value));
 
   const drain = async () => {
     for (let next = wanted; next && next !== handled; next = wanted) {
@@ -45,11 +51,15 @@ export function createLatestValueSender<T>(options: {
     }
     // Nothing newer was asked for since the last check, and no await follows.
     draining = false;
+    return isSettled();
   };
 
   return {
-    /** Asks for `value`; resolves once this sender is idle again. */
-    send: (value: T): Promise<void> => {
+    /**
+     * Asks for `value`; resolves once this sender is idle again, true when the
+     * value asked for last landed.
+     */
+    send: (value: T): Promise<boolean> => {
       wanted = { value };
       if (draining) return idle;
       draining = true;

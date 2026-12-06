@@ -92,7 +92,7 @@ function documentEditor() {
   return editor;
 }
 
-function addCard(editor: LexicalEditor, databaseId: string) {
+function addCard(editor: LexicalEditor, databaseId: string, tag?: string) {
   let key = '';
   editor.update(
     () => {
@@ -104,7 +104,7 @@ function addCard(editor: LexicalEditor, databaseId: string) {
       $getRoot().append(card);
       key = card.getKey();
     },
-    { discrete: true }
+    { discrete: true, tag }
   );
   return key;
 }
@@ -271,6 +271,20 @@ describe('trashing a created database on undo', () => {
       editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
     ).toHaveLength(0);
     expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('trashes the database when Undo removes a creation card a collaborative Undo brought back', () => {
+    const { editor, trash, created } = tracked('collaborative');
+    created.add('db-1', addCard(editor, 'db-1'));
+    removeCards(editor);
+    // Undo of the deletion: the CRDT recreates the card under a new key.
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    addCard(editor, 'db-1', COLLABORATION_TAG);
+    expect(trash).not.toHaveBeenCalled();
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).toHaveBeenCalledWith('db-1');
   });
 
   it('keeps the database when Undo of an expand leaves its mention', () => {

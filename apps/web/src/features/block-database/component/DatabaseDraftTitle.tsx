@@ -1,4 +1,5 @@
 import { debounce } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { onMount } from 'solid-js';
 
 const UNTITLED = 'Untitled database';
@@ -13,24 +14,37 @@ export type DraftTitleExit = 'firstCell' | 'leave' | 'blur';
  * first cell, Esc leaves the database.
  */
 export function DatabaseDraftTitle(props: {
-  /** Saves a name; the caller keeps saves in order. */
-  onRename: (name: string) => void;
+  /**
+   * Saves a name; the caller keeps saves in order. Resolves true once the
+   * latest name asked for landed.
+   */
+  onRename: (name: string) => Promise<boolean>;
   onExit: (exit: DraftTitleExit) => void;
   /** False once the person moved focus elsewhere before this mounted. */
   canTakeFocus: () => boolean;
 }) {
   let input!: HTMLInputElement;
   let asked = UNTITLED;
-  let edited = false;
+  /** The name known to have landed; a new database starts untitled. */
+  let saved: string | undefined = UNTITLED;
+  let saving = 0;
   let exited = false;
 
-  /** `final` sends an edited name again: an earlier save of it may have failed. */
+  const send = async (next: string) => {
+    saving += 1;
+    const landed = await props.onRename(next);
+    saving -= 1;
+    if (asked === next) saved = landed ? next : undefined;
+  };
+  /** `final` sends the name again when an earlier save of it failed. */
   const save = (final = false) => {
     rename.clear();
     const next = input.value.trim() || UNTITLED;
-    if (next === asked && !(final && edited)) return;
+    const retry = final && saved !== next && saving === 0;
+    if (next === asked && !retry) return;
     asked = next;
-    props.onRename(next);
+    saved = undefined;
+    fireAndForget(send(next), 'database-view');
   };
   const rename = debounce(() => save(), RENAME_DELAY_MS);
   const exit = (how: DraftTitleExit) => {
@@ -55,10 +69,7 @@ export function DatabaseDraftTitle(props: {
       data-1p-ignore
       class="field-sizing-content w-full min-w-0 truncate bg-transparent text-[15px] leading-5 font-semibold outline-none placeholder:text-ink-placeholder"
       placeholder={UNTITLED}
-      onInput={() => {
-        edited = true;
-        rename();
-      }}
+      onInput={() => rename()}
       onBlur={() => exit('blur')}
       onKeyDown={(event) => {
         if (event.isComposing) return;

@@ -136,6 +136,8 @@ export function registerCreatedDatabaseUndo(
   /** Cards that hold a creation: the picker's own, and those Redo restored. */
   const creations = new Set<NodeKey>();
   const trashed = new Set<string>();
+  /** Created databases whose creation card was removed some other way than Undo. */
+  const detached = new Set<string>();
   const cards = new Map<NodeKey, string>();
   let step: HistoryStep | undefined;
   let canUndo = false;
@@ -235,7 +237,17 @@ export function registerCreatedDatabaseUndo(
             }
           }
         });
-        if ($isHistoryUpdate(updateTags)) settle(removed, added);
+        const historic = $isHistoryUpdate(updateTags);
+        if (historic) settle(removed, added);
+        // A deleted creation card that Undo brings back is the creation again,
+        // even when the collaborative history recreates it under a new key.
+        for (const [key, databaseId] of removed)
+          if (creations.delete(key) && !trashed.has(databaseId))
+            detached.add(databaseId);
+        for (const [key, databaseId] of added) {
+          if (!historic || !detached.delete(databaseId)) continue;
+          creations.add(key);
+        }
       },
       { skipInitialization: false }
     ),

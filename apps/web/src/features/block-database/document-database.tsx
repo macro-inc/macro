@@ -70,8 +70,6 @@ export function DocumentDatabase(props: {
   const [firstCellRequest, setFirstCellRequest] = createSignal<{
     from: Element | null;
   }>();
-  if (props.mountFocus === 'firstCell')
-    setFirstCellRequest({ from: document.activeElement });
   let card: HTMLDivElement | undefined;
   const editor = useContext(LexicalWrapperContext)?.editor;
   // Inserting the card clears the editor's selection, but its root keeps DOM
@@ -82,11 +80,16 @@ export function DocumentDatabase(props: {
     editor.getEditorState().read(() => $getSelection() === null);
   // Only take focus nobody else has.
   const canTakeFocus = () => isFocusUnclaimed(card) || isEditorRootFree();
+  // This mounts after the card does: by then the person may be elsewhere.
+  if (props.mountFocus === 'firstCell' && canTakeFocus())
+    setFirstCellRequest({ from: document.activeElement });
   /** Focus is still where the handoff was asked from, or nowhere. */
   const isFreeSince = (from: Element | null) => () => {
     const active = document.activeElement;
+    // The editor root counts only while it holds no caret.
+    const sameOrigin = active === from && active !== editor?.getRootElement();
     return (
-      active === from ||
+      sameOrigin ||
       !active ||
       active === document.body ||
       active === card ||
@@ -259,7 +262,7 @@ export function DocumentDatabase(props: {
             }
           >
             <DatabaseDraftTitle
-              onRename={rename}
+              onRename={names.send}
               onExit={exitDraft}
               canTakeFocus={canTakeFocus}
             />
