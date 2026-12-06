@@ -413,13 +413,20 @@ denies an open CRM record, including one opened from a shared pipeline; keep
 independently accessible pipeline items' detail headers unchanged. Copy-link islands
 are square on touch, with a 24px glyph and the standard 40px icon control.
 On touch, record list search has space below the header and fills the row beside
-any filter button. Email filters use the shared filter drawer. Each section's
-creation action replaces the default floating action above the navigation dock
-through `FloatRegion`; keyboard focus, higher-priority composers, and inactive
-panes suppress it. Preserve record context, disabled states, and feature gates.
-Keep the disabled New email action mounted when company email sync is off so
-the unrelated app-wide action does not replace it.
-Desktop creation controls remain in the toolbar.
+any filter button. Email filters use the shared filter drawer. Each workspace
+tab, pipeline, and record section replaces the default app-wide floating action
+above the navigation dock through `FloatRegion` (`+ Company` on Companies,
+lists, and company pipelines; `+ Contact` on People and contact pipelines;
+`+ Entry` on editable generic pipelines; `+ Task`, `+ Email`, `+ Note`, and
+`+ Call` on Sales activity tabs; empty suppression on read-only generic
+pipelines, loading/unavailable pipelines, and Settings; no override for members
+without CRM access), without duplicating those creation actions in touch
+headers. Workspace list and sub-view pills sit below record sections (`-0.75` /
+`-0.65` vs `-0.5`) so an open record section wins on wide touch. Keyboard focus,
+higher-priority composers, and inactive panes suppress it. Preserve record
+context, disabled states, and feature gates. Keep the disabled New email action
+mounted when company email sync is off so the unrelated app-wide action does
+not replace it. Desktop creation controls remain in the toolbar.
 
 Activity rows render stored Companies and Contacts reference properties as inline
 pills through the shared Soup row. Pills use the shared property preview and open
