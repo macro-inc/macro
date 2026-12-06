@@ -131,6 +131,7 @@ import {
   selectionQuads,
 } from '../core/caret';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
+import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
   equationAt,
   equationOfSelection,
@@ -865,6 +866,15 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** While a handle is dragged, the pointer keeps that handle's cursor. */
+  const handleDragCursor = () => {
+    const drag = editor.drag();
+    if (drag?.kind === 'rotate') return ROTATE_CURSOR;
+    if (drag?.kind === 'resize' && drag.handle)
+      return resizeCursor(drag.handle, drag.origin.rotation);
+    return undefined;
+  };
+
   const guideCursor = () => {
     const orient = guides.drag()?.orient ?? guideHover();
     return orient === 'vertical'
@@ -2824,7 +2834,7 @@ export function PptxEditor() {
                         style={{
                           cursor: painter.active()
                             ? PAINT_CURSOR
-                            : guideCursor(),
+                            : (handleDragCursor() ?? guideCursor()),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}
