@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT from_domain, until FROM agent_mailbox_expectations\n            WHERE user_id = $1 AND until > now()\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_domain",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "until",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "551239fc0e19cddceb1e7da4123f15b3aaa776121fd8e621ebc84bf8b2db5b85"
+}

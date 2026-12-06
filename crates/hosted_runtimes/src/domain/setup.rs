@@ -62,6 +62,7 @@ pub struct AgentProgress {
 
 /// Milestones of one computer's first setup; latched once macrod connects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct SetupTimeline {
     /// The purchase reserved capacity (the reservation's creation).
     pub reserved_at: DateTime<Utc>,
@@ -151,7 +152,7 @@ impl SetupTimeline {
     pub fn advance(
         &mut self,
         phase: &Phase,
-        macrod_connected: bool,
+        daemon_connected: bool,
         waiting_for_capacity: bool,
         now: DateTime<Utc>,
     ) -> Vec<PhaseTiming> {
@@ -168,7 +169,7 @@ impl SetupTimeline {
         }
         if let Some(provisioned_at) = self.provisioning_started_at()
             && self.booting_at.is_none()
-            && (booting || macrod_connected)
+            && (booting || daemon_connected)
         {
             self.booting_at = Some(now);
             finished.push(PhaseTiming {
@@ -178,7 +179,7 @@ impl SetupTimeline {
             });
         }
         if let Some(booting_at) = self.booting_at
-            && macrod_connected
+            && daemon_connected
         {
             self.connected_at = Some(now);
             finished.push(PhaseTiming {
