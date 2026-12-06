@@ -8,21 +8,25 @@
 //! - pareto: the histogram's bars largest first, under a line of their
 //!   running share of the total on a secondary percent axis;
 //! - funnel: horizontal bars centered on a hidden value axis, the first
-//!   category on top.
+//!   category on top;
+//! - box and whisker: a floating bar per category from the first to the
+//!   third quartile, with whiskers, median, mean and dots
+//!   (`SeriesModel::boxes`).
 //!
 //! Kinds the engine doesn't draw yet return `None`, and the caller draws
 //! the picture PowerPoint stored as the chart's fallback.
 
 use super::ChartPart;
 use super::model::{
-    AxisKind, AxisModel, Blanks, ChartModel, DataRef, GroupModel, Grouping, Kind, LabelModel,
-    LabelPos, LabelsModel, LegendModel, LegendPos, NumFmt, PointModel, SeriesModel, ShapeProps,
-    Side, TextSpec, TickLabels, TitleModel,
+    AxisKind, AxisModel, Blanks, BoxMarks, BoxSeries, ChartModel, DataRef, GroupModel, Grouping,
+    Kind, LabelModel, LabelPos, LabelsModel, LegendModel, LegendPos, NumFmt, PointModel,
+    SeriesModel, ShapeProps, Side, TextSpec, TickLabels, TitleModel,
 };
 use super::parse::{Cx, effective_theme};
 use super::plot::default_axis;
 use super::statistics::{
-    Binning, StepKind, bin_labels, histogram_bins, pareto_order, sum_by_category, waterfall_steps,
+    Binning, QuartileMethod, StepKind, bin_labels, box_statistics, histogram_bins, pareto_order,
+    sum_by_category, waterfall_steps,
 };
 use super::style::{Palette, solid_line};
 use crate::model::color::{ColorContext, ColorMap};
@@ -43,6 +47,10 @@ const HISTOGRAM_GAP: f32 = 0.0;
 const FUNNEL_GAP: f32 = 6.0;
 /// Width of a pareto's cumulative line (points).
 const PARETO_LINE_WIDTH: f32 = 2.25;
+/// Box and whisker boxes are a box apart (Excel's default gap, 100%).
+const BOX_GAP: f32 = 100.0;
+/// Width of whiskers, median lines and mean markers (points).
+const BOX_LINE_WIDTH: f32 = 0.75;
 /// Waterfall bar gap when `cx:catScaling` sets none (Excel's default, 50%).
 const WATERFALL_GAP: f32 = 50.0;
 /// Office 2016's automatic gridline and connector line: text color
@@ -164,6 +172,7 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
             histogram(&cx, first, &data, &palette, kind == ChartExKind::Pareto)?
         }
         ChartExKind::Funnel => vec![funnel(&cx, first, &data)?],
+        ChartExKind::BoxWhisker => vec![box_whisker(&cx, &series_nodes, &data, &palette)?],
         _ => return None,
     };
     let mut axes = axes;
@@ -849,13 +858,162 @@ fn funnel(cx: &Cx<'_>, node: NodeId, data: &[(u32, Vec<Dim>)]) -> Option<GroupMo
         spans: Some(spans),
         ..SeriesModel::default()
     };
-    let gap = cx
-        .kids_named(cx.kid(cx.kid(cx.doc.root(), "chart")?, "plotArea")?, "axis")
-        .into_iter()
-        .find_map(|a| cx.kid(a, "catScaling"));
-    let mut g = bar_group(series, gap_width(cx, gap, FUNNEL_GAP));
+    let mut g = bar_group(series, gap_width(cx, cat_scaling(cx), FUNNEL_GAP));
     g.horizontal = true;
     Some(g)
+}
+
+/// The category axis's `cx:catScaling`.
+fn cat_scaling(cx: &Cx<'_>) -> Option<NodeId> {
+    let plot = cx.kid(cx.kid(cx.doc.root(), "chart")?, "plotArea")?;
+    cx.kids_named(plot, "axis")
+        .into_iter()
+        .find_map(|a| cx.kid(a, "catScaling"))
+}
+
+/// Box and whisker: per series, a box per category (in the order the
+/// categories first appear) from the first to the third quartile of that
+/// category's values, with the whiskers, median, mean and dots its
+/// `cx:layoutPr` asks for.
+fn box_whisker(
+    cx: &Cx<'_>,
+    nodes: &[NodeId],
+    data: &[(u32, Vec<Dim>)],
+    palette: &Palette,
+) -> Option<GroupModel> {
+    let doc = cx.doc;
+    let nodes: Vec<NodeId> = nodes
+        .iter()
+        .copied()
+        .filter(|&n| doc.attr(n, "layoutId") == Some("boxWhisker"))
+        .collect();
+    let values: Vec<Vec<(String, f64)>> = nodes
+        .iter()
+        .map(|&n| {
+            let id = data_id(cx, n);
+            let Some(val) = dim_of(data, id, "val") else {
+                return Vec::new();
+            };
+            let cat = dim_of(data, id, "cat");
+            (0..val.count)
+                .filter_map(|i| {
+                    let label = cat.and_then(|c| c.label(i)).unwrap_or_default();
+                    Some((label.to_owned(), val.num(i)?))
+                })
+                .collect()
+        })
+        .collect();
+    let mut cats: Vec<String> = Vec::new();
+    for (c, _) in values.iter().flatten() {
+        if !cats.contains(c) {
+            cats.push(c.clone());
+        }
+    }
+    let cat = DataRef {
+        count: cats.len(),
+        text: cats.iter().cloned().map(Some).collect(),
+        nums: vec![None; cats.len()],
+        format: None,
+        point_formats: Vec::new(),
+        numeric: false,
+        outer: Vec::new(),
+    };
+    let mut group: Option<GroupModel> = None;
+    for (k, (&node, values)) in nodes.iter().zip(&values).enumerate() {
+        let layout = cx.kid(node, "layoutPr");
+        let method = match layout
+            .and_then(|l| cx.kid(l, "statistics"))
+            .and_then(|s| doc.attr(s, "quartileMethod"))
+        {
+            Some("inclusive") => QuartileMethod::Inclusive,
+            _ => QuartileMethod::Exclusive,
+        };
+        let vis = layout.and_then(|l| cx.kid(l, "visibility"));
+        let shown = |name: &str, default: bool| {
+            vis.and_then(|v| doc.attr(v, name))
+                .map_or(default, |v| v == "1" || v == "true")
+        };
+        let (outliers, inner) = (shown("outliers", true), shown("nonoutliers", false));
+        let stats: Vec<_> = cats
+            .iter()
+            .map(|c| {
+                let of: Vec<f64> = values
+                    .iter()
+                    .filter(|(vc, _)| vc == c)
+                    .map(|&(_, v)| v)
+                    .collect();
+                box_statistics(&of, method)
+            })
+            .collect();
+        let mut shape = cx.shape(node);
+        let color = match &shape.fill {
+            Some(Fill::Solid(c)) => *c,
+            _ => palette.accents[k % palette.accents.len()],
+        };
+        if shape.fill.is_none() {
+            shape.fill = Some(Fill::Solid(color));
+        }
+        let whisker = shape
+            .line
+            .clone()
+            .filter(|l| l.fill.is_some())
+            .unwrap_or_else(|| solid_line(color, BOX_LINE_WIDTH));
+        let boxes = BoxSeries {
+            points: stats
+                .iter()
+                .map(|s| {
+                    s.as_ref().map(|s| BoxMarks {
+                        low: s.low,
+                        high: s.high,
+                        median: s.median,
+                        mean: s.mean,
+                        dots: [(outliers, &s.outliers), (inner, &s.inner)]
+                            .into_iter()
+                            .filter(|(on, _)| *on)
+                            .flat_map(|(_, v)| v.iter().copied())
+                            .collect(),
+                    })
+                })
+                .collect(),
+            mean_line: shown("meanLine", false),
+            mean_marker: shown("meanMarker", true),
+            whisker,
+            inner: solid_line(palette.bg1, BOX_LINE_WIDTH),
+            dot_fill: Fill::Solid(palette.bg1),
+        };
+        let medians: Vec<Option<f64>> =
+            stats.iter().map(|s| s.as_ref().map(|s| s.median)).collect();
+        let series = SeriesModel {
+            idx: k,
+            order: k,
+            name: series_name(cx, node),
+            shape,
+            cat: Some(cat.clone()),
+            val: Some(DataRef {
+                count: medians.len(),
+                text: medians.iter().map(|m| m.map(|m| m.to_string())).collect(),
+                nums: medians,
+                // The source values' format labels the value axis.
+                format: dim_of(data, data_id(cx, node), "val").and_then(|v| v.format.clone()),
+                point_formats: Vec::new(),
+                numeric: true,
+                outer: Vec::new(),
+            }),
+            spans: Some(
+                stats
+                    .iter()
+                    .map(|s| s.as_ref().map(|s| (s.q1, s.q3)))
+                    .collect(),
+            ),
+            boxes: Some(boxes),
+            ..SeriesModel::default()
+        };
+        match &mut group {
+            Some(g) => g.series.push(series),
+            None => group = Some(bar_group(series, gap_width(cx, cat_scaling(cx), BOX_GAP))),
+        }
+    }
+    group
 }
 
 /// A series' name (`cx:tx/cx:txData/cx:v`).

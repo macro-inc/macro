@@ -113,10 +113,10 @@
         "note": "LibreOffice draws each chart's text fallback; the engine draws the Office 2016 charts natively."
       },
       {
-        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffeeefeeeefeefeeefffffffffffffedddcdcdeddddddddddeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeddeeeffeeeddeeeffeefddeeeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-        "ssim": 0.9902,
-        "mismatch": 0.0052,
-        "note": "Both draw the text fallback until box & whisker, treemap and sunburst are drawn natively."
+        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffeeefeeeefeefeeefffffffffffffedddcdcdeddddddddddeffffffffffffffffffffffffffffffffffffffffffeeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffebbbffffffffffffffffffffffffffffe889ffeeeddeeeffeefddeeeffffdccfffffffffffffffffffffffffffffa99effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.9366,
+        "mismatch": 0.0217,
+        "note": "LibreOffice draws each chart's text fallback; the engine draws the box & whisker natively, and the treemap and sunburst fallbacks until they are drawn natively."
       }
     ],
     "generated/effects-shadow-glow-reflection.pptx": [
