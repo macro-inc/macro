@@ -35,6 +35,39 @@ export interface PptxFontSourceOptions {
   onFontsAdded: () => Promise<void>;
   /** The catalog of Google families (the bundled one by default). */
   catalog?: () => Promise<GoogleFamily[]>;
+  /**
+   * Adds a font (its bytes) to the page under a CSS family name; resolves
+   * to whether it loaded. The document's font set by default.
+   */
+  loadFace?: (cssName: string, bytes: Uint8Array) => Promise<boolean>;
+}
+
+/**
+ * Font sources made so far: each names its embedded previews apart, since
+ * two open decks can embed different faces under one family name.
+ */
+let sourceCount = 0;
+
+/** Waits for `run` without its failure, which its caller handles. */
+async function settled(run: Promise<unknown>): Promise<void> {
+  try {
+    await run;
+  } catch {
+    // Handled where `run` is awaited.
+  }
+}
+
+/** Adds a font to the document's font set. */
+async function addToDocument(
+  cssName: string,
+  bytes: Uint8Array
+): Promise<boolean> {
+  if (typeof FontFace === 'undefined') return false;
+  // A copy backed by a plain ArrayBuffer, as FontFace takes.
+  const face = new FontFace(cssName, bytes.slice());
+  await face.load();
+  document.fonts.add(face);
+  return true;
 }
 
 /** The styles loaded for a family: regular, bold, italic, bold italic. */
@@ -68,6 +101,7 @@ export function createPptxFontSource(
 ): PptxFontSourceControls {
   const { fonts } = options;
   const canDownload = Boolean(fonts && options.google);
+  const loadFace = options.loadFace ?? addToDocument;
   const google = createGoogleFonts({
     source: fonts ? options.google : undefined,
     register: async (bytes, _family, url) =>
@@ -84,7 +118,14 @@ export function createPptxFontSource(
   const [loading, setLoading] = createSignal<string[]>([]);
 
   /** Re-reads the deck's families and how they, and the listed ones, draw. */
-  const refresh = async () => {
+  /** The deck's latest font resolution, settled either way. */
+  let resolving: Promise<void> = Promise.resolve();
+  const refresh = () => {
+    const run = resolveDeck();
+    resolving = settled(run);
+    return run;
+  };
+  const resolveDeck = async () => {
     if (!fonts) return;
     const [families, text] = await Promise.all([
       fonts.families(),
@@ -160,6 +201,30 @@ export function createPptxFontSource(
       }
     });
 
+  /** Embedded fonts' preview CSS families, by family (loaded once). */
+  const embeddedPreviews = new Map<string, Promise<string | undefined>>();
+  const embeddedPrefix = `pptx-embedded ${++sourceCount}`;
+  const embeddedPreview = (family: string): Promise<string | undefined> => {
+    const k = key(family);
+    let known = embeddedPreviews.get(k);
+    if (!known) {
+      const load = async () => {
+        if (!fonts) return undefined;
+        try {
+          const bytes = await fonts.embeddedData(family);
+          if (!bytes) return undefined;
+          const cssName = `${embeddedPrefix} ${family}`;
+          return (await loadFace(cssName, bytes)) ? cssName : undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      known = load();
+      embeddedPreviews.set(k, known);
+    }
+    return known;
+  };
+
   const entry = (family: string): FontEntry => {
     const category = google
       .families()
@@ -226,13 +291,15 @@ export function createPptxFontSource(
       }
     },
     preview: async (family) => {
+      // Decided once the deck's fonts resolve: a font the deck embeds is
+      // shown in its own bytes, from the engine (Google's same-named family
+      // would show a face the deck doesn't use).
+      await resolving;
+      if (entry(family).status === 'embedded') return embeddedPreview(family);
       if (!canDownload) return undefined;
       await google.loadCatalog();
       // The face the deck draws it with: its own, or the substitute's.
       const shown = entry(family);
-      // An embedded font's bytes live in the engine, not in the browser:
-      // Google's same-named family would show a face the deck doesn't use.
-      if (shown.status === 'embedded') return undefined;
       const face = shown.substitute ?? family;
       const target = PREVIEW_STAND_INS[key(face)] ?? face;
       return google.has(target) ? google.preview(target, family) : undefined;

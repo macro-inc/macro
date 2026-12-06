@@ -211,10 +211,11 @@ pub struct ChartOutline {
     pub series: Vec<ChartSeriesOutline>,
     /// The chart's plots, in document order (one, except for combinations).
     pub plots: Vec<ChartPlotOutline>,
-    /// Whether setChartData/setChartType can rewrite this chart (single plot
-    /// of bar/column/line/pie/doughnut/area with cached or literal data).
-    /// Combo charts, scatter/bubble/stock/surface/radar, and charts without
-    /// data caches are false.
+    /// Whether setChartData/setChartType can rewrite this chart: every plot
+    /// a type the editor makes, with cached data, held in workbook cells
+    /// (any type, combinations included) or in caches (a single bar, column,
+    /// line, pie, doughnut, or area plot). Charts without data caches are
+    /// false.
     pub editable: bool,
     /// Where an editable chart's data lives in its embedded workbook, when
     /// its formulas name one sheet's rows or columns: what `setChartCells`

@@ -658,6 +658,62 @@ def deck_text_unicode() -> Deck:
     return d
 
 
+def deck_text_rtl_layout() -> Deck:
+    d = Deck("text-rtl-layout", "Text: right-to-left paragraph layout and explicit bidi controls",
+             "rtl paragraphs with left margins and hanging indents, bullet characters, automatic numbering and "
+             "tab stops (all measured from the right), every alignment, and explicit embedding, override and "
+             "isolate characters (U+202A-U+202E, U+2066-U+2069) in left-to-right and right-to-left paragraphs.",
+             ["text", "rtl", "bidi", "bullets", "tabs", "indent"])
+    he = "התקציב השנתי עלה ב-12% לעומת השנה הקודמת"
+    ar = "الميزانية السنوية للعام ٢٠٢٤"
+    s = d.slide(title="RTL indents and bullets")
+    s.textbox(0.4, 1.4, 9.2, 2.8,
+              p(r(he, sz=20, cs="Arial", lang="he-IL"), rtl=True, algn="r", mar_l=0.6, indent=-0.3,
+                bullet=bullet_char("•", "Arial")),
+              p(r("דוח כספי רבעוני", sz=20, cs="Arial", lang="he-IL"), rtl=True, algn="r", lvl=1, mar_l=1.1,
+                indent=-0.3, bullet=bullet_char("–", "Arial")),
+              p(r(ar, sz=20, cs="Arial", lang="ar-SA"), rtl=True, algn="r", mar_l=0.6, indent=-0.3,
+                bullet=bullet_auto("arabicPeriod")),
+              p(r(ar, sz=20, cs="Arial", lang="ar-SA"), rtl=True, algn="r", mar_l=0.6, indent=-0.3,
+                bullet=bullet_auto("arabicPeriod")),
+              p(r(he + " " + he, sz=16, cs="Arial", lang="he-IL"), rtl=True, algn="r", mar_l=1.0, indent=0.5),
+              line=ln(0.75, "BFBFBF"))
+    s.textbox(0.4, 4.4, 9.2, 2.8,
+              *[p(r(f"{lbl}: " + he, sz=16, cs="Arial", lang="he-IL"), rtl=True, algn=al, mar_l=0.4)
+                for lbl, al in [("l", "l"), ("ctr", "ctr"), ("r", "r"), ("just", "just")]],
+              p(r(he + " " + he + " " + he, sz=16, cs="Arial", lang="he-IL"), rtl=True, algn="just"),
+              line=ln(0.75, "BFBFBF"))
+    s = d.slide(title="RTL tab stops")
+    s.textbox(0.4, 1.4, 9.2, 2.6,
+              p(r("שם\tסכום\tהערה", sz=20, cs="Arial", lang="he-IL"), rtl=True, algn="r",
+                tabs=[(2.0, "l"), (5.0, "l")]),
+              p(r("הכנסות\t12.5\tגידול", sz=20, cs="Arial", lang="he-IL"), rtl=True, algn="r",
+                tabs=[(2.0, "l"), (5.0, "l")]),
+              p(r("الإيرادات\t١٢٫٥\tنمو", sz=20, cs="Arial", lang="ar-SA"), rtl=True, algn="r",
+                tabs=[(2.0, "l"), (5.0, "l")]),
+              line=ln(0.75, "BFBFBF"))
+    s.textbox(0.4, 4.3, 9.2, 2.6,
+              p(r("שם\tסכום", sz=20, cs="Arial", lang="he-IL"), rtl=True, algn="r"),
+              p(r("ab\tcd\tef", sz=20), rtl=True, algn="r"),
+              line=ln(0.75, "BFBFBF"))
+    s = d.slide(title="Explicit bidi controls")
+    rows = [
+        ("RLO: ab \u202ecdef\u202c gh", False),
+        ("LRO in RTL: \u202dשלום\u202c", True),
+        ("RLE: ab \u202bcd ef\u202c gh", False),
+        ("LRE in RTL: שלום \u202aab cd\u202c עולם", True),
+        ("RLI: x \u2067שלום 12\u2069 y", False),
+        ("LRI in RTL: שלום \u2066ab: 12\u2069 עולם", True),
+        ("FSI: x \u2068שלום\u2069 y \u2068ab\u2069 z", False),
+        ("Marks: 12\u200f-34 ab\u200e!", False),
+    ]
+    s.textbox(0.4, 1.4, 9.2, 5.8,
+              *[p(r(t, sz=20, cs="Arial", lang="he-IL" if rtl else "en-US"), rtl=rtl or None,
+                  algn="r" if rtl else None) for t, rtl in rows],
+              line=ln(0.75, "BFBFBF"))
+    return d
+
+
 FONT_DIR = SCRIPT_DIR / "corpus_fonts"
 RT_FONT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font"
 
@@ -2489,6 +2545,7 @@ DECKS = {
     "text-bullets-numbering": deck_text_bullets,
     "text-autofit-vertical-columns": deck_text_autofit,
     "text-unicode": deck_text_unicode,
+    "text-rtl-layout": deck_text_rtl_layout,
     "embedded-fonts": deck_embedded_fonts,
     "placeholders-all-layouts": deck_placeholders,
     "inheritance-master-layout": deck_inheritance,

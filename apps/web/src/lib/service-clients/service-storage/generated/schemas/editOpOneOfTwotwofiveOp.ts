@@ -10,5 +10,5 @@ export type EditOpOneOfTwotwofiveOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwotwofiveOp = {
-  setBackgroundStyle: 'setBackgroundStyle',
+  setLayoutOptions: 'setLayoutOptions',
 } as const;

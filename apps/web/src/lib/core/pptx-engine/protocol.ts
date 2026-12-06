@@ -106,6 +106,8 @@ export type PptxRequest =
   | (Base & { kind: 'registerFont'; bytes: ArrayBuffer; key: string })
   /** The Latin font families the text names; answers `families`. */
   | (Base & { kind: 'fontFamilies' })
+  /** The bytes of the embedded font drawn for `family`; answers `fontData`. */
+  | (Base & { kind: 'embeddedFontData'; family: string })
   /** Every character the text uses, each once; answers `text`. */
   | (Base & { kind: 'textCharacters' })
   /** How each family is drawn; answers `fontResolution`. */
@@ -205,6 +207,7 @@ type PptxAnswer =
   | { id: number; ok: true; kind: 'png'; bytes: Uint8Array }
   | { id: number; ok: true; kind: 'fontRegistered'; faces: number }
   | { id: number; ok: true; kind: 'families'; families: string[] }
+  | { id: number; ok: true; kind: 'fontData'; bytes: Uint8Array | null }
   | { id: number; ok: true; kind: 'text'; text: string }
   | { id: number; ok: true; kind: 'fontResolution'; fonts: FontResolution[] }
   | { id: number; ok: false; error: string };
