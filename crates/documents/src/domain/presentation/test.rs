@@ -1040,3 +1040,33 @@ async fn an_edit_raced_by_a_save_after_its_read_saves_nothing() {
     );
     assert!(!texts(&files.latest()).contains(&"Lost the race".to_owned()));
 }
+
+#[tokio::test]
+async fn an_edit_at_a_version_that_does_not_exist_is_rejected() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+
+    let error = service
+        .edit_versioned(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "From the future".into(),
+            }],
+            Some(999),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Rejected(message)) if message.contains("no version 999")
+        ),
+        "{error:#}"
+    );
+    assert_eq!(files.count(), 1);
+}

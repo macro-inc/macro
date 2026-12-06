@@ -590,6 +590,10 @@ impl PresentationService {
     ) -> anyhow::Result<SavedEdit> {
         match self.attempt_edit(document_id, ops, Some(expected)).await? {
             Attempt::Saved(saved) => Ok(*saved),
+            Attempt::Raced { latest } if latest < expected => Err(PresentationError::Rejected(
+                format!("there is no version {expected}; the latest is {latest}"),
+            )
+            .into()),
             Attempt::Raced { latest } => {
                 Err(PresentationError::Changed { expected, latest }.into())
             }

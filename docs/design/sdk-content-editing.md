@@ -567,7 +567,10 @@ generated at build time), and adds the direct tool it replaces to
 5. **PowerPoint and Word** (MACRO-4581, MACRO-4841). Shipped as the
    structured layer first: `Document.readPresentation()`,
    `editPresentation(operations)` and `copyPresentation(name, { operations })`
-   over `PresentationService`, and `Document.readWord()` and
+   over `PresentationService` (since MACRO-8141, the `Presentation` handle from
+   `documents.presentation(document)`: `read()` as structured data,
+   `applyEdits(operations, { expectedVersion })`, `describe()`, `render()` and
+   `copyEdited()`), and `Document.readWord()` and
    `editWord(operations, { trackChanges })` over `WordDocumentService`'s live
    copy, through DSS `/documents/{id}/presentation` and `/word` routes. The
    operation unions are generated from `pptx_engine::EditOp` and

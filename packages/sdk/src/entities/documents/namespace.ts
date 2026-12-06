@@ -303,7 +303,8 @@ export class DocumentNamespace {
   /**
    * Create an empty PowerPoint deck.
    *
-   * It is saved before this returns: keep it even when filling it fails. It is 16:9, with the Office theme, the standard layouts (Title Slide,
+   * It is saved before this returns: keep it even when filling it fails.
+   * It is 16:9, with the Office theme, the standard layouts (Title Slide,
    * Title and Content, Section Header, Two Content, Comparison, Title Only,
    * Blank and more) and one empty Title Slide. Fill it with `applyEdits`
    * (read its ids with `read()` first) and check it with `render()`.
