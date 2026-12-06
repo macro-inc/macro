@@ -25,7 +25,7 @@ The server could report a committed favorite before the browser finished refresh
 
 ## Fix
 
-Return to Mail and verify that the row offers Unstar before reopening the thread and pressing the shortcut again. Focus the detail heading before each press. Both presses still have to change the service's favorites.
+Return to Mail and verify that the row offers Unstar before reopening the thread and pressing the shortcut again. Focus the detail heading before each press. Wait for each shortcut's `SetFavorite` response, then check the persisted favorites once. The row gives the test a browser-visible signal between the two detail actions.
 
 ## How it was found
 
