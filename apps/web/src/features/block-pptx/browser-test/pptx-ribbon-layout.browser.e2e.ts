@@ -178,7 +178,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
-  await page.getByTestId('pptx-chart-apply').click();
+  await page.getByTestId('pptx-chart-data-close').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await leave(page, 'pptx-tab-chart-design');

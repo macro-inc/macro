@@ -202,6 +202,13 @@ test('inserts a text box and types into it', async ({ page }) => {
   const before = (await outline(page)).slides[0]?.shapes.length ?? 0;
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-textbox').click();
+  // The tool is armed: a click on the slide places the box.
+  const stageBox = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stageBox) throw new Error('The stage is not visible.');
+  await page.mouse.click(
+    stageBox.x + stageBox.width * 0.1,
+    stageBox.y + stageBox.height * 0.86
+  );
   // The caret is a zero-width line, which Playwright never calls visible.
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.type('Inserted note');
@@ -213,6 +220,50 @@ test('inserts a text box and types into it', async ({ page }) => {
         : undefined;
     })
     .toBe('Inserted note');
+});
+
+test('Text box arms a tool: a drag sets the width, Escape disarms', async ({
+  page,
+}) => {
+  await open(page);
+  const count = async () => (await outline(page)).slides[0]?.shapes.length;
+  const before = await count();
+  await page.getByTestId('pptx-tab-insert').click();
+  const button = page.getByTestId('pptx-insert-textbox');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  // Escape disarms without placing anything.
+  await page.keyboard.press('Escape');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  const empty = await screen(page, 100, 470);
+  await page.mouse.click(empty.x, empty.y);
+  expect(await count()).toBe(before);
+
+  // A drag from (100, 470) to (400, 480) places a box 300pt wide there.
+  await button.click();
+  const from = await screen(page, 100, 470);
+  const to = await screen(page, 400, 480);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(page.getByTestId('pptx-marquee')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.type('Dragged');
+  await expect
+    .poll(async () => {
+      const s = (await outline(page)).slides[0].shapes.at(-1);
+      return (
+        s && {
+          x: Math.round(s.x),
+          y: Math.round(s.y),
+          w: Math.round(s.w),
+          text: s.paragraphs?.[0]?.text,
+        }
+      );
+    })
+    .toEqual({ x: 100, y: 470, w: 300, text: 'Dragged' });
 });
 
 test('adds and deletes slides from the rail', async ({ page }) => {
