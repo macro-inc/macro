@@ -5,6 +5,7 @@
  */
 
 import { For, Show } from 'solid-js';
+import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
   type Box,
   corners,
@@ -127,7 +128,8 @@ export function SelectionOverlay(props: {
                   cx={rotationHandlePosition(box(), 20 * props.unit).x}
                   cy={rotationHandlePosition(box(), 20 * props.unit).y}
                   r={handleSize() / 2 + props.unit}
-                  class="pointer-events-auto cursor-grab fill-surface stroke-accent"
+                  class="pointer-events-auto fill-surface stroke-accent"
+                  style={{ cursor: ROTATE_CURSOR }}
                   stroke-width={props.unit * 1.5}
                   onPointerDown={(e) =>
                     props.onHandleDown('rotate', undefined, e)
@@ -146,7 +148,7 @@ export function SelectionOverlay(props: {
                       height={handleSize()}
                       rx={props.unit * 1.5}
                       class="pointer-events-auto fill-surface stroke-accent"
-                      style={{ cursor: `${handle}-resize` }}
+                      style={{ cursor: resizeCursor(handle, box().rotation) }}
                       stroke-width={props.unit * 1.5}
                       onPointerDown={(e) =>
                         props.onHandleDown('resize', handle, e)

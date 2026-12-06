@@ -99,7 +99,7 @@ pub(crate) struct Plot<'m> {
     pub depth: Option<Depth>,
 }
 
-fn default_axis(id: u32, kind: AxisKind, side: Side) -> AxisModel {
+pub(super) fn default_axis(id: u32, kind: AxisKind, side: Side) -> AxisModel {
     AxisModel {
         id,
         kind,
@@ -187,7 +187,14 @@ fn value_extent(g: &GroupModel) -> Option<(f64, f64)> {
     } else {
         for s in &g.series {
             for i in 0..s.len() {
-                if let Some(v) = s.value(i) {
+                // Floating bars span from one value to another.
+                let span = s.spans.as_ref().map(|sp| sp.get(i).copied().flatten());
+                let vals = match span {
+                    Some(Some((a, b))) => [Some(a), Some(b)],
+                    Some(None) => [None, None],
+                    None => [s.value(i), None],
+                };
+                for v in vals.into_iter().flatten() {
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }

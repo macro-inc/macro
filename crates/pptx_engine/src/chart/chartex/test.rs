@@ -1,0 +1,173 @@
+//! chartEx parsing and drawing, checked against the picture PowerPoint
+//! stores as each chart's fallback: a real PowerPoint render.
+
+use super::super::{ChartPart, draw_chart};
+use crate::fidelity::compare;
+use crate::model::presentation::Presentation;
+use crate::path::{Affine, Rect};
+use crate::render::raster::rasterize;
+use crate::test_support::fonts;
+
+const DENVER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/corpus/wild/denver-2021-proposed-budget.pptx"
+);
+
+/// The Denver deck, or `None` when Git LFS left a pointer in its place.
+fn denver() -> Option<Presentation> {
+    let bytes = std::fs::read(DENVER).ok()?;
+    if crate::fidelity::corpus::is_lfs_pointer(&bytes) {
+        return None;
+    }
+    Presentation::open(bytes).ok()
+}
+
+/// Renders a chartEx part of `pres` alone at `width`×`height` pixels for a
+/// frame of `frame_w` points; `None` when the engine doesn't draw it.
+fn render_chart(
+    pres: &mut Presentation,
+    part: &str,
+    frame: (f32, f32),
+    size: (u32, u32),
+) -> Option<crate::render::scene::Raster> {
+    let ctx = pres.slide_context(4).ok()?;
+    let chart = pres.part(part).ok()?;
+    let theme_override = chart
+        .rels
+        .iter()
+        .find(|r| r.rel_type.ends_with(super::super::THEME_OVERRIDE_REL))
+        .map(|r| chart.rels.resolve(r))
+        .and_then(|n| pres.xml(&n).ok());
+    let cp = ChartPart {
+        doc: &chart.doc,
+        rels: &chart.rels,
+        theme: &ctx.theme,
+        color_map: &ctx.color_map,
+        theme_override: theme_override.as_ref(),
+    };
+    let mut images = NoImages;
+    let nodes = draw_chart(
+        &cp,
+        fonts(),
+        &mut images,
+        Rect::from_xywh(0.0, 0.0, frame.0, frame.1),
+        &Affine::IDENTITY,
+    )?;
+    Some(rasterize(&nodes, size.0, size.1, size.0 as f32 / frame.0))
+}
+
+struct NoImages;
+impl crate::render::paint::ImageSource for NoImages {
+    fn raster(&mut self, _part: &str) -> Option<std::sync::Arc<crate::render::scene::Raster>> {
+        None
+    }
+}
+
+#[test]
+fn waterfall_matches_powerpoints_own_render() {
+    let Some(mut pres) = denver() else {
+        return;
+    };
+    let fallback = pres.read_bytes("/ppt/media/image56.png").unwrap();
+    let reference = crate::render::image::decode_raster(&fallback).unwrap();
+    // The frame: 5598585 × 4290484 EMU.
+    let frame = (5_598_585.0 / 12_700.0, 4_290_484.0 / 12_700.0);
+    let ours = render_chart(
+        &mut pres,
+        "/ppt/charts/chartEx1.xml",
+        frame,
+        (reference.width, reference.height),
+    )
+    .expect("the waterfall is drawn natively");
+    let score = compare(&ours, &reference);
+    println!(
+        "waterfall SSIM against PowerPoint's render: {:.4}",
+        score.ssim
+    );
+    // The hill-climb target: raise this as the native render gets closer.
+    assert!(
+        score.ssim > 0.63,
+        "SSIM against PowerPoint's render: {}",
+        score.ssim
+    );
+}
+
+/// A waterfall of three changes and a total, as Excel writes it.
+const WATERFALL: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cx:chartSpace xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chartData><cx:data id="0"><cx:strDim type="cat"><cx:lvl ptCount="4"><cx:pt idx="0">Start</cx:pt><cx:pt idx="1">Up</cx:pt><cx:pt idx="2">Down</cx:pt><cx:pt idx="3">End</cx:pt></cx:lvl></cx:strDim><cx:numDim type="val"><cx:lvl ptCount="4" formatCode="General"><cx:pt idx="0">100</cx:pt><cx:pt idx="1">40</cx:pt><cx:pt idx="2">-30</cx:pt><cx:pt idx="3">110</cx:pt></cx:lvl></cx:numDim></cx:data></cx:chartData><cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="waterfall"><cx:dataId val="0"/><cx:layoutPr><cx:subtotals><cx:idx val="3"/></cx:subtotals></cx:layoutPr></cx:series></cx:plotAreaRegion><cx:axis id="0"><cx:catScaling gapWidth="0.5"/><cx:tickLabels/></cx:axis><cx:axis id="1"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis></cx:plotArea></cx:chart></cx:chartSpace>"#;
+
+fn chart_ex_slide(fallback: &str) -> String {
+    format!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"><mc:Choice Requires="cx1"><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Chart 3"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="6096000" cy="4572000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="rId10"/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+    )
+}
+
+/// Pixels of the slide's chart frame (the top-left 480 × 360 points at one
+/// pixel per point) whose color is near `want`.
+fn count_near(r: &crate::render::scene::Raster, want: crate::model::color::Rgba) -> usize {
+    let (tr, tg, tb) = (want.r * 255.0, want.g * 255.0, want.b * 255.0);
+    let mut n = 0;
+    for y in 0..360u32 {
+        for x in 0..480u32 {
+            let i = ((y * r.width + x) * 4) as usize;
+            let d = (f32::from(r.pixels[i]) - tr).abs()
+                + (f32::from(r.pixels[i + 1]) - tg).abs()
+                + (f32::from(r.pixels[i + 2]) - tb).abs();
+            if d < 12.0 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn a_chart_with_a_text_fallback_is_drawn_natively() {
+    let text_box = crate::test_support::text_box(
+        5,
+        0,
+        0,
+        6_096_000,
+        4_572_000,
+        "<a:p><a:r><a:t>This chart isn't available in your version of PowerPoint</a:t></a:r></a:p>",
+    );
+    let bytes = crate::test_support::deck_with_media(
+        &[&chart_ex_slide(&text_box)],
+        &[("chartEx1.xml", WATERFALL.as_bytes())],
+    );
+    let mut pres = Presentation::open(bytes).unwrap();
+    let accent1 = crate::model::color::ColorScheme::default().colors[4];
+    let r = pres.render_slide(0, 960, fonts()).unwrap();
+    // Increases are drawn in accent 1: the bars are there.
+    assert!(count_near(&r, accent1) > 500, "no waterfall bars");
+}
+
+#[test]
+fn a_picture_fallback_stays_powerpoints_own_render() {
+    let red_png = crate::render::scene::Raster {
+        width: 16,
+        height: 16,
+        pixels: [255, 0, 0, 255].repeat(256),
+    }
+    .to_png();
+    let pic = r#"<p:pic><p:nvPicPr><p:cNvPr id="5" name="Chart 3"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId11"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="6096000" cy="4572000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#;
+    let bytes = crate::test_support::deck_with_media(
+        &[&chart_ex_slide(pic)],
+        &[
+            ("chartEx1.xml", WATERFALL.as_bytes()),
+            ("image1.png", &red_png),
+        ],
+    );
+    let mut pres = Presentation::open(bytes).unwrap();
+    let r = pres.render_slide(0, 960, fonts()).unwrap();
+    let red = crate::model::color::Rgba {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    let n = count_near(&r, red);
+    assert!(
+        n > 100_000,
+        "the fallback picture is drawn ({n} red pixels)"
+    );
+}
