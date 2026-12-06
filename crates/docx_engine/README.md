@@ -126,9 +126,10 @@ character-by-character measure.
 
 ### Right-to-left text
 
-`layout::bidi` resolves embedding levels with the Unicode Bidirectional
-Algorithm for paragraphs that are right to left (`w:bidi`) or hold
-right-to-left text, then lays each line out in visual order: a
+`pptx_engine::bidi` (shared with presentation layout) resolves embedding
+levels with the Unicode Bidirectional Algorithm for paragraphs that are
+right to left (`w:bidi`) or hold right-to-left text, then lays each line
+out in visual order: a
 right-to-left paragraph's line is mirrored so its start (indent, list
 number, first tab) is on the right, and runs against the paragraph's
 direction are reversed in place; brackets mirror. Word's own behaviour is
@@ -186,10 +187,9 @@ where Word PDFs exist they decide.
 ## Known gaps
 
 - Text: Indic and Thai shape only as far as the bundled faces cover them
-  (none of them is Indic). Explicit
-  bidi embedding characters are ignored (Word documents use run and
-  paragraph properties instead). No automatic hyphenation (soft hyphens are
-  honoured).
+  (none of them is Indic). Text inside a bidi isolate is resolved apart
+  from the text around it rather than as one isolating run sequence. No
+  automatic hyphenation (soft hyphens are honoured).
 - Layout: no vertical text, no text wrapping around tight polygon wraps
   (square wrap is used), no balancing of continuous-section columns.
 - Fields are shown with their cached results, except page numbers, which

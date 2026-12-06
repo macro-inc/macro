@@ -407,3 +407,226 @@ async fn save_refuses_documents_that_are_not_decks() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(deck.versions.lock().unwrap().len(), 1);
 }
+
+/// A deck router whose renders are kept in memory.
+fn render_router() -> (
+    Router,
+    Arc<crate::domain::rendered_images::fake::FakeRenderedImages>,
+    FakeEntityAccessService,
+) {
+    let (mut state, documents, access, _) = test_state(NonUserOwners::Disabled);
+    *documents.file_type.lock().unwrap() = Some(FileType::Pptx);
+    *documents.document_owner.lock().unwrap() =
+        Some(Owner::from_principal_str("macro|file-owner@example.com").unwrap());
+    let images = Arc::new(crate::domain::rendered_images::fake::FakeRenderedImages::default());
+    state.presentations = Arc::new(
+        PresentationService::new(Arc::new(MemoryDeck {
+            versions: Mutex::new(vec![DECK.to_vec()]),
+        }))
+        .with_images(images.clone()),
+    );
+    (router_for(state), images, access)
+}
+
+#[tokio::test]
+async fn render_stores_the_images_as_the_callers_files_and_returns_no_pixels() {
+    let (router, images, _) = render_router();
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [1] }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let saved = images.saved();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].owner, JWT_USER_ID);
+    assert_eq!(
+        saved[0].name,
+        format!("presentation-{DECK_ID}-slides-1.png")
+    );
+    assert_eq!(
+        body,
+        json!({
+            "slideCount": body["slideCount"],
+            "images": [{
+                "fileId": "file-0",
+                "slides": [1],
+                "width": 1568,
+                "height": body["images"][0]["height"],
+            }],
+            "omitted": [],
+        })
+    );
+    assert!(body.get("transientModelMedia").is_none());
+}
+
+#[tokio::test]
+async fn render_refuses_a_slide_outside_the_deck() {
+    let (router, _, _) = render_router();
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [999] }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [0] }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test]
+async fn a_stored_render_is_served_with_view_access() {
+    let (router, images, _) = render_router();
+    send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [1] }),
+        ),
+    )
+    .await;
+
+    let response = router
+        .clone()
+        .oneshot(
+            with_jwt(Request::get(format!(
+                "/{DECK_ID}/presentation/renders/file-0"
+            )))
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "image/png");
+    assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(response.headers()["cache-control"], "private, no-store");
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(bytes.as_ref(), images.saved()[0].png.as_slice());
+}
+
+#[tokio::test]
+async fn a_render_is_not_served_without_view_access() {
+    let (router, _, access) = render_router();
+    send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [1] }),
+        ),
+    )
+    .await;
+    access.deny_document_access();
+
+    let status = send_status(
+        &router,
+        with_jwt(Request::get(format!(
+            "/{DECK_ID}/presentation/renders/file-0"
+        )))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+
+    assert!(status.is_client_error(), "{status}");
+}
+
+#[tokio::test]
+async fn an_unknown_render_is_not_found() {
+    let (router, _, _) = render_router();
+
+    let status = send_status(
+        &router,
+        with_jwt(Request::get(format!(
+            "/{DECK_ID}/presentation/renders/file-7"
+        )))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn create_presentation_stores_a_blank_deck_in_the_project() {
+    let (router, _, documents, _) = deck_router(FileType::Pptx);
+    let (url, uploaded) = super::upload_file::object_storage().await;
+    *documents.upload_url.lock().unwrap() = Some(url);
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            "/create_presentation",
+            json!({ "documentName": "Quarterly review.pptx", "projectId": PROJECT_ID }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "documentId": "created-document" }));
+    assert_eq!(
+        *documents.created_documents.lock().unwrap(),
+        [CreatedDocumentCall {
+            document_name: "Quarterly review".to_string(),
+            file_type: Some(FileType::Pptx),
+            project_id: Some(PROJECT_ID),
+        }]
+    );
+    let uploaded = uploaded.lock().unwrap();
+    assert_eq!(
+        uploaded.as_slice(),
+        [crate::domain::presentation::blank_deck().unwrap()]
+    );
+}
+
+#[tokio::test]
+async fn create_presentation_refuses_an_empty_name() {
+    let (router, _, documents, _) = deck_router(FileType::Pptx);
+
+    let status = send_status(
+        &router,
+        post_json("/create_presentation", json!({ "documentName": " .pptx" })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(documents.created_documents.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn create_presentation_in_a_project_without_edit_access_creates_nothing() {
+    let (router, _, documents, access) = deck_router(FileType::Pptx);
+    access.deny_document_access();
+
+    let status = send_status(
+        &router,
+        post_json(
+            "/create_presentation",
+            json!({ "documentName": "Deck", "projectId": PROJECT_ID }),
+        ),
+    )
+    .await;
+
+    assert!(status.is_client_error(), "{status}");
+    assert!(documents.created_documents.lock().unwrap().is_empty());
+}

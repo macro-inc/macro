@@ -50,6 +50,17 @@ pub(super) struct ShapingCache {
     plans: Mutex<HashMap<PlanKey, Arc<ShapePlan>>>,
 }
 
+/// The direction a run is shaped in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RunDirection {
+    /// From the run's first strong character (no bidi pass ran).
+    Guess,
+    /// Left to right (an even embedding level).
+    LeftToRight,
+    /// Right to left (an odd embedding level).
+    RightToLeft,
+}
+
 /// Which optional typographic features a run uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ShapeFeatures {
@@ -136,13 +147,24 @@ impl FontDb {
         Some(font)
     }
 
-    /// Shapes `text` with `face`'s OpenType layout tables, taking its script
-    /// and direction from its first character with a script: `text` should
-    /// hold one script ([`shaping_script`]).
-    pub fn shape(&self, id: FaceId, text: &str, wanted: ShapeFeatures) -> Option<Shaped> {
+    /// Shapes `text` with `face`'s OpenType layout tables in `direction`,
+    /// taking its script from its first character with a script: `text`
+    /// should hold one script ([`ScriptRun`]).
+    pub fn shape(
+        &self,
+        id: FaceId,
+        text: &str,
+        direction: RunDirection,
+        wanted: ShapeFeatures,
+    ) -> Option<Shaped> {
         let font = self.shaping_font(id)?;
         let mut buffer = Buffer::new();
         buffer.push_str(text);
+        match direction {
+            RunDirection::Guess => {}
+            RunDirection::LeftToRight => buffer.set_direction(Direction::LeftToRight),
+            RunDirection::RightToLeft => buffer.set_direction(Direction::RightToLeft),
+        }
         buffer.guess_segment_properties();
         let direction = buffer.direction();
         let rtl = direction == Direction::RightToLeft;

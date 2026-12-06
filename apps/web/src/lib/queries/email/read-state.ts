@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   markGraphqlEmailThreadSeen,
   markGraphqlEmailThreadUnread,
@@ -5,7 +6,9 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
+  initializeGraphqlSoupCache,
 } from '@service-storage/graphql-soup';
+import { queryAccountSession } from '../auth/account-scope';
 import { getEmailListRevalidations } from './list-revalidations';
 import { observeEmailMutationSettlement } from './observe-mutation-settlement';
 
@@ -13,6 +16,8 @@ export type MarkThreadAsSeenParams = {
   threadId: string;
   /** The thread reads as unread: the mark changes its messages too. */
   unread: boolean;
+  /** Unread message cards already shown in the detail view. */
+  shownUnreadMessageIds?: readonly string[];
 };
 export type MarkThreadAsUnreadParams = { threadId: string };
 
@@ -30,11 +35,22 @@ export type MarkThreadAsUnreadResult =
 export async function markEmailThreadSeen(
   params: MarkThreadAsSeenParams
 ): Promise<void> {
+  if (
+    params.shownUnreadMessageIds?.length &&
+    !cacheSessionGeneration.confirmed()
+  ) {
+    // A cold deep link can render from the network before the cache learns
+    // its owner's generation. The read flags need that generation to be queued.
+    const session = queryAccountSession();
+    await initializeGraphqlSoupCache();
+    if (session !== queryAccountSession()) return;
+  }
   await markGraphqlEmailThreadSeen(
     getGraphqlSoupClient(),
     params.threadId,
     getEmailListRevalidations(),
-    params.unread
+    params.unread,
+    params.shownUnreadMessageIds
   );
 }
 

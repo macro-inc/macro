@@ -25,7 +25,9 @@ fn admin_error<Err: std::error::Error + Send + Sync + 'static>(
         ImageAdminError::Files(_) => AdminError::Invalid { message },
         ImageAdminError::NotPublished(_) => AdminError::NotFound { message },
         ImageAdminError::Changed { .. } => AdminError::Conflict { message },
-        ImageAdminError::VersionReused(_) => AdminError::Refused { message },
+        ImageAdminError::VersionReused(_) | ImageAdminError::NotStaged(_) => {
+            AdminError::Refused { message }
+        }
         ImageAdminError::Storage(error) => {
             tracing::error!(error = ?error, "image storage failed");
             AdminError::Internal

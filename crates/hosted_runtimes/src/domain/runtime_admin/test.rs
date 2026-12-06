@@ -27,10 +27,14 @@ impl RuntimeUpdateAdmin for NoUpdates {
     async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
         Ok(RuntimeUpdateAbandoned::NotFound)
     }
+
+    async fn clear_hold(&self, _id: Uuid) -> Result<RuntimeUpdateHoldCleared, ComputerError> {
+        Ok(RuntimeUpdateHoldCleared::NotFound)
+    }
 }
 
-/// Answers every abandon with what storage found.
-struct Abandons(RuntimeUpdateAbandoned);
+/// Answers every abandon and every clear with what storage found.
+struct Abandons(RuntimeUpdateAbandoned, RuntimeUpdateHoldCleared);
 
 impl RuntimeUpdateAdmin for Abandons {
     async fn request(
@@ -47,6 +51,10 @@ impl RuntimeUpdateAdmin for Abandons {
 
     async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
         Ok(self.0)
+    }
+
+    async fn clear_hold(&self, _id: Uuid) -> Result<RuntimeUpdateHoldCleared, ComputerError> {
+        Ok(self.1)
     }
 }
 
@@ -297,7 +305,10 @@ async fn an_abandon_needs_the_update_typed_and_is_refused_once_its_guest_started
             FakeReleaseChannels::default(),
             FakeReleaseCatalog::default(),
             FixedClock,
-            Some(Arc::new(Abandons(found))),
+            Some(Arc::new(Abandons(
+                found,
+                RuntimeUpdateHoldCleared::NotFound,
+            ))),
         )
     };
 
@@ -336,6 +347,57 @@ async fn an_abandon_needs_the_update_typed_and_is_refused_once_its_guest_started
     // Where this service runs no computers, there is nothing to abandon.
     assert!(matches!(
         admin(FakeReleaseChannels::default()).run(abandon(id)).await,
+        Err(RuntimeAdminError::NoFleet)
+    ));
+}
+
+#[tokio::test]
+async fn clearing_a_hold_needs_the_update_typed_and_only_a_needs_operator_one_clears() {
+    let id = Uuid::from_u128(7);
+    let clear = |confirm| RuntimeCommand::ClearHold { id, confirm };
+    let answering = |found| {
+        RuntimeAdmin::new(
+            FakeReleaseChannels::default(),
+            FakeReleaseCatalog::default(),
+            FixedClock,
+            Some(Arc::new(Abandons(RuntimeUpdateAbandoned::NotFound, found))),
+        )
+    };
+
+    let cleared = answering(RuntimeUpdateHoldCleared::Cleared);
+    assert!(matches!(
+        cleared.run(clear(Uuid::from_u128(8))).await,
+        Err(RuntimeAdminError::Unconfirmed(_))
+    ));
+    assert_eq!(
+        cleared.run(clear(id)).await.unwrap(),
+        RuntimeOutcome::HoldCleared { id }
+    );
+    assert!(matches!(
+        answering(RuntimeUpdateHoldCleared::NotHeld(Some(
+            RuntimeUpdateOutcome::Applied
+        )))
+        .run(clear(id))
+        .await,
+        Err(RuntimeAdminError::NotHeld {
+            outcome: Some(RuntimeUpdateOutcome::Applied),
+            ..
+        })
+    ));
+    assert!(matches!(
+        answering(RuntimeUpdateHoldCleared::NotHeld(None))
+            .run(clear(id))
+            .await,
+        Err(RuntimeAdminError::NotHeld { outcome: None, .. })
+    ));
+    assert!(matches!(
+        answering(RuntimeUpdateHoldCleared::NotFound)
+            .run(clear(id))
+            .await,
+        Err(RuntimeAdminError::UnknownUpdate(_))
+    ));
+    assert!(matches!(
+        admin(FakeReleaseChannels::default()).run(clear(id)).await,
         Err(RuntimeAdminError::NoFleet)
     ));
 }

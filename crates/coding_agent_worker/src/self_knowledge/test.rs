@@ -1,6 +1,10 @@
 use super::*;
 use serde_json::json;
 
+fn message(value: Value) -> RawJsonRpcMessage {
+    serde_json::from_value(value).unwrap()
+}
+
 #[test]
 fn renders_every_enabled_capability() {
     let section = render(&SessionFacts {
@@ -44,26 +48,28 @@ fn leaves_out_capabilities_the_session_does_not_have() {
 #[test]
 fn only_a_new_sessions_first_prompt_carries_the_runtime_section() {
     let mut self_knowledge = SelfKnowledge::default();
-    let mut open = json!({
+    let mut open = message(json!({
         "jsonrpc": "2.0", "id": 1, "method": "session/new",
         "params": {
             "cwd": "/home/operator/code",
             "mcpServers": [{"type": "http", "name": "macro", "url": "https://example.test/mcp", "headers": []}],
             "_meta": {"macro.com/permissionPolicy": "autoAccept"}
         }
-    });
+    }));
     self_knowledge.outbound(&mut open);
-    self_knowledge.inbound(&json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "acp-1"}}));
+    self_knowledge.inbound(&message(
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "acp-1"}}),
+    ));
 
-    let mut first = json!({
+    let mut first = message(json!({
         "jsonrpc": "2.0", "id": 2, "method": "session/prompt",
         "params": {"sessionId": "acp-1", "prompt": [{"type": "text", "text": "hello"}]}
-    });
+    }));
     self_knowledge.outbound(&mut first);
-    let mut second = json!({
+    let mut second = message(json!({
         "jsonrpc": "2.0", "id": 3, "method": "session/prompt",
         "params": {"sessionId": "acp-1", "prompt": [{"type": "text", "text": "again"}]}
-    });
+    }));
     self_knowledge.outbound(&mut second);
 
     let expected = render(&SessionFacts {
@@ -72,11 +78,11 @@ fn only_a_new_sessions_first_prompt_carries_the_runtime_section() {
         permission_bypass: true,
     });
     assert_eq!(
-        first["params"]["prompt"],
+        serde_json::to_value(&first).unwrap()["params"]["prompt"],
         json!([{"type": "text", "text": expected}, {"type": "text", "text": "hello"}])
     );
     assert_eq!(
-        second["params"]["prompt"],
+        serde_json::to_value(&second).unwrap()["params"]["prompt"],
         json!([{"type": "text", "text": "again"}])
     );
 }
@@ -84,21 +90,36 @@ fn only_a_new_sessions_first_prompt_carries_the_runtime_section() {
 #[test]
 fn a_loaded_session_is_not_taught_again() {
     let mut self_knowledge = SelfKnowledge::default();
-    let mut load = json!({
+    let mut load = message(json!({
         "jsonrpc": "2.0", "id": 1, "method": "session/load",
         "params": {"sessionId": "acp-1", "cwd": "/home/operator/code", "mcpServers": []}
-    });
+    }));
     self_knowledge.outbound(&mut load);
-    self_knowledge.inbound(&json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+    self_knowledge.inbound(&message(json!({"jsonrpc": "2.0", "id": 1, "result": {}})));
 
-    let mut prompt = json!({
+    let mut prompt = message(json!({
         "jsonrpc": "2.0", "id": 2, "method": "session/prompt",
         "params": {"sessionId": "acp-1", "prompt": [{"type": "text", "text": "hello"}]}
-    });
+    }));
     self_knowledge.outbound(&mut prompt);
 
     assert_eq!(
-        prompt["params"]["prompt"],
+        serde_json::to_value(&prompt).unwrap()["params"]["prompt"],
         json!([{"type": "text", "text": "hello"}])
     );
+}
+
+#[test]
+fn a_failed_session_new_is_forgotten() {
+    let mut self_knowledge = SelfKnowledge::default();
+    let mut open = message(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "session/new",
+        "params": {"cwd": "/home/operator/code", "mcpServers": []}
+    }));
+    self_knowledge.outbound(&mut open);
+    self_knowledge.inbound(&message(
+        json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "no"}}),
+    ));
+
+    assert!(self_knowledge.opening.is_empty());
 }

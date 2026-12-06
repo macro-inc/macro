@@ -2069,16 +2069,20 @@ async fn run_server() -> anyhow::Result<()> {
         admission.clone(),
         document_ai_usage.clone(),
     ));
+    let rendered_images: Arc<dyn documents_hex::domain::rendered_images::RenderedImageStore> =
+        Arc::new(
+            documents_hex::outbound::static_file_images::StaticFileRenderedImages::new(
+                static_file_service_client::StaticFileServiceClient::new(
+                    config.internal_api_key.to_string(),
+                    StaticFileServiceUrl::new()?.to_string(),
+                ),
+            ),
+        );
     let canvas_routes = documents_hex::inbound::axum_router::CanvasRouteDeps {
         worker: editing_worker.clone(),
         admission: admission.clone(),
         recorder: document_ai_usage.clone(),
-        images: Arc::new(crate::outbound::canvas_images::StaticFileCanvasImages(
-            static_file_service_client::StaticFileServiceClient::new(
-                config.internal_api_key.to_string(),
-                StaticFileServiceUrl::new()?.to_string(),
-            ),
-        )),
+        images: rendered_images.clone(),
     };
     // The spreadsheet tools' engine, for SDK spreadsheet reads and edits.
     let document_spreadsheet =
@@ -2738,6 +2742,46 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Live AI usage: every task listens for the changes usage writers and
+    // the billing service announce (Postgres NOTIFY), and recomputes each of
+    // its subscribers' own position from the primary.
+    let ai_usage_realtime = ai_billing::composition::pg_ai_usage_realtime(
+        db.clone(),
+        config.enable_ai_usage_enforcement,
+        config.ai_pricing(),
+    );
+    consumer_tracker.spawn({
+        let service = ai_usage_realtime.clone();
+        let db = db.clone();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result = tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    result = async {
+                        let listener = ai_billing::outbound::PgUsageChangeListener::connect(&db).await?;
+                        service.run(listener).await
+                    } => result,
+                };
+
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(error = ?error, "ai usage change listener stopped");
+                });
+
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                }
+            }
+        }
+    });
+
     consumer_tracker.spawn({
         let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
             db.clone(),
@@ -3330,6 +3374,7 @@ async fn run_server() -> anyhow::Result<()> {
             activity_realtime_service,
             db.clone(),
         ),
+        ai_usage_subscriptions: graphql_ai_usage::ai_usage_subscriptions(ai_usage_realtime),
         graphql_notification_reader,
         graphql_notification_writer,
         graphql_active_notification_ids_context:
@@ -3408,7 +3453,8 @@ async fn run_server() -> anyhow::Result<()> {
             presentations: Arc::new(
                 documents_hex::domain::presentation::PresentationService::new(
                     document_files.clone(),
-                ),
+                )
+                .with_images(rendered_images),
             ),
             word_documents,
             designs: Arc::new(documents_hex::domain::design::DesignService::new(

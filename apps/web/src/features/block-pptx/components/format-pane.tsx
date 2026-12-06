@@ -8,7 +8,7 @@
 
 import type {
   BodyOutline,
-  ParagraphStyle,
+  ParagraphFormatOutline,
   ShapeOutline,
   TextDirection,
 } from '@core/pptx-engine/types';
@@ -22,8 +22,10 @@ import { Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
+import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
+import { ApplyBackgroundToAll, BackgroundFields } from './background-dialog';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
 import { FillControls } from './fill-controls';
 import {
@@ -44,9 +46,9 @@ import {
 } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 
-export type PaneSection = 'shape' | 'effects' | 'size' | 'picture' | 'text';
+export type { PaneSection };
 
-type ParagraphAlign = ParagraphStyle['align'];
+type ParagraphAlign = ParagraphFormatOutline['align'];
 
 const ALIGN_OPTIONS: { value: ParagraphAlign; label: string }[] = [
   { value: 'left', label: 'Left' },
@@ -128,6 +130,21 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.[key]);
   const inset = (index: number) =>
     shared(shapes(), (s) => s.body?.insets[index]);
+  /**
+   * A paragraph setting every paragraph of the selection shares, else
+   * `undefined` (PowerPoint leaves a mixed value blank too). While text is
+   * edited, only the paragraphs the caret or selection covers count.
+   */
+  const paragraph = <K extends keyof ParagraphFormatOutline>(key: K) => {
+    const edited = c.editedParagraphs();
+    const values = shapes().flatMap((s) =>
+      (s.paragraphs ?? [])
+        .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+        .map((p) => p.format?.[key])
+    );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
   /** Sets one margin, keeping each shape's other three. */
   const setInset = (index: number, value: number) =>
     c.bodyEach((shape) => {
@@ -152,26 +169,36 @@ export function FormatPane(props: {
     }))
   );
   const title = () =>
-    props.section === 'text'
-      ? 'Format text'
-      : pictures()
-        ? 'Format picture'
-        : 'Format shape';
+    shapes().length === 0
+      ? 'Format background'
+      : props.section === 'text'
+        ? 'Format text'
+        : pictures()
+          ? 'Format picture'
+          : 'Format shape';
   return (
     <PaneShell
       title={title()}
       testId="pptx-format-pane"
       onClose={props.onClose}
       tabs={
-        <FormatTabs
-          section={props.section}
-          pictures={anyPicture()}
-          onSection={props.onSection}
-        />
+        <Show when={shapes().length > 0}>
+          <FormatTabs
+            section={props.section}
+            pictures={anyPicture()}
+            onSection={props.onSection}
+          />
+        </Show>
       }
     >
+      {/* Nothing selected: the slide's background, as in PowerPoint. */}
       <Show when={shapes().length === 0}>
-        <p class="p-4 text-ink-muted text-xs">Select a shape to format it.</p>
+        <PaneGroup title="Fill" testId="pptx-pane-background">
+          <BackgroundFields env={env} />
+          <div class="flex justify-end pt-1">
+            <ApplyBackgroundToAll env={env} />
+          </div>
+        </PaneGroup>
       </Show>
       <Show
         when={
@@ -480,7 +507,11 @@ export function FormatPane(props: {
           <PaneSelect<ParagraphAlign>
             label="Alignment"
             value={
-              ALIGN_OPTIONS.find((o) => o.value === c.format().align)?.value
+              ALIGN_OPTIONS.find(
+                (o) =>
+                  o.value ===
+                  (env.editingText() ? c.format().align : paragraph('align'))
+              )?.value
             }
             disabled={ro()}
             options={ALIGN_OPTIONS}
@@ -489,7 +520,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Before text"
             unit="pt"
-            value={undefined}
+            value={paragraph('marginLeft')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -500,7 +531,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="First line"
             unit="pt"
-            value={undefined}
+            value={paragraph('indent')}
             min={-1000}
             max={1000}
             disabled={ro()}
@@ -511,7 +542,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space before"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceBefore')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -522,7 +553,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space after"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceAfter')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -532,8 +563,9 @@ export function FormatPane(props: {
           />
           <PaneNumber
             label="Line spacing"
+            testId="pptx-pane-line-spacing"
             unit="×"
-            value={undefined}
+            value={paragraph('lineSpacing')}
             min={0.5}
             max={10}
             step={0.1}

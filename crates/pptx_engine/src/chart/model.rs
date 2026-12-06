@@ -399,6 +399,22 @@ pub(crate) enum Kind {
     Radar,
     Bubble,
     Stock,
+    /// Office 2016 treemap: nested rectangles sized by value.
+    Treemap,
+    /// Office 2016 sunburst: rings of arcs, one ring per level.
+    Sunburst,
+}
+
+/// Where a treemap draws the names of the categories that hold others
+/// (`cx:parentLabelLayout`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ParentLabels {
+    /// A strip across the top of the parent, above its children.
+    #[default]
+    Banner,
+    /// Over the children, at the parent's top left.
+    Overlapping,
+    Hidden,
 }
 
 /// Series arrangement within a group.
@@ -442,6 +458,8 @@ pub(crate) struct GroupModel {
     /// Lines joining each floating bar's end to the next bar (waterfall
     /// connector lines).
     pub connectors: Option<ShapeProps>,
+    /// Treemap parent labels.
+    pub parent_labels: ParentLabels,
 }
 
 /// Axis type.
