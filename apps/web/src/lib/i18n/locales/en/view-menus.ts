@@ -144,8 +144,9 @@ export default {
   filterByTag: 'Filter by tag...',
   searchAssignees: 'Search assignees...',
   searchAssigneesLabel: 'Search assignees',
-  loadingTeamMembers: 'Loading team members…',
+  loadingTeamMembers: 'Loading team members',
   teamMembersUnavailable: 'Team members could not be loaded.',
+  outsideYourTeam: 'Outside your team',
   addAddress: 'Add {{email}}',
   inviteAddress: 'Invite {{email}}',
   addressWithoutAccountDescription:

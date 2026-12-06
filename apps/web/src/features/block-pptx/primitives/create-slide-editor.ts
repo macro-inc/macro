@@ -7,6 +7,7 @@
  * the shape alone) so feedback never waits for a full-slide render.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   EditOp,
@@ -16,7 +17,7 @@ import type {
   TextPos,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Accessor,
   batch,
@@ -49,6 +50,7 @@ import {
   hitTest,
   type Point,
   resizeBox,
+  rotateBoxAbout,
   rotationToward,
 } from '../core/geometry';
 import {
@@ -108,15 +110,17 @@ export interface EditingState {
 }
 
 /**
- * A press on text whose first layout is still loading: where it landed,
- * what it selects, where a drag from it has got to, and whether the pointer
- * is still down.
+ * The press editing starts from while the text's first layout is still
+ * loading: where it landed, what it selects, where a drag from it has got
+ * to, where a Shift-click since then extends it to (and has been dragged
+ * to), and whether the pointer is still down.
  */
 interface PendingPress {
   shape: number;
   at: Point;
   unit: SelectUnit;
   to?: Point;
+  extend?: Point;
   pressed: boolean;
 }
 
@@ -157,9 +161,13 @@ export interface SlideEditorOptions {
    * drawing guides shown (View ▸ Guides).
    */
   snap?: Accessor<{ guides: boolean; grid?: number; drawingGuides?: Guides }>;
+  /** Runs stage renders in the trace of the load that is showing the slide. */
+  trace?: TraceContext;
 }
 
 const DRAG_THRESHOLD_PX = 3;
+
+const STAGE_RENDER: RenderTrace = { purpose: 'stage' };
 
 export function createSlideEditor(options: SlideEditorOptions) {
   const { engine, session, queue } = options;
@@ -174,6 +182,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Layout of the selected (not edited) shape, for toolbar state. */
   const [selectedLayout, setSelectedLayout] =
     createSignal<TextLayoutInfo | null>(null);
+  /** Whether the first stage render has landed or failed. */
+  const [firstRenderSettled, setFirstRenderSettled] = createSignal(false);
 
   const slide = () => session.currentSlide();
   const index = () => session.slideIndex();
@@ -219,6 +229,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
 
   let baseRequest = 0;
+  /** Whether a base render has finished, painted or failed: the editor's first paint. */
+  const [baseSettled, setBaseSettled] = createSignal(false);
   /** Renders the full slide; drops the layers once it lands (no flash). */
   async function renderBase() {
     const s = untrack(slide);
@@ -226,11 +238,15 @@ export function createSlideEditor(options: SlideEditorOptions) {
     if (!s || width <= 0) return;
     const request = ++baseRequest;
     try {
-      const bitmap = await queue.urgent(() => engine.render(s.index, width));
+      const render = () => engine.render(s.index, width, STAGE_RENDER);
+      const bitmap = await queue.urgent(() =>
+        options.trace ? options.trace.run(render) : render()
+      );
       if (request !== baseRequest) {
         bitmap.close();
         return;
       }
+      setFirstRenderSettled(true);
       const keepLayers =
         untrack(editing) !== null || untrack(drag)?.active === true;
       replaceImages(
@@ -245,7 +261,9 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
     } catch {
       // A failed render keeps the previous image; the next change retries.
+      setFirstRenderSettled(true);
     }
+    if (request === baseRequest) setBaseSettled(true);
   }
 
   // The slide's pixels change with its version and the stage size.
@@ -273,10 +291,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const [backdrop, layer] = await Promise.all([
       withBackdrop
         ? queue.urgent(() =>
-            engine.renderLayer(s.index, width, 'without', shape)
+            engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
           )
         : undefined,
-      queue.urgent(() => engine.renderLayer(s.index, width, 'only', shape)),
+      queue.urgent(() =>
+        engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
+      ),
     ]);
     replaceImages(withBackdrop ? { backdrop, layer } : { layer });
   }
@@ -425,7 +445,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
-        pendingPress = { shape: edit.shape, at, unit, pressed: true };
+        // A Shift-click extends the press editing started from; any other
+        // press (the third of a fast triple-click) replaces it.
+        pendingPress =
+          opts.shift && pendingPress?.shape === edit.shape
+            ? { ...pendingPress, extend: at, pressed: true }
+            : { shape: edit.shape, at, unit, pressed: true };
         return;
       }
       if (inside && edit.layout) {
@@ -481,7 +506,6 @@ export function createSlideEditor(options: SlideEditorOptions) {
   ) {
     const list = selection();
     if (list.length === 0 || !options.canEdit()) return;
-    if (kind === 'rotate' && list.length !== 1) return;
     beginDrag(kind, list, at, { handle });
   }
 
@@ -489,7 +513,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const edit = editing();
     if (edit && !edit.layout && pendingPress?.pressed) {
       // Applied once the layout lands (`firstSelection`).
-      pendingPress.to = at;
+      if (pendingPress.extend) pendingPress.extend = at;
+      else pendingPress.to = at;
       return;
     }
     if (edit && textDrag && edit.layout) {
@@ -589,6 +614,18 @@ export function createSlideEditor(options: SlideEditorOptions) {
         box: { ...s.origin, x: s.origin.x + dx, y: s.origin.y + dy },
       }));
     }
+    if (d.kind === 'rotate') {
+      // Several shapes turn together about their bounds' center.
+      const turn = dragPreview(d).rotation;
+      const pivot = {
+        x: d.origin.x + d.origin.w / 2,
+        y: d.origin.y + d.origin.h / 2,
+      };
+      return d.shapes.map((s) => ({
+        id: s.id,
+        box: rotateBoxAbout(s.origin, pivot, turn),
+      }));
+    }
     const to = dragPreview(d);
     return d.shapes.map((s) => ({
       id: s.id,
@@ -641,7 +678,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       );
       return;
     }
-    if (d.kind === 'rotate') {
+    if (d.kind === 'rotate' && d.shapes.length === 1) {
       await session.apply([
         {
           op: 'setTransform',
@@ -655,15 +692,24 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const ops: EditOp[] = dragBoxes(d).map(({ id, box }) =>
       d.kind === 'move'
         ? { op: 'setTransform', slide: s.id, shape: id, x: box.x, y: box.y }
-        : {
-            op: 'setTransform',
-            slide: s.id,
-            shape: id,
-            x: box.x,
-            y: box.y,
-            w: box.w,
-            h: box.h,
-          }
+        : d.kind === 'rotate'
+          ? {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              rotation: box.rotation,
+            }
+          : {
+              op: 'setTransform',
+              slide: s.id,
+              shape: id,
+              x: box.x,
+              y: box.y,
+              w: box.w,
+              h: box.h,
+            }
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
@@ -768,19 +814,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /**
    * Enters text editing. With `at`, selects the `unit` there (a caret by
    * default, the word for a double-click); otherwise selects everything.
+   * `held`: the press at `at` is still down, so moving the pointer drags
+   * the selection from there by `unit`.
    */
   async function startEditing(
     shapeId: number,
     at?: Point,
     cell?: { ref: CellRef; bounds: Box; selectAll?: boolean },
-    unit: SelectUnit = 'char'
+    unit: SelectUnit = 'char',
+    held = false
   ) {
     const shape = findShape(shapeId);
     if (!options.canEdit() || !shape) return;
     if (!cell && !shape.textEditable) return;
-    pendingPress = null;
+    pendingPress = at ? { shape: shapeId, at, unit, pressed: held } : null;
     loadingShape = shapeId;
-    editSession++;
+    const started = ++editSession;
     expecting = null;
     batch(() => {
       setSelectedIds([shapeId]);
@@ -804,8 +853,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
           Telemetry.error(error, { surface: 'pptx-editor' })
         ),
       ]);
-      const press =
-        finishLoading(shapeId) ?? (at ? { at, unit, pressed: false } : null);
+      // Editing moved on (stopped, or another cell or box) while this
+      // loaded: the newer session applies its own layout.
+      if (editSession !== started) return;
+      const press = finishLoading(shapeId);
       const selection = firstSelection(
         layout,
         press,
@@ -820,7 +871,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     await editReady;
   }
 
-  /** Ends a first layout load; returns the press made on it meanwhile. */
+  /** Ends a first layout load; returns the press editing starts from. */
   function finishLoading(shapeId: number): PendingPress | null {
     const press = pendingPress?.shape === shapeId ? pendingPress : null;
     if (loadingShape === shapeId) {
@@ -844,12 +895,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const pos = press && positionAt(layout, press.at);
     if (press && pos) {
       const range = unitAt(layout, pos, press.unit);
+      const to = press.to && positionAt(layout, press.to);
+      const first = to
+        ? extendSelection(layout, range, to, press.unit)
+        : { anchor: range[0], focus: range[1] };
+      // A Shift-click since: extends from that selection's anchor by
+      // characters, as once the layout is there.
+      const extend = press.extend && positionAt(layout, press.extend);
+      if (extend) {
+        const start: [TextPos, TextPos] = [first.anchor, first.anchor];
+        if (press.pressed) textDrag = { start, unit: 'char' };
+        return extendSelection(layout, start, extend, 'char');
+      }
       // A drag that went on while the layout loaded, and goes on if the
       // pointer is still down.
       if (press.pressed) textDrag = { start: range, unit: press.unit };
-      const to = press.to && positionAt(layout, press.to);
-      if (to) return extendSelection(layout, range, to, press.unit);
-      return { anchor: range[0], focus: range[1] };
+      return first;
     }
     if (otherwise === 'end')
       return { anchor: textEnd(layout), focus: textEnd(layout) };
@@ -1318,6 +1379,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   return {
     images,
+    baseSettled,
+    firstRenderSettled,
     selected,
     selectedIds,
     selectedShape,

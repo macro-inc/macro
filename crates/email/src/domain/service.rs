@@ -2,6 +2,7 @@ pub mod attachments;
 mod draft;
 mod followup;
 mod previews;
+mod reply_draft;
 mod send;
 mod send_attempt;
 mod senders;

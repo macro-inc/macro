@@ -5,11 +5,8 @@
  * Slide Master view edits masters and layouts with the same stage.
  */
 
-import {
-  ContextMenuContent,
-  MenuItem,
-  MenuSeparator,
-} from '@core/component/ContextMenu';
+import { useFlow, usePending } from '@app/observability/flow';
+import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import type {
   CellRef,
   ShapeOutline,
@@ -18,6 +15,7 @@ import type {
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -35,6 +33,7 @@ import Rectangle from '@icon/system/regular/rectangle.svg';
 import Scissors from '@icon/system/regular/scissors.svg';
 import SelectionAll from '@icon/system/regular/selection-all.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
+import StackSimple from '@icon/system/regular/stack-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
@@ -75,9 +74,11 @@ import { GuidesOverlay } from '../components/guides';
 import { LinkDialog } from '../components/link-dialog';
 import { MasterRail } from '../components/master-rail';
 import { MediaPlayButton, MediaPlayer } from '../components/media-player';
+import { MenuContent, MenuSub, NoIcon } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
@@ -130,6 +131,7 @@ import {
   selectionQuads,
 } from '../core/caret';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
+import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
   equationAt,
   equationOfSelection,
@@ -164,6 +166,7 @@ import {
 import { paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
+import { createCommonFontSource } from '../primitives/create-common-font-source';
 import { createCropMode } from '../primitives/create-crop-mode';
 import { createDeckSetup } from '../primitives/create-deck-setup';
 import {
@@ -177,6 +180,10 @@ import {
 import { createEquationEditor } from '../primitives/create-equation-editor';
 import { createFormatPainter } from '../primitives/create-format-painter';
 import { createGuides } from '../primitives/create-guides';
+import {
+  createLatestSender,
+  type LatestSender,
+} from '../primitives/create-latest-sender';
 import {
   createMasterView,
   pageAddressedEngine,
@@ -195,6 +202,7 @@ import { createSpellingPane } from '../primitives/create-spelling-pane';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
+import { cycleRegion } from '../primitives/region-focus';
 
 const STAGE_MARGIN = 32;
 
@@ -248,6 +256,7 @@ export function PptxEditor() {
   const session = createPresentationSession({
     engine,
     persist: context.persist,
+    storedVersion: context.storedVersion,
     canEdit: context.canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
@@ -257,9 +266,15 @@ export function PptxEditor() {
     autosaveDelay: context.autosaveDelay,
   });
   const [loadError, setLoadError] = createSignal<string>();
-  void session.refresh().catch((e: unknown) => {
-    setLoadError(e instanceof Error ? e.message : String(e));
-  });
+  const flow = useFlow();
+  const load = async () => {
+    try {
+      await flow.run(() => session.refresh());
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  fireAndForget(load(), 'pptx-editor');
 
   const queue = createRenderQueue();
   const dpr = () =>
@@ -341,7 +356,28 @@ export function PptxEditor() {
       grid: view.options().snapToGrid ? view.options().gridSpacing : undefined,
       drawingGuides: guides.snapLines(),
     }),
+    trace: flow,
   });
+  // Holds the view's flow until the first slide is on the stage (or the deck
+  // turns out to have none, or loading failed).
+  usePending('pptx.first_slide', () => {
+    if (loadError() !== undefined) return false;
+    const outline = session.outline();
+    if (!outline) return true;
+    return outline.slides.length > 0 && !editor.firstRenderSettled();
+  });
+  /**
+   * Latches once the first slide has painted (or failed to), the deck failed
+   * to open, or it has no slides; the skeleton covers the editor until then.
+   */
+  const painted = createMemo<boolean>(
+    (done) =>
+      done ||
+      editor.baseSettled() ||
+      !!loadError() ||
+      session.outline()?.slides.length === 0,
+    false
+  );
 
   // ---- tables ----------------------------------------------------------------
 
@@ -454,6 +490,17 @@ export function PptxEditor() {
   const focusInput = () => input?.focus({ preventScroll: true });
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
+  /**
+   * The editor control focused last (the ribbon button, thumbnail or stage a
+   * dialog or the show was opened from); closing them returns focus there.
+   */
+  let lastFocus: HTMLElement | null = null;
+  const returnFocus = () => {
+    const target = lastFocus;
+    if (target?.isConnected && target !== stage && !stage?.contains(target))
+      target.focus({ preventScroll: true });
+    else refocus();
+  };
 
   const startEditing = async (shape: number, at?: Point, unit?: SelectUnit) => {
     setTableRange(null);
@@ -512,6 +559,7 @@ export function PptxEditor() {
   };
   const equations = createEquationEditor({
     engine,
+    registerPending: session.registerPending,
     selected: selectedEq,
     apply: async (ops, group) => {
       const result = await session.apply(ops, group);
@@ -653,6 +701,7 @@ export function PptxEditor() {
   // SmartArt: the selected graphic and node, the Text Pane, and its edits.
   const smartArt = createSmartArt({
     apply: (ops, group) => session.apply(ops, group),
+    registerPending: session.registerPending,
     slide: session.currentSlide,
     selection: () => editor.selection(),
     select: (id) => editor.select(id),
@@ -873,6 +922,15 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** While a handle is dragged, the pointer keeps that handle's cursor. */
+  const handleDragCursor = () => {
+    const drag = editor.drag();
+    if (drag?.kind === 'rotate') return ROTATE_CURSOR;
+    if (drag?.kind === 'resize' && drag.handle)
+      return resizeCursor(drag.handle, drag.origin.rotation);
+    return undefined;
+  };
+
   const guideCursor = () => {
     const orient = guides.drag()?.orient ?? guideHover();
     return orient === 'vertical'
@@ -1005,11 +1063,34 @@ export function PptxEditor() {
     }
     tableGesture = null;
     setTableRange(null);
-    // A click on a selected SmartArt graphic picks the node under it.
-    if (!e.shiftKey && !toggle) {
-      const slide = session.currentSlide();
-      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
+    // The second press of a double-click on text starts editing with the
+    // word selected while still down, so a drag from it selects by words
+    // instead of moving the shape.
+    const slide = session.currentSlide();
+    const hit =
+      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+        ? slide && hitTest(slide.shapes, at)
+        : undefined;
+    if (
+      hit?.textEditable &&
+      hit.kind !== 'chart' &&
+      hit.kind !== 'table' &&
+      !hit.smartArt
+    ) {
+      e.preventDefault();
+      fireAndForget(
+        (async () => {
+          await editor.startEditing(hit.id, at, undefined, 'word', true);
+          pickEquationAt(at);
+        })(),
+        'pptx-editor'
+      );
+      focusInput();
+      return;
     }
+    // A click on a selected SmartArt graphic picks the node under it.
+    if (!e.shiftKey && !toggle)
+      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
     editor.pointerDown(at, { shift: e.shiftKey, toggle, clicks });
     if (editor.editing()) {
       e.preventDefault();
@@ -1385,11 +1466,18 @@ export function PptxEditor() {
       return;
     }
     if (key === 'Tab') {
-      // Tab walks through the shapes on the slide, as in PowerPoint.
+      // Tab walks through the shapes on the slide, as in PowerPoint; past the
+      // last one (or before the first) it leaves the stage.
       const shapes = session.currentSlide()?.shapes ?? [];
-      if (shapes.length === 0) return;
-      e.preventDefault();
       const at = shapes.findIndex((s) => s.id === editor.selected());
+      const leaving =
+        shapes.length === 0 ||
+        (at >= 0 && (e.shiftKey ? at === 0 : at === shapes.length - 1));
+      if (leaving) {
+        editor.setSelection([]);
+        return;
+      }
+      e.preventDefault();
       const next = (at + (e.shiftKey ? -1 : 1) + shapes.length) % shapes.length;
       editor.select(shapes[at < 0 && e.shiftKey ? shapes.length - 1 : next].id);
       return;
@@ -1518,13 +1606,37 @@ export function PptxEditor() {
         !active || active === document.body || root.contains(active);
       if (!inEditor || active === stage) return;
       if (active?.closest('[role="menu"],[role="dialog"]')) return;
-      // Buttons keep their own Enter, Space, and Tab behavior.
+      // Buttons keep their own Enter, Space, and Tab behavior, and Tab from
+      // the page moves focus: only the focused stage walks the shapes.
+      if (e.key === 'Tab') return;
       const onControl = active && active !== document.body;
-      if (onControl && ['Enter', ' ', 'Tab'].includes(e.key)) return;
+      if (onControl && ['Enter', ' '].includes(e.key)) return;
       onStageKeyDown(e);
     };
     document.addEventListener('keydown', onDocumentKeyDown);
     onCleanup(() => document.removeEventListener('keydown', onDocumentKeyDown));
+    const onFocusIn = (e: FocusEvent) => {
+      // Dialogs and the show are what focus returns from, not to.
+      if (
+        e.target instanceof HTMLElement &&
+        !e.target.closest('[role="dialog"],[role="menu"]')
+      )
+        lastFocus = e.target;
+    };
+    root.addEventListener('focusin', onFocusIn);
+    onCleanup(() => root.removeEventListener('focusin', onFocusIn));
+    // F6 moves between the ribbon, rail, stage, notes and status bar.
+    const onRegionKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || presenting() !== null) return;
+      const active = document.activeElement;
+      const inEditor =
+        !active || active === document.body || root.contains(active);
+      if (!inEditor) return;
+      e.preventDefault();
+      cycleRegion(root, e.shiftKey);
+    };
+    document.addEventListener('keydown', onRegionKey);
+    onCleanup(() => document.removeEventListener('keydown', onRegionKey));
   });
 
   const onInputKeyDown = (e: KeyboardEvent) => {
@@ -1660,6 +1772,40 @@ export function PptxEditor() {
   // ---- panes, find, slide show -----------------------------------------------
 
   const [notesVisible, setNotesVisible] = createSignal(true);
+  /**
+   * Speaker notes typing: each keystroke is applied at once (the latest
+   * value while one is in flight), one undo step per burst.
+   */
+  const notesSenders = new Map<number, LatestSender<string>>();
+  const notesTyping = {
+    type: (slideId: number, text: string) => {
+      let sender = notesSenders.get(slideId);
+      if (!sender) {
+        sender = createLatestSender(
+          async (value: string) => {
+            const current = session
+              .outline()
+              ?.slides.find((s) => s.id === slideId);
+            if ((current?.notes ?? '') === value) return;
+            await session.apply(
+              [{ op: 'setNotes', slide: slideId, text: value }],
+              `notes:${slideId}`
+            );
+          },
+          (error) => Telemetry.error(error, { surface: 'pptx-notes' })
+        );
+        notesSenders.set(slideId, sender);
+      }
+      sender.push(text);
+    },
+    flush: () => Promise.all([...notesSenders.values()].map((s) => s.flush())),
+    done: async () => {
+      await notesTyping.flush();
+      notesSenders.clear();
+      session.breakGroup();
+    },
+  };
+  session.registerPending(notesTyping.flush);
   const [pane, setPane] = createSignal<PaneSection | null>(null);
   const [find, setFind] = createSignal<{ replace: boolean } | null>(null);
   // ---- animations -----------------------------------------------------------
@@ -1890,6 +2036,7 @@ export function PptxEditor() {
     };
   };
   const [recentFonts, setRecentFonts] = createSignal<string[]>([]);
+  const fontSource = createCommonFontSource(recentFonts);
   const setFont = commands.setFont;
   commands.setFont = (font: string) => {
     if (!font.startsWith('+'))
@@ -1931,13 +2078,16 @@ export function PptxEditor() {
     return {
       selection: edit?.bounds
         ? edit.bounds
-        : multiple && bounds
-          ? ({ ...bounds, rotation: 0 } as Box)
-          : list[0]
-            ? boxOf(list[0])
-            : undefined,
+        : multiple && d?.active && d.kind === 'rotate'
+          ? // The group's box turns with the pointer while it is dragged.
+            editor.dragPreview(d)
+          : multiple && bounds
+            ? ({ ...bounds, rotation: 0 } as Box)
+            : list[0]
+              ? boxOf(list[0])
+              : undefined,
       outlines: multiple ? list.map(boxOf) : undefined,
-      rotatable: list.length === 1,
+      rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
           ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
@@ -2058,7 +2208,8 @@ export function PptxEditor() {
     notesVisible,
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
-    recentFonts,
+    fontSource,
+    refocus,
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
     review: { comments, spelling: openSpelling },
@@ -2303,6 +2454,7 @@ export function PptxEditor() {
             current={session.slideIndex()}
             aspect={slideH() / slideW()}
             thumbnail={thumbnails.thumbnail}
+            onThumbnailNear={thumbnails.setNearView}
             thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
             readonly={readonly()}
             selectedIds={selectedSlideIds()}
@@ -2433,35 +2585,34 @@ export function PptxEditor() {
             />
             <MenuItem
               text="Add Section"
+              icon={StackSimple}
               disabled={readonly()}
               onClick={() =>
                 fireAndForget(deckSetup.sections.add(s().id), 'pptx-editor')
               }
             />
             <MenuSeparator />
-            <ContextMenu.Sub overlap gutter={2}>
-              <ContextMenu.SubTrigger class="group flex w-full cursor-default items-center gap-1.5 rounded-lg p-1.5 px-2 text-left text-ink text-sm outline-none data-[highlighted]:bg-ink/5">
-                Layout
-              </ContextMenu.SubTrigger>
-              <ContextMenu.Portal>
-                <ContextMenuContent submenu class="w-56">
-                  <For each={session.outline()?.layouts ?? []}>
-                    {(layout) => (
-                      <MenuItem
-                        text={layout.name}
-                        disabled={readonly()}
-                        onClick={() =>
-                          fireAndForget(
-                            commands.setLayout(layout.name),
-                            'pptx-editor'
-                          )
-                        }
-                      />
-                    )}
-                  </For>
-                </ContextMenuContent>
-              </ContextMenu.Portal>
-            </ContextMenu.Sub>
+            <MenuSub
+              text="Layout"
+              icon={<Layout class="size-4" />}
+              disabled={readonly()}
+            >
+              <For each={session.outline()?.layouts ?? []}>
+                {(layout) => (
+                  <MenuItem
+                    text={layout.name}
+                    icon={layout.name === s().layout ? CheckIcon : NoIcon}
+                    disabled={readonly()}
+                    onClick={() =>
+                      fireAndForget(
+                        commands.setLayout(layout.name),
+                        'pptx-editor'
+                      )
+                    }
+                  />
+                )}
+              </For>
+            </MenuSub>
             <MenuItem
               text="Format background…"
               icon={PaintBucket}
@@ -2540,14 +2691,22 @@ export function PptxEditor() {
   return (
     <div
       ref={root}
-      class="flex size-full min-h-0 flex-col bg-page"
+      class="relative flex size-full min-h-0 flex-col bg-page"
       data-testid="pptx-editor"
     >
+      <Show when={!painted()}>
+        <div class="absolute inset-0 z-30 bg-page" data-testid="pptx-loading">
+          <PptxSkeleton
+            aspect={session.outline() ? slideH() / slideW() : undefined}
+          />
+        </div>
+      </Show>
       <Ribbon
         env={env}
         tabs={tabs()}
         active={ribbonTab()}
         keepFocus={!!editor.editing()}
+        tabsOnlyStorage={context.ribbonTabsOnly}
         onTabChange={setRibbonTab}
         controller={(set) => {
           showRibbonTab = set;
@@ -2727,14 +2886,13 @@ export function PptxEditor() {
                 <Show
                   when={session.outline() && scale() > 0}
                   fallback={
-                    <div
-                      class="text-ink-muted text-sm"
-                      data-testid="pptx-loading"
-                    >
-                      {loadError()
-                        ? `This presentation could not be opened: ${loadError()}`
-                        : 'Opening presentation…'}
-                    </div>
+                    <Show when={loadError()}>
+                      {(error) => (
+                        <span class="text-ink-muted text-sm">
+                          This presentation could not be opened: {error()}
+                        </span>
+                      )}
+                    </Show>
                   }
                 >
                   <SlideStage
@@ -2754,6 +2912,7 @@ export function PptxEditor() {
                         ref={stage}
                         tabIndex={0}
                         data-testid="pptx-stage"
+                        data-pptx-region="stage"
                         data-owns-arrow-keys
                         class="absolute inset-0 outline-none"
                         classList={{
@@ -2763,7 +2922,7 @@ export function PptxEditor() {
                         style={{
                           cursor: painter.active()
                             ? PAINT_CURSOR
-                            : guideCursor(),
+                            : (handleDragCursor() ?? guideCursor()),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}
@@ -2853,6 +3012,7 @@ export function PptxEditor() {
                         <textarea
                           ref={input}
                           data-testid="pptx-text-input"
+                          tabIndex={-1}
                           aria-label="Slide text"
                           class="pointer-events-none absolute h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0 outline-none"
                           style={inputPosition()}
@@ -2904,7 +3064,7 @@ export function PptxEditor() {
                         </Show>
                       </ContextMenu.Trigger>
                       <ContextMenu.Portal>
-                        <ContextMenuContent class="w-64">
+                        <MenuContent>
                           <Show
                             when={
                               masterActive() && menuTarget().kind === 'canvas'
@@ -3059,7 +3219,7 @@ export function PptxEditor() {
                               }}
                             />
                           </Show>
-                        </ContextMenuContent>
+                        </MenuContent>
                       </ContextMenu.Portal>
                     </ContextMenu>
                     <SmartArtStage
@@ -3294,20 +3454,16 @@ export function PptxEditor() {
                 slideId={slide().id}
                 notes={slide().notes ?? ''}
                 readonly={readonly()}
-                onCommit={(slideId, text) => {
-                  const current = session
-                    .outline()
-                    ?.slides.find((s) => s.id === slideId);
-                  if ((current?.notes ?? '') !== text)
-                    fireAndForget(
-                      session.apply([{ op: 'setNotes', slide: slideId, text }]),
-                      'pptx-editor'
-                    );
-                }}
+                onType={notesTyping.type}
+                onDone={notesTyping.done}
               />
             )}
           </Show>
-          <div class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs">
+          <div
+            class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
+            data-testid="pptx-status-bar"
+            data-pptx-region="status"
+          >
             <span data-testid="pptx-status-slide">
               <Show
                 when={!masterActive()}
@@ -3445,7 +3601,7 @@ export function PptxEditor() {
           }
           onClose={() => {
             smartArt.dialog.setOpen(false);
-            queueMicrotask(refocus);
+            queueMicrotask(returnFocus);
           }}
         />
       </Show>
@@ -3529,14 +3685,14 @@ export function PptxEditor() {
         slide={session.currentSlide()}
         selectedCount={selectedSlideIds().length}
         readonly={readonly()}
-        onClosed={() => queueMicrotask(refocus)}
+        onClosed={() => queueMicrotask(returnFocus)}
       />
       <Show when={presenting() && session.deck()}>
         {(deck) => {
           const onExit = (index: number) => {
             setPresenting(null);
             if (!masterActive()) editor.goToSlide(index);
-            queueMicrotask(focusStage);
+            queueMicrotask(returnFocus);
           };
           return (
             <Show

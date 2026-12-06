@@ -12,9 +12,11 @@
 pub(crate) mod animation;
 mod autofit;
 pub(crate) mod chart;
+mod chart_cells;
 mod chart_data;
 mod chart_format;
 mod chart_new;
+mod chart_sheet;
 mod chart_type;
 mod chart_workbook;
 mod notes;
@@ -241,6 +243,8 @@ impl Presentation {
         ops: &[EditOp],
         fonts: &FontDb,
     ) -> Result<(EditResult, Presentation)> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let before = self.clone();
         match self.run_batch(ops, fonts) {
             Ok(out) => {

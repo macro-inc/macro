@@ -477,3 +477,45 @@ fn operations_reject_unknown_types_and_fields() {
         .is_err()
     );
 }
+
+use crate::domain::docx_live::{room_docx, room_text};
+
+/// A room the web editor wrote: the NDA seeded, then a second peer typed
+/// into its first paragraph and added one after it
+/// (`crates/docx_engine/scripts/loro_fixtures.ts`).
+const EDITED_ROOM: &[u8] = include_bytes!("../../../../docx_engine/tests/fixtures/loro/nda.loro");
+
+#[test]
+fn the_room_saves_to_a_docx_with_the_edits_made_in_macro() {
+    let saved = room_docx(EDITED_ROOM).unwrap().unwrap();
+
+    let text = docx_engine::Document::open(saved.docx)
+        .unwrap()
+        .collab_state()
+        .unwrap()
+        .paragraph_texts()
+        .join("\n\n");
+    assert!(text.contains("Edited in Macro: "), "{text}");
+    assert!(text.contains("A paragraph added in Macro."), "{text}");
+}
+
+#[test]
+fn the_room_text_is_its_paragraphs_in_order() {
+    let text = room_text(EDITED_ROOM).unwrap().unwrap();
+    let paragraphs: Vec<&str> = text.split("\n\n").collect();
+
+    let edited = paragraphs
+        .iter()
+        .position(|paragraph| paragraph.starts_with("Edited in Macro: "))
+        .unwrap();
+    assert_eq!(paragraphs[edited + 1], "A paragraph added in Macro.");
+}
+
+#[test]
+fn an_unseeded_room_has_no_live_document() {
+    let empty = loro::LoroDoc::new()
+        .export(loro::ExportMode::Snapshot)
+        .unwrap();
+    assert_eq!(room_docx(&empty).unwrap(), None);
+    assert_eq!(room_text(&empty).unwrap(), None);
+}

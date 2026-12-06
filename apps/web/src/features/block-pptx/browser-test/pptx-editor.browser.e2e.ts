@@ -113,15 +113,21 @@ test('moves a shape by dragging and resizes it with a handle', async ({
   const from = await center(page, SUBTITLE);
   await page.mouse.click(from.x, from.y);
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  // A press right after the click would be a double-click's second press,
+  // which starts editing the text (a drag from it selects words).
+  await page.waitForTimeout(600);
   const to = await screen(
     page,
     SUBTITLE.x + SUBTITLE.w / 2 + 48,
     SUBTITLE.y + SUBTITLE.h / 2 + 24
   );
+  // Alt drops it exactly where it is let go, wherever a guide sits nearby.
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
+  await page.keyboard.down('Alt');
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
+  await page.keyboard.up('Alt');
   await expect
     .poll(async () => (await shapeOn(page, 0, SUBTITLE.shape))?.x)
     .toBeCloseTo(SUBTITLE.x + 48, 0);
@@ -142,6 +148,53 @@ test('moves a shape by dragging and resizes it with a handle', async ({
   await expect
     .poll(async () => (await shapeOn(page, 0, SUBTITLE.shape))?.w)
     .toBeCloseTo(SUBTITLE.w + 40, 0);
+});
+
+test('turns several selected shapes together with the rotation handle', async ({
+  page,
+}) => {
+  await open(page);
+  const title = await center(page, TITLE);
+  const subtitle = await center(page, SUBTITLE);
+  await page.mouse.click(title.x, title.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(subtitle.x, subtitle.y);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('pptx-selection-outline')).toHaveCount(2);
+  const handle = await page.getByTestId('pptx-rotate-handle').boundingBox();
+  if (!handle) throw new Error('No rotation handle on the selection.');
+  // The two shapes' bounds center on (480, 306); due right is a quarter turn.
+  const right = await screen(page, 480 + 300, 306);
+  await page.mouse.move(
+    handle.x + handle.width / 2,
+    handle.y + handle.height / 2
+  );
+  await page.mouse.down();
+  await page.mouse.move(right.x, right.y, { steps: 8 });
+  await page.mouse.up();
+  const turned = async (id: number) => {
+    const s = await shapeOn(page, 0, id);
+    return (
+      s && {
+        rotation: s.rotation,
+        cx: Math.round(s.x + s.w / 2),
+        cy: Math.round(s.y + s.h / 2),
+      }
+    );
+  };
+  // Each turns a quarter and its center swings about the group's center.
+  await expect
+    .poll(() => turned(TITLE.shape))
+    .toEqual({
+      rotation: 90,
+      cx: 560,
+      cy: 306,
+    });
+  expect(await turned(SUBTITLE.shape)).toEqual({
+    rotation: 90,
+    cx: 411,
+    cy: 306,
+  });
 });
 
 test('inserts a text box and types into it', async ({ page }) => {
@@ -245,6 +298,59 @@ test('keeps unsaved edits when the stored file changes elsewhere', async ({
   );
   const title = await shapeOn(page, 0, TITLE.shape);
   expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review!');
+});
+
+test('a deck changed elsewhere unannounced is never saved over', async ({
+  page,
+}) => {
+  await open(page, KITCHEN_SINK, '&autosave=0');
+  const at = await center(page, TITLE);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  const state = page.getByTestId('pptx-save-state');
+  await expect(state).toHaveText('Unsaved changes');
+  // An agent stores a new version, and the editor is not told.
+  await page.evaluate(
+    ({ subtitle }) =>
+      window.pptxFixture.externalEdit(
+        [
+          {
+            op: 'setText',
+            slide: subtitle.slide,
+            shape: subtitle.shape,
+            text: 'Changed elsewhere',
+          },
+        ],
+        { announce: false }
+      ),
+    { subtitle: SUBTITLE }
+  );
+
+  // The save is refused and says why; the edit stays on screen, unsaved.
+  await state.click();
+  await expect(state).toHaveText('Save failed');
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.errors()))
+    .toContainEqual(expect.stringContaining('changed elsewhere'));
+  expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
+  const title = await shapeOn(page, 0, TITLE.shape);
+  expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review!');
+
+  // The stored version is the agent's, untouched.
+  const stored = await page.evaluate(() => window.pptxFixture.storedOutline());
+  const storedShape = (id: number) =>
+    stored.slides[0].shapes.find((s) => s.id === id)?.paragraphs?.[0]?.text;
+  expect(storedShape(SUBTITLE.shape)).toBe('Changed elsewhere');
+  expect(storedShape(TITLE.shape)).toBe('Q3 FY2024 Earnings Review');
+
+  // Saving again doesn't overwrite it either.
+  await state.click();
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.errors().length))
+    .toBe(2);
+  expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
 });
 
 test('opens real-world decks', async ({ page }) => {

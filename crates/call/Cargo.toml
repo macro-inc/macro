@@ -113,6 +113,7 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 subtle = { workspace = true }
 
 [dev-dependencies]
+entity_access = { path = "../entity_access", default-features = false, features = ["outbound"] }
 base64 = { workspace = true }
 macro_db_migrator = { path = "../macro_db_migrator" }
 mockall = { workspace = true }
