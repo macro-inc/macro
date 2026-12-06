@@ -111,6 +111,38 @@ fn text_layout_reports_caret_stops_in_slide_space() {
     ));
 }
 
+/// The text extent of a line comes from its font around the baseline, so
+/// line spacing grows the line box but not the text a selection covers.
+#[test]
+fn text_layout_reports_the_text_extent_apart_from_line_spacing() {
+    let line = |spacing: &str| {
+        let body = format!(
+            r#"<a:p><a:pPr>{spacing}</a:pPr><a:r><a:rPr lang="en-US" sz="2800"/><a:t>Slide Title</a:t></a:r></a:p>"#
+        );
+        let mut pres = Presentation::open(deck(&[&text_box(
+            2, 914_400, 457_200, 5_080_000, 1_270_000, &body,
+        )]))
+        .unwrap();
+        let lay = pres.text_layout(0, 2, None, fonts()).unwrap().unwrap();
+        lay.lines[0].clone()
+    };
+    let single = line("");
+    let spaced = line(r#"<a:lnSpc><a:spcPct val="150000"/></a:lnSpc>"#);
+    for l in [&single, &spaced] {
+        assert!(
+            l.text_top < l.baseline && l.baseline < l.text_bottom,
+            "{l:?}"
+        );
+        assert!(l.top <= l.text_top, "{l:?}");
+    }
+    let height = |l: &LineBox| l.text_bottom - l.text_top;
+    assert!((height(&single) - height(&spaced)).abs() < 0.01);
+    assert!(spaced.bottom - spaced.top > single.bottom - single.top + 10.0);
+    // The font's own ascent, not the line model's full font size, is above
+    // the baseline, so the space over capitals matches the space under them.
+    assert!(single.baseline - single.text_top < 28.0 - 1.0, "{single:?}");
+}
+
 /// A 3 × 2 table without a style at (72 pt, 72 pt) with 120 × 30 pt cells:
 /// text that wraps and grows the first row, a middle-anchored cell with
 /// wide margins, a merged last row, and a cell without a text body.

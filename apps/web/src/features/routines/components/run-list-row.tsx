@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import type { RunOutcome } from '../core/step-history';
 import { outcomeText } from './run-text';
@@ -38,12 +39,31 @@ export function OutcomeDot(props: {
   );
 }
 
+/** A line standing in for a run's title while it loads. */
+export function LoadingRunTitle(props: {
+  size: 'sm' | 'lg';
+  width: number;
+  /** Fits the line to its text, such as a heading's line height. */
+  class?: string;
+}) {
+  return (
+    <Skeleton.Root label={t('routineRuns.loadingRun')} class="inline-flex">
+      <Skeleton.Line
+        size={props.size}
+        width={props.width}
+        class={props.class}
+      />
+    </Skeleton.Root>
+  );
+}
+
 /** One run in the list: how it ended, what it was about, when, and what it did. */
 export function RunListRow(props: {
   /** Marks the row, so the list can tell which run has focus. */
   runId?: string;
   outcome: RunOutcome;
-  title: string;
+  /** Absent while it loads: a line stands in for it. */
+  title?: string;
   summary?: string;
   /** The summary is a failure, shown in red. */
   failure?: boolean;
@@ -59,7 +79,11 @@ export function RunListRow(props: {
   const quiet = () =>
     props.outcome === 'skipped' || props.outcome === 'nothing';
   return (
-    <div role="listitem" aria-label={props.title} data-run-id={props.runId}>
+    <div
+      role="listitem"
+      aria-label={props.title ?? t('routineRuns.loadingRun')}
+      data-run-id={props.runId}
+    >
       <button
         type="button"
         disabled={!props.onSelect}
@@ -85,7 +109,12 @@ export function RunListRow(props: {
             quiet() ? 'text-ink-muted' : 'font-medium text-ink'
           )}
         >
-          {props.title}
+          <Show
+            when={props.title !== undefined}
+            fallback={<LoadingRunTitle size="sm" width={140} />}
+          >
+            {props.title}
+          </Show>
         </span>
         <time class="whitespace-nowrap pt-0.5 text-xs tabular-nums text-ink-muted">
           {props.time ?? ''}

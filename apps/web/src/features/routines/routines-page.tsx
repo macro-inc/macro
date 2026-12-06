@@ -20,6 +20,7 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show, Suspense } from 'solid-js';
 import { useRoutinesDiscover } from '../routine-suggestions/routine-suggestions';
+import { RoutineCardsSkeleton } from './components/routines-list';
 import { getErrorMessage } from './core/routine-draft';
 import {
   featuredTemplates,
@@ -180,11 +181,7 @@ export function RoutinesPage() {
   return (
     <SplitHeaderScope.Root when={isTouchDevice()}>
       <RoutinesTopBar />
-      <Suspense
-        fallback={
-          <div class="p-6 text-sm text-ink-muted">Loading routines…</div>
-        }
-      >
+      <Suspense fallback={<RoutineCardsSkeleton />}>
         <RoutinesContent />
       </Suspense>
     </SplitHeaderScope.Root>

@@ -9,6 +9,7 @@ import Check from '@icon/system/regular/check.svg';
 import { useAgentCapabilitiesQuery } from '@queries/agents/capabilities';
 import { providerCredentialRejectedMessage } from '@queries/agents/probe-errors';
 import { Dropdown } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import {
   type EffortChoice,
@@ -100,7 +101,7 @@ function EffortModelSubmenu(
         onPointerDown={(event: PointerEvent) => event.stopPropagation()}
         onMouseDown={(event: MouseEvent) => event.stopPropagation()}
       >
-        <Suspense>
+        <Suspense fallback={null}>
           <Dropdown.Group>
             <Dropdown.Item
               closeOnSelect
@@ -113,14 +114,30 @@ function EffortModelSubmenu(
             <Show
               when={effort()}
               fallback={
-                <div role="status" class="px-2 py-2 text-xs text-ink-muted">
-                  {query.isFetching
-                    ? 'Loading effort options…'
-                    : query.isError
+                <Show
+                  when={!query.isFetching}
+                  fallback={
+                    <Skeleton.Root
+                      label="Loading effort options"
+                      class="flex flex-col"
+                    >
+                      <For each={[72, 96, 64]}>
+                        {(width) => (
+                          <span class="flex h-8 items-center px-2">
+                            <Skeleton.Line size="sm" width={width} />
+                          </span>
+                        )}
+                      </For>
+                    </Skeleton.Root>
+                  }
+                >
+                  <div role="status" class="px-2 py-2 text-xs text-ink-muted">
+                    {query.isError
                       ? (providerCredentialRejectedMessage(query.error) ??
                         'Effort options unavailable.')
                       : 'No effort options for this model.'}
-                </div>
+                  </div>
+                </Show>
               }
             >
               {(config) => (

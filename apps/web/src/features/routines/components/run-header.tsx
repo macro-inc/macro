@@ -5,7 +5,7 @@ import { children, For, type JSX, Show } from 'solid-js';
 import type { HistoryRecord } from '../core/history';
 import { failurePoint } from '../core/run-summary';
 import { runOutcome } from '../core/step-history';
-import { OutcomeDot } from './run-list-row';
+import { LoadingRunTitle, OutcomeDot } from './run-list-row';
 import {
   formatDuration,
   outcomeText,
@@ -31,7 +31,8 @@ function longestWait(record: HistoryRecord): number | undefined {
  */
 export function RunHeader(props: {
   record: HistoryRecord;
-  title: string;
+  /** Absent while it loads: a line stands in for it. */
+  title?: string;
   /** What started the run, when, and since when; absent for older runs. */
   startLine?: string;
   /** Opens the item the run's event was about, when the app can. */
@@ -101,7 +102,12 @@ export function RunHeader(props: {
         </Show>
       </div>
       <h2 class="min-w-0 break-words text-lg font-semibold leading-6 text-ink">
-        {props.title}
+        <Show
+          when={props.title !== undefined}
+          fallback={<LoadingRunTitle size="lg" width={220} class="leading-6" />}
+        >
+          {props.title}
+        </Show>
       </h2>
       <Show when={props.startLine}>
         {(line) => (

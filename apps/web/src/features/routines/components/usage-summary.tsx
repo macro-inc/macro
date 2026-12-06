@@ -5,7 +5,7 @@ import { cn } from '@ui';
 import type { JSX } from 'solid-js';
 import { Show } from 'solid-js';
 import type { RunOutcome } from '../core/step-history';
-import { OutcomeDot } from './run-list-row';
+import { LoadingRunTitle, OutcomeDot } from './run-list-row';
 
 /**
  * The runs list's pinned first row: the routine's usage over the chosen
@@ -282,7 +282,8 @@ export function UsageListRow(props: {
 /** One of the heaviest runs, which opens it. */
 export function HeavyRunRow(props: {
   outcome: RunOutcome;
-  title: string;
+  /** Absent while it loads: a line stands in for it. */
+  title?: string;
   day?: string;
   usage: string;
   onOpen?: () => void;
@@ -298,7 +299,12 @@ export function HeavyRunRow(props: {
       >
         <OutcomeDot outcome={props.outcome} />
         <span class="min-w-0 truncate text-sm font-medium text-ink">
-          {props.title}
+          <Show
+            when={props.title !== undefined}
+            fallback={<LoadingRunTitle size="sm" width={140} />}
+          >
+            {props.title}
+          </Show>
         </span>
         <span class="whitespace-nowrap text-xs text-ink-muted @max-[560px]/usage:hidden">
           {props.day ?? ''}

@@ -37,6 +37,10 @@ export function createShow(options: {
   const [screen, setScreen] = createSignal<ShowScreen>('slide');
   const [ended, setEnded] = createSignal(false);
   let typed = '';
+  /** The slide last drawn on screen (see `shown`). */
+  let drawn: number | undefined;
+  /** A move pressed before the current slide was drawn, waiting for it. */
+  let queued: 1 | -1 | undefined;
   let advanceTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(advanceTimer));
 
@@ -74,6 +78,16 @@ export function createShow(options: {
       setStep(step() - 1);
       return;
     }
+    if (drawn !== index()) {
+      // Leaving a slide before it is drawn would skip the transition out of
+      // it (Morph needs both slides drawn), so the move waits for it. A
+      // second press goes on at once, in case the slide never draws.
+      if (queued === undefined) {
+        queued = direction;
+        return;
+      }
+      queued = undefined;
+    }
     const next = nextSlide(direction);
     if (next === undefined) {
       if (direction > 0) setEnded(true);
@@ -85,6 +99,7 @@ export function createShow(options: {
   };
 
   const jump = (i: number) => {
+    queued = undefined;
     setEnded(false);
     setScreen('slide');
     setStep(0);
@@ -113,8 +128,18 @@ export function createShow(options: {
     options.onExit(index());
   };
 
-  /** Call when slide `i` has appeared: starts its automatic advance. */
+  /**
+   * Call when slide `i` has appeared: starts its automatic advance, and
+   * makes a move pressed while it was being drawn.
+   */
   const shown = (i: number) => {
+    drawn = i;
+    if (queued !== undefined && i === index()) {
+      const direction = queued;
+      queued = undefined;
+      go(direction);
+      return;
+    }
     clearTimeout(advanceTimer);
     const after = slides()[i]?.transition?.advanceAfterMs;
     if (after !== undefined && after !== null)

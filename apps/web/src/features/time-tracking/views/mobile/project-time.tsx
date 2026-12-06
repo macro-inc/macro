@@ -1,10 +1,10 @@
 import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { PeriodPicker } from '../../components/period-picker';
 import {
@@ -97,7 +97,14 @@ function MobileProjectTimeBody(
         <span class="min-w-0 flex-1 truncate text-ink-muted">
           {loggedInLabel(time, props.clock)}
         </span>
-        <Show when={total()} fallback={<ListSkeleton.Bar class="h-3 w-14" />}>
+        <Show
+          when={total()}
+          fallback={
+            <Skeleton.Root label={t('common.loading')}>
+              <Skeleton.Box radius="full" class="h-3 w-14" />
+            </Skeleton.Root>
+          }
+        >
           {(value) => (
             <span class="shrink-0 font-medium tabular-nums">{value()}</span>
           )}
@@ -125,7 +132,11 @@ function MobileProjectTimeBody(
                 </span>
                 <Show
                   when={total()}
-                  fallback={<ListSkeleton.Bar class="my-1 h-6 w-24" />}
+                  fallback={
+                    <Skeleton.Root label={t('common.loading')}>
+                      <Skeleton.Box radius="full" class="my-1 h-6 w-24" />
+                    </Skeleton.Root>
+                  }
                 >
                   {(value) => (
                     <span class="text-2xl font-semibold tabular-nums">
