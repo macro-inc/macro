@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   HIGHLIGHT_COLOR_TOKENS,
@@ -376,7 +375,7 @@ test('6. Mod+Z undoes alignment, highlight, and color separately', async ({
 
 test('7. keyboard selection opens the toolbar and supports shortcuts', async ({
   page,
-}, testInfo) => {
+}) => {
   await openFixture(page);
   const toolbar = page.getByRole('toolbar');
   const editor = documentEditor(page);
@@ -406,27 +405,29 @@ test('7. keyboard selection opens the toolbar and supports shortcuts', async ({
           (button) =>
             button instanceof HTMLButtonElement && button.tabIndex >= 0
         )
-        .map(
-          (button) =>
-            button.getAttribute('aria-label') ?? button.textContent?.trim()
-        )
+        .map((button) => button.getAttribute('aria-label') ?? '')
     );
-  await page.keyboard.press('Tab');
-  const focus = await page.evaluate(() => ({
-    inToolbar: !!document.activeElement?.closest('[role="toolbar"]'),
-    label:
-      document.activeElement?.getAttribute('aria-label') ??
-      document.activeElement?.textContent?.trim().slice(0, 30),
-  }));
-  const path = testInfo.outputPath('keyboard-reachability.json');
-  await writeFile(
-    path,
-    JSON.stringify({ tabStops, focusAfterTab: focus }, null, 2)
+  expect(tabStops).toEqual(
+    expect.arrayContaining(['Text color and highlight', 'Align', 'More'])
   );
-  await testInfo.attach('toolbar keyboard reachability', {
-    path,
-    contentType: 'application/json',
-  });
+
+  // Tab enters the toolbar; Esc from a button puts it away and returns focus
+  // to the editor with the selection kept.
+  await page.keyboard.press('Tab');
+  await expect(toolbar.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(toolbar).toBeHidden();
+  await expect(editor).toBeFocused();
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    'The'
+  );
+
+  // A new selection brings it back; tabbing past its last button closes it.
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(toolbar).toBeVisible();
+  for (const _ of tabStops) await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(toolbar).toBeHidden();
 });
 
 test('8. clear formatting removes inline styles and preserves links', async ({

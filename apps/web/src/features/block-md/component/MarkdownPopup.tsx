@@ -223,10 +223,17 @@ export function MarkdownPopup(props: {
   const currentUserId = useUserId();
 
   // Shift Mod H repeats the last highlight color this account picked. It is
-  // read from storage on each use, so every open document shares it.
+  // read from storage on each use, so every open document shares it; a pick
+  // storage refused stays with this editor.
+  const [unsavedHighlight, setUnsavedHighlight] = createSignal<{
+    userId: string;
+    token: HighlightColorToken;
+  }>();
   const lastHighlight = (): HighlightColorToken => {
     const userId = currentUserId();
     if (!userId) return DEFAULT_HIGHLIGHT_COLOR;
+    const unsaved = unsavedHighlight();
+    if (unsaved?.userId === userId) return unsaved.token;
     const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
       LAST_HIGHLIGHT_STORAGE.read(userId)
     );
@@ -234,7 +241,10 @@ export function MarkdownPopup(props: {
   };
   const setLastHighlight = (token: HighlightColorToken) => {
     const userId = currentUserId();
-    if (userId) LAST_HIGHLIGHT_STORAGE.write(userId, token);
+    if (!userId) return;
+    LAST_HIGHLIGHT_STORAGE.write(userId, token);
+    const saved = LAST_HIGHLIGHT_STORAGE.read(userId) === token;
+    setUnsavedHighlight(saved ? undefined : { userId, token });
   };
   plugins.use(textStylePlugin({ lastHighlight, setLastHighlight }));
 
@@ -244,6 +254,9 @@ export function MarkdownPopup(props: {
   // The selection Esc dismissed the toolbar for, if any.
   const [dismissedFor, setDismissedFor] = createSignal<string | null>(null);
   const dismissed = () => dismissedFor() !== null;
+  const dismissToolbar = () => {
+    setDismissedFor(editor.read($selectionSignature) ?? null);
+  };
   const wantsPopup = () => popupVisible() && !mouseSelecting() && !dismissed();
   // Shows once the selection has settled; hides at once.
   const settled = debouncedDependent(wantsPopup, SHOW_DELAY_MS);
@@ -343,7 +356,7 @@ export function MarkdownPopup(props: {
     }),
     registerRootEventListener(editor, 'keydown', (e) => {
       if (e.key !== 'Escape' || !popupVisible()) return;
-      setDismissedFor(editor.read($selectionSignature) ?? null);
+      dismissToolbar();
     }),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
       if (relatedTarget && relatedTarget instanceof Node) {
@@ -690,6 +703,29 @@ export function MarkdownPopup(props: {
     // Track the toolbar's rendered width so a prompt that replaces it keeps the
     // same footprint instead of snapping to its own content width.
     const [toolbarWidth, setToolbarWidth] = createSignal<number>();
+    // Esc from a toolbar button puts the toolbar away and hands focus back to
+    // the editor; an open menu handles its own Esc first.
+    let tabbing = false;
+    const handleToolbarKeyDown = (e: KeyboardEvent) => {
+      tabbing = e.key === 'Tab';
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      dismissToolbar();
+      editor.focus();
+    };
+    // Tabbing out of the toolbar to anything but the editor or one of its
+    // menus closes it, including past the end of the page.
+    const handleToolbarFocusOut = (e: FocusEvent) => {
+      const next = e.relatedTarget;
+      if (!(next instanceof Element)) {
+        if (tabbing) setPopupVisible(false);
+        return;
+      }
+      if (menuRef()?.contains(next)) return;
+      if (editor.getRootElement()?.contains(next)) return;
+      if (next.closest('[role="menu"]')) return;
+      setPopupVisible(false);
+    };
     const measureToolbar = (el: HTMLDivElement) => {
       const update = () => setToolbarWidth(el.getBoundingClientRect().width);
       update();
@@ -739,7 +775,11 @@ export function MarkdownPopup(props: {
       <Show
         when={activePrompt() !== 'none'}
         fallback={
-          <FloatingToolbarSurface ref={measureToolbar}>
+          <FloatingToolbarSurface
+            ref={measureToolbar}
+            onKeyDown={handleToolbarKeyDown}
+            onFocusOut={handleToolbarFocusOut}
+          >
             {/* Selection actions: AI edit + create task. */}
             <Show when={shouldShowEditWithAiButton()}>
               <Toolbar.Button size="sm" onClick={() => setActivePrompt('ai')}>
