@@ -1182,6 +1182,44 @@ export type RegenerationRunning = {
 };
 
 /**
+ * A rule replayed over a month of mail.
+ */
+export type Replay = {
+    /**
+     * Of those, the ones the person treated the way it would.
+     */
+    agreed: number;
+    /**
+     * The days of mail it was replayed over.
+     */
+    days: number;
+    /**
+     * The newest messages it agreed on, newest first.
+     */
+    examples: Array<ReplayExample>;
+    /**
+     * Messages it would have fired on.
+     */
+    fires: number;
+};
+
+/**
+ * One message a rule would have acted on as the person did.
+ */
+export type ReplayExample = {
+    at: string;
+    /**
+     * The sender's name, or their address when the mail gives none.
+     */
+    from: string;
+    subject: string;
+    /**
+     * Macro's thread, to open it.
+     */
+    thread?: string | null;
+};
+
+/**
  * Retiring an open suggestion that no longer fits.
  */
 export type RetireSuggestion = {
@@ -1663,6 +1701,7 @@ export type RoutineSubRoutineTrigger = {
  * Macro's catalog routines filling a surface.
  */
 export type RoutineSuggestion = SuggestedPick & {
+    evidence?: null | Replay;
     /**
      * Who suggests it: AI, for this person, or Macro, as a template.
      */

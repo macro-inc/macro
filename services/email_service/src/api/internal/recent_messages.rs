@@ -1,4 +1,4 @@
-//! The newest inbox messages or the last days of inbox or sent mail, read
+//! The newest inbox messages or the last days of inbox, sent or all mail, read
 //! straight from Gmail and Outlook before the user's mailboxes synchronize.
 
 use axum::{
@@ -33,7 +33,7 @@ pub(crate) struct RecentMessagesQuery {
     /// Read the messages of the last `days` days (1 to 30) instead of the
     /// newest `limit`.
     pub days: Option<u16>,
-    /// With `days`: `inbox` by default, or `sent`.
+    /// With `days`, `inbox` by default, or `sent` or `all`.
     pub folder: Option<RecentMailFolder>,
     /// With `days`: how many of the newest carry a snippet; defaults to all.
     pub texts: Option<u16>,

@@ -26,6 +26,8 @@ export default {
   draft: 'Draft',
   template: 'Template',
   fromMacro: 'From Macro',
+  examplesLabel: 'Mail it would have acted on',
+  noSubject: '(no subject)',
   turnOn: 'Turn on',
   turnOnName: 'Turn on {{name}}',
   turningOn: 'Turning on…',

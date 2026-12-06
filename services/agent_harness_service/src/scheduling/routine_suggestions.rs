@@ -13,7 +13,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_email::email::service::message::{
     RecentInboxMessage, RecentInboxMessagesResponse, UnreadableMailboxReason,
 };
+use scheduled_action::domain::suggestions::mine::{EmailTask, MailboxMessage, Sender};
 use scheduled_action::domain::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
+use system_properties::SystemPropertiesService;
 use uuid::Uuid;
 
 use crate::routine_sessions::RoutineConnectedApps;
@@ -23,21 +25,26 @@ use connectors::{ConnectionManagementService, McpConnectionsService};
 /// body.
 const SNIPPET_CHARS: u16 = 500;
 
+/// The most tasks made from email one month of mail is matched with.
+const EMAIL_TASKS: u16 = 500;
+
 /// The newest mail through email_service, which reads it from Gmail and
-/// Outlook, the apps the person has connected, and their
-/// team and its CRM access through their crates' ports.
-pub struct HarnessSuggestionSources<S, Teams, Crm> {
+/// Outlook, the apps the person has connected, their team and its CRM
+/// access, and the tasks they made from email, through their crates' ports.
+pub struct HarnessSuggestionSources<S, Teams, Crm, Props> {
     pub email: Arc<EmailServiceClient>,
     pub apps: RoutineConnectedApps<S>,
     pub teams: Teams,
     pub crm: Crm,
+    pub properties: Props,
 }
 
-impl<S, Teams, Crm> SuggestionSources for HarnessSuggestionSources<S, Teams, Crm>
+impl<S, Teams, Crm, Props> SuggestionSources for HarnessSuggestionSources<S, Teams, Crm, Props>
 where
     S: McpConnectionsService + ConnectionManagementService,
     Teams: AccessRepository,
     Crm: CrmMemberAccess + 'static,
+    Props: SystemPropertiesService + 'static,
 {
     async fn inbox(
         &self,
@@ -73,6 +80,45 @@ where
             .await
     }
 
+    async fn month(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+        limit: u16,
+    ) -> anyhow::Result<Vec<MailboxMessage>> {
+        let window = InboxWindow {
+            folder: RecentMailFolder::All,
+            days,
+            limit,
+            texts: 0,
+            snippet_chars: SNIPPET_CHARS,
+        };
+        let response = self.email.get_inbox_window(user.as_ref(), window).await?;
+        Ok(readable_messages(response)
+            .into_iter()
+            .map(mailbox_message)
+            .collect())
+    }
+
+    async fn email_tasks(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+    ) -> anyhow::Result<Vec<EmailTask>> {
+        let tasks = self
+            .properties
+            .email_source_tasks(user.as_ref(), days, EMAIL_TASKS)
+            .await
+            .map_err(|error| anyhow::anyhow!("could not read tasks made from email: {error:?}"))?;
+        Ok(tasks
+            .into_iter()
+            .map(|task| EmailTask {
+                thread: task.thread_id,
+                project: task.project_id.map(|project| project.to_string()),
+            })
+            .collect())
+    }
+
     async fn apps(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<Vec<String>> {
         self.apps.connected_app_slugs(user).await
     }
@@ -82,7 +128,7 @@ where
     }
 }
 
-impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
+impl<S, Teams, Crm, Props> HarnessSuggestionSources<S, Teams, Crm, Props> {
     /// The person's mail in `folder` over the last `days` days.
     async fn window(
         &self,
@@ -114,7 +160,7 @@ impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
         provider_error_mailbox_count
     )
 )]
-fn inbox_messages(response: RecentInboxMessagesResponse) -> Vec<InboxMessage> {
+fn readable_messages(response: RecentInboxMessagesResponse) -> Vec<RecentInboxMessage> {
     let mut unsupported = 0i64;
     let mut provider_error = 0i64;
     for mailbox in &response.unreadable_mailboxes {
@@ -134,7 +180,14 @@ fn inbox_messages(response: RecentInboxMessagesResponse) -> Vec<InboxMessage> {
             "routine suggestions use partial recent-mail context"
         );
     }
-    response.messages.into_iter().map(inbox_message).collect()
+    response.messages
+}
+
+fn inbox_messages(response: RecentInboxMessagesResponse) -> Vec<InboxMessage> {
+    readable_messages(response)
+        .into_iter()
+        .map(inbox_message)
+        .collect()
 }
 
 fn inbox_message(message: RecentInboxMessage) -> InboxMessage {
@@ -148,6 +201,22 @@ fn inbox_message(message: RecentInboxMessage) -> InboxMessage {
         labels: message.labels,
         snippet: message.snippet,
         received_at: message.received_at,
+    }
+}
+
+fn mailbox_message(message: RecentInboxMessage) -> MailboxMessage {
+    MailboxMessage {
+        inbox: message.inbox,
+        thread: message.thread_id,
+        macro_thread: message.macro_thread_id,
+        from: message.from.map(|from| Sender {
+            name: from.name.filter(|name| !name.trim().is_empty()),
+            address: from.email,
+        }),
+        to: message.to.into_iter().chain(message.cc).collect(),
+        subject: message.subject,
+        labels: message.labels,
+        at: message.received_at,
     }
 }
 

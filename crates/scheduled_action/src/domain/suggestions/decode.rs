@@ -64,6 +64,7 @@ pub fn catalog_pick(
                     knobs,
                 },
                 card: None,
+                evidence: None,
             })
         }
         _ => Err(problems),
@@ -130,6 +131,7 @@ pub fn drafted_pick(
                 keep_probability,
                 pick: StoredPick::Routine { routine },
                 card,
+                evidence: None,
             })
         }
         _ => Err(problems),

@@ -168,8 +168,9 @@ impl GmailClient {
 
     /// Lists one page of up to `max_results` ids of the messages Gmail
     /// received at or after `since_seconds` (Unix time), newest first,
-    /// carrying all of `label_ids`. Pass the previous page's
-    /// `next_page_token` to continue.
+    /// carrying all of `label_ids`. An empty slice reads across labels and
+    /// omits drafts. Spam and trash are excluded by Gmail's default. Pass
+    /// the previous page's `next_page_token` to continue.
     #[tracing::instrument(skip(self, access_token, page_token), err)]
     pub async fn list_messages_since(
         &self,

@@ -29,6 +29,7 @@
 //! (retiring, dismissing, saving).
 
 pub mod decode;
+pub mod mine;
 pub mod model;
 pub mod ports;
 pub mod prompt;
@@ -52,9 +53,9 @@ use suggestions::domain::ports::GenerationSessions;
 use tracing::Instrument as _;
 
 use self::model::{
-    GenerationStatus, RetireSuggestion, ReviewedSuggestion, RoutineGenerationReport,
-    RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion, SuggestOutcome,
-    SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
+    CheckedSuggestion, GenerationStatus, RetireSuggestion, ReviewedSuggestion,
+    RoutineGenerationReport, RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion,
+    SuggestOutcome, SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
 };
 use suggestions::domain::service::{NEW_PER_GENERATION, OPEN_LIMIT};
 
@@ -94,6 +95,9 @@ pub const MAX_ON_BY_DEFAULT: usize = 2;
 pub const ON_BY_DEFAULT_KEEP: f32 = 0.6;
 /// Suggestions one session may keep.
 pub const MAX_KEPT_PER_SESSION: u32 = 12;
+/// The most messages of a person's month of mail routines are drawn from:
+/// what email_service reads in one window.
+pub const MINE_MESSAGES: u16 = 500;
 /// Names Macro's templates' ids, per person and catalog key.
 const TEMPLATE_NAMESPACE: Uuid = Uuid::from_u128(0x7c1f_0b5e_3d2a_4e9b_9a41_5f6c_2d8e_a017);
 
@@ -259,12 +263,14 @@ where
     }
 
     /// The person's suggestions, per surface AI's then Macro's templates.
-    /// A surface shows up to `drafted` drafted routines.
+    /// A surface shows up to `drafted` drafted routines; with `mined_only`,
+    /// Email shows only routines drawn from their own mail.
     async fn answer(
         &self,
         user: &MacroUserIdStr<'static>,
         surface: Option<Surface>,
         drafted: usize,
+        mined_only: bool,
     ) -> Result<RoutineSuggestions> {
         let (status, stored, dismissed_templates, saved_from) = tokio::try_join!(
             self.statuses.latest(user),
@@ -281,6 +287,7 @@ where
                 &saved_from,
                 surface,
                 drafted,
+                mined_only,
             ),
         })
     }
@@ -442,12 +449,15 @@ where
         surface: Option<Surface>,
     ) -> Result<RoutineSuggestions> {
         let flags = self.require_flag(user).await?;
-        let drafted = if flags.is_enabled(ROUTINE_FIND_WORK_FLAG) {
+        // Generations behind this flag draw Email's routines from the
+        // person's own mail, so Email shows those or nothing.
+        let find_work = flags.is_enabled(ROUTINE_FIND_WORK_FLAG);
+        let drafted = if find_work {
             DRAFTED_PER_SURFACE
         } else {
             PER_SURFACE
         };
-        self.answer(user, surface, drafted).await
+        self.answer(user, surface, drafted, find_work).await
     }
 
     #[tracing::instrument(name = "routine.suggestions.brief", skip_all, fields(
@@ -582,6 +592,101 @@ where
         span.record("routine.suggestions.tries", tries);
         span.record("routine.suggestions.streams", list.streams.len());
         Ok(list)
+    }
+
+    #[tracing::instrument(name = "routine.suggestions.mine", skip_all, fields(
+        agent.session.id = %session,
+        suggestion.generation.id = %generation,
+        routine.suggestions.messages = tracing::field::Empty,
+        routine.suggestions.tasks = tracing::field::Empty,
+        routine.suggestions.days = tracing::field::Empty,
+        routine.suggestions.rules = tracing::field::Empty,
+        routine.suggestions.kept = tracing::field::Empty,
+    ), err)]
+    async fn mine(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        session: Uuid,
+        generation: Uuid,
+    ) -> Result<mine::Mined> {
+        self.require_flag(user).await?;
+        let span = tracing::Span::current();
+        // Both or neither: without the tasks, mail they made a task of would
+        // read as mail they only archived.
+        let (messages, tasks, stored) = tokio::try_join!(
+            self.sources
+                .month(user, mine::MONTH_DAYS, MINE_MESSAGES)
+                .instrument(tracing::info_span!("routine.suggestions.read_month")),
+            self.sources
+                .email_tasks(user, mine::MONTH_DAYS)
+                .instrument(tracing::info_span!("routine.suggestions.read_tasks")),
+            self.repo.suggestions(user),
+        )?;
+        let month = mine::observe(&messages, &tasks, Utc::now());
+        let rules = mine::mine(&month, &mine::MineLimits::default());
+        let mut mined = mine::Mined {
+            messages: messages.len(),
+            tasks: tasks.len(),
+            days: month.days,
+            rules: rules.len(),
+            kept: 0,
+        };
+        span.record("routine.suggestions.messages", mined.messages);
+        span.record("routine.suggestions.tasks", mined.tasks);
+        span.record("routine.suggestions.days", mined.days);
+        span.record("routine.suggestions.rules", mined.rules);
+        // One suggestion per thing they do, across months: a routine they
+        // have open, dismissed or saved is not offered again.
+        let mut offered: HashSet<String> = stored
+            .iter()
+            .filter(|suggestion| {
+                suggestion.evidence.is_some() && suggestion.state != RoutineSuggestionState::Retired
+            })
+            .filter_map(|suggestion| match &suggestion.pick {
+                StoredPick::Routine { routine } => Some(mine::routine::identity(routine)),
+                StoredPick::Catalog { .. } => None,
+            })
+            .collect();
+        let principal = CreationPrincipal::User(user.clone());
+        for rule in &rules {
+            let suggestion = mine::routine::routine(rule, user.as_ref())?;
+            if !offered.insert(mine::routine::identity(&suggestion.routine)) {
+                continue;
+            }
+            let check = self
+                .actions
+                .check_action(&principal, suggestion.routine, Vec::new(), Vec::new(), None)
+                .await?;
+            if !check.ok {
+                tracing::warn!(
+                    problems = check.problems.len(),
+                    "a routine drawn from mail failed saving's checks"
+                );
+                continue;
+            }
+            let checked = CheckedSuggestion {
+                surfaces: vec![Surface::Email],
+                reason: suggestion.reason,
+                keep_probability: suggestion.keep_probability,
+                pick: StoredPick::Routine {
+                    routine: check.routine,
+                },
+                // The routines dialog shows it; the Suggestions feed doesn't.
+                card: None,
+                evidence: Some(suggestion.evidence),
+            };
+            match self
+                .repo
+                .add(user, session, generation, &checked, Utc::now())
+                .await?
+            {
+                Kept::Stored(_) => mined.kept += 1,
+                Kept::Taken => {}
+                Kept::SessionFull | Kept::SuggestionsFull | Kept::NightFull => break,
+            }
+        }
+        span.record("routine.suggestions.kept", mined.kept);
+        Ok(mined)
     }
 
     #[tracing::instrument(name = "routine.suggestions.texts", skip_all, fields(
@@ -914,6 +1019,10 @@ fn rejected(problems: Vec<String>) -> SuggestOutcome {
 /// suggestions that aren't open, and a template the person dismissed, saved
 /// a routine from (`saved_from`) or AI already picked. Each suggestion
 /// appears once, in the order its first surface reached it.
+///
+/// With `mined_only`, Email shows only routines drawn from the person's own
+/// mail ([`mine`]), to [`mine::MAX_RULES`], and nothing when there are none:
+/// no other suggestion or template lists Email among its surfaces.
 pub fn fill(
     user: &MacroUserIdStr<'_>,
     stored: &[StoredSuggestion],
@@ -921,6 +1030,7 @@ pub fn fill(
     saved_from: &[Uuid],
     surface: Option<Surface>,
     drafted_cap: usize,
+    mined_only: bool,
 ) -> Vec<RoutineSuggestion> {
     let saved: HashSet<&Uuid> = saved_from.iter().collect();
     // Catalog keys AI picked (open, dismissed or saved) never show again as
@@ -969,6 +1079,21 @@ pub fn fill(
             .iter()
             .filter(|suggestion| suggestion.surfaces.contains(&surface))
             .count();
+        if mined_only && surface == Surface::Email {
+            for suggestion in open
+                .iter()
+                .filter(|s| s.evidence.is_some() && s.surfaces.contains(&surface))
+            {
+                if count >= mine::MAX_RULES {
+                    break;
+                }
+                if ids.insert(suggestion.id) {
+                    shown.push(for_you(suggestion, false));
+                    count += 1;
+                }
+            }
+            continue;
+        }
         for suggestion in open.iter().filter(|s| s.surfaces.contains(&surface)) {
             let cap = if drafted(suggestion) {
                 drafted_cap.max(PER_SURFACE)
@@ -1004,6 +1129,7 @@ pub fn fill(
                     reason: None,
                     keep_probability: None,
                     on_by_default: false,
+                    evidence: None,
                     pick: SuggestedPick::Catalog {
                         key: routine.key.to_owned(),
                         knobs: serde_json::Map::new(),
@@ -1012,6 +1138,16 @@ pub fn fill(
                 count += 1;
             }
         }
+    }
+    if mined_only {
+        shown.retain_mut(|suggestion| {
+            if suggestion.evidence.is_none() {
+                suggestion
+                    .surfaces
+                    .retain(|surface| *surface != Surface::Email);
+            }
+            !suggestion.surfaces.is_empty()
+        });
     }
     shown
 }
@@ -1040,6 +1176,7 @@ fn for_you(suggestion: &StoredSuggestion, on_by_default: bool) -> RoutineSuggest
         reason: Some(suggestion.reason.clone()),
         keep_probability: Some(suggestion.keep_probability),
         on_by_default,
+        evidence: suggestion.evidence.clone(),
         pick: match &suggestion.pick {
             StoredPick::Catalog { key, knobs } => SuggestedPick::Catalog {
                 key: key.clone(),

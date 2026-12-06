@@ -19,6 +19,14 @@ impl RecentInboxMailboxes for Mailboxes {
             Err(_) => Err(MailboxError::Persistence),
         }
     }
+
+    async fn synced_thread_ids(
+        &self,
+        threads: &HashSet<(Uuid, String)>,
+    ) -> Result<HashMap<(Uuid, String), Uuid>, MailboxError> {
+        assert!(threads.is_empty());
+        Ok(HashMap::new())
+    }
 }
 
 /// Answers each inbox with its scripted messages, or fails it when it has
@@ -75,6 +83,8 @@ fn message(inbox: &str, subject: &str, received_at: &str) -> RecentInboxMessage 
         subject: Some(subject.to_owned()),
         snippet: None,
         received_at: Some(received_at.parse::<DateTime<Utc>>().unwrap()),
+        thread_id: None,
+        macro_thread_id: None,
         labels: vec!["INBOX".to_owned()],
         body: None,
     }
@@ -82,6 +92,110 @@ fn message(inbox: &str, subject: &str, received_at: &str) -> RecentInboxMessage 
 
 fn actor() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(ACTOR.to_owned()).unwrap()
+}
+
+#[tokio::test]
+async fn an_all_window_resolves_retained_threads_once_across_mailboxes() {
+    struct SyncedMailboxes {
+        mailboxes: Mailboxes,
+        synced: HashMap<(Uuid, String), Uuid>,
+        looked_up: Mutex<Vec<HashSet<(Uuid, String)>>>,
+    }
+
+    impl RecentInboxMailboxes for SyncedMailboxes {
+        async fn readable_owned_inboxes(
+            &self,
+            actor: &MacroUserIdStr<'_>,
+        ) -> Result<Vec<RecentInboxMailbox>, MailboxError> {
+            self.mailboxes.readable_owned_inboxes(actor).await
+        }
+
+        async fn synced_thread_ids(
+            &self,
+            threads: &HashSet<(Uuid, String)>,
+        ) -> Result<HashMap<(Uuid, String), Uuid>, MailboxError> {
+            self.looked_up.lock().unwrap().push(threads.clone());
+            Ok(self.synced.clone())
+        }
+    }
+
+    let gmail = mailbox("owner@example.com", UserProvider::Gmail);
+    let outlook = mailbox("work@example.com", UserProvider::Outlook);
+    let gmail_link = gmail.key.link_id;
+    let outlook_link = outlook.key.link_id;
+    let gmail_thread = Uuid::now_v7();
+    let outlook_thread = Uuid::now_v7();
+    let thread_message = |inbox, thread_id: &str, date| RecentInboxMessage {
+        thread_id: Some(thread_id.to_owned()),
+        ..message(inbox, thread_id, date)
+    };
+    let reader = Reader {
+        messages: HashMap::from([
+            (
+                gmail_link,
+                vec![
+                    thread_message("owner@example.com", "same", "2026-11-30T12:00:00Z"),
+                    thread_message("owner@example.com", "same", "2026-11-30T10:00:00Z"),
+                    thread_message("owner@example.com", "past-limit", "2026-11-28T12:00:00Z"),
+                ],
+            ),
+            (
+                outlook_link,
+                vec![
+                    thread_message("work@example.com", "same", "2026-11-30T11:00:00Z"),
+                    thread_message("work@example.com", "unsynced", "2026-11-29T12:00:00Z"),
+                ],
+            ),
+        ]),
+        ..Reader::default()
+    };
+    let service = RecentInboxService::new(
+        SyncedMailboxes {
+            mailboxes: Mailboxes(Ok(vec![gmail, outlook])),
+            synced: HashMap::from([
+                ((gmail_link, "same".into()), gmail_thread),
+                ((outlook_link, "same".into()), outlook_thread),
+            ]),
+            looked_up: Mutex::default(),
+        },
+        reader,
+    );
+
+    let messages = service
+        .read_window(
+            &actor(),
+            WindowRead {
+                folder: RecentMailFolder::All,
+                days: 30,
+                limit: 4,
+                texts: 0,
+                snippet_chars: DEFAULT_SNIPPET_CHARS,
+            },
+            "2026-12-01T00:00:00Z".parse().unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        messages
+            .into_iter()
+            .map(|message| message.macro_thread_id)
+            .collect::<Vec<_>>(),
+        [
+            Some(gmail_thread),
+            Some(outlook_thread),
+            Some(gmail_thread),
+            None,
+        ]
+    );
+    assert_eq!(
+        *service.repository.looked_up.lock().unwrap(),
+        [HashSet::from([
+            (gmail_link, "same".into()),
+            (outlook_link, "same".into()),
+            (outlook_link, "unsynced".into()),
+        ])]
+    );
 }
 
 #[tokio::test]

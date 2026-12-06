@@ -24,6 +24,17 @@ them and what they sent), up to three
 that draft, each from its share of the streams; one drafts from the newest
 mail when none are found (`suggestion.session.part` is `picks` or
 `drafts`; `whole` otherwise). Nightly and manual runs keep one session.
+With `routine-suggestions-find-work` on, every generation also draws Email
+routines from what the person did to their last 30 days of mail (up to 500
+messages across folders, and the tasks they made from email) without a model
+call: label, archive, reply, forward and task rules per sender, each replayed
+over the month and kept only when it agrees with what they did at least 80%
+of the time over at least 5 messages
+(`scheduled_action::domain::suggestions::mine`). Email then shows only those
+routines, with the count and examples of the replay, and nothing when none
+qualify. Routines kept this way count as a finished result: a generation
+whose sessions all fail is then `partial`, and the week's routine
+suggestions are done.
 
 Each generation is one trace, and logs one `routine_suggestions.generated`
 event with its `trigger`:
@@ -33,6 +44,7 @@ event with its `trigger`:
 | Generations | Spans: `resource_name:suggestion.generation`, by `@suggestion.generation.outcome` and `@suggestion.generation.trigger` |
 | A generation's sessions | Spans: `resource_name:suggestion.session` in its trace; `@suggestion.session.kind`, `.ended`, `.tool_calls`, `.turns` |
 | Finding the work | Spans: `resource_name:routine.find_work`, by `@routine.find_work.outcome` (`found`, `none`, `failed`, `timed_out`, `cancelled`, `heartbeat_lost`) and `.streams`; an error status for `failed`, `timed_out` and `heartbeat_lost` |
+| Drawing from mail | Spans: `resource_name:routine.mine`, by `@routine.mine.outcome` (`kept`, `none`, `failed`, `timed_out`, `cancelled`, `heartbeat_lost`) and `.kept`; logs `@event:routine_suggestions.mined` |
 | Its suggest calls | Spans: `resource_name:routine.suggestions.suggest`; `@routine.suggestion.ok`, `@routine.suggestion.problems` |
 | Outcome logs | Logs: `service:agent-harness-service @event:routine_suggestions.generated`, by `@outcome` |
 | Rejected suggestions | Logs: `@event:routine_suggestions.suggested @ok:false` |
@@ -80,6 +92,12 @@ only. It notifies; it does not page.
   reads (a failed read of either fails the finding) and
   `routine.suggestions.list_work` each model call. Check email-service health
   for the first and the model provider for the second.
+- `routine.mine` spans that end `failed` or `timed_out` (120 s) leave
+  Email empty for that generation; the routines sessions run as before.
+  Its `routine.suggestions.mine` child counts the messages, tasks, rules
+  drawn and kept, and its `routine.suggestions.read_month` and `.read_tasks`
+  children time the reads: check email-service health for the first and the
+  task store for the second.
 - Levers: a person keeps Macro's templates either way. Onboarding runs once
   per person; their nightly runs keep trying. To stop new routines sessions,
   turn off `enable-routine-suggestions`; to go back to one routines session at

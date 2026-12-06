@@ -89,7 +89,9 @@ context are left out until IMAP folder and date-window reads land, and the
 harness records the partial context it got.
 
 - The server fills every area to three with Macro's templates (drafted
-  routines, then catalog picks, then templates). While its status is
+  routines, then catalog picks, then templates). With
+  `routine-suggestions-find-work` on, Email lists only routines drawn from
+  the person's mail, and stays empty when none qualify. While its status is
   `generating` (polled every 2 s), only AI's suggestions show, as they land,
   under **Studying your workspace…** and then **Finding more routines for
   you…**. After about 30 s, areas AI left empty fill with their templates

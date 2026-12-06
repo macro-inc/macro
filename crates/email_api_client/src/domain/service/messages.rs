@@ -70,7 +70,8 @@ where
     }
 
     /// Lists up to `limit` identifiers of messages received at or after
-    /// `since`, newest first, carrying all requested provider labels. The
+    /// `since`, newest first, carrying all requested provider labels. An
+    /// empty label list reads across Gmail labels and omits drafts. The
     /// provider may answer a page short with more to come, so this follows
     /// up to [`MAX_LIST_PAGES`] pages, each its own admitted provider call,
     /// and stops at an empty page or a page token it has seen. A later page

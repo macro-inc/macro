@@ -102,10 +102,11 @@ fn days_ask_for_a_window_with_text_on_the_newest() {
 }
 
 #[test]
-fn a_window_accepts_explicit_inbox_or_sent() {
+fn a_window_accepts_explicit_inbox_sent_or_all() {
     for (uri, folder) in [
         ("/?days=30&folder=inbox", RecentMailFolder::Inbox),
         ("/?days=30&folder=sent", RecentMailFolder::Sent),
+        ("/?days=30&folder=all", RecentMailFolder::All),
     ] {
         let Query(query) = Query::try_from_uri(&uri.parse().unwrap()).unwrap();
         let (_, read) = parse_request("macro|owner@example.com".to_owned(), query).unwrap();
@@ -134,7 +135,7 @@ fn an_unknown_or_empty_folder_is_a_400() {
 
 #[test]
 fn a_folder_without_days_is_a_400() {
-    for uri in ["/?folder=inbox", "/?folder=sent"] {
+    for uri in ["/?folder=inbox", "/?folder=sent", "/?folder=all"] {
         let Query(query) = Query::try_from_uri(&uri.parse().unwrap()).unwrap();
         let error = parse_request("macro|owner@example.com".to_owned(), query).unwrap_err();
 

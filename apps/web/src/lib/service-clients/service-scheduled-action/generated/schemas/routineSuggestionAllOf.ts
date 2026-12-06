@@ -5,13 +5,14 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
-
+import type { RoutineSuggestionAllOfEvidence } from './routineSuggestionAllOfEvidence';
 import type { RoutineSuggestionAllOfKeepProbability } from './routineSuggestionAllOfKeepProbability';
 import type { RoutineSuggestionAllOfReason } from './routineSuggestionAllOfReason';
 import type { SuggestionFrom } from './suggestionFrom';
 import type { Surface } from './surface';
 
 export type RoutineSuggestionAllOf = {
+  evidence?: RoutineSuggestionAllOfEvidence;
   /** Who suggests it: AI, for this person, or Macro, as a template. */
   from: SuggestionFrom;
   /** Saving a routine from it passes this as `suggestion_id`; dismissing

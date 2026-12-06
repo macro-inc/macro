@@ -62,7 +62,8 @@ pub(crate) async fn list_messages(
 
 /// Lists one page of up to `max_results` (capped at 500) provider ids of
 /// messages received at or after `since_seconds` (Unix time), newest first,
-/// carrying all of `label_ids`; `page_token` continues a previous page.
+/// carrying all of `label_ids`; an empty slice reads all non-draft mail.
+/// Spam and trash are excluded by Gmail. `page_token` continues a previous page.
 /// Gmail may answer a page short of `maxResults` with more to come.
 #[tracing::instrument(skip(client, access_token, page_token), err)]
 pub(crate) async fn list_messages_since(
@@ -74,12 +75,16 @@ pub(crate) async fn list_messages_since(
     page_token: Option<&str>,
 ) -> Result<ListMessagesResponse, GmailApiHttpError> {
     // Gmail's `after:` takes seconds as well as dates, and compares the time Gmail received the message.
+    let mut query = format!("after:{}", since_seconds.saturating_sub(1));
+    if label_ids.is_empty() {
+        query.push_str(" -in:drafts");
+    }
     let mut query_params = vec![
         (
             "maxResults",
             min(max_results, LIST_MESSAGES_BATCH_SIZE).to_string(),
         ),
-        ("q", format!("after:{}", since_seconds.saturating_sub(1))),
+        ("q", query),
     ];
     for label_id in label_ids {
         query_params.push(("labelIds", label_id.to_string()));

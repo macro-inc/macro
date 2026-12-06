@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
+use super::mine::Replay;
 use super::state::RoutineSuggestionState;
 use crate::domain::models::{ActionConfiguration, CreatedItem, RoutineCheck};
 
@@ -33,6 +34,10 @@ pub struct RoutineSuggestion {
     /// routines AI picked that are safe by default and likely kept. Never a
     /// drafted routine or a template.
     pub on_by_default: bool,
+    /// For a routine drawn from what the person did to their own mail: how
+    /// often it would have acted over that month, how often that was what
+    /// they did, and the newest examples. Absent on every other suggestion.
+    pub evidence: Option<Replay>,
     #[serde(flatten)]
     pub pick: SuggestedPick,
 }
@@ -198,6 +203,8 @@ pub struct CheckedSuggestion {
     pub pick: StoredPick,
     /// A drafted routine's suggestion.
     pub card: Option<CheckedRoutineSuggestionCard>,
+    /// A routine drawn from the person's mail: its replay over the month.
+    pub evidence: Option<Replay>,
 }
 
 /// A drafted routine's suggestion, checked.
@@ -222,6 +229,8 @@ pub struct StoredSuggestion {
     /// When a routines session retired it.
     pub retired_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// A routine drawn from the person's mail: its replay over the month.
+    pub evidence: Option<Replay>,
 }
 
 impl StoredSuggestion {

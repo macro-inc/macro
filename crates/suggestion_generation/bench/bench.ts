@@ -10,6 +10,7 @@ import { type Stack, call, exclusive, login, sdk, searchIndexer, stack } from '.
 import { keyGaps } from './catalog';
 import { fixKeys, makeHeldout, spend, spent } from './heldout';
 import { NO_LIST, judgeList, marksProblem, runFinding, scoreWorkList } from './finding';
+import { runMine } from './mine';
 import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, mailThreads, seedGraders } from './judge';
 import { seedId } from '../../scheduled_action/bench/setup';
 import { type Persona, type Variant, contentKey, keyDigests, ownerEmail, personaDigest, personas, scenarioName, seatOf, slotName, unnamedPersona, who } from './personas';
@@ -96,6 +97,8 @@ const OPTIONS = {
   /** Flags to turn on besides the section's, comma-separated: a candidate behind a flag. */
   flags: { type: 'string' },
   margins: { type: 'string' },
+  /** `mine`: catalog runs of the same set to set beside it, comma-separated. */
+  catalog: { type: 'string' },
 } as const;
 
 const commitOf = (dir: string) =>
@@ -580,6 +583,15 @@ async function main() {
       if (rest[0] === 'stop') stopStub(values.instance!);
       else startStub(values.instance!);
       break;
+    case 'mine': {
+      const people = personas(values.set!);
+      if (people.some((persona) => !persona.streamsTruth)) throw new Error(`set ${values.set} is not a month set: mine reads a month of mail`);
+      // Scored against the streams and routines keys: a held-out set's keys are the ones fixed at its first use.
+      if (values.set !== 'tune') fixKeys(values.set!, keyDigests(people));
+      if (people.some((persona) => persona.heldout)) spend(values.set!, 'mine', values.label!);
+      runMine(people, { set: values.set!, label: values.label!, catalog: (values.catalog?.split(',') ?? []).filter(Boolean).map(readRun) });
+      break;
+    }
     case 'find': {
       let people = personas(values.set!);
       const keyless = people.filter((persona) => !persona.streamsTruth).length;
@@ -638,6 +650,8 @@ async function main() {
   rescore <run.json…>  score again from the marks it has (a changed scoring), free
   stub [stop]          start or stop the stand-in
   find                 the finding step alone on a month set: --model, --prompt (default find.md), --reps
+  mine                 Email routines drawn from a month set's mail, offline: a sweep of the
+                       agreement and fires limits, against --catalog runs of the set
   heldout make <name> [count] [month] | heldout list
                        (month: 30 days of mail, up to 500 messages, and a streams key)
 
