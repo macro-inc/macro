@@ -4,27 +4,43 @@ import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
 
+import { URL_PARAMS } from '@block-md/constants';
+import { copyLink } from '@block-md/util/copyLink';
+import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { Lightbox } from '@core/component/Lightbox';
 import { toast } from '@core/component/Toast/Toast';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { copyImageToClipboard, downloadImage } from '@core/util/imageActions';
 import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
 import { createNativeImageSrc } from '@core/util/nativeImageSrc';
+import { platformFetch } from '@core/util/platformFetch';
+import { buildSimpleEntityUrl, openExternalUrl } from '@core/util/url';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
 import {
+  $getId,
   $isImageNode,
   BACKGROUND_UPDATE_TAGS,
+  type ImageCrop,
   type ImageDecoratorProps,
+  type ImageNode,
 } from '@macro-inc/lexical-core';
 import { calculateEffectiveDimensions } from '@macro-inc/lexical-core/utils/media';
 import { debounce } from '@solid-primitives/scheduled';
-import { cn, Layer, Skeleton, Spinner } from '@ui';
+import { cn, Skeleton, Spinner } from '@ui';
 import {
   $createNodeSelection,
   $getNodeByKey,
+  $getSelection,
+  $isNodeSelection,
+  $isRangeSelection,
   $setSelection,
+  COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
+  KEY_SPACE_COMMAND,
+  KEY_TAB_COMMAND,
 } from 'lexical';
 import {
   createEffect,
@@ -36,6 +52,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
@@ -48,9 +65,17 @@ import {
   UPLOAD_MEDIA_SUCCESS_COMMAND,
 } from '../../plugins/media';
 import { removeNodeAndRestoreSelection } from '../../plugins/shared/removeNodeAndRestoreSelection';
-import { MediaButtons } from './MediaButtons';
+import { ImageCropOverlay } from './ImageCropOverlay';
+import { ImageResizeGrips } from './ImageResizeGrips';
+import { ImageToolbar, type ImageToolbarActions } from './ImageToolbar';
+import {
+  croppedImageStyle,
+  FULL_CROP,
+  imagePlacement,
+  LIST_ITEM_IMAGE_MAX_WIDTH,
+  presetScale,
+} from './imageLayout';
 import { MediaLoadingPlaceholder } from './MediaLoadingPlaceholder';
-import { ResizeHandle } from './ResizeHandle';
 
 type ImageState = 'loading' | 'ok' | 'error';
 
@@ -65,11 +90,16 @@ type ImageError = keyof typeof ImageErrors;
 export function MarkdownImage(props: ImageDecoratorProps) {
   let imageRef!: HTMLImageElement;
   let containerRef!: HTMLDivElement;
+  let clipRef!: HTMLDivElement;
+  let toolbarRef: HTMLDivElement | undefined;
 
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const selection = () => lexicalWrapper?.selection;
   const editor = () => lexicalWrapper?.editor;
   const interactable = () => lexicalWrapper?.isInteractable() ?? false;
+  const canEdit = () => interactable() && (editor()?.isEditable() ?? false);
+  const blockId = useMaybeBlockId();
+  const blockName = useMaybeBlockName();
 
   const [viewerOpen, setViewerOpen] = createSignal(false);
   const [imageHover, setImageHover] = createSignal(false);
@@ -88,6 +118,16 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   });
 
   const [scale, setScale] = createSignal(props.scale);
+  const [anchor, setAnchor] = createSignal<HTMLDivElement>();
+  const [inListItem, setInListItem] = createSignal(false);
+  const [rangeSelected, setRangeSelected] = createSignal(false);
+  const [resizing, setResizing] = createSignal(false);
+  const [popupOpen, setPopupOpen] = createSignal(false);
+  // The toolbar hides on a click elsewhere, even when that click (outside the
+  // editor) leaves the image selected.
+  const [dismissed, setDismissed] = createSignal(false);
+  // The crop being drawn, while in crop mode.
+  const [cropDraft, setCropDraft] = createSignal<ImageCrop>();
 
   // Calculate effective dimensions from props
   const effectiveDims = createMemo(() => {
@@ -99,6 +139,27 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     );
     return [dims.width, dims.height] as [number, number];
   });
+
+  const crop = () => props.crop ?? FULL_CROP;
+  const placement = () =>
+    imagePlacement({
+      align: props.align,
+      constrained: !!(props.constrainedWidth || props.constrainedHeight),
+      inListItem: inListItem(),
+    });
+  // Crop mode shows the whole picture; otherwise only the cropped part.
+  const visibleCrop = () => (cropDraft() ? FULL_CROP : crop());
+  const visibleWidth = () => effectiveDims()[0] * visibleCrop().width;
+  const visibleHeight = () => effectiveDims()[1] * visibleCrop().height;
+  const croppedWidth = () => effectiveDims()[0] * crop().width;
+  const maxWidth = () => {
+    if (!visibleWidth()) return 640;
+    const width = visibleWidth() * scale();
+    // A list item image starts at a modest width; resizing sets its own.
+    if (inListItem() && scale() === 1)
+      return Math.min(width, LIST_ITEM_IMAGE_MAX_WIDTH);
+    return width;
+  };
 
   createEffect(() => {
     if (props.srcType === 'local') {
@@ -155,7 +216,11 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     return sel.type === 'node' && sel.nodeKeys.has(props.key);
   };
 
+  // A new selection brings back a toolbar a click elsewhere hid.
+  createEffect(on(isSelectedAsNode, () => setDismissed(false)));
+
   const clickImageHandler = () => {
+    setDismissed(false);
     const currentEditor = editor();
     if (currentEditor === undefined) return;
     if (!currentEditor.isEditable()) return;
@@ -164,6 +229,16 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       const sel = $createNodeSelection();
       sel.add(props.key);
       $setSelection(sel);
+    });
+  };
+
+  /** Runs `write` on this image node in one editor update. */
+  const updateImage = (write: (node: ImageNode) => void) => {
+    const currentEditor = editor();
+    if (!currentEditor || !canEdit()) return;
+    currentEditor.update(() => {
+      const node = $getNodeByKey(props.key);
+      if (node && $isImageNode(node)) write(node);
     });
   };
 
@@ -177,6 +252,96 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     if (state() === 'ok') {
       setViewerOpen(true);
     }
+  };
+
+  const focusEditor = () =>
+    editor()?.getRootElement()?.focus({ preventScroll: true });
+
+  const applyCrop = () => {
+    const draft = cropDraft();
+    if (!draft) return;
+    updateImage((node) => node.setCrop(draft));
+    setCropDraft(undefined);
+    focusEditor();
+  };
+  const cancelCrop = () => {
+    setCropDraft(undefined);
+    focusEditor();
+  };
+
+  const getBlob = async () => {
+    const response = await platformFetch(shownUrl(), {
+      credentials: isImageProxyUrl(shownUrl()) ? 'include' : 'same-origin',
+    });
+    return response.blob();
+  };
+
+  const nodeLink = () => {
+    const id = blockId;
+    if (!id || blockName !== 'md') return undefined;
+    const nodeId = editor()?.read(() => {
+      const node = $getNodeByKey(props.key);
+      return node ? $getId(node) : null;
+    });
+    if (!nodeId) return undefined;
+    return buildSimpleEntityUrl(
+      { type: 'md', id },
+      { [URL_PARAMS.nodeId]: nodeId }
+    );
+  };
+
+  const columnWidth = () =>
+    containerRef.parentElement?.clientWidth ?? effectiveDims()[0];
+
+  const toolbarActions = (): ImageToolbarActions => {
+    const loaded = state() === 'ok';
+    const editable = canEdit();
+    const link = nodeLink();
+    return {
+      align:
+        editable && !inListItem()
+          ? (value) => updateImage((node) => node.setAlign(value))
+          : undefined,
+      startCrop: editable && loaded ? () => setCropDraft(crop()) : undefined,
+      applyCrop,
+      cancelCrop,
+      resetCrop:
+        editable && props.crop
+          ? () => updateImage((node) => node.setCrop(undefined))
+          : undefined,
+      viewLarger: loaded ? viewFull : undefined,
+      copyImage: loaded
+        ? () => copyImageToClipboard(getBlob, imageUrl())
+        : undefined,
+      download: loaded
+        ? () => downloadImage(getBlob, props.id || 'image')
+        : undefined,
+      copyLink: link ? () => copyLink(link) : undefined,
+      openOriginal: loaded ? () => openExternalUrl(imageUrl()) : undefined,
+      setSize:
+        editable && loaded
+          ? (fraction) => {
+              const value = presetScale({
+                columnWidth: columnWidth(),
+                croppedWidth: croppedWidth(),
+                fraction,
+              });
+              if (value !== undefined) setScale(value);
+            }
+          : undefined,
+      saveAlt: editable
+        ? (alt) =>
+            updateImage((node) => node.setAlt(alt.replace(/\s*\n\s*/g, ' ')))
+        : undefined,
+      delete: editable ? deleteImage : undefined,
+    };
+  };
+
+  const showToolbar = () => {
+    if (state() === 'loading' || resizing()) return false;
+    if (cropDraft() || popupOpen()) return true;
+    if (canEdit()) return isSelectedAsNode() && !dismissed();
+    return imageHover() && state() === 'ok';
   };
 
   const loadImage = () => {
@@ -202,6 +367,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   let cleanupListners = () => {};
 
   onMount(() => {
+    setInListItem(!!containerRef.closest('li'));
     imageRef.addEventListener('load', loadImage);
     imageRef.addEventListener('error', onImageError);
     const e = editor();
@@ -234,7 +400,43 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             return true;
           },
           COMMAND_PRIORITY_LOW
-        )
+        ),
+        // Tab from the selected image moves into its toolbar.
+        e.registerCommand(
+          KEY_TAB_COMMAND,
+          (event) => {
+            if (event.shiftKey || !$isOnlyThisNodeSelected()) return false;
+            const button = toolbarRef?.querySelector<HTMLElement>(
+              'button:not([disabled])'
+            );
+            if (!button) return false;
+            event.preventDefault();
+            button.focus();
+            return true;
+          },
+          COMMAND_PRIORITY_HIGH
+        ),
+        // Space on the selected image opens it larger.
+        e.registerCommand(
+          KEY_SPACE_COMMAND,
+          (event) => {
+            if (state() !== 'ok' || !$isOnlyThisNodeSelected()) return false;
+            event.preventDefault();
+            viewFull();
+            return true;
+          },
+          COMMAND_PRIORITY_HIGH
+        ),
+        // Tint the image while a text selection runs across it.
+        e.registerUpdateListener(({ editorState }) => {
+          setRangeSelected(
+            editorState.read(() => {
+              const sel = $getSelection();
+              if (!$isRangeSelection(sel) || sel.isCollapsed()) return false;
+              return $getNodeByKey(props.key)?.isSelected(sel) ?? false;
+            })
+          );
+        })
       );
 
       setTimeout(() => {
@@ -246,10 +448,47 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     }
   });
 
+  const $isOnlyThisNodeSelected = () => {
+    const sel = $getSelection();
+    return (
+      $isNodeSelection(sel) && sel.getNodes().length === 1 && sel.has(props.key)
+    );
+  };
+
   onCleanup(() => {
     imageRef.removeEventListener('load', loadImage);
     imageRef.removeEventListener('error', onImageError);
     cleanupListners();
+  });
+
+  // A click outside the image and its toolbar hides the toolbar.
+  createEffect(() => {
+    if (!showToolbar() || cropDraft()) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (containerRef.contains(target) || toolbarRef?.contains(target)) return;
+      if (target.closest('[role="menu"], [data-image-alt]')) return;
+      setDismissed(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    onCleanup(() =>
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    );
+  });
+
+  // In crop mode Enter applies and Escape cancels, wherever focus is.
+  createEffect(() => {
+    if (!cropDraft()) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Enter') applyCrop();
+      else cancelCrop();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    onCleanup(() => window.removeEventListener('keydown', onKeyDown, true));
   });
 
   const persistScale = debounce((value: number) => {
@@ -276,9 +515,14 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     }
   });
 
-  const debouncedSetHover = debounce((state: boolean) => {
-    setImageHover(state);
-  }, 300);
+  const showHover = debounce(() => setImageHover(true), 300);
+  const hideHover = debounce(() => setImageHover(false), 200);
+  const setHover = (hover: boolean) => {
+    showHover.clear();
+    hideHover.clear();
+    if (hover) showHover();
+    else hideHover();
+  };
 
   return (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
@@ -286,145 +530,172 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       <div
         ref={containerRef}
         class={cn(
-          'relative max-w-full my-4 grid place-items-center',
-          isSelectedAsNode() && 'ring-3 ring-edge-muted',
-          state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
-          state() === 'error' && !effectiveDims()[0] && 'min-h-44',
-          // If there are no constrained dimensions, center the image
-          !props.constrainedWidth && !props.constrainedHeight && 'mx-auto',
-          // Under a list item, sit at the item's text like Notion
-          'in-[li]:mx-0 in-[li]:my-2'
+          'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
+          match(placement())
+            .with('left', () => 'mr-auto')
+            .with('center', () => 'mx-auto')
+            .with('right', () => 'ml-auto')
+            .exhaustive()
         )}
         style={{
-          width: effectiveDims()[0] ? '100%' : undefined,
-          'max-width': `${effectiveDims()[0] ? effectiveDims()[0] * scale() : 640}px`,
-          'aspect-ratio':
-            effectiveDims()[0] && effectiveDims()[1]
-              ? `${effectiveDims()[0] / effectiveDims()[1]}`
-              : 'auto',
+          width: visibleWidth() ? '100%' : undefined,
+          'max-width': `${maxWidth()}px`,
         }}
-        onClick={(e: MouseEvent) => {
-          e.preventDefault();
-          clickImageHandler();
-        }}
-        onDblClick={(e: MouseEvent) => {
-          e.preventDefault();
-          viewFull();
-        }}
-        onMouseEnter={() => {
-          debouncedSetHover(true);
-        }}
-        onMouseLeave={() => {
-          debouncedSetHover.clear();
-          setImageHover(false);
-        }}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
       >
-        <Show when={state() === 'ok' && interactable()}>
-          <ResizeHandle
-            scale={scale}
-            setScale={(value) => {
-              if (interactable() && editor()?.isEditable()) setScale(value);
-            }}
-            side="left"
-            imageDims={effectiveDims}
-            containerRef={containerRef}
-          />
-          <ResizeHandle
-            scale={scale}
-            setScale={(value) => {
-              if (interactable() && editor()?.isEditable()) setScale(value);
-            }}
-            side="right"
-            imageDims={effectiveDims}
-            containerRef={containerRef}
-          />
-        </Show>
-        <img
-          crossorigin={
-            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
-          }
+        {/* Holds the toolbar at the top of the screen while the image's own
+        top is scrolled away. */}
+        <div ref={setAnchor} class="sticky top-0 h-0 w-full" />
+        <div
+          ref={clipRef}
+          data-image-frame
           class={cn(
-            'h-full object-contain',
-            effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
-            (state() === 'loading' || state() === 'error') && 'invisible',
-            state() === 'loading' &&
-              !effectiveDims()[0] &&
-              'absolute inset-0 size-0'
+            'relative grid w-full place-items-center overflow-hidden rounded-[8px]',
+            'hover:outline-1 hover:outline-edge-muted',
+            isSelectedAsNode() &&
+              'outline-2 outline-offset-2 outline-accent hover:outline-2 hover:outline-accent',
+            state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
+            state() === 'error' && !effectiveDims()[0] && 'min-h-44'
           )}
-          draggable={true}
-          use:internalDrag={true}
-          onDragStart={(e) => {
-            // Dropped in this editor the image moves; anywhere else it is
-            // copied from its URL.
-            if (interactable() && editor()?.isEditable())
-              e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
-            // A native app shows a blob URL that dies with this image; carry
-            // the image's own URL out instead.
-            if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
-              e.dataTransfer?.setData('text/uri-list', props.url);
-              e.dataTransfer?.setData('text/plain', props.url);
-            }
-          }}
-          ref={imageRef}
-          src={shownUrl()}
           style={{
-            width: effectiveDims()[0] ? '100%' : 'auto',
+            'aspect-ratio':
+              visibleWidth() && visibleHeight()
+                ? `${visibleWidth() / visibleHeight()}`
+                : 'auto',
           }}
-        />
-
-        <Show when={state() === 'error'}>
-          <div class="absolute top-0 left-0 size-full flex flex-col justify-center items-center gap-2 text-ink-extra-muted">
-            <ImageIcon class="size-5" />
-            <div>{ImageErrors[imageError() ?? 'FALLBACK']}</div>
-          </div>
-        </Show>
-
-        <Show when={state() === 'loading'}>
-          <Show
-            when={effectiveDims()[0] > 0}
-            fallback={
-              <MediaLoadingPlaceholder kind="image" label={props.alt} />
+          onClick={(e: MouseEvent) => {
+            e.preventDefault();
+            if (cropDraft()) return;
+            clickImageHandler();
+          }}
+          onDblClick={(e: MouseEvent) => {
+            e.preventDefault();
+            if (cropDraft()) return;
+            viewFull();
+          }}
+        >
+          <img
+            crossorigin={
+              isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
             }
-          >
-            <Skeleton.Root
-              label={t('documentLoading.image')}
-              class="absolute top-0 left-0 size-full"
-            >
-              <Skeleton.Box class="size-full" />
-            </Skeleton.Root>
-          </Show>
-        </Show>
+            alt={props.alt}
+            class={cn(
+              'h-full object-contain',
+              effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
+              effectiveDims()[0] > 0 &&
+                props.crop &&
+                !cropDraft() &&
+                'max-w-none',
+              (state() === 'loading' || state() === 'error') && 'invisible',
+              state() === 'loading' &&
+                !effectiveDims()[0] &&
+                'absolute inset-0 size-0'
+            )}
+            draggable={!cropDraft()}
+            use:internalDrag={true}
+            onDragStart={(e) => {
+              // Dropped in this editor the image moves; anywhere else it is
+              // copied from its URL.
+              if (interactable() && editor()?.isEditable())
+                e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
+              // A native app shows a blob URL that dies with this image; carry
+              // the image's own URL out instead.
+              if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
+                e.dataTransfer?.setData('text/uri-list', props.url);
+                e.dataTransfer?.setData('text/plain', props.url);
+              }
+            }}
+            ref={imageRef}
+            src={shownUrl()}
+            style={
+              effectiveDims()[0] > 0 && props.crop && !cropDraft()
+                ? croppedImageStyle(props.crop)
+                : { width: effectiveDims()[0] ? '100%' : 'auto' }
+            }
+          />
 
-        <Show when={uploading() && state() !== 'error'}>
-          <div class="absolute flex gap-2 top-2 left-2 justify-center items-center p-2">
-            <Spinner size="sm" decorative />
-            Saving Image...
-          </div>
-        </Show>
+          <Show when={rangeSelected()}>
+            <div class="pointer-events-none absolute inset-0 bg-accent/20" />
+          </Show>
+
+          <Show when={cropDraft()}>
+            {(draft) => (
+              <ImageCropOverlay crop={draft()} onChange={setCropDraft} />
+            )}
+          </Show>
+
+          <Show when={state() === 'error'}>
+            <div class="absolute top-0 left-0 size-full flex flex-col justify-center items-center gap-2 text-ink-extra-muted">
+              <ImageIcon class="size-5" />
+              <div>{ImageErrors[imageError() ?? 'FALLBACK']}</div>
+            </div>
+          </Show>
+
+          <Show when={state() === 'loading'}>
+            <Show
+              when={effectiveDims()[0] > 0}
+              fallback={
+                <MediaLoadingPlaceholder kind="image" label={props.alt} />
+              }
+            >
+              <Skeleton.Root
+                label={t('documentLoading.image')}
+                class="absolute top-0 left-0 size-full"
+              >
+                <Skeleton.Box class="size-full" />
+              </Skeleton.Root>
+            </Show>
+          </Show>
+
+          <Show when={uploading() && state() !== 'error'}>
+            <div class="absolute flex gap-2 top-2 left-2 justify-center items-center p-2">
+              <Spinner size="sm" decorative />
+              Saving Image...
+            </div>
+          </Show>
+        </div>
 
         <Show
           when={
-            (isSelectedAsNode() || imageHover()) &&
-            (state() === 'ok' || state() === 'error')
+            canEdit() &&
+            isSelectedAsNode() &&
+            state() === 'ok' &&
+            !cropDraft() &&
+            !isMobile()
           }
         >
-          <Layer depth={3}>
-            <div class="size-full absolute top-0 left-0 pointer-events-none bg-edge/10" />
-            <MediaButtons
-              delete={interactable() ? deleteImage : undefined}
-              enlarge={state() === 'ok' ? viewFull : undefined}
-              newTab={
-                state() === 'ok'
-                  ? () => {
-                      window.open(imageUrl(), '_blank');
-                    }
-                  : undefined
-              }
-              containerRef={containerRef}
-            />
-          </Layer>
+          <ImageResizeGrips
+            box={clipRef}
+            placement={placement()}
+            croppedWidth={croppedWidth()}
+            columnWidth={columnWidth}
+            onScale={setScale}
+            onResizingChange={setResizing}
+          />
         </Show>
       </div>
+
+      <Show when={showToolbar() && anchor()}>
+        {(toolbarAnchor) => (
+          <ImageToolbar
+            ref={(element) => {
+              toolbarRef = element;
+            }}
+            anchor={toolbarAnchor()}
+            column={editor()?.getRootElement() ?? undefined}
+            nodeKey={props.key}
+            canEdit={canEdit()}
+            placement={placement()}
+            cropping={!!cropDraft()}
+            alt={props.alt}
+            actions={toolbarActions()}
+            onEscape={focusEditor}
+            onPopupOpenChange={setPopupOpen}
+            onHoverChange={setHover}
+          />
+        )}
+      </Show>
 
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
