@@ -940,7 +940,7 @@ fn merges_undo_and_redo() {
 fn table_edits_reach_collaborating_peers() {
     let mut seeding = open(&[&["A", "B"], &["C", "D"]]);
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     let mut a = Presentation::from_entries(entries.clone(), 2).unwrap();
     let mut b = Presentation::from_entries(entries, 3).unwrap();
     apply(

@@ -613,14 +613,28 @@ pub enum Disposition {
     /// Automated mail (auto-replies, bulk, lists, no-reply senders): logged,
     /// no event, no wake.
     Automated,
-    /// The provider rated it a high prompt-injection risk: published and
-    /// woken like a `Wake`, so the agent's code (never a model) tells its
+    /// The provider rated it a high prompt-injection risk: told to the agent
+    /// and woken like a `Wake`, so the agent's code (never a model) tells its
     /// owner it was screened out.
     HighRisk,
 }
 
-/// One received message as the arrivals outbox records it: dedupe on
-/// (mailbox, message), and for a `Wake` the pending event and wake.
+impl Disposition {
+    /// Whether the agent hears of the mail: a `mail.received` teammate event
+    /// (which wakes its computer) and the Kafka event.
+    #[must_use]
+    pub fn tells_agent(self) -> bool {
+        match self {
+            Self::Wake | Self::HighRisk => true,
+            Self::Automated => false,
+        }
+    }
+}
+
+/// One received message as the arrivals outbox records it, deduped on
+/// (mailbox, message). Mail that [`Disposition::tells_agent`] gets its
+/// `mail.received` teammate event (and with it the computer's wake) in the
+/// same transaction, and an event id the relay publishes it under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceivedMail {
     /// The provider's mailbox.
@@ -629,8 +643,6 @@ pub struct ReceivedMail {
     pub message: ProviderMessageId,
     /// The agent the mailbox belongs to.
     pub agent: MacroUserIdStr<'static>,
-    /// The event's id, the same on every delivery attempt.
-    pub event_id: Uuid,
     /// When the provider recorded it.
     pub received_at: DateTime<Utc>,
     /// The provider's verdict.
@@ -642,8 +654,17 @@ pub struct ReceivedMail {
     pub expected_from_domain: Option<ExpectedDomain>,
     /// The W3C `traceparent` of the delivery that noticed it.
     pub traceparent: Option<String>,
-    /// Whether `mail.received` went out; a retry then only wakes.
-    pub published: bool,
+}
+
+/// Recorded mail the agent hears of, still to publish as `mail.received` on
+/// Kafka (for webhooks, event streams and the admins' live view).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnpublishedMail {
+    /// The mail as recorded.
+    pub mail: ReceivedMail,
+    /// The event's id, the same on every publish attempt and the agent's
+    /// catch-up cursor.
+    pub event_id: Uuid,
 }
 
 /// One message as the mailbox index stores it: what a list shows, and for a
@@ -821,8 +842,8 @@ pub struct WakeArrivals {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum Arrival {
-    /// Recorded with this disposition; a `Wake` is published and woken by
-    /// the relay.
+    /// Recorded with this disposition; a `Wake` or `HighRisk` with its
+    /// teammate event and wake.
     Recorded(Disposition),
     /// Already recorded by an earlier delivery.
     Duplicate,

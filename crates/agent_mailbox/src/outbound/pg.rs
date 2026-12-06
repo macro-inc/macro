@@ -24,6 +24,7 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 
+pub use arrivals::PgArrivalOutbox;
 pub use snapshots::PgMailSnapshots;
 
 /// How long the hourly cap counts a send.
@@ -50,6 +51,12 @@ pub enum PgAgentMailboxError {
     /// A stored enum value no longer parses; the row was written by other code.
     #[error("agent mailbox row has an unreadable {0}")]
     Corrupt(&'static str),
+    /// The agent's teammate event could not be written.
+    #[error(transparent)]
+    TeammateEvent(#[from] teammate_events::domain::error::TeammateEventError),
+    /// Provider ids too long for a teammate event's dedupe key.
+    #[error(transparent)]
+    DedupeKey(#[from] teammate_events::domain::models::InvalidDedupeKey),
 }
 
 /// Agent mailboxes in MacroDB.

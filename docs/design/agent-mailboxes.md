@@ -158,10 +158,12 @@ provider webhook (message.received, signed)
   -> email_service POST /email/agent-mailbox/webhooks/deadsimple
        verify HMAC over "<timestamp>.<body>" + 5-minute window
        read the message back (inbound, in that mailbox, injection verdict)
-       screen in code -> agent_mailbox_messages (index + dedupe + outbox), one row
-  -> relay (every 2 s): Kafka macro.agent_mail mail.received (once), then
-       agent_harness POST /internal/computers/agents/{user_id}/wake (cause mail_received)
-  -> webhook crate -> the agent's own SSE stream
+       screen in code -> one transaction:
+         teammate_event mail.received (ids only) + the computer's wake request
+         agent_mailbox_messages (index + dedupe + outbox), one row
+  -> the computer wakes; its event log (teammate_events) holds mail.received
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received, for webhooks,
+       event streams (the agent's own SSE) and the admins' live view
   -> teammate mailbox capability: one turn per message, in the mail's trace
        on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
 ```
@@ -185,7 +187,7 @@ provider webhook (message.received, signed)
   open, automated mail from the domain or a subdomain wakes it like any
   other (`expectation_matched` on `agent_mailbox.mail_arrived`). Received mail the provider rates a high injection risk (or sends
   without a verdict, or with one the adapter does not know) is never silent:
-  it is published and wakes the computer like any other, and the teammate's
+  the agent hears of it and its computer wakes like any other, and the teammate's
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
@@ -213,11 +215,18 @@ provider webhook (message.received, signed)
   under the wake, like its chat posts; a turn that sent no email and posted
   nothing in the owner's DM ends with the teammate's code DMing the owner the
   agent's own last sentence on the message (`mailbox.turn.told_owner`).
+- **The agent hears of it in the same transaction.** Recording mail the agent
+  hears of (a wake or a high risk) emits its `mail.received` teammate event
+  (`crates/teammate_events`, dedupe key `mail.received:<mailbox>:<message>`)
+  first, which asks for the computer's wake (a hibernated one is restored),
+  then writes the row; a repeat rolls both back. The event's head row lock is
+  held to commit, so an agent's arrivals get event ids in commit order and
+  its catch-up cursor never passes mail that commits late.
 - **Outbox.** The row recording a message is its dedupe (the provider may
-  redeliver for a day) and the relay's work. The relay publishes once, then
-  wakes the computer (a hibernated one is restored), and marks the row once the
-  wake succeeds; a failed wake retries only the wake, with backoff. A message is
-  claimed for five minutes, longer than a whole relay round.
+  redeliver for a day) and the relay's work: it publishes the Kafka
+  `mail.received` (webhooks, event streams, the admins' live view) and marks
+  the row once Kafka took it; a failed publish is retried with backoff. A
+  message is claimed for five minutes, longer than a whole relay round.
 - **One index of the mailbox.** The same table, `agent_mailbox_messages`, holds
   every message in the mailbox, so it is listed and opened without a provider
   call: received mail when the webhook records it, sent mail and replies when
@@ -229,10 +238,13 @@ provider webhook (message.received, signed)
   hibernated) reads the arrivals that woke it after its last cursor
   (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
   names, never screened mail. It handles each message once, whether it learned
-  of it from the event, from catch-up, or both.
-- **One trace.** The webhook's span is stored with the row; the relay's span is
-  its child, the Kafka record carries it, and the event's `traceparent` makes the
-  agent's turn its child too.
+  of it from the event, from catch-up, or both. (The teammate still reads its
+  SSE stream; reading `mail.received` from its event log instead is the next
+  change.)
+- **One trace.** The webhook's span is stored with the row and its teammate
+  event (and the wake request); the relay's span is its child, the Kafka
+  record carries it, and the event's `traceparent` makes the agent's turn its
+  child too.
 - **Rotation.** No second secret: register a new webhook (or rotate at the
   provider), then update Doppler; deliveries refused in between are redelivered
   by the provider for up to a day.

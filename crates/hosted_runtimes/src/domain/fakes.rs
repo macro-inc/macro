@@ -27,6 +27,8 @@ use crate::domain::ports::{
 use crate::domain::service::Clock;
 use crate::domain::spec::ComputerResources;
 
+mod image_catalog;
+pub use image_catalog::{FakeImageCatalog, FakeImageFileUrls};
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
@@ -49,6 +51,18 @@ pub fn now() -> DateTime<Utc> {
 }
 
 pub struct FixedClock;
+
+/// The image every new computer boots in operator tests.
+pub const NEW_IMAGE: &str = "macro-box/2026-11-01";
+
+/// New computers of both roles boot [`NEW_IMAGE`].
+pub fn fixed_images() -> Arc<dyn crate::domain::image::NewComputerImages> {
+    let image = crate::domain::image::GuestImage::try_new(NEW_IMAGE).unwrap();
+    Arc::new(crate::domain::image::GuestImages {
+        regular: image.clone(),
+        agent: image,
+    })
+}
 
 /// A clock tests move forward, shared with the service under test.
 pub struct MovingClock(Mutex<DateTime<Utc>>);

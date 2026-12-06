@@ -11,8 +11,8 @@ use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, Setu
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
     BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
-    RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested,
-    RuntimeUpdateResult, RuntimeUpdates,
+    RuntimeUpdateAdmin, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateRequested, RuntimeUpdateResult, RuntimeUpdates,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -345,5 +345,21 @@ where
         };
         tracing::Span::current().record("abandoned", kind);
         Ok(abandoned)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.clear_hold", skip_all, fields(update_id = %id, cleared = tracing::field::Empty), err)]
+    async fn clear_hold(&self, id: uuid::Uuid) -> Result<RuntimeUpdateHoldCleared, ComputerError> {
+        let cleared = self
+            .repo
+            .clear_runtime_update_hold(id)
+            .await
+            .map_err(internal)?;
+        let kind = match cleared {
+            RuntimeUpdateHoldCleared::Cleared => "cleared",
+            RuntimeUpdateHoldCleared::NotFound => "not_found",
+            RuntimeUpdateHoldCleared::NotHeld(_) => "not_held",
+        };
+        tracing::Span::current().record("cleared", kind);
+        Ok(cleared)
     }
 }

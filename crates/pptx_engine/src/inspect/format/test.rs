@@ -94,6 +94,31 @@ fn a_slide_reports_the_background_it_shows() {
 }
 
 #[test]
+fn a_paragraph_reports_its_effective_alignment_indents_and_spacing() {
+    let body = r#"<a:p><a:pPr marL="457200" indent="-228600" algn="ctr"><a:spcBef><a:spcPts val="1200"/></a:spcBef><a:lnSpc><a:spcPct val="150000"/></a:lnSpc></a:pPr><a:r><a:rPr lang="en-US"/><a:t>Own</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US"/><a:t>Plain</a:t></a:r></a:p>"#;
+    let shapes = text_box(2, 0, 0, 2_540_000, 1_270_000, body);
+    let mut pres = Presentation::open(deck(&[&shapes])).unwrap();
+    let paragraphs = shape(&mut pres, 2).paragraphs;
+    assert_eq!(
+        paragraphs[0].format,
+        Some(ParagraphFormatOutline {
+            align: "center",
+            margin_left: 36.0,
+            indent: -18.0,
+            space_before: Some(12.0),
+            space_after: Some(0.0),
+            line_spacing: Some(1.5),
+            line_spacing_points: None,
+        })
+    );
+    let plain = paragraphs[1].format.as_ref().unwrap();
+    assert_eq!(
+        (plain.align, plain.margin_left, plain.line_spacing),
+        ("left", 0.0, Some(1.0))
+    );
+}
+
+#[test]
 fn a_shape_reports_its_fill_transparency_and_gradient() {
     let shapes = styled_rect(
         4,

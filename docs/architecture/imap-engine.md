@@ -236,6 +236,17 @@ current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
 account's opaque folder identifier cannot be used as a routing destination.
 
+The owner can also set a sender name, kept by the email domain in
+`email_imap_link_state.sender_name` (not the engine). It is given at connect
+(`displayName`, carried on the attempt until activation; a reconnect without one
+keeps it) or edited through the partial settings PATCH, where folder fields
+travel together and `displayName` is set by a string, cleared by `null` or a
+blank string, and kept when absent. `SenderDisplayName` trims it, refuses
+control and line-breaking characters and caps it at 100 characters. Sends and
+the draft copy put it in `From: "Name" <address>` (`SendRequest::build_mime`
+writes a quoted-string for printable ASCII and unquoted RFC 2047 encoded-words
+otherwise); the engine still requires the From address to equal the login.
+
 The web enrollment and settings dialogs propagate the user interaction's trace
 through discovery, verification and folder configuration requests. Span
 attributes use the opaque link ID when available. Server names, addresses, bodies and credentials stay
@@ -1015,6 +1026,14 @@ source.
 - Gmail scans All Mail, Spam and Trash and derives label feeds with shared header
   storage. Keep virtual feed locators on the physical All Mail path, preserve native
   ids and hash label membership in organization versions.
+- Tags are user keywords only (`is_user_keyword`): `\\` system flags and `$`
+  keywords (RFC 5788 `$Forwarded`, `$Junk`, `$MDNSent`, Apple `$MailFlagBit*`,
+  Fastmail `$X-ME-*`, `$HasAttachment`, Thunderbird `$label1`) stay flags. A tag
+  edit sends +FLAGS/-FLAGS deltas of user keywords, or a guarded FLAGS
+  replacement that carries the server's system flags and `$` keywords back, and
+  drops `$` names it is given. Gmail labels keep their own rules, `$` or not.
+  Each IMAP folder-catalog pass removes `$` tags an older build imported (local
+  rows only, batched, skipped for Gmail servers).
 - Pass committed physical folder state into every IDLE watch. Compare SELECT's
   UIDVALIDITY, UIDNEXT, EXISTS and CONDSTORE watermark; consume unsolicited changes
   queued before the IDLE continuation. Use an absolute deadline independent of

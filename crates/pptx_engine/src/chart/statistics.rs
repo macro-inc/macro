@@ -554,6 +554,10 @@ pub(crate) fn sunburst(roots: &[HierarchyNode]) -> Vec<SunburstArc<'_>> {
 
 /// How a pie-of-pie chooses the points of its second plot (`c:splitType`).
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "pie-of-pie drawing (MACRO-8007) uses it next")
+)]
 pub(crate) enum OfPieSplit {
     /// Excel's automatic split: the last third.
     Auto,
@@ -568,6 +572,10 @@ pub(crate) enum OfPieSplit {
 }
 
 /// The points a pie-of-pie or bar-of-pie moves to its second plot.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "pie-of-pie drawing (MACRO-8007) uses it next")
+)]
 pub(crate) fn of_pie_second(values: &[Option<f64>], split: &OfPieSplit) -> Vec<usize> {
     let count = values.len();
     let v = |i: usize| values[i].unwrap_or(0.0);

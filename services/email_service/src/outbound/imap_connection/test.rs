@@ -44,6 +44,7 @@ fn input(id: u128) -> ImapConnectRequest {
         imap: login.clone(),
         smtp: login,
         confirmed_hosts: vec!["mail.example.com".into()],
+        display_name: None,
     }
 }
 fn owner_email() -> EmailStr<'static> {
@@ -396,6 +397,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
 
 mod multi_address;
 mod recovery;
+mod sender_name;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnect_during_unknown_submission_settles_without_a_second_transmission(db: PgPool) {

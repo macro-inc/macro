@@ -9,12 +9,12 @@ use crate::domain::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     models::DocumentError,
     ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite},
+    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
 };
 use axum::{
     Extension, Json,
     body::Bytes,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -24,7 +24,9 @@ use entity_access::{
         models::{EditAccessLevel, EntityType, ViewAccessLevel},
         ports::EntityAccessService,
     },
-    inbound::axum_extractors::{DocumentAccessExtractor, principal_entity_access_receipt},
+    inbound::axum_extractors::{
+        DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2, principal_entity_access_receipt,
+    },
 };
 use entity_registry::CreationPrincipalExtractor;
 use macro_authorization::{AnyPrincipal, MacroAuthorizationExtractor, MacroAuthorizationService};
@@ -119,6 +121,100 @@ impl IntoResponse for PresentationSaveResponse {
             Self::Conflict(conflict) => (StatusCode::CONFLICT, Json(conflict)).into_response(),
         }
     }
+}
+
+/// Which slides to render.
+#[derive(Debug, Default, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PresentationRenderRequest {
+    /// 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+    #[serde(default)]
+    pub slides: Option<Vec<SlideNumber>>,
+}
+
+/// A 1-based slide number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "u32")]
+pub struct SlideNumber(u32);
+
+impl utoipa::PartialSchema for SlideNumber {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::Integer)
+            .format(Some(utoipa::openapi::schema::SchemaFormat::KnownFormat(
+                utoipa::openapi::schema::KnownFormat::Int32,
+            )))
+            .minimum(Some(1))
+            .description(Some("A 1-based slide number."))
+            .into()
+    }
+}
+
+impl utoipa::ToSchema for SlideNumber {
+    fn name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("SlideNumber")
+    }
+}
+
+impl TryFrom<u32> for SlideNumber {
+    type Error = &'static str;
+
+    fn try_from(slide: u32) -> Result<Self, Self::Error> {
+        if slide == 0 {
+            Err("slide numbers start at 1")
+        } else {
+            Ok(Self(slide))
+        }
+    }
+}
+
+/// A stored PNG of one or more slides.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationSlideImage {
+    /// Static file id of the PNG; read it through
+    /// `GET /documents/{document_id}/presentation/renders/{file_id}`.
+    pub file_id: String,
+    /// 1-based slides it shows, left to right, top to bottom, in a grid of
+    /// two columns when there are several.
+    pub slides: Vec<u32>,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+}
+
+/// Slides rendered as at most two PNGs, kept as the caller's files.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationRendered {
+    /// Slides in the deck.
+    pub slide_count: u32,
+    /// The images, in slide order.
+    pub images: Vec<PresentationSlideImage>,
+    /// Slides asked for but not rendered, over the limit of 8.
+    pub omitted: Vec<u32>,
+}
+
+/// A new, empty presentation to create.
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePresentationRequest {
+    /// Presentation name, without the `.pptx` extension.
+    #[schema(min_length = 1)]
+    pub document_name: String,
+    /// Project to create it in; the caller needs edit access to it.
+    #[serde(default)]
+    pub project_id: Option<uuid::Uuid>,
+}
+
+/// A created presentation.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePresentationResponse {
+    /// The new presentation's document ID; it opens like any uploaded
+    /// `.pptx`.
+    pub document_id: String,
 }
 
 fn ensure_presentation(document: &DocumentBasic) -> Result<(), DocumentError> {
@@ -407,4 +503,198 @@ pub async fn save_presentation_file_handler<
             })
         }
     })
+}
+
+/// Render slides of a PowerPoint deck as PNGs with the caller's view access,
+/// with the same engine as the editor, and keep them as the caller's files.
+/// One or two slides get an image each; three to eight share sheets of up to
+/// four in two columns.
+#[utoipa::path(
+    post,
+    tag = "document",
+    path = "/documents/{document_id}/presentation/render",
+    operation_id = "render_presentation",
+    params(("document_id" = String, Path, description = "Document identity")),
+    request_body = PresentationRenderRequest,
+    responses(
+        (status = 200, body = PresentationRendered),
+        (status = 400, description = "Not a readable PowerPoint presentation, or a slide outside the deck", body = model_error_response::ErrorResponse),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Document access denied"),
+        (status = 404, description = "Document not found"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(skip_all, fields(document_id = %document.document_id), err)]
+pub async fn render_presentation_handler<
+    T: DocumentService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    // Request-local metadata from validate_document_exists_middleware, not a shared service.
+    // ast-grep-ignore: rust-no-axum-extension-param
+    Extension(document): Extension<DocumentBasic>,
+    body: Result<Json<PresentationRenderRequest>, JsonRejection>,
+) -> Result<Json<PresentationRendered>, DocumentError> {
+    let Json(request) =
+        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+    ensure_presentation(&document)?;
+    let receipt = access.entity_access_receipt;
+    let owner = receipt
+        .acting_user_id()
+        .cloned()
+        .ok_or(DocumentError::Unauthorized)?;
+    let slides: Option<Vec<usize>> = request.slides.map(|slides| {
+        slides
+            .into_iter()
+            .map(|SlideNumber(slide)| slide as usize)
+            .collect()
+    });
+    let rendered = state
+        .presentations
+        .render(receipt, &owner, slides.as_deref())
+        .await
+        .map_err(presentation_error)?;
+    Ok(Json(PresentationRendered {
+        slide_count: rendered.slide_count,
+        images: rendered
+            .images
+            .into_iter()
+            .map(|image| PresentationSlideImage {
+                file_id: image.file_id,
+                slides: image.slides,
+                width: image.width,
+                height: image.height,
+            })
+            .collect(),
+        omitted: rendered.omitted,
+    }))
+}
+
+/// Every read of a render passes the view check: never served from a cache.
+const RENDER_CACHE_CONTROL: &str = "private, no-store";
+
+/// The bytes of a stored PNG render.
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String, format = Binary)]
+pub struct PresentationRenderPng(
+    /// PNG bytes.
+    pub Vec<u8>,
+);
+
+/// Read a PNG rendered from this deck (by RenderPresentation, EditPresentation
+/// or the render route) with the caller's view access to the deck.
+#[utoipa::path(
+    get,
+    tag = "document",
+    path = "/documents/{document_id}/presentation/renders/{file_id}",
+    operation_id = "get_presentation_render",
+    params(
+        ("document_id" = String, Path, description = "Document identity"),
+        ("file_id" = String, Path, description = "Static file id of the render")
+    ),
+    responses(
+        (status = 200, description = "The PNG", content_type = "image/png", body = PresentationRenderPng),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Document access denied"),
+        (status = 404, description = "No such document, or no render of it with this id"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(skip_all, fields(document_id = %document.document_id, file_id = %path.1), err)]
+pub async fn get_presentation_render_handler<
+    T: DocumentService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    // Request-local metadata from validate_document_exists_middleware, not a shared service.
+    // ast-grep-ignore: rust-no-axum-extension-param
+    Extension(document): Extension<DocumentBasic>,
+    Path(path): Path<(String, String)>,
+) -> Result<axum::response::Response, DocumentError> {
+    let (_, file_id) = path;
+    ensure_presentation(&document)?;
+    let png = state
+        .presentations
+        .rendered_image(access.entity_access_receipt, &file_id)
+        .await
+        .map_err(DocumentError::Internal)?
+        .ok_or_else(|| {
+            DocumentError::NotFound("no such render of this presentation".to_string())
+        })?;
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, "image/png"),
+            (axum::http::header::CACHE_CONTROL, RENDER_CACHE_CONTROL),
+            (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        png,
+    )
+        .into_response())
+}
+
+/// Create a new, empty PowerPoint presentation: 16:9, the Office theme, the
+/// standard eleven layouts and one empty Title Slide, stored as an ordinary
+/// `.pptx` the caller owns.
+#[utoipa::path(
+    post,
+    tag = "document",
+    path = "/documents/create_presentation",
+    operation_id = "create_presentation",
+    request_body = CreatePresentationRequest,
+    responses(
+        (status = 200, body = CreatePresentationResponse),
+        (status = 400, description = "An empty name", body = model_error_response::ErrorResponse),
+        (status = 401, description = "Authentication required", body = model_error_response::ErrorResponse),
+        (status = 403, description = "Project edit access denied, or the caller cannot create documents"),
+        (status = 422, description = "Document name exceeds the maximum length"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn create_presentation_handler<
+    T: DocumentService + DocumentCreationService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
+    project: ProjectBodyAccessLevelExtractorV2<
+        models_permissions::share_permission::access_level::EditAccessLevel,
+        CreatePresentationRequest,
+        Svc,
+        Auth,
+    >,
+) -> Result<Json<CreatePresentationResponse>, DocumentError> {
+    let request = project.into_inner();
+    let name = request
+        .document_name
+        .trim()
+        .trim_end_matches(".pptx")
+        .trim();
+    if name.is_empty() {
+        return Err(DocumentError::BadRequest(
+            "documentName must name the new presentation".to_string(),
+        ));
+    }
+    let mut metadata = NewDocumentMetadata::builder(name.to_string());
+    if let Some(project_id) = request.project_id {
+        metadata = metadata.project_id(project_id);
+    }
+    let created = state
+        .creator
+        .create_file(
+            &principal,
+            metadata.build(),
+            NonMarkdownFileType::new(FileType::Pptx)?,
+            blank_deck()?,
+        )
+        .await?;
+    Ok(Json(CreatePresentationResponse {
+        document_id: created.document_id().to_string(),
+    }))
 }
