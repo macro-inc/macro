@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use activity::Actor;
-use bot_id::BotIdStr;
 use document_sub_type::DocumentSubType;
 use entity_access::domain::models::{
     BotReceiptScope, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
@@ -118,7 +117,7 @@ fn published_event_actors(access: &EditReceipt) -> PublishedEventActors {
 fn inheritance_error(error: PropertiesErr) -> PropertiesErr {
     match error {
         PropertiesErr::Repo(error) if error.is::<InvalidStoredPropertyValue>() => {
-            PropertiesErr::Validation("Stored assignees are invalid".to_string())
+            PropertiesErr::Validation("The stored agent is invalid".to_string())
         }
         error => error,
     }
@@ -1039,8 +1038,8 @@ where
         })
     }
 
-    #[tracing::instrument(skip_all, err)]
-    async fn inherit_project_agent_assignees(
+    #[tracing::instrument(skip_all, fields(inherited = tracing::field::Empty), err)]
+    async fn inherit_project_agent(
         &self,
         project: &ViewReceipt,
         task: &EditReceipt,
@@ -1068,44 +1067,46 @@ where
             return Ok(());
         }
 
-        let Some(PropertyValue::EntityRef(references)) = self
-            .get_system_property_value(project, SystemPropertyKey::Assignees)
+        let project_agent = self
+            .get_system_property_value(project, SystemPropertyKey::Agent)
             .await
+            .map_err(inheritance_error)?;
+        if agent_field::agent_of(project_agent.as_ref())
             .map_err(inheritance_error)?
-        else {
+            .is_none()
+        {
+            return Ok(());
+        }
+        // The task takes the project's agent as whoever moved it would set
+        // it: an agent they may not use stays off the task.
+        let Some(agent) = self.validate_agent(task, project_agent).await? else {
             return Ok(());
         };
-        let agents = references
-            .into_iter()
-            .filter(|reference| {
-                reference.entity_type == EntityType::User
-                    && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
-            })
-            .collect::<Vec<_>>();
-        if agents.is_empty() {
-            return Ok(());
-        }
 
-        let mutation = self
+        let Some(mutation) = self
             .repository
-            .add_entity_property_references(
+            .set_entity_property_if_empty(
                 task.entity_id(),
                 EntityType::Task,
-                SystemPropertyKey::ASSIGNEES_UUID,
-                agents,
+                SystemPropertyKey::AGENT_UUID,
+                agent,
             )
             .await
-            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?;
-        if mutation.value != mutation.previous_value {
-            self.publish_property_event(Self::entity_property_updated_event(
-                &mutation.property,
-                &mutation.value,
-                &mutation.previous_value,
-                task,
-                None,
-                Uuid::parse_str(project.entity_id()).ok(),
-            ));
-        }
+            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?
+        else {
+            // The task keeps the agent it already has.
+            tracing::Span::current().record("inherited", false);
+            return Ok(());
+        };
+        tracing::Span::current().record("inherited", true);
+        self.publish_property_event(Self::entity_property_updated_event(
+            &mutation.property,
+            &mutation.value,
+            &mutation.previous_value,
+            task,
+            None,
+            Uuid::parse_str(project.entity_id()).ok(),
+        ));
         Ok(())
     }
 

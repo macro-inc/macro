@@ -11,20 +11,20 @@ const AGENT: bot_id::BotId =
 
 /// Answers every question with one verdict and records who asked about what.
 #[derive(Debug)]
-struct FakeEligibility {
+pub(super) struct FakeEligibility {
     verdict: AgentEligibilityVerdict,
     asked: Mutex<Vec<(Option<String>, bot_id::BotId)>>,
 }
 
 impl FakeEligibility {
-    fn answering(verdict: AgentEligibilityVerdict) -> Arc<Self> {
+    pub(super) fn answering(verdict: AgentEligibilityVerdict) -> Arc<Self> {
         Arc::new(Self {
             verdict,
             asked: Mutex::default(),
         })
     }
 
-    fn asked(&self) -> Vec<(Option<String>, bot_id::BotId)> {
+    pub(super) fn asked(&self) -> Vec<(Option<String>, bot_id::BotId)> {
         self.asked.lock().unwrap().clone()
     }
 }

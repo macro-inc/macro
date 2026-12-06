@@ -291,15 +291,16 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
-    /// Append entity references atomically while preserving current references.
-    /// Duplicates are ignored and the snapshot captures the locked previous value.
-    fn add_entity_property_references(
+    /// Set a value only where the entity holds none (no assignment, a null
+    /// value, or an empty reference list), serialized with concurrent writers.
+    /// `None`, writing nothing, where it already holds one.
+    fn set_entity_property_if_empty(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
+        value: PropertyValue,
+    ) -> impl Future<Output = Result<Option<EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Atomically add one option to a multi-select entity property value,
     /// attaching the property if needed. Re-adding a present option is deduped.
