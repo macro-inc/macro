@@ -6,7 +6,7 @@ pub mod domain;
 #[cfg(any(feature = "inbound", feature = "consumer", feature = "worker"))]
 /// HTTP, Kafka consumer, and queue worker adapters.
 pub mod inbound;
-#[cfg(feature = "outbound")]
+#[cfg(any(feature = "outbound", feature = "kms", feature = "flags"))]
 /// Postgres, HTTP, and SQS adapters.
 pub mod outbound;
 #[cfg(feature = "consumer")]

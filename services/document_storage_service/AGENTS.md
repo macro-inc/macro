@@ -18,8 +18,9 @@ lives in each mounted crate; DSS only composes. Document content lives in
   resolving optional Macro record IDs within the source; never call GitHub to
   populate a stack during a read.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
-  `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
-  local stack turns time tracking and Passwords on without PostHog. The
+  `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes,
+  `enable-mcp-events` on MCP Events subscribes and deliveries); a
+  local stack turns time tracking, Passwords and MCP Events on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);

@@ -14,6 +14,9 @@ pub mod ingestion;
 #[cfg(feature = "ingestion")]
 /// The "does any webhook name this event" probe, cached per process.
 pub mod interest;
+#[cfg(feature = "ports")]
+/// MCP Events webhook subscriptions.
+pub mod mcp;
 /// Webhook domain models.
 pub mod models;
 #[cfg(test)]

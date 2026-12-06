@@ -10,6 +10,7 @@ mod test;
 
 use crate::domain::{
     events::WebhookTopicEvent,
+    mcp::ports::{McpEventFanout, NoMcpFanout},
     models::{NormalizedWebhookEvent, WebhookEventQueueMessage},
     ports::{WebhookEventEnqueuer, WebhookInterest, WebhookRepo},
 };
@@ -173,6 +174,14 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
 }
 
+/// Attempts at queueing one event to MCP Events subscriptions.
+const MCP_FANOUT_ATTEMPTS: u32 = 3;
+/// The wait before the second attempt; the third waits twice as long.
+const MCP_FANOUT_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
+/// The most time one event's MCP Events fan-out may take, retries included,
+/// so a slow fan-out never holds ordinary events behind it for long.
+const MCP_FANOUT_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Webhook event ingestion service implementation.
 ///
 /// `P` evaluates the `public-event-stream` flag for a webhook's owner:
@@ -190,6 +199,7 @@ pub struct WebhookEventIngestionServiceImpl<
     T = Unconfigured,
     G = Unconfigured,
     I = AlwaysInterested,
+    M = NoMcpFanout,
 > {
     entity_access_service: Arc<A>,
     repository: R,
@@ -198,10 +208,11 @@ pub struct WebhookEventIngestionServiceImpl<
     teams: Option<Arc<T>>,
     github: Option<Arc<G>>,
     interest: Arc<I>,
+    mcp_fanout: M,
 }
 
-impl<A, R: Clone, Q: Clone, P, T, G, I> Clone
-    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R: Clone, Q: Clone, P, T, G, I, M: Clone> Clone
+    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M>
 {
     fn clone(&self) -> Self {
         Self {
@@ -212,6 +223,7 @@ impl<A, R: Clone, Q: Clone, P, T, G, I> Clone
             teams: self.teams.clone(),
             github: self.github.clone(),
             interest: self.interest.clone(),
+            mcp_fanout: self.mcp_fanout.clone(),
         }
     }
 }
@@ -296,17 +308,18 @@ impl<A, R, Q> WebhookEventIngestionServiceImpl<A, R, Q> {
             teams: None,
             github: None,
             interest: Arc::new(AlwaysInterested),
+            mcp_fanout: NoMcpFanout,
         }
     }
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> {
+impl<A, R, Q, P, T, G, I, M> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M> {
     /// Evaluate the `public-event-stream` flag for webhook owners with
     /// `preview`.
     pub fn with_preview_flag<P2>(
         self,
         preview: Arc<P2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P2, T, G, I> {
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P2, T, G, I, M> {
         WebhookEventIngestionServiceImpl {
             entity_access_service: self.entity_access_service,
             repository: self.repository,
@@ -315,6 +328,7 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
             teams: self.teams,
             github: self.github,
             interest: self.interest,
+            mcp_fanout: self.mcp_fanout,
         }
     }
 
@@ -326,7 +340,7 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
         self,
         teams: Arc<T2>,
         github: Arc<G2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T2, G2, I> {
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T2, G2, I, M> {
         WebhookEventIngestionServiceImpl {
             entity_access_service: self.entity_access_service,
             repository: self.repository,
@@ -335,6 +349,7 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
             teams: Some(teams),
             github: Some(github),
             interest: self.interest,
+            mcp_fanout: self.mcp_fanout,
         }
     }
 
@@ -343,7 +358,7 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
     pub fn with_interest<I2>(
         self,
         interest: Arc<I2>,
-    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I2> {
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I2, M> {
         WebhookEventIngestionServiceImpl {
             entity_access_service: self.entity_access_service,
             repository: self.repository,
@@ -352,11 +367,29 @@ impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I> 
             teams: self.teams,
             github: self.github,
             interest,
+            mcp_fanout: self.mcp_fanout,
+        }
+    }
+
+    /// Also queue each event to the MCP Events subscriptions of its audience.
+    pub fn with_mcp_fanout<M2>(
+        self,
+        mcp_fanout: M2,
+    ) -> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M2> {
+        WebhookEventIngestionServiceImpl {
+            entity_access_service: self.entity_access_service,
+            repository: self.repository,
+            enqueuer: self.enqueuer,
+            preview: self.preview,
+            teams: self.teams,
+            github: self.github,
+            interest: self.interest,
+            mcp_fanout,
         }
     }
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, P, T, G, I, M> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
@@ -365,6 +398,7 @@ where
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,
+    M: McpEventFanout,
 {
     /// Resolve the users that currently have access to an entity, uncached.
     #[tracing::instrument(skip(self), err)]
@@ -481,6 +515,8 @@ where
             entity_id = %event.entity_id,
             workspace_count = workspace_ids.len(),
             match_count = tracing::field::Empty,
+            mcp_match_count = tracing::field::Empty,
+            mcp_fanout_outcome = tracing::field::Empty,
         ),
         err
     )]
@@ -495,7 +531,7 @@ where
         let candidates = self
             .repository
             .list_active_webhooks_matching_event(
-                workspace_ids,
+                workspace_ids.clone(),
                 event.event_name.clone(),
                 event.entity_id.clone(),
             )
@@ -506,7 +542,64 @@ where
         let webhooks = self.creator_member_gated(webhooks).await?;
         let webhooks = self.crm_gated(webhooks, crm_gates).await?;
         tracing::Span::current().record("match_count", webhooks.len());
-        self.enqueue_all(webhooks, event).await
+        self.enqueue_all(webhooks, event.clone()).await?;
+        // MCP subscribers are users, so of this audience only the personal
+        // workspaces (user ids) can match: the same people webhooks reach.
+        // MCP Events offers stable events only; a preview one never fans out.
+        if stage == Stage::Stable {
+            self.fan_out_mcp(&event, &workspace_ids).await;
+        }
+        Ok(())
+    }
+
+    /// Queue the event to matching MCP Events subscriptions, retrying a
+    /// failure a few times within `MCP_FANOUT_BUDGET`. MCP Events delivery is
+    /// best effort: a fan-out that keeps failing or runs out of time is
+    /// dropped for this event (sends already accepted may still go out)
+    /// instead of failing ingestion, which would hold the partition and queue
+    /// the webhooks above again.
+    async fn fan_out_mcp(&self, event: &NormalizedWebhookEvent, audience: &[String]) {
+        if tokio::time::timeout(
+            MCP_FANOUT_BUDGET,
+            self.fan_out_mcp_with_retries(event, audience),
+        )
+        .await
+        .is_err()
+        {
+            tracing::error!(
+                budget_ms = MCP_FANOUT_BUDGET.as_millis(),
+                "dropping mcp events fan-out for this event: out of time"
+            );
+            tracing::Span::current().record("mcp_fanout_outcome", "timed_out");
+        }
+    }
+
+    async fn fan_out_mcp_with_retries(&self, event: &NormalizedWebhookEvent, audience: &[String]) {
+        let span = tracing::Span::current();
+        let mut attempt = 1;
+        loop {
+            match self.mcp_fanout.fan_out(event, audience).await {
+                Ok(count) => {
+                    span.record("mcp_match_count", count);
+                    span.record("mcp_fanout_outcome", "queued");
+                    return;
+                }
+                Err(error) if attempt < MCP_FANOUT_ATTEMPTS => {
+                    tracing::warn!(error = ?error, attempt, "retrying mcp events fan-out");
+                    tokio::time::sleep(MCP_FANOUT_RETRY_DELAY * attempt).await;
+                    attempt += 1;
+                }
+                Err(error) => {
+                    tracing::error!(
+                        error = ?error,
+                        attempts = attempt,
+                        "dropping mcp events fan-out for this event"
+                    );
+                    span.record("mcp_fanout_outcome", "dropped");
+                    return;
+                }
+            }
+        }
     }
 
     /// A team workspace's webhook delivers to whatever endpoint its creator
@@ -854,7 +947,7 @@ struct CrmGate {
     entity_type: EntityType,
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, P, T, G, I, M> WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
@@ -863,6 +956,7 @@ where
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,
+    M: McpEventFanout,
 {
     /// Normalize one event and enqueue it for every matching webhook its
     /// audience reaches.
@@ -880,7 +974,9 @@ where
             .any_webhook_names(&normalized.event_name)
             .await
             .map_err(|error| WebhookEventIngestionError::Repository(error.into()))?;
-        if !wanted {
+        // MCP Events subscriptions are not webhooks: an event one of them may
+        // want is matched even when no webhook names it.
+        if !wanted && !self.mcp_fanout.may_want(&normalized.event_name) {
             return Ok(());
         }
         self.resolve_audience_and_enqueue(normalized, stage, &audience)
@@ -1001,8 +1097,8 @@ struct ClaimGate {
     team_workspaces: Vec<String>,
 }
 
-impl<A, R, Q, P, T, G, I> WebhookEventIngestionService
-    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I>
+impl<A, R, Q, P, T, G, I, M> WebhookEventIngestionService
+    for WebhookEventIngestionServiceImpl<A, R, Q, P, T, G, I, M>
 where
     A: EntityAccessService + EntityTeamAccess,
     R: WebhookRepo,
@@ -1011,6 +1107,7 @@ where
     T: TeamDirectory,
     G: GithubClaims,
     I: WebhookInterest,
+    M: McpEventFanout,
 {
     #[tracing::instrument(skip(self, event), fields(event_id = %event.event_id), err)]
     async fn ingest_document_event(

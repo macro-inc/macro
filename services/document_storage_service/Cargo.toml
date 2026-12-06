@@ -72,6 +72,7 @@ async-graphql = { workspace = true }
 graphql_ai_usage = { path = "../../crates/graphql_ai_usage" }
 async-graphql-axum = "7.0.17"
 aws-sdk-dynamodb = { workspace = true }
+aws-sdk-kms = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sns = { workspace = true }
@@ -121,6 +122,7 @@ connection = { path = "../../crates/connection", default-features = false, featu
 ] }
 connection_gateway_client = { path = "../../crates/connection_gateway_client" }
 contacts = { path = "../../crates/contacts", features = ["directory-names", "picture-fanout"] }
+cursor_api_key = { path = "../../crates/cursor_api_key" }
 channel_labels = { path = "../../crates/channel_labels", features = [
   "inbound",
   "postgres",
@@ -337,6 +339,7 @@ utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 webhook = { path = "../../crates/webhook", features = [
+  "flags",
   "inbound",
   "outbound",
   "worker",
