@@ -121,7 +121,11 @@ function registerActionsPlugin(
           InlineSearchNodesType.Actions,
           {
             onDestroy: () => menu?.closeMenu(),
-            onCreate: () => menu?.openMenu(),
+            // A new slash starts with an empty filter, not the last one.
+            onCreate: () => {
+              menu?.setSearchTerm('');
+              menu?.openMenu();
+            },
             onUpdate: (search) => menu?.setSearchTerm(search),
           },
           props.peerIdValidator

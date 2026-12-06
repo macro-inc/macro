@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import clickOutside from '@core/directive/clickOutside';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
-import { debounce } from '@solid-primitives/scheduled';
 import { cn, Surface } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
 import type { LexicalEditor } from 'lexical';
@@ -169,8 +168,6 @@ export function ActionMenu(props: {
 }) {
   const { isOpen, setIsOpen } = props.menu;
 
-  const [selectedIndex, setSelectedIndex] = createSignal(0);
-
   let menuRef!: HTMLDivElement;
 
   const [mountSelection, setMountSelection] = createSignal<Selection | null>();
@@ -186,17 +183,9 @@ export function ActionMenu(props: {
     return Math.max(0, h - PANEL_DECORATION_HEIGHT);
   };
 
-  const { isKeypressActive } = useIsKeyPressActive();
-  const setSelectedIndexFromMouse = (index: number) => {
-    if (isKeypressActive()) return;
-    setSelectedIndex(index);
-  };
-
-  const [searchTerm, setSearchTerm] = createSignal(props.menu.searchTerm());
-  const debouncedSetSearchTerm = debounce(
-    (term: string) => setSearchTerm(term),
-    60
-  );
+  // Filtering a few dozen commands is cheap, so the list follows every key:
+  // Enter always runs a row of the query on screen.
+  const searchTerm = () => props.menu.searchTerm().toLowerCase();
 
   const [, setEditorParent] = createSignal<HTMLElement>();
   autoRegister(() =>
@@ -221,15 +210,28 @@ export function ActionMenu(props: {
       hasNodes: (dependencies) => props.editor.hasNodes(dependencies),
     });
 
-  createEffect(() => {
-    setSelectedIndex(0);
-    debouncedSetSearchTerm(props.menu.searchTerm().toLowerCase());
-  });
-
   const menuList = createMemo(() =>
     slashMenuList(validActions(), searchTerm())
   );
   const filteredItems = () => menuList().items;
+
+  // The row the arrow keys or pointer picked, for the query it was picked
+  // under. A new query starts again at its first row; no rows select nothing.
+  const [pick, setPick] = createSignal({ term: '', index: 0 });
+  const selectedIndex = () => {
+    const count = filteredItems().length;
+    if (count === 0) return -1;
+    const { term, index } = pick();
+    return term === searchTerm() ? Math.min(index, count - 1) : 0;
+  };
+  const setSelectedIndex = (index: number) =>
+    setPick({ term: searchTerm(), index });
+
+  const { isKeypressActive } = useIsKeyPressActive();
+  const setSelectedIndexFromMouse = (index: number) => {
+    if (isKeypressActive()) return;
+    setSelectedIndex(index);
+  };
   const filtering = () =>
     menuList().groups.some((group) => group.heading.kind === 'results');
 
@@ -269,12 +271,14 @@ export function ActionMenu(props: {
   useMenuKeyboardNavigation({
     isActive: isOpen,
     onUp: () => {
-      const items = filteredItems();
-      setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
+      const count = filteredItems().length;
+      if (count === 0) return;
+      setSelectedIndex((selectedIndex() - 1 + count) % count);
     },
     onDown: () => {
-      const items = filteredItems();
-      setSelectedIndex((prev) => (prev + 1) % items.length);
+      const count = filteredItems().length;
+      if (count === 0) return;
+      setSelectedIndex((selectedIndex() + 1) % count);
     },
     onLeft: () => {},
     onRight: () => {},
@@ -309,12 +313,6 @@ export function ActionMenu(props: {
     onCleanup(() => {
       document.removeEventListener('focusout', focusOut);
     });
-  });
-
-  createEffect(() => {
-    if (selectedIndex() >= filteredItems().length) {
-      setSelectedIndex(filteredItems().length - 1);
-    }
   });
 
   const inner = createMemo(() => {

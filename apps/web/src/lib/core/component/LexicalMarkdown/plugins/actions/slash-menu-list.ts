@@ -57,7 +57,8 @@ const KEYWORD = 2;
  */
 export function matchRank(action: Action, query: string): number | undefined {
   const q = words(query).join(' ');
-  if (q.length === 0) return NAME_START;
+  // Only separators ("-", ".") name no word, so nothing matches them.
+  if (q.length === 0) return undefined;
   if (words(action.name).join(' ').startsWith(q)) return NAME_START;
   if (startsAtWord(action.name, q, 1)) return NAME_WORD;
   if (action.keywords.some((keyword) => startsAtWord(keyword, q, 0))) {
@@ -82,7 +83,7 @@ export function slashMenuList(
       return { action, index: items.length - 1 };
     });
 
-  if (words(query).length === 0) {
+  if (query.trim().length === 0) {
     const groups = ACTION_CATEGORY_ORDER.flatMap((category) => {
       const members = actions.filter((action) => action.category === category);
       if (members.length === 0) return [];
