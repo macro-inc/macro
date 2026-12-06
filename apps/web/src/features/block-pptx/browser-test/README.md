@@ -17,7 +17,9 @@ header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
 collaborative engine and undo history (no sync service), `theme=<name>`
-(`Macro Light`, `Macro Dark`) to draw in a theme. The editor renders
+(`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
+the fonts the deck names (and picked ones) from Google Fonts, as the app does
+(off by default so the regressions stay offline). The editor renders
 under a `<Suspense>`, as split-layout mounts the block in the app, so a
 resource read that would suspend the whole block shows up here too: read
 resources through `createSettledResource`. Test-only `window.pptxFixture`:

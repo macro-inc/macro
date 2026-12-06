@@ -1828,3 +1828,13 @@ export interface SmartArtPreviewPath {
   stroke?: string;
   strokeWidth: number;
 }
+
+/** How a requested font family is drawn (`PptxDocument.fontResolution`). */
+export type FontResolution = { family: string } & (
+  | { kind: 'exact' }
+  | { kind: 'embedded' }
+  /** A metric-compatible (or closest) replacement. */
+  | { kind: 'substitute'; drawnWith: string }
+  /** The generic replacement for its kind (sans, serif, monospace). */
+  | { kind: 'fallback'; drawnWith: string }
+);

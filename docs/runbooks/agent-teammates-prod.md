@@ -56,9 +56,11 @@ teammates, Passwords and mail),
    SELECT id, name, admitting, endpoint IS NOT NULL AS connected,
           total_vcpus, total_memory_mib, memory_reported_at
    FROM hosted_runtime_host;
-   SELECT count(*) FROM hosted_runtime;
    SELECT count(*) FROM team_agents;
    ```
+
+   and the computers (`teammates_admin --env prod computers list`, none yet
+   on a new fleet).
 
    **Verify:** no host row named like the new host exists yet.
 5. Check the flags in PostHog: `enable-agent-teammates` (should already cover
@@ -401,23 +403,19 @@ a non-staff account on another team does not see Settings → Computers.
 ## 6. Smoke test
 
 Create one teammate as a staff member who is an admin or owner of the team.
-Find its computer:
+Find its computer, the team's newest, and read its setup:
 
-```sql
-SELECT r.id, r.host_id, r.image, r.state->'phase'->>'phase' AS phase,
-       r.state->'setup' AS setup, r.setup_completed_at
-FROM hosted_runtime r
-JOIN team_agents a ON a.user_id = r.agent_user_id
-WHERE a.team_id = '<team id>'
-ORDER BY r.created_at DESC LIMIT 1;
+```sh
+teammates_admin --env prod computers list --team <team id> --limit 1
+teammates_admin --env prod computers show <computer id>
 ```
 
 | Check | Expected |
 | --- | --- |
-| `setup` milestones | `reserved_at`, `provisioned_at`, `booting_at`, `connected_at`, `agent_delivered_at`, `agent_online_at`, in that order; `waited_for_capacity` false |
-| Online | `agent_online_at` within about 10 s of `reserved_at` (dev's measure); the web app's `team-agent.add` span ends without a refusal |
-| Image and host | `image` is the staged version; `host_id` is the new host's |
-| Hello | a DM from the teammate to its creator within about 10-20 s of `agent_online_at` |
+| Setup milestones | reserved, provisioned, booting, connected, agent delivered, agent online, in that order; no `waited for host capacity` line |
+| Online | agent online within about 10 s of reserved (dev's measure); the web app's `team-agent.add` span ends without a refusal |
+| Image and host | the image is the staged version; the host is the new host |
+| Hello | a DM from the teammate to its creator within about 10-20 s of agent online |
 
 Traces, in Datadog APM (`env:prod`; production keeps default sampling, so
 search within the 15-minute live window):

@@ -205,7 +205,7 @@ describe('routine history', () => {
         records={[record('agent', 'session'), record('chat', 'ready')]}
       />
     ));
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading run' })).toBeTruthy();
     expect(row('Chat ready')).toBeTruthy();
     setMetadata({ status: 'unavailable' });
     expect(within(row('Run unavailable')).queryByRole('button')).toBeNull();
@@ -234,7 +234,7 @@ describe('routine history', () => {
     ));
     expect(screen.queryByText('Outer loading')).toBeNull();
     expect(screen.getByText('Editor')).toBeTruthy();
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading run' })).toBeTruthy();
     expect(row('Chat ready')).toBeTruthy();
   });
 
@@ -260,7 +260,7 @@ describe('routine history', () => {
     render(() => (
       <RoutineHistory {...source} records={records()} isPending={pending()} />
     ));
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading runs' })).toBeTruthy();
     setPending(false);
     expect(screen.getByText('No runs yet.')).toBeTruthy();
     setRecords(
