@@ -90,14 +90,30 @@ export interface PresentationCollabOptions {
     wal: WALStore<Uint8Array>;
     makeChatter?: (documentId: string) => Chatter;
   };
+  /**
+   * The newest layout this session reads (`PPTX_FORMAT_VERSION`); tests set
+   * an older one to stand in for an older version of the app.
+   */
+  readsFormat?: number;
 }
 
 export interface PresentationCollabSession {
   state: Accessor<PresentationCollabState>;
   collaboration: PresentationCollaboration;
+  /**
+   * Whether every other peer present says it reads layout `format`. Peers
+   * on versions from before they said so count as not reading it.
+   */
+  othersRead: (format: number) => boolean;
 }
 
-function isSelection(value: unknown): value is PresentationSelection {
+/**
+ * A peer's shared selection, and the newest layout its version reads
+ * (versions from before this field send none).
+ */
+type SharedSelection = PresentationSelection & { reads?: number };
+
+function isSelection(value: unknown): value is SharedSelection {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -151,14 +167,18 @@ export function createPresentationCollabSession(
     { sendBeforeStored: true }
   );
 
-  const awareness = createAwareness<
-    PresentationSelection,
-    PresentationSelection
-  >(manager.peerIdStr, options.userId, {
-    encode: (selection) => selection,
-    decode: (selection) => (isSelection(selection) ? selection : NOWHERE),
-  });
-  let selection: PresentationSelection | undefined;
+  const readsFormat = options.readsFormat ?? PPTX_FORMAT_VERSION;
+  const awareness = createAwareness<SharedSelection, SharedSelection>(
+    manager.peerIdStr,
+    options.userId,
+    {
+      encode: (selection) => ({ ...selection, reads: readsFormat }),
+      decode: (selection) => (isSelection(selection) ? selection : NOWHERE),
+    }
+  );
+  // Present from the start (nowhere yet), so others see which layouts this
+  // version reads before this person selects anything.
+  let selection: PresentationSelection | undefined = NOWHERE;
   // Awareness expires; keep an idle presence visible while connected.
   const heartbeat = setInterval(() => {
     if (
@@ -214,7 +234,7 @@ export function createPresentationCollabSession(
     const doc = manager.doc;
     unwatchFormat = doc.subscribe(() => {
       const version = presentationFormat(doc);
-      if (version === undefined || version <= PPTX_FORMAT_VERSION) return;
+      if (version === undefined || version <= readsFormat) return;
       if (state().t !== 'ready') return;
       engine.stop();
       setState({ t: 'error', message: NEWER_FORMAT });
@@ -227,7 +247,7 @@ export function createPresentationCollabSession(
     if (current.t === 'ready' && current.doc !== manager.doc) {
       // The new document may already be in a newer layout.
       const version = presentationFormat(manager.doc);
-      if (version !== undefined && version > PPTX_FORMAT_VERSION) {
+      if (version !== undefined && version > readsFormat) {
         unwatchFormat();
         engine.stop();
         setState({ t: 'error', message: NEWER_FORMAT });
@@ -245,7 +265,7 @@ export function createPresentationCollabSession(
       setState({ t: 'error', message: 'This presentation is empty.' });
       return;
     }
-    if (version > PPTX_FORMAT_VERSION) {
+    if (version > readsFormat) {
       setState({ t: 'error', message: NEWER_FORMAT });
       return;
     }
@@ -371,6 +391,10 @@ export function createPresentationCollabSession(
 
   return {
     state,
+    othersRead: (format) =>
+      awareness
+        .remote()
+        .every((peer) => (peer.selection?.reads ?? 0) >= format),
     collaboration: {
       peers,
       setSelection: (next) => {

@@ -36,6 +36,7 @@ import {
   renderSlideSpan,
   savePresentation,
   undoEdit,
+  upgradeCollab,
 } from '@core/pptx-engine/client';
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
@@ -80,6 +81,9 @@ import {
 
 /** Commit origin of changes brought in from a newer stored version. */
 const IMPORT_ORIGIN = 'pptx-import';
+
+/** Commit origin of the batch that moves a room to the newest layout. */
+const UPGRADE_ORIGIN = 'pptx-upgrade';
 
 /** Times catch-up starts again because another peer brought a version in first. */
 const CATCH_UP_ATTEMPTS = 3;
@@ -229,6 +233,12 @@ export interface CollaborativeEngineOptions {
   fetchVersion: (version: number) => Promise<ArrayBuffer>;
   /** Reports a failure to bring in changes made elsewhere while opening. */
   onCatchUpFailed?: (error: unknown) => void;
+  /**
+   * Whether to move a format-1 room to format 2 now, asked once at open.
+   * Only when everyone who may be in the room reads format 2: a version that
+   * reads format 1 only refuses the room once it moves.
+   */
+  upgrade?: () => boolean;
   /** The span the engine's open is traced under. */
   parent?: Span;
 }
@@ -257,7 +267,7 @@ export async function openCollaborativePresentation(
     mergeInterval: 0,
     maxUndoSteps: 200,
     // Versions stored elsewhere (an agent's edit) are no one's undo step.
-    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN],
+    excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN, UPGRADE_ORIGIN],
     onPush: () => {
       const value = poppedStep ?? nextStep++;
       poppedStep = undefined;
@@ -326,7 +336,12 @@ export async function openCollaborativePresentation(
 
   configurePresentationText(doc);
   const unsubscribe = doc.subscribe((batch) => {
-    if (batch.by === 'local' && batch.origin === LOCAL_EDIT_ORIGIN) return;
+    // The engine made these itself.
+    if (
+      batch.by === 'local' &&
+      (batch.origin === LOCAL_EDIT_ORIGIN || batch.origin === UPGRADE_ORIGIN)
+    )
+      return;
     const touched = emptyTouched();
     collectTouched(batch.events, touched);
     if (touched.entries.size === 0 && touched.texts.size === 0) return;
@@ -407,6 +422,22 @@ export async function openCollaborativePresentation(
     throw new Error('Changes made to this presentation elsewhere kept moving.');
   }
 
+  /**
+   * Rewrites the room in format 2 in one commit: the format, every slide
+   * text as a shared text, and the shapes with placeholders. Must run
+   * inside `serial`.
+   */
+  async function upgrade() {
+    // The engine upgrades the maps as it has them: everything first.
+    do {
+      const earlier = await flushPending();
+      if (earlier) notify(earlier);
+    } while (!closed && (pending.entries.size > 0 || pending.texts.size > 0));
+    // Someone else moved it meanwhile; the engine follows them.
+    if (closed || roomFormat(doc) !== 1) return;
+    writeEntryChanges(doc, await upgradeCollab(key), UPGRADE_ORIGIN);
+  }
+
   const entries: CollabEntries = readEntries(doc);
   try {
     await openPresentationEntries(key, entries, peerSeed(), options.parent);
@@ -422,6 +453,17 @@ export async function openCollaborativePresentation(
   await serial(() => catchUp(options.stored)).catch((error: unknown) => {
     options.onCatchUpFailed?.(error);
   });
+  if (roomFormat(doc) === 1 && options.upgrade?.()) {
+    try {
+      await serial(upgrade);
+    } catch (error) {
+      // The room stays in format 1, which this version edits as well.
+      console.error(
+        '[pptx] the presentation could not move to format 2',
+        error
+      );
+    }
+  }
 
   return {
     ...readers(key),

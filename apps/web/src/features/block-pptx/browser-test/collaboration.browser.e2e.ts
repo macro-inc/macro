@@ -50,14 +50,14 @@ let documentCount = 0;
 const newDocument = () => `deck-${Date.now().toString(36)}-${documentCount++}`;
 
 /**
- * Opens `user`'s editor on `documentId` (each user on their own origin);
- * `stored` versions the file and autosaves to it.
+ * Goes to `user`'s fixture page on `documentId` (each user on their own
+ * origin), with `query` added; `stored` versions the file and autosaves to it.
  */
-async function join(
+async function visit(
   page: Page,
   documentId: string,
   user: string,
-  stored = false
+  { stored = false, query = '' }: { stored?: boolean; query?: string } = {}
 ) {
   // The fixture's own port, under a name of the person's.
   const { port } = new URL(test.info().project.use.baseURL ?? '');
@@ -70,7 +70,18 @@ async function join(
     DECK,
     stored ? files.url : undefined
   );
-  await page.goto(stored ? `${url}&autosave=200` : url);
+  await page.goto(`${url}${stored ? '&autosave=200' : ''}${query}`);
+}
+
+/** Opens `user`'s editor on `documentId` and waits until it is live. */
+async function join(
+  page: Page,
+  documentId: string,
+  user: string,
+  stored = false,
+  query = ''
+) {
+  await visit(page, documentId, user, { stored, query });
   await expect(page.getByTestId('pptx-editor')).toBeVisible({
     timeout: 60_000,
   });
@@ -121,6 +132,12 @@ async function screen(page: Page, x: number, y: number) {
   if (!box) throw new Error('The stage is not visible.');
   const scale = box.width / 960;
   return { x: box.x + x * scale, y: box.y + y * scale };
+}
+
+async function selectShape(page: Page, shape: typeof TITLE) {
+  const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
 }
 
 async function typeInto(page: Page, shape: typeof TITLE, text: string) {
@@ -379,4 +396,111 @@ test('an agent’s edit landing between two people’s edits keeps all three', a
       .toMatch(/ \(Alice\) \(Bob\)$/);
     expect(await page.evaluate(() => window.pptxFixture.errors())).toEqual([]);
   }
+});
+
+/** The layout the shared maps are in, as a peer's document has them. */
+async function sharedFormat(page: Page) {
+  return (await sharedEntries(page))?.pptxMeta?.format;
+}
+
+/**
+ * Whether slide 1's title and subtitle entries hold their text, as format 1
+ * writes them (format 2 leaves a placeholder; table cells stay in the shape
+ * in both).
+ */
+async function shapesHoldText(page: Page) {
+  const shapes = (await sharedEntries(page))?.pptxShapes ?? {};
+  return [TITLE, SUBTITLE].some((shape) => {
+    const xml = shapes[`/ppt/slides/slide1.xml|${shape.shape}`];
+    return typeof xml === 'string' && xml.includes('<a:t>');
+  });
+}
+
+const STATE = (page: Page) =>
+  page.evaluate(() => window.pptxFixture.collab?.state());
+
+const NEWER_VERSION = /^error: This presentation was saved by a newer version/;
+
+test('opening with the upgrade on moves a presentation to shared text, and others follow', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  expect(await shapesHoldText(bob)).toBe(false);
+  const alice = await newPerson(browser);
+  await join(alice, documentId, 'alice');
+  await typeInto(bob, TITLE, ' (Bob)');
+  await typeInto(alice, SUBTITLE, ' (Alice)');
+  for (const page of [alice, bob]) {
+    await expect
+      .poll(() => shapeText(page, 0, TITLE.shape))
+      .toMatch(/ \(Bob\)$/);
+    await expect
+      .poll(() => shapeText(page, 0, SUBTITLE.shape))
+      .toMatch(/ \(Alice\)$/);
+  }
+  await expect
+    .poll(async () => JSON.stringify(await sharedEntries(alice)))
+    .toBe(JSON.stringify(await sharedEntries(bob)));
+  expect(await shapesHoldText(alice)).toBe(false);
+});
+
+test('a presentation stays in format 1 while someone on a format-1-only version is in it', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const old = await newPerson(browser);
+  await join(old, documentId, 'old', false, '&reads=1');
+  // Present in the room, saying it reads format 1 (versions from before
+  // that field say nothing, which counts the same).
+  await selectShape(old, TITLE);
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await expect
+    .poll(() => bob.evaluate(() => window.pptxFixture.collab?.peers().length))
+    .toBe(1);
+  // Bob's editor is open: it has decided, and left the room as it was.
+  await expect(bob.getByTestId('pptx-editor')).toBeVisible();
+  expect(await sharedFormat(bob)).toBe('1');
+  await typeInto(old, TITLE, ' (old)');
+  await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toMatch(/ \(old\)$/);
+  expect(await sharedFormat(old)).toBe('1');
+});
+
+test('a format-1-only version refuses a presentation moved to format 2 under it, and writes nothing more', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const old = await newPerson(browser);
+  await join(old, documentId, 'old', false, '&reads=1');
+  // Someone moves the room anyway (the guard above would have stopped them).
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=force');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  // The old version stops editing and says to reload.
+  await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
+  await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
+  // Keys pressed there go nowhere; the room keeps only format-2 entries.
+  await old.keyboard.type('stray');
+  await typeInto(bob, TITLE, ' (Bob)');
+  await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toMatch(/ \(Bob\)$/);
+  await bob.waitForTimeout(1_000);
+  expect(await shapesHoldText(bob)).toBe(false);
+  expect(await sharedFormat(bob)).toBe('2');
+});
+
+test('a format-1-only version refuses a presentation already in format 2', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(bob)).toBe('2');
+  const old = await newPerson(browser);
+  await visit(old, documentId, 'old', { query: '&reads=1' });
+  await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
+  await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
+  expect(await shapesHoldText(bob)).toBe(false);
 });
