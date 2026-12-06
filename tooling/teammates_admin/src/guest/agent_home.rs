@@ -4,9 +4,10 @@
 //! marks (`clipboard.check`) and the Home Manager rebuild (`home.rebuild`).
 //!
 //! The agent runs as macro and can write its home, so every path below the
-//! agent's home is opened without following a symlink (`openat2` with
-//! `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH` from the home, which the agent
-//! can't replace), a file the agent may have placed is read only when it is
+//! agent's home is opened without following a symlink (one `openat` per
+//! component with `O_NOFOLLOW`, from the home, which the agent can't
+//! replace; never `openat2`, which the unit's `RestrictSUIDSGID` filter
+//! answers with `ENOSYS`), a file the agent may have placed is read only when it is
 //! a regular file, and a file is replaced by a staged file created anew
 //! (`O_EXCL`) and renamed over it. Files the agent reads are macro's, as
 //! the harness's exec wrote them before.
@@ -22,7 +23,7 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, OFlags, ResolveFlags, Uid};
+use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, OFlags, Uid};
 use serde::Deserialize;
 use teammate_guest_protocol::command::{
     ClipboardOutcome, HomeOutcome, ScreenCommand, ScreenOutcome,
@@ -113,15 +114,33 @@ fn open_home(config: &AgentHomeConfig) -> std::io::Result<OwnedFd> {
 }
 
 /// The directory `relative` below `directory`, through no symlink and never
-/// above it.
+/// above it: one `openat` per component, each `O_NOFOLLOW`. Not `openat2`
+/// with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`: systemd's
+/// `RestrictSUIDSGID` can't inspect its flags, so it refuses it with
+/// `ENOSYS`.
 fn open_beneath(directory: &OwnedFd, relative: &Path) -> std::io::Result<OwnedFd> {
-    Ok(rustix::fs::openat2(
-        directory,
-        relative,
-        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
-    )?)
+    let mut current: Option<OwnedFd> = None;
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a path below the agent's home names only plain components",
+            ));
+        };
+        let next = rustix::fs::openat(
+            current.as_ref().unwrap_or(directory),
+            name,
+            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )?;
+        current = Some(next);
+    }
+    current.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a path below the agent's home names a directory",
+        )
+    })
 }
 
 /// A directory out of the agent's reach, such as the display gate's.

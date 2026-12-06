@@ -23,6 +23,11 @@ import {
   type AboutNeeds,
   aboutCapabilities,
 } from './capabilities/about/index.ts';
+import { approvalsContext } from './capabilities/approvals/context.ts';
+import {
+  type Needs as ApprovalsNeeds,
+  approvalsCapabilities,
+} from './capabilities/approvals/index.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import type { CallSessions } from './capabilities/calls/brain.ts';
@@ -137,6 +142,10 @@ import { unclaimed } from './context/own.ts';
 import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
 import { showAbout } from './events/handlers/about.ts';
+import {
+  approvalsHandlers,
+  noteApprovals,
+} from './events/handlers/approvals.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -165,6 +174,7 @@ import { credentialsSources } from './events/sources/credentials.ts';
 import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
+import { secretsSources } from './events/sources/secrets.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -334,6 +344,8 @@ export const assistant = (
     clock: base.clock,
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const approvals = approvalsContext(base, scheduled.decorations.schedules);
+  const secretsEvents = secretsSources(secrets.decorations);
   // A value the browser reads in this process (saveToVault) is stored here.
   const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
@@ -494,6 +506,8 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
+    // Before chat and the mailbox: their sends check contact_outsider through it.
+    .use(approvals)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -535,7 +549,10 @@ export const assistant = (
     .use(screenHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled))
+    .use(secretsEvents)
+    .use(secretsHandlers(scheduled, secretsEvents))
+    .use(approvalsCapabilities)
+    .use(approvalsHandlers(scheduled))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)
@@ -578,6 +595,7 @@ export const assistant = (
           PeopleContext &
           ChatContext &
           SecretsNeeds &
+          ApprovalsNeeds &
           SkillsContext &
           SteerNeeds &
           AboutNeeds &
@@ -589,6 +607,7 @@ export const assistant = (
         showJobs,
         showPeople,
         noteAccess,
+        noteApprovals,
         showSkills,
       ])
     );

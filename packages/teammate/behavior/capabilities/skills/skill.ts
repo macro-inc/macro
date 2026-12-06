@@ -10,6 +10,8 @@
  * in another process) is the boundary where data is checked.
  */
 import { z } from 'zod';
+import type { Mandate } from '../browser/danger.ts';
+import { underMandate } from '../browser/mandate.ts';
 import type { Kit, Subgoal, SubgoalResult } from './kit.ts';
 import {
   blocked,
@@ -53,6 +55,11 @@ export type Definition<Input extends z.ZodType, Output extends z.ZodType> = {
   readonly preconditions?: readonly Precondition<z.output<Input>>[];
   /** When not to use it and known quirks of sites: shown only by describeSkill. */
   readonly guidance?: string;
+  /**
+   * The work its input asks for, which the browser lets by without a
+   * person's approval where it covers a danger (`browser/danger.ts`).
+   */
+  readonly mandate?: (input: z.output<Input>) => Mandate;
   /**
    * Does the job. It returns the output (usually through `s.verify`), or
    * throws: `stop(...)` for a set outcome, anything else is `failed`.
@@ -140,7 +147,13 @@ export const skill = <Input extends z.ZodType, Output extends z.ZodType>(
               if (unmet !== undefined)
                 return blocked(`${precondition.name}: ${unmet}`);
             }
-            const produced = output.safeParse(await definition.run(kit, value));
+            const mandate = definition.mandate?.(value);
+            const work = () => definition.run(kit, value);
+            const produced = output.safeParse(
+              await (mandate === undefined
+                ? work()
+                : underMandate(mandate, work))
+            );
             return produced.success
               ? ok(produced.data)
               : failed(
@@ -198,6 +211,7 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
     },
     mailbox: {
       address: guard(read, 'mailbox read', kit.mailbox.address),
+      expect: guard(read, 'mailbox read', kit.mailbox.expect),
       code: guard(read, 'mailbox read', kit.mailbox.code),
       link: guard(read, 'mailbox read', kit.mailbox.link),
     },

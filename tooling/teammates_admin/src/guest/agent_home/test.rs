@@ -230,6 +230,103 @@ fn the_agent_cant_redirect_a_write_through_a_symlink() {
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
 }
 
+#[test]
+fn a_symlink_anywhere_on_the_path_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = agent_home(directory.path(), FakeHomeManager::default());
+    // `shared`, between the state directory and the marks, swapped for a
+    // symlink to marks that would hold the clipboard: not followed.
+    let elsewhere = directory.path().join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("clipboard-secrets")).unwrap();
+    std::fs::write(elsewhere.join("clipboard-secrets/100"), "999999999999\n").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, directory.path().join("agent/state/shared")).unwrap();
+    assert_eq!(home.clipboard(), ClipboardOutcome::Failed {});
+
+    // A configured path that climbs out of the home is refused too.
+    let mut climbing = config(directory.path());
+    climbing.state = PathBuf::from("../gate");
+    assert_eq!(
+        AgentHome::new(climbing, Box::new(FakeHomeManager::default())).screen(&take(DRIVE)),
+        ScreenOutcome::Failed {}
+    );
+    assert!(!directory.path().join("gate/screen-drive.json").exists());
+}
+
+#[cfg(target_os = "linux")]
+/// Refuse `openat2` with `ENOSYS` on this thread, as systemd's
+/// `RestrictSUIDSGID` does for the daemon's unit (it can't inspect the
+/// call's flags).
+fn refuse_openat2_on_this_thread() {
+    const OPENAT2: u32 = 437;
+    let filter = [
+        // The syscall's number.
+        libc::sock_filter {
+            code: (libc::BPF_LD | libc::BPF_W | libc::BPF_ABS) as u16,
+            jt: 0,
+            jf: 0,
+            k: 0,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 1,
+            k: OPENAT2,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_RET | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 0,
+            k: libc::SECCOMP_RET_ERRNO | libc::ENOSYS as u32,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_RET | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 0,
+            k: libc::SECCOMP_RET_ALLOW,
+        },
+    ];
+    let program = libc::sock_fprog {
+        len: filter.len() as u16,
+        filter: filter.as_ptr().cast_mut(),
+    };
+    // SAFETY: plain prctl calls; the filter outlives the call, which copies it.
+    unsafe {
+        assert_eq!(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), 0);
+        assert_eq!(
+            libc::prctl(
+                libc::PR_SET_SECCOMP,
+                libc::SECCOMP_MODE_FILTER,
+                &program as *const libc::sock_fprog
+            ),
+            0
+        );
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn every_command_works_where_the_unit_refuses_openat2() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().to_owned();
+    std::thread::spawn(move || {
+        refuse_openat2_on_this_thread();
+        let unit = FakeHomeManager::default();
+        let home = agent_home(&path, unit.clone());
+        assert_eq!(home.screen(&take(DRIVE)), ScreenOutcome::Taken {});
+        assert_eq!(
+            home.screen(&release(DRIVE, None)),
+            ScreenOutcome::Released {}
+        );
+        marks(&path);
+        assert_eq!(home.clipboard(), ClipboardOutcome::Clear {});
+        let status = write_status(&path, "switch-failed");
+        *unit.writes.lock().unwrap() = Some((status, "active"));
+        assert_eq!(home.rebuild(), HomeOutcome::Rebuilt {});
+    })
+    .join()
+    .unwrap();
+}
+
 /// `state/harness-id` holds the id and a newline, as the captcha's screen
 /// link reads it, and is written again only when the id changes.
 #[test]

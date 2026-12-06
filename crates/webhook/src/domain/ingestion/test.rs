@@ -3181,6 +3181,7 @@ async fn received_agent_mail_reaches_only_the_addressed_agent() {
         message_id: "msg-1".to_owned(),
         received_at: "2026-12-01T10:00:00Z".parse().expect("valid timestamp"),
         injection_risk: InjectionRisk::Medium,
+        expected_from_domain: None,
         traceparent: Some(traceparent.to_owned()),
     }));
     let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")])

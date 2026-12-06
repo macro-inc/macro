@@ -1183,6 +1183,34 @@ async fn run_server() -> anyhow::Result<()> {
         passwords_agent_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
+    let agent_approvals_state = agent_approvals::inbound::router::ApprovalRouterState {
+        service: Arc::new(agent_approvals::domain::service::AgentApprovalService {
+            repository: Arc::new(
+                agent_approvals::outbound::postgres::PgApprovalRepository::new(db.clone()),
+            ),
+            agents: Arc::new(crate::outbound::agent_approvals::AdmittedApprovalAgents {
+                admission: team_agents::domain::admission::AgentAdmission::new(
+                    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                    agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+                ),
+            }),
+            channels: Arc::new(crate::outbound::agent_approvals::PgApprovalChannels {
+                pool: db.clone(),
+            }),
+            events: Arc::new(
+                agent_approvals::outbound::broker::BrokerApprovalEvents::new(
+                    macro_event_broker.clone(),
+                ),
+            ),
+            clock: Arc::new(chrono::Utc::now),
+        }),
+        authorization: authorization_state.clone(),
+    };
+    consumer_tracker.spawn(crate::agent_approvals_delivery::run(
+        agent_approvals_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
     consumer_tracker.spawn(crate::passwords_cleanup::resume_vault_setup(
         passwords_state.service.clone(),
         consumer_cancellation_token.clone(),
@@ -3343,6 +3371,7 @@ async fn run_server() -> anyhow::Result<()> {
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,
         passwords_agent_state,
+        agent_approvals_state,
         authorization_state: authorization_state.clone(),
         jwt_validation_args,
         dss_auth_key,

@@ -40,6 +40,8 @@ method.
 - Preserve nullable `detected_language` in message list DTOs; ingestion owns
   detection, not readers.
 - In an agent DM, a mention notifies only the DM's members.
+- An email thread an agent (bot or teammate) links in a message never grants
+  the channel access (`shared_by_posting`); a person's post still does.
 - DM invitation emails stay distinct from channel invites; don't merge templates.
 
 ## Related

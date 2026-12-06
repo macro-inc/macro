@@ -19,18 +19,52 @@ type AgentRequestCommon = {
   addressedTo: string[];
 };
 
-/**
- * An agent asking people in a channel or DM for something, as posted to the
- * timeline and frozen there. Never carries a secret value. Credential is the
- * only kind so far; a yes/no `approval` and a `choice` among options join this
- * union with their own fields.
- */
-export type AgentRequestEvent = AgentRequestCommon & {
+/** An agent asking for a credential from the team vault. */
+export type CredentialRequestEvent = AgentRequestCommon & {
   kind: 'credential';
   need: CredentialNeed;
   /** Where the credential is for; null when the agent did not say. */
   host: string | null;
 };
+
+/** What makes an action the agent asks approval for risky. */
+export type ApprovalDanger =
+  | 'payment'
+  | 'send_money'
+  | 'delete_data'
+  | 'irreversible_submit'
+  | 'share_secret'
+  | 'post_publicly'
+  | 'accept_terms'
+  | 'contact_outsider';
+
+/**
+ * A screenshot the agent took of what it is about to do, as a static file.
+ * Its size is frozen with the request, so the card reserves its room before
+ * the image loads.
+ */
+export type ApprovalScreenshot = {
+  fileId: string;
+  width: number;
+  height: number;
+};
+
+/**
+ * An agent asking a yes/no question before a risky action. The question is
+ * the common `purpose`, shown as a quote like every request's.
+ */
+export type ApprovalRequestEvent = AgentRequestCommon & {
+  kind: 'approval';
+  danger: ApprovalDanger;
+  screenshot: ApprovalScreenshot | null;
+};
+
+/**
+ * An agent asking people in a channel or DM for something, as posted to the
+ * timeline and frozen there. Never carries a secret value. A `choice` among
+ * options can join this union with its own fields.
+ */
+export type AgentRequestEvent = CredentialRequestEvent | ApprovalRequestEvent;
 
 export type CredentialRequestStatus =
   | 'open'
@@ -128,7 +162,7 @@ export function requestCardState(
 
 /** Milliseconds until an open request expires, or undefined when it cannot. */
 export function untilExpiry(
-  state: CredentialRequestState | undefined,
+  state: { status: string; expiresAt: string } | undefined,
   now: number
 ): number | undefined {
   if (state?.status !== 'open') return undefined;
@@ -221,7 +255,7 @@ export function canWidenToAllSites(
  * every site (`allSites`) with nothing typed, the page is by name.
  */
 export function pickerQuery(
-  request: Pick<AgentRequestEvent, 'need' | 'host' | 'agentUserId'>,
+  request: Pick<CredentialRequestEvent, 'need' | 'host' | 'agentUserId'>,
   typed: string,
   allSites: boolean
 ): VaultPickerQuery {
