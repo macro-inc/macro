@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14217
 title: "fix(connection_gateway): skip and retire connection rows a dead instance left behind"
 date: 2026-12-05
 area: "connection_gateway"
@@ -34,7 +34,7 @@ source: written
 
 # fix(connection_gateway): skip and retire connection rows a dead instance left behind
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14217](https://github.com/macro-inc/macro/pull/14217), not merged yet.
 
 ## Symptom
 
