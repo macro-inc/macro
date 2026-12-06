@@ -4,7 +4,7 @@ title: "fix(ci): update the tests that keep Main Tests red on main"
 date: 2026-12-04
 area: "ci"
 crates:
-  - "call"
+  - "agent_code_mode"
   - "agent_harness_service"
   - "web"
 paths:
@@ -13,9 +13,12 @@ paths:
   - "tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs"
   - "apps/web/scripts/desktop-signing.test.ts"
   - "apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts"
-  - "apps/web/src/lib/core/component/PreviewPendingPanel.test.tsx"
   - "apps/web/src/lib/queries/mutation-coverage.test.ts"
-  - "crates/call/src/domain/service/test/scheduled_meeting_sessions.rs"
+  - "apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx"
+  - "apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.test.tsx"
+  - "apps/web/src/features/routines/views/routine-execution-picker.test.tsx"
+  - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
+  - "crates/agent_code_mode/src/domain/documentation/test.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
 severity: ci
@@ -29,8 +32,8 @@ source: written
 ## Symptom
 
 `Main Tests`, which runs the web and workspace suites after pushes to `main`
-since #13031, failed on every run: Web App Test (1/3) and (3/3), the sign-up
-browser suite, and the Cloud Storage nextest run.
+since #13031, failed on every run: all three Web App Test shards, the
+sign-up browser suite, and the Cloud Storage nextest run.
 
 ## Root cause
 
@@ -45,21 +48,37 @@ merged with their tests stale:
   `apps/web/tauri/desktop-release.json` in the checkout; the test's temporary
   checkout had none (from Dec 3, 22:34 UTC).
 - #13431 gave `PreviewPendingPanel` a query; its test rendered it without a
-  `QueryClient` (from Dec 4, 01:44 UTC).
+  `QueryClient` (from Dec 4, 01:44 UTC; #13700 fixed it on `main` at 07:33).
 - #13540 added `resume_failed` to `announce_recording_stopped`, and #10895,
   merged 38 minutes later, added a test double with the old signature, so the
-  `call` tests stopped compiling (from Dec 4, 01:56 UTC).
+  `call` tests stopped compiling (from Dec 4, 01:56 UTC; #13621 fixed it on
+  `main` at 04:16).
 - #13555 added the time entity's planned-session declarations to the SDK;
   the routine drafting test still listed the tasks area without them (from
   Dec 4, 03:02 UTC, hidden behind the failures above).
 - #13518 added four planned session mutations, each with its own optimistic
   updates, without declaring their strategy in the mutation coverage test
   (from Dec 4, 04:16 UTC, while this fix was in review).
+- #13632 added `StartTimerWithoutSession` and `StopTimerWithoutSession`, the
+  timer writes sent again to a server from before planned sessions, also
+  without a policy (from Dec 4, 05:15 UTC).
+- #13808 made the New button measure its label with `createElementSize`,
+  which the Agents sidebar test's resize-observer mock lacks, so all 24 of its
+  tests failed to render (from Dec 4, 18:18 UTC).
+- #14117 keeps one date preset per moment, so the due date picker lists one
+  more suggestion than its test expected (from Dec 5, 04:43 UTC).
+- #14053 grew the channels SDK index, and routines, tasks and channels no
+  longer fit the routed prompt's 48 KiB cap together, which the attached skill
+  budget test relied on (from Dec 5, 19:06 UTC).
+- #14127 moved loading states onto one Skeleton library: a collection chip
+  reads its entity link's `isLoading`, which the document panel rows test's
+  stand-in lacks, and the routine model picker no longer shows a status while
+  its roster, availability or model catalog loads (from Dec 6, 01:04 UTC).
 
 The workflow hid the extent: the nextest `ci` profile kept fail-fast, so each
-failing run stopped after about 2,000 of 31,921 tests; the Deno and
-OpenSearch runs ran only after the workspace run passed; and the browser job
-skipped its later suites once the sign-up suite failed.
+failing run stopped at its first failure, after about 2,000 of 31,921 tests;
+the Deno and OpenSearch runs ran only after the workspace run passed; and the
+browser job skipped its later suites once the sign-up suite failed.
 
 ## Fix
 
@@ -71,7 +90,10 @@ setup succeeded, so a run reports every failing test.
 ## How it was found
 
 Reading the failed `Main Tests` runs on `main` job by job, and running the
-affected tests locally.
+affected tests locally. `main` kept moving while this PR was open, so it
+merged `main` again and repeated that for the new failures; the start of the
+budget test failure came from the first `main` run whose Cloud Storage log
+names it.
 
 ## Prevention
 
@@ -87,6 +109,7 @@ second break can't hide behind one already being fixed.
 - [#8043](https://github.com/macro-inc/macro/pull/8043) `postmortems/2026/2026-10-14-pr8043-preserve-updater-signing-key-bytes.md`: the signing test already supplies its key in its temporary directory.
 - [#13371](https://github.com/macro-inc/macro/pull/13371) `postmortems/2026/2026-12-03-pr13371-let-connect-calendar-on-invites-and-drafts-grant.md`: a component test mounted a new query hook under a `QueryClientProvider`.
 - [#13293](https://github.com/macro-inc/macro/pull/13293): #13165 left another browser test stale, fixed by following the new flow.
+- [#11536](https://github.com/macro-inc/macro/pull/11536) and [#11547](https://github.com/macro-inc/macro/pull/11547): the attached skill budget test's fixture drifted with the SDK's size twice before; each picked entities that fit the cap again.
 - [#11893](https://github.com/macro-inc/macro/pull/11893) `postmortems/2026/2026-11-23-pr11893-repair-main-s-web-type-check-test-selection-and.md`: a fixture merged against a provider replaced while it was in review.
 
 Pattern: independently reviewed changes leave test doubles, fixtures and
