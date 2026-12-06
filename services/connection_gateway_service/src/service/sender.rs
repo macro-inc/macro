@@ -13,6 +13,7 @@ use model_entity::{Entity, EntityType};
 use redis::aio::MultiplexedConnection;
 use std::collections::HashMap;
 use std::time::Instant;
+use tracing::Instrument;
 
 pub struct Delivery {
     pub user_id: String,
@@ -27,9 +28,6 @@ pub struct Delivery {
         entity_id = (entity.entity_type != EntityType::User).then_some(entity.entity_id.as_ref()),
         message_type = %message.message_type,
         message_bytes = i64::try_from(message.data.len()).unwrap_or(i64::MAX),
-        orphaned_connection_count = tracing::field::Empty,
-        orphaned_queued_count = tracing::field::Empty,
-        registry_snapshot_fresh = tracing::field::Empty,
     ),
     err
 )]
@@ -45,19 +43,16 @@ where
     tracing::trace!("sending message to entity");
     let api_context: &ApiContext = ctx.as_ref();
 
-    let instant = Instant::now();
+    let read = tracing::info_span!(
+        "connection_gateway.read_entity_rows",
+        row_count = tracing::field::Empty,
+    );
     let connections = api_context
         .connection_manager
         .get_entries_by_entity(entity)
+        .instrument(read.clone())
         .await?;
-
-    tracing::trace!(
-        "fetched {} connections in {:?}",
-        connections.len(),
-        instant.elapsed()
-    );
-
-    tracing::trace!("sending message to {} connections", connections.len());
+    read.record("row_count", connections.len());
 
     let manager = &api_context.connection_manager;
     let (local_connections, other_connections): (Vec<&StoredConnectionEntity>, Vec<_>) =
@@ -67,16 +62,24 @@ where
     // Rows a dead instance left behind have no socket anywhere: relaying to
     // them published the message once per row, for no one, and counted the
     // row as a delivery. The pruner deletes them; the send never waits on it.
-    let Partitioned {
-        orphaned,
-        live: remote_connections,
-        snapshot_fresh,
-    } = manager.partition_orphaned(other_connections);
-    let queued = manager.queue_orphaned_entries(&orphaned);
-    let span = tracing::Span::current();
-    span.record("orphaned_connection_count", orphaned.len());
-    span.record("orphaned_queued_count", queued);
-    span.record("registry_snapshot_fresh", snapshot_fresh);
+    let skip = tracing::info_span!(
+        "connection_gateway.skip_orphaned_rows",
+        orphaned_connection_count = tracing::field::Empty,
+        orphaned_queued_count = tracing::field::Empty,
+        registry_snapshot_fresh = tracing::field::Empty,
+    );
+    let remote_connections = skip.in_scope(|| {
+        let Partitioned {
+            orphaned,
+            live,
+            snapshot_fresh,
+        } = manager.partition_orphaned(other_connections);
+        let queued = manager.queue_orphaned_entries(&orphaned);
+        skip.record("orphaned_connection_count", orphaned.len());
+        skip.record("orphaned_queued_count", queued);
+        skip.record("registry_snapshot_fresh", snapshot_fresh);
+        live
+    });
 
     Ok(send_messages_to_connections(
         api_context,

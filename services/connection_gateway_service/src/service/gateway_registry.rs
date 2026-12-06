@@ -584,6 +584,12 @@ pub fn register<'a>(
     register_inner(registry, gateway, connections)
 }
 
+#[tracing::instrument(
+    name = "connection_gateway.register_gateway",
+    skip_all,
+    fields(gateway_id = %gateway),
+    err
+)]
 async fn register_inner(
     registry: &dyn GatewayRegistry,
     gateway: GatewayId,
@@ -591,7 +597,11 @@ async fn register_inner(
 ) -> Result<Registration> {
     let renewal = Renewal::now();
     let booted_at = renewal.unix_millis;
-    bounded(registry.register(&gateway, booted_at)).await?;
+    bounded(registry.register(&gateway, booted_at))
+        .instrument(tracing::info_span!(
+            "connection_gateway.register_gateway.write"
+        ))
+        .await?;
     connections.lease().renew(renewal);
     let mut registration = Registration {
         gateway,

@@ -37,6 +37,7 @@ use tokio_util::{
     sync::{CancellationToken, WaitForCancellationFutureOwned},
     task::TaskTracker,
 };
+use tracing::Instrument;
 
 #[cfg(test)]
 pub(crate) mod fake;
@@ -315,11 +316,19 @@ impl ConnectionManager {
             let mut deletes = stream::iter(ids)
                 .map(|id| {
                     let persistence = Arc::clone(&self.persistence);
+                    let span = tracing::info_span!(
+                        "connection_gateway.delete_connection_rows",
+                        connection.id = %id,
+                        deleted = tracing::field::Empty,
+                    );
                     async move {
-                        persistence
+                        let result = persistence
                             .remove_all_entries_for_by_connection_id(&id)
-                            .await
+                            .await;
+                        tracing::Span::current().record("deleted", result.is_ok());
+                        result
                     }
+                    .instrument(span)
                 })
                 .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY);
             while let Some(result) = deletes.next().await {

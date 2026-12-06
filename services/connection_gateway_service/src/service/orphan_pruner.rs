@@ -41,8 +41,8 @@ const SENDER_LINKS_PER_ROUND: usize = 16;
 /// An orphaned row a send handed to the pruner.
 pub(crate) struct QueuedOrphan {
     entry: StoredConnectionEntity,
-    /// The span of the send that queued it, which the round that handles it
-    /// links to.
+    /// The span that queued it within a send, which the round that handles
+    /// it links to.
     queued_by: SpanContext,
 }
 
@@ -317,8 +317,11 @@ async fn prune_one(
     ledger: &OrphanLedger,
     entry: StoredConnectionEntity,
 ) -> Outcome {
+    // Both ids are opaque; the row's partition key may name a user.
     let span = tracing::info_span!(
         "connection_gateway.delete_orphaned_entry",
+        gateway_id = entry.gateway_id.as_ref().map(|gateway| gateway.0.as_str()),
+        connection.id = %entry.connection_id,
         outcome = tracing::field::Empty,
     );
     let orphaned = snapshot.borrow().liveness().is_orphaned(&entry);
