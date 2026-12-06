@@ -508,15 +508,11 @@ fn series_and_point_caps() {
         r#"<c:lineChart><c:grouping val="standard"/>{many}<c:axId val="1"/><c:axId val="2"/></c:lineChart>{AXES}"#
     );
     let doc = crate::xml::XmlDoc::parse(chart(&plot, true).as_bytes(), "chart").unwrap();
-    let part = crate::model::presentation::PartRef {
-        name: "chart".into(),
-        doc: std::sync::Arc::new(doc),
-        rels: std::sync::Arc::new(crate::opc::Relationships::empty("chart")),
-    };
+    let rels = crate::opc::Relationships::empty("chart");
     let bytes = deck_with_media(&[""], &[]);
     let mut p = Presentation::open(bytes).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    let m = super::parse::parse(&part, &ctx, None).unwrap();
+    let m = super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap();
     assert_eq!(m.groups[0].series.len(), super::model::MAX_SERIES);
 }
 
@@ -609,14 +605,26 @@ fn theme_override_recolors_series() {
 /// Parses a chart part against the test deck's theme.
 fn model(chart_xml: &str) -> super::model::ChartModel {
     let doc = crate::xml::XmlDoc::parse(chart_xml.as_bytes(), "chart").unwrap();
-    let part = crate::model::presentation::PartRef {
-        name: "/ppt/charts/chart1.xml".into(),
-        doc: std::sync::Arc::new(doc),
-        rels: std::sync::Arc::new(crate::opc::Relationships::empty("/ppt/charts/chart1.xml")),
-    };
+    let rels = crate::opc::Relationships::empty("/ppt/charts/chart1.xml");
     let mut p = Presentation::open(deck_with_media(&[""], &[])).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    super::parse::parse(&part, &ctx, None).unwrap()
+    super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap()
+}
+
+/// A chart part drawn in a slide's theme, without a theme override.
+fn part_in<'a>(
+    doc: &'a crate::xml::XmlDoc,
+    rels: &'a crate::opc::Relationships,
+    theme: &'a crate::model::theme::Theme,
+    color_map: &'a ColorMap,
+) -> super::ChartPart<'a> {
+    super::ChartPart {
+        doc,
+        rels,
+        theme,
+        color_map,
+        theme_override: None,
+    }
 }
 
 #[test]
