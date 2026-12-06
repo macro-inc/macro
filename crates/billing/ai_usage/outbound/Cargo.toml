@@ -16,9 +16,11 @@ macro_user_id = { workspace = true, features = ["schema"] }
 macro_uuid = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 macro_db_migrator = { workspace = true }
-tokio = { workspace = true }

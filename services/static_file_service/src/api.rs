@@ -12,12 +12,8 @@ use anyhow::Context;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
-use service_urls::StaticFilePublicUrl;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
+use service_urls::StaticFilePublicUrl;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use std::time::Duration;

@@ -279,14 +279,14 @@ where
 /// by the seats that read them together, and payers resolved from roles and
 /// teams.
 #[cfg(feature = "pg-admission")]
-pub type PgAiUsageRealtime = ai_billing_core::AiUsageRealtimeService<
+pub type PgAiUsageRealtime<T> = ai_billing_core::AiUsageRealtimeService<
     BillingServiceImpl<
-        PgEntitlementSource,
+        PgEntitlementSource<T>,
         ai_billing_core::SharedUsageReads<PgUsageReader>,
         PgBillingRepo,
         NoOpPaymentGateway,
     >,
-    PgEntitlementSource,
+    PgEntitlementSource<T>,
 >;
 
 /// Compose live AI usage for a host that serves it. `pool` must be the
@@ -295,23 +295,24 @@ pub type PgAiUsageRealtime = ai_billing_core::AiUsageRealtimeService<
 /// which must match the authentication service's for pushes to match the
 /// summary. Run it with [`crate::PgUsageChangeListener`].
 #[cfg(feature = "pg-admission")]
-pub fn pg_ai_usage_realtime(
+pub fn pg_ai_usage_realtime<T: TeamSeats + Clone>(
     pool: PgPool,
+    teams: T,
     enforcement: AiUsageEnforcement,
     pricing: AiPricing,
-) -> PgAiUsageRealtime {
+) -> PgAiUsageRealtime<T> {
     let usage = ai_billing_core::SharedUsageReads::new(PgUsageReader::new(pool.clone()));
     let invalidator = usage.invalidator();
     ai_billing_core::AiUsageRealtimeService::with_shared_reads(
         BillingServiceImpl::new(
-            pg_entitlement_source(pool.clone()),
+            pg_entitlement_source(pool.clone(), teams.clone()),
             usage,
             PgBillingRepo::new(pool.clone(), pricing),
             NoOpPaymentGateway,
             pricing,
         )
         .with_enforcement(enforcement),
-        pg_entitlement_source(pool),
+        pg_entitlement_source(pool, teams),
         invalidator,
     )
 }

@@ -516,7 +516,9 @@ where
         )
         .route(
             "/{document_id}/spreadsheet/calculate",
-            axum::routing::post(spreadsheet::calculate_spreadsheet_handler::<T, Svc, Auth, Adapters>),
+            axum::routing::post(
+                spreadsheet::calculate_spreadsheet_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/spreadsheet/edits",
@@ -540,17 +542,24 @@ where
         )
         .route(
             "/{document_id}/presentation/render",
-            axum::routing::post(presentation::render_presentation_handler::<T, Svc, Auth, Adapters>),
+            axum::routing::post(
+                presentation::render_presentation_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/presentation/renders/{file_id}",
-            axum::routing::get(presentation::get_presentation_render_handler::<T, Svc, Auth, Adapters>),
+            axum::routing::get(
+                presentation::get_presentation_render_handler::<T, Svc, Auth, Adapters>,
+            ),
         )
         .route(
             "/{document_id}/presentation/file",
-            axum::routing::put(presentation::save_presentation_file_handler::<T, Svc, Auth, Adapters>).layer(
-                axum::extract::DefaultBodyLimit::max(presentation::MAX_SAVE_BYTES),
-            ),
+            axum::routing::put(
+                presentation::save_presentation_file_handler::<T, Svc, Auth, Adapters>,
+            )
+            .layer(axum::extract::DefaultBodyLimit::max(
+                presentation::MAX_SAVE_BYTES,
+            )),
         )
         .route(
             "/{document_id}/spreadsheet/edits",

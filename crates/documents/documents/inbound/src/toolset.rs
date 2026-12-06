@@ -21,44 +21,27 @@ mod comment_test;
 #[cfg(test)]
 mod test;
 
-use crate::{
-    domain::comments::{DocumentCommentReader, DocumentComments},
-    domain::create::DocumentCreator,
-    domain::design::{DesignFiles, DesignService, NoDesignFiles},
-    domain::illustrator::{IllustratorFiles, IllustratorService, NoIllustratorFiles},
-    domain::photoshop::{NoPhotoshopFiles, PhotoshopFiles, PhotoshopService},
-    domain::ports::DocumentService,
-    domain::ports::create::DocumentCreationService,
-    domain::ports::editing::{EditingWorkerService, EditorName},
-    domain::ports::mentions::NoOpDocumentMentionTracker,
-    domain::presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
-    domain::rendered_images::RenderedImageStore,
-    domain::word_document::WordDocumentFiles,
-    inbound::toolset::{
-        canvas::{ApplyCanvasEdits, EditCanvas, ReadCanvas, RenderCanvas},
-        comment_on_text::CommentOnText,
-        create_document::CreateDocument,
-        create_skill::CreateSkill,
-        design::ReadDesign,
-        edit_document::EditDocument,
-        illustrator::ReadIllustratorDocument,
-        photoshop::ReadPhotoshopDocument,
-        presentation::{EditPresentation, ReadPresentation, RenderPresentation},
-        read_content::ReadContent,
-        read_metadata::ReadMetadata,
-        rename_document::RenameDocument,
-        spreadsheet::{CalculateSpreadsheet, EditSpreadsheet, ReadSpreadsheet},
-        upload_file::UploadFile,
-        word_document::{EditWordDocument, ReadWordDocument},
-    },
-    outbound::{
-        document_bytes_upload::ReqwestDocumentBytesUploader,
-        lexical_comment_marks::LexicalCommentMarks, markdown_init::LexicalSyncMarkdownInitializer,
-    },
+use crate::toolset::{
+    canvas::{ApplyCanvasEdits, EditCanvas, ReadCanvas, RenderCanvas},
+    comment_on_text::CommentOnText,
+    create_document::CreateDocument,
+    create_skill::CreateSkill,
+    design::ReadDesign,
+    edit_document::EditDocument,
+    illustrator::ReadIllustratorDocument,
+    photoshop::ReadPhotoshopDocument,
+    presentation::{EditPresentation, ReadPresentation, RenderPresentation},
+    read_content::ReadContent,
+    read_metadata::ReadMetadata,
+    rename_document::RenameDocument,
+    spreadsheet::{CalculateSpreadsheet, EditSpreadsheet, ReadSpreadsheet},
+    upload_file::UploadFile,
+    word_document::{EditWordDocument, ReadWordDocument},
 };
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError};
 use bot_id::BotId;
 use documents_core::adapters::DocumentAdapters;
+use documents_core::rendered_images::RenderedImageStore;
 use documents_core::{
     comments::{DocumentCommentReader, DocumentComments},
     create::DocumentCreator,

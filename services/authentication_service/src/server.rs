@@ -687,9 +687,9 @@ async fn run_server() -> anyhow::Result<()> {
         .with_enforcement(config.enable_ai_usage_enforcement)
         .with_billing(config.enable_ai_usage_billing)
         // Live usage meters hear of every committed billing change.
-        .with_change_publisher(Arc::new(
-            ai_billing_outbound::PgUsageChangePublisher::new(db.clone()),
-        )),
+        .with_change_publisher(Arc::new(ai_billing_outbound::PgUsageChangePublisher::new(
+            db.clone(),
+        ))),
     );
     // The floor under every settlement request: on a schedule, settle
     // everyone who recorded counted usage recently, whose period just closed,

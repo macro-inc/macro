@@ -37,7 +37,7 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 use tracing::Instrument as _;
 
-pub use ai_usage::UsageChange;
+pub use ai_usage_core::UsageChange;
 
 /// The shortest time between two recomputations of one subscription: a
 /// burst of changes (an agent's run of model calls) costs one read per gap.

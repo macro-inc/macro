@@ -2105,15 +2105,14 @@ async fn run_server() -> anyhow::Result<()> {
         admission.clone(),
         document_ai_usage.clone(),
     ));
-    let rendered_images: Arc<dyn documents_core::rendered_images::RenderedImageStore> =
-        Arc::new(
-            documents_outbound::static_file_images::StaticFileRenderedImages::new(
-                static_file_service_client::StaticFileServiceClient::new(
-                    config.internal_api_key.to_string(),
-                    StaticFileServiceUrl::new()?.to_string(),
-                ),
+    let rendered_images: Arc<dyn documents_core::rendered_images::RenderedImageStore> = Arc::new(
+        documents_outbound::static_file_images::StaticFileRenderedImages::new(
+            static_file_service_client::StaticFileServiceClient::new(
+                config.internal_api_key.to_string(),
+                StaticFileServiceUrl::new()?.to_string(),
             ),
-        );
+        ),
+    );
     let canvas_routes = documents_inbound::axum_router::CanvasRouteDeps {
         worker: editing_worker.clone(),
         admission: admission.clone(),
@@ -2791,8 +2790,9 @@ async fn run_server() -> anyhow::Result<()> {
     // Live AI usage: every task listens for the changes usage writers and
     // the billing service announce (Postgres NOTIFY), and recomputes each of
     // its subscribers' own position from the primary.
-    let ai_usage_realtime = ai_billing::composition::pg_ai_usage_realtime(
+    let ai_usage_realtime = ai_billing_outbound::composition::pg_ai_usage_realtime(
         db.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
     );

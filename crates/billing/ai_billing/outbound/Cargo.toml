@@ -8,6 +8,7 @@ version = "0.1.0"
 pg-admission = []
 
 [dependencies]
+async-trait = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_billing_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
@@ -30,6 +31,8 @@ roles_and_permissions_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 ai_billing_inbound = { workspace = true, default-features = false }
+futures = { workspace = true }
+teams_outbound = { workspace = true, default-features = false, features = ["ai_billing"] }
 macro_db_migrator = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

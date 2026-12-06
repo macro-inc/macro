@@ -70,11 +70,6 @@ pub use admission::{
     AdmissionFuture, AiAdmissionError, AiAdmissionService, AiStanding, AiStandingReader,
     BillingAdmissionService, DisabledAiAdmissionService, MeteredStanding, StandingFuture,
 };
-pub use realtime::{
-    AiUsagePush, AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService,
-    NoOpUsageChangePublisher, ReceivedUsageChange, SharedUsageInvalidator, SharedUsageReads,
-    UsageChange, UsageChangePublisher, UsageChangeSource, UsageSnapshotReader,
-};
 pub use credit_grant::{CreditGrant, CreditGrantRepo, CreditGrantService, GrantTarget};
 pub use invite_reward::{
     FreeAllowanceBonusRepo, InviteReward, InviteRewardService, RewardOutcome,
@@ -103,6 +98,11 @@ pub use ports::{
 pub use pricing::{
     AiPricing, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
     PricingError, TokenPrices, cost_cents,
+};
+pub use realtime::{
+    AiUsagePush, AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService,
+    NoOpUsageChangePublisher, ReceivedUsageChange, SharedUsageInvalidator, SharedUsageReads,
+    UsageChange, UsageChangePublisher, UsageChangeSource, UsageSnapshotReader,
 };
 pub use service::{BillingServiceImpl, RECONCILED_CLOSED_PERIODS, SeatPlanTransition};
 pub use sweep::{RECONCILIATION_LOOKBACK, SettlementSweep, SweepReport};

@@ -1,6 +1,6 @@
 use super::*;
-use ai_usage_core::{AiFeature, CompletionUsage, Usage, UsageAmount, UsageRepo};
 use crate::PgUsageRepo;
+use ai_usage_core::{AiFeature, CompletionUsage, Usage, UsageAmount, UsageRepo};
 use chrono::Utc;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;

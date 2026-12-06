@@ -455,9 +455,7 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
     fn clear_hold(
         &self,
         id: Uuid,
-    ) -> impl Future<
-        Output = Result<RuntimeUpdateHoldCleared, crate::service::ComputerError>,
-    > + Send;
+    ) -> impl Future<Output = Result<RuntimeUpdateHoldCleared, crate::service::ComputerError>> + Send;
 }
 
 /// A host's fixed guest runtime update operation.

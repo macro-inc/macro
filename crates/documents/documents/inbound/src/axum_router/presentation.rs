@@ -532,47 +532,52 @@ pub async fn render_presentation_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
     body: Result<Json<PresentationRenderRequest>, JsonRejection>,
-) -> Result<Json<PresentationRendered>, DocumentError> {
-    let Json(request) =
-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
-    ensure_presentation(&document)?;
-    let receipt = access.entity_access_receipt;
-    let owner = receipt
-        .acting_user_id()
-        .cloned()
-        .ok_or(DocumentError::Unauthorized)?;
-    let slides: Option<Vec<usize>> = request.slides.map(|slides| {
-        slides
-            .into_iter()
-            .map(|SlideNumber(slide)| slide as usize)
-            .collect()
-    });
-    let rendered = state
-        .presentations
-        .render(receipt, &owner, slides.as_deref())
-        .await
-        .map_err(presentation_error)?;
-    Ok(Json(PresentationRendered {
-        slide_count: rendered.slide_count,
-        images: rendered
-            .images
-            .into_iter()
-            .map(|image| PresentationSlideImage {
-                file_id: image.file_id,
-                slides: image.slides,
-                width: image.width,
-                height: image.height,
-            })
-            .collect(),
-        omitted: rendered.omitted,
-    }))
+) -> Result<Json<PresentationRendered>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async {
+        let Json(request) =
+            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+        ensure_presentation(&document)?;
+        let receipt = access.entity_access_receipt;
+        let owner = receipt
+            .acting_user_id()
+            .cloned()
+            .ok_or(DocumentError::Unauthorized)?;
+        let slides: Option<Vec<usize>> = request.slides.map(|slides| {
+            slides
+                .into_iter()
+                .map(|SlideNumber(slide)| slide as usize)
+                .collect()
+        });
+        let rendered = state
+            .presentations
+            .render(receipt, &owner, slides.as_deref())
+            .await
+            .map_err(presentation_error)?;
+        Ok(Json(PresentationRendered {
+            slide_count: rendered.slide_count,
+            images: rendered
+                .images
+                .into_iter()
+                .map(|image| PresentationSlideImage {
+                    file_id: image.file_id,
+                    slides: image.slides,
+                    width: image.width,
+                    height: image.height,
+                })
+                .collect(),
+            omitted: rendered.omitted,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// Every read of a render passes the view check: never served from a cache.
@@ -610,31 +615,36 @@ pub async fn get_presentation_render_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
     Path(path): Path<(String, String)>,
-) -> Result<axum::response::Response, DocumentError> {
-    let (_, file_id) = path;
-    ensure_presentation(&document)?;
-    let png = state
-        .presentations
-        .rendered_image(access.entity_access_receipt, &file_id)
-        .await
-        .map_err(DocumentError::Internal)?
-        .ok_or_else(|| {
-            DocumentError::NotFound("no such render of this presentation".to_string())
-        })?;
-    Ok((
-        [
-            (axum::http::header::CONTENT_TYPE, "image/png"),
-            (axum::http::header::CACHE_CONTROL, RENDER_CACHE_CONTROL),
-            (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
-        png,
-    )
-        .into_response())
+) -> Result<axum::response::Response, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async {
+        let (_, file_id) = path;
+        ensure_presentation(&document)?;
+        let png = state
+            .presentations
+            .rendered_image(access.entity_access_receipt, &file_id)
+            .await
+            .map_err(DocumentError::Internal)?
+            .ok_or_else(|| {
+                DocumentError::NotFound("no such render of this presentation".to_string())
+            })?;
+        Ok((
+            [
+                (axum::http::header::CONTENT_TYPE, "image/png"),
+                (axum::http::header::CACHE_CONTROL, RENDER_CACHE_CONTROL),
+                (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            png,
+        )
+            .into_response())
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

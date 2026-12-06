@@ -3,12 +3,12 @@
 //! own recomputed position.
 
 use super::*;
-use ai_billing_core::realtime::{AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService};
-use ai_billing_core::{AiPricing, BillingServiceImpl};
-use crate::{
-    NoOpPaymentGateway, PgBillingRepo, PgUsageReader, RolesTeamsEntitlementSource,
+use crate::{NoOpPaymentGateway, PgBillingRepo, PgUsageReader, RolesTeamsEntitlementSource};
+use ai_billing_core::BillingServiceImpl;
+use ai_billing_core::realtime::{
+    AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService,
 };
-use ai_usage::{AiFeature, AiUsageEnforcement, UsageContext};
+use ai_usage_core::{AiFeature, AiUsageEnforcement, UsageContext};
 use futures::StreamExt as _;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -41,9 +41,9 @@ async fn live_usage(pool: &PgPool) -> impl AiUsageSubscriptionService + Clone {
         BillingServiceImpl::new(
             entitlements(pool),
             PgUsageReader::new(pool.clone()),
-            PgBillingRepo::new(pool.clone(), AiPricing::testing()),
+            PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing()),
             NoOpPaymentGateway,
-            AiPricing::testing(),
+            crate::pricing_fixture::pricing(),
         )
         .with_enforcement(AiUsageEnforcement::Enabled),
         entitlements(pool),
@@ -66,10 +66,14 @@ async fn first_read(stream: &mut AiUsageStream) {
 /// `user` makes a counted model call: 6M input tokens of a $5/M model, $30
 /// at cost, past Premium's $20 test allowance.
 fn spend(pool: &PgPool, spender: &MacroUserIdStr<'static>) {
-    ai_usage::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Enabled).record(
+    ai_usage_outbound::composition::pg_recorder_with_enforcement(
+        pool.clone(),
+        AiUsageEnforcement::Enabled,
+    )
+    .record(
         UsageContext::new(AiFeature::Chat, spender.clone()).into_event(
             "claude-opus-5".into(),
-            ai_usage::UsageAmount::Tokens {
+            ai_usage_core::UsageAmount::Tokens {
                 input: 6_000_000,
                 output: 0,
                 cache_read: 0,
@@ -81,7 +85,10 @@ fn spend(pool: &PgPool, spender: &MacroUserIdStr<'static>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("entitlement_teams"))
+    fixtures(
+        path = "../../../../../accounts/teams/outbound/fixtures",
+        scripts("entitlement_teams")
+    )
 )]
 async fn a_teammates_counted_call_reaches_the_other_member_with_their_own_numbers(pool: PgPool) {
     let service = live_usage(&pool).await;
@@ -126,7 +133,10 @@ async fn a_teammates_counted_call_reaches_the_other_member_with_their_own_number
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("entitlement_teams"))
+    fixtures(
+        path = "../../../../../accounts/teams/outbound/fixtures",
+        scripts("entitlement_teams")
+    )
 )]
 async fn a_credit_purchase_reaches_every_seat_of_its_payer(pool: PgPool) {
     let service = live_usage(&pool).await;
@@ -139,9 +149,9 @@ async fn a_credit_purchase_reaches_every_seat_of_its_payer(pool: PgPool) {
     let billing = BillingServiceImpl::new(
         entitlements(&pool),
         PgUsageReader::new(pool.clone()),
-        PgBillingRepo::new(pool.clone(), AiPricing::testing()),
+        PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing()),
         NoOpPaymentGateway,
-        AiPricing::testing(),
+        crate::pricing_fixture::pricing(),
     )
     .with_change_publisher(std::sync::Arc::new(PgUsageChangePublisher::new(
         pool.clone(),

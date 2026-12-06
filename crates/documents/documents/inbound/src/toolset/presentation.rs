@@ -1,11 +1,6 @@
 //! Thin presentation AI adapters: typed access receipts enter the domain service.
 
 use super::DocumentToolContext;
-use documents_core::{
-    create::{NewDocumentMetadata, NonMarkdownFileType},
-    ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
-    presentation::{EditPreview, PresentationEditOutcome, RenderedSlides},
-};
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolCallError,
     ToolResult, transient_media::TransientImage,
@@ -15,7 +10,7 @@ use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
-    presentation::PresentationEditOutcome,
+    presentation::{EditPreview, PresentationEditOutcome, RenderedSlides},
 };
 use pptx_engine::EditOp;
 use schemars::JsonSchema;
