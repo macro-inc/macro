@@ -2,6 +2,8 @@ export default {
   // Fold control beside a document heading.
   collapseSection: 'Collapse section',
   expandSection: 'Expand section',
+  collapseToggle: 'Collapse toggle',
+  expandToggle: 'Expand toggle',
   // Callout block: its tone menu, opened from the callout's icon.
   calloutToneLabel: 'Callout style: {{tone}}',
   calloutToneInfo: 'Info',

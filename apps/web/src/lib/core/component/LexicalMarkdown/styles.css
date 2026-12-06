@@ -621,6 +621,59 @@ in a cell — move the indent inside the box so markers stay visible.
   margin-top: 0.5em;
 }
 
+.md-toggle {
+  position: relative;
+  padding-inline-start: 18px;
+}
+
+.md-toggle > .md-toggle-chevron,
+.md-toggle > .md-toggle-summary > .md-toggle-chevron {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: -5px;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.md-toggle-summary {
+  min-block-size: 24px;
+}
+
+:where(html[data-touch-device="true"]) details.md-toggle > .md-toggle-summary {
+  min-block-size: 44px;
+}
+
+:where(html[data-touch-device="true"]) details.md-toggle > .md-toggle-summary > .md-toggle-chevron {
+  inset-block-start: 10px;
+}
+
+details.md-toggle:not([open]) > .md-toggle-summary > .md-toggle-chevron > svg {
+  rotate: -90deg;
+}
+
+@media screen {
+  .md-toggle[data-open="false"]:not([data-find-revealed]) > :not(.md-toggle-chevron, .md-toggle-summary) {
+    display: none;
+  }
+
+  .md-toggle[data-find-revealed] > .md-toggle-chevron svg {
+    rotate: 0deg;
+  }
+}
+
+@media print {
+  .md-toggle > .md-toggle-chevron svg,
+  details.md-toggle:not([open]) > .md-toggle-summary > .md-toggle-chevron > svg {
+    rotate: 0deg;
+  }
+
+  details.md-toggle::details-content {
+    content-visibility: visible;
+  }
+}
+
 /*
 A ReplyTarget preview acts as a header for the message body that follows it, so
 pull the next block up close. This only shrinks the *following* block's top

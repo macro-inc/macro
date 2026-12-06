@@ -393,6 +393,14 @@ it; folding the section holding the caret moves the caret to the heading. Code:
 `LexicalMarkdown/plugins/heading-folds`, controls in
 `component/misc/HeadingFoldControls.tsx`.
 
+Type `>> ` at the start of a line to insert an open toggle with the caret in
+its title. Click its chevron or press Mod+Enter in its title or body to change
+the shared open state. Closing from the body moves the caret to the title.
+Enter splits an open title into a title and first body paragraph. In a closed
+title, Enter creates an open sibling. Backspace at the start of a title
+unwraps it and its body into separate blocks. Find reveals the body when it
+jumps to a match. Print and Markdown downloads show all toggle bodies.
+
 ## Callouts
 
 A callout is a tinted block of paragraphs and lists with an icon in its top

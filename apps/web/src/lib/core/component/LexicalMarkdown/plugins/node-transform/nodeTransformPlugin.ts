@@ -22,7 +22,11 @@ import {
   $setBlocksType,
 } from '@lexical/selection';
 import type { ElementName } from '@macro-inc/lexical-core';
-import { CalloutNode, CustomCodeNode } from '@macro-inc/lexical-core';
+import {
+  CalloutNode,
+  CustomCodeNode,
+  DetailsNode,
+} from '@macro-inc/lexical-core';
 import type {
   ElementNode,
   Klass,
@@ -42,6 +46,7 @@ import {
   $liftSelectionOutOfCallouts,
   $turnSelectionIntoCallout,
 } from '../callout/calloutSelection';
+import { INSERT_TOGGLE_COMMAND } from '../toggle/togglePlugin';
 
 createCommand();
 
@@ -63,11 +68,10 @@ export const NodeTransforms: Record<ElementName, () => ElementNode> = {
 export type NodeTransformType = keyof typeof NodeTransforms;
 
 /**
- * Everything NODE_TRANSFORM can turn a selection into. Callout wraps the
- * selected blocks instead of retyping each one, so it has no entry in
- * NodeTransforms and no place in the selection's element types.
+ * Callout and toggle wrap the selected blocks. They have no entry in
+ * NodeTransforms or in the selection's element types.
  */
-export type BlockTransformType = NodeTransformType | 'callout';
+export type BlockTransformType = NodeTransformType | 'callout' | 'toggle';
 
 const dependencies: Record<BlockTransformType, Klass<LexicalNode>> = {
   paragraph: ParagraphNode,
@@ -83,6 +87,7 @@ const dependencies: Record<BlockTransformType, Klass<LexicalNode>> = {
   'list-number': ListNode,
   'list-check': ListNode,
   callout: CalloutNode,
+  toggle: DetailsNode,
 } as const;
 
 export const NODE_TRANSFORM: LexicalCommand<BlockTransformType> =
@@ -110,6 +115,10 @@ function registerNodeTransform(editor: LexicalEditor) {
 
       if (!$isRangeSelection(selection)) {
         return false;
+      }
+
+      if (transform === 'toggle') {
+        return editor.dispatchCommand(INSERT_TOGGLE_COMMAND, undefined);
       }
 
       if (transform.includes('list')) {

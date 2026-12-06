@@ -51,7 +51,7 @@ function $blockOf(node: LexicalNode): LexicalNode | null {
 }
 
 /** The top-level blocks a selection touches, in document order. */
-function $selectedTopBlocks(selection: RangeSelection): LexicalNode[] {
+export function $selectedTopBlocks(selection: RangeSelection): LexicalNode[] {
   return $uniqueInOrder(
     $selectionNodes(selection).map((node) =>
       $isRootOrShadowRoot(node) ? null : node.getTopLevelElement()
