@@ -1,3 +1,5 @@
+#![deny(missing_docs)]
+
 //! Mock vendors for Connect's tests: one stateful OAuth server and MCP or API
 //! endpoint per live app, imitating that vendor's observed behaviour.
 //!

@@ -3,6 +3,7 @@ name = "connect_vendor_mock"
 version = "0.1.0"
 edition = "2024"
 publish = false
+description = "Test support: stateful mocks of the vendors Macro Connect connects to (OAuth server, MCP endpoint or REST API), in process or as the connect-vendor-mocks fleet binary."
 
 [[bin]]
 name = "connect-vendor-mocks"
@@ -13,11 +14,13 @@ axum = { workspace = true }
 base64 = { workspace = true }
 clap = { workspace = true }
 rand = { workspace = true }
+rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["net", "signal", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
 toml = { workspace = true }
 url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
