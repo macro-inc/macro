@@ -2,20 +2,17 @@ use uuid::Uuid;
 
 use super::*;
 
-const HARNESS: HarnessId =
-    HarnessId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0c0c));
-
-/// A running agent computer past its first start, macrod connected.
+/// A running agent computer past its first start, its guest daemon connected.
 fn running() -> ComputerState {
     ComputerState {
-        macrod_connected: true,
+        daemon_connected: true,
         ..crate::domain::fakes::state(Phase::Running)
     }
 }
 
 #[test]
-fn a_running_agent_past_its_first_start_is_redelivered_on_its_harness() {
-    assert_eq!(redeliverable(&running(), Some(HARNESS)), Ok(HARNESS));
+fn a_running_agent_past_its_first_start_is_redelivered() {
+    assert_eq!(redeliverable(&running()), Ok(()));
 }
 
 #[test]
@@ -31,10 +28,7 @@ fn a_computer_not_running_is_refused() {
         },
     ] {
         let state = ComputerState { phase, ..running() };
-        assert_eq!(
-            redeliverable(&state, Some(HARNESS)),
-            Err(NotRedeliverable::NotRunning)
-        );
+        assert_eq!(redeliverable(&state), Err(NotRedeliverable::NotRunning));
     }
 }
 
@@ -45,25 +39,18 @@ fn an_agent_still_starting_for_the_first_time_is_refused() {
         awaiting_agent: true,
         ..running()
     };
-    assert_eq!(
-        redeliverable(&state, Some(HARNESS)),
-        Err(NotRedeliverable::FirstStart)
-    );
+    assert_eq!(redeliverable(&state), Err(NotRedeliverable::FirstStart));
 }
 
 #[test]
-fn a_computer_without_macrod_is_refused() {
+fn a_computer_without_its_guest_daemon_is_refused() {
     let disconnected = ComputerState {
-        macrod_connected: false,
+        daemon_connected: false,
         ..running()
     };
     assert_eq!(
-        redeliverable(&disconnected, Some(HARNESS)),
-        Err(NotRedeliverable::MacrodDisconnected)
-    );
-    assert_eq!(
-        redeliverable(&running(), None),
-        Err(NotRedeliverable::MacrodDisconnected)
+        redeliverable(&disconnected),
+        Err(NotRedeliverable::GuestDisconnected)
     );
 }
 

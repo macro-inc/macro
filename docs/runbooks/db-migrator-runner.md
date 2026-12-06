@@ -8,8 +8,7 @@ the only runner that reaches the databases, so it runs:
   every prod release (`release-production.yml`), both through
   `deploy_all_services.yml`;
 - `migrate-macro-db.yml`;
-- the roll-out jobs of `firecracker-image-rollout.yml` and
-  `agent-runtime-rollout.yml`.
+- the roll-out job of `firecracker-image-rollout.yml`.
 
 While it is down, nothing deploys: every deploy's migration waits for it.
 

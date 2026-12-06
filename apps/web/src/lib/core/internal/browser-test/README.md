@@ -178,3 +178,13 @@ It measures retained entry/queue bounds, not a full-app heap or native CallKit U
 This is synthetic UI/storage coverage, not whole-app memory acceptance, physical
 mobile hardware or a live-backend trace. Further Turso/OPFS coverage lives in
 `crates/client/cache-turso`.
+
+`/?call-sharing` mounts the real call Share dialog, forwarding composer, dropdowns,
+and link controls with production permission queries and GraphQL mutations. The
+browser supplies synthetic call metadata, saved sharing policy, channel previews,
+and write responses; app navigation and empty directory contexts are fixture inputs.
+Desktop and phone tests revoke a channel while preserving TEAM link access, require
+the selected scope to remain visible, and recover failed permission reads through
+Retry without presenting them as private. Failed background refreshes retain the last
+loaded policy alongside a retry notice. The cases also assert no browser page errors.
+This is backend-free UI coverage, not live authorization or message delivery testing.

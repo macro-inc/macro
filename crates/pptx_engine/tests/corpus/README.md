@@ -14,11 +14,34 @@ scripts/
   update_manifest.py     recomputes derived manifest fields; registers new wild files
   inspect_pptx.py        JSON feature inventory of a deck (used for manifest `features`)
   render_references.py   LibreOffice reference PNGs for pixel diffs
+  with_libreoffice.sh    runs a command with the pinned LibreOffice 24.2.7.2 and poppler (Nix)
+  scoreboard.py          appends a fidelity run's summary row to a Markdown scoreboard
 ```
 
 Requirements: Python 3.11 with `python-pptx` 1.0.2, `lxml`, `Pillow`, `XlsxWriter`; LibreOffice
 24.2 **with Impress** (`libreoffice-impress`; `libreoffice-core` alone cannot open PPTX) and
 poppler (`pdftoppm`, `pdfinfo`) for rendering.
+
+`scripts/with_libreoffice.sh CMD…` gets both from Nix (`nixpkgs/d98abf5…#libreoffice`, exactly
+24.2.7.2, and `#poppler_utils`) and runs CMD with `LD_LIBRARY_PATH` unset: the dev shell's newer
+glib makes `soffice.bin` fail to load (`GLIBC_ABI_GNU2_TLS not found`) on every deck. The `just
+pptx-*` recipes below use it.
+
+## Fidelity loop
+
+```sh
+just pptx-loop        # pptx-refs, then score and round-trip, then a scoreboard row
+just pptx-refs        # build the CLI, write fonts.conf, render references (unchanged decks skipped)
+just pptx-score       # score against the references; extra args go to `pptx_corpus score` (--update…)
+just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited deck
+```
+
+Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
+`report/report.html` (renders, references, diffs), `roundtrip/`, and `scoreboard.md`, which
+`pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM, slides
+below 0.7 and 0.8, score and round-trip results). `PPTX_JOBS` sets LibreOffice workers (4).
+`pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
+scoreboard row) when a reference render fails.
 
 ## manifest.json
 
@@ -127,10 +150,13 @@ python3 crates/pptx_engine/scripts/update_manifest.py --add wild/<name>.pptx \
 
 ## Reference renders
 
+`just pptx-refs` does this, writing to `PPTX_WORK`; by hand:
+
 ```sh
 cargo run --release -p pptx_engine --features cli --bin pptx_corpus -- \
   fontconfig --out /tmp/pptx-fonts.conf
-python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
+crates/pptx_engine/scripts/with_libreoffice.sh \
+  python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
   crates/pptx_engine/tests/corpus/*/*.pptx --jobs 6 --fontconfig /tmp/pptx-fonts.conf
 ```
 
@@ -144,13 +170,15 @@ the engine in *rendering*, not in which fallback font each picked. Without it,
 LibreOffice substitutes DejaVu Sans for any family it does not know (Tahoma,
 Corbel, Century Gothic…), which is much wider than those fonts and wraps text
 that PowerPoint fit; the baseline records which reference set it was scored
-against (`reference`).
+against (`reference`). The file does not include the host's `/etc/fonts`, so
+LibreOffice sees only the engine's fonts and its own: glyphs neither has fall
+back the same way on every machine, and references do not depend on the host.
 
 This writes `/tmp/pptx-refs/<stem>/slide-NNN.png` and `meta.json` (`slides`, `width`,
-`height`, `libreoffice_version`, `source_sha256`, `pdf_pages`, `expected_slides`). Hidden slides
-are exported. A deck is skipped while its `meta.json` matches the source hash and width. Each
-worker uses a private LibreOffice profile. The script warns when the PDF page count differs from the
-slide count. Write renders outside the repository.
+`height`, `libreoffice_version`, `source_sha256`, `pdf_pages`, `expected_slides`,
+`fontconfig_sha256`). Hidden slides are exported. A deck is skipped while its `meta.json` matches
+the source hash, width and fontconfig. Each worker uses a private LibreOffice profile. The script
+warns when the PDF page count differs from the slide count. Write renders outside the repository.
 
 LibreOffice is a *reference* renderer, not ground truth. Gaps seen in this corpus with 24.2:
 reflection, inner shadow, 3D bevel/extrusion, compound (`dbl`, `thickThin`…) and
@@ -182,7 +210,10 @@ were available, the SSIM and mismatched-pixel fraction against them.
   LibreOffice; decks still stored as Git LFS pointers are skipped.
 - `pptx_corpus score --refs /tmp/pptx-refs [--out /tmp/pptx-report]` renders
   the corpus, scores it against the references, and fails on any SSIM drop
-  beyond `--tolerance` (0.005) or changed fingerprint. `--out` writes our
+  beyond `--tolerance` (0.005) or changed fingerprint. It also fails when
+  `--refs` is not a directory, a slide has no reference PNG, or nothing was
+  scored, so a broken LibreOffice run cannot pass. Without `--refs` it checks
+  fingerprints only. `--out` writes our
   renders, the references, red-on-gray diffs, and `report.html`.
 - After a deliberate rendering change, record it with `--update`. The baseline
   is a ratchet: `--update` refuses to lower a slide's SSIM unless you pass

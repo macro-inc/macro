@@ -44,14 +44,15 @@ export class StaticImage {
 
   /**
    * The `<m-image>` tag that shows this image in an agent reply, a channel
-   * message or a Markdown document. Put it on a line of its own.
+   * message or a Markdown document. Put it on a line of its own. `alt` says
+   * what it shows, as a string or `{ alt }`.
    *
    * @readonly
    */
-  toMarkdown(alt = ''): string {
+  toMarkdown(alt: string | { readonly alt?: string } = ''): string {
     return wrapXml('m-image', {
       url: this.url,
-      alt,
+      alt: typeof alt === 'string' ? alt : (alt.alt ?? ''),
       srcType: 'sfs',
       id: this.id,
       width: this.width,

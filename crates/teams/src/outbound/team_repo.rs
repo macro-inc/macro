@@ -1,11 +1,12 @@
 //! Implementation for TeamRepository using MacroDB.
 use crate::domain::{
     model::{
-        AcceptedTeamInvite, CreateTeamError, DueInviteReminder, InviteUsersToTeamError,
-        PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError, RemovedTeamMember,
-        SeatPlan, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
-        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamMembers, TeamPlan, TeamRole,
-        TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain, normalize_team_slug,
+        AcceptedTeamInvite, AddedTeamMember, CreateTeamError, DueInviteReminder,
+        InviteUsersToTeamError, PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError,
+        RemovedTeamMember, SeatPlan, Team, TeamError, TeamInvite, TeamInviteDetails,
+        TeamInviteLinkTeam, TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamMembers,
+        TeamPlan, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain,
+        normalize_team_slug,
     },
     owned_entity_cleanup::ClearedTeam,
     team_repo::{TeamMembersService, TeamRepository},
@@ -263,6 +264,27 @@ impl TeamRepository for TeamRepositoryImpl {
         .await?;
 
         Ok(seat_included.unwrap_or(false))
+    }
+
+    #[tracing::instrument(skip(self, user_id), err)]
+    async fn is_team_agent(
+        &self,
+        team_id: &uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<bool, TeamError> {
+        let is_team_agent = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM team_agents WHERE user_id = $1 AND team_id = $2
+            ) AS "is_team_agent!"
+            "#,
+            user_id.as_ref(),
+            team_id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(is_team_agent)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -1044,12 +1066,13 @@ impl TeamRepository for TeamRepositoryImpl {
             is_agent: invite.try_get("is_agent")?,
         };
 
-        // Assign user to team_user
+        // Assign user to team_user. An agent account's seat is included:
+        // the team subscription never bills it.
         let team_member = sqlx::query(
             r#"
-            INSERT INTO team_user (team_id, user_id, team_role)
-            VALUES ($1, $2, $3)
-            RETURNING user_id, team_role, team_id, plan
+            INSERT INTO team_user (team_id, user_id, team_role, seat_included)
+            VALUES ($1, $2, $3, EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent"))
+            RETURNING user_id, team_role, team_id, plan, seat_included
             "#,
         )
         .bind(invite_snapshot.team_id)
@@ -1060,6 +1083,7 @@ impl TeamRepository for TeamRepositoryImpl {
 
         // bump seat count
         let team_id: uuid::Uuid = team_member.try_get("team_id")?;
+        let seat_included: bool = team_member.try_get("seat_included")?;
         TeamRepositoryImpl::bump_seat_count(&mut transaction, &team_id, 1).await?;
 
         // Remove team invite
@@ -1089,6 +1113,7 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(AcceptedTeamInvite {
             member,
             invite: invite_snapshot,
+            seat_included,
         })
     }
 
@@ -1956,26 +1981,34 @@ impl TeamRepository for TeamRepositoryImpl {
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
         seat_included: bool,
-    ) -> Result<Option<TeamMember<'static>>, TeamError> {
+    ) -> Result<Option<AddedTeamMember<'static>>, TeamError> {
         let mut transaction = self.pool.begin().await?;
 
-        let inserted = sqlx::query!(
+        // An agent account's seat is included: the team subscription never
+        // bills it.
+        let inserted = sqlx::query_scalar!(
             r#"
             INSERT INTO team_user (team_id, user_id, team_role, seat_included)
-            VALUES ($1, $2, 'member', $3)
+            VALUES (
+                $1,
+                $2,
+                'member',
+                $3 OR EXISTS (SELECT 1 FROM "User" WHERE id = $2 AND "isAgent")
+            )
             ON CONFLICT DO NOTHING
+            RETURNING seat_included
             "#,
             team_id,
             user_id.as_ref(),
             seat_included,
         )
-        .execute(&mut *transaction)
+        .fetch_optional(&mut *transaction)
         .await?;
 
         // Already a member — nothing was added, so don't touch the invite or seat count.
-        if inserted.rows_affected() == 0 {
+        let Some(seat_included) = inserted else {
             return Ok(None);
-        }
+        };
 
         let user_email = user_id.email_part().lowercase();
         sqlx::query!(
@@ -1993,11 +2026,14 @@ impl TeamRepository for TeamRepositoryImpl {
 
         transaction.commit().await?;
 
-        Ok(Some(TeamMember {
-            team_id: *team_id,
-            user_id: user_id.clone().into_owned(),
-            role: TeamRole::Member,
-            plan: SeatPlan::Premium,
+        Ok(Some(AddedTeamMember {
+            member: TeamMember {
+                team_id: *team_id,
+                user_id: user_id.clone().into_owned(),
+                role: TeamRole::Member,
+                plan: SeatPlan::Premium,
+            },
+            seat_included,
         }))
     }
 

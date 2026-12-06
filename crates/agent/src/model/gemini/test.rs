@@ -366,6 +366,80 @@ async fn streaming_replays_tool_names_with_no_tools() {
     assert_replayed_tool_names(true).await;
 }
 
+/// History from a turn without replay state goes to Gemini unsigned, through
+/// `to_rig_messages`. Its MCP calls and their results must name the tool as
+/// the request declares it: under the bare name Gemini started writing its own
+/// calls to the undeclared name, as reply text (`call:default_api:ExecuteCode{...}`).
+#[tokio::test]
+async fn unsigned_mcp_history_names_the_declared_tool() {
+    use crate::types::{AssistantMessagePart as Part, ChatMessage, ChatMessageContent, Role};
+    const DECLARED: &str = "mcp__macro_internal__ExecuteCode";
+    let transport = CaptureTransport::default();
+    let client = gemini::Client::builder()
+        .api_key("test-google-key")
+        .http_client(transport.clone())
+        .build()
+        .unwrap();
+    let model = GeminiModel::new(
+        Model::try_from("google/gemini-4-hydrogen").unwrap(),
+        Arc::new(client),
+    );
+    let parts = vec![
+        Part::McpToolCall {
+            name: "ExecuteCode".into(),
+            service: "macro_internal".into(),
+            display_name: Some("Execute code".into()),
+            id: "call-a".into(),
+            json: json!({"acting_as": "requester", "source": "export async function main() {}"}),
+        },
+        Part::ToolCallResponseJson {
+            name: DECLARED.into(),
+            id: "call-a".into(),
+            json: json!({"status": "succeeded"}),
+        },
+        Part::Text {
+            text: "Done.".into(),
+        },
+    ];
+    let mut messages = vec![Message::user("Update my tasks")];
+    messages.extend(crate::to_rig_messages(&[ChatMessage {
+        role: Role::Assistant,
+        content: ChatMessageContent::AssistantMessageParts(parts),
+        attachments: None,
+    }]));
+    messages.push(Message::user("Now the other projects"));
+    let mut request = request();
+    request.chat_history = rig_core::OneOrMany::many(messages).unwrap();
+    request.tools = vec![ToolDefinition {
+        name: DECLARED.into(),
+        description: "Run a program against the Macro SDK.".into(),
+        parameters: json!({"type": "object", "properties": {"source": {"type": "string"}}}),
+    }];
+    request.additional_params = None;
+    request.tool_choice = None;
+    request.output_schema = None;
+    let mut stream = model.completion().stream(request).await.unwrap();
+    let _ = stream.next().await;
+
+    let captured = transport.0.lock().unwrap();
+    let body = &captured[0].1;
+    let declared: Vec<&Value> = body["tools"][0]["functionDeclarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|declaration| &declaration["name"])
+        .collect();
+    assert_eq!(declared, vec![&json!(DECLARED)]);
+    assert_eq!(
+        body["contents"][1]["parts"][0]["functionCall"]["name"],
+        DECLARED
+    );
+    assert_eq!(
+        body["contents"][2]["parts"][0]["functionResponse"]["name"],
+        DECLARED
+    );
+}
+
 #[tokio::test]
 async fn gemini_4_blocks_the_sdk_request_dump_when_trace_is_enabled() {
     use tracing::instrument::WithSubscriber;
