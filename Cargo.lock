@@ -5499,6 +5499,88 @@ dependencies = [
 ]
 
 [[package]]
+name = "connect_accounts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "connect_client",
+ "connect_core",
+ "connect_site",
+ "email_address",
+ "html-escape",
+ "rand 0.9.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_admin"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "connect_core",
+ "connect_registry",
+ "connect_site",
+ "email_address",
+ "hmac 0.12.1",
+ "html-escape",
+ "rand 0.9.4",
+ "serde",
+ "sha1 0.10.6",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_api_connectors"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "connect_core",
+ "connect_gateway",
+ "connect_registry",
+ "connect_site",
+ "connect_vendor_mock",
+ "futures",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
 name = "connect_client"
 version = "0.1.0"
 dependencies = [
@@ -5517,6 +5599,84 @@ dependencies = [
  "wiremock",
  "workspace-hack",
  "zeroize",
+]
+
+[[package]]
+name = "connect_connections"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "aws-sdk-kms",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "connect_client",
+ "connect_core",
+ "connect_registry",
+ "connect_site",
+ "http 1.4.0",
+ "opentelemetry",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "url",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "connect_client",
+ "reqwest 0.13.4",
+ "rootcause",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "url",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_gateway"
+version = "0.1.0"
+dependencies = [
+ "async-stream",
+ "async-trait",
+ "axum",
+ "bytes",
+ "connect_client",
+ "connect_core",
+ "connect_registry",
+ "futures",
+ "http-body-util",
+ "opentelemetry",
+ "opentelemetry-http",
+ "reqwest 0.13.4",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -5542,23 +5702,18 @@ name = "connect_platform"
 version = "0.1.0"
 dependencies = [
  "aws-config",
- "hmac 0.12.1",
  "http 1.4.0",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
- "rand 0.9.4",
  "serde_json",
- "sha1 0.10.6",
- "subtle",
  "thiserror 2.0.18",
  "tower-http",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -5575,11 +5730,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "connect_service"
+name = "connect_server"
 version = "0.1.0"
 dependencies = [
- "aes-gcm 0.10.3",
- "async-stream",
  "async-trait",
  "aws-sdk-kms",
  "aws-sdk-sesv2",
@@ -5587,18 +5740,21 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
- "clap",
+ "connect_accounts",
+ "connect_admin",
+ "connect_api_connectors",
  "connect_client",
+ "connect_connections",
+ "connect_core",
+ "connect_gateway",
  "connect_platform",
  "connect_registry",
+ "connect_site",
+ "connect_store",
  "connect_vendor_mock",
- "email_address",
  "futures",
  "html-escape",
- "http 1.4.0",
  "http-body-util",
- "opentelemetry",
- "opentelemetry-http",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -5607,18 +5763,68 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
- "strum 0.27.2",
- "subtle",
- "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
- "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
  "utoipa",
  "uuid",
  "wiremock",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "connect_service"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "connect_platform",
+ "connect_registry",
+ "connect_server",
+ "rootcause",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connect_site"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "connect_client",
+ "connect_registry",
+ "html-escape",
+ "sha2 0.10.9",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connect_store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "connect_accounts",
+ "connect_admin",
+ "connect_api_connectors",
+ "connect_connections",
+ "connect_core",
+ "connect_registry",
+ "rand 0.9.4",
+ "rootcause",
+ "sha2 0.10.9",
+ "sqlx",
+ "subtle",
+ "tokio",
+ "tracing",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]

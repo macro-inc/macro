@@ -8,35 +8,39 @@ grants in Connect's own Postgres database.
 
 ## Start here
 
-- `src/main.rs`: router, customer auth middleware, catalog response, OpenAPI, CLI, and startup. Customer-facing wire types come from `connect_client::wire`; catalog OAuth labels derive from registry registration.
-- `src/accounts.rs`, `src/domain/accounts.rs`, `src/outbound/account_store.rs`: customer self-service (`/v1/account*`), the operator API (`/v1/operator/*`), and request metering.
-- `src/mcp.rs`: customer-authenticated MCP gateway, streaming response, and retry handling.
-- `src/mcp/api_connector.rs`, `src/mcp/api_connector/google_drive.rs`, `src/outbound/google_drive.rs`: Connect's own MCP server for `connector = "api"` apps, over the vendor's REST API.
-- `src/domain.rs` and `src/domain/oauth.rs`: connection and OAuth use cases,
-  redirect-origin policy, grant cipher, and repository ports.
-- `src/outbound.rs` and `src/outbound/oauth*.rs`: Connect Postgres repository,
-  vendor OAuth adapter, and KMS/local envelope encryption.
-- `src/outbound/oauth/discovery.rs`: vendor authorization server discovery,
-  Connect's own (rmcp 3 refuses issuers Connect takes by origin); rmcp is
-  used for client registration and authorization URLs only.
-- `src/outbound/mcp.rs`: shared vendor HTTP client and trace propagation for the gateway.
-- `migrations/`: Connect-only SQLx schema.
-- `pages/`: body fragments of the homepage, privacy policy and terms (`/`, `/privacy`, `/terms`, which vendor app reviews link to), and Slack page, plus `site.css` and `llms.txt`, all rendered through `src/site.rs`, the one layout: a page of the site calls `site::page`, a page of a connect flow `site::bare`.
-- `src/signup.rs`, `src/signup/page.rs`: self-serve signup (`/v1/signup`, `/signup`), open only where `CONNECT_SIGNUP_DAILY_LIMIT` is set. Email is the only required field; per-IP, per-email, and daily limits answer 429 `signup_limit`. Open signup needs `CONNECT_ADMIN_EMAIL_FROM` (startup fails without it).
-- `src/email_verification.rs`: the single-use link signup mails (`/verify`), resends (`POST /v1/account/email/verification`), and the `email_unverified` gate (`require_verified_email` in `main.rs`) on connect sessions, token export, and the gateway.
-- `src/catalog_page.rs`: public `/catalog` page, rendered from the entries the API serves. No user data.
-- `src/admin.rs`, `src/outbound/admin_store.rs`, `src/outbound/ses.rs`: read-only `/admin` page, its Postgres, and the SES mailer (admin codes and verification links).
-- `Dockerfile`: multi-stage standalone container build from the repository root.
+- `src/main.rs`: the binary: arguments, config, telemetry, dispatch.
+- `crates/connect_server`: config (`config.rs`), the router composed from each
+  context's (`router.rs`), OpenAPI (`openapi.rs`), startup (`run.rs`), the CLI
+  subcommands (`cli.rs`), vendor mocks, the SES mailer, and the whole-app tests.
+- `crates/connect_accounts`: customer self-service (`/v1/account*`), the
+  operator API's customer routes, metering, signup and email verification.
+- `crates/connect_connections`: the catalog, connect sessions and pages,
+  vendor OAuth and its callbacks (`outbound/oauth/discovery.rs` is Connect's
+  own authorization server discovery), grant encryption and refresh, a
+  customer's connections and users, and the connect funnel.
+- `crates/connect_gateway`: the customer-authenticated MCP gateway, streaming
+  responses, retries, and the shared vendor MCP client.
+- `crates/connect_api_connectors`: Connect's own MCP servers for
+  `connector = "api"` apps over the vendor's REST API, and Slack App Homes.
+- `crates/connect_admin`: the read-only `/admin` page and the operator API's
+  two factors (operator keys, TOTP).
+- `crates/connect_site`: the one layout (`render::page` for a page of the site,
+  `render::bare` for a connect flow), `pages/`, `/catalog`, security headers.
+- `crates/connect_store`: `migrations/` (Connect-only SQLx schema) and every
+  query, behind each context's storage port.
+- `crates/connect_core`: the domain error, shared values, ports between
+  contexts, the vendor retry policy.
 - `../../crates/connect_registry/src/lib.rs`: embedded app model and validation.
 
 ## Scope
 
-- Owns: HTTP routes, customer accounts and keys, usage, connections, and encrypted grants for the Connect API.
-- Not here: registry authoring → `connect_registry`; platform setup → `connect_platform`.
+- Owns: the `connect_api` binary.
+- Not here: registry authoring → `connect_registry`; platform setup →
+  `connect_platform`; everything else → the crates above.
 
 ## Boundaries
 
-- Depends on: `connect_registry`, `connect_platform`, `connect_client::wire`, third-party crates, and generated `workspace-hack`.
+- Depends on: `connect_server`, `connect_registry`, `connect_platform`.
 - Used by: public HTTP clients.
 
 ## Recipes
@@ -125,8 +129,8 @@ grants in Connect's own Postgres database.
 
 ## Checks
 
-- `cargo nextest run --all-features -p connect_service`
-- `cargo clippy -p connect_service --all-features --all-targets -- -D warnings`
+- `cargo nextest run -p connect_server` (and each context crate)
+- `cargo clippy -p connect_server -p connect_service --all-targets -- -D warnings`
 
 ## Gotchas
 

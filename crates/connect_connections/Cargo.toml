@@ -1,0 +1,58 @@
+[package]
+name = "connect_connections"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["inbound", "outbound"]
+inbound = [
+  "dep:axum",
+  "dep:connect_client",
+  "dep:connect_site",
+  "connect_core/inbound",
+]
+outbound = [
+  "dep:aes-gcm",
+  "dep:aws-sdk-kms",
+  "dep:http",
+  "dep:reqwest",
+  "dep:rmcp",
+  "connect_core/outbound",
+]
+# Short refresh pauses, and the connect pages and callback items, for the
+# whole-app tests in other crates.
+test-support = ["connect_core/test-support", "inbound"]
+
+[dependencies]
+aes-gcm = { workspace = true, optional = true }
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+connect_client = { path = "../connect_client", optional = true }
+connect_core = { path = "../connect_core", default-features = false }
+connect_registry = { path = "../connect_registry" }
+connect_site = { path = "../connect_site", optional = true }
+http = { workspace = true, optional = true }
+opentelemetry = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true, optional = true }
+rmcp = { workspace = true, features = ["auth"], optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+zeroize = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
