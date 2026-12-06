@@ -1097,7 +1097,7 @@ one-time ~6 MB module download.
 in project create menus and the mobile create sheet) makes a blank 16:9
 deck through `POST /documents/create_presentation` and opens it. It is
 behind the `enable-pptx-create` PostHog flag, off by default everywhere
-(`ENABLE_PPTX_CREATE` overrides it locally), and also needs
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
 `enable-pptx-editor`.
 
 Layout and test hooks:
