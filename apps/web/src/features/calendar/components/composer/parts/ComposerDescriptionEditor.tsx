@@ -6,6 +6,7 @@ import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/se
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, TextField } from '@ui';
 import { CLEAR_HISTORY_COMMAND } from 'lexical';
+import { untrack } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
@@ -28,12 +29,16 @@ export function ComposerDescriptionEditor(
   props: ComposerDescriptionEditorProps
 ) {
   const model = useCalendarComposer();
+  // The draft's text when this editor loaded it, and that text as the editor
+  // exports it: editing back to the export restores the text as it was.
+  const original = untrack(() => props.initialValue);
   let loaded: string | undefined;
   let field: HTMLDivElement | undefined;
   const config = buildConfig('calendar')
     .withAppLinkResolver(props.resolveAppLink)
     .withMentions()
     .withEmojis()
+    .withLinks()
     .withCode()
     .withHistory()
     // Opening the field continues the text: the caret goes to its end.
@@ -42,7 +47,7 @@ export function ComposerDescriptionEditor(
       const value = exportCalendarDescription(config.lexical);
       model.controller.setField(
         'description',
-        value === loaded ? props.initialValue : value
+        value === loaded ? original : value
       );
     })
     // A form field: Tab and Shift+Tab move to the next or previous control
@@ -76,7 +81,7 @@ export function ComposerDescriptionEditor(
           const editor = config.lexical;
           setEditorStateFromHtml(
             editor,
-            calendarDescriptionToEditorHtml(props.initialValue)
+            calendarDescriptionToEditorHtml(original)
           );
           editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
           loaded = exportCalendarDescription(editor);
