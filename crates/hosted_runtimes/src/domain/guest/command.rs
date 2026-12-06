@@ -12,6 +12,7 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use teammate_guest_protocol::command::{
@@ -128,6 +129,54 @@ pub trait GuestCommandStore: Send + Sync + 'static {
         computer_id: ComputerId,
         capabilities: &[Capability],
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// How long a finished command's row is kept, unless it is its computer's
+/// newest of its capability.
+pub const RETENTION: chrono::Duration = chrono::Duration::days(7);
+/// Rows one retention batch deletes, in its own short transaction.
+const RETENTION_BATCH: u32 = 1000;
+
+/// Deletes the rows of commands past their retention.
+pub trait GuestCommandRetention: Send + Sync {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Delete up to `limit` commands whose outcome was recorded before
+    /// `before`, never a computer's newest command of a capability nor one
+    /// still without an outcome; returns how many. Concurrent calls each
+    /// skip the rows another is deleting.
+    fn delete_finished(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+}
+
+/// Delete every command past [`RETENTION`] at `now`, a batch at a time until
+/// a batch comes back short, so no transaction holds its locks for long.
+#[tracing::instrument(
+    name = "teammates.guest.command_retention",
+    skip_all,
+    fields(deleted = tracing::field::Empty),
+    err
+)]
+pub async fn prune<Store: GuestCommandRetention>(
+    store: &Store,
+    now: DateTime<Utc>,
+) -> Result<u64, Store::Err> {
+    let before = now - RETENTION;
+    let mut deleted = 0;
+    loop {
+        let batch = store.delete_finished(before, RETENTION_BATCH).await?;
+        deleted += batch;
+        if batch < u64::from(RETENTION_BATCH) {
+            break;
+        }
+    }
+
+    tracing::Span::current().record("deleted", deleted);
+    Ok(deleted)
 }
 
 /// What a waiter hears about a command.

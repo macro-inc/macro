@@ -4,7 +4,7 @@ use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 
 use super::*;
 use crate::domain::enrollment::{EnrollmentGeneration, GuestSecret};
-use crate::domain::guest::command::{GuestCommandStore, GuestPresence, Sent, SentCommand};
+use crate::domain::guest::command::{self, GuestCommandStore, GuestPresence, Sent, SentCommand};
 use crate::domain::guest::{
     ClaimVerdict, GuestClaim, GuestConnection, GuestConnectionId, GuestCredential,
     GuestCredentialId, GuestStore, HarnessReplica, StoredCredential,
@@ -524,4 +524,63 @@ async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(first_ack, second_ack);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn retention_deletes_old_finished_commands_but_each_kinds_newest(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let other_computer = bought(&repo, 2).await;
+    let old_update = Uuid::from_u128(0x1);
+    let older_update = Uuid::from_u128(0x2);
+    let recent_update = Uuid::from_u128(0x3);
+    let in_flight_status = Uuid::from_u128(0x4);
+    let newest_status = Uuid::from_u128(0x5);
+    let other_computers_update = Uuid::from_u128(0x6);
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime_guest_command
+            (id, computer_id, capability, deadline_ms, sent_at, outcome, outcome_at)
+        VALUES
+            ($1, $7, 'runtimeUpdate', 60000, $9::timestamptz - interval '9 days', '{}', $9 - interval '9 days'),
+            ($2, $7, 'runtimeUpdate', 60000, $9 - interval '10 days', '{}', $9 - interval '10 days'),
+            ($3, $7, 'runtimeUpdate', 60000, $9 - interval '1 day', '{}', $9 - interval '1 day'),
+            ($4, $7, 'runtimeStatus', 60000, $9 - interval '20 days', NULL, NULL),
+            ($5, $7, 'runtimeStatus', 60000, $9 - interval '15 days', '{}', $9 - interval '15 days'),
+            ($6, $8, 'runtimeUpdate', 60000, $9 - interval '30 days', '{}', $9 - interval '30 days')
+        "#,
+        old_update,
+        older_update,
+        recent_update,
+        in_flight_status,
+        newest_status,
+        other_computers_update,
+        computer.id.as_uuid(),
+        other_computer.id.as_uuid(),
+        now(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let guests = PgGuests::new(pool.clone());
+    assert_eq!(command::prune(&guests, now()).await.unwrap(), 2);
+    // A second round, as another replica's, finds nothing more.
+    assert_eq!(command::prune(&guests, now()).await.unwrap(), 0);
+
+    let kept = sqlx::query_scalar!("SELECT id FROM hosted_runtime_guest_command ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        kept,
+        vec![
+            recent_update,
+            in_flight_status,
+            newest_status,
+            other_computers_update
+        ]
+    );
 }

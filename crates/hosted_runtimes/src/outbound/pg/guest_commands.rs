@@ -1,13 +1,14 @@
 //! Postgres adapter for [`GuestCommandStore`]: `hosted_runtime_guest_command`,
 //! and the presence row commands are routed by.
 
+use chrono::{DateTime, Utc};
 use teammate_guest_protocol::command::{Capability, GuestOutcome};
 use uuid::Uuid;
 
 use super::PgComputerError;
 use super::guests::{PgGuests, wire_name};
 use crate::domain::guest::command::{
-    GuestCommandStore, GuestPresence, RecordedFrame, Sent, SentCommand,
+    GuestCommandRetention, GuestCommandStore, GuestPresence, RecordedFrame, Sent, SentCommand,
 };
 use crate::domain::guest::{GuestConnectionId, HarnessReplica};
 use crate::domain::ids::ComputerId;
@@ -209,5 +210,58 @@ impl GuestCommandStore for PgGuests {
         .fetch_one(&self.pool)
         .await?;
         Ok(unsettled)
+    }
+}
+
+impl GuestCommandRetention for PgGuests {
+    type Err = PgComputerError;
+
+    #[tracing::instrument(skip_all, fields(deleted = tracing::field::Empty), err)]
+    async fn delete_finished(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<u64, PgComputerError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query!("SET LOCAL lock_timeout = '1s'")
+            .execute(&mut *transaction)
+            .await?;
+
+        // Oldest outcomes first (`..._outcome_at_idx`). A command is its
+        // computer's newest of its capability unless one was sent after it
+        // (`..._kind_sent_idx`); that one, finished or not, is kept.
+        let deleted = sqlx::query!(
+            r#"
+            WITH expired AS (
+                SELECT command.id
+                FROM hosted_runtime_guest_command AS command
+                WHERE command.outcome_at < $1
+                    AND EXISTS (
+                        SELECT 1 FROM hosted_runtime_guest_command AS newer
+                        WHERE newer.computer_id = command.computer_id
+                            AND newer.capability = command.capability
+                            AND (newer.sent_at, newer.id) > (command.sent_at, command.id)
+                    )
+                ORDER BY command.outcome_at
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+            )
+            DELETE FROM hosted_runtime_guest_command AS command
+            USING expired
+            WHERE command.id = expired.id
+            "#,
+            before,
+            i64::from(limit),
+        )
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+        transaction.commit().await?;
+
+        tracing::Span::current().record("deleted", deleted);
+        Ok(deleted)
     }
 }
