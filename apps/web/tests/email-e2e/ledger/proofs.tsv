@@ -846,7 +846,7 @@ STL-020	The empty Spam list's title "No spam" is replaced by "Nothing here" in E
 STL-021	the empty list's title "Trash is empty" is changed in src/features/email-view/components/EmailEmptyState.tsx
 STL-022	not shown as the row says (No email yet): its rendering is switched off or changed in src/features/email-view/components/EmailEmptyState.tsx
 STL-023	The mail list's `showsTutorial` condition is made false on the Signal tab in EmailList.tsx, so the "Learn how to use Macro Mail" row is not rendered above the list.
-STL-024	not shown as the row says ("Load More" row; its button busy, with a spinner, while a page loads): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
+STL-024	not shown as the row says ("Load More" row; its button busy and disabled while a page loads): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
 STL-025	The inbox selector in the Email sidebar (InboxAccountGroup in EmailInboxSelector.tsx) labels one chosen inbox "1 inbox" instead of its address.
 STL-026	The reading pane button's aria-label when the pane is on is "Reading pane" instead of "Hide reading pane" in EmailControls.tsx.
 STL-027	The filter button's active-count badge is not rendered in EmailControls.tsx.

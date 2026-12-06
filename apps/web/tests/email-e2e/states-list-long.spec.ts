@@ -1,7 +1,7 @@
 // What a list longer than a page shows at its end: the Load More row, whose
-// button spins and is busy while the next page is on its way, and offers
-// Load More again once that page failed; and what Next item says on the last
-// thread of a page whose next page fails.
+// button is busy and cannot be pressed while the next page is on its way and
+// can be pressed again once that page failed; and what Next item says on the
+// last thread of a page whose next page fails.
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
@@ -70,8 +70,7 @@ test.describe('the end of a long list of a Gmail inbox', () => {
     );
     // The cursor near the end of the list asks for the next page.
     await page.keyboard.press('End');
-    await expect.poll(() => nextPage.count()).toBeGreaterThan(0);
-    // A loading button keeps its name and shows a spinner in place of it.
+    await nextPage.arrived;
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeDisabled();
     await expect(more.getByRole('gridcell')).toHaveAttribute(
