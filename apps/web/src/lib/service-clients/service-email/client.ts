@@ -53,6 +53,7 @@ import type {
   GetThreadResponse,
   ImapConnectRequest,
   ImapConnectResponse,
+  ImapDiscoverRequest,
   ImapSuggestion,
   InitConflictResponse,
   InitResponse,
@@ -633,12 +634,17 @@ export const emailClient = {
     return emailFetch<ImapSuggestion>('/email/links/suggestion', { signal });
   },
 
-  imapDiscover(signal: AbortSignal, parentSpan?: Span) {
+  imapDiscover(
+    request: ImapDiscoverRequest,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
     return fetchWithToken<Discovery, ImapConnectionErrorCode>(
       `${emailHost}/email/links/imap/discover`,
       {
         errorResponseHandler: imapConnectionError,
         method: 'POST',
+        body: JSON.stringify(request),
         signal,
         trace: { parentSpan },
       }

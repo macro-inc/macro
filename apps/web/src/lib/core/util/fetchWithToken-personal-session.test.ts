@@ -41,6 +41,7 @@ it('sends the user session credential when IMAP linking runs in bearer mode', as
   const result = await emailClient.imapConnect(
     {
       requestId: '00000000-0000-4000-8000-000000000001',
+      emailAddress: 'owner@example.net',
       imap: login,
       smtp: login,
       confirmedHosts: [login.endpoint.host],

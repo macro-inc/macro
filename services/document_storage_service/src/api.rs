@@ -547,6 +547,14 @@ fn api_router(state: ApiContext) -> Router {
             "/passwords/agent",
             passwords::inbound::agent_router::agent_router(state.passwords_agent_state.clone()),
         )
+        .nest(
+            "/agent-approvals/agent",
+            agent_approvals::inbound::router::agent_router(state.agent_approvals_state.clone()),
+        )
+        .nest(
+            "/agent-requests/approvals",
+            agent_approvals::inbound::router::card_router(state.agent_approvals_state.clone()),
+        )
         .layer(axum::middleware::from_fn_with_state(
             (
                 state.clone(),

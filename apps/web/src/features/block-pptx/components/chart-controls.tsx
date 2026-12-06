@@ -768,7 +768,7 @@ export function ChartDesignTab(props: {
           data-testid="pptx-chart-edit-data"
           onClick={props.onEditData}
         >
-          <TableIcon />
+          <TableIcon class="size-4" />
           Edit data
         </RibbonTextButton>
       </RibbonGroup>
