@@ -69,7 +69,7 @@ impl ImapMailboxGateway {
             return Ok(());
         }
         self.health
-            .prune_internal_keyword_labels(mailbox.link_id)
+            .prune_internal_keyword_labels(mailbox)
             .await
             .map_err(unavailable)
     }
@@ -163,10 +163,9 @@ impl MailboxGateway for ImapMailboxGateway {
     #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
     async fn folders(&self, mailbox: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         let result = self.engine.folders(binding(mailbox), self.class).await;
-        let listed = self.record(mailbox, result).await?;
-        // Convergent cleanup; a failure is retried by the next catalog pass.
-        let _ = self.prune_internal_keyword_tags(mailbox).await;
-        let folders = listed
+        let folders = self
+            .record(mailbox, result)
+            .await?
             .into_iter()
             .map(|folder| {
                 Ok(MailFolder {
@@ -265,6 +264,10 @@ impl MailboxGateway for ImapMailboxGateway {
     }
     async fn admitted_requests(&self, _mailbox: MailboxKey) -> Option<u64> {
         None
+    }
+    async fn after_catalog(&self, mailbox: MailboxKey) {
+        // Convergent cleanup; a failure is retried by the next catalog pass.
+        let _ = self.prune_internal_keyword_tags(mailbox).await;
     }
 }
 

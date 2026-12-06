@@ -300,12 +300,40 @@ fn settings(gmail_extensions: bool) -> serde_json::Value {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_catalog_pass_removes_dollar_keywords_imported_as_tags_without_writing_to_the_server(
+async fn a_catalog_pass_removes_dollar_keywords_imported_as_tags_and_reindexes_without_writing_to_the_server(
     db: PgPool,
 ) {
     let (link, message) = imap_link_with_tags(&db).await;
+    // More `$` rows than one cleanup transaction takes.
+    let thread = sqlx::query_scalar!(
+        "SELECT thread_id FROM email_messages WHERE id = $1",
+        message
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    for _ in 0..150 {
+        let other = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO email_messages (id, thread_id, link_id) VALUES ($1, $2, $3)",
+            other,
+            thread,
+            link
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"INSERT INTO email_message_labels (message_id, label_id)
+                SELECT $1, id FROM email_labels WHERE link_id = $2 AND provider_label_id = '$HasAttachment'"#,
+            other,
+            link
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
     let engine = FakeImapEngine::new();
-    engine.reply("folders", Ok(serde_json::json!([])));
     engine.reply("mail_settings", Ok(settings(false)));
     let mailbox = MailboxKey {
         link_id: link,
@@ -313,16 +341,25 @@ async fn a_catalog_pass_removes_dollar_keywords_imported_as_tags_without_writing
         grant_generation: 1,
     };
     gateway(engine.clone(), db.clone())
-        .folders(mailbox)
-        .await
-        .unwrap();
+        .after_catalog(mailbox)
+        .await;
     let hello = vec!["hello".to_owned()];
     assert_eq!(tag_names(&db, link, message).await, (hello.clone(), hello));
     assert!(engine.calls_to("apply").is_empty());
+    // The thread's labels changed, so it is refreshed and reindexed.
+    let reindexed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_projection_outbox
+            WHERE link_id = $1 AND payload->>'kind' = 'organization' AND payload->>'thread_id' = $2"#,
+        link,
+        thread.to_string()
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(reindexed >= 1);
 
     // Converged: the next pass reads nothing from the engine.
-    engine.reply("folders", Ok(serde_json::json!([])));
-    gateway(engine.clone(), db).folders(mailbox).await.unwrap();
+    gateway(engine.clone(), db).after_catalog(mailbox).await;
     assert_eq!(engine.calls_to("mail_settings").len(), 1);
 }
 
@@ -330,8 +367,6 @@ async fn a_catalog_pass_removes_dollar_keywords_imported_as_tags_without_writing
 async fn a_gmail_inbox_keeps_its_dollar_labels_and_its_server_is_read_once(db: PgPool) {
     let (link, message) = imap_link_with_tags(&db).await;
     let engine = FakeImapEngine::new();
-    engine.reply("folders", Ok(serde_json::json!([])));
-    engine.reply("folders", Ok(serde_json::json!([])));
     engine.reply("mail_settings", Ok(settings(true)));
     let mailbox = MailboxKey {
         link_id: link,
@@ -340,9 +375,8 @@ async fn a_gmail_inbox_keeps_its_dollar_labels_and_its_server_is_read_once(db: P
     };
     for _ in 0..2 {
         gateway(engine.clone(), db.clone())
-            .folders(mailbox)
-            .await
-            .unwrap();
+            .after_catalog(mailbox)
+            .await;
     }
     let all = ["$HasAttachment", "$X-ME-Annot-2", "hello"]
         .map(String::from)

@@ -454,6 +454,11 @@ pub trait MailboxGateway: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<MailboxMessage>, EmailApiError>> + Send;
     /// Provider requests admitted for the mailbox's sync generation, when known.
     fn admitted_requests(&self, mailbox: MailboxKey) -> impl Future<Output = Option<u64>> + Send;
+    /// Housekeeping after the folder-catalog stream committed a pass; only
+    /// that stream calls it, never a user request.
+    fn after_catalog(&self, _mailbox: MailboxKey) -> impl Future<Output = ()> + Send {
+        std::future::ready(())
+    }
 }
 
 /// Recoverable destination for a sender Macro blocks on protocols without rules.
@@ -617,6 +622,7 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
         };
         match result {
             Ok(import_completed) => {
+                self.provider.after_catalog(lease.mailbox).await;
                 record_done(&span, "imported");
                 if let Some(completed) = import_completed {
                     self.report_import_completed(&completed).await;

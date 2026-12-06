@@ -407,7 +407,7 @@ impl PgMailboxSync {
 }
 
 /// Message-label rows one cleanup transaction removes.
-const INTERNAL_KEYWORD_BATCH: i64 = 500;
+const INTERNAL_KEYWORD_BATCH: i64 = 100;
 /// Cleanup transactions one catalog pass runs.
 const INTERNAL_KEYWORD_BATCHES: usize = 20;
 
@@ -440,40 +440,66 @@ impl PgMailboxSync {
     /// Local rows only: nothing is written to the server. Small transactions,
     /// each pass converging until nothing is left; idempotent.
     #[tracing::instrument(skip_all, name = "email.imap.internal_keyword_cleanup", fields(
-        mailbox.link_id = %link_id,
+        mailbox.link_id = %mailbox.link_id,
         cleanup.message_labels = tracing::field::Empty,
         cleanup.labels = tracing::field::Empty,
     ), err)]
-    pub async fn prune_internal_keyword_labels(&self, link_id: Uuid) -> Result<(), MailboxError> {
+    pub async fn prune_internal_keyword_labels(
+        &self,
+        mailbox: MailboxKey,
+    ) -> Result<(), MailboxError> {
+        let link_id = mailbox.link_id;
         let mut message_labels = 0;
         for _ in 0..INTERNAL_KEYWORD_BATCHES {
-            let removed = sqlx::query!(
+            let mut tx = self.begin().await.map_err(db_error)?;
+            let threads = sqlx::query_scalar!(
                 r#"
-                DELETE FROM email_message_labels ml
-                USING (
-                    SELECT
-                        m.message_id,
-                        m.label_id
-                    FROM
-                        email_labels l
-                        JOIN email_links k ON k.id = l.link_id
-                        JOIN email_message_labels m ON m.label_id = l.id
+                WITH removed AS (
+                    DELETE FROM email_message_labels ml
+                    USING (
+                        SELECT
+                            m.message_id,
+                            m.label_id
+                        FROM
+                            email_labels l
+                            JOIN email_links k ON k.id = l.link_id
+                            JOIN email_message_labels m ON m.label_id = l.id
+                        WHERE
+                            l.link_id = $1
+                            AND k.provider = 'IMAP'
+                            AND left(l.provider_label_id, 1) = '$'
+                        ORDER BY
+                            m.label_id,
+                            m.message_id
+                        LIMIT $2) doomed
                     WHERE
-                        l.link_id = $1
-                        AND k.provider = 'IMAP'
-                        AND left(l.provider_label_id, 1) = '$'
-                    LIMIT $2) doomed
-                WHERE
-                    ml.message_id = doomed.message_id
-                    AND ml.label_id = doomed.label_id
+                        ml.message_id = doomed.message_id
+                        AND ml.label_id = doomed.label_id
+                    RETURNING
+                        ml.message_id
+                )
+                SELECT
+                    e.thread_id AS "thread_id!"
+                FROM
+                    removed r
+                    JOIN email_messages e ON e.id = r.message_id
                 "#,
                 link_id,
                 INTERNAL_KEYWORD_BATCH,
             )
-            .execute(&self.db)
+            .fetch_all(&mut *tx)
             .await
-            .map_err(db_error)?
-            .rows_affected();
+            .map_err(db_error)?;
+            let removed = threads.len() as u64;
+            // Labels changed: refresh each thread and request its reindex,
+            // as every other label write does.
+            let threads = threads
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>();
+            for thread in threads {
+                Self::publish_command_projection(&mut tx, mailbox, thread, None).await?;
+            }
+            tx.commit().await.map_err(db_error)?;
             message_labels += removed;
             if removed < INTERNAL_KEYWORD_BATCH as u64 {
                 break;

@@ -63,7 +63,7 @@ impl PgMailboxSync {
         "#,message_id,link_id).fetch_optional(&mut **tx).await.map_err(db_error)
     }
 
-    async fn publish_command_projection(
+    pub(super) async fn publish_command_projection(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         mailbox: MailboxKey,
         thread: Uuid,
