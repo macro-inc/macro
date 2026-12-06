@@ -239,6 +239,45 @@ fn a_pareto_sorts_categories_under_their_running_share() {
 }
 
 #[test]
+fn a_box_and_whisker_draws_a_box_per_category() {
+    // East: 12 14 15 15 16 18 19 41; West: 20 22 23 25 26 30 (QUARTILE.EXC).
+    let m = model(include_str!("fixtures/boxWhisker.xml")).expect("a box and whisker");
+    let s = &m.groups[0].series[0];
+    assert_eq!(labels(s), ["East", "West"]);
+    assert_eq!(
+        s.spans.as_deref(),
+        Some(&[Some((14.25, 18.75)), Some((21.5, 27.0))][..])
+    );
+    let boxes = s.boxes.as_ref().unwrap();
+    let east = boxes.points[0].as_ref().unwrap();
+    assert_eq!((east.low, east.high, east.median), (12.0, 19.0, 15.5));
+    assert_eq!(east.mean, 18.75);
+    // Outliers shown, inner points not (`nonoutliers="0"`).
+    assert_eq!(east.dots, [41.0]);
+    let west = boxes.points[1].as_ref().unwrap();
+    assert_eq!((west.low, west.high, west.median), (20.0, 30.0, 24.0));
+    assert!(west.dots.is_empty());
+    assert!(boxes.mean_marker && !boxes.mean_line);
+    assert_eq!(m.groups[0].gap_width, 50.0);
+}
+
+#[test]
+fn a_box_and_whisker_keeps_its_values_format_and_means_in_range() {
+    let xml = include_str!("fixtures/boxWhisker.xml")
+        .replace(r#"formatCode="General""#, r#"formatCode="0%""#);
+    let mut m = model(&xml).expect("a box and whisker");
+    let s = &m.groups[0].series[0];
+    assert_eq!(s.val.as_ref().unwrap().format.as_deref(), Some("0%"));
+    // A mean beyond the whiskers and dots still fits on the value axis.
+    let east = m.groups[0].series[0].boxes.as_mut().unwrap().points[0]
+        .as_mut()
+        .unwrap();
+    east.mean = 500.0;
+    let (_, hi) = super::super::plot::value_extent(&m.groups[0]).unwrap();
+    assert!(hi >= 500.0, "extent reaches the mean ({hi})");
+}
+
+#[test]
 fn an_empty_val_scaling_keeps_the_percent_axis_bounds() {
     let xml = include_str!("fixtures/clusteredColumn_pareto.xml").replace(
         r#"<cx:axis id="2"><cx:valScaling max="1" min="0"/>"#,
@@ -284,7 +323,7 @@ fn every_office_2016_fixture_parses_or_falls_back() {
         (include_str!("fixtures/clusteredColumn.xml"), true),
         (include_str!("fixtures/clusteredColumn_pareto.xml"), true),
         (include_str!("fixtures/funnel.xml"), true),
-        (include_str!("fixtures/boxWhisker.xml"), false),
+        (include_str!("fixtures/boxWhisker.xml"), true),
         (include_str!("fixtures/treemap.xml"), false),
         (include_str!("fixtures/sunburst.xml"), false),
     ] {
@@ -305,6 +344,7 @@ fn shots() {
             include_str!("fixtures/clusteredColumn_pareto.xml"),
         ),
         ("funnel", include_str!("fixtures/funnel.xml")),
+        ("box-whisker", include_str!("fixtures/boxWhisker.xml")),
     ] {
         let bytes = crate::test_support::deck_with_media(
             &[&chart_ex_slide(&crate::test_support::text_box(
