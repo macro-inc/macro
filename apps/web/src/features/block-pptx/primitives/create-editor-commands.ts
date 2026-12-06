@@ -45,7 +45,9 @@ import { aspectCrop, NO_CROP } from '../core/picture';
 import {
   type AlignMode,
   alignOps,
+  growOps,
   reorderOps,
+  rotateByOps,
   rotateOps,
   sizeOps,
 } from '../core/selection';
@@ -511,6 +513,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const s = slide();
     if (!s) return;
     fireAndForget(apply(rotateOps(s.id, targets(), change)), 'pptx-editor');
+  };
+  /** Turns the selection by `degrees` clockwise (Alt+arrow keys). */
+  const rotateBy = async (degrees: number) => {
+    const s = slide();
+    if (s) await apply(rotateByOps(s.id, targets(), degrees));
+  };
+  /** Grows or shrinks the selection (Shift+arrow keys). */
+  const grow = async (delta: { w: number; h: number }) => {
+    const s = slide();
+    if (s) await apply(growOps(s.id, targets(), delta));
   };
   const resize = (size: { w?: number; h?: number }) => {
     const s = slide();
@@ -1671,6 +1683,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     arrange,
     alignShapes,
     rotate,
+    rotateBy,
+    grow,
     resize,
     move,
     setRotation,

@@ -30,6 +30,9 @@ interface Move {
 export function createChartSheetSync(options: {
   /** The data sheet's cells with their calculated results. */
   cells: Accessor<Record<string, SheetCell>>;
+  /** The cells as the workbook was opened, before any results: what the
+   * chart holds, for edits made before the first calculation settles. */
+  opened: Record<string, SheetCell>;
   /** Whether the sheet has its first results and is not recalculating. */
   settled: Accessor<boolean>;
   ranges: ChartDataRanges;
@@ -108,10 +111,17 @@ export function createChartSheetSync(options: {
   createEffect(
     on([options.settled, options.cells, ranges], ([settled]) => {
       if (!settled) return;
-      // The first settled state is the chart's own data: nothing to send.
+      // The first settled state is the chart's own data, unless cells were
+      // typed before it: then the opened workbook is, and they are sent
+      // (with the formula results that followed them).
       if (!sent()) {
-        setSent(options.cells());
-        return;
+        const current = options.cells();
+        const typed = Object.keys({ ...options.opened, ...current }).some(
+          (address) =>
+            options.opened[address]?.source !== current[address]?.source
+        );
+        setSent(typed ? options.opened : current);
+        if (!typed) return;
       }
       fireAndForget(flush(), 'pptx-chart-data');
     })
@@ -121,8 +131,6 @@ export function createChartSheetSync(options: {
     ranges,
     error,
     saving,
-    /** Whether the chart's own data is read, so edits can be told from it. */
-    ready: () => sent() !== undefined,
     /** Sends what a failed commit left unsent. */
     retry: () => fireAndForget(flush(), 'pptx-chart-data'),
     /**
