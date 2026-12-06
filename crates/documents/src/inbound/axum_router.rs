@@ -9,6 +9,7 @@
 //! - `POST /{document_id}/spreadsheet/read`, `/calculate`, `/edits`, `/ai-edit` —
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
 //! - `POST /create_spreadsheet` — create a native spreadsheet
+//! - `POST /create_presentation` — create an empty PowerPoint deck
 //! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
 //!   `POST .../presentation/copy`, `POST .../presentation/render`,
 //!   `GET .../presentation/renders/{file_id}`, `PUT .../presentation/file` —
@@ -607,6 +608,11 @@ where
     let router = router.route(
         "/create_spreadsheet",
         axum::routing::post(spreadsheet::create_spreadsheet_handler::<T, Svc, Auth>),
+    );
+    #[cfg(feature = "ai_tools")]
+    let router = router.route(
+        "/create_presentation",
+        axum::routing::post(presentation::create_presentation_handler::<T, Svc, Auth>),
     );
 
     router.with_state(state)

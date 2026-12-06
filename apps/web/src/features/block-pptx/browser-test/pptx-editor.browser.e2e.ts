@@ -435,3 +435,82 @@ test('read-only viewers cannot edit', async ({ page }) => {
   expect(title?.paragraphs?.[0]?.text).toBe('Q3 FY2024 Earnings Review');
   expect(await page.evaluate(() => window.pptxFixture.saves())).toBe(0);
 });
+
+test('editing a shape low in the stack keeps the shapes above it on top', async ({
+  page,
+}) => {
+  await open(page);
+  // A full-slide magenta box with text, sent behind every other shape.
+  await page.evaluate(
+    ({ slide }) =>
+      window.pptxFixture.externalEdit([
+        {
+          op: 'addShape',
+          slide,
+          shape: { kind: 'shape', preset: 'rect', text: 'Backdrop' },
+          x: 0,
+          y: 0,
+          w: 960,
+          h: 540,
+        },
+      ]),
+    { slide: TITLE.slide }
+  );
+  await expect
+    .poll(async () => (await outline(page)).slides[0].shapes.length)
+    .toBe(8);
+  const added = (await outline(page)).slides[0].shapes.at(-1);
+  if (!added) throw new Error('The box was not added.');
+  await page.evaluate(
+    ({ slide, shape }) =>
+      window.pptxFixture.externalEdit([
+        {
+          op: 'setFill',
+          slide,
+          shape,
+          fill: { kind: 'solid', color: 'FF00FF' },
+        },
+        { op: 'reorderShape', slide, shape, to: 'back' },
+      ]),
+    { slide: TITLE.slide, shape: added.id }
+  );
+  await expect
+    .poll(async () => (await outline(page)).slides[0].shapes[0].id)
+    .toBe(added.id);
+
+  /** The canvas pixel at a slide point. */
+  const pixel = (x: number, y: number) =>
+    page.getByTestId('pptx-slide-canvas').evaluate(
+      (node, at) => {
+        const canvas = node as HTMLCanvasElement;
+        const scale = canvas.width / 960;
+        const ctx = canvas.getContext('2d');
+        const data = ctx?.getImageData(
+          Math.round(at.x * scale),
+          Math.round(at.y * scale),
+          1,
+          1
+        ).data;
+        return data ? [data[0], data[1], data[2]] : [];
+      },
+      { x, y }
+    );
+  const magenta = (rgb: number[]) =>
+    rgb[0] > 200 && rgb[1] < 60 && rgb[2] > 200;
+  // The accent band along the top sits above the box.
+  await expect.poll(async () => magenta(await pixel(480, 12))).toBe(false);
+
+  // Type into the box: the band still covers it while it is edited.
+  const at = await screen(page, 40, 470);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.getByTestId('pptx-text-input')).toBeFocused();
+  await page.keyboard.type('!');
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // Drawn from the editing layers: under the box, the box, what is above.
+  await expect(page.getByTestId('pptx-slide-canvas')).toHaveAttribute(
+    'data-layers',
+    '3'
+  );
+  expect(magenta(await pixel(480, 12))).toBe(false);
+  expect(magenta(await pixel(40, 470))).toBe(true);
+});

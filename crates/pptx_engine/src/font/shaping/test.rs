@@ -188,3 +188,63 @@ fn a_segment_ends_where_one_script_meets_another() {
     // A combining mark stays with its letter.
     assert_eq!(admitted("e\u{0301}\u{05E9}"), "e\u{0301}");
 }
+
+#[test]
+fn devanagari_reorders_and_joins_into_one_cluster_per_syllable() {
+    let db = fonts();
+    let face = face("Noto Sans Devanagari");
+    let clusters = |text: &str| -> Vec<u32> {
+        db.shape(face, text, RunDirection::LeftToRight, ALL)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|g| g.cluster)
+            .collect()
+    };
+    let glyphs = |text: &str| -> Vec<u16> {
+        db.shape(face, text, RunDirection::LeftToRight, ALL)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|g| g.glyph)
+            .collect()
+    };
+    let ka = db.glyph(face, 'क').unwrap();
+    // Ka + vowel sign i: the matra is drawn before the consonant, in the
+    // consonant's cluster.
+    let ki = glyphs("कि");
+    assert_eq!(ki.len(), 2);
+    assert_eq!(ki[1], ka);
+    assert_ne!(ki[0], db.glyph(face, '\u{093F}').unwrap());
+    assert_eq!(clusters("कि"), vec![0, 0]);
+    // Ka + virama + ssa: one conjunct glyph.
+    assert_eq!(glyphs("क्ष").len(), 1);
+    // Ra + virama + ka: the ra becomes a reph above, after the ka.
+    let rka = glyphs("र्क");
+    assert_eq!(rka.len(), 2);
+    assert_eq!(rka[0], ka);
+}
+
+#[test]
+fn every_indic_script_has_a_bundled_face() {
+    let db = fonts();
+    for text in ["हि", "বা", "ਪੰ", "ગુ", "ଓ", "த", "తె", "ಕ", "മ"] {
+        let c = text.chars().next().unwrap();
+        let carlito = face("Carlito");
+        let fallback = db.fallback_for(c, carlito, false, false).expect(text);
+        assert!(
+            db.family(fallback.face).starts_with("Noto Sans "),
+            "{text}: {}",
+            db.family(fallback.face)
+        );
+        assert!(
+            db.shape(fallback.face, text, RunDirection::LeftToRight, ALL)
+                .is_some()
+        );
+    }
+    // Windows' Indic fonts are drawn with them.
+    assert_eq!(
+        db.family(db.select("Mangal", false, false).unwrap().face),
+        "Noto Sans Devanagari"
+    );
+}

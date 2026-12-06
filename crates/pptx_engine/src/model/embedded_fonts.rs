@@ -63,8 +63,6 @@ pub enum EmbeddedFontStatus {
     PreviewPrint,
     /// Not drawn: its license forbids embedding.
     Restricted,
-    /// Not drawn: compressed in a form the engine does not decode.
-    Compressed,
     /// Not drawn: the part is missing or is not a font.
     Unreadable,
 }
@@ -155,6 +153,24 @@ impl Presentation {
                 }
             })
             .collect())
+    }
+
+    /// The OpenType bytes of a font the presentation embeds for `family`
+    /// and draws (its regular face when it has one), for a host that shows
+    /// the family's name in it.
+    pub fn embedded_font_data(&mut self, family: &str) -> Option<Arc<Vec<u8>>> {
+        let fonts = self.embedded_fonts().ok()?;
+        // Compared as the font database compares families.
+        let wanted = family.trim().to_lowercase();
+        let drawn = || {
+            fonts
+                .iter()
+                .filter(|f| f.status.is_used() && f.typeface.trim().to_lowercase() == wanted)
+        };
+        drawn()
+            .find(|f| f.slot == FontSlot::Regular)
+            .or_else(|| drawn().next())
+            .and_then(|f| f.data.clone())
     }
 
     /// The database to lay out and draw this presentation with: `base` when
@@ -421,7 +437,6 @@ fn decode(bytes: &[u8], part: &str) -> Decoded {
             };
             (status, Some(Arc::new(sfnt)))
         }
-        Err(UnwrapError::Compressed) => (EmbeddedFontStatus::Compressed, None),
         Err(UnwrapError::Unrecognized) => (EmbeddedFontStatus::Unreadable, None),
     }
 }

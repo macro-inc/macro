@@ -21,6 +21,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
+import { Dialog } from '@ui/components/Dialog';
 import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -37,6 +38,7 @@ import {
   type PresentationPeer,
 } from '../context/pptx-editor-context';
 import { PPTX_TEXT } from '../core/collab-entries';
+import { createPanesAsSheets } from '../primitives/create-panes-as-sheets';
 import {
   buildPresentationSeed,
   openCollaborativePresentation,
@@ -95,6 +97,12 @@ declare global {
        * change arrives in the editor's document.
        */
       remoteInsert?: (key: string, at: number | 'end', text: string) => void;
+      /**
+       * Opens a dialog that plays the shared desktop open animation (the
+       * editor's own dialogs open without one), as the app's animated
+       * dialogs do.
+       */
+      openAnimatedDialog?: () => void;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
         status: () => string;
@@ -156,6 +164,7 @@ function logRenders(
 
 function Fixture() {
   const params = new URLSearchParams(location.search);
+  const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
   const collab = params.has('collab');
@@ -168,6 +177,7 @@ function Fixture() {
   const [saves, setSaves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
+  const [animatedDialog, setAnimatedDialog] = createSignal(false);
   const renders: RenderRecord[] = [];
   /** The "server" copy: what was opened, then each save, and its version. */
   let stored: Uint8Array = new Uint8Array();
@@ -213,6 +223,7 @@ function Fixture() {
       }
     },
     renders: () => renders,
+    openAnimatedDialog: () => setAnimatedDialog(true),
   };
 
   const showError = (e: unknown) =>
@@ -370,7 +381,11 @@ function Fixture() {
         >
           {(e) => (
             <PaneFrameContext.Provider
-              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+              value={() =>
+                params.has('phone') || panesAsSheets()
+                  ? SheetPaneFrame
+                  : SidePaneFrame
+              }
             >
               <EditorLayoutContext.Provider
                 value={
@@ -385,6 +400,14 @@ function Fixture() {
           )}
         </Show>
       </main>
+      <Dialog
+        open={animatedDialog()}
+        onOpenChange={setAnimatedDialog}
+        animate
+        aria-label="Animated dialog"
+      >
+        <button type="button">Close me</button>
+      </Dialog>
     </div>
   );
 }

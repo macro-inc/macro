@@ -10,7 +10,7 @@
 //! turn about their own center (see [`PlacedGlyph::upright`]).
 
 use crate::bidi;
-use crate::font::{FaceId, FontChoice, FontDb, SymbolFont, remap_symbol};
+use crate::font::{FaceId, FaceMetrics, FontChoice, FontDb, SymbolFont, remap_symbol};
 use crate::model::color::Rgba;
 use crate::model::fill::{Effects, Fill, LineProps};
 use crate::model::text::{
@@ -96,9 +96,10 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
-    /// Top of the text itself: the highest ascent of the line's fonts above
-    /// its baseline. Selections and the caret span the text, as in
-    /// PowerPoint, not the line box (whose spacing sits above the text).
+    /// Top of the text itself: the line's fonts' tall letters plus the space
+    /// their descent leaves under the letters, so a selection's padding is
+    /// the same above and below. Selections and the caret span the text, as
+    /// in PowerPoint, not the line box (whose spacing sits above the text).
     pub text_top: f32,
     /// Bottom of the text itself: the deepest descent below the baseline.
     pub text_bottom: f32,
@@ -281,6 +282,15 @@ fn is_cjk_closing(c: char) -> bool {
 
 fn is_cs_char(c: char) -> bool {
     matches!(c as u32, 0x0590..=0x08FF | 0x0E00..=0x0E7F | 0x0900..=0x0DFF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
+/// Whether `c` belongs to the letter before it (combining marks, zero-width
+/// joiners, variation selectors): drawn from that letter's face when it has
+/// a glyph, a syllable stays in one face and shapes as one cluster. The
+/// dandas, which every Indic script shares, end a sentence in its face too.
+fn continues_letter(c: char) -> bool {
+    use unicode_script::{Script, UnicodeScript};
+    c.script() == Script::Inherited || matches!(c, '\u{0964}' | '\u{0965}')
 }
 
 /// Single-spaced lines are 1.2× the font size, independent of the font's own
@@ -602,6 +612,9 @@ fn shape_paragraph(
         }
         let kern_on = p.kern > 0.0 && p.size >= p.kern;
         let mut prev: Option<(FaceId, u16)> = None;
+        // The face of the run's previous letter, for a mark or joiner that
+        // continues it.
+        let mut prev_letter: Option<FontChoice> = None;
         for c in run.text.chars() {
             let (display, small) = match p.caps {
                 Caps::All => (c.to_uppercase().next().unwrap_or(c), false),
@@ -633,7 +646,15 @@ fn shape_paragraph(
                 ItemKind::Glyph if bidi::is_control(display) => {
                     (display, fonts.select(family, p.bold, p.italic), None)
                 }
-                ItemKind::Glyph => shaper.choose(family, p.bold, p.italic, display),
+                ItemKind::Glyph => prev_letter
+                    .filter(|_| continues_letter(display))
+                    .and_then(|ch| Some((display, Some(ch), Some(fonts.glyph(ch.face, display)?))))
+                    .unwrap_or_else(|| shaper.choose(family, p.bold, p.italic, display)),
+            };
+            prev_letter = if kind == ItemKind::Glyph {
+                choice
+            } else {
+                None
             };
             let mut adv = match (choice, glyph) {
                 (Some(ch), Some(g)) => fonts.advance(ch.face, g) * size,
@@ -955,7 +976,7 @@ fn text_extent(
             (Some(bx), _) => (bx.ascent, bx.descent),
             (None, Some(choice)) => {
                 let m = fonts.metrics(choice.face);
-                (m.ascent * it.size, m.descent * it.size)
+                (highlight_ascent(&m) * it.size, m.descent * it.size)
             }
             (None, None) => continue,
         };
@@ -974,9 +995,20 @@ fn text_extent(
         ),
         |c| {
             let m = fonts.metrics(c.face);
-            (baseline - m.ascent * size, baseline + m.descent * size)
+            (
+                baseline - highlight_ascent(&m) * size,
+                baseline + m.descent * size,
+            )
         },
     )
+}
+
+/// How far a selection reaches above the baseline, in ems: the tall
+/// letters (b, d, l) plus as much room again as the descent leaves under
+/// the baseline, so the space over the text equals the space under it. A
+/// font's own ascent includes room for accents and sits visibly higher.
+fn highlight_ascent(m: &FaceMetrics) -> f32 {
+    m.ascender_top + m.descent
 }
 
 /// Where a line lands in the text rectangle.
