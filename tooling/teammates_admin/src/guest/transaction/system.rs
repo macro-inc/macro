@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 
+use super::agent::{PROCESS_SCAN, ProcessScan};
 use super::bundles::Bundles;
 use super::{
     AgentService, AgentView, BundleDownload, Commit, DownloadError, Invocation, Paths, Reference,
@@ -26,6 +27,9 @@ const DOWNLOAD_TIME: Duration = Duration::from_secs(100);
 const READ_LIMIT: usize = 4096;
 /// The largest `package.json` the view reads.
 const PACKAGE_LIMIT: usize = 1024 * 1024;
+/// The largest output of a scan of the agent's processes: a line per
+/// process it couldn't read or see, and one per bundle in use.
+const SCAN_LIMIT: usize = 64 * 1024;
 /// How long the view waits for the land lock.
 const LAND_LOCK_TIME: Duration = Duration::from_secs(5);
 
@@ -365,6 +369,22 @@ impl AgentView for Sandbox {
             _holder: holder,
             _stdin: stdin,
         })
+    }
+
+    async fn scan_processes(&self, bundles: &Path, pids: &[u32]) -> Option<ProcessScan> {
+        let pids: Vec<OsString> = pids.iter().map(|pid| pid.to_string().into()).collect();
+        let mut program = vec![
+            OsStr::new("timeout"),
+            OsStr::new("20"),
+            OsStr::new("bash"),
+            OsStr::new("-c"),
+            OsStr::new(PROCESS_SCAN),
+            OsStr::new("bash"),
+            OsStr::new("/proc"),
+            bundles.as_os_str(),
+        ];
+        program.extend(pids.iter().map(OsString::as_os_str));
+        ProcessScan::parse(&self.run(&program, SCAN_LIMIT).await?)
     }
 }
 

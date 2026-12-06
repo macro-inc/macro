@@ -453,8 +453,7 @@ It is confined by its unit rather than by a second helper:
 - `ProtectSystem=strict` with `ReadWritePaths` for exactly those directories, and
   `ProtectHome=tmpfs` with binds of the agent's home and `/home/.system/teammate-guest`.
 - `CapabilityBoundingSet` limited to `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID
-  CAP_SETGID CAP_KILL CAP_SYS_PTRACE` (the last to read which bundle the agent's processes
-  run from, for the prune).
+  CAP_SETGID CAP_KILL`.
 - `NoNewPrivileges`, and no inbound sockets.
 - It drives systemd over the system bus, as root needs no polkit.
 
@@ -563,10 +562,16 @@ but no agent computer depends on it.
 - The prune removes every bundle but the selection, a journaled transaction's previous
   one, and any a process in the agent's cgroup (or below it) still runs from: its
   executable, working directory or a mapped file is in it (the agent's unit is
-  `KillMode=process`, so an earlier runtime's children outlive a restart). It runs at
-  boot, at the start of every `runtime.*` transaction, and at the end of every update,
-  as `teammates.guest.runtime.prune` with `removed`, `in_use` and `failed` counts. A
-  selection, journal or process it can't read removes nothing.
+  `KillMode=process`, so an earlier runtime's children outlive a restart). The daemon
+  lists the cgroup's processes; `AgentView::scan_processes` reads their `/proc` entries as
+  the agent, in the inspection unit, so no capability is needed, and compares their paths
+  with the bundles directory as strings (the agent binds it at its own path; the
+  inspection unit doesn't). A process the scan can't read (a non-dumpable one), or doesn't
+  see while the daemon does (`ProtectProc` hides non-dumpable ones), keeps every bundle
+  that time, as does a failed scan or an unreadable selection or journal. It runs at boot,
+  at the start of every `runtime.*` transaction, and at the end of every update, as
+  `teammates.guest.runtime.prune` with `processes`, `unreadable`, `removed`, `in_use`,
+  `failed` and `outcome`.
 - Bundles download only from `RuntimeBundle::valid` against
   `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
   deployed-bucket fallback): agent computers are re-enrolled at the cut-over.

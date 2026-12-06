@@ -15,6 +15,7 @@ use teammate_guest_protocol::runtime::{
 };
 use tokio::sync::mpsc;
 
+use super::agent::ProcessScan;
 use super::archive::{self, ArchiveError};
 use super::bundles::{Journal, JournalPhase, Selection};
 use super::{
@@ -196,6 +197,43 @@ impl AgentView for Fake {
 
     async fn lock_land(&self) -> Option<()> {
         (!self.agent().land_held).then_some(())
+    }
+
+    /// The sandbox's scan (`PROCESS_SCAN`), over the computer's fake
+    /// `/proc`. Not by running it: a fork while another test's lock file is
+    /// open would hold that lock past its close.
+    async fn scan_processes(&self, bundles: &Path, pids: &[u32]) -> Option<ProcessScan> {
+        let proc = bundles.parent()?.join("proc");
+        let mut scan = ProcessScan::default();
+        for pid in pids {
+            let process = proc.join(pid.to_string());
+            let read = std::fs::read_link(process.join("exe")).and_then(|exe| {
+                let cwd = std::fs::read_link(process.join("cwd"))?;
+                let maps = std::fs::read_to_string(process.join("maps"))?;
+                Ok((exe, cwd, maps))
+            });
+            let Ok((exe, cwd, maps)) = read else {
+                if process.exists() {
+                    scan.unreadable.push(*pid);
+                } else {
+                    scan.missing.push(*pid);
+                }
+                continue;
+            };
+            let mapped = maps
+                .lines()
+                .filter_map(|line| line.find('/').map(|start| PathBuf::from(&line[start..])));
+            for path in [exe, cwd].into_iter().chain(mapped) {
+                let version = path
+                    .strip_prefix(bundles)
+                    .ok()
+                    .and_then(|inside| inside.components().next())
+                    .and_then(|first| first.as_os_str().to_str())
+                    .and_then(Commit::parse);
+                scan.bundles.extend(version);
+            }
+        }
+        Some(scan)
     }
 }
 
@@ -1093,6 +1131,49 @@ async fn an_update_keeps_a_retired_bundle_an_agent_process_still_runs_from() {
     assert!(!computer.path(&format!("bundles/{BASE}")).exists());
     assert!(!other.exists());
     assert!(computer.path(&format!("bundles/{VERSION}")).exists());
+}
+
+#[tokio::test]
+async fn a_process_the_agent_cannot_read_keeps_every_retired_bundle() {
+    // A non-dumpable process refuses its exe and maps even to its own user.
+    let computer = Computer::new();
+    let unused = computer.path(&format!("bundles/{GOOD}"));
+    write_runtime(&unused, MUPPET);
+    std::fs::write(computer.path("cgroup/cgroup.procs"), "5151\n").unwrap();
+    std::fs::create_dir_all(computer.path("proc/5151")).unwrap();
+    std::fs::write(computer.path("proc/5151/exe"), "").unwrap();
+
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
+    assert!(computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(unused.exists());
+
+    // Exited (gone from `/proc` too), it keeps nothing.
+    std::fs::remove_dir_all(computer.path("proc/5151")).unwrap();
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(VERSION))
+    );
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(!unused.exists());
+}
+
+#[test]
+fn a_process_scan_is_parsed_strictly() {
+    let scan = ProcessScan::parse(
+        format!("used {BASE}\nused .stage.x\nunreadable 12\nmissing 13\n").as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(scan.bundles, HashSet::from([commit(BASE)]));
+    assert_eq!(scan.unreadable, [12]);
+    assert_eq!(scan.missing, [13]);
+    assert_eq!(ProcessScan::parse(b"used\n"), None);
+    assert_eq!(ProcessScan::parse(b"unreadable twelve\n"), None);
+    assert_eq!(ProcessScan::parse(b"error 1\n"), None);
 }
 
 #[tokio::test]

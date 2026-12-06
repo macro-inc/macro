@@ -9,7 +9,7 @@ paths:
   - "tooling/teammates_admin/src/guest/transaction.rs"
   - "tooling/teammates_admin/src/guest/transaction/archive.rs"
   - "tooling/teammates_admin/src/guest/transaction/bundles.rs"
-  - "nix/macro-box/_agent.nix"
+  - "tooling/teammates_admin/src/guest/transaction/system.rs"
 severity: internal
 source: written
 ---
@@ -42,8 +42,10 @@ syncs every extracted file and drops it from the page cache
 transaction and after every update. It keeps the selection, a journaled
 transaction's previous runtime, and any bundle a process in the agent's
 cgroup still runs from (executable, working directory or a mapped file),
-since the agent's unit restarts only its main process. The daemon's unit
-gains `CAP_SYS_PTRACE` to read those processes' `/proc` entries.
+since the agent's unit restarts only its main process. The daemon lists the
+cgroup's processes and reads their `/proc` entries as the agent, in its
+inspection unit, so it needs no new capability; a process it can't read
+keeps every bundle that time.
 
 ## How it was found
 
@@ -55,6 +57,7 @@ directory.
 
 Transaction tests that an applied update prunes a runtime no process uses,
 keeps one a process in the agent's cgroup (or below it) runs from until it
-exits, and that the cache drop covers every extracted file; a
-`macro-box-guest` VM assertion that an applied update removes the retired
-runtime.
+exits, keeps every one while a process can't be read, and that the cache
+drop covers every extracted file; `macro-box-guest` VM assertions that an
+applied update keeps a retired runtime the agent's child works in, and a
+later transaction removes it once that child exits.

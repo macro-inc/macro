@@ -30,6 +30,7 @@ mod system;
 #[cfg(test)]
 mod test;
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -105,7 +106,8 @@ pub(crate) struct RustTransaction<Service, View, Download> {
     paths: Paths,
     bundles: Bundles,
     timing: TransactionTiming,
-    /// Where the agent's processes are read, for the prune.
+    /// The daemon's own view of processes, which tells one hidden from the
+    /// agent's view from one that exited.
     proc: PathBuf,
 }
 
@@ -296,34 +298,72 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         .await;
     }
 
-    /// Remove the retired bundles no process of the agent runs from, off
-    /// the runtime, under the transaction lock the caller holds.
+    /// Remove the retired bundles no process of the agent runs from, under
+    /// the transaction lock the caller holds. The daemon lists the agent's
+    /// processes; the agent's view reads which bundles they run from. A
+    /// process it can't read keeps every bundle this time.
     async fn prune(&self) {
         let span = tracing::info_span!(
             "teammates.guest.runtime.prune",
+            processes = tracing::field::Empty,
+            unreadable = tracing::field::Empty,
             removed = tracing::field::Empty,
             in_use = tracing::field::Empty,
             failed = tracing::field::Empty,
+            outcome = tracing::field::Empty,
         );
-        let bundles = self.bundles.clone();
-        let agent_cgroup = self.paths.agent_cgroup.clone();
-        let proc = self.proc.clone();
-        let pruned = tokio::task::spawn_blocking(move || bundles.prune(&agent_cgroup, &proc))
-            .instrument(span.clone())
-            .await;
-        match pruned {
-            Ok(Ok(pruned)) => {
-                span.record("removed", pruned.removed);
-                span.record("in_use", pruned.in_use);
-                span.record("failed", pruned.failed);
+        async {
+            let span = tracing::Span::current();
+            let mut pids = Vec::new();
+            if let Err(error) = bundles::cgroup_processes(&self.paths.agent_cgroup, &mut pids) {
+                tracing::warn!(error = %error, "the agent's processes could not be listed");
+                span.record("outcome", "the agent's processes could not be listed");
+                return;
             }
-            Ok(Err(error)) => {
-                tracing::warn!(parent: &span, error = %error, "the retired bundles were not pruned");
+            span.record("processes", pids.len());
+
+            let mut in_use = HashSet::new();
+            if !pids.is_empty() {
+                let Some(scan) = self.view.scan_processes(&self.paths.bundles, &pids).await else {
+                    span.record("outcome", "the agent's processes could not be scanned");
+                    return;
+                };
+                // A process the agent doesn't see but the daemon does is
+                // hidden from it (`ProtectProc`), not exited.
+                let hidden = scan
+                    .missing
+                    .iter()
+                    .filter(|pid| self.proc.join(pid.to_string()).exists())
+                    .count();
+                let unreadable = scan.unreadable.len() + hidden;
+                span.record("unreadable", unreadable);
+                if unreadable > 0 {
+                    span.record("outcome", "a process of the agent's could not be read");
+                    return;
+                }
+                in_use = scan.bundles;
             }
-            Err(error) => {
-                tracing::warn!(parent: &span, error = %error, "the prune did not finish");
+
+            let bundles = self.bundles.clone();
+            match tokio::task::spawn_blocking(move || bundles.prune(&in_use)).await {
+                Ok(Ok(pruned)) => {
+                    span.record("removed", pruned.removed);
+                    span.record("in_use", pruned.in_use);
+                    span.record("failed", pruned.failed);
+                    span.record("outcome", "pruned");
+                }
+                Ok(Err(error)) => {
+                    tracing::warn!(error = %error, "the retired bundles were not pruned");
+                    span.record("outcome", "the selection or the journal could not be read");
+                }
+                Err(error) => {
+                    tracing::warn!(error = %error, "the prune did not finish");
+                    span.record("outcome", "the prune did not finish");
+                }
             }
         }
+        .instrument(span)
+        .await;
     }
 
     /// Undo the journaled transaction, if any.
