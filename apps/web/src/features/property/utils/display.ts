@@ -5,8 +5,8 @@ import type { Property } from '../types';
  * This is the single source of truth for all property type labels
  */
 export const getPropertyDataTypeDropdownOptions = () => [
-  { value: 'string' as const, label: 'Input' },
-  { value: 'number' as const, label: 'Input (Number)' },
+  { value: 'string' as const, label: 'Text' },
+  { value: 'number' as const, label: 'Number' },
   { value: 'boolean' as const, label: 'Checkbox' },
   { value: 'date' as const, label: 'Date' },
   { value: 'date_range' as const, label: 'Time range' },

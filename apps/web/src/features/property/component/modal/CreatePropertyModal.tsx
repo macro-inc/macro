@@ -8,16 +8,13 @@ import XIcon from '@icon/system/regular/x.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Select } from '@kobalte/core/select';
 import { queryReadyGate } from '@queries/gate';
-import { isCatalogConflict } from '@queries/properties/catalog/errors';
 import {
-  isPropertyNameReserved,
   useCreatePropertyDefinitionMutation,
   useListPropertiesQuery,
 } from '@queries/properties/definitions';
 import { useAddEntityPropertyMutation } from '@queries/properties/entity';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { CreatePropertyScope } from '@service-properties/generated/schemas/createPropertyScope';
-import type { DataType } from '@service-properties/generated/schemas/dataType';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { PropertyDataType } from '@service-properties/generated/schemas/propertyDataType';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
@@ -48,19 +45,22 @@ import { useMaybePropertiesContext } from '../../context/PropertiesContext';
 import {
   getPropertyDataTypeDropdownOptions,
   PropertyDataTypeIcon,
-  parseEntityType,
   usePropertyNameFocus,
 } from '../../utils';
 import {
   builtInPropertyNamed,
   builtInPropertySuggestion,
 } from '../../utils/builtInSuggestion';
+import { createPropertyErrorMessage } from '../../utils/create-property-error';
 import { builtInNameMessage, ERROR_MESSAGES } from '../../utils/errorHandling';
+import {
+  buildPropertyDataType,
+  type PropertyTypeValue,
+  parsePropertyTypeValue,
+  propertyTypeIconProperty,
+} from '../../utils/property-data-type';
 
-// Derive DataTypeValue from the dropdown options
-type DataTypeValue = ReturnType<
-  typeof getPropertyDataTypeDropdownOptions
->[number]['value'];
+type DataTypeValue = PropertyTypeValue;
 type DataTypeOption = ReturnType<
   typeof getPropertyDataTypeDropdownOptions
 >[number];
@@ -216,16 +216,6 @@ interface CreatePropertyModalProps {
   hiddenBuiltInIds?: string[];
 }
 
-/** What the dialog says when the server refuses a create. */
-function createErrorMessage(error: unknown, name: string): string {
-  if (isPropertyNameReserved(error)) return builtInNameMessage(name);
-  if (isCatalogConflict(error, 'NAME_TAKEN'))
-    return ERROR_MESSAGES.PROPERTY_NAME_TAKEN;
-  if (isCatalogConflict(error, 'OPTION_VALUE_TAKEN'))
-    return ERROR_MESSAGES.VALIDATION_DUPLICATE;
-  return ERROR_MESSAGES.PROPERTY_CREATE;
-}
-
 export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
   props
 ) => {
@@ -278,7 +268,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
       }
     },
     onError: (error, variables) => {
-      setError(createErrorMessage(error, variables.body.display_name));
+      setError(createPropertyErrorMessage(error, variables.body.display_name));
     },
   });
 
@@ -395,117 +385,22 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
   const selectedPropertyScope = (): CreatePropertyScope =>
     propertyScope() === 'team' && hasTeam() ? 'team' : 'user';
 
-  // Helper to parse selected value back to type and specificType
-  const parseDataTypeValue = (
-    value: DataTypeValue
-  ): {
-    type:
-      | 'string'
-      | 'number'
-      | 'boolean'
-      | 'date'
-      | 'date_range'
-      | 'entity'
-      | 'select_number'
-      | 'select_string'
-      | 'link';
-    specificType?: EntityType | null;
-  } => {
-    if (value.startsWith('entity:')) {
-      const specificType = parseEntityType(value.split(':')[1]) ?? null;
-      return { type: 'entity', specificType };
-    }
-    if (value === 'entity') {
-      return { type: 'entity', specificType: null };
-    }
-    return {
-      type: value as
-        | 'string'
-        | 'number'
-        | 'boolean'
-        | 'date'
-        | 'date_range'
-        | 'select_number'
-        | 'select_string'
-        | 'link',
-    };
-  };
-
-  // Adapt a dropdown value to the shape `PropertyDataTypeIcon` expects, so the
-  // type icons here stay in sync with the property list / tooltip icons.
-  const dataTypeIconProperty = (value: DataTypeValue) => {
-    const { type, specificType } = parseDataTypeValue(value);
-    return {
-      valueType: (type === 'entity'
-        ? 'ENTITY'
-        : type.toUpperCase()) as DataType,
-      specificEntityType: specificType ?? null,
-    };
-  };
+  const parseDataTypeValue = parsePropertyTypeValue;
+  const dataTypeIconProperty = propertyTypeIconProperty;
 
   const buildDataType = (): PropertyDataType => {
-    const { type, specificType } = parseDataTypeValue(selectedDataType());
-
-    switch (type) {
-      case 'string':
-        return { type: 'string' };
-      case 'number':
-        return { type: 'number' };
-      case 'boolean':
-        return { type: 'boolean' };
-      case 'date':
-        return { type: 'date' };
-      case 'date_range':
-        return { type: 'date_range' };
-      case 'link':
-        return { type: 'link', multi: isMultiSelect() };
-      case 'select_string':
-        // Filter out empty options and deduplicate
-        const stringOptions = newStringOptions()
-          .filter((opt) => opt.value.trim() !== '')
-          .map((opt, idx) => ({
-            value: opt.value.trim(),
-            display_order: idx,
-          }));
-
-        // Deduplicate by value
-        const uniqueStringOptions = stringOptions.filter(
-          (opt, idx, arr) => arr.findIndex((o) => o.value === opt.value) === idx
-        );
-
-        return {
-          type: 'select_string',
-          multi: isMultiSelect(),
-          options: uniqueStringOptions,
-        };
-      case 'select_number':
-        // Filter out empty options and deduplicate
-        const numberOptions = newNumberOptions()
-          .filter((opt) => opt.value !== '' && !isNaN(opt.value))
-          .map((opt, idx) => ({
-            value: Number(opt.value),
-            display_order: idx,
-          }));
-
-        // Deduplicate by value
-        const uniqueNumberOptions = numberOptions.filter(
-          (opt, idx, arr) => arr.findIndex((o) => o.value === opt.value) === idx
-        );
-
-        return {
-          type: 'select_number',
-          multi: isMultiSelect(),
-          options: uniqueNumberOptions,
-        };
-      case 'entity':
-        return {
-          type: 'entity',
-          multi: isMultiSelect(),
-          specific_type: specificType,
-        };
-      default:
-        throw new Error(`Unknown data type: ${type}`);
-    }
+    const value = selectedDataType();
+    const { type } = parseDataTypeValue(value);
+    const optionValues =
+      type === 'select_number'
+        ? newNumberOptions()
+            .filter((opt) => opt.value !== '' && !isNaN(opt.value))
+            .map((opt) => String(opt.value))
+        : newStringOptions().map((opt) => opt.value);
+    return buildPropertyDataType(value, {
+      multi: isMultiSelect(),
+      optionValues,
+    });
   };
 
   const hasOptionsForCurrentType = () => {
