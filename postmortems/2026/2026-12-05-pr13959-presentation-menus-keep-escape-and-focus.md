@@ -38,7 +38,9 @@ took focus back from the composer the menu item had just opened; while the
 modal menu was still open, its focus trap had already blocked the composer's
 own autofocus. Text formatting commands refocus the slide once their change
 has applied (`formatWith(...).then(refocus)`); a menu opened in that window
-lost focus to the slide, and Kobalte closed it.
+lost focus to the slide, and Kobalte closed it. A ribbon menu that closes
+also refocuses the slide in a microtask when focus is on the page, which hit a
+menu reopened in the same tick the same way.
 
 ## Fix
 
@@ -46,8 +48,10 @@ The document handler leaves Escape to any open ribbon menu
 (`[aria-haspopup][aria-expanded="true"]` in the editor). A context-menu item
 that opens somewhere to type sets `focusAfterMenu`; the stage refocus skips
 it, and the menu's `onCloseAutoFocus` (after Kobalte's restore) focuses the
-composer instead. A command's late refocus leaves focus alone while a ribbon
-menu is open or focus is in a menu or dialog.
+composer instead. A command marks which ribbon menu is open when it starts
+(`refocusLater`) and refocuses when done only if no other menu has opened
+since, so the menu it came from still closes; a ribbon menu's own close-time
+refocus skips while another menu is open.
 
 ## How it was found
 
