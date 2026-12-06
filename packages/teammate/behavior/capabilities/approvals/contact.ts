@@ -78,16 +78,18 @@ export const chatOutsiders = async (
 /**
  * Lets a first message to `outsiders` go only with a request people
  * approved for this danger, used up here; throws `DangerousAction`
- * otherwise. Nothing to check when there are none.
+ * otherwise, naming the one `action` (the email, the DM) so asking about it
+ * twice finds one request. Nothing to check when there are none.
  */
 export const clearContact = async (
   ports: ContactPorts,
   outsiders: readonly string[],
-  approval: string | undefined
+  approval: string | undefined,
+  action: string
 ): Promise<void> => {
   if (outsiders.length === 0) return;
   if (approval === undefined)
-    throw new DangerousAction('contact_outsider', 'unapproved');
+    throw new DangerousAction('contact_outsider', 'unapproved', action);
   if (!(await ports.useApproval(approval, 'contact_outsider')))
-    throw new DangerousAction('contact_outsider', 'approval_unusable');
+    throw new DangerousAction('contact_outsider', 'approval_unusable', action);
 };

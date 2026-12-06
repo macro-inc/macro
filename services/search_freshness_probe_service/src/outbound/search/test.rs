@@ -1,9 +1,9 @@
 use chrono::Utc;
-use models_search::SearchHighlight;
-use models_search::agent_session::AgentSessionSearchResponseItem;
-use models_search::channel::ChannelMessageSearchResponseItem;
-use models_search::document::{DocumentSearchResponseItem, DocumentSearchResponseItemWithMetadata};
-use models_search::project::{ProjectSearchResponseItem, ProjectSearchResponseItemWithMetadata};
+use search_types::SearchHighlight;
+use search_types::agent_session::AgentSessionSearchResponseItem;
+use search_types::channel::ChannelMessageSearchResponseItem;
+use search_types::document::{DocumentSearchResponseItem, DocumentSearchResponseItemWithMetadata};
+use search_types::project::{ProjectSearchResponseItem, ProjectSearchResponseItemWithMetadata};
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wiremock::matchers::{method, path, query_param};

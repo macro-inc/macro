@@ -1,8 +1,10 @@
 # Firecracker computers
 
 The **Firecracker computer alerts** Datadog dashboard is linked from each alert.
-Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`.
-They cover production hosts only; the monitoring stack is manual. Creating a
+Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`,
+once per environment: the `[PROD]` monitors notify GoAlert as below, and the
+`[DEV]` copies (dashboard **Firecracker computer alerts (dev)**) stay in
+Datadog and notify no one. The monitoring stack is deployed by hand. Creating a
 monitor definition does not deploy it or install its telemetry producer.
 
 Production inspection and intervention require explicit authorization for the
@@ -28,6 +30,7 @@ The service must export as `service:firecracker-host` with the correct `env`.
 | Memory pressure | `computer.host.memory.used_ratio / computer.host.memory.high_watermark_ratio` | Average above 1 for 5 minutes |
 | Hibernate / wake failures | `firecracker_host.operation.failures`, `operation:hibernate` or `operation:wake` | 1 warning, 3 critical attempts in 10 minutes |
 | Unresolved drift | `firecracker_host.reconcile.drift` | Above zero throughout 5 minutes |
+| Storage pool filling | `100 * firecracker_host.storage.used / (used + firecracker_host.storage.available)` | Average above 70 % warning, 85 % critical (team channel) over 15 minutes, per host; a second monitor pages above 95 % |
 
 Agent health, memory pressure and secret refusals page. Other monitors notify
 through GoAlert without paging. Thresholds are initial rollout guardrails, not
@@ -56,6 +59,29 @@ alerts when a previously seen host disappears; it cannot discover a host that
 has never exported. Validate new hosts before admitting purchases. During
 approved host retirement, mute that host's health group through the retirement
 window, then verify the group has aged out.
+
+### The Ubuntu dev host
+
+The dev host `microvm-demo-1` runs Ubuntu, not the NixOS module, so its
+telemetry is installed by hand to match the module's `services.datadog-agent`:
+
+- The Datadog agent 7 package from `apt.datadoghq.com`, with
+  `/etc/datadog-agent/datadog.yaml` setting `site: us5.datadoghq.com`,
+  `hostname: microvm-demo-1`, `env: dev`, APM, and the OTLP gRPC receiver on
+  `127.0.0.1:4317` for metrics and traces. Its API key is the AWS Secrets
+  Manager secret `datadog-api-key`, also kept at
+  `/var/lib/macro/datadog-api-key` (root, 0400).
+- `conf.d/journald.d/conf.yaml` ships the `firecracker-host` and `alloy-fch`
+  units' journals as `service:firecracker-host`; `dd-agent` is in
+  `systemd-journal`.
+- The drop-in `firecracker-host.service.d/telemetry.conf` sets
+  `ENVIRONMENT=dev` (with `local` the agent exports nothing), `DD_ENV=dev`,
+  `DD_SERVICE=firecracker-host`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  `OTEL_RESOURCE_ATTRIBUTES=host.name=microvm-demo-1`. Removing it and
+  restarting `firecracker-host` (its VMs keep running) stops the export.
+
+Check it with `datadog-agent status` (API key valid, OTLP collector running)
+and `max:firecracker_host.ready{env:dev,service:firecracker-host} by {host}`.
 
 ## Host agent down
 
@@ -220,6 +246,17 @@ one inventory request omitted it. Use approved repair for the specific object,
 then verify a full reconciliation pass reports zero unresolved drift and
 existing computers remain reachable.
 
+## Storage pool filling
+
+The computers' ZFS pool on the host is past 70 % (warning) or 85 % (critical,
+to the team channel); above 95 % a second monitor pages, because a full pool
+breaks every computer on the host;
+ZFS slows well before it is full, and a full pool fails disk writes and
+hibernation. Grow the host's Hyperdisk and the pool onto it, or delete goldens
+no computer is cloned from (`firecracker-host client --endpoint
+<endpoint.toml> goldens`). Never delete a computer's disks or saved state to
+free space. Close admission on the host if it keeps climbing.
+
 ## Evacuate a host
 
 Use the move API in `agent_harness_service` after the move implementation,
@@ -344,3 +381,51 @@ the agent. The command prints whether the guest installed it and fails if not.
   `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
   holding macrod's socket and the auth service's
   `team_agents.redeliver_enrollment`.
+
+## Grow a host's storage pool
+
+The pool `tank` takes the host's whole durable disk (`<host>-durable`,
+`/dev/disk/by-id/google-durable`) with `autoexpand=on`, so it grows online
+when the disk does: no restart, no detach, computers keep running. Growing the
+disk and changing its performance both write production infrastructure and
+need approval.
+
+1. Change `firecracker-host:durableDisk.sizeGb` in the host's
+   `infra/stacks/firecracker-host/Pulumi.<stack>.yaml` in a pull request.
+   Merge it together with the resize, so `pulumi preview` shows no diff
+   afterwards and a later `pulumi up` does not try to change the disk back
+   (shrinking means replacing the disk, which its protection blocks).
+2. Resize the disk (grow only; GCP refuses a smaller size):
+
+   ```sh
+   gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
+   ```
+
+3. On the host, `lsblk /dev/disk/by-id/google-durable` shows the new size.
+   ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
+   grows the pool by itself. If `lsblk` still shows the old size, rescan the
+   NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).
+   If the pool has not grown after a minute, expand it by hand with the vdev
+   name `zpool status tank` prints:
+
+   ```sh
+   sudo zpool online -e tank <vdev>
+   ```
+
+**Verify:** `zpool list tank` shows the new `SIZE` and more `FREE`;
+`zpool status tank` is `ONLINE` with no errors; the agent stayed up and no
+computer restarted. **Rollback:** none, a disk only grows; a pool cannot
+shrink either, so size in steps.
+
+Hyperdisk Balanced IOPS and throughput are provisioned apart from size and
+also change online. Change `provisionedIops` / `provisionedThroughput` in the
+same `Pulumi.<stack>.yaml` in the same way, and:
+
+```sh
+gcloud compute disks update <host>-durable --zone <zone> \
+  --provisioned-iops <IOPS> --provisioned-throughput <MiB/s>
+```
+
+GCP limits how often a Hyperdisk's size and provisioned performance can
+change (hours between changes; see its "Modify a Hyperdisk" page for the
+current interval and the per-GiB limits), so make each change in one step.

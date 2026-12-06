@@ -169,7 +169,7 @@ web (block-agent)
 Agents that check capabilities (they must) will never send
 `elicitation/create` to us.
 
-We speak `ProtocolVersion::V1` (`crates/agent_session/src/lib.rs`).
+We speak `ProtocolVersion::V1` (`crates/ai/sessions/agent_session/core/src/lib.rs`).
 Elicitation is in the stable schema; it does not require a version bump.
 
 ### Incoming agent requests
@@ -243,7 +243,7 @@ Without the feature there is no `ClientCapabilities::elicitation`, no
 `elicitation/create`. No pin bump is needed. One line in the workspace
 `Cargo.toml` turns it on.
 
-Zed-as-client recordings in `crates/folds/agent_fold/fixtures/real/` already
+Zed-as-client recordings in `crates/ai/folds/agent_fold/core/fixtures/real/` already
 advertise `"elicitation":{"form":{},"url":{}}` on `initialize`. That is
 Zed's capability object, not ours.
 
@@ -252,7 +252,7 @@ Zed's capability object, not ours.
 What each popular ACP agent actually does when it wants to ask the user
 something, from reading adapter source. The shared idiom (a select plus an
 "Other" free-text companion, and the answer the harness settled on) is read
-through two `HarnessReader` methods in `crates/folds/agent_fold/src/domain/harness/`
+through two `HarnessReader` methods in `crates/ai/folds/agent_fold/core/src/harness/`
 - `custom_answer_for` and `reported_elicitation_answer` - with the shared
 marker as the neutral reading (`generic.rs`) and each harness's own marker
 and naming fallback in its file (`claude_code.rs`, `codex.rs`). The fold
@@ -326,7 +326,7 @@ elicitation (see [User tools reviewed in the turn](#user-tools-reviewed-in-the-t
   `on_tool_result` hands a `"PendingUserExecution"` answer to the finisher
   and rewrites what the model reads (and the stream records) to what the
   user decided.
-- `ai_tools::user_tool_review`: the `UserToolReviewer` port in a neutral
+- `agent_tools::user_tool_review`: the `UserToolReviewer` port in a neutral
   form vocabulary, the schema→form projection, and `user_tool_finisher`
   over `is_valid_tool` / `try_user_tool_call` — the same pair chat's
   `/tool/call` uses.
@@ -379,7 +379,7 @@ through elicitation, before the model reads the result.
 model calls CreateCalendarEvent(draft)
   └─ UserTool::call → "PendingUserExecution"
        └─ StreamBridge::on_tool_result (agent)
-            └─ UserToolFinisher (ai_tools)
+            └─ UserToolFinisher (agent_tools)
                  ├─ form = project(tool input schema, draft) + `draft` (_macro/json)
                  ├─ reviewer.review(..)          → elicitation/create   (agent_inmem)
                  │      sessionId, toolCallId, mode: form, requestedSchema,
@@ -418,7 +418,7 @@ Create/Cancel and "Edit in session". Once the tool reports, the part's
 `tool_outcome` carries its result and the question renders as the finished
 user tool.
 
-Hosts (`ai_tools::AiHost`): `Chat` keeps the deferring registrations and the
+Hosts (`agent_tools::AiHost`): `Chat` keeps the deferring registrations and the
 composer prompt; `AgentSession` keeps the same tools with the review prompt;
 `ChannelBot` and `Mcp` are unchanged — direct `CreateCalendarEvent`, no
 `SendEmail` — until the MCP server reviews through `rmcp`'s elicitation.
@@ -568,7 +568,7 @@ is the check.
 
 ### 1. `agent_runtime_protocol` — the action
 
-`crates/agent_runtime_protocol/src/domain/action.rs`.
+`crates/ai/sessions/agent_runtime_protocol/core/src/action.rs`.
 
 ```rust
 /// A JSON-RPC request id as the agent sent it, carried whole so the answer
@@ -756,7 +756,7 @@ service-level tests can drive the loop end-to-end.
 
 ### 3. `agent_fold` — the type surface
 
-`crates/folds/agent_fold/src/domain/model.rs`. Everything here is
+`crates/ai/folds/agent_fold/core/src/model.rs`. Everything here is
 `Serialize + specta::Type` and lands in
 `apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts`
 via `just gen-agent-fold-types`.
@@ -767,7 +767,7 @@ via `just gen-agent-fold-types`.
 /// The agent's JSON-RPC id for an elicitation, as the answer must echo it.
 /// Re-exported from agent_runtime_protocol so the control body and the
 /// fold agree byte-for-byte.
-pub use agent_runtime_protocol::domain::action::ElicitationRequestId;
+pub use agent_runtime_protocol_core::action::ElicitationRequestId;
 //  TS: string | number
 
 /// What the agent asked for.
@@ -1074,10 +1074,10 @@ PR; 4 is the web PR against the regenerated types.
 
 | # | Step | Gate |
 | --- | --- | --- |
-| 0 | Cargo feature | `cargo check -p agent_session -p agent_fold -p agent_runtime_protocol`; `just ensure-agent-fold-wasm` |
-| 1 | `AgentAction::RespondElicitation` + tests | `cargo test -p agent_runtime_protocol` |
-| 2 | Machine: advertise, hold, answer, stop-cancel, error, HTTP 409 + tests | `cargo test -p agent_session` (`bash .cursor/infra.sh` first — postgres tests) |
-| 3 | Fold: model, state, dispatch, tests; regenerate TS | `cargo test -p agent_fold`; `just gen-agent-fold-types`; diff review |
+| 0 | Cargo feature | `cargo check -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound`; `just ensure-agent-fold-wasm` |
+| 1 | `AgentAction::RespondElicitation` + tests | `cargo test -p agent_runtime_protocol_core -p agent_runtime_protocol_outbound` |
+| 2 | Machine: advertise, hold, answer, stop-cancel, error, HTTP 409 + tests | `cargo test -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli` (`bash .cursor/infra.sh` first — postgres tests) |
+| 3 | Fold: model, state, dispatch, tests; regenerate TS | `cargo test -p agent_fold_core -p agent_fold_inbound -p agent_fold_cli`; `just gen-agent-fold-types`; diff review |
 | 4 | Web: context accessor, composer, part, chip, gallery, guide | `bun run check`, `bun run test`, `bun run lint` |
 | 5 | End-to-end: `agent_inmem` or a mock agent sends `elicitation/create` mid-turn; answer from the session page; agent continues | manual, recorded |
 

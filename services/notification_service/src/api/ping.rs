@@ -5,29 +5,33 @@ mod test;
 
 use std::sync::Arc;
 
-use attention_feed::inbound::viewers::EntityAccessFeedViewers;
+use attention_feed_inbound::viewers::EntityAccessFeedViewers;
 use axum::extract::{FromRef, State};
 use axum::http::StatusCode;
 use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use chrono::Utc;
-use entity_access::domain::service::EntityAccessServiceImpl;
-use entity_access::outbound::PgAccessRepository;
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationState, UserOrInternal};
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::ports::NoMessageEventPublisher;
-use messages::domain::service::MessageService;
-use messages::outbound::pg_message_repo::PgMessageRepository;
-use model_entity::EntityType;
+use messages_core::ports::NoMessageEventPublisher;
+use messages_core::service::MessageService;
+use messages_outbound::pg_message_repo::PgMessageRepository;
 use model_error_response::ErrorResponse;
-use notification::domain::service::SqsNotificationIngress;
-use notification::outbound::queue::SqsQueue;
-use notification::outbound::rate_limit::RedisRateLimitAdapter;
+use notification_core::service::SqsNotificationIngress;
+use notification_outbound::queue::SqsQueue;
+use notification_outbound::rate_limit::RedisRateLimitAdapter;
 use serde::Deserialize;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::api::context::AuthorizationService;
 use crate::ping::outbound::allowance::HourlyAllowance;
