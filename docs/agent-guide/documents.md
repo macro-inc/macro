@@ -384,7 +384,9 @@ rows nested under it) to show its drag handle. A click on the handle (press and
 release within 4px) selects the block and opens the block menu; a press that
 moves drags it. Mod+/ opens the menu for the block at the caret, or for every
 block a selection touches. Items: Turn into (text blocks only), Duplicate, Copy
-link to block, Comment (hidden when the blocks hold no text), and Delete.
+link to block, Comment, and Delete. Comment on one block anchors the draft
+comment to the whole block; on several it covers their text and is hidden when
+they hold none.
 Duplicate and Delete are one undo step each. The menu follows its block on
 scroll, closes once the block leaves view or a collaborator changes the
 selected blocks, and does nothing in a read-only editor. Code:
