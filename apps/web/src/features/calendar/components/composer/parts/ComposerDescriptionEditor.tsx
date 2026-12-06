@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, TextField } from '@ui';
-import type { LexicalEditor } from 'lexical';
 import type { ComponentProps } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -17,10 +16,9 @@ export type ComposerDescriptionEditorProps = Pick<
 > & {
   initialValue: string;
   inputRef?: (element: HTMLDivElement) => void;
-  editorRef?: (editor: LexicalEditor) => void;
   minLines?: number;
   plain?: boolean;
-  /** Read-only and unfilled: the text at rest, as the editor renders it. */
+  /** Unfilled: the text at rest. It stays editable, so focusing it edits. */
   resting?: boolean;
 };
 
@@ -34,7 +32,7 @@ export function ComposerDescriptionEditor(
     <MarkdownTextarea
       type="calendar"
       initialHtml={calendarDescriptionToEditorHtml(props.initialValue)}
-      editable={() => !props.resting && !model.fieldIsDisabled('description')}
+      editable={() => !model.fieldIsDisabled('description')}
       onInitialized={(editor) => (loaded = exportCalendarDescription(editor))}
       onChange={(_markdown, editor) => {
         if (!editor) return;
@@ -45,7 +43,6 @@ export function ComposerDescriptionEditor(
         );
       }}
       resolveAppLink={props.resolveAppLink}
-      captureEditor={(editor) => props.editorRef?.(editor)}
       placeholder={t('calendar.descriptionPlaceholder')}
       portalScope="local"
       // Opening the field continues the text: the caret goes to its end.
@@ -71,6 +68,7 @@ export function ComposerDescriptionEditor(
   return (
     <TextField.Surface
       data-slot="composer-text-surface"
+      data-disabled={model.fieldIsDisabled('description') || undefined}
       class={cn(
         // The text's paragraphs carry their own 6px margins.
         props.plain ? 'min-h-9 px-3 py-0' : 'px-3 py-2',

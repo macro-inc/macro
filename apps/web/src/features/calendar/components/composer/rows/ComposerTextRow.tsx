@@ -4,7 +4,6 @@ import { openDocument } from '@core/component/LexicalMarkdown/component/core/Blo
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
 import { Input } from '@ui';
-import { $getRoot, type LexicalEditor } from 'lexical';
 import {
   type ComponentProps,
   createSignal,
@@ -29,10 +28,8 @@ export function ComposerTextRow(props: TextRowProps) {
   const model = useCalendarComposer();
   const [editing, setEditing] = createSignal(props.defaultOpen ?? false);
   let root: HTMLDivElement | undefined;
-  let editor: HTMLDivElement | undefined;
-  let lexical: LexicalEditor | undefined;
   let input: HTMLInputElement | undefined;
-  let summary: HTMLElement | undefined;
+  let summary: HTMLButtonElement | undefined;
   const closeEditor = () => {
     setEditing(false);
     queueMicrotask(() => summary?.focus({ preventScroll: true }));
@@ -63,52 +60,32 @@ export function ComposerTextRow(props: TextRowProps) {
   });
   const reveal = (source: HTMLElement) => {
     setEditing(true);
-    // The description editor is already mounted: once Lexical has turned
-    // editable, focus it with the caret at the end of the text.
-    if (props.field === 'description')
-      queueMicrotask(() => {
-        editor?.focus({ preventScroll: true });
-        lexical?.update(() => $getRoot().selectEnd());
-      });
-    else triggerFocusInput(() => input, source);
+    triggerFocusInput(() => input, source);
   };
   const descriptionDisabled = () => model.fieldIsDisabled('description');
-  // At rest, links in the description open and a press anywhere else edits.
-  const pressDescription = (event: MouseEvent) => {
-    if (editing() || !(event.target instanceof Element)) return;
+  const restingLink = (event: MouseEvent) => {
+    if (editing() || !(event.target instanceof Element)) return undefined;
     const anchor = event.target.closest('a[href]');
-    if (anchor instanceof HTMLAnchorElement) {
-      event.preventDefault();
-      event.stopPropagation();
-      const target = parseMacroAppLink(anchor.href);
-      if (target)
-        openDocument(
-          target.blockName,
-          target.documentId,
-          undefined,
-          event.shiftKey
-        );
-      else openExternalUrl(anchor.href);
-      return;
-    }
-    if (event.target.closest('[data-lexical-interactive]')) return;
+    return anchor instanceof HTMLAnchorElement ? anchor : undefined;
+  };
+  // At rest a link opens instead of placing the caret in it.
+  const holdLinkPress = (event: MouseEvent) => {
+    if (restingLink(event)) event.preventDefault();
+  };
+  const openLink = (event: MouseEvent) => {
+    const anchor = restingLink(event);
+    if (!anchor) return;
     event.preventDefault();
     event.stopPropagation();
-    if (descriptionDisabled() || !(event.currentTarget instanceof HTMLElement))
-      return;
-    const interaction = beginInteraction('calendar.composer.description.open');
-    try {
-      reveal(event.currentTarget);
-    } finally {
-      interaction.end();
-    }
-  };
-  // At rest a press must not place a caret or select: opening puts the caret
-  // at the end.
-  const holdDescriptionPress = (event: MouseEvent) => {
-    if (editing() || !(event.target instanceof Element)) return;
-    if (!event.target.closest('a[href], [data-lexical-interactive]'))
-      event.preventDefault();
+    const target = parseMacroAppLink(anchor.href);
+    if (target)
+      openDocument(
+        target.blockName,
+        target.documentId,
+        undefined,
+        event.shiftKey
+      );
+    else openExternalUrl(anchor.href);
   };
   return (
     <div
@@ -138,7 +115,7 @@ export function ComposerTextRow(props: TextRowProps) {
             fallback={
               <ComposerPlaceholder
                 ref={(element) => (summary = element)}
-                name={props.field}
+                name="location"
                 label={label()}
                 value={value()}
                 disabled={model.fieldIsDisabled(props.field)}
@@ -150,9 +127,8 @@ export function ComposerTextRow(props: TextRowProps) {
             <Input
               ref={input}
               variant="value"
-              size="md"
+              size="select"
               type="text"
-              class="h-9 rounded-lg px-3 text-sm"
               aria-label={t('calendar.location')}
               placeholder={label()}
               value={model.state().location}
@@ -170,49 +146,25 @@ export function ComposerTextRow(props: TextRowProps) {
           </Show>
         }
       >
-        {/* One editor at rest and editing, so the text renders and sits the
-          same in both: read-only and unfilled at rest, a press opens it. */}
+        {/* One editor, always a text box, so the text renders and sits the
+          same at rest and editing: focusing it edits, and only the fill
+          changes. Escape steps to the next control, which ends editing. */}
         <div
           ref={(element) => {
-            summary = element;
             // Capture: Lexical stops presses inside it from bubbling.
-            element.addEventListener('mousedown', holdDescriptionPress, true);
-            element.addEventListener('click', pressDescription, true);
+            element.addEventListener('mousedown', holdLinkPress, true);
+            element.addEventListener('click', openLink, true);
           }}
-          role={editing() ? undefined : 'button'}
-          tabIndex={editing() || descriptionDisabled() ? undefined : 0}
-          aria-label={editing() ? undefined : t('calendar.description')}
-          aria-disabled={descriptionDisabled() || undefined}
           classList={{ 'opacity-45': descriptionDisabled() }}
-          class="rounded-lg outline-none"
-          onKeyDown={(event) => {
-            if (!editing()) {
-              if (
-                (event.key === 'Enter' || event.key === ' ') &&
-                event.target === event.currentTarget &&
-                !descriptionDisabled()
-              ) {
-                event.preventDefault();
-                reveal(event.currentTarget);
-              }
-              return;
-            }
-            if (
-              event.key !== 'Escape' ||
-              event.defaultPrevented ||
-              menuTarget(document.activeElement)
-            )
-              return;
-            event.preventDefault();
-            event.stopPropagation();
-            closeEditor();
+          onFocusIn={() => {
+            if (editing()) return;
+            beginInteraction('calendar.composer.description.open').end();
+            setEditing(true);
           }}
         >
           <ComposerDescription
             plain
             resting={!editing()}
-            inputRef={(element) => (editor = element)}
-            editorRef={(instance) => (lexical = instance)}
             resolveAppLink={props.resolveAppLink}
           />
         </div>

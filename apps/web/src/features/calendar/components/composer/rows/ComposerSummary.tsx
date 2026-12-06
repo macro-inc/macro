@@ -2,12 +2,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
 
-export type ComposerSummaryName =
-  | 'date'
-  | 'guests'
-  | 'calendar'
-  | 'description'
-  | 'location';
+export type ComposerSummaryName = 'date' | 'guests' | 'calendar' | 'location';
 
 function opened(name: ComposerSummaryName, open: () => void) {
   const interaction = beginInteraction(`calendar.composer.${name}.open`);
