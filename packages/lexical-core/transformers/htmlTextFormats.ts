@@ -19,6 +19,7 @@ import {
   TEXT_COLOR_PROPERTY,
   textColorStyleValue,
 } from '../textStyle';
+import { HTML_ENTITIES } from '../utils/html-entities';
 
 type HtmlTextFormat = {
   format: TextFormatType;
@@ -170,6 +171,32 @@ const MARK_FORMAT: HtmlTextFormat = {
 
 const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
 
+const HTML_CODE = /<code>(.*?)<\/code>/i;
+const HTML_CODE_IMPORTER: TextMatchTransformer = {
+  dependencies: [],
+  importRegExp: HTML_CODE,
+  regExp: HTML_CODE,
+  replace: (node, [, content]) => {
+    const code = content.replace(
+      /&#(\d{1,7});|&[a-z]+;/gi,
+      (entity, digits) => {
+        const point = Number(digits);
+        if (point <= 0x10ffff) return String.fromCodePoint(point);
+        return HTML_ENTITIES[entity.toLowerCase()] ?? entity;
+      }
+    );
+    // The imported code is literal. Replacing the matched node keeps the
+    // enclosing Markdown parser from unescaping its contents again.
+    node.replace(
+      $createTextNode(code)
+        .setFormat(node.getFormat())
+        .setStyle(node.getStyle())
+        .toggleFormat('code')
+    );
+  },
+  type: 'text-match',
+};
+
 const ENTITY_SUFFIX = String.raw`#(?:\d+|x[\da-f]+);|[a-z][a-z\d]*;`;
 const ENTITY_AMPERSAND = new RegExp(`&(?=${ENTITY_SUFFIX})`, 'gi');
 const ESCAPED_LITERAL_ENTITY = new RegExp(`&#38;(${ENTITY_SUFFIX})`, 'i');
@@ -243,11 +270,9 @@ export function wrapTextWithHtmlFormats(
   external: boolean,
   exportFormat: ExportTextFormat
 ): string {
-  return exportWithHtmlTags(
-    node,
-    getHtmlTags(node, external),
-    external,
-    exportFormat
+  return (
+    exportWithHtmlTags(node, external, exportFormat) ??
+    exportFormat(node, node.getTextContent())
   );
 }
 
@@ -285,24 +310,47 @@ function isStyledInlineCode(node: LexicalNode | null, external: boolean) {
   );
 }
 
+function codeRunNeedsHtml(node: TextNode): boolean {
+  if (!node.hasFormat('code')) return false;
+
+  // Delimit each segment independently when a styled run contains text that
+  // can change how its backticks or escapes are parsed.
+  let styled = isStyledInlineCode(node, false);
+  const unsafe = /[\\`&<>|\r\n]|^\s|\s$/;
+  let needsEscape = unsafe.test(node.getTextContent());
+  for (const direction of ['getPreviousSibling', 'getNextSibling'] as const) {
+    let sibling = node[direction]();
+    while ($isTextNode(sibling) && sibling.hasFormat('code')) {
+      if (styled && needsEscape) return true;
+      styled ||= isStyledInlineCode(sibling, false);
+      needsEscape ||= unsafe.test(sibling.getTextContent());
+      sibling = sibling[direction]();
+    }
+  }
+  return styled && needsEscape;
+}
+
 function wrapInlineCode(
   content: string,
   tags: readonly HtmlTagPair[],
-  external: boolean
+  htmlCode: boolean
 ) {
-  let code = content.replaceAll('`', '\\`');
-  if (!external) {
-    // A backslash can extend the span across the == delimiter into the next
-    // code run. The numeric escape is decoded after parsing the span.
-    code = code.replace(/\\+$/, (slashes) => '&#92;'.repeat(slashes.length));
-  }
-  return wrapWithHtmlTags(`\`${code}\``, tags, true);
+  if (!htmlCode) return wrapWithHtmlTags(`\`${content}\``, tags, true);
+
+  // Inline HTML still permits Markdown punctuation in its text. Encode it
+  // along with HTML metacharacters so both parsers see a single code span.
+  const code = content.replace(
+    /[!-\/:-@[-`{-~\r\n]/g,
+    (character) => `&#${character.charCodeAt(0)};`
+  );
+  return wrapWithHtmlTags(`<code>${code}</code>`, tags, true);
 }
 
 function exportStyledInlineCode(
   node: TextNode,
   tags: readonly HtmlTagPair[],
   external: boolean,
+  htmlCode: boolean,
   exportFormat: ExportTextFormat
 ): string {
   // Read delimiters from the formatter without letting literal code characters
@@ -315,13 +363,24 @@ function exportStyledInlineCode(
   if (!markdown.includes(placeholder)) {
     const slice = /^([^`]*)`(.*)`([^`]*)$/.exec(markdown);
     if (!slice) return markdown;
-    return `${slice[1]}${wrapInlineCode(slice[2], tags, external)}${slice[3]}`;
+    return `${slice[1]}${wrapInlineCode(slice[2], tags, htmlCode)}${slice[3]}`;
   }
   const [before, after] = markdown.split(placeholder);
   const previous = node.getPreviousSibling();
   const next = node.getNextSibling();
   const prefix = before.endsWith('`') ? before.slice(0, -1) : before;
   const suffix = after.startsWith('`') ? after.slice(1) : after;
+  const content = node.getTextContent();
+  const wrappedCode = wrapInlineCode(content, tags, htmlCode);
+  if (htmlCode) {
+    // The formatter omits highlight delimiters for whitespace-only nodes.
+    const highlight =
+      !external && node.hasFormat('highlight') && /^\s+$/.test(content);
+    return highlight
+      ? `${prefix}==${wrappedCode}==${suffix}`
+      : `${prefix}${wrappedCode}${suffix}`;
+  }
+
   const closePrevious =
     prefix === before &&
     $isTextNode(previous) &&
@@ -332,23 +391,26 @@ function exportStyledInlineCode(
     $isTextNode(next) &&
     next.hasFormat('code') &&
     !isStyledInlineCode(next, external);
-  const wrappedCode = wrapInlineCode(node.getTextContent(), tags, external);
   return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
 }
 
 function exportWithHtmlTags(
   node: TextNode,
-  tags: readonly HtmlTagPair[],
   external: boolean,
   exportFormat: ExportTextFormat
 ) {
-  if (isStyledInlineCode(node, external)) {
-    return exportStyledInlineCode(node, tags, external, exportFormat);
+  const tags = getHtmlTags(node, external);
+  const htmlCode = codeRunNeedsHtml(node);
+  if (htmlCode || isStyledInlineCode(node, external)) {
+    return exportStyledInlineCode(node, tags, external, htmlCode, exportFormat);
   }
-  return wrapInsideMarkdownTags(
-    exportFormat(node, node.getTextContent()),
-    tags
-  );
+  if (tags.length === 0 && !node.hasFormat('highlight')) return null;
+
+  const markdown = exportFormat(node, node.getTextContent());
+  if (tags.length === 0 && node.hasFormat('highlight')) {
+    return markdown.replace(ENTITY_AMPERSAND, '&#38;');
+  }
+  return wrapInsideMarkdownTags(markdown, tags);
 }
 
 /**
@@ -361,9 +423,7 @@ function createHtmlTextFormatExporter(external: boolean): TextMatchTransformer {
     dependencies: [],
     export: (node: LexicalNode, _exportChildren, exportFormat) => {
       if (!$isTextNode(node)) return null;
-      const tags = getHtmlTags(node, external);
-      if (tags.length === 0 && !isStyledInlineCode(node, external)) return null;
-      return exportWithHtmlTags(node, tags, external, exportFormat);
+      return exportWithHtmlTags(node, external, exportFormat);
     },
     regExp: /$a/,
     type: 'text-match',
@@ -376,6 +436,7 @@ export const HTML_TEXT_FORMAT_TRANSFORMERS = [
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
   HIGHLIGHT_MARK_IMPORTER,
+  HTML_CODE_IMPORTER,
   LITERAL_ENTITY_IMPORTER,
 ];
 
@@ -388,5 +449,6 @@ export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
     MARK_FORMAT,
     /<mark(?: data-highlight="true")?>(.*?)<\/mark>/i
   ),
+  HTML_CODE_IMPORTER,
   LITERAL_ENTITY_IMPORTER,
 ];

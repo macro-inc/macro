@@ -306,11 +306,11 @@ describe('text color and highlight Markdown', () => {
     for (const [transformers, markdown] of [
       [
         INTERNAL_TRANSFORMERS,
-        '`a(`==<span data-color="red">` b\\` &#60;/span> == `</span>==`)`',
+        '<code>a&#40;</code>==<span data-color="red"><code> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span>==<code>&#41;</code>',
       ],
       [
         EXTERNAL_TRANSFORMERS,
-        '`a(`<mark data-highlight="true">` b\\` &#60;/span> == `</mark>`)`',
+        '<code>a&#40;</code><mark data-highlight="true"><code> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></mark><code>&#41;</code>',
       ],
     ] as const) {
       expect(exportMarkdown(editor, transformers)).toBe(markdown);
@@ -445,7 +445,7 @@ describe('text color and highlight Markdown', () => {
 
       const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
       expect(external).toBe(
-        '`pre`<mark data-highlight="true">`foo \\`</mark>`post`'
+        '<code>pre</code><mark data-highlight="true"><code>foo &#92;</code></mark><code>post</code>'
       );
       expect(readTextSpecs(importMarkdown(external, ALL_TRANSFORMERS))).toEqual(
         expected
@@ -453,13 +453,92 @@ describe('text color and highlight Markdown', () => {
     }
   );
 
-  it.each(['x&#61;y', 'x=y', 'x&amp;y'])(
-    'preserves highlighted %s through Markdown storage and paste',
-    (text) => {
+  it.each([
+    { highlight: true, style: '' },
+    { highlight: true, style: 'background-color: var(--md-highlight-blue);' },
+    { highlight: false, style: 'color: var(--md-text-red);' },
+    {
+      highlight: true,
+      style:
+        'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+    },
+  ])(
+    'round-trips generated splits in code with highlight $highlight and style $style',
+    ({ highlight, style }) => {
+      const characters = ['a', '\\', '`', '=', '&', '#', ';', ' '];
+      const splits = [
+        ['pre\\', 'foo', 'post'],
+        ['pre', 'foo \\\\', 'post'],
+        ['x&#61;', '&amp; b==c', '&#92;'],
+        ['pre', '</code></span></mark>', 'post'],
+        ...characters.flatMap((left) =>
+          characters.map((right) => [
+            `a${left}`,
+            `${right}${left}`,
+            `${left}${right}b`,
+          ])
+        ),
+      ];
+
+      const formats: TextFormatType[] = highlight
+        ? ['code', 'highlight']
+        : ['code'];
+      for (const [before, slice, after] of splits) {
+        const editor = createEditorFromText([
+          { formats: ['code'], text: before },
+          { formats, style, text: slice },
+          { formats: ['code'], text: after },
+        ]);
+        for (const [mode, transformers, expectedStyle] of [
+          ['internal', INTERNAL_TRANSFORMERS, style],
+          ['external', EXTERNAL_TRANSFORMERS, ''],
+        ] as const) {
+          const markdown = exportMarkdown(editor, transformers);
+          const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
+          const actual = reloaded.read(() =>
+            $getRoot()
+              .getAllTextNodes()
+              .flatMap((node) =>
+                Array.from(node.getTextContent(), (character) => ({
+                  character,
+                  code: node.hasFormat('code'),
+                  highlight: node.hasFormat('highlight'),
+                  style: node.getStyle(),
+                }))
+              )
+          );
+          const expected = [
+            { text: before, highlight: false, style: '' },
+            { text: slice, highlight, style: expectedStyle },
+            { text: after, highlight: false, style: '' },
+          ].flatMap(({ text, ...format }) =>
+            Array.from(text, (character) => ({
+              character,
+              code: true,
+              ...format,
+            }))
+          );
+          expect(
+            actual,
+            `${mode} ${JSON.stringify([before, slice, after])} → ${markdown}`
+          ).toEqual(expected);
+        }
+      }
+    }
+  );
+
+  it.each([
+    ['x&#61;y', 'background-color: var(--md-highlight-blue);'],
+    ['x=y', 'background-color: var(--md-highlight-blue);'],
+    ['x&amp;y', 'background-color: var(--md-highlight-blue);'],
+    ['x&#61;y', ''],
+  ])(
+    'preserves highlighted %s through Markdown storage and paste (%s)',
+    (text, style) => {
       const editor = createEditorFromText([
         {
           formats: ['highlight'],
-          style: 'background-color: var(--md-highlight-blue);',
+          style,
           text,
         },
       ]);
@@ -474,7 +553,7 @@ describe('text color and highlight Markdown', () => {
       ]);
       expect(
         reloaded.read(() => $getRoot().getAllTextNodes()[0].getStyle())
-      ).toBe('background-color: var(--md-highlight-blue);');
+      ).toBe(style);
     }
   );
 
@@ -570,7 +649,7 @@ describe('text color and highlight Markdown', () => {
     const copy = editor.read(() =>
       $convertSelectionToMarkdownString(INTERNAL_TRANSFORMERS, $getSelection())
     );
-    expect(copy).toBe('<span data-color="red">`b\\`c`</span>');
+    expect(copy).toBe('<span data-color="red"><code>b&#96;c</code></span>');
     const pasted = importMarkdown(copy, ALL_TRANSFORMERS);
     expect(readTextSpecs(pasted)).toEqual([{ formats: ['code'], text: 'b`c' }]);
     expect(pasted.read(() => $getRoot().getAllTextNodes()[0].getStyle())).toBe(
