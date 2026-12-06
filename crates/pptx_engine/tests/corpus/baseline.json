@@ -778,6 +778,14 @@
         "mismatch": 0.0375
       }
     ],
+    "generated/text-fonts-substitutes.pptx": [
+      {
+        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdcbbcccccccccebcbdccebddbcffffffffffffffffffdcffffffffffffffffffffffffffffffeefffffffffffffffffeeccddddbbdcdcccbefffffffffffffffffefffeeeeeeeefffffffffffffffffeefdeeeedddddddffffffffffffffffffcdddcccbcccbcbcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeddddddfffedddddddffeddddddfffffecccdddeffecdcccdcdfdccccddfffffeddededeefeedededeffeddededeefffeddddddddfeeeeefffffddddcddddffffeeeeeeefffffffffffffeeeefeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.9059,
+        "mismatch": 0.0369,
+        "note": "LibreOffice has no Arial Narrow stand-in and draws it with Liberation Sans; the engine narrows Liberation Sans to Arial Narrow's widths, so its lines break as PowerPoint's do."
+      }
+    ],
     "generated/text-paragraphs.pptx": [
       {
         "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeeeeeeeefffffffffffffffffffffeddddddcdddffffffffffffffffffffffffffffffffffffffffffffffffdeffffffffdeffffffffdeffffffecccdcdccffcccdddccffcdccddcceffedeeeeeefffedeedeeefffdedeeeeeffedffffffffffffdefffffffffffeefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffddffffffffddfffffffeddffffffededeeeeeeededeeeeeeeeedeeeeeeffecdcdcdcdeecdddcdddeecdcdcdcdeffedeffffffffefefeefffedeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
