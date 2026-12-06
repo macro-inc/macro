@@ -184,6 +184,7 @@ describe('wasmCacheKey', () => {
       key({ 'Cargo.toml': MANIFEST.replace('"crates/server",', '"crates/server",\n  "crates/new",') })
     ).toBe(base);
     expect(key({}, { CARGO_PROFILE_OTHER_WASM_LTO: 'off' })).toBe(base);
+    expect(key({ 'crates/engine/BUILD.bazel': 'rust_library(name = "engine")\n' })).toBe(base);
   });
 
   it('changes the key when anything the build reads changes', () => {
