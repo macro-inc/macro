@@ -349,6 +349,7 @@ test('undoing a deleted series in the grid brings back its plot', async ({
   await expect
     .poll(async () => (await chart())?.series.map((s) => s.name))
     .toEqual(['Series 1', 'Series 3']);
+});
 
 /** Right-clicks the middle of a chart on the current slide. */
 async function rightClickChart(
