@@ -1246,6 +1246,91 @@ export async function main({ macro, host }: { macro: any; host: string }) {
     assert!(progress.iter().any(|event| event["service"] == "email"
         && event["operation"] == "archiveThread"
         && event["status"] == "skipped"));
+    assert_eq!(
+        progress.last().unwrap(),
+        &serde_json::json!({ "tally": { "reads": 1, "writes": 1, "failed": 0 } })
+    );
+    server.await.unwrap();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn unattended_call_errors_are_bounded_and_tallied_beyond_the_detail_cap() {
+    let (_root, service) = setup(Limits {
+        max_frame_bytes: 1024,
+        max_result_bytes: 512,
+        ..Limits::default()
+    })
+    .await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        for index in 0..130 {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            assert!(
+                read_request(&mut stream)
+                    .await
+                    .starts_with("POST /decisions ")
+            );
+            if index == 128 {
+                respond(&mut stream, r#"{"probabilities":{"yes":0.9}}"#).await;
+            } else {
+                // JSON escaping should not exhaust the progress budget even
+                // when all 128 detailed calls carry a long failure message.
+                let body = serde_json::json!({
+                    "code": "conflict",
+                    "message": "\u{0001}".repeat(210),
+                    "details": "not journaled",
+                })
+                .to_string();
+                let response = format!(
+                    "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        }
+    });
+    let source = r#"
+export async function main({macro}) {
+  for (let i = 0; i < 130; i++) {
+    try {
+      await macro.ai.decide({input: "x", questions: {yes: "Yes?"}});
+    } catch {}
+  }
+  throw new Error("Step failed after the calls");
+}
+"#;
+    let (progress, outcome) = run_unattended(
+        &service,
+        source,
+        unattended(
+            "fixture-run-token",
+            &[("cognition", host)],
+            serde_json::json!({}),
+            false,
+        ),
+    )
+    .await;
+    let Outcome::Failed { error } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(error.message, "Error: Step failed after the calls");
+    let failures: Vec<_> = progress
+        .iter()
+        .filter(|event| event["status"] == "failed")
+        .collect();
+    assert_eq!(failures.len(), 128);
+    assert_eq!(
+        failures[0]["error"],
+        serde_json::json!({ "status": 409, "code": "conflict", "message": "\u{0001}".repeat(200) })
+    );
+    assert!(progress.contains(&serde_json::json!({ "truncated": true })));
+    assert_eq!(
+        progress.last().unwrap(),
+        &serde_json::json!({ "tally": { "reads": 130, "writes": 0, "failed": 129 } })
+    );
     server.await.unwrap();
     service.shutdown().await;
 }

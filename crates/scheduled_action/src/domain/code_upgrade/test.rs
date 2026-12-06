@@ -85,6 +85,7 @@ impl RoutineCode for Code {
             },
             calls: Vec::new(),
             calls_truncated: false,
+            tally: None,
             waited_ms: None,
         }
     }

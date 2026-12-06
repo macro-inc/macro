@@ -10,6 +10,8 @@ CreateRoutine, the drafter and Compose Routines read. Runs happen in
 
 - Changed task types: regenerate the scheduler spec, the web client and the
   SDK (`crates/scheduled_action/src/swagger/test.rs` checks `task` is typed).
+  History's `StepRecord` (`src/plan.rs`) is opaque JSON there, so changing it
+  regenerates nothing.
 - Catalog routine added, renamed or removed: update every routines answer key
   under `crates/suggestion_generation/bench/personas/` (the bench refuses to
   run otherwise). Marking one `example` lengthens the drafter prompt: run the

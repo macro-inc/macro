@@ -11,6 +11,7 @@ import { AskAiStep } from './ask-ai-step';
 import { CodeStepCalls } from './code-step-calls';
 import { RunHeader } from './run-header';
 import { RunOutcome } from './run-outcome';
+import { formatDuration } from './run-text';
 import { StepOutput } from './step-output';
 
 function stepKind(view: RunStepView): 'code' | 'agent' {
@@ -65,6 +66,8 @@ function RunStepItem(props: {
     const parts = stepTitle(props.view, kind())
       ? [kind() === 'agent' ? t('routineRuns.askAi') : t('routineRuns.code')]
       : [];
+    const took = ran()?.durationMs;
+    if (took !== undefined) parts.push(formatDuration(took));
     if (props.view.kind === 'notRun') parts.push(t('routineRuns.didntRun'));
     else if (ran()?.error) parts.push(t('routineRuns.stepFailed'));
     return parts.join(' · ');
