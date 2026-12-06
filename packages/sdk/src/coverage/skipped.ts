@@ -460,6 +460,9 @@ export const storageExcluded = [
   // Suggestions for the web app's assignee picker.
   'getOutsideTeamPeople',
   'getPendingProjectsHandler',
+  // The web app's access-checked thumbnails of AI slide renders; SDK renders
+  // are the caller's static files, read by their id.
+  'getPresentationRender',
   'getProjectsHandler',
   'getRingStatus',
   // Membership-scoped channel rows used by the email Share dialog.
@@ -493,6 +496,11 @@ export const storageExcluded = [
   'meetingLeave',
   'meetingParticipants',
   'mentionPreviews',
+  // An agent's approval request card: a person in the channel reads and
+  // answers it with a normal session in the app. Agent SDK credentials cannot.
+  'agentApprovalsApprove',
+  'agentApprovalsDecline',
+  'agentApprovalsState',
   // The v1 vault, and the human review of agent access requests, require a
   // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',
@@ -539,6 +547,9 @@ export const storageExcluded = [
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',
+  // The presentation editor's whole-deck autosave, conditioned on the version
+  // it opened; the SDK edits decks with editPresentation's operations.
+  'savePresentationFile',
   // Live presence between viewers of a database, internal to the web app.
   'shareDatabaseAwareness',
   // Composer dictation is an app-internal, user-only upload flow.

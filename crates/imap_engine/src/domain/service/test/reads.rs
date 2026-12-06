@@ -28,6 +28,8 @@ fn read_fixture(
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),

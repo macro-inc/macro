@@ -6,6 +6,7 @@ mod get_document_views;
 mod get_user_documents;
 mod list_documents_with_access;
 mod save_document;
+mod save_document_if_latest;
 pub mod v2;
 
 pub use delete_document::{
@@ -25,6 +26,7 @@ pub use get_document_views::{get_document_view_count, get_document_views};
 pub use get_user_documents::{get_user_document_ids, get_user_documents};
 pub use list_documents_with_access::list_documents_with_access;
 pub use save_document::{insert_bom_parts, save_document};
+pub use save_document_if_latest::{ConditionalSave, save_document_if_latest};
 pub mod build_pdf_modification_data;
 pub mod create_blank_docx;
 pub mod document_email;

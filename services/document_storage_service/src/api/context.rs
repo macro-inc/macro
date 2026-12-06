@@ -1073,6 +1073,8 @@ pub(crate) struct ApiContext {
     pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
+    pub agent_approvals_state:
+        agent_approvals::inbound::router::ApprovalRouterState<AuthorizationService>,
     pub dictation_state: DssDictationState,
     pub db: PgPool,
     pub readonly_db: ReadOnlyPool,
@@ -1088,6 +1090,7 @@ pub(crate) struct ApiContext {
     pub graphql_soup_schema: DssGraphqlSoupSchema,
     pub agent_session_log_subscriptions: complete_graph::AgentSessionLogSubscriptions,
     pub agent_session_activity_subscriptions: complete_graph::AgentSessionActivitySubscriptions,
+    pub ai_usage_subscriptions: graphql_ai_usage::AiUsageSubscriptions,
     pub graphql_notification_reader: Arc<ai_tools::ToolNotificationService>,
     pub graphql_notification_writer: Arc<GraphqlNotificationWriter>,
     pub activity_reader: DssActivityReader,
@@ -1172,6 +1175,8 @@ pub(crate) struct ApiContext {
     /// the legacy `/saved_views` routes.
     pub saved_views: Arc<crate::service::saved_views::DssSavedViewService>,
     pub sync_service_client: Arc<SyncServiceClient>,
+    /// The rollout flag and build slots of live Word exports.
+    pub docx_live: crate::outbound::docx_export::DocxLiveExports,
     pub sync_sessions: sync_router::session::SyncSessionFactory,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,

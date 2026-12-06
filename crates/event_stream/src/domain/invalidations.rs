@@ -183,7 +183,8 @@ pub fn invalidations(event: &StreamMacroEvent) -> Vec<Invalidation> {
         | StreamMacroEvent::MentionMacroEvent(_)
         | StreamMacroEvent::GithubWebhookMacroEvent(_)
         | StreamMacroEvent::AgentMailMacroEvent(_)
-        | StreamMacroEvent::TimeEntryMacroEvent(_) => Vec::new(),
+        | StreamMacroEvent::TimeEntryMacroEvent(_)
+        | StreamMacroEvent::AgentApprovalMacroEvent(_) => Vec::new(),
     }
 }
 
@@ -232,6 +233,7 @@ pub fn stream_record(event: &StreamMacroEvent) -> Result<Option<StreamRecord>, N
         StreamMacroEvent::BotMacroEvent(event) => normalize(event.event())?,
         StreamMacroEvent::AgentMailMacroEvent(event) => normalize(event.event())?,
         StreamMacroEvent::TimeEntryMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::AgentApprovalMacroEvent(event) => normalize(event.event())?,
     };
     let invalidations = invalidations(event);
     if public.is_none() && invalidations.is_empty() {

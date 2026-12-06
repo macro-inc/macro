@@ -631,6 +631,7 @@ impl EmailUserService for CountingEmailService {
                 signature_on_replies_forwards: true,
                 signature: Some("<p>Regards</p>".to_owned()),
             },
+            sender_name: None,
             is_primary: true,
             needs_calendar_permission: false,
             calendar_disabled: false,

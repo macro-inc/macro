@@ -8,6 +8,9 @@ import { cn } from '@ui/utils/classname';
 import { type Accessor, Show } from 'solid-js';
 import { type OutageFlag, useOutageDismissal } from './outage-dismissal';
 
+/** Pipedream's status page: where the notice's Learn more goes. */
+const PIPEDREAM_STATUS_URL = 'https://status.pipedream.com';
+
 /**
  * A calm notice on Agents, agent sessions, Home and at the top of Integrations
  * while third-party integrations are down; it goes away when the PostHog flag
@@ -78,7 +81,15 @@ export function ConnectorsOutageNotice(props: {
         <WarningIcon class="size-4" />
       </span>
       <p class="min-w-0 flex-1 text-pretty text-sm leading-6 text-ink">
-        {t('settingsIntegrations.pipedreamOutage')}
+        {t('settingsIntegrations.pipedreamOutage')}{' '}
+        <a
+          class="rounded-sm font-medium underline underline-offset-2 hover:text-ink-muted focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink-muted"
+          href={PIPEDREAM_STATUS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('settingsIntegrations.pipedreamOutageLearnMore')}
+        </a>
       </p>
       <Show when={props.onDismiss}>
         <Button

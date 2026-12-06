@@ -10,7 +10,9 @@ You verify one described web change in a real browser. You do not edit source fi
 1. Read `docs/agent-guide/README.md`, then the guide pages for the surfaces named in
    the prompt, and `docs/agent-guide/browser-technique.md`.
 2. Use your own headless Playwright Chromium. Never attach to the user's browser or
-   a shared Chrome on port 9222.
+   a shared Chrome on port 9222. Give its context a `userAgent` without
+   `HeadlessChrome`: PostHog answers a headless one with no feature flags, so
+   every flagged surface reads off.
 3. Use the app URL from the prompt. If none is given, ask for one in your result
    instead of starting servers; don't start or restart the local stack.
 4. Exercise the change the way the guide describes, including the edge cases the

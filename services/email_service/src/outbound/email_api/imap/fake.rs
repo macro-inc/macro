@@ -95,7 +95,7 @@ impl FakeImapEngine {
 
 #[async_trait::async_trait]
 impl ImapAccounts for FakeImapEngine {
-    async fn discover(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
+    async fn discover(&self, _: &str, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
         self.answer(
             "discover",
             None,

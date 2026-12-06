@@ -216,6 +216,8 @@ struct RepositoryState {
     claimed: Vec<String>,
     /// Seated agent teammates, as the reconciler sees them.
     seated: Vec<String>,
+    /// Mail each agent expects.
+    expectations: HashMap<String, Vec<crate::domain::expectations::MailExpectation>>,
 }
 
 /// One row of the mailbox index.
@@ -781,6 +783,41 @@ impl AgentMailboxRepository for FakeRepository {
             }
             Some(SendState::Sending) => Ok(CancelQueued::InProgress),
             Some(SendState::Sent | SendState::Failed) | None => Ok(CancelQueued::NotQueued),
+        }
+    }
+
+    async fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &crate::domain::expectations::MailExpectation,
+        max_open: u32,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        let mut state = self.lock();
+        let held = state
+            .expectations
+            .entry(agent.as_ref().to_owned())
+            .or_default();
+        let now = Utc::now();
+        held.retain(|open| open.until > now);
+        let others = held
+            .iter()
+            .filter(|open| open.from_domain != expectation.from_domain)
+            .count();
+        if others >= usize::try_from(max_open).unwrap() {
+            return Ok(None);
+        }
+        match held
+            .iter_mut()
+            .find(|open| open.from_domain == expectation.from_domain)
+        {
+            Some(open) => {
+                open.until = open.until.max(expectation.until);
+                Ok(Some(open.until))
+            }
+            None => {
+                held.push(expectation.clone());
+                Ok(Some(expectation.until))
+            }
         }
     }
 
@@ -1688,6 +1725,65 @@ async fn a_failed_release_is_retried_by_the_next_round() {
 
     assert_eq!(failed.release_failed, 1);
     assert_eq!(retried.released, 1);
+}
+
+#[tokio::test]
+async fn an_expectation_is_cut_to_an_hour_never_shortened_and_capped() {
+    use crate::domain::expectations::{MAX_EXPECTATION, MAX_OPEN_EXPECTATIONS};
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    let now = Utc::now();
+
+    let far = service
+        .expect(&ada, "www.Example.com", now + chrono::Duration::days(2))
+        .await
+        .unwrap();
+    let shorter = service
+        .expect(&ada, "example.com", now + chrono::Duration::minutes(5))
+        .await
+        .unwrap();
+    let past = service
+        .expect(&ada, "example.com", now - chrono::Duration::minutes(1))
+        .await;
+    let not_a_domain = service
+        .expect(&ada, "localhost", now + chrono::Duration::minutes(5))
+        .await;
+    for index in 1..MAX_OPEN_EXPECTATIONS {
+        service
+            .expect(
+                &ada,
+                &format!("site-{index}.example.org"),
+                now + chrono::Duration::minutes(5),
+            )
+            .await
+            .unwrap();
+    }
+    let one_too_many = service
+        .expect(
+            &ada,
+            "one-more.example.org",
+            now + chrono::Duration::minutes(5),
+        )
+        .await;
+    let human = service
+        .expect(
+            &user("macro|person@example.com"),
+            "example.com",
+            now + chrono::Duration::minutes(5),
+        )
+        .await;
+
+    assert_eq!(far.from_domain.as_str(), "example.com");
+    assert!(far.until <= Utc::now() + MAX_EXPECTATION);
+    assert!(far.until > now + MAX_EXPECTATION - chrono::Duration::minutes(1));
+    assert_eq!(shorter.until, far.until, "a repeat never shortens the wait");
+    assert!(matches!(past, Err(AgentMailboxError::Invalid(_))));
+    assert!(matches!(not_a_domain, Err(AgentMailboxError::Invalid(_))));
+    assert!(matches!(
+        one_too_many,
+        Err(AgentMailboxError::TooManyExpectations)
+    ));
+    assert!(matches!(human, Err(AgentMailboxError::NotAnAgent)));
 }
 
 /// Sign-up verification mail is often sent as HTML only, its text part

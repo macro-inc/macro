@@ -6,7 +6,6 @@ import { ViewTour } from '@app/features/tours/ViewTour';
 import { createSearchParams, SplitRouter } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
 import { homeCalendarRoute } from '@app/routes/routes';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { PreviewFrame, PreviewPanel } from '@components/app/PreviewPanel';
 import type { PreviewSelection } from '@components/app/previewTarget';
@@ -16,7 +15,8 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { ListEntityMetadataQueryProvider } from '@entity';
-import { onMount, Show } from 'solid-js';
+import { Skeleton } from '@ui';
+import { onMount, Show, Suspense } from 'solid-js';
 import { HomeChatStart } from './components/HomeChatStart';
 import { HomeList } from './components/HomeList';
 import { HomeListLayout } from './components/HomeListLayout';
@@ -76,9 +76,9 @@ function HomeListPane(props: {
   return (
     <HomeListLayout
       tabs={
-        <DebugSuspense name="HomeView.tabs">
+        <Suspense fallback={<HomeTabsSkeleton />}>
           <HomeTabs />
-        </DebugSuspense>
+        </Suspense>
       }
       onNewChat={() => {
         props.onNewChat();
@@ -87,7 +87,7 @@ function HomeListPane(props: {
       footer={<HomeSetupPromotion class="px-(--sidebar-gutter) py-2" />}
     >
       <ViewTour tour={homeTour} />
-      <DebugSuspense name="HomeView.list" fallback={<HomeFallback />}>
+      <Suspense fallback={<HomeFallback />}>
         <TraceFlow name="home.list">
           <HomeList
             hasPreview={props.hasPreview}
@@ -95,7 +95,7 @@ function HomeListPane(props: {
             onPreviewActivate={showContent}
           />
         </TraceFlow>
-      </DebugSuspense>
+      </Suspense>
     </HomeListLayout>
   );
 }
@@ -128,16 +128,16 @@ function HomeViewRoot() {
             <HomeViewLayout
               inlinePreview={inlinePreviewLayout()}
               list={
-                <DebugSuspense name="HomeView.list-pane">
+                <Suspense fallback={<HomeListPaneSkeleton />}>
                   <HomeListPane
                     hasPreview={previewTarget() !== undefined || calendarOpen()}
                     onPreviewEntityChange={onPreviewEntityChange}
                     onNewChat={newChat}
                   />
-                </DebugSuspense>
+                </Suspense>
               }
             >
-              <DebugSuspense name="HomeView.outlet" fallback={<HomeFallback />}>
+              <Suspense fallback={<HomePreviewSkeleton />}>
                 <SplitRouter.Outlet
                   fallback={() => (
                     <Show when={isTouchDevice()} fallback={<HomeChatStart />}>
@@ -147,7 +147,7 @@ function HomeViewRoot() {
                     </Show>
                   )}
                 />
-              </DebugSuspense>
+              </Suspense>
             </HomeViewLayout>
           </SplitPanel.Body>
         </SplitPanel.Root>
@@ -156,14 +156,22 @@ function HomeViewRoot() {
   );
 }
 
-/**
- * Home's frame while sign-in is confirmed: the view's layout, header, and list
- * skeleton. Home's persisted state and list query key on the user, so the view
- * itself waits for identity; the frame keeps the screen from going blank.
- */
-export function HomePendingView() {
-  const inlinePreviewLayout = useInlinePreviewLayout();
-  const listSkeleton = (
+function HomeTabsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading Home tabs"
+      class="flex h-10 min-w-0 flex-1 items-center gap-2"
+    >
+      <Skeleton.Box radius="full" class="h-8 w-16" />
+      <Skeleton.Box radius="full" class="h-8 w-20" />
+      <Skeleton.Box radius="full" class="h-8 w-16" />
+    </Skeleton.Root>
+  );
+}
+
+/** The list pane's header and rows, before the pane itself can render. */
+function HomeListPaneSkeleton() {
+  return (
     <div class="flex size-full min-h-0 flex-col">
       <Show when={!isTouchDevice()}>
         <SidebarCreateHeader
@@ -177,12 +185,25 @@ export function HomePendingView() {
       </div>
     </div>
   );
+}
+
+function HomePreviewSkeleton() {
+  return <Skeleton.DocPage label="Loading preview" />;
+}
+
+/**
+ * Home's frame while sign-in is confirmed: the view's layout, header, and list
+ * skeleton. Home's persisted state and list query key on the user, so the view
+ * itself waits for identity; the frame keeps the screen from going blank.
+ */
+export function HomePendingView() {
+  const inlinePreviewLayout = useInlinePreviewLayout();
   return (
     <SplitPanel.Root>
       <SplitPanel.Body>
         <HomeViewLayout
           inlinePreview={inlinePreviewLayout()}
-          list={listSkeleton}
+          list={<HomeListPaneSkeleton />}
         >
           <div class="size-full" />
         </HomeViewLayout>
@@ -221,9 +242,16 @@ function HomeCalendarRouteContent() {
 
 export function HomeCalendarRouteView() {
   return (
-    <DebugSuspense name="HomeView.calendar-route">
+    <Suspense
+      fallback={
+        <Skeleton.CalendarGrid
+          label="Loading calendar"
+          dayCount={isTouchDevice() ? 1 : 7}
+        />
+      }
+    >
       <HomeCalendarRouteContent />
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
@@ -234,7 +262,7 @@ function HomeDetailRouteContent() {
     useHomeView();
 
   return (
-    <DebugSuspense name="HomeView.detail-content">
+    <Suspense fallback={<HomePreviewSkeleton />}>
       <Show
         when={previewTarget()?.blockType === 'initiative'}
         fallback={
@@ -249,25 +277,25 @@ function HomeDetailRouteContent() {
       >
         <HomeProjectPreview />
       </Show>
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
 export function HomeDetailRouteView() {
   return (
-    <DebugSuspense name="HomeView.detail-route">
+    <Suspense fallback={<HomePreviewSkeleton />}>
       <HomeDetailRouteContent />
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
 /** Composable heterogeneous Home built on the shared view and Soup primitives. */
 export function HomeView(props: HomeViewProps) {
   return (
-    <DebugSuspense name="HomeView.root">
+    <Suspense fallback={<HomePendingView />}>
       <HomeViewProvider initialState={props.initialState}>
         <HomeViewRoot />
       </HomeViewProvider>
-    </DebugSuspense>
+    </Suspense>
   );
 }

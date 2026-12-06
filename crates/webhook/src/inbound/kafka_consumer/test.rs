@@ -94,6 +94,7 @@ fn subscribes_to_all_ingestion_topics() {
             "macro.github_webhooks",
             "macro.agent_mail",
             "macro.time_entries",
+            "macro.agent_approvals",
         ]
     );
 }

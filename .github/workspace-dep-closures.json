@@ -46,6 +46,7 @@
       "crates/account_manager",
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -210,6 +211,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -307,9 +309,50 @@
       "crates/user_quota",
       "crates/workspace-hack"
     ],
+    "agent_approval_events": [
+      "crates/agent_approval_events",
+      "crates/agent_correlation",
+      "crates/cowlike",
+      "crates/event_access",
+      "crates/kafka_util",
+      "crates/macro_auth",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_user_id",
+      "crates/model-entity",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
+    "agent_approvals": [
+      "crates/agent_approval_events",
+      "crates/agent_approvals",
+      "crates/agent_correlation",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/cowlike",
+      "crates/event_access",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/kafka_util",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_user_id",
+      "crates/model-entity",
+      "crates/model-error-response",
+      "crates/model_user",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
     "agent_changes": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -424,6 +467,7 @@
     "agent_code_mode": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_code_mode",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -483,6 +527,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -618,6 +663,7 @@
     "agent_egress": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_egress",
       "crates/agent_runtime_protocol",
@@ -663,6 +709,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -766,6 +813,7 @@
     "agent_git": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -867,6 +915,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_egress",
       "crates/agent_harness",
@@ -922,6 +971,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -1018,6 +1068,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -1109,6 +1160,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -1247,6 +1299,7 @@
       "crates/task_dedup",
       "crates/team_agents",
       "crates/teammate_billing",
+      "crates/teammate_events",
       "crates/teammate_guest_protocol",
       "crates/teammate_work_log",
       "crates/teammates_control",
@@ -1270,6 +1323,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -1343,6 +1397,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -1613,6 +1668,7 @@
     "agent_session": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1723,6 +1779,7 @@
     "agent_session_realtime": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1834,6 +1891,7 @@
     "agent_trigger": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1950,6 +2008,7 @@
     "agent_trigger_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -2082,6 +2141,7 @@
     "ai_billing": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -2181,6 +2241,7 @@
     "ai_billing_cli": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -2280,11 +2341,13 @@
     ],
     "ai_engine": [
       "crates/ai_engine",
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "ai_tools": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -2355,6 +2418,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -2543,6 +2607,7 @@
     "attention_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -2600,6 +2665,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -2707,6 +2773,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -2776,6 +2843,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -2948,6 +3016,7 @@
     "bots": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3074,6 +3143,7 @@
     "cache-bench": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3245,6 +3315,7 @@
     "cache-diff-fuzz": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3423,6 +3494,7 @@
     "cache-wasm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3583,6 +3655,7 @@
     "calendar_events": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3677,6 +3750,7 @@
     "calendar_scheduling": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3779,6 +3853,7 @@
     "calendar_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3892,6 +3967,7 @@
     "call": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3998,6 +4074,7 @@
     "channel_bots": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -4069,6 +4146,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -4267,6 +4345,7 @@
     "channels": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -4433,6 +4512,7 @@
     "codex_cloud_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4544,6 +4624,7 @@
     "codex_connection": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4667,6 +4748,7 @@
     "coding_agent_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4791,6 +4873,7 @@
     "cognition": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -4980,6 +5063,7 @@
     "comms_db_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -5070,6 +5154,7 @@
     "complete_graph": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_credentials",
@@ -5139,6 +5224,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -5150,6 +5236,7 @@
       "crates/gmail_client",
       "crates/google_token",
       "crates/graphql_activity",
+      "crates/graphql_ai_usage",
       "crates/graphql_calendar",
       "crates/graphql_channel",
       "crates/graphql_common",
@@ -5756,6 +5843,7 @@
     "crm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -5860,6 +5948,7 @@
     "cursor_cloud_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -6135,6 +6224,7 @@
     "databases_sql": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -6328,6 +6418,7 @@
     "deleted_item_poller": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -6376,6 +6467,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -6495,6 +6587,8 @@
       "crates/account_manager",
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
+      "crates/agent_approvals",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -6585,6 +6679,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -6597,6 +6692,7 @@
       "crates/gmail_client",
       "crates/google_token",
       "crates/graphql_activity",
+      "crates/graphql_ai_usage",
       "crates/graphql_calendar",
       "crates/graphql_channel",
       "crates/graphql_common",
@@ -6857,6 +6953,7 @@
     "document_upload_finalizer_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -6898,6 +6995,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -6988,6 +7086,7 @@
     "documents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -7029,6 +7128,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -7116,11 +7216,13 @@
     ],
     "docx_engine": [
       "crates/docx_engine",
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "docx_unzip_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -7162,6 +7264,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -7273,6 +7376,7 @@
     "email": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -7394,6 +7498,7 @@
     "email_api_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -7510,6 +7615,7 @@
     "email_e2e": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -7635,6 +7741,7 @@
     "email_focus_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -7689,6 +7796,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -7882,6 +7990,7 @@
     "email_reply_writer": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -7982,6 +8091,7 @@
     "email_scheduled_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -8105,6 +8215,7 @@
     "email_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_mail_events",
@@ -8241,6 +8352,7 @@
     "email_service_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -8681,6 +8793,7 @@
     "event_stream": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_mail_events",
       "crates/agent_runtime_protocol",
@@ -8742,6 +8855,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -8938,7 +9052,8 @@
       "crates/workspace-hack"
     ],
     "fig_engine": [
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "filter_ast": [
       "crates/filter_ast"
@@ -8974,6 +9089,9 @@
       "crates/pairing_id",
       "crates/pinned_tls",
       "crates/workspace-hack"
+    ],
+    "font_db": [
+      "crates/font_db"
     ],
     "foreign_entity": [
       "crates/agent",
@@ -9022,6 +9140,7 @@
     "forms": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -9178,6 +9297,7 @@
     "github": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -9219,6 +9339,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -9417,6 +9538,7 @@
     "granola_sync": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9563,9 +9685,112 @@
       "crates/single_flight",
       "crates/workspace-hack"
     ],
+    "graphql_ai_usage": [
+      "crates/activity",
+      "crates/agent",
+      "crates/agent_approval_events",
+      "crates/agent_correlation",
+      "crates/ai_billing",
+      "crates/ai_toolset",
+      "crates/ai_usage",
+      "crates/analytics_client",
+      "crates/attachment",
+      "crates/authentication_service_client",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/broadcast",
+      "crates/channel_sender",
+      "crates/channels",
+      "crates/connection_gateway_client",
+      "crates/connection_gateway_models",
+      "crates/contacts",
+      "crates/cowlike",
+      "crates/database_env_vars",
+      "crates/document_sub_type",
+      "crates/email_utils",
+      "crates/entity_access",
+      "crates/entity_access_db_utils",
+      "crates/entity_mutation",
+      "crates/entity_registry/entity_registry",
+      "crates/entity_registry/entity_registry_db_utils",
+      "crates/entity_registry/shared_entity_registry",
+      "crates/event_access",
+      "crates/feature_flags",
+      "crates/filter_ast",
+      "crates/frecency",
+      "crates/genai_telemetry",
+      "crates/generic_email_domains",
+      "crates/graphql_ai_usage",
+      "crates/graphql_common",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/harnessd_protocol",
+      "crates/initiative",
+      "crates/invite_email",
+      "crates/ip_extractor",
+      "crates/item_filters",
+      "crates/kafka_util",
+      "crates/last_online_tracker",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_aws_config",
+      "crates/macro_db_client",
+      "crates/macro_entrypoint",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_service_urls",
+      "crates/macro_tower_layers",
+      "crates/macro_user_id",
+      "crates/macro_uuid",
+      "crates/media_shape",
+      "crates/mention_utils",
+      "crates/messages",
+      "crates/model",
+      "crates/model-entity",
+      "crates/model-error-response",
+      "crates/model_file_type",
+      "crates/model_notifications",
+      "crates/model_owner",
+      "crates/model_user",
+      "crates/models_bulk_upload",
+      "crates/models_dcs",
+      "crates/models_email",
+      "crates/models_entity_access_management",
+      "crates/models_opensearch",
+      "crates/models_pagination",
+      "crates/models_permissions",
+      "crates/models_properties",
+      "crates/models_sfs",
+      "crates/models_team",
+      "crates/non_empty",
+      "crates/notification",
+      "crates/notification_state",
+      "crates/password_events",
+      "crates/pg_conflict_retry",
+      "crates/prompt",
+      "crates/properties",
+      "crates/rate_limit",
+      "crates/remote_env_var",
+      "crates/roles_and_permissions",
+      "crates/s3_key",
+      "crates/share_permission_db_utils",
+      "crates/single_flight",
+      "crates/sqs_client",
+      "crates/sqs_worker",
+      "crates/static_file_service_client",
+      "crates/subsequence_match",
+      "crates/system_properties",
+      "crates/teams",
+      "crates/user_events",
+      "crates/user_quota",
+      "crates/workspace-hack"
+    ],
     "graphql_calendar": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9662,6 +9887,7 @@
     "graphql_channel": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9863,6 +10089,7 @@
     "graphql_crm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -9919,6 +10146,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10036,6 +10264,7 @@
     "graphql_databases": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10093,6 +10322,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10208,6 +10438,7 @@
     "graphql_email": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -10331,6 +10562,7 @@
     "graphql_entity_mutation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10387,6 +10619,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10502,6 +10735,7 @@
     "graphql_favorite": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10558,6 +10792,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10674,6 +10909,7 @@
     "graphql_initiative": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10730,6 +10966,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10892,6 +11129,7 @@
     "graphql_notification_inbox": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10949,6 +11187,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11261,6 +11500,7 @@
     "graphql_registered_work": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11317,6 +11557,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11432,6 +11673,7 @@
     "graphql_scheduled_action": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -11486,6 +11728,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -11594,6 +11837,7 @@
     "graphql_soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11650,6 +11894,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11791,6 +12036,7 @@
     "graphql_team_agent_mail": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -11912,6 +12158,7 @@
     "graphql_time_tracking": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11968,6 +12215,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -12083,6 +12331,7 @@
     "graphql_work_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -12140,6 +12389,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -12374,6 +12624,7 @@
     "image_generation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -12572,6 +12823,7 @@
     "imap_engine": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -12671,6 +12923,7 @@
     "import": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -12715,6 +12968,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -13405,6 +13659,7 @@
     "jev": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -14069,6 +14324,7 @@
     "memory": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -14123,6 +14379,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -14483,6 +14740,7 @@
     "models_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -14618,6 +14876,7 @@
     "models_soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -14745,6 +15004,7 @@
     "name_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -14924,6 +15184,7 @@
     "notification_inbox": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -14981,6 +15242,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -15163,6 +15425,7 @@
     "notification_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -15222,6 +15485,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -15624,6 +15888,7 @@
       "crates/workspace-hack"
     ],
     "pptx_engine": [
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "predicate-index": [
@@ -15696,6 +15961,7 @@
     "projects": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -15738,6 +16004,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -15949,6 +16216,7 @@
     ],
     "psd_engine": [
       "crates/fig_engine",
+      "crates/font_db",
       "crates/psd_engine"
     ],
     "rate_limit": [
@@ -15999,6 +16267,7 @@
     "reminders": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -16134,6 +16403,7 @@
     "routine_program": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -16228,6 +16498,7 @@
     "routines": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -16342,6 +16613,7 @@
     "scheduled_action": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16396,6 +16668,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -16503,6 +16776,7 @@
     "search_freshness_probe": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -16633,6 +16907,7 @@
     "search_processing_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16689,6 +16964,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -16802,6 +17078,7 @@
     "search_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16944,6 +17221,7 @@
     "search_service_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -17123,6 +17401,7 @@
     "seed_cli": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -17335,6 +17614,7 @@
     "skills": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -17390,6 +17670,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -17499,6 +17780,7 @@
     "slack_import_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -17543,6 +17825,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -17646,6 +17929,7 @@
     "slack_integration": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -17690,6 +17974,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -17794,6 +18079,7 @@
     "soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -17935,6 +18221,7 @@
     "soup-filter-cache-adapter": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -18084,6 +18371,7 @@
     "soup-filter-projection": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -18228,6 +18516,7 @@
     "soup_realtime": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18283,6 +18572,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -18495,6 +18785,7 @@
       "crates/macro_env_var",
       "crates/macro_queues",
       "crates/macro_service_urls",
+      "crates/macro_tower_layers",
       "crates/macro_user_id",
       "crates/macro_uuid",
       "crates/model",
@@ -18541,6 +18832,7 @@
     "suggestion_generation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18595,6 +18887,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -18703,6 +18996,7 @@
     "suggestions": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18757,6 +19051,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -18942,6 +19237,7 @@
     "system_skills": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -19205,6 +19501,7 @@
     "team_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19341,6 +19638,59 @@
       "crates/user_api_key",
       "crates/workspace-hack"
     ],
+    "teammate_events": [
+      "crates/agent",
+      "crates/agent_correlation",
+      "crates/ai_toolset",
+      "crates/ai_usage",
+      "crates/attachment",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/computer_id",
+      "crates/computer_types",
+      "crates/cowlike",
+      "crates/database_env_vars",
+      "crates/document_sub_type",
+      "crates/entity_access",
+      "crates/entity_access_db_utils",
+      "crates/feature_flags",
+      "crates/firecracker_host_api",
+      "crates/genai_telemetry",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/harnessd_protocol",
+      "crates/harnesses",
+      "crates/hosted_runtimes",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_aws_config",
+      "crates/macro_entrypoint",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_service_urls",
+      "crates/macro_tower_layers",
+      "crates/macro_user_id",
+      "crates/macro_uuid",
+      "crates/model",
+      "crates/model-entity",
+      "crates/model-error-response",
+      "crates/model_file_type",
+      "crates/model_owner",
+      "crates/model_user",
+      "crates/models_bulk_upload",
+      "crates/models_entity_access_management",
+      "crates/models_pagination",
+      "crates/models_permissions",
+      "crates/non_empty",
+      "crates/pairing_id",
+      "crates/pinned_tls",
+      "crates/prompt",
+      "crates/remote_env_var",
+      "crates/single_flight",
+      "crates/teammate_events",
+      "crates/teammate_guest_protocol",
+      "crates/workspace-hack"
+    ],
     "teammate_guest_protocol": [
       "crates/teammate_guest_protocol"
     ],
@@ -19354,6 +19704,7 @@
     "teammates_admin": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19474,6 +19825,7 @@
     "teammates_control": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19593,6 +19945,7 @@
     "teams": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -19779,6 +20132,7 @@
     "universal_input": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -20108,6 +20462,7 @@
     "web_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -20208,6 +20563,7 @@
     "webhook": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_mail_events",
       "crates/agent_runtime_protocol",
@@ -20269,6 +20625,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -20568,6 +20925,7 @@
     "work_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -20625,6 +20983,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -20824,7 +21183,8 @@
     ],
     "ai_engine": [
       "crates/ai_engine",
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "cache-wasm": [
       "crates/bot_id",
@@ -20871,10 +21231,12 @@
     ],
     "docx_engine": [
       "crates/docx_engine",
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "fig_engine": [
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "natural_time": [
       "crates/natural_time"
@@ -20884,11 +21246,19 @@
       "crates/password_import_wasm"
     ],
     "pptx_engine": [
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "psd_engine": [
       "crates/fig_engine",
+      "crates/font_db",
       "crates/psd_engine"
+    ],
+    "sync_service": [
+      "crates/macro_sync_service_jwt",
+      "crates/worker-rs-otel",
+      "services/sync_service",
+      "services/sync_service/bebop-schema"
     ]
   }
 }

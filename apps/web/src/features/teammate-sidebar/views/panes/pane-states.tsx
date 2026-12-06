@@ -1,23 +1,26 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { EmptyStatePanel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
 
 /** Rows of placeholder at the height a pane's rows load at. */
 export function PaneLoading(props: { rows?: number }) {
   return (
-    <ListSkeleton.Root label={t('teammateSidebar.loading')} class="px-2 py-3">
+    <Skeleton.Root label={t('teammateSidebar.loading')} class="px-2 py-3">
       <For each={Array.from({ length: props.rows ?? 4 })}>
         {(_, index) => (
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="size-4 rounded-md" />
-            <ListSkeleton.Bar class={index() % 2 ? 'w-2/3' : 'w-1/2'} />
-          </ListSkeleton.Row>
+          <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+            <Skeleton.Box radius="full" class="size-4 rounded-md" />
+            <Skeleton.Box
+              radius="full"
+              class={index() % 2 ? 'h-2.5 w-2/3' : 'h-2.5 w-1/2'}
+            />
+          </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

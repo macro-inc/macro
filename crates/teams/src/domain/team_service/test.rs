@@ -56,11 +56,12 @@ use super::*;
 use crate::domain::{
     customer_repo::CustomerRepository,
     model::{
-        AcceptedTeamInvite, CustomerError, DueInviteReminder, JoinTeamDirectlyError,
-        PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError, RemoveUserFromAllTeamsError,
-        RemoveUserFromTeamError, SeatDowngrade, SeatPlan, SetTeamMemberPlanError, Team, TeamError,
-        TeamInvite, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamInviteSnapshot,
-        TeamMember, TeamPlan, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError,
+        AcceptedTeamInvite, AddedTeamMember, CustomerError, DueInviteReminder,
+        JoinTeamDirectlyError, PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError,
+        RemoveUserFromAllTeamsError, RemoveUserFromTeamError, SeatDowngrade, SeatPlan,
+        SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
+        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamPlan, TeamRole, TeamWithMembers,
+        ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::ClearedTeam,
     subscription_terms::{TeamSubscriptionError, TeamSubscriptionTerms},
@@ -141,6 +142,10 @@ struct MockTeamRepository {
     added_seat_included: Arc<Mutex<Vec<bool>>>,
     /// What `is_seat_included` answers for every member.
     seat_included: bool,
+    /// What `is_team_agent` answers for every member.
+    team_agent: bool,
+    /// The joiner is an agent account: `add_user_to_team` includes its seat.
+    joiner_is_agent: bool,
     /// The `seat_included` flag of each `rollback_remove_user_from_team` call.
     rolled_back_seat_included: Arc<Mutex<Vec<bool>>>,
     remove_user_calls: Arc<Mutex<usize>>,
@@ -241,6 +246,8 @@ impl MockTeamRepository {
             add_user_to_team_calls: Arc::new(Mutex::new(0)),
             added_seat_included: Arc::new(Mutex::new(Vec::new())),
             seat_included: false,
+            team_agent: false,
+            joiner_is_agent: false,
             rolled_back_seat_included: Arc::new(Mutex::new(Vec::new())),
             remove_user_calls: Arc::new(Mutex::new(0)),
             auto_join_toggle_calls: Arc::new(Mutex::new(Vec::new())),
@@ -317,6 +324,15 @@ impl TeamRepository for MockTeamRepository {
     ) -> impl Future<Output = Result<bool, TeamError>> + Send {
         let seat_included = self.seat_included;
         async move { Ok(seat_included) }
+    }
+
+    fn is_team_agent(
+        &self,
+        _: &uuid::Uuid,
+        _: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, TeamError>> + Send {
+        let team_agent = self.team_agent;
+        async move { Ok(team_agent) }
     }
 
     fn get_user_billed_seat(
@@ -1017,11 +1033,17 @@ impl TeamRepository for MockTeamRepository {
         _: &uuid::Uuid,
         _: &MacroUserIdStr<'_>,
         seat_included: bool,
-    ) -> impl Future<Output = Result<Option<TeamMember<'static>>, TeamError>> + Send {
+    ) -> impl Future<Output = Result<Option<AddedTeamMember<'static>>, TeamError>> + Send {
         *self.add_user_to_team_calls.lock().unwrap() += 1;
         self.added_seat_included.lock().unwrap().push(seat_included);
-        let member = self.add_user_to_team_result.clone();
-        async move { Ok(member) }
+        let added = self
+            .add_user_to_team_result
+            .clone()
+            .map(|member| AddedTeamMember {
+                member,
+                seat_included: seat_included || self.joiner_is_agent,
+            });
+        async move { Ok(added) }
     }
 
     fn list_team_ids_after(
@@ -2059,6 +2081,7 @@ fn make_accepted_invite(
             last_sent_at: chrono::Utc::now(),
             is_agent: false,
         },
+        seat_included: false,
     }
 }
 

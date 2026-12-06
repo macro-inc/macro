@@ -5,7 +5,7 @@
 (`POST /internal/admin`), which records it in an append-only audit log before
 it runs ([design](../design/teammates-control-plane.md)). This guide shows each
 area with one real example, taken read-only or as a dry run on dev on
-2026-12-05. Ids are dev's; owner emails are left out.
+2026-12-05 (images on 2026-12-06). Ids are dev's; owner emails are left out.
 
 Code and conventions: [`tooling/teammates_admin`](../../tooling/teammates_admin/AGENTS.md).
 
@@ -92,7 +92,10 @@ To remove or create one on someone's behalf, see
 
 ### computers
 
-`show`, `moves`, `move`, `retry`, `redeliver` and `wake`. Moves and redelivery
+`list`, `show`, `moves`, `move`, `retry`, `redeliver` and `wake`. `list`
+finds computers newest first, narrowed by `--team`, `--host`, `--agent
+macro|<agent email>` and `--hibernated true|false` (at most `--limit`, 100);
+`show` adds the first setup's milestones. Moves and redelivery
 are covered in the
 [Firecracker computers runbook](firecracker-computers.md), and a retry in the
 [production runbook](agent-teammates-prod.md#6-smoke-test).
@@ -100,33 +103,74 @@ are covered in the
 ```console
 $ teammates_admin --env dev computers show 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8
 computer 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8 of team 019a2655-62e5-7e3d-9c94-774b3dde6c0a: Ready on host 01a1f05f-1a2c-7cbf-b128-da45a0606093, image macro-box-agent/2026-12-05x, runtime 4.0.31, generation 1
+  setup: reserved 2026-12-05 18:02:11 UTC
+  provisioned: 2026-12-05 18:02:11 UTC
+  booting: 2026-12-05 18:02:12 UTC
+  connected: 2026-12-05 18:02:16 UTC
+  agent delivered: 2026-12-05 18:02:16 UTC
+  agent online: 2026-12-05 18:02:21 UTC
 ```
 
 ### runtime and channels
 
 `runtime desired`, `set-desired <version|newest>`, `update` (one computer, to
-try a build), `status <update id>` and `abandon <update id> --reason
+try a build), `status <update id>`, `abandon <update id> --reason
 <recreate|other>` (end an update its guest never started, so it stops holding
-its computer). `channels` manages release channels:
+its computer) and `clear-hold <update id>` (clear the hold of one that ended
+`needs_operator`, once its computer is settled by hand). `channels` manages release channels:
 `list`, `show`, `create`, `edit`, `set-candidate`, `set-target`, `promote`,
 `pause`, `resume` and `pin`. Both are covered in the
 [rollout runbook](firecracker-computers-rollout.md).
 
+- A command that changes what computers run asks for the channel name,
+  computer id, update id or target version typed again.
+- `set-desired` sends the desired version it read (or `--expected`) and is
+  refused if it changed since; a channel `edit` made from stale settings is
+  refused the same way.
+- `update` reads its `{version, digest, url}` request file and never prints it.
+
 ```console
 $ teammates_admin --env dev runtime desired
-desired runtime 4.0.31, following the newest 4.x (since 2026-12-05 13:19:11.858553 UTC)
+desired runtime 5.0.0, following the newest 5.x (since 2026-12-06 05:53:31.725459 UTC)
 $ teammates_admin --env dev channels list
 dev (major 3): target 3.0.165, candidate none; batches 100%, pause on rollback
-dev4 (major 4): target 4.0.31, candidate none; batches 100%, pause on rollback, default, follows the newest release
+dev4 (major 4): target 4.0.66, candidate none; batches 100%, pause on rollback, follows the newest release
+dev5 (major 5): target 5.0.0, candidate none; batches 100%, pause on rollback, default, follows the newest release
 ```
 
 ### images
 
-The control plane reserves an `images` area, but it isn't built yet: it answers
-"not yet" (exit 9), and the CLI has no `images` subcommand. Images are staged
-and made desired by the image rollout workflow
-([rollout runbook](firecracker-computers-rollout.md)). `agents show` and
+`status`, `releases`, `publish` and `set-desired`. An image is published once
+its files are uploaded, then made desired for a family of computers (`regular`
+or `agent`). The image rollout workflow does both today
+([rollout runbook](firecracker-computers-rollout.md)); `agents show` and
 `computers show` give the image each computer runs.
+
+```console
+$ teammates_admin --env dev images status
+no desired image
+no upgrade under way
+$ teammates_admin --env dev images releases
+VERSION                      SOURCE                                    STAGED  PUBLISHED BY  PUBLISHED AT
+macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004          <name>        2026-12-06 03:54:56.040805 UTC
+```
+
+- `status` lists each family's desired image with how many of its computers
+  run it (`CONVERGED`) and how many don't (`DRIFTED`), and the upgrade under
+  way.
+- `releases` lists the newest published images.
+- `publish --version <image>/<date><letter> --manifest files.json --by <you>`
+  publishes an uploaded image (`macro-box/...` for `regular`,
+  `macro-box-agent/...` for `agent`). `files.json` is the image workflow's
+  manifest, `{source_sha, files}`, at
+  `s3://macro-nix-cache/firecracker-images/<version>/files.json`. `--by` takes
+  your name or the workflow run's URL.
+- `set-desired <regular|agent> <version> --by <you>` makes a published image
+  the family's desired one; the harness's convergence pass then upgrades its
+  computers (`status` counts them as drifted until it does). It asks for the
+  version typed again (`--yes` skips that). It reads the current desired image
+  and is refused if that changed before the write; `--expected <version|unset>`
+  names the one you read yourself (`unset` when the family has none yet).
 
 ### hosts
 
@@ -184,8 +228,10 @@ is dropped as `unknown_mailbox`.
 
 - The agent's user id contains an email, so don't paste the listing where
   emails don't belong.
-- `release` deletes a removed agent's mailbox.
-- `delete-orphan` deletes only a mailbox that `list` marks `orphan`.
+- `release` deletes a removed agent's mailbox, and refuses one an agent still
+  holds.
+- `delete-orphan` deletes only a mailbox that `list` marks `orphan`;
+  email_service checks the id you typed.
 
 ## Remove or recreate a teammate on someone's behalf
 

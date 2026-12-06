@@ -47,6 +47,7 @@ pub struct Params {
             (status = 200, body=PreSaveDocumentResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
+            (status = 409, description = "New parts for a Word document edited in Macro: change it through the Word document tools.", body=GenericErrorResponse),
             (status = 500, body=GenericErrorResponse),
         ),
     )]
@@ -86,6 +87,12 @@ pub async fn presave_document_handler(
             .message("cannot perform pre save on pdf")
             .is_error(true)
             .send(StatusCode::BAD_REQUEST);
+    }
+
+    if let Some(refused) =
+        super::save_document::refuse_new_parts(&state, &document_id, &document_context).await
+    {
+        return refused;
     }
 
     tracing::trace!("finding non existing shas");

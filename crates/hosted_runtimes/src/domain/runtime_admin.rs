@@ -27,7 +27,7 @@ use crate::domain::release_channel::{
 use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 use crate::domain::runtime_update::{
     AbandonReason, RuntimeBundle, RuntimeRefusal, RuntimeUpdateAbandoned, RuntimeUpdateAdmin,
-    RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -145,6 +145,14 @@ pub enum RuntimeCommand {
         /// The update's id as the operator typed it.
         confirm: Uuid,
     },
+    /// Clear the hold of an update that ended `needs_operator`, once the
+    /// operator settled its computer, so it no longer holds it.
+    ClearHold {
+        /// The update.
+        id: Uuid,
+        /// The update's id as the operator typed it.
+        confirm: Uuid,
+    },
 }
 
 impl RuntimeCommand {
@@ -166,7 +174,9 @@ impl RuntimeCommand {
                 ..
             } => Some(version.to_string()),
             Self::Update { computer, .. } => Some(computer.to_string()),
-            Self::Status { id } | Self::Abandon { id, .. } => Some(id.to_string()),
+            Self::Status { id } | Self::Abandon { id, .. } | Self::ClearHold { id, .. } => {
+                Some(id.to_string())
+            }
         }
     }
 
@@ -177,7 +187,8 @@ impl RuntimeCommand {
             Self::Desired {}
             | Self::SetDesired { .. }
             | Self::Update { .. }
-            | Self::Status { .. } => None,
+            | Self::Status { .. }
+            | Self::ClearHold { .. } => None,
         }
     }
 }
@@ -259,6 +270,11 @@ pub enum RuntimeOutcome {
         /// The update.
         id: Uuid,
     },
+    /// Its hold is cleared (`ClearHold`): it no longer holds its computer.
+    HoldCleared {
+        /// The update.
+        id: Uuid,
+    },
 }
 
 /// Why a runtime command failed.
@@ -285,6 +301,15 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// No such runtime update.
     #[error("no runtime update {0}")]
     UnknownUpdate(Uuid),
+    /// The update holds nothing to clear: it is pending, or it ended with
+    /// another outcome than `needs_operator`.
+    #[error("runtime update {id} holds nothing to clear: it {}", describe_not_held(.outcome))]
+    NotHeld {
+        /// The update.
+        id: Uuid,
+        /// How it ended, if it did.
+        outcome: Option<RuntimeUpdateOutcome>,
+    },
     /// The update already ended, so there is nothing to abandon.
     #[error("runtime update {id} already ended: {}", .outcome.as_ref())]
     AlreadyEnded {
@@ -311,6 +336,13 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// The computer operator failed.
     #[error(transparent)]
     Computer(#[from] ComputerError),
+}
+
+fn describe_not_held(outcome: &Option<RuntimeUpdateOutcome>) -> String {
+    outcome.as_ref().map_or_else(
+        || "is still pending".to_owned(),
+        |outcome| format!("ended {}", outcome.as_ref()),
+    )
 }
 
 fn describe(version: &Option<Version>) -> String {
@@ -511,6 +543,19 @@ where
                         Err(RuntimeAdminError::AlreadyEnded { id, outcome })
                     }
                     RuntimeUpdateAbandoned::Started => Err(RuntimeAdminError::Started(id)),
+                }
+            }
+            RuntimeCommand::ClearHold { id, confirm } => {
+                if id != confirm {
+                    return Err(RuntimeAdminError::Unconfirmed(id.to_string()));
+                }
+                let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                match updates.clear_hold(id).await? {
+                    RuntimeUpdateHoldCleared::Cleared => Ok(RuntimeOutcome::HoldCleared { id }),
+                    RuntimeUpdateHoldCleared::NotFound => Err(RuntimeAdminError::UnknownUpdate(id)),
+                    RuntimeUpdateHoldCleared::NotHeld(outcome) => {
+                        Err(RuntimeAdminError::NotHeld { id, outcome })
+                    }
                 }
             }
         }

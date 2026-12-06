@@ -3,6 +3,7 @@
 
 mod addresses;
 mod arrivals;
+mod expectations;
 mod snapshots;
 #[cfg(test)]
 mod test;
@@ -13,6 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CapUse, DueSend, IndexCursor, IndexedMessage, MailboxWalk,
     MessageDirection, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
@@ -480,7 +482,8 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     ) -> Result<Vec<WakeArrival>, Self::Err> {
         let rows = sqlx::query!(
             r#"
-            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk
+            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk,
+                expected_from_domain
             FROM agent_mailbox_messages
             WHERE user_id = $1
               AND disposition IN ('wake', 'high_risk')
@@ -499,6 +502,7 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(WakeArrival {
                     event_id: row.event_id,
                     message_id: ProviderMessageId(row.message_id),
+                    expected_from_domain: arrivals::expected_domain(row.expected_from_domain)?,
                     received_at: row.received_at,
                     injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
                 })
@@ -1141,6 +1145,16 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 Ok(CancelQueued::NotQueued)
             }
         }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &MailExpectation,
+        max_open: u32,
+    ) -> Result<Option<DateTime<Utc>>, Self::Err> {
+        self.record_expectation(agent, expectation, max_open).await
     }
 
     #[tracing::instrument(skip_all, err)]

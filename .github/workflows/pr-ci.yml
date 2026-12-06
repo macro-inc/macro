@@ -34,6 +34,7 @@ jobs:
       observability_aws: ${{ steps.filter.outputs.observability_aws }}
       observability_image: ${{ steps.filter.outputs.observability_image }}
       observability_cluster: ${{ steps.filter.outputs.observability_cluster }}
+      macro_box_vm: ${{ steps.filter.outputs.macro_box_vm }}
       macrod_update: ${{ steps.filter.outputs.macrod_update }}
     timeout-minutes: 5
     steps:
@@ -638,6 +639,16 @@ jobs:
               - 'infra/stacks/observability/nixos/grafana-provisioning/**'
               - 'infra/stacks/observability/nixos/ingest.alloy'
               - '.github/workflows/observability_cluster.yml'
+            macro_box_vm:
+              - 'nix/macro-box/**'
+              - 'nix/cloud-storage.nix'
+              - 'tooling/teammates_admin/**'
+              - 'crates/teammate_guest_protocol/**'
+              - 'crates/harnessd/**'
+              - 'crates/harnessd_protocol/**'
+              - 'crates/hosted_runtimes/**'
+              - 'services/agent_harness_service/src/computers/**'
+              - '.github/workflows/test_macro_box_vm.yml'
             macrod_update:
               - 'crates/coding_agent_worker/**'
               - '.github/workflows/test_macrod_update.yml'
@@ -762,6 +773,12 @@ jobs:
     name: Observability cluster
     uses: ./.github/workflows/observability_cluster.yml
     secrets: inherit
+  macro-box-vm:
+    needs:
+      - start
+    if: needs.start.outputs.macro_box_vm == 'true'
+    name: Macro box VM tests
+    uses: ./.github/workflows/test_macro_box_vm.yml
   macrod-update:
     needs:
       - start
@@ -790,6 +807,7 @@ jobs:
       - observability-aws
       - observability-image
       - observability-cluster
+      - macro-box-vm
       - macrod-update
     if: '!cancelled() && needs.start.result != ''skipped'''
     name: CI gate

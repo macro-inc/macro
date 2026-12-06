@@ -10,8 +10,8 @@ use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeRefusal, RuntimeUpdate, RuntimeUpdateAbandoned,
-    RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult,
-    RuntimeUpdates,
+    RuntimeUpdateDowntime, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateResult, RuntimeUpdates,
 };
 
 /// One stored request and its timing stamps.
@@ -45,7 +45,7 @@ pub struct StoredRuntimeUpdate {
     pub finished_at: Option<DateTime<Utc>>,
     /// Refused because its computer was not running at the claim.
     pub deferred: bool,
-    /// A `needs_operator` hold an image upgrade cleared.
+    /// A `needs_operator` hold an image upgrade or an operator cleared.
     pub cleared: bool,
     /// Its rollout's channel paused or moved on since it was queued, as
     /// storage reports it at the claim.
@@ -387,6 +387,21 @@ impl RuntimeUpdates for FakeRepo {
                 update.finished_at = Some(now());
             })
             .is_some())
+    }
+
+    async fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateHoldCleared, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let Some(update) = updates.iter_mut().find(|update| update.id == id) else {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        };
+        if update.outcome != Some(RuntimeUpdateOutcome::NeedsOperator) {
+            return Ok(RuntimeUpdateHoldCleared::NotHeld(update.outcome));
+        }
+        update.cleared = true;
+        Ok(RuntimeUpdateHoldCleared::Cleared)
     }
 
     async fn abandon_runtime_update(&self, id: Uuid) -> Result<RuntimeUpdateAbandoned, FakeError> {

@@ -149,6 +149,75 @@
         }
       }
     },
+    "/email/agent-mailbox/expectations": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Expect mail from a domain until a time (at most an hour from now; later\nis cut to that): meanwhile automated mail from it or a subdomain (a\nsign-up's verification code from a no-reply sender) wakes the caller,\nwhich it otherwise never does. High-risk mail stays screened. Safe to\nrepeat; registering the domain again never shortens the wait.",
+        "operationId": "expect_agent_mailbox_mail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectMailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Expected until `until`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailExpectation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a domain, or `until` is past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many open expectations (`too_many_expectations`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/agent-mailbox/me/snapshots": {
       "post": {
         "tags": ["Agent mailbox"],
@@ -3136,6 +3205,16 @@
       "post": {
         "tags": ["crate::api::imap"],
         "operationId": "imap_discover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapDiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "",
@@ -3423,7 +3502,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -3458,7 +3537,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateFolderSettings"
+                "$ref": "#/components/schemas/UpdateImapMailboxSettings"
               }
             }
           },
@@ -3470,7 +3549,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -5402,6 +5481,7 @@
           "not_in_channel",
           "send_queue_full",
           "send_in_progress",
+          "too_many_expectations",
           "invalid",
           "provider_rejected",
           "provider_unavailable",
@@ -7694,6 +7774,22 @@
         "description": "Visibility of event details.",
         "enum": ["default", "public", "private", "confidential"]
       },
+      "ExpectMailRequest": {
+        "type": "object",
+        "description": "Mail the agent expects: automated mail from `fromDomain` or a subdomain\nof it wakes the agent until `until`.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The sender's domain, such as `example.com`; a leading `www.` is dropped."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When to stop expecting it; at most an hour from now, and later\ntimes are cut to that."
+          }
+        }
+      },
       "FolderRole": {
         "type": "string",
         "description": "Physical folder purpose, resolved by the engine.",
@@ -7928,7 +8024,13 @@
       "ImapConnectRequest": {
         "type": "object",
         "description": "Public input never carries an owner identity or a credential binding.",
-        "required": ["requestId", "imap", "smtp", "confirmedHosts"],
+        "required": [
+          "requestId",
+          "emailAddress",
+          "imap",
+          "smtp",
+          "confirmedHosts"
+        ],
         "properties": {
           "confirmedHosts": {
             "type": "array",
@@ -7936,6 +8038,15 @@
               "type": "string"
             },
             "description": "Endpoints the user explicitly approved before credentials leave Macro."
+          },
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Name for the From header of outgoing mail. Absent or blank leaves a\nreconnected link's saved name as it is."
+          },
+          "emailAddress": {
+            "type": "string",
+            "format": "email",
+            "description": "Mailbox address; a reconnect must repeat its link's address."
           },
           "imap": {
             "$ref": "#/components/schemas/Login",
@@ -8008,6 +8119,41 @@
         "type": "string",
         "description": "Provider offered using a catalog entry or a domain-only DNS hint.",
         "enum": ["none", "gmail", "outlook", "imap"]
+      },
+      "ImapDiscoverRequest": {
+        "type": "object",
+        "description": "Discovery for a typed address; it is never stored.",
+        "required": ["emailAddress"],
+        "properties": {
+          "emailAddress": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ImapMailboxSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AccountMailSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SenderDisplayName",
+                    "description": "Name in the From header of outgoing mail. Absent sends from the bare address."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The engine's server and folder settings, plus the sender name Macro keeps."
       },
       "ImapSuggestion": {
         "type": "object",
@@ -8595,6 +8741,22 @@
       },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailExpectation": {
+        "type": "object",
+        "description": "Mail an agent expects from a domain until a time.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The domain the mail comes from; its subdomains count too."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the expectation closes."
+          }
+        }
       },
       "MailMessage": {
         "type": "object",
@@ -9652,6 +9814,10 @@
         "description": "Where a send stands, on outbound mail.",
         "enum": ["queued", "sending", "sent", "failed"]
       },
+      "SenderDisplayName": {
+        "type": "string",
+        "description": "A trimmed, non-empty sender name with no control or line-breaking\ncharacters, so it can never break out of a header line."
+      },
       "SentMessage": {
         "type": "object",
         "description": "A message the provider accepted for delivery.",
@@ -10074,13 +10240,16 @@
           }
         }
       },
-      "UpdateFolderSettings": {
+      "UpdateImapMailboxSettings": {
         "type": "object",
-        "description": "Replace all routing overrides atomically. A stale revision returns a conflict.",
-        "required": ["expectedRevision", "roleOverrides", "excludedFolderIds"],
+        "description": "A partial edit. Folder fields travel together: send all three to replace\nfolder routing at `expectedRevision`, or none to leave it. `displayName`\nleft out keeps the saved name; `null` or a blank string clears it.",
         "properties": {
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Sender name: a string sets it, `null` or blank clears it, absent keeps it."
+          },
           "excludedFolderIds": {
-            "type": "array",
+            "type": ["array", "null"],
             "items": {
               "type": "string"
             },
@@ -10088,12 +10257,12 @@
             "uniqueItems": true
           },
           "expectedRevision": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Version returned by the last settings read."
+            "description": "Version returned by the last settings read; required with folder fields."
           },
           "roleOverrides": {
-            "type": "object",
+            "type": ["object", "null"],
             "description": "Empty map restores automatic folder routing.",
             "additionalProperties": {
               "$ref": "#/components/schemas/FolderRole"
@@ -10343,6 +10512,10 @@
             "type": "string",
             "format": "uuid",
             "description": "The `mail.received` event's id; also the cursor for the next page."
+          },
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
           },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",

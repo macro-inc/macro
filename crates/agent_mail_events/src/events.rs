@@ -73,6 +73,10 @@ pub struct PublicMailReceived {
     pub received_at: DateTime<Utc>,
     /// The provider's prompt-injection verdict.
     pub injection_risk: InjectionRisk,
+    /// The domain the agent said it expects mail from, when only that let
+    /// this automated mail wake it; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_from_domain: Option<String>,
     /// The W3C `traceparent` of the delivery that noticed the mail, so the
     /// agent's handling joins that trace. Telemetry only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,6 +89,7 @@ impl From<&MailReceivedMetadata> for PublicMailReceived {
             message_id: metadata.message_id.clone(),
             received_at: metadata.received_at,
             injection_risk: metadata.injection_risk,
+            expected_from_domain: metadata.expected_from_domain.clone(),
             traceparent: metadata.traceparent.clone(),
         }
     }

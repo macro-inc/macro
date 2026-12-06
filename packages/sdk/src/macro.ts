@@ -1,6 +1,7 @@
 import type { MacroOpts } from './config';
 import { AccountManagerNamespace } from './entities/account-managers/namespace';
 import { ActivityNamespace } from './entities/activity/namespace';
+import { AgentApprovalNamespace } from './entities/agent-approvals/namespace';
 import { AgentMailboxNamespace } from './entities/agent-mailbox/namespace';
 import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
@@ -327,6 +328,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   /** An agent teammate's own mailbox: its address, messages, sends and replies. */
   readonly agentMailbox: AgentMailboxNamespace;
 
+  /** The authenticated agent's requests for people to approve dangerous actions; agent API keys only. */
+  readonly agentApprovals: AgentApprovalNamespace;
+
   readonly chats: ChatNamespace;
 
   readonly crm: CrmNamespace;
@@ -443,6 +447,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.externalChats = new ExternalChatsNamespace(client);
     this.whatsapp = new WhatsAppNamespace(client);
     this.agentMailbox = new AgentMailboxNamespace(client);
+    this.agentApprovals = new AgentApprovalNamespace(client);
     this.chats = new ChatNamespace(client);
     this.crm = new CrmNamespace(client);
     this.databases = new DatabaseNamespace(client);
@@ -505,6 +510,18 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 }
 
 export {
+  type ApprovalDanger,
+  ApprovalNotFoundError,
+  ApprovalRequest,
+  type ApprovalStatus,
+  ApprovalUnusableError,
+  type ApprovalUnusableReason,
+} from './entities/agent-approvals/approval-request';
+export {
+  AgentApprovalNamespace,
+  type ApprovalScreenshot,
+} from './entities/agent-approvals/namespace';
+export {
   AgentMailMessage,
   type AgentMailReplyOptions,
   type AgentMailSendResult,
@@ -512,6 +529,7 @@ export {
 export type {
   AgentMailArrival,
   AgentMailCapUse,
+  AgentMailExpectation,
   AgentMailPage,
   AgentMailSendCaps,
   AgentMailSendOptions,
@@ -671,6 +689,10 @@ export {
   type SetContentOptions,
 } from './entities/documents/markdown';
 export type { FileContent } from './entities/documents/namespace';
+export type {
+  PresentationRender,
+  PresentationRenderImage,
+} from './entities/documents/office-files';
 export {
   CommentQuoteNotPlacedError,
   type TextComment,

@@ -35,9 +35,13 @@ email gateway treats a provider id the engine could not have issued as naming
 nothing.
 
 The public connect route requires a personal session cookie or the signed-in
-app's personal access token. The email domain
-authorizes connect and reconnect against the signed-in owner's verified
-address before credentials reach the engine. Verification produces an
+app's personal access token. A user may connect any number of IMAP inboxes at
+any address. Credentials for hosts the user picked prove access to that
+account, not ownership of the address, so an IMAP link is its owner's private,
+non-exclusive claim: connect checks conflicts only against links the owner
+holds or can access, another user's link at the same address is invisible to
+it, and that link never blocks anyone's Gmail or Outlook connect. A reconnect
+reads its link by id and keeps the stored address. Verification produces an
 expiring owner-bound token; promotion binds it to exactly one link. Concurrent
 or retried public connections use durable reservations and provider conflicts
 cannot silently replace an existing Gmail or Outlook inbox. Generation changes
@@ -56,15 +60,19 @@ link and the credential purpose. They are absent from ordinary email link
 models, settings responses and logs. Disconnect removes credentials and provider state;
 old notifications and receipts cannot revive the link.
 
-Verification admission retains three limits per fifteen-minute window: ten
-per owner, one thousand per host and ten per host/login across owners. Owner
-and login pseudonyms use separate HMAC-SHA256 purpose labels. The login input
-is an unambiguous tuple of lower-case host and exact username. At startup, HMAC-SHA256 derives its subkey
+Verification admission counts two fifteen-minute windows. Each owner may try
+ten verifications. Each provider host has a cap of one thousand rejected
+logins across owners: only a login the server rejects counts against it, and
+verification for that host is refused while it is at the cap. Nothing one
+owner does counts against another owner's attempts, so trying someone's
+username cannot lock them out. Discovery, which accepts any typed domain, has
+its own window of thirty per owner. Owner and discovery pseudonyms use
+separate HMAC-SHA256 purpose labels. At startup, HMAC-SHA256 derives its subkey
 from email_service's `INTERNAL_API_KEY` with the context
 `macro/imap/verification-scope/v1`;
 Engine retains only the zeroized, redacted subkey. No new secret is configured.
-The first keyed rollout and any auth-key rotation reset owner and login buckets
-once, while host buckets remain unchanged. Earlier rows are left to the
+Any auth-key rotation resets owner buckets once, while host buckets remain
+unchanged. Earlier rows are left to the
 existing bounded age-based cleanup.
 
 ## Move identity
@@ -227,6 +235,17 @@ show the monitoring choice from the latest completed pass alongside the owner's
 current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
 account's opaque folder identifier cannot be used as a routing destination.
+
+The owner can also set a sender name, kept by the email domain in
+`email_imap_link_state.sender_name` (not the engine). It is given at connect
+(`displayName`, carried on the attempt until activation; a reconnect without one
+keeps it) or edited through the partial settings PATCH, where folder fields
+travel together and `displayName` is set by a string, cleared by `null` or a
+blank string, and kept when absent. `SenderDisplayName` trims it, refuses
+control and line-breaking characters and caps it at 100 characters. Sends and
+the draft copy put it in `From: "Name" <address>` (`SendRequest::build_mime`
+writes a quoted-string for printable ASCII and unquoted RFC 2047 encoded-words
+otherwise); the engine still requires the From address to equal the login.
 
 The web enrollment and settings dialogs propagate the user interaction's trace
 through discovery, verification and folder configuration requests. Span
@@ -878,8 +897,10 @@ persist in task-owned volumes; rerunning setup preserves them.
   callback to `components/EmailEmptyState.tsx`, which uses the authenticated
   inbox suggestion and the shared picker in `@core/email-link`; IMAP opens the
   credential form directly, with the same validation on desktop and phone.
-- Discover IMAP settings for the signed-in address, or load the bound link on
-  reconnect; use the signed-in address as the OAuth hint.
+- A new connection starts with an editable address (the sign-in address
+  unless it is connected) and discovers settings for it, again whenever it
+  changes; a reconnect loads the bound link and keeps its address read-only.
+  The typed address is the OAuth hint.
 - Keep credentials in the capture-excluded form and clear them after attempts.
   Preserve confirmed endpoints and match generated refusal codes for retry
   guidance.
@@ -1005,6 +1026,14 @@ source.
 - Gmail scans All Mail, Spam and Trash and derives label feeds with shared header
   storage. Keep virtual feed locators on the physical All Mail path, preserve native
   ids and hash label membership in organization versions.
+- Tags are user keywords only (`is_user_keyword`): `\\` system flags and `$`
+  keywords (RFC 5788 `$Forwarded`, `$Junk`, `$MDNSent`, Apple `$MailFlagBit*`,
+  Fastmail `$X-ME-*`, `$HasAttachment`, Thunderbird `$label1`) stay flags. A tag
+  edit sends +FLAGS/-FLAGS deltas of user keywords, or a guarded FLAGS
+  replacement that carries the server's system flags and `$` keywords back, and
+  drops `$` names it is given. Gmail labels keep their own rules, `$` or not.
+  Each IMAP folder-catalog pass removes `$` tags an older build imported (local
+  rows only, batched, skipped for Gmail servers).
 - Pass committed physical folder state into every IDLE watch. Compare SELECT's
   UIDVALIDITY, UIDNEXT, EXISTS and CONDSTORE watermark; consume unsolicited changes
   queued before the IDLE continuation. Use an absolute deadline independent of

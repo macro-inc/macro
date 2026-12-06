@@ -24,7 +24,6 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { ListEntityMetadataQueryProvider } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -70,6 +69,7 @@ import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-me
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
+import { AgentsViewSkeleton } from '../agents-view-skeleton';
 import {
   AGENTS_ARCHIVE_VIEW_ID,
   agentsArchiveContent,
@@ -77,6 +77,7 @@ import {
 import { AgentSessionPane } from '../components/AgentSessionPane';
 import { AgentSessionSkeleton } from '../components/AgentSessionSkeleton';
 import { AgentsSidebar } from '../components/AgentsSidebar';
+import { AgentsPageSkeleton } from '../components/agents-page-skeleton';
 import { Topbar } from '../components/Topbar';
 import type { ConversationActions } from '../context/conversation-actions';
 import { DataModeProvider, dataModeFor } from '../context/data-mode';
@@ -124,18 +125,6 @@ type SelectedConversation = {
 
 /** Entry-state slice holding the composer request whose draft was seeded. */
 const SEEDED_COMPOSER_REQUEST = 'agents.seededComposerRequest';
-
-function LoadingComposer() {
-  return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading agent composer"
-        class="size-5 animate-spin"
-      />
-    </div>
-  );
-}
 
 function AgentsMobileList(props: { children: JSX.Element }) {
   return (
@@ -807,7 +796,11 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                     class="mx-4 mt-3 shrink-0"
                                   />
                                 </Show>
-                                <Suspense fallback={<LoadingComposer />}>
+                                <Suspense
+                                  fallback={
+                                    <AgentsPageSkeleton page={page()} />
+                                  }
+                                >
                                   <Switch>
                                     <Match when={page() === 'routines'}>
                                       <RoutinesPage />
@@ -1062,7 +1055,7 @@ export function AgentsView(props: AgentsViewProps) {
   return (
     <ListEntityMetadataQueryProvider>
       <StaticMarkdownContext>
-        <Suspense fallback={<LoadingComposer />}>
+        <Suspense fallback={<AgentsViewSkeleton />}>
           <SplitPanel.Root>
             <SplitPanel.Body>
               <AgentsWorkspace

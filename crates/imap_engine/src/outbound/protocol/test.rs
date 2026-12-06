@@ -181,10 +181,41 @@ fn a_uid_fetch_answer_ignores_an_unsolicited_fetch_for_another_message() {
 
 #[test]
 fn an_unguarded_keyword_write_changes_only_keywords() {
-    let current = ["\\Seen".to_owned(), "$Label1".to_owned(), "old".to_owned()];
-    let (added, removed) = super::keyword_changes(&current, vec!["$Label1".into(), "new".into()]);
+    let current = ["\\Seen".to_owned(), "kept".to_owned(), "old".to_owned()];
+    let (added, removed) = super::keyword_changes(&current, vec!["kept".into(), "new".into()]);
     assert_eq!(added, ["new"]);
     assert_eq!(removed, ["old"]);
+}
+
+#[test]
+fn editing_a_tag_never_adds_or_removes_the_servers_dollar_keywords() {
+    let current = [
+        "\\Seen".to_owned(),
+        "$HasAttachment".to_owned(),
+        "$X-ME-Annot-2".to_owned(),
+        "hello".to_owned(),
+    ];
+    let (added, removed) =
+        super::keyword_changes(&current, vec!["hello2".into(), "$IsTrusted".into()]);
+    assert_eq!(added, ["hello2"]);
+    assert_eq!(removed, ["hello"]);
+}
+
+#[test]
+fn a_guarded_tag_replacement_keeps_system_flags_and_dollar_keywords() {
+    let current = [
+        "\\Seen",
+        "\\Recent",
+        "$HasAttachment",
+        "$X-ME-Annot-2",
+        "hello",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(
+        super::keyword_replacement(current, vec!["hello2".into(), "$Junk".into()]),
+        ["\\Seen", "$HasAttachment", "$X-ME-Annot-2", "hello2"]
+    );
 }
 
 #[test]
@@ -613,6 +644,8 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),

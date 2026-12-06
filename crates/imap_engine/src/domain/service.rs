@@ -279,8 +279,10 @@ impl Engine {
         {
             return Err(Error::Forbidden);
         }
-        let scopes = verification::scopes(&input, &self.verification_key)?;
-        self.repository.admit_verification(&scopes).await?;
+        let admission = verification::admission(&input, &self.verification_key)?;
+        self.repository
+            .admit_verification(&admission.attempts, &admission.failures)
+            .await?;
         let mut credentials = Credentials {
             features: None,
             binding: None,
@@ -289,7 +291,20 @@ impl Engine {
             imap: input.imap,
             smtp: input.smtp,
         };
-        credentials.features = self.transport.verify_features(&credentials).await?;
+        credentials.features = match self.transport.verify_features(&credentials).await {
+            Err(Error::CredentialsRejected) => {
+                // The rejection is the answer even if counting it fails.
+                let _ = self
+                    .repository
+                    .record_verification_failure(&admission.failures)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(error = ?error, "IMAP verification failure was not counted");
+                    });
+                return Err(Error::CredentialsRejected);
+            }
+            result => result?,
+        };
         let verification = Verification {
             id: Uuid::now_v7(),
             expires_at: Utc::now() + Duration::minutes(15),

@@ -10,6 +10,7 @@
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
+mod expectations;
 mod provisioning;
 mod queued;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
     InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
@@ -1090,6 +1092,13 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::expect`].
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send_caps`].
     fn send_caps(
         &self,
@@ -1210,6 +1219,15 @@ where
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::cancel_queued(self, agent, queued)
+    }
+
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send {
+        AgentMailboxService::expect(self, agent, from_domain, until)
     }
 
     fn send_caps(

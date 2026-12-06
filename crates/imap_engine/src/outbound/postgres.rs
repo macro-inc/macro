@@ -198,9 +198,37 @@ impl Repository for PgRepository {
         .map_err(db_error)?;
         Ok(())
     }
-    async fn admit_verification(&self, scopes: &[(String, i32)]) -> Result<(), Error> {
+    async fn admit_verification(
+        &self,
+        attempts: &[(String, i32)],
+        failures: &[(String, i32)],
+    ) -> Result<(), Error> {
         let mut tx = self.pool.begin().await.map_err(db_error)?;
-        for (scope, limit) in scopes {
+        for (scope, limit) in failures {
+            let capped = sqlx::query_scalar!(
+                r#"
+                SELECT
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            imap_verification_limits
+                        WHERE
+                            scope_hash = $1
+                            AND window_start = date_bin ('15 minutes', now(), '2000-01-01'::timestamptz)
+                            AND attempts >= $2) AS "capped!"
+                "#,
+                scope,
+                limit,
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_error)?;
+            if capped {
+                return Err(Error::Throttled);
+            }
+        }
+        for (scope, limit) in attempts {
             let admitted = sqlx::query!(
                 r#"
                 INSERT INTO imap_verification_limits (scope_hash, window_start, attempts)
@@ -243,6 +271,24 @@ impl Repository for PgRepository {
         .await
         .map_err(db_error)?;
         tx.commit().await.map_err(db_error)
+    }
+    async fn record_verification_failure(&self, failures: &[(String, i32)]) -> Result<(), Error> {
+        for (scope, _) in failures {
+            sqlx::query!(
+                r#"
+                INSERT INTO imap_verification_limits (scope_hash, window_start, attempts)
+                    VALUES ($1, date_bin ('15 minutes', now(), '2000-01-01'::timestamptz), 1)
+                ON CONFLICT (scope_hash, window_start)
+                    DO UPDATE SET
+                        attempts = imap_verification_limits.attempts + 1
+                "#,
+                scope,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        }
+        Ok(())
     }
     async fn put_verification(&self, v: VerifiedAccount) -> Result<(), Error> {
         sqlx::query!(

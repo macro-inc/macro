@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import {
   AccessRequestError,
   DirectAccessView,
@@ -114,6 +113,7 @@ import {
   Tabs,
   Tooltip,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { Result } from 'neverthrow';
 import {
   type Component,
@@ -613,15 +613,15 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
 
 function LinkSharingSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading link sharing" class="p-4">
+    <Skeleton.Root label="Loading link sharing" class="p-4">
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
-          <ListSkeleton.Bar class="h-3 w-32" />
-          <ListSkeleton.Bar class="h-7 w-48" />
+          <Skeleton.Line size="sm" width={128} />
+          <Skeleton.Box radius="full" class="h-7 w-48" />
         </div>
-        <ListSkeleton.Bar class="h-3 w-64" />
+        <Skeleton.Line size="xs" width={256} />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -653,34 +653,34 @@ function AfterFirstPaint(props: ParentProps<{ fallback: JSX.Element }>) {
 
 function ShareFormSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading share form" class="p-4">
+    <Skeleton.Root label="Loading share form" class="p-4">
       <div class="flex flex-col gap-3">
-        <ListSkeleton.Bar class="h-8 w-full" />
-        <ListSkeleton.Bar class="h-3 w-40" />
-        <ListSkeleton.Bar class="h-16 w-full rounded-xl" />
+        <Skeleton.Box radius="full" class="h-8 w-full" />
+        <Skeleton.Line size="xs" width={160} />
+        <Skeleton.Box radius="xl" class="h-16 w-full" />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
 /** Placeholder rows for the channels an item is shared with. */
 function RecipientsSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading people with access">
+    <Skeleton.Root label="Loading people with access">
       <div class="grid gap-3">
         <For each={[0, 1]}>
           {() => (
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <ListSkeleton.Bar class="size-4 shrink-0" />
-                <ListSkeleton.Bar class="h-3 w-32" />
+                <Skeleton.Box radius="sm" class="size-4" />
+                <Skeleton.Line size="sm" width={128} />
               </div>
-              <ListSkeleton.Bar class="h-3 w-16" />
+              <Skeleton.Line size="xs" width={64} />
             </div>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

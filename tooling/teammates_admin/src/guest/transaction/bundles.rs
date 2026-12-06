@@ -9,6 +9,7 @@
 //!   agent's group), `replay-schedules`, the agent's `receipts/`, and
 //!   `inspection.git` (a bare view of the agent's refs and objects).
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::Write as _;
@@ -373,35 +374,80 @@ impl Bundles {
         Ok(())
     }
 
-    /// Remove every staged bundle but the selected one, only while no
-    /// process is left in the agent's cgroup (a service-only restart leaves
-    /// children that could still use one).
-    pub fn prune(&self, agent_cgroup: &Path) {
-        let events = agent_cgroup.join("cgroup.events");
-        if events.exists() {
-            let empty = std::fs::read_to_string(&events)
-                .is_ok_and(|events| events.lines().any(|line| line == "populated 0"));
-            if !empty {
-                return;
-            }
+    /// Remove every staged bundle but the selected one, a journaled
+    /// transaction's previous one, and those in `in_use` (an agent's
+    /// process runs from them: the agent's unit restarts only its main
+    /// process, so an earlier runtime's children can outlive it). Nothing
+    /// is removed if the selection or the journal can't be read.
+    pub fn prune(&self, in_use: &HashSet<Commit>) -> Result<Pruned, rootcause::Report> {
+        let mut keep = HashSet::new();
+        if let Selection::Bundle(version) = self.selection()? {
+            keep.insert(version);
         }
-        let keep = self.selection().ok();
-        let Ok(entries) = std::fs::read_dir(&self.root) else {
-            return;
-        };
-        for entry in entries.flatten() {
+        if let Some(Journal {
+            previous: Selection::Bundle(version),
+            ..
+        }) = self.journal()?
+        {
+            keep.insert(version);
+        }
+
+        let mut pruned = Pruned::default();
+        for entry in std::fs::read_dir(&self.root)?.flatten() {
             let Some(version) = entry.file_name().to_str().and_then(Commit::parse) else {
                 continue;
             };
             let directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            if directory
-                && keep != Some(Selection::Bundle(version))
-                && let Err(error) = std::fs::remove_dir_all(entry.path())
-            {
-                tracing::warn!(error = %error, "a retired bundle could not be removed");
+            if !directory || keep.contains(&version) {
+                continue;
+            }
+            if in_use.contains(&version) {
+                pruned.in_use += 1;
+                continue;
+            }
+            match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => pruned.removed += 1,
+                Err(error) => {
+                    tracing::warn!(error = %error, "a retired bundle could not be removed");
+                    pruned.failed += 1;
+                }
             }
         }
+        Ok(pruned)
     }
+}
+
+/// What a prune did with the retired bundles.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pruned {
+    pub removed: u32,
+    /// Kept: a process in the agent's cgroup runs from it.
+    pub in_use: u32,
+    /// Kept: its removal failed.
+    pub failed: u32,
+}
+
+/// The processes in `cgroup` and every cgroup below it. A cgroup that
+/// doesn't exist (systemd removes a stopped unit's) has none.
+pub(crate) fn cgroup_processes(cgroup: &Path, pids: &mut Vec<u32>) -> std::io::Result<()> {
+    let procs = match std::fs::read_to_string(cgroup.join("cgroup.procs")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        procs => procs?,
+    };
+    for line in procs.lines() {
+        pids.push(line.trim().parse().map_err(std::io::Error::other)?);
+    }
+    let entries = match std::fs::read_dir(cgroup) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            cgroup_processes(&entry.path(), pids)?;
+        }
+    }
+    Ok(())
 }
 
 /// An exclusive `flock` on `path`, or `None` while another holds it.

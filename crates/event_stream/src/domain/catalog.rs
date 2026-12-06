@@ -10,6 +10,8 @@
 mod test;
 
 use activity::domain::events::{ActivityPublicEvent, ActivityTopicEvent};
+use agent_approval_events::AgentApprovalTopicEvent;
+use agent_approval_events::events::AgentApprovalPublicEvent;
 use agent_mail_events::AgentMailTopicEvent;
 use agent_mail_events::events::AgentMailPublicEvent;
 use agent_session::domain::events::AgentSessionLifecycleEvent;
@@ -250,6 +252,13 @@ public_event_registry! {
         /// topic, addressed to that agent.
         AgentMail(AgentMailTopicEvent => AgentMailPublicEvent) {
             "mail.received": ["agent_mail_message"], [Recipient], Stable;
+        }
+        /// An agent teammate's requests for approval of one dangerous action,
+        /// and the answers, from the `macro.agent_approvals` topic, addressed
+        /// to the asking agent.
+        AgentApproval(AgentApprovalTopicEvent => AgentApprovalPublicEvent) {
+            "agent_approvals.request.created": ["agent_approval_request"], [Recipient], Stable;
+            "agent_approvals.request.answered": ["agent_approval_request"], [Recipient], Stable;
         }
         /// Project lifecycle events from the `macro.projects` topic.
         Project(ProjectTopicEvent => ProjectPublicEvent) {

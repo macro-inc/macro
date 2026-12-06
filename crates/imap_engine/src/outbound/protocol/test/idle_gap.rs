@@ -446,6 +446,8 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
     });
     // The repository and cipher are test adapters; all mailbox commands and
     // headers below cross verified TLS to the real Dovecot lab.

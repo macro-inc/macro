@@ -197,6 +197,7 @@ pkgs.testers.runNixOSTest {
       name = "Boot path";
       role = "person";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";
@@ -448,6 +449,12 @@ pkgs.testers.runNixOSTest {
           assert where() == ["X=100", "Y=100"], where()
           # It still sees its screen.
           agent.succeed(f"{on_desktop} sh -c '${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :1 -frames:v 1 -y /tmp/frame-driven.png && test -s /tmp/frame-driven.png'")
+          # A copy still reaches the person driving: the clipboard's owner, behind
+          # the gate, answers a reader on Xvnc itself (as Xvnc's own request for
+          # the person) with a sent SelectionNotify, which the gate lets through.
+          xclip = "${pkgs.lib.getExe pkgs.xclip}"
+          agent.succeed(f"{on_desktop} sh -c 'printf copied-while-driven | {xclip} -selection clipboard -loops 1' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"[ \"$(timeout 5 {xclip} -display 127.0.0.1:11 -selection clipboard -o)\" = copied-while-driven ]", timeout=30)
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")
           agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
@@ -464,7 +471,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed("sleep 0.5")
           assert agent.succeed(devtools).strip() == "input=refused evaluate=ok screenshot=ok", "while a person drives"
           # Nothing freezes the agent: its slice isn't frozen, and its display (in it) answers.
-          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup/macro-agent.slice/cgroup.events")
+          # A dash nests a slice (macro.slice/macro-agent.slice): ask systemd where it is.
+          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup$(systemctl show -P ControlGroup macro-agent.slice)/cgroup.events")
           agent.succeed(f"timeout 5 {on_desktop} ${pkgs.lib.getExe pkgs.xdotool} getmouselocation")
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")

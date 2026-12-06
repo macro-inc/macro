@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, type JSX, onMount, Show } from 'solid-js';
 import { withKnobValue } from '../../routines/core/knobs';
 import {
@@ -106,20 +106,20 @@ function idsBefore(items: () => SuggestionItem[], index: () => number) {
 
 function SkeletonCards(props: { count: number; class: string }) {
   return (
-    <ListSkeleton.Root
+    <Skeleton.Root
       label={t('routineSuggestions.loadingLabel')}
       class={props.class}
     >
       <For each={Array.from({ length: props.count })}>
         {() => (
           <div class="flex flex-col gap-2 rounded-xl border border-edge-muted p-4">
-            <ListSkeleton.Bar class="h-3 w-2/5" />
-            <ListSkeleton.Bar class="w-4/5" />
-            <ListSkeleton.Bar class="w-1/3" />
+            <Skeleton.Box radius="full" class="h-3 w-2/5" />
+            <Skeleton.Box radius="full" class="h-2.5 w-4/5" />
+            <Skeleton.Box radius="full" class="h-2.5 w-1/3" />
           </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

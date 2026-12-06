@@ -376,6 +376,32 @@ let
     };
   };
 
+  # The apps the agent's desktop ships. Openbox's menu lists these and
+  # nothing else: its packaged menu offered editors the image doesn't have,
+  # and each failed with "No such file or directory".
+  desktopApps = [
+    {
+      label = "Text editor";
+      # A small GTK text editor, which the desktop tools drive through its
+      # accessibility tree. Its polkit "open as root" action can't serve the
+      # agent (NoNewPrivileges, no SUID), and its build has no switch to
+      # leave it out.
+      package = pkgs.mousepad;
+    }
+  ];
+  # First in Openbox's XDG_CONFIG_DIRS: the menu comes from here, rc.xml
+  # still from the package, and what the menu starts keeps /etc/xdg.
+  openboxMenu = pkgs.writeTextDir "openbox/menu.xml" ''
+    <?xml version="1.0" encoding="UTF-8"?>
+    <openbox_menu xmlns="http://openbox.org/3.4/menu">
+      <menu id="root-menu" label="Openbox 3">
+    ${lib.concatMapStrings (
+      app:
+      "    <item label=\"${app.label}\"><action name=\"Execute\"><execute>${lib.getExe app.package}</execute></action></item>\n"
+    ) desktopApps}  </menu>
+    </openbox_menu>
+  '';
+
   desktopUnits = [
     "macro-agent-display.service"
     "macro-agent-xgate.service"
@@ -587,12 +613,9 @@ in
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
       pkgs.socat
-      # A native app for the agent's desktop: a small GTK text editor, which
-      # the desktop tools drive through its accessibility tree. Its polkit
-      # "open as root" action can't serve the agent (NoNewPrivileges, no
-      # SUID), and its build has no switch to leave it out.
-      pkgs.mousepad
-    ];
+    ]
+    # The agent desktop's apps, on the system profile so a shell starts them.
+    ++ map (app: app.package) desktopApps;
     users.groups.${agentGroup} = { };
     users.groups.${gateUser} = { };
     users.users.${gateUser} = {
@@ -768,10 +791,12 @@ in
         # enrollment restart names macrod's units, and a person's computer
         # has these units too.
         ExecCondition = config.macro.box.roleIs.agent;
-        # Before it serves, an interrupted runtime transaction is reconciled
-        # (the agent restarted on the previous runtime), and at boot the
-        # selection a changed image retired is reset. A failure never
-        # keeps the daemon down: the next transaction reconciles first.
+        # At boot, before the agent's first start, the selection a changed
+        # image retired is reset and an interrupted runtime transaction's is
+        # restored. A daemon restart leaves the transaction to `serve`, which
+        # restarts the agent once this unit has started (the agent's unit is
+        # ordered after it). A failure never keeps the daemon down: the next
+        # transaction reconciles first.
         ExecStartPre = "-${
           lib.escapeShellArgs [
             (lib.getExe cfg.guest.package)
@@ -783,9 +808,9 @@ in
             runtimeTransaction
           ]
         }";
-        # A recovery restarts the agent (100 s) and waits for it to be ready
-        # (195 s), each look at a receipt a transient unit.
-        TimeoutStartSec = 400;
+        # The boot recovery restarts nothing, but writes the schedule replay
+        # and prunes bundles.
+        TimeoutStartSec = 120;
         ExecStart = lib.escapeShellArgs [
           (lib.getExe cfg.guest.package)
           "guest"
@@ -1040,10 +1065,14 @@ in
       };
     };
     # Whatever its menu starts stays in the sandbox.
-    systemd.services.macro-agent-openbox = desktopService "Openbox on the agent teammate's display" {
-      ExecStartPre = waitForDisplay;
-      ExecStart = lib.getExe' pkgs.openbox "openbox";
-    } afterDisplay;
+    systemd.services.macro-agent-openbox = lib.recursiveUpdate (desktopService
+      "Openbox on the agent teammate's display"
+      {
+        ExecStartPre = waitForDisplay;
+        ExecStart = lib.getExe' pkgs.openbox "openbox";
+      }
+      afterDisplay
+    ) { environment.XDG_CONFIG_DIRS = "${openboxMenu}:${pkgs.openbox}/etc/xdg:/etc/xdg"; };
     systemd.services.macro-agent-bus = desktopService "The agent teammate's session bus, with AT-SPI" {
       ExecStart = "${lib.getExe' pkgs.dbus "dbus-daemon"} --nofork --nopidfile --config-file=${busConfig}";
     } afterDisplay;

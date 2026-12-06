@@ -3,7 +3,19 @@ import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { answeringPost } from '../../later/context.ts';
 import { later } from '../../later/index.ts';
+import type { ContactContext, ContactPorts } from '../../approvals/contact.ts';
 import type { ChatContext } from '../context.ts';
+
+// Everyone written to here is on the team: contact_outsider never applies.
+const contact: ContactPorts = {
+  team: async () => ({
+    ids: new Set(['macro|owner@example.com', 'macro|eric@example.com']),
+  }),
+  mailedMe: async () => new Set(),
+  others: async () => [],
+  posted: async () => new Set(),
+  useApproval: async () => false,
+};
 import { conversationChannel } from '../entry.ts';
 import { dmOwner, dmPerson, postMessage, replyInThread } from '../index.ts';
 import { type Body, textOf } from '../macro.ts';
@@ -57,7 +69,8 @@ const wake = (options: { readonly failSends?: number } = {}) => {
       receipts: store(wakeId),
       typing: { stop: async () => undefined },
       config: { owner: 'macro|owner@example.com' },
-    }) as unknown as ChatContext;
+      contact,
+    }) as unknown as ChatContext & ContactContext;
   return { disk, clock, store, sent, chat, script };
 };
 
@@ -227,7 +240,8 @@ test('a disk that cannot claim lets the answer go, as an unmarked run does', asy
       chat,
       receipts: broken,
       typing: { stop: async () => undefined },
-    } as unknown as ChatContext,
+      contact,
+    } as unknown as ChatContext & ContactContext,
     { channelId: 'dm1', text: 'hi' }
   );
   expect(sent.map(({ text }) => text)).toEqual(['hi']);
@@ -272,7 +286,8 @@ test('a mark that cannot be read lets the answer go, as an unmarked run does', a
       chat,
       receipts: unreadable,
       typing: { stop: async () => undefined },
-    } as unknown as ChatContext,
+      contact,
+    } as unknown as ChatContext & ContactContext,
     { channelId: 'dm1', text: 'hi' }
   );
   expect(sent.map(({ text }) => text)).toEqual(['hi']);

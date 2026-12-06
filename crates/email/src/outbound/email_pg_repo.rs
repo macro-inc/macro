@@ -38,6 +38,8 @@ mod label;
 mod link;
 pub(super) mod mailbox_action;
 mod message;
+mod sender_name;
+pub(super) use sender_name::stored_sender_name;
 #[cfg(feature = "mailbox")]
 mod message_source;
 mod preview;
@@ -204,6 +206,13 @@ impl EmailUserRepo for EmailPgRepo {
 }
 
 impl EmailRepo for EmailPgRepo {
+    async fn imap_sender_name(
+        &self,
+        link_id: Uuid,
+    ) -> Result<Option<crate::domain::models::SenderDisplayName>, EmailErr> {
+        self.sender_name_for_link(link_id).await
+    }
+
     async fn redirected_thread_id(
         &self,
         thread_id: Uuid,

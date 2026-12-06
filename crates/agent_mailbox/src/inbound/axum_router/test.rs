@@ -225,6 +225,17 @@ impl AgentMailboxUseCases for Recording {
             _ => Err(AgentMailboxError::NotFound),
         }
     }
+    async fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> Result<MailExpectation, AgentMailboxError> {
+        self.record(format!("expect {agent} {from_domain} {until}"));
+        let from_domain = crate::domain::expectations::ExpectedDomain::parse(from_domain)
+            .map_err(|error| AgentMailboxError::Invalid(error.to_string()))?;
+        Ok(MailExpectation { from_domain, until })
+    }
     async fn send_caps(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -963,6 +974,46 @@ async fn the_index_pages_after_a_message_and_reads_one() {
             format!("indexed {AGENT}"),
             format!("indexed {AGENT} after 2026-12-02 10:00:00 UTC m-9"),
             format!("indexed {AGENT} m-1"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_expectation_reaches_the_service_from_camel_case_and_answers_the_one_recorded() {
+    let service = Arc::new(Recording::default());
+    let expect = |domain: &str| {
+        let body = serde_json::json!({
+            "fromDomain": domain,
+            "until": "2026-12-04T17:00:00Z",
+        });
+        Request::post("/expectations")
+            .header(header::AUTHORIZATION, "Bearer agent-key")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+
+    let expected = agent_router_for(service.clone())
+        .oneshot(expect("www.Example.com"))
+        .await
+        .unwrap();
+    let refused = agent_router_for(service.clone())
+        .oneshot(expect("localhost"))
+        .await
+        .unwrap();
+
+    assert_eq!(expected.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(expected).await,
+        serde_json::json!({ "fromDomain": "example.com", "until": "2026-12-04T17:00:00Z" })
+    );
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(json_body(refused).await["code"], "invalid");
+    assert_eq!(
+        service.calls(),
+        vec![
+            format!("expect {AGENT} www.Example.com 2026-12-04 17:00:00 UTC"),
+            format!("expect {AGENT} localhost 2026-12-04 17:00:00 UTC"),
         ]
     );
 }

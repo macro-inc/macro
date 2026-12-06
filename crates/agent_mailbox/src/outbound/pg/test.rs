@@ -282,6 +282,7 @@ fn received(
         received_at: "2026-12-01T10:00:00Z".parse().unwrap(),
         injection_risk: crate::domain::models::InjectionRisk::Medium,
         disposition,
+        expected_from_domain: None,
         traceparent: Some(format!("00-{}-{}-01", "1".repeat(32), "2".repeat(16))),
         published: false,
     }
@@ -550,8 +551,11 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
     insert_user(&pool, ADA, true).await;
     let repository = PgAgentMailboxRepository::new(pool);
     ready_mailbox(&repository).await;
+    // Automated mail only its expectation let wake the agent names it.
     let mut first = received("msg-1", Disposition::Wake);
     first.event_id = Uuid::from_u128(1);
+    first.expected_from_domain =
+        Some(crate::domain::expectations::ExpectedDomain::parse("example.com").unwrap());
     let mut screened = received("msg-2", Disposition::Automated);
     screened.event_id = Uuid::from_u128(2);
     // High-risk mail reaches the agent too, which tells its owner.
@@ -569,6 +573,8 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
         .wake_arrivals(&ada(), Some(Uuid::from_u128(1)), 50)
         .await
         .unwrap();
+    let mut claimed = repository.claim_due(10, Duration::zero()).await.unwrap();
+    claimed.sort_by(|left, right| left.message.0.cmp(&right.message.0));
 
     let ids = |arrivals: &[crate::domain::models::WakeArrival]| {
         arrivals
@@ -582,6 +588,20 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
         "oldest first, automated mail left out"
     );
     assert_eq!(ids(&after_first), vec!["msg-3"]);
+    assert_eq!(
+        all.iter()
+            .map(|arrival| arrival
+                .expected_from_domain
+                .as_ref()
+                .map(|domain| domain.as_str()))
+            .collect::<Vec<_>>(),
+        vec![Some("example.com"), None]
+    );
+    assert_eq!(
+        claimed,
+        vec![first, second],
+        "the relay reads it back as recorded"
+    );
     assert_eq!(
         all[0].injection_risk,
         crate::domain::models::InjectionRisk::Medium
@@ -1098,4 +1118,102 @@ async fn only_ready_mailboxes_have_an_address_to_show(pool: PgPool) {
         }],
         "an unready mailbox and a missing one show no address"
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_expectation_is_extended_never_shortened_capped_and_cleared_once_closed(pool: PgPool) {
+    use crate::domain::expectations::{ExpectedDomain, MailExpectation};
+    use crate::domain::ports::ArrivalOutbox;
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool.clone());
+    ready_mailbox(&repository).await;
+    let now = Utc::now();
+    let expectation = |domain: &str, until: DateTime<Utc>| MailExpectation {
+        from_domain: ExpectedDomain::parse(domain).unwrap(),
+        until,
+    };
+    sqlx::query!(
+        r#"
+        INSERT INTO agent_mailbox_expectations (user_id, from_domain, until)
+        VALUES ($1, 'closed.example.org', now() - interval '1 minute')
+        "#,
+        ADA,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = repository
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(30)),
+            2,
+        )
+        .await
+        .unwrap();
+    let shorter = repository
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(5)),
+            2,
+        )
+        .await
+        .unwrap();
+    let second_domain = repository
+        .expect_mail(
+            &ada(),
+            &expectation("example.net", now + Duration::minutes(5)),
+            2,
+        )
+        .await
+        .unwrap();
+    let past_the_cap = repository
+        .expect_mail(
+            &ada(),
+            &expectation("example.edu", now + Duration::minutes(5)),
+            2,
+        )
+        .await
+        .unwrap();
+    let held_again = repository
+        .expect_mail(
+            &ada(),
+            &expectation("example.com", now + Duration::minutes(45)),
+            2,
+        )
+        .await
+        .unwrap();
+    let mut open = repository.open_expectations(&ada()).await.unwrap();
+    open.sort_by(|left, right| left.from_domain.as_str().cmp(right.from_domain.as_str()));
+    let stored = sqlx::query_scalar!(
+        "SELECT count(*) AS \"count!\" FROM agent_mailbox_expectations WHERE user_id = $1",
+        ADA,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let micros = |at: DateTime<Utc>| at.timestamp_micros();
+    assert_eq!(first.map(micros), Some(micros(now + Duration::minutes(30))));
+    assert_eq!(shorter, first, "a repeat never shortens the wait");
+    assert_eq!(
+        second_domain.map(micros),
+        Some(micros(now + Duration::minutes(5)))
+    );
+    assert_eq!(past_the_cap, None, "two open for other domains is the cap");
+    assert_eq!(
+        held_again.map(micros),
+        Some(micros(now + Duration::minutes(45))),
+        "extending a domain already held is never refused by the cap"
+    );
+    assert_eq!(
+        open.iter()
+            .map(|open| (open.from_domain.as_str(), micros(open.until)))
+            .collect::<Vec<_>>(),
+        vec![
+            ("example.com", micros(now + Duration::minutes(45))),
+            ("example.net", micros(now + Duration::minutes(5))),
+        ]
+    );
+    assert_eq!(stored, 2, "the closed expectation was cleared");
 }

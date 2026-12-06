@@ -19,6 +19,7 @@ import { cn } from '../utils/classname';
 import { iconControlSizes, labeledControlSizes } from '../utils/control-sizes';
 import { createVariants, type VariantProps } from '../utils/variants';
 import { Hotkey } from './Hotkey';
+import { Spinner } from './Spinner';
 import { Tooltip } from './Tooltip';
 
 const buttonFrames = {
@@ -313,10 +314,7 @@ export function Button<T extends ValidComponent = 'button'>(
           </span>
         </Show>
         <Show when={local.loading}>
-          <span
-            aria-hidden="true"
-            class="absolute size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
-          />
+          <Spinner decorative class="absolute size-3.5" />
         </Show>
       </KobalteButton>
     );

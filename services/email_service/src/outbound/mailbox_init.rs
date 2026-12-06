@@ -78,12 +78,33 @@ pub async fn lock_gmail_connection(
                 SELECT
                     1
                 FROM
-                    email_links
+                    email_links l
                 WHERE
-                    lower(email_address) = lower($1)
-                    AND provider <> 'GMAIL') AS "conflict!"
+                    lower(l.email_address) = lower($1)
+                    AND l.provider <> 'GMAIL'
+                    -- Another user's IMAP link is a private claim made with credentials
+                    -- for a server they chose; it neither blocks nor reveals this one.
+                    AND (l.provider <> 'IMAP'
+                        OR l.macro_id = $2
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                macro_user_links u
+                            WHERE
+                                u.link_id = l.id
+                                AND u.primary_macro_id = $2)
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "User" account
+                            WHERE
+                                account.id = l.macro_id
+                                AND lower(account.email) = lower($1)))) AS "conflict!"
         "#,
         address,
+        actor,
     )
     .fetch_one(&mut *conn)
     .await
@@ -132,12 +153,33 @@ async fn snapshot(
                 SELECT
                     1
                 FROM
-                    email_links
+                    email_links l
                 WHERE
-                    lower(email_address) = lower($1)
-                    AND provider <> 'OUTLOOK') AS "conflict!"
+                    lower(l.email_address) = lower($1)
+                    AND l.provider <> 'OUTLOOK'
+                    -- Another user's IMAP link is a private claim made with credentials
+                    -- for a server they chose; it neither blocks nor reveals this one.
+                    AND (l.provider <> 'IMAP'
+                        OR l.macro_id = $2
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                macro_user_links u
+                            WHERE
+                                u.link_id = l.id
+                                AND u.primary_macro_id = $2)
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "User" account
+                            WHERE
+                                account.id = l.macro_id
+                                AND lower(account.email) = lower($1)))) AS "conflict!"
         "#,
         grant.email,
+        request.actor.as_ref(),
     )
     .fetch_one(&mut *conn)
     .await

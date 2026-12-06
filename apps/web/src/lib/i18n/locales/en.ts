@@ -9,6 +9,7 @@ import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiToolRows from './en/ai-tool-rows';
 import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
 import bookingPage from './en/booking-page';
@@ -28,6 +29,7 @@ import crm from './en/crm';
 import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
+import documentLoading from './en/document-loading';
 import drive from './en/drive';
 import emailConnect from './en/email-connect';
 import emailEmpty from './en/email-empty';
@@ -91,6 +93,7 @@ export default {
   appearance,
   bookingPage,
   agentControls,
+  aiToolRows,
   aiUsage,
   agentNavigation,
   agentRequests,
@@ -115,6 +118,7 @@ export default {
   crm,
   databaseAnswers,
   dictation,
+  documentLoading,
   drive,
   emailConnect,
   emailEmpty,

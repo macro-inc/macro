@@ -27,6 +27,9 @@ pub enum AgentMailboxErrorCode {
     SendQueueFull,
     /// The queued send is being sent now and can no longer be cancelled. `409`.
     SendInProgress,
+    /// The agent holds as many open mail expectations as it may: wait for
+    /// one to close. `429`.
+    TooManyExpectations,
     /// A malformed request. `400`.
     Invalid,
     /// The provider refused the request. `502`.
@@ -47,6 +50,7 @@ impl AgentMailboxErrorCode {
             AgentMailboxError::NotInChannel => Self::NotInChannel,
             AgentMailboxError::QueueFull => Self::SendQueueFull,
             AgentMailboxError::SendInProgress => Self::SendInProgress,
+            AgentMailboxError::TooManyExpectations => Self::TooManyExpectations,
             AgentMailboxError::Invalid(_) => Self::Invalid,
             AgentMailboxError::Rejected => Self::ProviderRejected,
             AgentMailboxError::Unavailable | AgentMailboxError::MailboxLimit => {
@@ -148,6 +152,19 @@ pub struct SendAgentMessageRequest {
     pub subject: String,
     /// Plain-text body.
     pub text_body: String,
+}
+
+/// Mail the agent expects: automated mail from `fromDomain` or a subdomain
+/// of it wakes the agent until `until`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ExpectMailRequest {
+    /// The sender's domain, such as `example.com`; a leading `www.` is dropped.
+    pub from_domain: String,
+    /// When to stop expecting it; at most an hour from now, and later
+    /// times are cut to that.
+    pub until: chrono::DateTime<chrono::Utc>,
 }
 
 /// A reply from the agent's mailbox.

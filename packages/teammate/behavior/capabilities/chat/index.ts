@@ -5,6 +5,11 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { parseUserId } from '../../context/user-id.ts';
+import {
+  type ContactContext,
+  chatOutsiders,
+  clearContact,
+} from '../approvals/contact.ts';
 import { type Viewed, viewed } from './attachment.ts';
 import type { ChatContext } from './context.ts';
 import type { Body, Line, Picture, Posted } from './macro.ts';
@@ -116,20 +121,32 @@ export const leaveChannel = async (
  * and Macro things with chips and cards (`msg` and `card` from
  * `@macro-inc/sdk`), not URLs. `text` mustn't be empty or a flag.
  * `screenshots` (from the browser's `screenshot`) show below the text.
+ *
+ * Posting first where someone outside your team is a member and has never
+ * posted is a dangerous action (contact_outsider): refused until a person
+ * approves it with confirmWithPeople, then posted with `approval`, the
+ * request's id.
  */
 export const postMessage = async (
-  context: ChatContext,
+  context: ChatContext & ContactContext,
   {
     channelId,
     text,
     screenshots,
+    approval,
   }: {
     readonly channelId: string;
     readonly text: Body;
     readonly screenshots?: readonly Screenshot[];
+    readonly approval?: string;
   }
 ): Promise<Posted> => {
   const body = message(text);
+  await clearContact(
+    context.contact,
+    await chatOutsiders(context.contact, channelId),
+    approval
+  );
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
     withScreenshots(context, 'post', screenshots, (pictures) =>
       context.chat.send(channelId, body, pictures)
@@ -246,25 +263,38 @@ export const dmOwner = async (
  * The id looks like `macro|name@example.com`. `text` mustn't be empty or a
  * flag. `screenshots` (from the browser's `screenshot`) show below the
  * text.
+ *
+ * A first DM to someone outside your team who never wrote to you is a
+ * dangerous action (contact_outsider): refused until a person approves it
+ * with confirmWithPeople, then sent with `approval`, the request's id.
  */
 export const dmPerson = async (
-  context: ChatContext,
+  context: ChatContext & ContactContext,
   {
     userId,
     text,
     screenshots,
+    approval,
   }: {
     readonly userId: string;
     readonly text: Body;
     readonly screenshots?: readonly Screenshot[];
+    readonly approval?: string;
   }
 ): Promise<Posted> => {
-  return dmOnce(
-    context,
-    parseUserId(userId, 'userId'),
-    message(text),
-    screenshots
-  );
+  const person = parseUserId(userId, 'userId');
+  const body = message(text);
+  const team = (await context.contact.team()).ids;
+  if (!team.has(person)) {
+    const channelId = await context.chat.dmChannel(person);
+    const posted = await context.contact.posted(channelId);
+    await clearContact(
+      context.contact,
+      posted.has(person) ? [] : [person],
+      approval
+    );
+  }
+  return dmOnce(context, person, body, screenshots);
 };
 
 /**
@@ -406,4 +436,6 @@ export const chatModule = module({
   },
 });
 
-export const chatCapabilities = behavior<ChatContext>().capability(chatModule);
+export const chatCapabilities = behavior<
+  ChatContext & ContactContext
+>().capability(chatModule);

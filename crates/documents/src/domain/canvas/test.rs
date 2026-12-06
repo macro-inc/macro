@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::ports::editing::MockEditingWorkerService;
+use crate::domain::rendered_images::fake::{FakeRenderedImages, SavedImage};
 use ai_billing::domain::{
     DenyReason,
     admission::{AdmissionFuture, AiAdmissionError},
@@ -529,27 +530,6 @@ async fn worker_conflicts_and_rejections_reach_the_caller_as_their_own_errors() 
     }
 }
 
-#[derive(Default)]
-struct Images(Mutex<Vec<(String, String, Vec<u8>)>>);
-#[async_trait::async_trait]
-impl CanvasImageStore for Images {
-    async fn save_png(
-        &self,
-        owner: &MacroUserIdStr<'static>,
-        name: &str,
-        png: Vec<u8>,
-    ) -> anyhow::Result<StoredCanvasImage> {
-        self.0
-            .lock()
-            .unwrap()
-            .push((owner.to_string(), name.to_owned(), png));
-        Ok(StoredCanvasImage {
-            file_id: "0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e".into(),
-            url: "https://static.test/file/0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e".into(),
-        })
-    }
-}
-
 #[tokio::test]
 async fn a_stored_render_keeps_the_png_as_the_callers_file_and_drops_inline_media() {
     let mut worker = MockEditingWorkerService::new();
@@ -566,7 +546,7 @@ async fn a_stored_render_keeps_the_png_as_the_callers_file_and_drops_inline_medi
         Arc::new(Admission(Err(AiAdmissionError::Unavailable))),
         Arc::new(Recorder::default()),
     );
-    let images = Images::default();
+    let images = FakeRenderedImages::default();
     let stored = service
         .render_to_file(
             receipt(AccessLevel::View),
@@ -578,13 +558,16 @@ async fn a_stored_render_keeps_the_png_as_the_callers_file_and_drops_inline_medi
         )
         .await
         .unwrap();
-    assert_eq!(stored.image.file_id, "0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e");
+    assert_eq!(stored.image.file_id, "file-0");
     assert_eq!(stored.render.revision, "snapshot-1");
     assert!(stored.render.model_media.is_empty());
     assert_eq!(stored.render.objects[0].id, "box");
-    let saved = images.0.lock().unwrap();
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0].0, "macro|canvas@example.com");
-    assert_eq!(saved[0].1, format!("canvas-{DOCUMENT}.png"));
-    assert_eq!(saved[0].2, b"\x89PNG\r\n\x1a\n");
+    assert_eq!(
+        images.saved(),
+        vec![SavedImage {
+            owner: "macro|canvas@example.com".into(),
+            name: format!("canvas-{DOCUMENT}.png"),
+            png: b"\x89PNG\r\n\x1a\n".to_vec(),
+        }]
+    );
 }

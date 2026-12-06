@@ -47,8 +47,9 @@ pub enum GuestCommand {
     /// Hold this computer's socket to the harness (root, on an agent
     /// teammate's computer).
     Serve(ServeArgs),
-    /// Reconcile what an interrupted runtime transaction left, before the
-    /// daemon (and at boot, the agent) starts: its unit's `ExecStartPre`.
+    /// At boot, restore what an interrupted runtime transaction left before
+    /// the agent starts: the daemon unit's `ExecStartPre`. A later one is
+    /// reconciled by `serve`.
     RecoverRuntime(RecoverArgs),
 }
 
@@ -105,6 +106,7 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     let browser = BrowserConfig::load(&args.browser_network)?;
     let forwarder = Arc::new(SystemctlForwarder(browser.unit.clone()));
     let transaction = TransactionConfig::load(&args.runtime_transaction)?;
+    let recovery = TransactionConfig::load(&args.runtime_transaction)?.transaction()?;
     let bundle_origin = transaction.paths.bundle_origin.clone();
     let state = StateDirectory::new(args.state);
     let events = Arc::new(Events::default());
@@ -135,6 +137,9 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     // only from its enrollment or the state an earlier claim stored.
     let deployment = daemon.first_deployment().await;
     let _telemetry = telemetry::install(Some(&deployment));
+    // A transaction the daemon's death interrupted: reconciled now that its
+    // unit has started, so the agent's restart isn't held behind it.
+    recovery.recover().await;
     daemon.run(CancellationToken::new()).await;
     Ok(())
 }
@@ -151,7 +156,7 @@ async fn recover_runtime(args: RecoverArgs) -> Result<(), rootcause::Report> {
         .flatten()
         .map(|stored| stored.deployment);
     let _telemetry = telemetry::install(deployment.as_ref());
-    transaction.recover().await;
+    transaction.recover_before_start().await;
     Ok(())
 }
 

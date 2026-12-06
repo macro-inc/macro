@@ -115,8 +115,11 @@ for (const width of [374, 700, 1200])
     await page.goto(`/?outage&width=${width}`);
     const notice = page.getByRole('status');
     await expect(notice).toHaveText(
-      "We're experiencing an outage with our third party integrations"
+      'We are currently experiencing an upstream issue with third party AI connections (MCPs). Learn more'
     );
+    await expect(
+      notice.getByRole('link', { name: 'Learn more' })
+    ).toHaveAttribute('href', 'https://status.pipedream.com');
     const fits = await notice.evaluate((element) => {
       const box = element.getBoundingClientRect();
       const page = element.closest('[data-pane]')?.getBoundingClientRect();

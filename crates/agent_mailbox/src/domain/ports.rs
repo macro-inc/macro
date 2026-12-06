@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CancelQueued, CreateMailbox, DueSend, IndexCursor,
     IndexedMessage, MailMessage, MailboxAddress, MailboxWalk, MessageList, MessagePage,
@@ -316,6 +317,18 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<CancelQueued, Self::Err>> + Send;
 
+    /// Record that the agent expects mail from a domain until a time,
+    /// clearing its closed expectations. Registering the domain again keeps
+    /// the later `until`. `None`, recording nothing, when the agent already
+    /// holds `max_open` open expectations for other domains; otherwise when
+    /// the expectation now closes.
+    fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &MailExpectation,
+        max_open: u32,
+    ) -> impl Future<Output = Result<Option<DateTime<Utc>>, Self::Err>> + Send;
+
     /// The agent's sends counted against `limits` in the hour and the 24
     /// hours before `now`, and its queue against `queue_limit`.
     fn send_caps(
@@ -345,6 +358,12 @@ pub trait ArrivalOutbox: Send + Sync + 'static {
         &self,
         mailbox: &ProviderMailboxId,
     ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
+
+    /// The agent's expectations still open, at most a handful.
+    fn open_expectations(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<MailExpectation>, Self::Err>> + Send;
 
     /// Index a received message with its wake, once. False when the webhook
     /// already recorded it; a message only walked before gets its wake.

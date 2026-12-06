@@ -23,8 +23,8 @@ name = "fig_render"
 required-features = ["cli"]
 
 [dependencies]
-brotli-decompressor = { workspace = true }
 clap = { workspace = true, optional = true }
+font_db = { path = "../font_db" }
 gif = { workspace = true }
 image-webp = { workspace = true }
 miniz_oxide = { workspace = true }

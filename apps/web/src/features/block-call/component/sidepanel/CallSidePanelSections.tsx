@@ -24,7 +24,7 @@ import {
 } from '@queries/call/call';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
 import type { CallRecord } from '@service-call/client';
-import { ToggleSwitch } from '@ui';
+import { Skeleton, ToggleSwitch } from '@ui';
 import { isSameDay } from 'date-fns';
 import { Show, Suspense } from 'solid-js';
 import { formatCallDuration } from '../../utils';
@@ -269,7 +269,11 @@ function ReferencesSectionConditional(props: { callId: string }) {
         }
         order={50}
       >
-        <Suspense fallback={<SidePanel.Loading />}>
+        <Suspense
+          fallback={
+            <Skeleton.Section label={t('calls.detailReferences')} count={3} />
+          }
+        >
           <div class="text-xs">
             <References documentId={props.callId} entityType="call" />
           </div>

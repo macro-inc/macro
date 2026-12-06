@@ -6,6 +6,7 @@ import {
   noteAccess,
   pollAccess,
 } from '../../../events/handlers/secrets.ts';
+import { type Body, textOf } from '../../chat/macro.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { pollSchedule } from '../config.ts';
 import { requestFromPeople } from '../index.ts';
@@ -48,8 +49,8 @@ const setup = () => {
       },
     },
     chat: {
-      send: async (channelId: string, text: string) => {
-        notices.push([channelId, text]);
+      send: async (channelId: string, text: Body) => {
+        notices.push([channelId, textOf(text)]);
         return { channelId, messageId: `n-${notices.length}` };
       },
     },
