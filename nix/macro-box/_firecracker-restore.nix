@@ -16,7 +16,6 @@ let
   # asserts it, so nothing mounts the golden snapshot's placeholder.
   homeReady = "/run/macro/home-ready";
   agentBun = import ./_agent-bun.nix { inherit pkgs; };
-  agentRuntime = cfg.agent.runtime;
   # Present while macro's own desktop waits for an agent teammate to start
   # (macro-home-setup writes it on an agent's computer; macro-desktop
   # removes it).
@@ -73,6 +72,7 @@ in
         "macrod-enroll.service"
         "macrod.service"
         "harnessd.service"
+        "teammate-guest.service"
       ];
       unitConfig.RequiresMountsFor = "/home";
       path = [
@@ -95,17 +95,24 @@ in
         loginctl enable-linger macro
       '';
     };
+    # A person's computer: macro-restore starts it for that role only, so
+    # an agent's computer never starts macrod (whose units skip it anyway).
+    systemd.targets.macro-person = {
+      description = "This computer is a person's";
+      requires = [ "macro-home.target" ];
+      after = [ "macro-home.target" ];
+    };
     systemd.services.macrod-enroll = {
-      wantedBy = lib.mkForce [ "macro-home.target" ];
+      wantedBy = lib.mkForce [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.macrod = {
-      wantedBy = lib.mkForce [ "macro-home.target" ];
+      wantedBy = lib.mkForce [ "macro-person.target" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.harnessd = {
-      wantedBy = lib.mkForce [ "macro-home.target" ];
+      wantedBy = lib.mkForce [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };
@@ -278,7 +285,8 @@ in
     # makes on the computer's volume: before it they fail to start (seen as
     # a failed macro-agent-browser, whose start job doesn't retry).
     systemd.paths.macro-agent.wantedBy = lib.mkForce [ "macro-agent.target" ];
-    systemd.services.macro-agent-runtime-boot = {
+    # Its state, the runtime's bundles and /var/lib/macrod are on the volume.
+    systemd.services.teammate-guest = {
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
@@ -422,27 +430,13 @@ in
         IOSchedulingClass = "idle";
       };
       script = ''
+        # The agent's runtime isn't in the image (the guest daemon installs
+        # it on the volume); its Bun and the daemon are.
         ${lib.getExe' pkgs.findutils "find"} -L \
           ${cfg.macrod} ${cfg.harnessd.package} ${cfg.claudeCode} ${cfg.claudeAgentAcp} ${cfg.chromeDevtoolsMcp} \
           ${pkgs.nodejs_24} ${pkgs.chromium} ${pkgs.tigervnc} ${pkgs.openbox} ${pkgs.docker} \
+          ${agentBun} ${cfg.agent.guest.package} \
           -type f -exec cat {} + > /dev/null
-
-        # The agent runtime's start, loaded as it loads on a computer: Bun and
-        # just the files that start reads, not all of its node_modules.
-        # Without a workspace it stops at the configuration exit (78); it runs
-        # as nobody, with none of this unit's environment. Bounded: the golden
-        # snapshot waits for this unit, on every computer.
-        status=0
-        errors=$(${lib.getExe' pkgs.coreutils "timeout"} 60 \
-          ${lib.getExe' pkgs.util-linux "setpriv"} --reuid=nobody --regid=nogroup --clear-groups -- \
-          env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH=${agentRuntime}/transpiler-cache \
-          ${lib.getExe agentBun} ${agentRuntime}/node_modules/@macro-inc/teammate/cli.ts run \
-          2>&1 >/dev/null) || status=$?
-        if [[ $status != 78 ]]; then
-          echo "macro-prewarm: loading the agent runtime exited $status, not 78" >&2
-          ${lib.getExe' pkgs.coreutils "tail"} -n 5 <<<"$errors" >&2
-          exit 1
-        fi
       '';
     };
 

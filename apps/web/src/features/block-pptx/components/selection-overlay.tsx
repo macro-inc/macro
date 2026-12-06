@@ -67,7 +67,13 @@ export function SelectionOverlay(props: {
         )}
       </Show>
       <For each={props.textSelection ?? []}>
-        {(quad) => <polygon points={points(quad)} class="fill-accent/30" />}
+        {(quad) => (
+          <polygon
+            data-testid="pptx-text-selection"
+            points={points(quad)}
+            class="fill-accent/30"
+          />
+        )}
       </For>
       <Show when={props.caret}>
         {(caret) => (

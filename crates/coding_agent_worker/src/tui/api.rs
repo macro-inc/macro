@@ -9,10 +9,7 @@ use harnesses::domain::models::{Harness, HarnessAgent, HarnessSession};
 use reqwest::StatusCode;
 use rootcause::prelude::ResultExt as _;
 
-use crate::config::Config;
-use crate::config::HarnessCredentials;
-
-const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
+use crate::config::{Config, HARNESS_TOKEN_HEADER, HarnessCredentials};
 
 /// A dashboard read that takes longer than this is not worth waiting on: the
 /// next refresh asks again.
