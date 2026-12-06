@@ -1,7 +1,7 @@
 /**
  * The real sync service for browser tests: the compiled Rust Worker in an
  * isolated Miniflare instance, with a document JWT signed by its test secret.
- * Build the Worker first: `(\cd services/sync_service && just worker-build)`.
+ * Build the Worker first: `just ensure-sync-worker` from `apps/web`.
  */
 
 import { createHmac } from 'node:crypto';

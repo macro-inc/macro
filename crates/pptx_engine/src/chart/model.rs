@@ -299,6 +299,9 @@ pub(crate) struct SeriesModel {
     pub explosion: f32,
     pub smooth: bool,
     pub trendlines: Vec<TrendlineModel>,
+    /// Floating bars: each point's `(from, to)` on the value axis, drawn in
+    /// place of stacking (waterfall steps). Labels still show `val`.
+    pub spans: Option<Vec<Option<(f64, f64)>>>,
 }
 
 /// Most trendlines drawn per series.
@@ -407,6 +410,9 @@ pub(crate) struct GroupModel {
     pub is_3d: bool,
     /// `c:gapDepth`: gap between 3-D series rows, in percent of a bar width.
     pub gap_depth: f32,
+    /// Lines joining each floating bar's end to the next bar (waterfall
+    /// connector lines).
+    pub connectors: Option<ShapeProps>,
 }
 
 /// Axis type.
