@@ -31,7 +31,7 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 // Preparing a routine's run refuses a silent runtime before this route
 // cuts it off.
 const _: () =
-    assert!(crate::domain::routines::ROUTINE_ANSWER_TIMEOUT.as_secs() < REQUEST_TIMEOUT.as_secs());
+    assert!(crate::domain::routines::ROUTINE_PREPARE_BUDGET.as_secs() < REQUEST_TIMEOUT.as_secs());
 const MAX_COMMAND_BYTES: usize = 1024 * 1024;
 
 /// Independent state for the scheduler-facing capability; no public control access.

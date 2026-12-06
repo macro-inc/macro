@@ -271,3 +271,22 @@ async fn a_slow_publish_counts_against_the_callers_deadline(pool: PgPool) {
     assert!(waited >= Duration::from_secs(1), "{waited:?}");
     assert!(waited < Duration::from_secs(3), "{waited:?}");
 }
+
+/// The reads before the request also keep to the caller's deadline. One
+/// that outlasts it asks nothing of the runtime and does not blame it.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_read_that_outlasts_the_callers_deadline_asks_nothing(pool: PgPool) {
+    let fx = Fixture::new(pool).await;
+    fx.connect().await;
+    let topic = Topic::default();
+    let request = RequestedExternalSession {
+        // Spent before the presence lookup can answer.
+        answer_within: Duration::ZERO,
+        ..fx.request()
+    };
+
+    let error = fx.requests(&topic).request(request).await.unwrap_err();
+
+    assert!(matches!(error, AgentSessionError::Unknown(_)), "{error:?}");
+    assert!(topic.published.lock().unwrap().is_empty());
+}

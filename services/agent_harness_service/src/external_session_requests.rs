@@ -118,16 +118,19 @@ where
         // A caller-named id that already holds a session is taken, whoever's
         // it is: answering with it would hand a retry or a racing create a
         // session this request did not open, and its first prompt with it.
-        match self.sessions.get(session_id).await {
+        let existing = tokio::time::timeout_at(deadline, self.sessions.get(session_id))
+            .await
+            .map_err(|_| unfinished_read(&request, "the session id check"))?;
+        match existing {
             Ok(_) => return Err(taken(session_id)),
             Err(AgentSessionError::NotFound(_)) => {}
             Err(error) => return Err(error.into()),
         }
-        let runtime = self
-            .harnesses
-            .runtime_for_bot(request.bot_id)
-            .await
-            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
+        let runtime =
+            tokio::time::timeout_at(deadline, self.harnesses.runtime_for_bot(request.bot_id))
+                .await
+                .map_err(|_| unfinished_read(&request, "the presence lookup"))?
+                .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
         // A bot bound to no harness may still be served by a webhook or an
         // SDK runtime, so only a harness's presence can refuse up front. One
         // that is offline cannot hear the request, and waiting for it holds
@@ -176,6 +179,9 @@ where
         loop {
             let error = match tokio::time::timeout_at(deadline, self.sessions.get(session_id)).await
             {
+                // Not bounded here: once the runtime has answered, finishing
+                // the claim beats refusing a session that exists. A caller
+                // that cannot wait, a routine's run, cuts it off itself.
                 Ok(Ok(session)) => return self.claim(&request, session).await,
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => "the last read did not finish".to_owned(),
@@ -239,6 +245,21 @@ fn timed_out(request: &RequestedExternalSession, last_error: &str) -> Refusal {
         error: AgentSessionError::RuntimeUnavailable(
             "this agent's machine did not open the session; make sure macrod is running and up to date",
         ),
+    }
+}
+
+/// A read before the request went out did not finish by the caller's
+/// deadline. Nothing was asked of the runtime, so it is no runtime's fault.
+fn unfinished_read(request: &RequestedExternalSession, read: &'static str) -> Refusal {
+    tracing::warn!(
+        session_id = %request.session_id,
+        bot_id = %request.bot_id,
+        read,
+        "a read before the session request did not finish in time"
+    );
+    Refusal {
+        outcome: Outcome::TimedOut,
+        error: AgentSessionError::Unknown(anyhow::anyhow!("{read} did not finish in time")),
     }
 }
 

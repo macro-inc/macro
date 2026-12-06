@@ -48,8 +48,11 @@ to the catch-all 500.
 
 A routine's run reads the bot's harness presence by the same rule as the
 harness list and is refused at once, without publishing, when the harness is
-offline. A connected but silent runtime gets 25 s from the request, publish
-included, under the route's 30 s (checked at compile time). The composer, an
+offline. Preparing a routine's run on its owner's own runtime has 25 s from
+the moment it starts, under the route's 30 s (checked at compile time): the
+persona lookup, the presence check, the publish and the wait all come out of
+it, and past it the run fails as uncertain, so the scheduler stops whatever
+was made. A managed sandbox keeps the route's own limit. The composer, an
 agent's dispatch and a draft keep asking an offline-looking daemon, which
 replays missed requests when it reconnects, and keep their 180 s. Status and
 stop answer 404 `session_not_found` for a session that was never made, and
@@ -65,10 +68,12 @@ Production alerts on the routine prepare route's 504s and the status and stop
 
 Broker tests cover an offline harness (a routine is refused at once with
 nothing published; someone waiting is still asked), a connected one, a silent
-one and a slow publish (both refused at the caller's deadline) and an unbound
-bot. A service test pins which callers refuse. Route, client and runner tests
-pin the 404 and the runner's stop. A compile-time assertion keeps the routine
-deadline under the route's timeout.
+one, a slow publish and a read that outlasts the deadline (all refused at the
+caller's deadline) and an unbound bot. Service tests pin which callers refuse
+and hold a routine's run to its budget whether the time goes on a slow lookup
+or a late answer, leaving managed sandboxes and other callers alone. Route,
+client and runner tests pin the 404 and the runner's stop. A compile-time
+assertion keeps the routine budget under the route's timeout.
 
 ## Prior art
 

@@ -16,6 +16,7 @@ use crate::domain::ports::{
     persona_for_owner,
 };
 use crate::domain::service::AgentSessionService;
+use tokio::time::Instant;
 
 /// Domain orchestration using the same provisioning and controls as interactive sessions.
 #[derive(Clone)]
@@ -170,7 +171,13 @@ where
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         validate_session_id(command.session_id)?;
-        let persona = self.select(&command.selection).await?;
+        // A routine's run is prepared inside the scheduler's request, which
+        // its route cuts off at 30 s. Until an external runtime has answered,
+        // everything comes out of one budget taken now: a slow lookup shortens
+        // the wait instead of pushing it past the route.
+        let deadline = (command.source == SessionSource::Routine)
+            .then(|| Instant::now() + super::ROUTINE_PREPARE_BUDGET);
+        let persona = within(deadline, self.select(&command.selection)).await?;
         let selection = command.selection;
         let owner = Owner::User(selection.owner.clone());
         let session = match persona {
@@ -178,6 +185,8 @@ where
                 if let Some(managed) = &mut profile.profile {
                     add_routine_apps(&mut managed.mcp_servers, &selection.mcp_servers);
                 }
+                // A managed sandbox keeps the route's own limit: one can take
+                // longer than the budget to start and still answer in time.
                 self.opener
                     .open_managed_session(OpenManagedSession {
                         id: Some(command.session_id),
@@ -194,34 +203,37 @@ where
                         billing: command.billing,
                     })
                     .await
+                    .map_err(session_error)?
             }
             SelectedPersona::External { bot_id } => {
-                // A routine's run answers through a route that gives up at
-                // 30 s, and nobody is watching it: an offline machine is
-                // refused at once. An agent's dispatch or a draft waits as
+                // Nobody is watching a routine's run: an offline machine is
+                // refused at once, and the runtime has what is left of the
+                // budget to answer. An agent's dispatch or a draft waits as
                 // the composer does.
-                let (answer_within, offline) = if command.source == SessionSource::Routine {
-                    (super::ROUTINE_ANSWER_TIMEOUT, OfflineRuntime::Refuse)
-                } else {
-                    (RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask)
+                let (answer_within, offline) = match deadline {
+                    Some(deadline) => (
+                        deadline.saturating_duration_since(Instant::now()),
+                        OfflineRuntime::Refuse,
+                    ),
+                    None => (RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask),
                 };
-                self.external
-                    .request(RequestedExternalSession {
-                        session_id: command.session_id,
-                        bot_id,
-                        owner: selection.owner,
-                        repo_url: None,
-                        model: selection.model.clone(),
-                        source: command.source,
-                        visibility: command.visibility,
-                        origin: command.origin,
-                        answer_within,
-                        offline,
-                    })
-                    .await
+                let requested = self.external.request(RequestedExternalSession {
+                    session_id: command.session_id,
+                    bot_id,
+                    owner: selection.owner,
+                    repo_url: None,
+                    model: selection.model.clone(),
+                    source: command.source,
+                    visibility: command.visibility,
+                    origin: command.origin,
+                    answer_within,
+                    offline,
+                });
+                // The requester keeps to the deadline itself; this also cuts
+                // off its claim of a session that answered at the last moment.
+                within(deadline, async { requested.await.map_err(session_error) }).await?
             }
-        }
-        .map_err(session_error)?;
+        };
         if session.id != command.session_id
             || session.bot_id != selection.bot_id
             || session.owner_id != owner
@@ -424,6 +436,27 @@ fn prompt_error(error: AgentSessionError) -> RoutineSessionError {
         AgentSessionError::Admission(error) => RoutineSessionError::Admission(error),
         _ => RoutineSessionError::PromptDeliveryUnknown,
     }
+}
+
+/// Runs `work` until `deadline`, when there is one. Past it the work is
+/// dropped and the run's preparation fails as uncertain: a runtime may still
+/// have created the session, and the scheduler checks for it and stops it.
+async fn within<T>(
+    deadline: Option<Instant>,
+    work: impl Future<Output = Result<T, RoutineSessionError>>,
+) -> Result<T, RoutineSessionError> {
+    let Some(deadline) = deadline else {
+        return work.await;
+    };
+    tokio::time::timeout_at(deadline, work)
+        .await
+        .unwrap_or_else(|_| {
+            tracing::warn!(
+                budget_secs = super::ROUTINE_PREPARE_BUDGET.as_secs(),
+                "a routine's run was not prepared within its budget"
+            );
+            Err(RoutineSessionError::OperationFailed)
+        })
 }
 
 fn session_error(error: AgentSessionError) -> RoutineSessionError {
