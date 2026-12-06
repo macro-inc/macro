@@ -1,0 +1,131 @@
+.github/workspace-dep-closures.json
+  s_f9a12e8bfe69d7::t_67bfa1c63c4a85 5321,5332,5383,5410,5434,5456
+Cargo.lock
+  s_f9a12e8bfe69d7::t_39db5fed52b267 5505,5515-5519,5522,5526,5529-5531
+crates/connect_accounts/AGENTS.md
+  s_f9a12e8bfe69d7::t_57937d698ce0e3 5-7,11-14,16,18-42,47
+crates/connect_accounts/Cargo.toml
+  s_f9a12e8bfe69d7::t_76cd74877edf10 10,22,25,33,36,43-45,49-50,52-55,63-68
+crates/connect_accounts/snapshots/card_expired.snap
+  s_f9a12e8bfe69d7::t_20cb1fd293a38e 1-17
+crates/connect_accounts/snapshots/card_form.snap
+  s_f9a12e8bfe69d7::t_4bdf8c6b046a80 1-25
+crates/connect_accounts/snapshots/card_not_found.snap
+  s_f9a12e8bfe69d7::t_4d18136d7dbfd8 1-17
+crates/connect_accounts/snapshots/card_not_saved.snap
+  s_f9a12e8bfe69d7::t_a05f38d42526d8 1-17
+crates/connect_accounts/snapshots/card_saved.snap
+  s_f9a12e8bfe69d7::t_b9f0396ca69ff4 1-17
+crates/connect_accounts/snapshots/card_saved_other_method.snap
+  s_f9a12e8bfe69d7::t_807a83c6245514 1-17
+crates/connect_accounts/snapshots/card_unavailable.snap
+  s_f9a12e8bfe69d7::t_594ec3e35027a5 1-17
+crates/connect_accounts/snapshots/signup_created.snap
+  s_f9a12e8bfe69d7::t_6a4c6990244bd9 1-32
+crates/connect_accounts/snapshots/signup_form.snap
+  s_f9a12e8bfe69d7::t_42094f6d8c0bd3 1-31
+crates/connect_accounts/snapshots/signup_form_refused.snap
+  s_f9a12e8bfe69d7::t_dd4c66ebf9743d 1-31
+crates/connect_accounts/snapshots/verification_confirmed.snap
+  s_f9a12e8bfe69d7::t_05e46504f3609c 1-17
+crates/connect_accounts/snapshots/verification_expired.snap
+  s_f9a12e8bfe69d7::t_42e3dba54fe83e 1-20
+crates/connect_accounts/snapshots/verification_failed.snap
+  s_f9a12e8bfe69d7::t_49df5f9e54db65 1-16
+crates/connect_accounts/src/domain.rs
+  s_f9a12e8bfe69d7::t_43d45341b635ad 2-17
+crates/connect_accounts/src/domain/models.rs
+  s_f9a12e8bfe69d7::t_50fe3f0d060db2 1-337
+crates/connect_accounts/src/domain/ports.rs
+  s_f9a12e8bfe69d7::t_0a15421c821c8a 1-141
+crates/connect_accounts/src/domain/service.rs
+  s_f9a12e8bfe69d7::t_5faec4be9b6042 1-198
+crates/connect_accounts/src/domain/service/billing.rs
+  s_f9a12e8bfe69d7::t_50a9822759eef5 1-348
+crates/connect_accounts/src/domain/service/billing/test.rs
+  s_f9a12e8bfe69d7::t_602c15b198bc9c 1-434
+crates/connect_accounts/src/domain/service/fakes.rs
+  s_f9a12e8bfe69d7::t_32057b0ca9f014 1-525
+crates/connect_accounts/src/domain/service/signup.rs
+  s_f9a12e8bfe69d7::t_bdca21c301eb16 1-203
+crates/connect_accounts/src/domain/service/signup/test.rs
+  s_f9a12e8bfe69d7::t_94603365758715 1-214
+crates/connect_accounts/src/domain/service/test.rs
+  s_f9a12e8bfe69d7::t_9cad98ffd1a734 1-215
+crates/connect_accounts/src/domain/service/verification.rs
+  s_f9a12e8bfe69d7::t_6de8fd2b077a5a 1-184
+crates/connect_accounts/src/domain/service/verification/test.rs
+  s_f9a12e8bfe69d7::t_9ab0e0e4ec7a6f 1-94
+crates/connect_accounts/src/domain/test.rs
+  s_f9a12e8bfe69d7::t_a85f34b1b1a504 1-2,46-71
+crates/connect_accounts/src/domain/validation.rs
+  s_f9a12e8bfe69d7::t_335476179d8f4e 1-68
+crates/connect_accounts/src/inbound.rs
+  s_f9a12e8bfe69d7::t_98ea413669a55c 10
+crates/connect_accounts/src/inbound/accounts.rs
+  s_f9a12e8bfe69d7::t_91d54d5650aa43 25-26,29-32,34,41,56,79,149,182-183,210-213,217-227,231-250,252-253,256-257,264-265,275,284-285,289,303-304,308-309,311,316-317,323,334-335,339,346-347,351,358-359,384,386,397-398,401-402,416-417,420,425-426,455-456,462-463,468-470,474,479-480,484,495-496,500,505-506,510,515-516,522,532-533,537-546,550-551,555-564,568-569,572-584
+crates/connect_accounts/src/inbound/auth.rs
+  s_f9a12e8bfe69d7::t_7c2f121b7d8b79 19,64-69
+crates/connect_accounts/src/inbound/axum_router.rs
+  s_f9a12e8bfe69d7::t_2a2ea279dd7a7b 11,16,18,31-62,85,123,132
+crates/connect_accounts/src/inbound/card.rs
+  s_f9a12e8bfe69d7::t_66a9e85d4ef70f 14,18-19,24-27,31-32,35-39,41,67-68,71-72,75-86,90-92,95-99,104
+crates/connect_accounts/src/inbound/card/page.rs
+  s_f9a12e8bfe69d7::t_116dd2469fc788 3-4,6-18,22-26,53-56,60-65,68-71,74,79,84,92-99,102-105
+crates/connect_accounts/src/inbound/card/page/test.rs
+  s_f9a12e8bfe69d7::t_fb3145b5870efa 1-3,6,11-51
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_f9a12e8bfe69d7::t_f01440a9c2c14f 1-4,6,9,21-23,25-27,41-42,45,47-53,57,59,65-68,70-75,92-95,97-103,107,110-113,115,119,122-124
+crates/connect_accounts/src/inbound/email_verification/test.rs
+  s_f9a12e8bfe69d7::t_5f5994669f7414 1-12
+crates/connect_accounts/src/inbound/filters.rs
+  s_f9a12e8bfe69d7::t_77a79db798315e 1-32
+crates/connect_accounts/src/inbound/signup.rs
+  s_f9a12e8bfe69d7::t_0acfaae8362349 6,9,18-20,48-49,52-55,58-60,63-70,120-121,125,130,135-136,139,143-144,147,161,167-169
+crates/connect_accounts/src/inbound/signup/page.rs
+  s_f9a12e8bfe69d7::t_4b797aabf8e2d1 3,6-7,18-25,29-32,34-44,49-56,58-60
+crates/connect_accounts/src/inbound/signup/page/test.rs
+  s_f9a12e8bfe69d7::t_5d2cc1d1c7257f 1-41
+crates/connect_accounts/src/lib.rs
+  s_f9a12e8bfe69d7::t_5b44c2bcb4b790 1,11-14
+crates/connect_accounts/src/outbound/stripe.rs
+  s_f9a12e8bfe69d7::t_d5b515013cd519 11-17,23,25-26,38-40,54-106,114,167,191-192,205,226-239,246-247,258-264,268-273,275-281,286-289,293-298,321-325,331-335,338-347,349,351-360,365-369,372-380
+crates/connect_accounts/src/outbound/stripe/test.rs
+  s_f9a12e8bfe69d7::t_5ba94dd6159be2 580-697
+crates/connect_accounts/src/test_logs.rs
+  s_f9a12e8bfe69d7::t_952de421e12202 1-48
+crates/connect_accounts/src/test_snapshot.rs
+  s_f9a12e8bfe69d7::t_d03fb9b8e985c4 1-11
+crates/connect_accounts/templates/card_form.html
+  s_f9a12e8bfe69d7::t_7edefb21e36ac4 1-11
+crates/connect_accounts/templates/card_message.html
+  s_f9a12e8bfe69d7::t_02529f8372103f 1-3
+crates/connect_accounts/templates/card_not_saved.html
+  s_f9a12e8bfe69d7::t_f950389bef8297 1-3
+crates/connect_accounts/templates/signup_created.html
+  s_f9a12e8bfe69d7::t_960868eef05586 1-17
+crates/connect_accounts/templates/signup_form.html
+  s_f9a12e8bfe69d7::t_e380395bda24d0 1-16
+crates/connect_accounts/templates/verification_confirmed.html
+  s_f9a12e8bfe69d7::t_3958a05c391453 1-3
+crates/connect_accounts/templates/verification_expired.html
+  s_f9a12e8bfe69d7::t_ae4954903401cd 1-6
+crates/connect_accounts/templates/verification_failed.html
+  s_f9a12e8bfe69d7::t_f9e683e6f1680f 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33961bcf7223c3a0d4e06f8a4d60079e28ce922e",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
