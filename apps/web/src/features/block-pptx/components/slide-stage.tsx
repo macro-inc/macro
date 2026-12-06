@@ -1,6 +1,6 @@
 /**
  * The slide as pixels: the rendered bitmap, or a backdrop plus the shape
- * being dragged or edited as its own layer.
+ * being dragged or edited as its own layer, with the shapes above it on top.
  */
 
 import { createEffect, type JSX } from 'solid-js';
@@ -31,7 +31,7 @@ export function SlideStage(props: {
     );
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const { base, backdrop, layer, layerOffset } = props.images;
+    const { base, backdrop, layer, front, layerOffset } = props.images;
     ctx.imageSmoothingQuality = 'high';
     if (backdrop && layer) {
       ctx.clearRect(0, 0, width, height);
@@ -39,6 +39,7 @@ export function SlideStage(props: {
       const dx = layerOffset.x * props.pixelsPerPoint;
       const dy = layerOffset.y * props.pixelsPerPoint;
       ctx.drawImage(layer, dx, dy, width, height);
+      if (front) ctx.drawImage(front, 0, 0, width, height);
     } else if (base) {
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(base, 0, 0, width, height);
