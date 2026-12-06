@@ -4,10 +4,10 @@ title: "fix(agent-code-mode): derive the attached-skill budget test from real do
 date: 2026-12-06
 area: "agent-code-mode"
 crates:
-  - "agent_code_mode"
+  - "agent_code_mode_core"
 paths:
-  - "crates/agent_code_mode/src/domain/documentation.rs"
-  - "crates/agent_code_mode/src/domain/documentation/test.rs"
+  - "crates/ai/code_mode/agent_code_mode/core/src/documentation.rs"
+  - "crates/ai/code_mode/agent_code_mode/core/src/documentation/test.rs"
 severity: ci
 source: written
 ---
