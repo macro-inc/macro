@@ -19,8 +19,20 @@ function includePropertiesToFilters(
   properties: QueryState['include']['properties']
 ): PropertyFilter[] {
   if (!properties?.length) return [];
+  // The search service matches every property filter it gets. A group of
+  // filters that may match any of several properties (a person or an agent
+  // from one assignee filter) is left to the view's client predicate, which
+  // matches either; a group on one property is sent as usual.
+  const groupProperties = new Map<string, Set<string>>();
+  for (const p of properties) {
+    if (p.anyOf === undefined) continue;
+    const ids = groupProperties.get(p.anyOf) ?? new Set<string>();
+    groupProperties.set(p.anyOf, ids.add(p.propertyId));
+  }
   const byPropId = new Map<string, PropertyFilter>();
   for (const p of properties) {
+    if (p.anyOf !== undefined && (groupProperties.get(p.anyOf)?.size ?? 0) > 1)
+      continue;
     let filter = byPropId.get(p.propertyId);
     if (!filter) {
       filter = { property_definition_id: p.propertyId };

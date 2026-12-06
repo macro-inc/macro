@@ -3,6 +3,9 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { NO_ASSIGNEE } from './configs/base';
 import type { PropertyFilter } from './filter-store/types';
 
+/** The `anyOf` key that makes one assignee filter's picks match any of them. */
+export const ASSIGNEE_FILTER_GROUP = 'assignee';
+
 /**
  * The property a row picked in an assignee filter matches. The filter lists
  * people and agents together, but an agent works on a task through its own
@@ -28,5 +31,7 @@ export function assigneePropertyFilters(
       propertyId: assigneeFilterPropertyId(id),
       type: 'entity',
       value: id,
+      // A person and an agent picked together match either.
+      anyOf: ASSIGNEE_FILTER_GROUP,
     }));
 }

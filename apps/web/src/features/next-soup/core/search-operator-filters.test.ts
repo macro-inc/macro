@@ -352,6 +352,7 @@ describe('a minus before a person operator', () => {
         propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
         type: 'entity',
         value,
+        anyOf: 'assignee',
       }))
     );
   });

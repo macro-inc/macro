@@ -21,6 +21,13 @@ export type PropertyFilter = {
   propertyId: string;
   type: 'select' | 'entity';
   value: string;
+  /**
+   * Included filters sharing this key match any of them, across properties:
+   * one assignee filter picks people (Assignees) and agents (Agent) alike.
+   * Without it, filters on one property match any of their values, and
+   * different properties all have to match.
+   */
+  anyOf?: string;
 };
 
 export type TagFilterMode = 'any' | 'all';
