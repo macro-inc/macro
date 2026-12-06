@@ -427,6 +427,14 @@ function shownCards(state: EmailThreadState, showMiddle: boolean) {
 const READ = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => message(id));
 
 describe('what an open thread keeps as mail arrives', () => {
+  it('expands an older card whose optimistic read is rolled back after reopening', () => {
+    const open = openThread(thread([message('a'), message('b')]));
+    expect(open.cards()).toEqual(['a…', 'b']);
+
+    open.setSnapshot(thread([message('a', { is_read: false }), message('b')]));
+    expect(open.cards()).toEqual(['a', 'b']);
+  });
+
   it('keeps the cards the reader sees when new mail arrives', () => {
     const open = openThread(thread(READ));
     expect(open.cards()).toEqual(['a…', 'e…', 'f']);
