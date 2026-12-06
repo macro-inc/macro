@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14373
 title: "fix(connection_gateway): expire connection rows and delete them on shutdown"
 date: 2026-12-06
 area: "connection_gateway"
@@ -25,7 +25,7 @@ source: written
 
 # fix(connection_gateway): expire connection rows and delete them on shutdown
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14373](https://github.com/macro-inc/macro/pull/14373).
 
 ## Symptom
 
