@@ -509,6 +509,12 @@ export function PptxEditor() {
       masterActive() ? 'Layout' : 'Slide'
     );
   /**
+   * Where focus goes once the slide's context menu has closed, when the
+   * chosen item opened somewhere to type: the menu holds focus until then,
+   * and would hand it back to the slide.
+   */
+  let focusAfterMenu: (() => void) | undefined;
+  /**
    * The editor control focused last (the ribbon button, thumbnail or stage a
    * dialog or the show was opened from); closing them returns focus there.
    */
@@ -696,7 +702,16 @@ export function PptxEditor() {
     editor,
     context,
     slideSize: () => ({ w: slideW(), h: slideH() }),
-    refocus,
+    // A command refocuses once its change has applied, by which time the
+    // user may have opened another menu; taking focus would close it. The
+    // menu the command came from (a field still open in it) closes as before.
+    refocusLater: () => {
+      const menu = openRibbonMenu();
+      return () => {
+        const now = openRibbonMenu();
+        if (!now || now === menu) refocus();
+      };
+    },
     startEditing: (id) => fireAndForget(startEditing(id), 'pptx-editor'),
     expectText,
     tableTarget,
@@ -1647,6 +1662,9 @@ export function PptxEditor() {
   };
 
   let root!: HTMLDivElement;
+  /** The button of the open ribbon menu or popover (focus may still be on it). */
+  const openRibbonMenu = () =>
+    root.querySelector('[aria-haspopup][aria-expanded="true"]');
   // Shortcuts work wherever focus is in the editor (a ribbon button, the
   // page itself after a menu closed), not only on the slide.
   onMount(() => {
@@ -1664,6 +1682,9 @@ export function PptxEditor() {
       if (!inEditor || active === stage) return;
       if (active?.closest('[role="menu"],[role="dialog"],[data-owns-keyboard]'))
         return;
+      // An open ribbon menu takes Escape even before focus moves into it
+      // (the selection stays).
+      if (e.key === 'Escape' && openRibbonMenu()) return;
       // Buttons keep their own Enter, Space, and Tab behavior, and Tab from
       // the page moves focus: only the focused stage walks the shapes.
       if (e.key === 'Tab') return;
@@ -2297,7 +2318,10 @@ export function PptxEditor() {
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
     fontSource,
-    refocus,
+    // A menu closing hands focus back, unless another one opened meanwhile.
+    refocus: () => {
+      if (!openRibbonMenu()) refocus();
+    },
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
     review: { comments, spelling: openSpelling },
@@ -2994,7 +3018,10 @@ export function PptxEditor() {
                   >
                     <ContextMenu
                       onOpenChange={(open) => {
-                        if (!open) queueMicrotask(refocus);
+                        if (!open)
+                          queueMicrotask(() => {
+                            if (!focusAfterMenu) refocus();
+                          });
                       }}
                     >
                       <ContextMenu.Trigger
@@ -3163,7 +3190,15 @@ export function PptxEditor() {
                         </Show>
                       </ContextMenu.Trigger>
                       <ContextMenu.Portal>
-                        <MenuContent>
+                        <MenuContent
+                          onCloseAutoFocus={(e) => {
+                            const focus = focusAfterMenu;
+                            if (!focus) return;
+                            focusAfterMenu = undefined;
+                            e.preventDefault();
+                            focus();
+                          }}
+                        >
                           <Show
                             when={
                               masterActive() && menuTarget().kind === 'canvas'
@@ -3313,7 +3348,15 @@ export function PptxEditor() {
                                 },
                                 newComment: readonly()
                                   ? undefined
-                                  : () => comments.newComment(),
+                                  : () => {
+                                      focusAfterMenu = () =>
+                                        root
+                                          .querySelector<HTMLElement>(
+                                            '[data-comment-draft] textarea'
+                                          )
+                                          ?.focus();
+                                      comments.newComment();
+                                    },
                                 spelling: spellMenu(),
                               }}
                             />
