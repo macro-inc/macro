@@ -63,8 +63,9 @@ External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
 Center and right alignment are stored on the first line of a paragraph or
-heading, as in `## Title <!-- align: right -->`. Alignment is read from the
+heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the
 trailing unescaped marker on a top-level paragraph or heading source line.
+Generic comments such as `<!-- align: center -->` remain document text.
 Markers in list items, quotes and table cells remain text. An alignment-like
 comment typed as literal paragraph or heading text is escaped on export.
 External export drops stored alignment.

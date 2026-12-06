@@ -525,6 +525,27 @@ describe('text color and highlight Markdown', () => {
 
 describe('block alignment Markdown', () => {
   it.each([
+    ['Use <!-- align: center -->', 'Use <!-- align: center -->'],
+    [
+      '# End of heading <!-- align: center -->',
+      'End of heading <!-- align: center -->',
+    ],
+    [
+      'prefix\nnext one <!-- align: center -->',
+      'prefix\nnext one <!-- align: center -->',
+    ],
+  ])(
+    'preserves pre-feature alignment-like comments when pasting %s',
+    (source, visible) => {
+      const editor = importMarkdown(source, ALL_TRANSFORMERS);
+      expect(editor.read(() => $getRoot().getTextContent())).toBe(visible);
+      expect(editor.getEditorState().toJSON().root.children).toMatchObject([
+        { format: '' },
+      ]);
+    }
+  );
+
+  it.each([
     ['paragraph', 'Some **text**', 'center', 'Some text'],
     ['heading', '# Title', 'right', 'Title'],
     ['heading', '## Title', 'center', 'Title'],
@@ -535,7 +556,7 @@ describe('block alignment Markdown', () => {
   ] as const)(
     'round-trips %s alignment in %s',
     (type, text, format, visibleText) => {
-      const markdown = `${text} <!-- align: ${format} -->`;
+      const markdown = `${text} <!-- md-align: ${format} -->`;
       for (const transformers of [INTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
         const editor = importMarkdown(markdown, transformers);
         expect(editor.getEditorState().toJSON().root.children).toMatchObject([
@@ -552,7 +573,7 @@ describe('block alignment Markdown', () => {
 
   it('keeps alignment-like text in list items, quotes and table cells', () => {
     const editor = importMarkdown(
-      '- list <!-- align: center -->\n\n> **quote** <!-- align: right -->\n\n| cell <!-- align: center --> |\n| --- |',
+      '- list <!-- md-align: center -->\n\n> **quote** <!-- md-align: right -->\n\n| cell <!-- md-align: center --> |\n| --- |',
       ALL_TRANSFORMERS
     );
     expect(
@@ -568,16 +589,19 @@ describe('block alignment Markdown', () => {
           })
       )
     ).toEqual([
-      ['list <!-- align: center -->', ''],
+      ['list <!-- md-align: center -->', ''],
       ['quote', ''],
-      [' <!-- align: right -->', ''],
-      ['cell <!-- align: center -->', ''],
+      [' <!-- md-align: right -->', ''],
+      ['cell <!-- md-align: center -->', ''],
     ]);
   });
 
   it.each([
-    ['one <!-- align: center -->**tail**', 'one <!-- align: center -->tail'],
-    ['\\<!-- align: right -->', '<!-- align: right -->'],
+    [
+      'one <!-- md-align: center -->**tail**',
+      'one <!-- md-align: center -->tail',
+    ],
+    ['\\<!-- md-align: right -->', '<!-- md-align: right -->'],
   ])('keeps literal alignment-like paragraph text in %s', (source, visible) => {
     for (const transformers of [
       INTERNAL_TRANSFORMERS,
@@ -595,17 +619,17 @@ describe('block alignment Markdown', () => {
   it('keeps an alignment-like label in pipe table headers', () => {
     for (const transformers of [ALL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
       const editor = importMarkdown(
-        '| <!-- align: center --> |\n| --- |',
+        '| <!-- md-align: center --> |\n| --- |',
         transformers
       );
       expect(readTextSpecs(editor)).toEqual([
-        { formats: [], text: '<!-- align: center -->' },
+        { formats: [], text: '<!-- md-align: center -->' },
       ]);
     }
   });
 
   it('escapes literal trailing markers on export', () => {
-    const text = 'Explain <!-- align: center -->';
+    const text = 'Explain <!-- md-align: center -->';
     const original = createEditorFromText([{ formats: [], text }]);
     for (const transformers of [
       INTERNAL_TRANSFORMERS,
@@ -613,7 +637,7 @@ describe('block alignment Markdown', () => {
       EXTERNAL_TRANSFORMERS,
     ]) {
       const markdown = exportMarkdown(original, transformers);
-      expect(markdown).toBe('Explain &#60;!-- align: center -->');
+      expect(markdown).toBe('Explain &#60;!-- md-align: center -->');
       const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
       expect(readTextSpecs(reloaded)).toEqual([{ formats: [], text }]);
       expect(reloaded.getEditorState().toJSON().root.children).toMatchObject([
@@ -624,7 +648,7 @@ describe('block alignment Markdown', () => {
 
   it('preserves alignment for empty paragraphs and paragraphs with line breaks', () => {
     const markdown =
-      'first <!-- align: center -->  \nsecond\n\n<!-- align: right -->\n\nafter';
+      'first <!-- md-align: center -->  \nsecond\n\n<!-- md-align: right -->\n\nafter';
     const editor = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
     expect(editor.getEditorState().toJSON().root.children).toMatchObject([
       { type: 'paragraph', format: 'center' },
@@ -636,7 +660,7 @@ describe('block alignment Markdown', () => {
 
   it('leaves alignment comments inside code as literal text', () => {
     const markdown =
-      '`<!-- align: center -->`\n\n```\ntext <!-- align: right -->\n```';
+      '`<!-- md-align: center -->`\n\n```\ntext <!-- md-align: right -->\n```';
     const editor = importMarkdown(markdown, INTERNAL_TRANSFORMERS);
     expect(editor.getEditorState().toJSON().root.children).toMatchObject([
       { type: 'paragraph', format: '' },

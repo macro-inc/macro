@@ -17,8 +17,9 @@ import {
 import { isStoredTextAlignment, TEXT_ALIGNMENTS } from '../textStyle';
 import type { ConversionOnlyTransformer } from './transformers';
 
+const ALIGNMENT_PREFIX = '<!-- md-align: ';
 const ALIGNMENT_COMMENT = new RegExp(
-  String.raw` ?<!-- align: (${TEXT_ALIGNMENTS.join('|')}) -->(\\?[ \t]*)$`
+  String.raw` ?${ALIGNMENT_PREFIX}(${TEXT_ALIGNMENTS.join('|')}) -->(\\?[ \t]*)$`
 );
 const NON_PARAGRAPH_BLOCKS = [QUOTE, CHECK_LIST, ORDERED_LIST, UNORDERED_LIST];
 
@@ -51,7 +52,7 @@ function createTextAlignmentTransformer(
       if (!$isParagraphNode(node) && !$isHeadingNode(node)) return null;
       const alignment = node.getFormatType();
       const aligned = storeAlignment && isStoredTextAlignment(alignment);
-      if (!aligned && !node.getTextContent().includes('<!-- align: ')) {
+      if (!aligned && !node.getTextContent().includes(ALIGNMENT_PREFIX)) {
         return null;
       }
 
@@ -61,7 +62,7 @@ function createTextAlignmentTransformer(
       const escaped = escapeLiteralAlignment(content);
       if (!aligned) return escaped;
 
-      const marker = `<!-- align: ${alignment} -->`;
+      const marker = `${ALIGNMENT_PREFIX}${alignment} -->`;
       if (!escaped) return `\n${marker}\n`;
 
       // Keep a hard-break suffix at the end of the first source line.
