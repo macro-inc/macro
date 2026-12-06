@@ -43,6 +43,9 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - Session activity hides whole property events without current definition access.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- A caller waits 30 s on a command (`COMMAND_WAIT_TIMEOUT`), but through a
+  handshake under way until `HANDSHAKE_GRACE` past the actor's own deadline;
+  never bound a caller's wait on a handshake below the actor's.
 
 Docs: [notifications](../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../docs/runbooks/agent-sessions.md).
