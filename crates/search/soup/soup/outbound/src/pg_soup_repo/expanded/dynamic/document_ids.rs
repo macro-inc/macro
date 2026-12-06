@@ -44,10 +44,7 @@ impl DocumentIdArrays {
     }
 
     /// Binds `values` as the next array and returns its placeholder.
-    pub(in crate::pg_soup_repo) fn bind_text_array(
-        &mut self,
-        values: Vec<String>,
-    ) -> String {
+    pub(in crate::pg_soup_repo) fn bind_text_array(&mut self, values: Vec<String>) -> String {
         let slot = self.first_slot + self.arrays.len();
         self.arrays.push(values);
         format!("${slot}::text[]")

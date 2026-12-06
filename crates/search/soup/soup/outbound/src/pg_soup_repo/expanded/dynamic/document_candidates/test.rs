@@ -4,7 +4,6 @@ use super::super::{
     fetch_user_source_ids, first_document_id_slot, push_not_inward,
 };
 use super::{CandidateArm, DocumentCandidates};
-use soup_core::models::DynamicSort;
 use crate::pg_soup_repo::expanded::tests as seeded;
 use chrono::{DateTime, Utc};
 use document_sub_type::DocumentSubType;
@@ -15,6 +14,7 @@ use item_filters::ast::{
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, email::EmailStr};
 use pagination_types::SimpleSortMethod;
+use soup_core::models::DynamicSort;
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
 use system_properties_core::model::{StatusOption, SystemPropertyKey};

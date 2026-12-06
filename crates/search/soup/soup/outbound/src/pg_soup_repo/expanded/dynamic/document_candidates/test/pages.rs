@@ -7,7 +7,6 @@ use super::super::super::{
 };
 use super::super::{CandidateArm, DocumentCandidates};
 use super::{address, documents, domain, id, task};
-use soup_core::models::{DynamicSort, SoupSortDirection};
 use filter_ast::Expr;
 use item_filters::{
     NotificationState,
@@ -21,6 +20,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{
     CursorVal, CursorWithValAndFilter, Identify, Query, SimpleSortMethod, SortOn,
 };
+use soup_core::models::{DynamicSort, SoupSortDirection};
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::collections::BTreeSet;

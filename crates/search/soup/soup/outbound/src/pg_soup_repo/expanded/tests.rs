@@ -6948,8 +6948,7 @@ async fn test_optimized_notification_filter_matches_unoptimized_equivalent(
     Ok(())
 }
 
-pub(in crate::pg_soup_repo::expanded) const DOC_A: &str =
-    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+pub(in crate::pg_soup_repo::expanded) const DOC_A: &str = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const DOC_B: &str = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 const DOC_D: &str = "dddddddd-dddd-dddd-dddd-dddddddddddd";
 

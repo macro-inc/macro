@@ -3101,7 +3101,8 @@ fn build_query_from<'a>(
         // candidates need a participant in the bound they keep.
         let (access, source, access_conjunct) = match document_candidates {
             Some(arm) => {
-                let (source, conjunct) = arm.render(document_ids, doc_source_ids, doc_exclude_source_ids);
+                let (source, conjunct) =
+                    arm.render(document_ids, doc_source_ids, doc_exclude_source_ids);
                 (DocumentArmAccess::Joined, source, Some(conjunct))
             }
             None => {
