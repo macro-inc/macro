@@ -1400,8 +1400,6 @@ export default {
     previousMonth: 'Vorheriger Monat',
     nextMonth: 'Nächster Monat',
     createMenu: 'Neuer Termin, Anruf oder Buchungslink',
-    removeDescription: 'Beschreibung entfernen',
-    removeLocation: 'Ort entfernen',
     agendaEvents: 'Termine in der Agenda',
     agendaStarting: 'Agenda ab {{date}}',
     agendaSignIn: 'Melden Sie sich an, um Termine zu sehen.',

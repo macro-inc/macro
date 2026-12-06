@@ -1352,8 +1352,6 @@ export default {
     previousMonth: 'Bulan sebelumnya',
     nextMonth: 'Bulan berikutnya',
     createMenu: 'Acara, panggilan, atau link pemesanan baru',
-    removeDescription: 'Hapus deskripsi',
-    removeLocation: 'Hapus lokasi',
     agendaEvents: 'Acara agenda',
     agendaStarting: 'Agenda mulai {{date}}',
     agendaSignIn: 'Masuk untuk melihat acara.',

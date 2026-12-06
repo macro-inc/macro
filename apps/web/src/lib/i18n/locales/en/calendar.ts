@@ -361,8 +361,6 @@ export default {
   remindersBefore: '{{offsets}} before',
   canInviteOthers: 'Can invite others',
   pinHere: 'Pin here',
-  removeDescription: 'Remove description',
-  removeLocation: 'Remove location',
   chooseMonth: 'Choose month',
   today: 'Today',
   previousYear: 'Previous year',

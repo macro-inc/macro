@@ -1301,8 +1301,6 @@ export default {
     previousMonth: '上個月',
     nextMonth: '下個月',
     createMenu: '新增活動、通話或預約連結',
-    removeDescription: '移除說明',
-    removeLocation: '移除地點',
     agendaEvents: '議程中的活動',
     agendaStarting: '從 {{date}} 開始的議程',
     agendaSignIn: '登入以查看活動。',

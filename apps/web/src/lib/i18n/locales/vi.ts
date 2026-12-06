@@ -1339,8 +1339,6 @@ export default {
     previousMonth: 'Tháng trước',
     nextMonth: 'Tháng sau',
     createMenu: 'Sự kiện, cuộc gọi hoặc liên kết đặt lịch mới',
-    removeDescription: 'Xóa mô tả',
-    removeLocation: 'Xóa địa điểm',
     agendaEvents: 'Sự kiện trong lịch biểu',
     agendaStarting: 'Lịch biểu từ {{date}}',
     agendaSignIn: 'Đăng nhập để xem sự kiện.',

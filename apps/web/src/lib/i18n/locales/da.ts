@@ -1384,8 +1384,6 @@ export default {
     previousMonth: 'Forrige måned',
     nextMonth: 'Næste måned',
     createMenu: 'Ny begivenhed, opkald eller bookinglink',
-    removeDescription: 'Fjern beskrivelse',
-    removeLocation: 'Fjern sted',
     agendaEvents: 'Begivenheder i agendaen',
     agendaStarting: 'Agenda fra {{date}}',
     agendaSignIn: 'Log ind for at se begivenheder.',

@@ -1354,8 +1354,6 @@ export default {
     previousMonth: 'पिछला महीना',
     nextMonth: 'अगला महीना',
     createMenu: 'नया इवेंट, कॉल या बुकिंग लिंक',
-    removeDescription: 'विवरण हटाएं',
-    removeLocation: 'जगह हटाएं',
     agendaEvents: 'एजेंडा के इवेंट',
     agendaStarting: '{{date}} से शुरू होने वाला एजेंडा',
     agendaSignIn: 'इवेंट देखने के लिए साइन इन करें।',

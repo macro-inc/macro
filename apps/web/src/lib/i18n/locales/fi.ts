@@ -1391,8 +1391,6 @@ export default {
     previousMonth: 'Edellinen kuukausi',
     nextMonth: 'Seuraava kuukausi',
     createMenu: 'Uusi tapahtuma, puhelu tai varauslinkki',
-    removeDescription: 'Poista kuvaus',
-    removeLocation: 'Poista sijainti',
     agendaEvents: 'Agendan tapahtumat',
     agendaStarting: 'Agenda alkaen {{date}}',
     agendaSignIn: 'Kirjaudu sisään nähdäksesi tapahtumat.',

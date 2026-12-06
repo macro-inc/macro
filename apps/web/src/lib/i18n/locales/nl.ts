@@ -1385,8 +1385,6 @@ export default {
     previousMonth: 'Vorige maand',
     nextMonth: 'Volgende maand',
     createMenu: 'Nieuwe afspraak, gesprek of boekingslink',
-    removeDescription: 'Beschrijving verwijderen',
-    removeLocation: 'Locatie verwijderen',
     agendaEvents: 'Afspraken in de agenda',
     agendaStarting: 'Agenda vanaf {{date}}',
     agendaSignIn: 'Log in om afspraken te bekijken.',

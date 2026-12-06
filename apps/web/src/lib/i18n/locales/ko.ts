@@ -1337,8 +1337,6 @@ export default {
     previousMonth: '이전 달',
     nextMonth: '다음 달',
     createMenu: '새 일정, 통화 또는 예약 링크',
-    removeDescription: '설명 제거',
-    removeLocation: '장소 제거',
     agendaEvents: '일정 목록',
     agendaStarting: '{{date}}부터의 일정 목록',
     agendaSignIn: '일정을 보려면 로그인하세요.',

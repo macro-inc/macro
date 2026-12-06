@@ -1304,8 +1304,6 @@ export default {
     previousMonth: 'เดือนก่อนหน้า',
     nextMonth: 'เดือนถัดไป',
     createMenu: 'กิจกรรม การโทร หรือลิงก์การจองใหม่',
-    removeDescription: 'นำคำอธิบายออก',
-    removeLocation: 'นำสถานที่ออก',
     agendaEvents: 'กิจกรรมในกำหนดการ',
     agendaStarting: 'กำหนดการตั้งแต่ {{date}}',
     agendaSignIn: 'ลงชื่อเข้าใช้เพื่อดูกิจกรรม',

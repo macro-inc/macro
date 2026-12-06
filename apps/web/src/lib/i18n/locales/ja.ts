@@ -1350,8 +1350,6 @@ export default {
     previousMonth: '前の月',
     nextMonth: '次の月',
     createMenu: '予定、通話、予約リンクを新規作成',
-    removeDescription: '説明を削除',
-    removeLocation: '場所を削除',
     agendaEvents: 'アジェンダの予定',
     agendaStarting: '{{date}}からのアジェンダ',
     agendaSignIn: '予定を表示するにはサインインしてください。',

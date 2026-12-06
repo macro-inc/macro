@@ -1292,8 +1292,6 @@ export default {
     previousMonth: '上个月',
     nextMonth: '下个月',
     createMenu: '新建日程、通话或预约链接',
-    removeDescription: '移除说明',
-    removeLocation: '移除地点',
     agendaEvents: '议程中的日程',
     agendaStarting: '从 {{date}} 开始的议程',
     agendaSignIn: '登录以查看日程。',

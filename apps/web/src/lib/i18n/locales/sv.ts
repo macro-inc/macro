@@ -1385,8 +1385,6 @@ export default {
     previousMonth: 'Föregående månad',
     nextMonth: 'Nästa månad',
     createMenu: 'Ny händelse, samtal eller bokningslänk',
-    removeDescription: 'Ta bort beskrivning',
-    removeLocation: 'Ta bort plats',
     agendaEvents: 'Händelser i agendan',
     agendaStarting: 'Agenda från {{date}}',
     agendaSignIn: 'Logga in för att se händelser.',

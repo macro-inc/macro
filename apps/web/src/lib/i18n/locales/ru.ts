@@ -1458,8 +1458,6 @@ export default {
     previousMonth: 'Предыдущий месяц',
     nextMonth: 'Следующий месяц',
     createMenu: 'Новое событие, звонок или ссылка для записи',
-    removeDescription: 'Удалить описание',
-    removeLocation: 'Удалить место',
     agendaEvents: 'События расписания',
     agendaStarting: 'Расписание с {{date}}',
     agendaSignIn: 'Войдите, чтобы увидеть события.',

@@ -1436,8 +1436,6 @@ export default {
     previousMonth: 'Mês anterior',
     nextMonth: 'Mês seguinte',
     createMenu: 'Novo evento, chamada ou link de marcação',
-    removeDescription: 'Remover descrição',
-    removeLocation: 'Remover local',
     agendaEvents: 'Eventos da agenda',
     agendaStarting: 'Agenda a partir de {{date}}',
     agendaSignIn: 'Inicie sessão para ver os eventos.',
