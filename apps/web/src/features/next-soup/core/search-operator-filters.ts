@@ -1,6 +1,7 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { assigneePropertyFilters } from '../filters/assignee-filter';
 import {
   buildDocumentTypeQuery,
   type DocumentTypeFilterId,
@@ -580,11 +581,7 @@ function withPeopleLeftOut(
   if (leftOut.assignees.length)
     joined.properties = [
       ...(joined.properties ?? []),
-      ...leftOut.assignees.map((value) => ({
-        propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-        type: 'entity' as const,
-        value,
-      })),
+      ...assigneePropertyFilters(leftOut.assignees),
     ];
   return joined;
 }
@@ -661,11 +658,7 @@ export function searchOperatorQuery({
       type: 'select' as const,
       value,
     })),
-    ...state.task.assignees.map((value) => ({
-      propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-      type: 'entity' as const,
-      value,
-    })),
+    ...assigneePropertyFilters(state.task.assignees),
     ...agents.map((value) => ({
       propertyId: SYSTEM_PROPERTY_IDS.AGENT,
       type: 'entity' as const,

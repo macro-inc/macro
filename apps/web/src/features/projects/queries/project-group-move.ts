@@ -11,7 +11,26 @@ export function projectGroupPropertyId(
     status: SYSTEM_PROPERTY_IDS.STATUS,
     priority: SYSTEM_PROPERTY_IDS.PRIORITY,
     assignee: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+    agent: SYSTEM_PROPERTY_IDS.AGENT,
   }[grouping];
+}
+
+/** A project has one agent: the destination replaces it. */
+function agentMoveValue(
+  property: Property | undefined,
+  move: GanttGroupMove
+): PropertyApiValues | undefined {
+  const current =
+    property?.valueType === 'ENTITY'
+      ? (property.value?.[0]?.entity_id ?? '')
+      : '';
+  if (current !== move.fromGroup) return;
+  return {
+    valueType: 'ENTITY',
+    refs: move.toGroup
+      ? [{ entity_id: move.toGroup, entity_type: 'USER' }]
+      : null,
+  };
 }
 
 /** Replace only the dragged assignee occurrence; keep all other references intact. */
@@ -24,6 +43,7 @@ export function projectGroupMoveValue(
   const property = properties.find(
     (value) => value.propertyDefinitionId === projectGroupPropertyId(grouping)
   );
+  if (grouping === 'agent') return agentMoveValue(property, move);
   if (grouping !== 'assignee') {
     const current =
       property?.valueType === 'SELECT_STRING'

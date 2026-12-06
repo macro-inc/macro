@@ -15,6 +15,8 @@ export type StarterTaskDraft = {
     | { kind: 'unassigned' }
     | { kind: 'lead' }
     | { kind: 'person'; userId: string };
+  /** The agent (a `bot|` id) the task starts with, as its own Agent field. */
+  agentId?: string;
   unavailableReference?: boolean;
 };
 

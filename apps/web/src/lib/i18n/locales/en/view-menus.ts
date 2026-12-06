@@ -79,6 +79,7 @@ export default {
   priority: 'Priority',
   priorities: 'Priorities',
   assignee: 'Assignee',
+  agent: 'Agent',
 
   // People display options
   peopleDisplayOptions: 'People display options',
@@ -140,6 +141,7 @@ export default {
   contactMe: '{{name}} (me)',
   me: 'Me',
   unassigned: 'Unassigned',
+  noAgent: 'No agent',
   tags: 'Tags',
   filterByTag: 'Filter by tag...',
   searchAssignees: 'Search assignees...',

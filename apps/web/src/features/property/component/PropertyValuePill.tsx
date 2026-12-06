@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { cn } from '@ui';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { AgentPill } from '../agent-field/AgentPill';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import { getEntityValues, hasValue } from '../utils';
@@ -128,6 +129,21 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
               trailingAction={props.hoverTrailingAction}
             >
               <Switch fallback={pill()}>
+                <Match
+                  when={
+                    property().propertyDefinitionId ===
+                    SYSTEM_PROPERTY_IDS.AGENT
+                  }
+                >
+                  <AgentPill
+                    onProject={
+                      props.entitySelfFilter?.entityType === 'INITIATIVE'
+                    }
+                    size={props.size}
+                    class={props.class}
+                    iconClass={props.iconClass}
+                  />
+                </Match>
                 <Match
                   when={
                     property().propertyDefinitionId ===

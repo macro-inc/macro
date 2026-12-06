@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
+import { agentPropertyIn } from '@property/agent-field/agent-field-context';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -21,12 +22,12 @@ export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
   const projects = useProjectsContext();
   const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
   const pills = () => {
-    const shown = props.source
-      .properties()
-      .filter(
-        (property) =>
-          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
-      );
+    const shown = props.source.properties().filter(
+      (property) =>
+        property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE &&
+        // The project's agent ends the row.
+        property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.AGENT
+    );
     const start = startDate();
     if (!startDateEnabled() || !start) return shown;
     const due = shown.findIndex(
@@ -36,6 +37,10 @@ export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
     const at = due < 0 ? shown.length : due;
     return [...shown.slice(0, at), start, ...shown.slice(at)];
   };
+  const pillsWithAgent = () => [
+    ...pills(),
+    agentPropertyIn(props.source.properties()),
+  ];
   const startDate = () => {
     const property =
       props.source
@@ -109,7 +114,7 @@ export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
         class="mb-6 mt-3 flex flex-row flex-wrap items-center gap-2 text-sm empty:hidden"
         aria-label="Project properties"
       >
-        <Key each={pills()} by="propertyDefinitionId">
+        <Key each={pillsWithAgent()} by="propertyDefinitionId">
           {(property) => (
             <PropertyValuePill
               variant="secondary"

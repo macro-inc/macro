@@ -1,3 +1,4 @@
+import { assigneeFilterPropertyId } from '@app/features/next-soup/filters/assignee-filter';
 import {
   clause,
   EMPTY_TAG_FACET_CONTEXT,
@@ -12,6 +13,7 @@ import {
 } from '@app/features/soup/filters/facets';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
 import {
+  getTaskAgentId,
   getTaskAssigneeIds,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
@@ -94,13 +96,20 @@ const priorityOption = (
   predicate: (task) => getTaskPriorityOptionId(task) === propertyOptionId,
 });
 
-const assigneeOption = (id: string): TaskFacetOption => ({
-  id,
-  propertyDefinitionId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-  propertyEntityId: id,
-  clause: propertyClause(SYSTEM_PROPERTY_IDS.ASSIGNEES, 'entity', id),
-  predicate: (task) => getTaskAssigneeIds(task).includes(id),
-});
+/** The Assignee filter lists agents too; a picked agent matches the Agent property. */
+const assigneeOption = (id: string): TaskFacetOption => {
+  const propertyDefinitionId = assigneeFilterPropertyId(id);
+  return {
+    id,
+    propertyDefinitionId,
+    propertyEntityId: id,
+    clause: propertyClause(propertyDefinitionId, 'entity', id),
+    predicate: (task) =>
+      propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+        ? getTaskAgentId(task) === id
+        : getTaskAssigneeIds(task).includes(id),
+  };
+};
 
 const creatorOption = (id: string): TaskFacetOption => ({
   id,

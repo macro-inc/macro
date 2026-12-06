@@ -43,7 +43,12 @@ export type ProjectFilters = {
   crmRecord?: { type: 'company' | 'contact'; id: string };
 };
 
-export type ProjectListGroupBy = 'none' | 'status' | 'priority' | 'assignee';
+export type ProjectListGroupBy =
+  | 'none'
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'agent';
 
 /** Persisted presentation and editable filters, separate from search and scroll. */
 export type ProjectCollectionSettings = {

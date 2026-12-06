@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
+import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useEmail, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { emailToId, useAugmentUserWithDmActivity } from '@core/user';
@@ -16,6 +17,8 @@ import { useKeyPressed } from '@core/util/useKeyPressed';
 import { useSelectedFirst } from '@core/util/useSelectedFirst';
 import { createEmailsInfiniteQuery, type EmailEntity } from '@entity';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
+import { agentRowDetail } from '@property/agent-field/agent-field';
 import { useSearchInputFocus } from '@property/utils';
 import { usePinnedContactUsers } from '@queries/contacts/use-directory';
 import {
@@ -43,7 +46,7 @@ import {
   createAddressLookup,
   type TypedAddress,
 } from './address-lookup';
-import { assigneeSections } from './assignee-options';
+import { agentMenuSections, assigneeSections } from './assignee-options';
 import {
   createCompanySearchRows,
   createContactSearchRows,
@@ -547,6 +550,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
     if (!entityType) return;
+    const agentSlot = props.config.agentSlot;
+    if (agentSlot && isBotPrincipalId(entity.id)) {
+      agentSlot.toggle({ id: entity.id, name: getEntityName(entity) });
+      clearSearchForNextPick();
+      return;
+    }
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);
 
@@ -578,16 +587,22 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     });
   };
 
+  function clearSearchForNextPick() {
+    if (!searchInputRef) return;
+    const input = searchInputRef;
+    setInputValue('');
+    setSearchTerm('');
+    setTimeout(() => input.focus(), 0);
+  }
+
   // A single pick closes the picker; a multiple one clears the search for
   // the next.
   function applySelection(selected: Set<string>, picked: CreatedEntity) {
     props.setSelectedOptions(selected, [picked]);
     if (!props.config.isMultiSelect && props.onClose) {
       props.onClose();
-    } else if (props.config.isMultiSelect && searchInputRef) {
-      setInputValue('');
-      setSearchTerm('');
-      setTimeout(() => searchInputRef.focus(), 0);
+    } else if (props.config.isMultiSelect) {
+      clearSearchForNextPick();
     }
   }
 
@@ -811,12 +826,57 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   };
   const sections = createMemo(() => {
     const isOutside = props.config.outsideTeam;
-    if (!isOutside || search()) return { outside: -1, agents: -1 };
-    return assigneeSections(
-      sortedEntities().map((entity) => entity.id),
-      selectedEntityCountAtOpen(),
-      isOutside
-    );
+    if (search()) return { people: -1, outside: -1, agents: -1 };
+    if (props.config.agentSlot) {
+      return agentMenuSections(
+        sortedEntities().map((entity) => entity.id),
+        selectedEntityCountAtOpen(),
+        isOutside
+      );
+    }
+    if (!isOutside) return { people: -1, outside: -1, agents: -1 };
+    return {
+      people: -1,
+      ...assigneeSections(
+        sortedEntities().map((entity) => entity.id),
+        selectedEntityCountAtOpen(),
+        isOutside
+      ),
+    };
+  });
+  const sectionHeading = (index: number) => {
+    const at = sections();
+    if (at.outside === index) return t('viewMenus.outsideYourTeam');
+    if (at.agents === index && props.config.agentSlot)
+      return t('agentField.agents');
+    if (at.people === index) return t('agentField.people');
+    return undefined;
+  };
+  const isPicked = (entity: CombinedEntity) =>
+    props.selectedOptions().has(entity.id) ||
+    props.config.agentSlot?.selected()?.id === entity.id;
+  const agentDetail = (entity: CombinedEntity) => {
+    const slot = props.config.agentSlot;
+    if (!slot || !isBotPrincipalId(entity.id)) return undefined;
+    const detail = agentRowDetail(entity.id, slot.selected());
+    return detail.kind === 'replaces'
+      ? t('agentField.replaces', { name: detail.name })
+      : t('agentField.worksAutomaticallyDetail');
+  };
+  const offersAgentCreation = () => {
+    const slot = props.config.agentSlot;
+    return !!slot?.createAgent && !slot.hasAgents() && !search();
+  };
+  // Opened from an Agent pill: show the Agents section and highlight its
+  // first agent, once the rows are in.
+  let startedAtAgents = !props.config.agentSlot?.startAtAgents;
+  createEffect(() => {
+    if (startedAtAgents) return;
+    const index = sections().agents;
+    if (index < 0) return;
+    startedAtAgents = true;
+    setSelectedIndex(index);
+    queueMicrotask(() => list?.scrollToIndex(index, { align: 'start' }));
   });
 
   return (
@@ -882,18 +942,15 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   <PropertyEntityRow
                     entity={entity}
                     index={index()}
-                    selected={props.selectedOptions().has(entity.id)}
+                    selected={isPicked(entity)}
                     highlighted={index() === selectedIndex()}
                     keyboardMode={keyboardMode()}
                     divider={
                       (!inSheet() && shouldShowSelectedDivider(index())) ||
-                      sections().agents === index()
+                      (index() > 0 && sections().agents === index())
                     }
-                    heading={
-                      sections().outside === index()
-                        ? t('viewMenus.outsideYourTeam')
-                        : undefined
-                    }
+                    heading={sectionHeading(index())}
+                    detail={agentDetail(entity)}
                     multiselect={props.config.isMultiSelect}
                     visibleCheckboxes={props.config.visibleCheckboxes}
                     inSheet={inSheet()}
@@ -929,6 +986,25 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         </div>
       </Show>
 
+      <Show when={offersAgentCreation()}>
+        <div class={inSheet() ? 'px-4' : 'px-1.5 pb-1.5'}>
+          <div class="my-1 border-t border-edge-muted" />
+          <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+            {t('agentField.agents')}
+          </div>
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 rounded-lg p-1.5 px-2 text-left text-ink hover:bg-hover touch:min-h-12"
+            onClick={() => {
+              props.onCancel ? props.onCancel() : props.onClose?.();
+              props.config.agentSlot?.createAgent?.();
+            }}
+          >
+            <SparkleIcon class="size-4 shrink-0 text-violet-ink" />
+            {t('agentField.createAgent')}
+          </button>
+        </div>
+      </Show>
       <Show when={paginationError()}>
         <div role="status" class="px-2 py-2 text-xs text-ink-muted">
           {t('common.optionsUnavailable')}

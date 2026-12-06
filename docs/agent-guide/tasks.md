@@ -19,8 +19,9 @@ the filter uses the legacy compact option rows and searchable Assignee, Created 
 Project, and Tags submenus. They use the [shared multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
 clicking a row or its checkbox toggles and stays open, Enter adds and closes, and
 Shift/Only selects just one option and stays open. Escape dismisses the menu.
-Assignee uses the team/agent roster, then the outsiders you assigned on this
-device, and retains selected outsiders. Created by
+Assignee uses the team roster, then the outsiders you assigned on this
+device, then agents under **Agents**, and retains selected outsiders. Picking an
+agent there filters on the task's Agent field, not Assignees. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
 open; search starts a new list and scrolling loads further pages, without losing selections. Me
 is a semantic viewer choice, distinct from the named fixed self option.
@@ -170,7 +171,8 @@ does nothing. Typing H in a text field remains ordinary input.
 
 In the Assignees property picker on a row, detail view, or composer, keep focus
 in the search field: Down/Up moves the highlighted person and Enter toggles that
-person. Typing filters the list; Escape dismisses even when there are no matches.
+person. On a task or project that picker is the People-and-Agents menu (see
+[Agent](#agent)): Enter on an agent row sets the Agent instead. Typing filters the list; Escape dismisses even when there are no matches.
 Check both the dropdown and touch-sheet hosts. The desktop Assignee filter
 submenu also navigates with arrows; its Enter selects and closes. Phone filter
 drawers keep their existing searchable checkbox sections.
@@ -266,7 +268,7 @@ On touch devices, these pills use 16px Status, Priority, Due date, and Project
 icons, including empty values. The tags selector in that row has a 36px minimum
 touch height.
 Task-list tags and property icons retain their separate compact sizing.
-Empty values in the Properties panel show No status, No priority, Unassigned,
+Empty values in the Properties panel show No status, No priority, Unassigned, Assign to agent,
 No due date, No start date (with start dates), or No project with the shared
 empty-value icons; custom fields show Not set. Click the empty value to open its existing picker or inline editor.
 The Properties panel also uses 16px Project icons on touch, for both assigned
@@ -374,6 +376,40 @@ For tags, include a task with no prior tag assignment. Delay
 should appear immediately and stay visible through both responses in the list,
 task header, side panel, and a reopened picker. A rejected save should remove only
 the optimistic tag. Repeat with an existing assignment and with removal.
+
+## Agent
+
+Agents (in-app agents, `bot|` ids) are never assignees. A task or project has
+one **Agent** field, beside Assignees, and the agent in it starts working by
+itself and uses the AI allowance. Hosted agent teammates stay ordinary
+assignees.
+
+- **Pills:** after the people pills, a violet `<agent> · works automatically`
+  pill (`· project agent` on a project) ends the row under the title, on a
+  project's page and in the task composer. Empty, someone who can edit sees a
+  dashed **Assign to agent** pill with a sparkle icon; others see nothing.
+- **Menu:** the Assignees pill and the Agent pill open the same menu: **People**
+  (multi-select, saved to Assignees) then **Agents** (saved to Agent). Each
+  agent row says **Works automatically**, or **Replaces <name>** while another
+  agent is set; picking the current agent clears it. Opened from the Agent pill
+  or row, it starts at the Agents section. With no agent available, Agents
+  offers **Create an agent**, which opens the agent setup in Agents. Phones use
+  the same menu in the touch sheet.
+- **Properties panel:** an Agent row; empty it reads **Assign to agent** and
+  opens the same menu.
+- **Project agent:** a task created in or moved into a project gets the
+  project's agent unless it has its own. Giving a project that has tasks an
+  agent (pill, panel row, or a template that sets one) asks first in a modal
+  (a full-width sheet on phones): "<agent> will work on every task created in
+  or moved into <project> from now on, using your AI allowance. The N tasks
+  already here won't be assigned." **Add agent** saves it, **Cancel** keeps
+  the project as it was. Clearing a project's agent never asks.
+- Outside a task or project (a list cell, the property editor modal), the
+  Assignees picker lists only people and the Agent picker only agents.
+
+Check: assign an agent to a task from the dashed pill (the pill turns violet,
+Assignees unchanged); replace it from the Assignees pill (row reads Replaces);
+add an agent to a project with tasks and cancel, then confirm.
 
 ## Due dates
 

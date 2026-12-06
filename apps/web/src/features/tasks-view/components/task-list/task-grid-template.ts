@@ -9,6 +9,7 @@ export type TaskGridColumnId =
   | 'priority'
   | 'initiative'
   | 'assignees'
+  | 'agent'
   | 'dueDate'
   | 'createdBy'
   | 'timestamp';
@@ -20,6 +21,7 @@ const COLUMN_WIDTHS: Record<TaskGridColumnId, string> = {
   priority: 'var(--task-col-priority, 7rem)',
   initiative: 'var(--task-col-initiative, 8rem)',
   assignees: 'var(--task-col-assignees, 7rem)',
+  agent: 'var(--task-col-agent, 7rem)',
   dueDate: 'var(--task-col-due-date, 8.5rem)',
   createdBy: 'var(--task-col-created-by, 7rem)',
   timestamp: 'var(--task-col-timestamp, 5rem)',
@@ -65,6 +67,15 @@ export const TASK_GRID_COLUMNS = [
     specificEntityType: EntityType.USER,
     width: COLUMN_WIDTHS.assignees,
   },
+  {
+    id: 'agent',
+    label: 'Agent',
+    defId: SYSTEM_PROPERTY_IDS.AGENT,
+    dataType: DataType.ENTITY,
+    isMultiSelect: false,
+    specificEntityType: EntityType.USER,
+    width: COLUMN_WIDTHS.agent,
+  },
 ] as const;
 
 /** The task's project, shown only while Projects is enabled. */
@@ -82,7 +93,7 @@ export type TaskGridColumn =
   | (typeof TASK_GRID_COLUMNS)[number]
   | typeof TASK_PROJECT_COLUMN;
 
-/** Default grid order places Due date, Project, then Assignees. */
+/** Default grid order places Due date, Project, Assignees, then Agent. */
 export const DEFAULT_TASK_GRID_COLUMNS = [
   'indicator',
   'content',
@@ -91,6 +102,7 @@ export const DEFAULT_TASK_GRID_COLUMNS = [
   'dueDate',
   'initiative',
   'assignees',
+  'agent',
   'createdBy',
   'timestamp',
 ] as const satisfies readonly TaskGridColumnId[];
@@ -102,6 +114,7 @@ export const TASK_LIST_COLUMNS = [
   'dueDate',
   'initiative',
   'assignees',
+  'agent',
   'timestamp',
   'createdBy',
 ] as const satisfies readonly TaskGridColumnId[];

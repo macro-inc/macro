@@ -69,6 +69,7 @@ export const TASK_GROUP_OPTIONS: GroupOption[] = [
     `property:${SYSTEM_PROPERTY_IDS.ASSIGNEES}`,
     'viewMenus.assignee'
   ),
+  groupOption(`property:${SYSTEM_PROPERTY_IDS.AGENT}`, 'viewMenus.agent'),
   groupOption('project', 'viewMenus.project'),
   groupOption('date', 'viewMenus.date'),
 ];

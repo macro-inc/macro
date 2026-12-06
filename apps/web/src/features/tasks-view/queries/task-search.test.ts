@@ -78,6 +78,25 @@ describe('buildTaskSearchRequest', () => {
     expect(unresolved.tag_option_ids).toBeUndefined();
     expect(unresolved.tag_filter_mode).toBeUndefined();
   });
+
+  it('filters a picked agent on Agent and picked people on Assignees', () => {
+    expect(
+      requestFor({
+        assignees: ['@viewer', 'bot|00000000-0000-0000-0000-000000000101'],
+      }).property_filters
+    ).toEqual([
+      {
+        property_definition_id: '00000001-0000-0000-0000-000000000001',
+        entity_type: 'TASK',
+        entity_ids: ['user-1'],
+      },
+      {
+        property_definition_id: '00000001-0000-0000-0000-000000000017',
+        entity_type: 'TASK',
+        entity_ids: ['bot|00000000-0000-0000-0000-000000000101'],
+      },
+    ]);
+  });
 });
 
 it('compiles the same DST range for remote and local search without changing text ordering', () => {

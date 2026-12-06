@@ -1,0 +1,66 @@
+import { t } from '@app/lib/i18n';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
+import { type BadgeSize, cn } from '@ui';
+import { Show } from 'solid-js';
+import { useProperty } from '../core/context';
+import { Property } from '../property';
+import { hasValue } from '../utils';
+
+type AgentPillProps = {
+  /** A project's agent says it is the project's, a task's that it works. */
+  onProject: boolean;
+  size?: BadgeSize;
+  class?: string;
+  iconClass?: string;
+};
+
+/**
+ * An item's Agent as its own violet pill: "<agent> · works automatically", or
+ * "· project agent" on a project. Empty, it is a dashed "Assign to agent" pill
+ * for someone who can edit, and nothing for anyone else. Either opens the
+ * People-and-Agents menu at its Agents section.
+ */
+export function AgentPill(props: AgentPillProps) {
+  const ctx = useProperty();
+  const assigned = () => hasValue(ctx.property());
+  return (
+    <Show when={assigned() || ctx.canEdit()}>
+      <Show
+        when={assigned()}
+        fallback={
+          <Property.Pill
+            size={props.size}
+            variant="ghost"
+            aria-label={t('agentField.assignToAgent')}
+            class={cn(
+              'gap-1 border border-dashed border-edge text-ink-muted',
+              props.class
+            )}
+          >
+            <SparkleIcon class={cn('size-3 shrink-0', props.iconClass)} />
+            <span class="truncate">{t('agentField.assignToAgent')}</span>
+          </Property.Pill>
+        }
+      >
+        <Property.Pill
+          size={props.size}
+          variant="violet"
+          class={cn('gap-1 hover:bg-violet-hover', props.class)}
+        >
+          <Property.Icon property={ctx.property()} />
+          <Property.Text
+            property={ctx.property()}
+            class="min-w-0 max-w-40 text-violet-ink"
+          />
+          <span class="shrink-0 text-violet-ink/70">
+            ·{' '}
+            {props.onProject
+              ? t('agentField.projectAgent')
+              : t('agentField.worksAutomatically')}
+          </span>
+          <Property.Caret />
+        </Property.Pill>
+      </Show>
+    </Show>
+  );
+}

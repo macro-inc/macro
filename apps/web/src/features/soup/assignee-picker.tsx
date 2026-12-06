@@ -2,6 +2,7 @@ import { NO_ASSIGNEE } from '@app/features/next-soup/filters';
 import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
+import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
@@ -59,12 +60,27 @@ export function useAssigneePicker(
           id,
           name: getDisplayName(tryMacroId(id)),
         };
+        const label = buildContactLabel(person, uid);
         result.push({
           id,
-          label: buildContactLabel(person, uid),
+          label,
           icon: () => (
             <UserIcon id={id} size="sm" suppressClick showTooltip={false} />
           ),
+          // Agents follow the people, each marked as one: picking one
+          // filters on the Agent field.
+          ...(isBotPrincipalId(id)
+            ? {
+                content: () => (
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <span class="truncate">{label}</span>
+                    <span class="shrink-0 text-xs text-ink-muted">
+                      {t('agentField.agent')}
+                    </span>
+                  </span>
+                ),
+              }
+            : {}),
         });
       };
 

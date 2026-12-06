@@ -11,6 +11,7 @@ import {
   groupSoupEntities,
 } from '@app/features/soup/collection/transforms';
 import type { SoupRow } from '@app/features/soup/collection/types';
+import { t } from '@app/lib/i18n';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -24,12 +25,14 @@ import {
   type ProjectListGroupBy,
   type ProjectScope,
 } from '../core/project';
+import { projectGroupPropertyId } from '../queries/project-group-move';
 
 export type { ProjectListGroupBy } from '../core/project';
 
 export type ProjectListEntity = ProjectRow & {
   id: string;
   type: 'initiative';
+  /** The person or agent group a row is listed under while grouped by one. */
   assigneeGroup?: string;
 };
 export type ProjectListItem = SoupRow<ProjectListEntity>;
@@ -173,15 +176,12 @@ export function createProjectCollection(capabilities: {
     row.properties.find(
       (property) =>
         property.propertyDefinitionId ===
-        (groupBy() === 'priority'
-          ? SYSTEM_PROPERTY_IDS.PRIORITY
-          : groupBy() === 'assignee'
-            ? SYSTEM_PROPERTY_IDS.ASSIGNEES
-            : SYSTEM_PROPERTY_IDS.STATUS)
+        (projectGroupPropertyId(groupBy()) ?? SYSTEM_PROPERTY_IDS.STATUS)
     );
+  const groupsByUser = () => groupBy() === 'assignee' || groupBy() === 'agent';
   const groups = createMemo(() =>
     groupSoupEntities(
-      groupBy() === 'assignee'
+      groupsByUser()
         ? entities().flatMap((row) => {
             const property = groupProperty(row);
             const ids =
@@ -200,12 +200,15 @@ export function createProjectCollection(capabilities: {
           const property = groupProperty(row);
           if (property?.valueType === 'SELECT_STRING')
             return property.value?.[0] ?? '';
-          if (groupBy() === 'assignee') return row.assigneeGroup ?? '';
+          if (groupsByUser()) return row.assigneeGroup ?? '';
           return '';
         },
         getGroupLabel: (id, row) => {
-          if (!id)
-            return groupBy() === 'assignee' ? 'Unassigned' : `No ${groupBy()}`;
+          if (!id) {
+            if (groupBy() === 'assignee') return 'Unassigned';
+            if (groupBy() === 'agent') return t('viewMenus.noAgent');
+            return `No ${groupBy()}`;
+          }
           const option = groupProperty(row)?.options?.find(
             (option) => option.id === id
           );

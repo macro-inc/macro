@@ -141,7 +141,7 @@ const listed = (list: string) =>
 it('shows Companies and Contacts rows on a project for people who can use CRM, and keeps them out of Add property', () => {
   renderPanel(crmRows(() => true));
 
-  expect(listed('Rows')).toEqual(['Companies', 'Contacts']);
+  expect(listed('Rows')).toEqual(['Agent', 'Companies', 'Contacts']);
   expect(listed('Left out, set or not')).toEqual([]);
   expect(listed('Not in Add property')).toEqual(CRM_IDS);
   expect(listed('Row order').slice(-2)).toEqual(CRM_IDS);
@@ -151,19 +151,19 @@ it('leaves Companies and Contacts out, set or not, and out of Add property, for 
   const [canUseCrm, setCanUseCrm] = createSignal(false);
   renderPanel(crmRows(canUseCrm));
 
-  expect(listed('Rows')).toEqual([]);
+  expect(listed('Rows')).toEqual(['Agent']);
   expect(listed('Left out, set or not')).toEqual(CRM_IDS);
   expect(listed('Not in Add property')).toEqual(CRM_IDS);
 
   setCanUseCrm(true);
-  expect(listed('Rows')).toEqual(['Companies', 'Contacts']);
+  expect(listed('Rows')).toEqual(['Agent', 'Companies', 'Contacts']);
   expect(listed('Left out, set or not')).toEqual([]);
 });
 
-it('shows neither row, set or not, in a host that supplies no CRM', () => {
+it('shows neither row, set or not, in a host that supplies no CRM, only the Agent row', () => {
   renderPanel();
 
-  expect(listed('Rows')).toEqual([]);
+  expect(listed('Rows')).toEqual(['Agent']);
   expect(listed('Left out, set or not')).toEqual(CRM_IDS);
 });
 

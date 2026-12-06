@@ -2,6 +2,7 @@ import NoDueDateIcon from '@icon/system/regular/calendar-slash.svg';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import ProjectIcon from '@icon/system/regular/cube-dashed.svg';
 import SourceIcon from '@icon/system/regular/link.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import PersonIcon from '@icon/system/regular/user-circle-dashed.svg';
 import PriorityNoneIcon from '@icon/wide-priority-none.svg';
 import { cn } from '@ui';
@@ -46,6 +47,9 @@ export function PropertyEmptyIcon(props: {
           when={props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT}
         >
           <ProjectIcon class={cn('size-full', props.muted && 'opacity-50')} />
+        </Match>
+        <Match when={props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT}>
+          <SparkleIcon class={cn('size-full', props.muted && 'opacity-50')} />
         </Match>
         <Match
           when={props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES}

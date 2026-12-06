@@ -28,6 +28,7 @@ import type { CreatedEntity } from '../selectors/types';
 import { EntityEditor, EntitySheetEditor } from './EntityEditor';
 
 const agentId = 'bot|00000000-0000-0000-0000-000000000123';
+const otherAgentId = 'bot|00000000-0000-0000-0000-000000000456';
 const userId = 'macro|alice@example.com';
 const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
 // `null` is an account without a team: `GET /team` answers 204.
@@ -232,8 +233,30 @@ vi.mock('../../queries/agent-assignees', () => ({
             name: 'Research assistant',
             email: '@research',
           },
+          {
+            id: 'bot|00000000-0000-0000-0000-000000000456',
+            name: 'Bid assistant',
+            email: '@bid',
+          },
         ]
       : [],
+}));
+// The answer the project-agent confirmation gives, and what it was asked.
+const projectAgentConfirm = vi.hoisted(() => ({
+  answer: true,
+  asked: [] as unknown[],
+}));
+vi.mock('../../agent-field/confirm-project-agent', () => ({
+  confirmProjectAgent: async (confirmation: unknown) => {
+    projectAgentConfirm.asked.push(confirmation);
+    return projectAgentConfirm.answer;
+  },
+}));
+vi.mock('@app/features/agents-view/primitives/open-page', () => ({
+  openAgentsPage: () => undefined,
+}));
+vi.mock('@components/app/split-layout/layout', () => ({
+  useSplitLayout: () => ({}),
 }));
 vi.mock('../../utils', async () => ({
   ...(await import('../../utils/typeGuards')),
@@ -300,14 +323,31 @@ const property: EntityProperty = {
   value: [{ entity_id: userId, entity_type: 'USER' }],
 };
 
+function agentProperty(value: string | undefined): EntityProperty {
+  return {
+    ...property,
+    propertyId: 'agent-property',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.AGENT,
+    displayName: 'Agent',
+    isMultiSelect: false,
+    value: value ? [{ entity_id: value, entity_type: 'USER' }] : [],
+  };
+}
+
 function setup(
   selfFilter?: { entityType: EntityType; blockId?: string },
   value = property,
   Editor = EntityEditor,
   // An editor opened where no properties panel keeps its picks listed.
-  { withPanel = true } = {}
+  {
+    withPanel = true,
+    // The item's other properties, such as its Agent.
+    others = [] as EntityProperty[],
+    documentName = 'Launch',
+  } = {}
 ) {
   const onSave = vi.fn(async () => undefined);
+  const saveProperty = vi.fn(async () => undefined);
   const [currentValue, setCurrentValue] = createSignal(value);
   const [editorOpen, setEditorOpen] = createSignal(true);
   const changeEditorOpen = (open: boolean) => setEditorOpen(open);
@@ -330,14 +370,15 @@ function setup(
   render(() =>
     withPanel ? (
       <PropertiesProvider
-        entityType="TASK"
+        entityType={selfFilter?.entityType ?? 'TASK'}
         canEdit
-        properties={() => [currentValue()]}
+        documentName={documentName}
+        properties={() => [currentValue(), ...others]}
         onRefresh={() => {}}
         onPropertyAdded={() => {}}
         onPropertyDeleted={() => {}}
         saveHandler={{
-          saveProperty: async () => {},
+          saveProperty,
           saveDate: async () => {},
         }}
       >
@@ -348,6 +389,7 @@ function setup(
     )
   );
   return Object.assign(onSave, {
+    saveProperty,
     setProperty: setCurrentValue,
     setEditorOpen: changeEditorOpen,
     restoreFocus,
@@ -368,6 +410,8 @@ beforeEach(() => {
   outsideTeam.clear();
   outsideTeamAnswers.clear();
   localStorage.clear();
+  projectAgentConfirm.answer = true;
+  projectAgentConfirm.asked.length = 0;
 });
 
 afterEach(() => {
@@ -405,29 +449,38 @@ describe('popover keyboard dismissal', () => {
   });
 });
 
-describe('assigning an agent through task and project properties', () => {
+describe('the People-and-Agents menu', () => {
+  const agentSaved = (value: string | undefined) => ({
+    valueType: 'ENTITY',
+    refs: value ? [{ entity_id: value, entity_type: 'USER' }] : null,
+  });
+
   it.each([
     { Editor: EntityEditor, search: false },
     { Editor: EntitySheetEditor, search: false },
     { Editor: EntityEditor, search: true },
     { Editor: EntitySheetEditor, search: true },
   ])(
-    'supports keyboard agent assignment (search: $search)',
+    'puts an agent picked from the keyboard in Agent, not Assignees (search: $search)',
     async ({ Editor, search }) => {
-      const onSave = setup(undefined, property, Editor);
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        property,
+        Editor
+      );
       if (search) {
         const input = screen.getByRole('textbox');
         fireEvent.input(input, { target: { value: 'research' } });
         await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
         await screen.findByText('Research assistant');
       }
-      // Unsearched, Teammate sits between the viewer and the agent.
+      // Unsearched, Teammate sits between the viewer and the agents.
       for (let step = 0; step < (search ? 1 : 2); step++) {
         fireEvent.keyDown(screen.getByRole('textbox'), {
           key: 'ArrowDown',
         });
       }
-      // Confirming an IME candidate must not select the highlighted assignee.
+      // Confirming an IME candidate must not select the highlighted row.
       for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
         expect(
           fireEvent.keyDown(screen.getByRole('textbox'), {
@@ -447,104 +500,168 @@ describe('assigning an agent through task and project properties', () => {
         screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
       );
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledExactlyOnceWith(
-          property,
-          {
-            valueType: 'ENTITY',
-            refs: [
-              { entity_id: userId, entity_type: 'USER' },
-              { entity_id: agentId, entity_type: 'USER' },
-            ],
-          },
-          new Map([[agentId, 'Research assistant']])
+        expect(onSave.saveProperty).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            propertyDefinitionId: SYSTEM_PROPERTY_IDS.AGENT,
+          }),
+          agentSaved(agentId)
         )
       );
-    }
-  );
-  it.each([
-    { name: 'new task', selfFilter: undefined },
-    {
-      name: 'existing task',
-      selfFilter: { entityType: 'TASK' as const, blockId: 'task-id' },
-    },
-    { name: 'new project', selfFilter: { entityType: 'INITIATIVE' as const } },
-    {
-      name: 'existing project',
-      selfFilter: { entityType: 'INITIATIVE' as const, blockId: 'project-id' },
-    },
-  ])(
-    'saves the bot principal alongside the human assignee in a $name',
-    async ({ selfFilter }) => {
-      const onSave = setup(selfFilter);
-      expect(screen.getByText('Alice')).toBeTruthy();
-      expect(screen.getByText('Agent')).toBeTruthy();
-      expect(
-        screen.queryByText(
-          'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
-        ) !== null
-      ).toBe(selfFilter?.entityType === 'INITIATIVE');
-      fireEvent.input(screen.getByRole('textbox'), {
-        target: { value: 'research' },
-      });
-      await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
-      fireEvent.click(screen.getByText('Research assistant'));
       expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
+  it('heads its people and agents, saying agents work automatically', () => {
+    setup({ entityType: 'TASK', blockId: 'task-id' });
+    expect(screen.getByText('People')).toBeTruthy();
+    expect(screen.getByText('Agents')).toBeTruthy();
+    expect(screen.getAllByText('Works automatically')).toHaveLength(2);
+  });
+
+  it('saves people and the agent each to their own field', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.click(screen.getByText('Teammate'));
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        property,
+        {
+          valueType: 'ENTITY',
+          refs: [
+            { entity_id: userId, entity_type: 'USER' },
+            { entity_id: TEAM[1], entity_type: 'USER' },
+          ],
+        },
+        expect.any(Map)
+      )
+    );
+    expect(onSave.saveProperty).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.AGENT,
+      }),
+      agentSaved(agentId)
+    );
+  });
+
+  it('replaces the agent, saying which one it replaces, and saves nothing unchanged', async () => {
+    const unchanged = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      property,
+      EntityEditor,
+      {
+        others: [agentProperty(agentId)],
+      }
+    );
+    expect(screen.getByText('Replaces Research assistant')).toBeTruthy();
+    fireEvent.click(screen.getByText('Dismiss'));
+    expect(unchanged).not.toHaveBeenCalled();
+    expect(unchanged.saveProperty).not.toHaveBeenCalled();
+    cleanup();
+
+    const onSave = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      property,
+      EntityEditor,
+      {
+        others: [agentProperty(agentId)],
+      }
+    );
+    fireEvent.click(screen.getByText('Bid assistant'));
+    expect(screen.getByText('Replaces Bid assistant')).toBeTruthy();
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() =>
+      expect(onSave.saveProperty).toHaveBeenCalledExactlyOnceWith(
+        agentProperty(agentId),
+        agentSaved(otherAgentId)
+      )
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('clears the agent when the current one is picked again, from its own pill', async () => {
+    const onSave = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      agentProperty(agentId),
+      EntityEditor,
+      { others: [property] }
+    );
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        agentProperty(agentId),
+        agentSaved(undefined),
+        expect.any(Map)
+      )
+    );
+    expect(onSave.saveProperty).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { answer: true, saved: true },
+    { answer: false, saved: false },
+  ])(
+    'asks before giving a project an agent (confirmed: $answer)',
+    async ({ answer, saved }) => {
+      projectAgentConfirm.answer = answer;
+      const onSave = setup({ entityType: 'INITIATIVE', blockId: 'project-id' });
+      expect(
+        screen.getByText(
+          'A project’s agent works on every task created in or moved into the project, using your AI allowance. Tasks already in it aren’t assigned.'
+        )
+      ).toBeTruthy();
+      fireEvent.click(screen.getByText('Bid assistant'));
       fireEvent.click(screen.getByText('Dismiss'));
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledExactlyOnceWith(
-          property,
+        expect(projectAgentConfirm.asked).toEqual([
           {
-            valueType: 'ENTITY',
-            refs: [
-              { entity_id: userId, entity_type: 'USER' },
-              { entity_id: agentId, entity_type: 'USER' },
-            ],
+            agentName: 'Bid assistant',
+            projectName: 'Launch',
+            taskCount: undefined,
           },
-          new Map([[agentId, 'Research assistant']])
-        )
+        ])
       );
-    }
-  );
-
-  it.each(['TASK', 'INITIATIVE'] as const)(
-    'does not resave an unchanged assignment and can remove the agent from %s',
-    async (entityType) => {
-      const assigned: EntityProperty = {
-        ...property,
-        value: [{ entity_id: agentId, entity_type: 'USER' }],
-      };
-      const unchanged = setup({ entityType, blockId: 'entity-id' }, assigned);
-      fireEvent.click(screen.getByText('Dismiss'));
-      expect(unchanged).not.toHaveBeenCalled();
-      cleanup();
-      const onSave = setup({ entityType, blockId: 'entity-id' }, assigned);
-      fireEvent.click(screen.getByText('Research assistant'));
-      fireEvent.click(screen.getByText('Dismiss'));
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledExactlyOnceWith(
-          assigned,
-          { valueType: 'ENTITY', refs: null },
-          new Map([[agentId, 'Research assistant']])
-        )
+        expect(onSave.saveProperty).toHaveBeenCalledTimes(saved ? 1 : 0)
       );
     }
   );
 
-  it('keeps agents out of unrelated people properties', () => {
+  it('never asks on a task', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.click(screen.getByText('Bid assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave.saveProperty).toHaveBeenCalled());
+    expect(projectAgentConfirm.asked).toEqual([]);
+  });
+
+  it('lists only people for Assignees outside an item, and no agent in other people fields', () => {
+    setup(undefined, property, EntityEditor, { withPanel: false });
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('Research assistant')).toBeNull();
+    cleanup();
     setup(
       { entityType: 'INITIATIVE', blockId: 'project-id' },
-      {
-        ...property,
-        propertyDefinitionId: 'custom-people-property',
-      }
+      { ...property, propertyDefinitionId: 'custom-people-property' }
     );
     expect(screen.getByText('Alice')).toBeTruthy();
     expect(screen.queryByText('Research assistant')).toBeNull();
-    expect(
-      screen.queryByText(
-        'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
+  });
+
+  it('lists only agents for an Agent cell outside an item', async () => {
+    const onSave = setup(undefined, agentProperty(undefined), EntityEditor, {
+      withPanel: false,
+    });
+    expect(screen.queryByText('Alice')).toBeNull();
+    fireEvent.click(screen.getByText('Bid assistant'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        agentProperty(undefined),
+        agentSaved(otherAgentId),
+        expect.any(Map)
       )
-    ).toBeNull();
+    );
   });
 });
 
@@ -1227,15 +1344,18 @@ describe('assigning yourself', () => {
 describe('people in a picker sheet', () => {
   it('drops the picks on Escape and saves them on Done', async () => {
     const dropped = setup(undefined, property, EntitySheetEditor);
+    fireEvent.click(screen.getByText('Teammate'));
     fireEvent.click(screen.getByText('Research assistant'));
     fireEvent.keyDown(screen.getByRole('textbox'), {
       key: 'Escape',
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(dropped).not.toHaveBeenCalled();
+    expect(dropped.saveProperty).not.toHaveBeenCalled();
     cleanup();
 
     const onSave = setup(undefined, property, EntitySheetEditor);
+    fireEvent.click(screen.getByText('Teammate'));
     fireEvent.click(screen.getByText('Research assistant'));
     fireEvent.click(screen.getByText('Done'));
     await waitFor(() =>
@@ -1245,12 +1365,13 @@ describe('people in a picker sheet', () => {
           valueType: 'ENTITY',
           refs: [
             { entity_id: userId, entity_type: 'USER' },
-            { entity_id: agentId, entity_type: 'USER' },
+            { entity_id: TEAM[1], entity_type: 'USER' },
           ],
         },
-        new Map([[agentId, 'Research assistant']])
+        expect.any(Map)
       )
     );
+    expect(onSave.saveProperty).toHaveBeenCalledOnce();
   });
 });
 

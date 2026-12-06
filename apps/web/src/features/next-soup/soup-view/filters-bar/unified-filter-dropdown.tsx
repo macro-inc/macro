@@ -1,9 +1,7 @@
 import type { ListView } from '@app/constants/list-views';
 import { isListViewID, TAGGABLE_LIST_VIEWS } from '@app/constants/list-views';
-import {
-  type FilterContext,
-  NO_ASSIGNEE,
-} from '@app/features/next-soup/filters/configs/';
+import { assigneePropertyFilters } from '@app/features/next-soup/filters/assignee-filter';
+import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import {
   buildDocumentTypeQuery,
   getActiveDocumentTypeFilterIds,
@@ -11,7 +9,6 @@ import {
 } from '@app/features/next-soup/filters/configs/document-type-query';
 import {
   defineQueryFilters,
-  type PropertyFilter,
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import { mergeQuery } from '@app/features/next-soup/filters/filter-store/query-store';
@@ -33,7 +30,7 @@ import { TOKENS } from '@core/hotkey/tokens';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { useGithubLinkStatusQuery } from '@queries/auth';
 import {
   Button,
@@ -673,16 +670,6 @@ export const UnifiedFilterDropdown = (
     const toAdd = ids.filter((id) => !current.includes(id));
     const toRemove = current.filter((id) => !ids.includes(id));
 
-    // Exclude NO_ASSIGNEE from backend queries - it's handled client-side only
-    const toProps = (list: string[]): PropertyFilter[] =>
-      list
-        .filter((id) => id !== NO_ASSIGNEE)
-        .map((id) => ({
-          propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-          type: 'entity',
-          value: id,
-        }));
-
     batch(() => {
       setAssigneeFilter(ids);
 
@@ -692,8 +679,8 @@ export const UnifiedFilterDropdown = (
         soup.predicates.toggle({ and: ['assignee'] });
       }
 
-      const removeProps = toProps(toRemove);
-      const addProps = toProps(toAdd);
+      const removeProps = assigneePropertyFilters(toRemove);
+      const addProps = assigneePropertyFilters(toAdd);
       if (removeProps.length)
         queryFilters.remove({ include: { properties: removeProps } });
       if (addProps.length)

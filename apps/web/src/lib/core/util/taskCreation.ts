@@ -1,3 +1,4 @@
+import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { PropertyInput } from '@service-storage/generated/schemas/propertyInput';
 import { createTask } from './create';
@@ -28,12 +29,24 @@ function buildPropertyInputs(
 ): PropertyInput[] {
   const properties: PropertyInput[] = [];
 
+  // A mentioned agent becomes the task's Agent; agents are never assignees.
+  const people = task.assigneeUserIds.filter((id) => !isBotPrincipalId(id));
+  const agentId = task.assigneeUserIds.find(isBotPrincipalId);
   const assigneeIds =
     task.assigneeUserIds.length > 0
-      ? task.assigneeUserIds
+      ? people
       : options.currentUserId
         ? [options.currentUserId]
         : [];
+  if (agentId) {
+    properties.push({
+      propertyId: SYSTEM_PROPERTY_IDS.AGENT,
+      value: {
+        type: 'entity_reference',
+        reference: { entity_id: agentId, entity_type: 'USER' },
+      },
+    });
+  }
 
   if (assigneeIds.length > 0) {
     properties.push({

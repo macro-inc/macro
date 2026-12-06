@@ -6,6 +6,7 @@ export type TaskBoardGrouping =
   | 'status'
   | 'priority'
   | 'assignee'
+  | 'agent'
   | 'project'
   | 'due_date';
 
@@ -16,6 +17,7 @@ export const TASK_BOARD_GROUP_OPTIONS: {
   { id: 'status', label: 'Status' },
   { id: 'priority', label: 'Priority' },
   { id: 'assignee', label: 'Assignee' },
+  { id: 'agent', label: 'Agent' },
   { id: 'project', label: 'Project' },
   { id: 'due_date', label: 'Due date' },
 ];
@@ -28,6 +30,7 @@ export function toTaskBoardGrouping(groupBy: TaskGroupBy): TaskBoardGrouping {
       'status',
       'priority',
       'assignee',
+      'agent',
       'project',
       'due_date',
       (grouping) => grouping
@@ -41,6 +44,7 @@ export type TaskBoardTask = {
   statusId?: string;
   priorityId?: string;
   assigneeIds: readonly string[];
+  agentId?: string;
   projectIds: readonly string[];
   dueDate?: string;
   closed?: boolean;
@@ -74,6 +78,7 @@ export function taskBoardGroupKeys(
     .with('status', () => (task.statusId ? [task.statusId] : []))
     .with('priority', () => (task.priorityId ? [task.priorityId] : []))
     .with('assignee', () => task.assigneeIds)
+    .with('agent', () => (task.agentId ? [task.agentId] : []))
     .with('project', () => task.projectIds)
     .with('due_date', () => [task.deadline ?? 'no_due_date'])
     .exhaustive();

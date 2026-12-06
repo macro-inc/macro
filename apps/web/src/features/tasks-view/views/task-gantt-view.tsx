@@ -320,7 +320,12 @@ export function TaskGanttView(props: {
                                       class="size-3.5 shrink-0"
                                     />
                                   </Match>
-                                  <Match when={props.groupBy === 'assignee'}>
+                                  <Match
+                                    when={
+                                      props.groupBy === 'assignee' ||
+                                      props.groupBy === 'agent'
+                                    }
+                                  >
                                     <UserIcon
                                       id={group().groupId}
                                       size="sm"
@@ -339,6 +344,7 @@ export function TaskGanttView(props: {
                                   <Show
                                     when={
                                       (props.groupBy === 'assignee' ||
+                                        props.groupBy === 'agent' ||
                                         (props.groupBy === 'project' &&
                                           group().label === group().groupId)) &&
                                       group().groupId

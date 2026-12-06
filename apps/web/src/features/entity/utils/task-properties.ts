@@ -115,6 +115,12 @@ export const getTaskAssigneeIds = (
     .map((reference) => reference.entity_id);
 };
 
+/** The id of the one agent that works on a task, from its Agent property. */
+export const getTaskAgentId = (
+  entity: TaskEntityWithProperties
+): string | undefined =>
+  getTaskReferencedEntityIds(entity, SYSTEM_PROPERTY_IDS.AGENT)[0];
+
 /**
  * Ids of the entities a task's entity-reference property points at, e.g.
  * the CRM companies in its Companies property.
