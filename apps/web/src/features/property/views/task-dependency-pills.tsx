@@ -66,7 +66,7 @@ function DependencyPill(props: DependencyPillProps) {
   return (
     <Property.Root
       property={props.property}
-      class="min-w-0 max-w-full"
+      class="min-w-0 max-w-[min(16rem,100%)]"
       canEdit={props.canEdit}
       onSave={async (property, value) => {
         await flow.task('tasks.dependencies.pick', async (span) => {

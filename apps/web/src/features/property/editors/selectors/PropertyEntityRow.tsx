@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
+import { useItemIdentity } from '@queries/preview';
 import { InlineCheckbox } from '@ui';
 import { createEffect, Show } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
@@ -54,6 +56,7 @@ export function PropertyEntityRow(props: {
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
+  dependencyTask?: boolean;
   onToggle: () => void;
   onMouseEnter: () => void;
 }) {
@@ -159,7 +162,14 @@ export function PropertyEntityRow(props: {
                 </Show>
               }
             >
-              <Entity.Title entity={props.entity.data as EntityData} />
+              <Show
+                when={props.dependencyTask}
+                fallback={
+                  <Entity.Title entity={props.entity.data as EntityData} />
+                }
+              >
+                <DependencyTaskTitle id={props.entity.id} />
+              </Show>
             </Show>
           </span>
           <Show when={isBotPrincipalId(props.entity.id)}>
@@ -172,6 +182,12 @@ export function PropertyEntityRow(props: {
       </div>
     </>
   );
+}
+
+/** Dependency rows read the same authorized live title as task references. */
+function DependencyTaskTitle(props: { id: string }) {
+  const item = useItemIdentity(() => ({ type: 'document', id: props.id }));
+  return <>{item()?.name || t('entityActions.taskUntitled')}</>;
 }
 
 /** The row after the listed people for a typed address. */

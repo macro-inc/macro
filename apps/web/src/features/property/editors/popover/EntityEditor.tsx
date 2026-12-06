@@ -447,7 +447,7 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
       additionalContentRef={isDependency ? previewContent : undefined}
       class={
         isDependency
-          ? 'w-[360px] max-w-[min(360px,var(--kb-popper-content-available-width),calc(100vw-1rem))]'
+          ? 'w-80 max-w-[min(320px,var(--kb-popper-content-available-width),calc(100vw-1rem))]'
           : undefined
       }
     >

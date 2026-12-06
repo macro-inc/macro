@@ -948,6 +948,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                     multiselect={props.config.isMultiSelect}
                     visibleCheckboxes={props.config.visibleCheckboxes}
                     inSheet={inSheet()}
+                    dependencyTask={
+                      (props.config.filterClosedTasks ||
+                        props.config.requireTaskEdit) &&
+                      entity.kind === 'entity' &&
+                      entity.data.type === 'document' &&
+                      entity.data.subType?.type === 'task'
+                    }
                     onToggle={() => toggleEntity(entity)}
                     onMouseEnter={() => {
                       if (!keyboardMode()) {

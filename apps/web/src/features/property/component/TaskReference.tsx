@@ -86,7 +86,13 @@ function ReadableTaskReference(
     <>
       {icon()}
       <Show when={!props.iconOnly}>
-        <span class="min-w-0 truncate">
+        <span
+          class={
+            props.link
+              ? 'min-w-0 whitespace-normal wrap-anywhere'
+              : 'min-w-0 truncate'
+          }
+        >
           {item()?.name || t('entityActions.taskUntitled')}
         </span>
       </Show>
@@ -96,7 +102,11 @@ function ReadableTaskReference(
     <Switch>
       <Match when={!item()}>{props.lock()}</Match>
       <Match when={props.link}>
-        <TaskReferenceButton taskId={props.id} appearance={props.appearance}>
+        <TaskReferenceButton
+          taskId={props.id}
+          appearance={props.appearance}
+          title={item()?.name || t('entityActions.taskUntitled')}
+        >
           {content()}
         </TaskReferenceButton>
       </Match>
@@ -114,6 +124,7 @@ function TaskReferenceButton(
   props: ParentProps<{
     taskId: string;
     appearance?: ButtonClassOptions['appearance'];
+    title: string;
   }>
 ) {
   const { open, canOpen } = usePropertyEntityLink(() => ({
@@ -128,6 +139,7 @@ function TaskReferenceButton(
       size="xs"
       class="min-w-0 max-w-full w-full justify-start gap-1.5 px-2 py-0.5 text-xs leading-5 text-ink-muted rounded-sm"
       disabled={!canOpen()}
+      tooltip={props.title}
       {...navigation}
     >
       {props.children}
