@@ -186,6 +186,56 @@ export interface ChartOutline {
   series: ChartSeriesOutline[];
   /** Whether setChartData/setChartType can rewrite it. */
   editable: boolean;
+  /**
+   * Where an editable chart's data lives in its embedded workbook, when its
+   * formulas name one sheet's rows or columns: what setChartCells edits.
+   */
+  data?: ChartDataSource;
+}
+
+/** Where a chart's data lives in its embedded workbook. */
+export interface ChartDataSource {
+  /** The workbook's part (its bytes come from `embeddedBytes`). */
+  workbook: string;
+  /** The data sheet's name. */
+  sheet: string;
+  ranges: ChartDataRanges;
+}
+
+/** Cell ranges on a chart's data sheet, without the sheet (`B1:L1`). */
+export interface ChartDataRanges {
+  /** The category labels: one row or column. */
+  categories?: string;
+  /** The series in plot order. */
+  series: ChartSeriesRange[];
+}
+
+export interface ChartSeriesRange {
+  /** The name's cell (absent for a name the chart holds itself). */
+  name?: string;
+  /** The values: one row or column, as long as the categories. */
+  values: string;
+}
+
+/** A formula's calculated result. */
+export type ChartCellResult =
+  | { type: 'empty' }
+  | { type: 'number'; value: number }
+  | { type: 'text'; text: string }
+  | { type: 'bool'; value: boolean }
+  | { type: 'error'; code: string };
+
+/** What a cell of a chart's workbook holds after setChartCells. */
+export type ChartCellValue =
+  | { type: 'empty' }
+  | { type: 'number'; value: number }
+  | { type: 'text'; text: string }
+  | { type: 'formula'; formula: string; result: ChartCellResult };
+
+export interface ChartCellEdit {
+  /** The cell on the chart's data sheet (`B2`). */
+  cell: string;
+  value: ChartCellValue;
 }
 
 /** A chart type new charts and setChartType accept. */
@@ -993,6 +1043,12 @@ export type EditOp =
       series: ChartSeriesData[];
     } & ShapeTarget)
   | ({
+      op: 'setChartCells';
+      cells: ChartCellEdit[];
+      /** Where the chart's data lives after the edit (kept when omitted). */
+      ranges?: ChartDataRanges;
+    } & ShapeTarget)
+  | ({
       op: 'setChartType';
       kind: EditableChartKind;
       grouping?: ChartGrouping;
@@ -1772,3 +1828,13 @@ export interface SmartArtPreviewPath {
   stroke?: string;
   strokeWidth: number;
 }
+
+/** How a requested font family is drawn (`PptxDocument.fontResolution`). */
+export type FontResolution = { family: string } & (
+  | { kind: 'exact' }
+  | { kind: 'embedded' }
+  /** A metric-compatible (or closest) replacement. */
+  | { kind: 'substitute'; drawnWith: string }
+  /** The generic replacement for its kind (sans, serif, monospace). */
+  | { kind: 'fallback'; drawnWith: string }
+);

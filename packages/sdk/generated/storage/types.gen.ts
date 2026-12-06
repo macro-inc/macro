@@ -4778,6 +4778,96 @@ export type ChannelWithParticipants = {
 };
 
 /**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export type ChartCellEdit = {
+    /**
+     * The cell on the chart's data sheet (`B2`).
+     */
+    cell: string;
+    /**
+     * What it holds.
+     */
+    value: ChartCellValue;
+};
+
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    type: 'bool';
+    /**
+     * The value.
+     */
+    value: boolean;
+} | {
+    /**
+     * The error as Excel writes it.
+     */
+    code: string;
+    type: 'error';
+};
+
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    /**
+     * The formula without its leading `=` (`SUM(B2:B3)`).
+     */
+    formula: string;
+    /**
+     * Its calculated result.
+     */
+    result: ChartCellResult;
+    type: 'formula';
+};
+
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export type ChartDataRanges = {
+    /**
+     * The category labels: one row or column (absent when the chart has none).
+     */
+    categories?: string | null;
+    /**
+     * The series in plot order.
+     */
+    series: Array<ChartSeriesRange>;
+};
+
+/**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
  */
 export type ChartSeriesColor = {
@@ -4803,6 +4893,20 @@ export type ChartSeriesData = {
      * One value per category (`null` for a blank).
      */
     values: Array<number | null>;
+};
+
+/**
+ * Where one series' name and values live.
+ */
+export type ChartSeriesRange = {
+    /**
+     * The name's cell (absent for a name the chart holds itself).
+     */
+    name?: string | null;
+    /**
+     * The values: one row or column, as long as the categories.
+     */
+    values: string;
 };
 
 export type Chat = {
@@ -9420,6 +9524,21 @@ export type EditOp = {
      * Series in plot order (one value per category).
      */
     series: Array<ChartSeriesData>;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Cells to write on the chart's data sheet.
+     */
+    cells: Array<ChartCellEdit>;
+    op: 'setChartCells';
+    ranges?: null | ChartDataRanges;
     /**
      * Graphic frame id.
      */
@@ -18044,8 +18163,8 @@ export type NewShape = {
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial: the first item is the center,
      * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-     * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-     * Pyramid).
+     * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+     * (Basic Venn), or `pyramid1` (Basic Pyramid).
      */
     layout: string;
     /**
@@ -24053,8 +24172,8 @@ export type SmartArtEdit = {
      * List), `hList1` (Horizontal Bullet List), `process1` (Basic
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-     * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-     * `pyramid1` (Basic Pyramid); a full id
+     * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+     * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
      * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
      * the display name also works.
      */
