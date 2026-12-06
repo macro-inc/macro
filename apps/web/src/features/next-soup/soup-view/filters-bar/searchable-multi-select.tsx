@@ -721,6 +721,15 @@ export const SearchableMultiSelectInline = (
   );
 
   const activeOptions = useActiveOptions(props.options, props.activeIds);
+  // Kobalte resets the input when its controlled selection changes. Its
+  // selection is keyed by ID, so refreshing an option's label is not a change.
+  const selection = createMemo(activeOptions, undefined, {
+    equals: (previous, next) =>
+      previous === next ||
+      (props.createOption !== undefined &&
+        previous.length === next.length &&
+        previous.every((option, index) => option.id === next[index]?.id)),
+  });
   const visibleIds = createMemo(
     () => new Set(props.source?.visibleIds() ?? [])
   );
@@ -853,7 +862,7 @@ export const SearchableMultiSelectInline = (
           ? (option) => option.id === ACTION_ID || visibleIds().has(option.id)
           : undefined
       }
-      value={activeOptions()}
+      value={selection()}
       onChange={handleChange}
       onInputChange={(value) => {
         // Kobalte also clears its input when selected option objects refresh.

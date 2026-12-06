@@ -20,3 +20,30 @@ test("a chip's remove button shows a ring when the keyboard reaches it", async (
     path: test.info().outputPath('chip-remove-focus.png'),
   });
 });
+
+test('refreshing a selected person keeps the typed People query', async ({
+  page,
+}) => {
+  await page.goto(
+    '/src/features/email-view/browser-test/chip-field.html?people'
+  );
+  const input = page.getByRole('combobox');
+  await expect(input).toBeVisible({ timeout: 180_000 });
+  await input.fill('ann');
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('refresh-directory'))
+  );
+  const person = page.getByRole('option', {
+    name: 'Ann (ann@example.com)',
+    selected: true,
+  });
+  await expect(person).toBeVisible();
+  await expect(input).toHaveValue('ann');
+  await person.click();
+  await expect(person).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await input.fill('bob@example.com');
+  await expect(
+    page.getByRole('option', { name: 'Add bob@example.com' })
+  ).toBeVisible();
+});
