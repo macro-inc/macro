@@ -263,3 +263,82 @@ fn long_text_shrinks_every_node_together() {
     );
     assert!(long.sizes.primary < short.sizes.primary);
 }
+
+#[test]
+fn table_hierarchy_stacks_each_node_over_its_children() {
+    let laid = lay_out(
+        Kind::TableHierarchy,
+        &diagram(&[1, 2, 1, 2, 2, 2, 2]),
+        648.0,
+        360.0,
+        &mut Approx {
+            chars: vec![60, 50, 50, 25, 30, 12, 30],
+        },
+    );
+    let boxes: Vec<Rect> = laid.shapes.iter().map(|p| p.rect).collect();
+    assert_eq!(boxes.len(), 7, "a box per node, no connectors");
+    // Two columns 0.168 column widths apart fill the width.
+    let column = 648.0 / 2.168;
+    assert!((boxes[0].x).abs() < 0.01 && (boxes[0].w - column).abs() < 0.01);
+    assert!((boxes[2].right() - 648.0).abs() < 0.01);
+    // One height for every box, the rows (and the row gap) filling the frame.
+    assert!(boxes.iter().all(|b| (b.h - boxes[0].h).abs() < 0.01));
+    assert!((boxes[1].bottom() - 360.0).abs() < 0.01);
+    // A single child spans its parent; four share it, half the top gap
+    // (in their own widths) apart.
+    assert!((boxes[1].x - boxes[0].x).abs() < 0.01 && (boxes[1].w - boxes[0].w).abs() < 0.01);
+    let kid = column / (4.0 + 0.084 * 3.0);
+    assert!((boxes[3].x - boxes[2].x).abs() < 0.01 && (boxes[3].w - kid).abs() < 0.01);
+    assert!((boxes[4].x - boxes[3].right() - 0.084 * kid).abs() < 0.01);
+    assert!((boxes[6].right() - boxes[2].right()).abs() < 0.01);
+    // The lower row's text fits on its own, never larger than the top row's.
+    assert!(laid.sizes.secondary < laid.sizes.primary);
+}
+
+#[test]
+fn table_hierarchy_keeps_many_siblings_inside_their_parent() {
+    let mut depths = vec![1];
+    depths.extend([2; 13]);
+    let laid = lay_out(
+        Kind::TableHierarchy,
+        &diagram(&depths),
+        640.0,
+        360.0,
+        &mut Approx { chars: vec![4; 14] },
+    );
+    let boxes: Vec<Rect> = laid.shapes.iter().map(|p| p.rect).collect();
+    let parent = boxes[0];
+    assert!(
+        boxes[1..]
+            .iter()
+            .all(|b| b.w > 0.0 && inside(b, &parent_span(parent)))
+    );
+    assert!(boxes[1..].windows(2).all(|p| !overlap(&p[0], &p[1])));
+}
+
+/// The columns under `parent`: its width, all the way down the frame.
+fn parent_span(parent: Rect) -> Rect {
+    Rect::from_xywh(parent.x, parent.y, parent.w, 1000.0)
+}
+
+#[test]
+fn table_hierarchy_fits_each_row_on_its_own() {
+    let depths = [1, 2, 3, 3, 2];
+    let fit = |chars: Vec<usize>| {
+        lay_out(
+            Kind::TableHierarchy,
+            &diagram(&depths),
+            648.0,
+            360.0,
+            &mut Approx { chars },
+        )
+        .sizes
+    };
+    let short = fit(vec![10, 10, 5, 5, 10]);
+    let crowded = fit(vec![10, 10, 5, 400, 10]);
+    // A crowded third row shrinks only itself.
+    assert!(crowded.lower[0] < short.lower[0]);
+    assert_eq!(crowded.secondary, short.secondary);
+    assert_eq!(crowded.primary, short.primary);
+    assert!(short.lower[0] <= short.secondary && short.secondary <= short.primary);
+}

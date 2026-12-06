@@ -245,17 +245,30 @@ pub(crate) trait Measure {
 pub(crate) struct Sizes {
     /// Primary text.
     pub primary: f32,
-    /// Secondary text (bullets under a header).
+    /// Secondary text (bullets under a header, or a second row).
     pub secondary: f32,
+    /// Groups 2 and 3 (the third and fourth rows of a Table Hierarchy;
+    /// otherwise the secondary size).
+    pub lower: [f32; 2],
 }
 
 impl Sizes {
-    /// The size of a group.
+    /// Primary and secondary sizes, every lower group at the secondary one.
+    pub fn two(primary: f32, secondary: f32) -> Self {
+        Self {
+            primary,
+            secondary,
+            lower: [secondary; 2],
+        }
+    }
+
+    /// The size of a group (groups past 3 take group 3's).
     pub fn of(&self, group: usize) -> f32 {
-        if group == 0 {
-            self.primary
-        } else {
-            self.secondary
+        match group {
+            0 => self.primary,
+            1 => self.secondary,
+            2 => self.lower[0],
+            _ => self.lower[1],
         }
     }
 }
@@ -273,12 +286,31 @@ pub(crate) struct Laid {
 /// not fit the frame at that size.
 type PlaceFn = fn(&Diagram, f32, f32, Sizes, &mut dyn Measure) -> Option<Vec<Placed>>;
 
-/// The secondary size for a primary size, per layout.
-fn secondary(kind: Kind, f: f32) -> f32 {
+/// The secondary size for a primary size, per layout (`None`: fitted on
+/// its own, never above the primary).
+fn secondary(kind: Kind, f: f32) -> Option<f32> {
     match kind {
-        Kind::VerticalBullets => (f * 0.78).round().max(MIN_FONT),
-        _ => f,
+        Kind::VerticalBullets => Some((f * 0.78).round().max(MIN_FONT)),
+        Kind::TableHierarchy => None,
+        _ => Some(f),
     }
+}
+
+/// The largest whole size in `MIN_FONT..=max` that `fits`, if any (fitting
+/// is monotonic in the size).
+fn largest(max: f32, mut fits: impl FnMut(f32) -> bool) -> Option<f32> {
+    let (mut lo, mut hi) = (MIN_FONT as i32, max as i32);
+    let mut best = None;
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        if fits(mid as f32) {
+            best = Some(mid as f32);
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    best
 }
 
 fn place_fn(kind: Kind) -> PlaceFn {
@@ -293,6 +325,7 @@ fn place_fn(kind: Kind) -> PlaceFn {
         Kind::Venn => cycle::venn,
         Kind::Hierarchy => hierarchy::hierarchy,
         Kind::OrgChart => hierarchy::org_chart,
+        Kind::TableHierarchy => hierarchy::table_hierarchy,
         Kind::Pyramid => pyramid::pyramid,
     }
 }
@@ -301,10 +334,10 @@ fn place_fn(kind: Kind) -> PlaceFn {
 /// size at which everything fits.
 pub(crate) fn lay_out(kind: Kind, d: &Diagram, w: f32, h: f32, m: &mut dyn Measure) -> Laid {
     let place = place_fn(kind);
-    let sizes = |f: f32| Sizes {
-        primary: f,
-        secondary: secondary(kind, f),
-    };
+    if secondary(kind, MAX_FONT).is_none() {
+        return lay_out_groups(place, d, w, h, m);
+    }
+    let sizes = |f: f32| Sizes::two(f, secondary(kind, f).unwrap_or(f));
     let mut attempt = |f: f32| -> Option<Vec<Placed>> {
         let s = sizes(f);
         let shapes = place(d, w, h, s, m)?;
@@ -340,6 +373,38 @@ pub(crate) fn lay_out(kind: Kind, d: &Diagram, w: f32, h: f32, m: &mut dyn Measu
     Laid {
         shapes,
         sizes: sizes(f),
+    }
+}
+
+/// Lays out a diagram whose font groups fit separately, each the largest
+/// size its texts fit at and never above the group before it (a Table
+/// Hierarchy row's text is never larger than the row above's). The
+/// arrangement must not depend on the sizes.
+fn lay_out_groups(place: PlaceFn, d: &Diagram, w: f32, h: f32, m: &mut dyn Measure) -> Laid {
+    let floor = Sizes::two(MIN_FONT, MIN_FONT);
+    let mut shapes = place(d, w, h, floor, m).unwrap_or_default();
+    let texts: Vec<TextBox> = shapes.iter().filter_map(|p| p.text.clone()).collect();
+    let mut fit = |group: usize, max: f32| {
+        largest(max, |f| {
+            texts
+                .iter()
+                .filter(|t| t.group == group)
+                .all(|t| m.fits(t, f))
+        })
+        .unwrap_or(MIN_FONT)
+    };
+    let primary = fit(0, MAX_FONT);
+    let secondary = fit(1, primary);
+    let third = fit(2, secondary);
+    let fourth = fit(3, third);
+    number_colors(&mut shapes);
+    Laid {
+        shapes,
+        sizes: Sizes {
+            primary,
+            secondary,
+            lower: [third, fourth],
+        },
     }
 }
 
