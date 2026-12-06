@@ -531,7 +531,7 @@ function FileGridCard(props: {
           </Show>
         </div>
 
-        <div class="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <div class="flex h-4.5 items-center justify-between gap-2 text-[11px] text-ink-muted">
           <div class="flex min-w-0 items-center gap-1.5">
             <OwnerLabel
               ownerId={ownerId()}
@@ -541,10 +541,13 @@ function FileGridCard(props: {
             />
             <span class="truncate">{driveKindLabel(kind())}</span>
             <Show when={isShared()}>
+              {/* Tight leading keeps the "Shared" fallback pill inside the
+                  18px row, so every card matches the loading placeholder. */}
               <ShareProvenanceBadge
                 provenance={provenance()}
                 compact
                 fallbackShared
+                class="leading-tight"
               />
             </Show>
           </div>
