@@ -216,7 +216,7 @@ where
             .iter()
             .filter(|record| Some(record.id) == home || self.fleet.drives(record))
         {
-            let span = tracing::info_span!("computer.overcommit.host", host_id = %record.id, host = %record.name, resident_memory_mib = tracing::field::Empty);
+            let span = tracing::info_span!("computer.overcommit.host", host_id = %record.id, host = %record.name, resident_memory_mib = tracing::field::Empty, pool = tracing::field::Empty, pool_used_ratio = tracing::field::Empty);
             async {
                 let fleet = self.fleet_for(record.id).await?;
                 self.overcommit_host(record, &fleet).await
@@ -312,6 +312,10 @@ where
             .record_memory_report(host, memory.report)
             .await
             .map_err(internal)?;
+        self.repo
+            .record_pool_report(host, memory.pool)
+            .await
+            .map_err(internal)?;
         let now = self.clock.now();
         let hibernated: Vec<ComputerId> = memory
             .guests
@@ -323,16 +327,27 @@ where
             .sync_hibernated(host, &hibernated, now)
             .await
             .map_err(internal)?;
-        let Some(capacity) = self
-            .repo
-            .host_overcommit(host)
-            .await
-            .map_err(internal)?
-            .and_then(|state| state.capacity)
-        else {
+        let Some(state) = self.repo.host_overcommit(host).await.map_err(internal)? else {
             return Ok(());
         };
-        tracing::Span::current().record("resident_memory_mib", memory.report.resident_memory_mib);
+        let span = tracing::Span::current();
+        match memory.pool {
+            overcommit::StoragePool::NotMeasured => {
+                span.record("pool", "not_measured");
+            }
+            overcommit::StoragePool::Measured(reading) => {
+                span.record("pool", "measured");
+                if let Some(used) = reading.used_ratio() {
+                    span.record("pool_used_ratio", used);
+                    let ceiling = f64::from(state.pool_limits.ceiling().get()) / 100.0;
+                    overcommit_telemetry::record_pool(host, &record.name, used, ceiling);
+                }
+            }
+        }
+        let Some(capacity) = state.capacity else {
+            return Ok(());
+        };
+        span.record("resident_memory_mib", memory.report.resident_memory_mib);
         self.record_usage(host, &memory.guests, memory.report.reported_at)
             .await;
 

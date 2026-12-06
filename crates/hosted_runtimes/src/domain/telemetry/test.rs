@@ -284,6 +284,8 @@ fn capacity_gauges_each_host_and_the_fleet_sum() {
                 vcpus: 32,
                 memory_gib: 64,
                 disk_gib: 800,
+                pool: crate::domain::overcommit::StoragePool::NotMeasured,
+                pool_limits: crate::domain::fakes::fake_pool_limits(),
             },
             HostAllocation {
                 host: host(2, "box-2", 3, 9),
@@ -291,6 +293,8 @@ fn capacity_gauges_each_host_and_the_fleet_sum() {
                 vcpus: 4,
                 memory_gib: 8,
                 disk_gib: 100,
+                pool: crate::domain::overcommit::StoragePool::NotMeasured,
+                pool_limits: crate::domain::fakes::fake_pool_limits(),
             },
         ],
     );

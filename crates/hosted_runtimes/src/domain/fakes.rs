@@ -939,6 +939,15 @@ impl ComputerRepo for FakeRepo {
                 .map(|resources| resources.memory_gib.get())
                 .sum(),
             disk_gib: held.iter().map(|resources| resources.disk_gib.get()).sum(),
+            pool: self
+                .overcommit
+                .pools
+                .lock()
+                .unwrap()
+                .get(&HOST)
+                .copied()
+                .unwrap_or(crate::domain::overcommit::StoragePool::NotMeasured),
+            pool_limits: fake_pool_limits(),
         }];
         allocation.extend(
             self.other_admitting
@@ -956,10 +965,22 @@ impl ComputerRepo for FakeRepo {
                     vcpus: 0,
                     memory_gib: 0,
                     disk_gib: 0,
+                    pool: crate::domain::overcommit::StoragePool::NotMeasured,
+                    pool_limits: fake_pool_limits(),
                 }),
         );
         Ok(allocation)
     }
+}
+
+/// The default pool limits a new host row takes: 85 % of the pool, judged
+/// on the default 30 s report freshness.
+pub fn fake_pool_limits() -> crate::domain::overcommit::PoolLimits {
+    crate::domain::overcommit::PoolLimits::new(
+        crate::domain::overcommit::Percent::new(85),
+        chrono::Duration::seconds(30),
+    )
+    .unwrap()
 }
 
 /// A powered-on computer state in `phase`, for fixtures.

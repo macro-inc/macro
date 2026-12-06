@@ -293,6 +293,7 @@ impl Fleet for FakeFleet {
                 reported_at: now(),
             },
             limits: crate::domain::ports::HostLimitsState::Unsupported,
+            pool: crate::domain::overcommit::StoragePool::NotMeasured,
             guests: Vec::new(),
         })
     }

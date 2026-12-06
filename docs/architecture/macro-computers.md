@@ -185,7 +185,12 @@ attempt, so a busy database never fails a computer or abandons an effect.
 - **Capacity**: free sold units are sold capacity minus the units of live
   computers (phase not `destroying`) and every reservation, reserved under
   the host lock. A computer is only reserved on a host whose awake capacity
-  fits it, so a sold computer can always be powered on somewhere.
+  fits it, so a sold computer can always be powered on somewhere. Of the
+  hosts that sell it, `domain::models::place` picks the one with the most
+  sold units left whose storage pool admits a new computer
+  (`PoolLimits::admit`: at most `pool_ceiling_percent` used, reading no
+  older than `memory_report_freshness_seconds`, a host that never reported
+  its pool not refused); `reserve` and the offer both decide with it.
   `GET /team/computers/offer` (every team member), computed from
   `ComputerRepo::allocation`, gives the one computer's `vcpus`, `memoryGb`
   and `diskGb` and reports `soldOut` while no host can sell one; a purchase
@@ -582,7 +587,8 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
 - Overcommit, every overcommit pass, by `host_id` and `host`:
   `computer.host.memory.{used,low_watermark,high_watermark,hard_ceiling}_ratio`
   (shares of host memory, so monitors compare usage with each host's own
-  limits) and `computer.host.memory.report_age` (s); counters
+  limits), `computer.host.memory.report_age` (s) and
+  `computer.host.pool.{used,ceiling}_ratio` (storage pool); counters
   `computer.overcommit.refusals{reason}`,
   `computer.overcommit.hibernations{outcome}` and
   `computer.overcommit.wakes{reason, outcome}`. Spans:

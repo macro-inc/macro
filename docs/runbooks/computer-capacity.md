@@ -24,6 +24,8 @@ alert at 85% of sold units, per host and across the fleet.
    (`computer reservation unconverted` at error level, and
    `computer.reservation.unconverted`, when one is stuck past 15 minutes).
 
-Disk is reported (`resource:disk_gib`) but hosts record no storage-pool size,
-so it has no total and no alert. Check pool usage on the host by hand
-(`zpool list`) when ordering.
+Sold disk is reported (`resource:disk_gib`) with no total: it is thin, so
+sold GiB say little about the pool. What the pool actually holds is
+`computer.host.pool.used_ratio` per host; a host above its
+`pool_ceiling_percent` (85 % by default) takes no purchases, and with every
+host there the offer shows Sold out ([overcommit](computer-overcommit.md#what-happens-as-the-storage-pool-fills)).

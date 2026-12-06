@@ -4,7 +4,7 @@
 
 use opentelemetry::{KeyValue, global};
 
-use super::{MemoryRatios, Refusal};
+use super::{MemoryRatios, PlacementRefusal, Refusal};
 use crate::domain::ids::HostId;
 use crate::domain::models::HostName;
 
@@ -47,6 +47,35 @@ pub fn record_memory(
         .with_unit("s")
         .build()
         .record(report_age_seconds, &attributes);
+}
+
+/// Gauge the used share of a host's storage pool and its ceiling
+/// (`computer.host.pool.used_ratio`, `…ceiling_ratio`).
+pub fn record_pool(host_id: HostId, host: &HostName, used: f64, ceiling: f64) {
+    let meter = global::meter("hosted_runtimes");
+    let attributes = host_attributes(host_id, host);
+    for (name, value) in [
+        ("computer.host.pool.used_ratio", used),
+        ("computer.host.pool.ceiling_ratio", ceiling),
+    ] {
+        meter.f64_gauge(name).build().record(value, &attributes);
+    }
+}
+
+/// Count a host a purchase passed over (`computer.overcommit.refusals`,
+/// beside the start and wake refusals).
+pub fn placement_refused(host_id: HostId, refusal: PlacementRefusal) {
+    let reason: &'static str = refusal.into();
+    global::meter("hosted_runtimes")
+        .u64_counter("computer.overcommit.refusals")
+        .build()
+        .add(
+            1,
+            &[
+                KeyValue::new("host_id", host_id.to_string()),
+                KeyValue::new("reason", reason),
+            ],
+        );
 }
 
 /// Count a start or wake the host refused (`computer.overcommit.refusals`).

@@ -99,6 +99,10 @@ pub struct SettingsChanges {
     /// How old a memory report may be and still admit starts, in seconds.
     #[arg(long)]
     pub memory_report_freshness_seconds: Option<u32>,
+    /// No new computer is placed while its storage pool is used above this
+    /// share, in percent.
+    #[arg(long)]
+    pub pool_ceiling_percent: Option<u32>,
 }
 
 impl SettingsChanges {
@@ -136,6 +140,9 @@ impl SettingsChanges {
             memory_report_freshness_seconds: self
                 .memory_report_freshness_seconds
                 .unwrap_or(read.memory_report_freshness_seconds),
+            pool_ceiling_percent: self
+                .pool_ceiling_percent
+                .unwrap_or(read.pool_ceiling_percent),
         }
     }
 }
@@ -279,6 +286,7 @@ pub fn hosts_table(hosts: &[HostState]) -> String {
             "MEMORY_MIB",
             "RESIDENT_MIB",
             "REPORTED",
+            "POOL_USED_PERCENT",
             "AWAKE",
             "SOLD",
             "COMPUTERS",
@@ -294,6 +302,7 @@ pub fn hosts_table(hosts: &[HostState]) -> String {
                     table::or_dash(host.total_memory_mib),
                     table::or_dash(host.resident_memory_mib),
                     table::or_dash(host.memory_reported_at),
+                    table::or_dash(pool_used_percent(host)),
                     host.awake_capacity_units.to_string(),
                     host.sold_capacity_units.to_string(),
                     host.computers.to_string(),
@@ -301,6 +310,13 @@ pub fn hosts_table(hosts: &[HostState]) -> String {
             })
             .collect::<Vec<_>>(),
     )
+}
+
+/// The used share of the host's storage pool at its last reading, in whole
+/// percent; `None` while its agent has not measured the pool.
+fn pool_used_percent(host: &HostState) -> Option<u64> {
+    let (used, total) = host.pool_used_bytes.zip(host.pool_total_bytes)?;
+    used.saturating_mul(100).checked_div(total)
 }
 
 fn settings_lines(settings: &HostSettings) -> String {

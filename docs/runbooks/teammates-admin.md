@@ -55,9 +55,9 @@ RUNTIME
 desired runtime 4.0.31, following the newest 4.x (since 2026-12-05 13:19:11.858553 UTC)
 
 HOSTS
-NAME            ID                                    ADMITTING  VCPUS  MEMORY_MIB  RESIDENT_MIB  REPORTED                        AWAKE  SOLD  COMPUTERS
-runtime-dev-1   01a1d22a-88e8-72c2-b054-7b8466cdccb0  false      -      -           -             -                               3      9     0
-microvm-demo-1  01a1f05f-1a2c-7cbf-b128-da45a0606093  true       32     128000      31086         2026-12-05 15:12:09.476179 UTC  45     90    4
+NAME            ID                                    ADMITTING  VCPUS  MEMORY_MIB  RESIDENT_MIB  REPORTED                        POOL_USED_PERCENT  AWAKE  SOLD  COMPUTERS
+runtime-dev-1   01a1d22a-88e8-72c2-b054-7b8466cdccb0  false      -      -           -             -                               -                  3      9     0
+microvm-demo-1  01a1f05f-1a2c-7cbf-b128-da45a0606093  true       32     128000      31086         2026-12-05 15:12:09.476179 UTC  -                  45     90    4
 
 PROXIES
 usable 5 (leased 2, free 3), bad 0, lapsed 0, waiting 0 (0 asking)
@@ -191,8 +191,8 @@ macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004  yes     <
 ```console
 $ teammates_admin --env dev hosts edit microvm-demo-1 --max-concurrent-starts 4 --dry-run
 dry run: nothing changed; the host would be
-NAME            ID                                    ADMITTING  VCPUS  MEMORY_MIB  RESIDENT_MIB  REPORTED                        AWAKE  SOLD  COMPUTERS
-microvm-demo-1  01a1f05f-1a2c-7cbf-b128-da45a0606093  true       32     128000      31086         2026-12-05 15:12:49.479553 UTC  45     90    4
+NAME            ID                                    ADMITTING  VCPUS  MEMORY_MIB  RESIDENT_MIB  REPORTED                        POOL_USED_PERCENT  AWAKE  SOLD  COMPUTERS
+microvm-demo-1  01a1f05f-1a2c-7cbf-b128-da45a0606093  true       32     128000      31086         2026-12-05 15:12:49.479553 UTC  -                  45     90    4
 SETTING                       VALUE
 admitting                     true
 maxConcurrentStarts           4

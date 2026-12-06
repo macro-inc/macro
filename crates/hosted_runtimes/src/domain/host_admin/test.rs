@@ -45,6 +45,9 @@ impl HostAdminRepo for FakeHosts {
             total_memory_mib: None,
             resident_memory_mib: None,
             memory_reported_at: None,
+            pool_used_bytes: None,
+            pool_total_bytes: None,
+            pool_measured_at: None,
             computers: 0,
             registered_at: Utc.timestamp_opt(1_800_000_000, 0).unwrap(),
         };
@@ -86,6 +89,7 @@ fn defaults() -> HostSettings {
         start_resident_memory_mib: 1536,
         minimum_idle_seconds: 900,
         memory_report_freshness_seconds: 30,
+        pool_ceiling_percent: 85,
     }
 }
 
@@ -262,7 +266,23 @@ async fn incoherent_settings_are_refused_before_storage() {
         ))
         .await
         .unwrap_err();
+    let pool_ceiling = admin
+        .run(edit(
+            read,
+            HostSettings {
+                pool_ceiling_percent: 101,
+                ..read
+            },
+        ))
+        .await
+        .unwrap_err();
 
+    assert!(matches!(
+        pool_ceiling,
+        HostAdminError::Settings(InvalidHostSettings::Overcommit(
+            InvalidOvercommitPolicy::PoolCeilingRange
+        ))
+    ));
     assert!(matches!(
         watermarks,
         HostAdminError::Settings(InvalidHostSettings::Overcommit(

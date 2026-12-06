@@ -6,7 +6,8 @@ use crate::domain::models::HostName;
 use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{
     self, AwakeAllocation, HostCapacity, HostHardware, HostOvercommit, LiveMemoryLimits,
-    MemoryReport, OvercommitPolicy, Percent, Refusal, WakeAdmission, Watermarks,
+    MemoryReport, OvercommitPolicy, Percent, PoolLimits, PoolReading, Refusal, StoragePool,
+    WakeAdmission, Watermarks,
 };
 use crate::domain::ports::{RequestedWake, WakeRequest};
 use crate::domain::spec::DiskGib;
@@ -80,6 +81,7 @@ struct HostOvercommitRow {
     resident_memory_mib: Option<i64>,
     memory_reported_at: Option<DateTime<Utc>>,
     admitted_since_report: i32,
+    pool_ceiling_percent: i32,
 }
 
 impl HostOvercommitRow {
@@ -116,14 +118,55 @@ impl HostOvercommitRow {
             }),
             _ => None,
         };
+        let pool_limits = pool_limits(
+            &name,
+            self.pool_ceiling_percent,
+            self.memory_report_freshness_seconds,
+        )?;
         Ok(HostOvercommit {
             host_id: HostId::new(self.id),
             name,
             capacity,
             report,
             pending_starts: u32::try_from(self.admitted_since_report)?,
+            pool_limits,
         })
     }
+}
+
+/// A host row's pool ceiling, judged on its memory report freshness; a
+/// ceiling out of range is refused like any incoherent setting.
+pub(super) fn pool_limits(
+    name: &HostName,
+    pool_ceiling_percent: i32,
+    memory_report_freshness_seconds: i32,
+) -> Result<PoolLimits, PgComputerError> {
+    PoolLimits::new(
+        Percent::new(u32::try_from(pool_ceiling_percent)?),
+        chrono::Duration::seconds(i64::from(memory_report_freshness_seconds)),
+    )
+    .map_err(|error| PgComputerError::InvalidHostPolicy {
+        name: name.clone(),
+        error,
+    })
+}
+
+/// A host row's pool columns: not measured until all three are set.
+pub(super) fn storage_pool(
+    used_bytes: Option<i64>,
+    total_bytes: Option<i64>,
+    measured_at: Option<DateTime<Utc>>,
+) -> Result<StoragePool, PgComputerError> {
+    Ok(match (used_bytes, total_bytes, measured_at) {
+        (Some(used_bytes), Some(total_bytes), Some(measured_at)) => {
+            StoragePool::Measured(PoolReading {
+                used_bytes: u64::try_from(used_bytes)?,
+                total_bytes: u64::try_from(total_bytes)?,
+                measured_at,
+            })
+        }
+        _ => StoragePool::NotMeasured,
+    })
 }
 
 impl PgComputerRepo {
@@ -141,7 +184,7 @@ impl PgComputerRepo {
                    memory_high_watermark_percent, memory_hard_ceiling_percent,
                    start_resident_memory_mib, minimum_idle_seconds, memory_report_freshness_seconds,
                    total_vcpus, total_memory_mib, resident_memory_mib, memory_reported_at,
-                   admitted_since_report
+                   admitted_since_report, pool_ceiling_percent
             FROM hosted_runtime_host
             WHERE id = $1
             FOR UPDATE
@@ -297,7 +340,7 @@ impl OvercommitRepo for PgComputerRepo {
                    memory_high_watermark_percent, memory_hard_ceiling_percent,
                    start_resident_memory_mib, minimum_idle_seconds, memory_report_freshness_seconds,
                    total_vcpus, total_memory_mib, resident_memory_mib, memory_reported_at,
-                   admitted_since_report
+                   admitted_since_report, pool_ceiling_percent
             FROM hosted_runtime_host
             WHERE id = $1
             "#,
@@ -350,6 +393,39 @@ impl OvercommitRepo for PgComputerRepo {
             host.into_inner(),
             i64::try_from(report.resident_memory_mib)?,
             report.reported_at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "computer.overcommit.record_pool", skip_all, fields(host_id = %host), err)]
+    async fn record_pool_report(
+        &self,
+        host: HostId,
+        pool: StoragePool,
+    ) -> Result<(), PgComputerError> {
+        let (used_bytes, total_bytes, measured_at) = match pool {
+            StoragePool::NotMeasured => (None, None, None),
+            StoragePool::Measured(reading) => (
+                Some(i64::try_from(reading.used_bytes)?),
+                Some(i64::try_from(reading.total_bytes)?),
+                Some(reading.measured_at),
+            ),
+        };
+        // A host that stopped measuring clears its reading; a reading
+        // measured earlier than the stored one never replaces it.
+        sqlx::query!(
+            r#"
+            UPDATE hosted_runtime_host
+            SET pool_used_bytes = $2, pool_total_bytes = $3, pool_measured_at = $4
+            WHERE id = $1
+              AND ($4::TIMESTAMPTZ IS NULL OR pool_measured_at IS NULL OR pool_measured_at <= $4)
+            "#,
+            host.into_inner(),
+            used_bytes,
+            total_bytes,
+            measured_at,
         )
         .execute(&self.pool)
         .await?;

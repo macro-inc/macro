@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT admitting, max_concurrent_starts, cpu_allocation_percent, ram_allocation_percent,\n                   reserved_vcpus, reserved_memory_gib, oversell_factor,\n                   memory_low_watermark_percent, memory_high_watermark_percent,\n                   memory_hard_ceiling_percent, start_resident_memory_mib, minimum_idle_seconds,\n                   memory_report_freshness_seconds\n            FROM hosted_runtime_host\n            WHERE name = $1\n            ",
+  "query": "\n            SELECT admitting, max_concurrent_starts, cpu_allocation_percent, ram_allocation_percent,\n                   reserved_vcpus, reserved_memory_gib, oversell_factor,\n                   memory_low_watermark_percent, memory_high_watermark_percent,\n                   memory_hard_ceiling_percent, start_resident_memory_mib, minimum_idle_seconds,\n                   memory_report_freshness_seconds, pool_ceiling_percent\n            FROM hosted_runtime_host\n            WHERE name = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -67,6 +67,11 @@
         "ordinal": 12,
         "name": "memory_report_freshness_seconds",
         "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "pool_ceiling_percent",
+        "type_info": "Int4"
       }
     ],
     "parameters": {
@@ -87,8 +92,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "9e2844a3a5c288eb5555742149411923b922dc6364fc8ee654392ed80ff2c6bb"
+  "hash": "4964e15ef1d6bf5b0108c08689a2ff6026bc9709c1c99f410b4cd873bd29e9ea"
 }

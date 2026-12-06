@@ -2,7 +2,8 @@
 
 Each Firecracker host runs more computers than its hardware holds at once:
 allocation ratios let awake computers' vCPUs and memory exceed the host's,
-and live memory limits keep what they actually use in check. Every setting is
+and live memory limits keep what they actually use in check; a storage pool
+ceiling keeps purchases off a host whose disks are filling. Every setting is
 a column of the host's `hosted_runtime_host` row, so tuning a host is an
 `UPDATE`, never a deploy. How it works: the **Overcommit** and **Relief and
 wakes** entries of [Macro computers](../architecture/macro-computers.md);
@@ -28,9 +29,26 @@ them.
 | `minimum_idle_seconds` | 900 | Computers active in the last 15 minutes are never hibernated. |
 | `memory_report_freshness_seconds` | 30 | A host whose report is older admits nothing (reports arrive every 10 s). |
 | `max_concurrent_starts` | 1 | Fleet effects (creates, starts) and wakes at once on the host. Measured best is 8: a bounded queue restores a burst faster than running it all at once. |
+| `pool_ceiling_percent` | 85 | No purchase is placed on the host while its storage pool is used above this share (at it still places). ZFS slows sharply as a pool nears full, and guest writes fail when it is; the margin is for the computers already there to grow. |
 
 Resident memory is the host's `MemTotal - MemAvailable`, guests and host
 together, as the host agent reports it.
+
+## What happens as the storage pool fills
+
+The host agent reads its pool every 10 s (the dataset tree's `zfs list`
+used and available; on hosts without ZFS, the durable directory's
+filesystem), and the overcommit pass stores the reading on the host row
+(`pool_used_bytes`, `pool_total_bytes`, `pool_measured_at`) beside the
+memory report. Only placing a new purchase looks at it; the host's computers
+keep running, starting and waking.
+
+| Pool reading | Effect |
+| --- | --- |
+| At or under the ceiling | Purchases are placed as capacity allows. |
+| Above the ceiling | Purchases go to another host (`computer.overcommit.refusals{reason:pool_ceiling}`); with none left the offer shows Sold out. |
+| Older than `memory_report_freshness_seconds` | Purchases go elsewhere (`stale_pool_report`): the agent stopped reading the pool or the pass stopped storing it. |
+| None (`pool_*` null) | Not measured: the agent predates the reading, or never read the pool. Placement goes ahead as it did before hosts measured pools. |
 
 ## What happens as memory fills
 
@@ -64,9 +82,12 @@ teammates_admin --env <env> hosts edit fc-host-1 \
   --memory-low-watermark-percent 65 --memory-high-watermark-percent 75
 # Stop new purchases landing on a host (computers on it keep running).
 teammates_admin --env <env> hosts edit fc-host-1 --admitting false
+# Stop placing purchases once its pool is 80 % used.
+teammates_admin --env <env> hosts edit fc-host-1 --pool-ceiling-percent 80
 ```
 
-- Admission reads the row on every start: watermark and freshness changes
+- Admission reads the row on every start, and placement on every purchase:
+  watermark, freshness and pool ceiling changes
   apply at once.
 - Sold and awake units (offers, `computer.capacity.*`) are recomputed when the
   host next registers, on the operator's next reconcile pass (every minute).
@@ -89,7 +110,12 @@ teammates_admin --env <env> hosts edit fc-host-1 --admitting false
 - `computer.host.memory.used_ratio` against `…high_watermark_ratio` by `host`:
   how close each host is to refusing. `report_age` above 30 s means the host
   admits nothing.
-- `computer.overcommit.refusals{reason}`: why starts and wakes wait.
+- `computer.overcommit.refusals{reason}`: why starts and wakes wait, and
+  (`pool_ceiling`, `stale_pool_report`) which hosts purchases passed over.
+- `computer.host.pool.used_ratio` against `…ceiling_ratio` by `host`: how
+  close each host's pool is to taking no purchases; `teammates_admin hosts
+  list` shows `POOL_USED_PERCENT`. The `reserve` span carries the host
+  chosen and every host passed over (`passed_over`).
 - `computer.overcommit.hibernations{outcome:failed}`: relief could not free
   memory; the host keeps refusing until it can.
 - Spans: `computer.overcommit.host` per host per pass, with

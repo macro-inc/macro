@@ -484,6 +484,68 @@ fn arbitrary_capacity() -> impl Strategy<Value = HostCapacity> {
     })
 }
 
+#[test]
+fn a_new_computer_is_placed_on_a_pool_at_its_ceiling_but_not_above_it() {
+    let limits = PoolLimits::new(Percent::new(85), Duration::seconds(30)).unwrap();
+    let measured = |used_bytes: u64| {
+        StoragePool::Measured(PoolReading {
+            used_bytes,
+            total_bytes: 1000,
+            measured_at: now() - Duration::seconds(10),
+        })
+    };
+
+    assert_eq!(limits.admit(measured(849), now()), Ok(()));
+    assert_eq!(limits.admit(measured(850), now()), Ok(()));
+    assert_eq!(
+        limits.admit(measured(851), now()),
+        Err(PlacementRefusal::PoolCeiling)
+    );
+}
+
+#[test]
+fn a_pool_never_measured_places_and_a_stale_reading_refuses() {
+    let limits = PoolLimits::new(Percent::new(85), Duration::seconds(30)).unwrap();
+    let empty_pool_measured_at = |measured_at: DateTime<Utc>| {
+        StoragePool::Measured(PoolReading {
+            used_bytes: 0,
+            total_bytes: 1000,
+            measured_at,
+        })
+    };
+
+    assert_eq!(limits.admit(StoragePool::NotMeasured, now()), Ok(()));
+    assert_eq!(
+        limits.admit(empty_pool_measured_at(now() - Duration::seconds(30)), now()),
+        Ok(())
+    );
+    assert_eq!(
+        limits.admit(empty_pool_measured_at(now() - Duration::seconds(31)), now()),
+        Err(PlacementRefusal::StalePoolReport)
+    );
+}
+
+#[test]
+fn a_pool_of_no_size_is_full_and_a_ceiling_must_be_a_share() {
+    let limits = PoolLimits::new(Percent::new(85), Duration::seconds(30)).unwrap();
+    let no_size = StoragePool::Measured(PoolReading {
+        used_bytes: 0,
+        total_bytes: 0,
+        measured_at: now(),
+    });
+
+    assert_eq!(
+        limits.admit(no_size, now()),
+        Err(PlacementRefusal::PoolCeiling)
+    );
+    for ceiling in [0, 101] {
+        assert_eq!(
+            PoolLimits::new(Percent::new(ceiling), Duration::seconds(30)),
+            Err(InvalidOvercommitPolicy::PoolCeilingRange)
+        );
+    }
+}
+
 fn arbitrary_resources() -> impl Strategy<Value = ComputerResources> {
     (1u32..64, 1u32..256).prop_map(|(vcpus, memory_gib)| ComputerResources {
         vcpus: Vcpus::new(vcpus),

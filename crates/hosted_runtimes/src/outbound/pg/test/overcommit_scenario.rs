@@ -232,6 +232,7 @@ impl Fleet for SimHost {
                 reported_at: self.clock.now(),
             },
             limits: HostLimitsState::Enforced(state.limits.clone()),
+            pool: crate::domain::overcommit::StoragePool::NotMeasured,
             guests: state
                 .guests
                 .iter()

@@ -10,7 +10,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{Event, Rejected};
 use crate::domain::models::{
     Computer, ComputerName, ComputerOffer, ComputerRecord, ComputerStatus, FleetUnavailable,
-    HostAllocation, InvalidComputerName, Reservation,
+    HostAllocation, InvalidComputerName, Reservation, place,
 };
 use crate::domain::ports::{Applied, ComputerRepo, FleetAttachmentSource, PaidPlan, PaidPlanError};
 use crate::domain::runtime_update::RuntimeUpdates;
@@ -96,14 +96,18 @@ impl From<rootcause::Report> for ComputerError {
     }
 }
 
-/// The computer with whether any host can sell one now.
-fn computer_offer(entry: &CatalogEntry, hosts: &[HostAllocation]) -> ComputerOffer {
+/// The computer with whether a new one can be placed on any host now.
+fn computer_offer(
+    entry: &CatalogEntry,
+    hosts: &[HostAllocation],
+    now: DateTime<Utc>,
+) -> ComputerOffer {
     let units = entry.resources.units();
     ComputerOffer {
         vcpus: entry.resources.vcpus.get(),
         memory_gb: entry.resources.memory_gib.get(),
         disk_gb: entry.resources.disk_gib.get(),
-        sold_out: !hosts.iter().any(|host| host.sells(units)),
+        sold_out: place(hosts, units, now).host.is_none(),
     }
 }
 
@@ -267,7 +271,7 @@ where
         self.require_attached().await?;
         self.plan.require_paid_plan(team_id).await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
-        Ok(computer_offer(&self.offer, &hosts))
+        Ok(computer_offer(&self.offer, &hosts, self.clock.now()))
     }
 
     /// One of the team's computers, or its purchase while it is being

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::ids::HostId;
 use crate::domain::models::HostName;
 use crate::domain::overcommit::{
-    InvalidOvercommitPolicy, LiveMemoryLimits, OvercommitPolicy, Percent, Watermarks,
+    InvalidOvercommitPolicy, LiveMemoryLimits, OvercommitPolicy, Percent, PoolLimits, Watermarks,
 };
 use crate::domain::ports::{HostAdminRepo, HostSettingsWrite};
 
@@ -57,6 +57,9 @@ pub struct HostSettings {
     pub minimum_idle_seconds: u32,
     /// How old the host's memory report may be and still admit starts.
     pub memory_report_freshness_seconds: u32,
+    /// No new computer is placed on it while its storage pool is used
+    /// above this share, in percent.
+    pub pool_ceiling_percent: u32,
 }
 
 /// Why [`HostSettings`] cannot be a host's.
@@ -75,7 +78,8 @@ pub enum InvalidHostSettings {
 
 impl HostSettings {
     /// Settings the row's constraints and admission accept: positive
-    /// ratios and starts, rising watermarks, positive durations.
+    /// ratios and starts, rising watermarks, positive durations, a pool
+    /// ceiling of 1 to 100 percent.
     pub fn validate(self) -> Result<Self, InvalidHostSettings> {
         if self.max_concurrent_starts == 0 {
             return Err(InvalidHostSettings::NoStarts);
@@ -130,6 +134,10 @@ impl HostSettings {
             live_memory,
         }
         .validate()?;
+        PoolLimits::new(
+            Percent::new(self.pool_ceiling_percent),
+            live_memory.report_freshness(),
+        )?;
         Ok(self)
     }
 }
@@ -162,6 +170,13 @@ pub struct HostState {
     pub resident_memory_mib: Option<u64>,
     /// When it last reported its memory.
     pub memory_reported_at: Option<DateTime<Utc>>,
+    /// Bytes used of its storage pool at its last reading; `None` while its
+    /// agent has not measured the pool.
+    pub pool_used_bytes: Option<u64>,
+    /// Its storage pool's size at that reading.
+    pub pool_total_bytes: Option<u64>,
+    /// When its agent took that reading.
+    pub pool_measured_at: Option<DateTime<Utc>>,
     /// Computers on it that are not being destroyed.
     pub computers: u32,
     /// When it was registered.

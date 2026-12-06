@@ -12,8 +12,10 @@
 //! Above the high watermark the host stops admitting, and [`relieve`] picks
 //! the idlest guests ([`ActivityTracker`]) to hibernate until resident memory
 //! is back under the low watermark. The hard ceiling is also the limit the
-//! host agent enforces on its guests' memory. Settings live on the host row,
-//! so changing them needs no deploy; every function here is pure.
+//! host agent enforces on its guests' memory. A new computer is also never
+//! placed on a host whose storage pool is above its ceiling
+//! ([`PoolLimits::admit`]). Settings live on the host row, so changing them
+//! needs no deploy; every function here is pure.
 
 use chrono::{DateTime, Duration, Utc};
 
@@ -23,6 +25,7 @@ use crate::domain::spec::{MEMORY_GIB_PER_UNIT, VCPUS_PER_UNIT};
 
 mod activity;
 mod admission;
+mod pool;
 mod relief;
 pub mod telemetry;
 #[cfg(test)]
@@ -30,6 +33,7 @@ mod test;
 
 pub use activity::{ActivitySample, ActivityTracker, IDLE_CPU_SHARE};
 pub use admission::{AwakeAllocation, Refusal, WakeAdmission, admit};
+pub use pool::{PlacementRefusal, PoolLimits, PoolReading, StoragePool};
 pub use relief::{GuestMemory, mark_in_use, relieve};
 
 const MIB_PER_GIB: u64 = 1024;
@@ -92,6 +96,9 @@ pub enum InvalidOvercommitPolicy {
     /// Durations must be positive.
     #[error("idle and freshness durations must be positive")]
     NonPositiveDuration,
+    /// The pool ceiling is a share of the pool: 1 to 100 percent.
+    #[error("the pool ceiling must be 1 to 100 percent")]
+    PoolCeilingRange,
 }
 
 impl OvercommitPolicy {
@@ -346,4 +353,6 @@ pub struct HostOvercommit {
     pub report: Option<MemoryReport>,
     /// Starts and wakes admitted since that report was measured.
     pub pending_starts: u32,
+    /// How full its storage pool may be before nothing new is placed on it.
+    pub pool_limits: PoolLimits,
 }

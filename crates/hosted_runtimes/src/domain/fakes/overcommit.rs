@@ -11,7 +11,7 @@ use super::{FakeError, FakeRepo};
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{
-    self, AwakeAllocation, HostOvercommit, MemoryReport, Refusal, WakeAdmission,
+    self, AwakeAllocation, HostOvercommit, MemoryReport, Refusal, StoragePool, WakeAdmission,
 };
 use crate::domain::ports::{OvercommitRepo, RequestedWake, WakeRequest};
 
@@ -26,6 +26,8 @@ pub struct FakeOvercommit {
     pub wakes: Mutex<HashMap<ComputerId, (DateTime<Utc>, WakeRequest)>>,
     /// When each host last admitted a wake.
     pub last_admitted: Mutex<HashMap<HostId, DateTime<Utc>>>,
+    /// Each host's latest storage pool reading.
+    pub pools: Mutex<HashMap<HostId, StoragePool>>,
     /// When each computer's agent next has something scheduled.
     pub next_wakes: Mutex<HashMap<ComputerId, DateTime<Utc>>>,
 }
@@ -135,6 +137,11 @@ impl OvercommitRepo for FakeRepo {
                 state.pending_starts = 0;
             }
         }
+        Ok(())
+    }
+
+    async fn record_pool_report(&self, host: HostId, pool: StoragePool) -> Result<(), FakeError> {
+        self.overcommit.pools.lock().unwrap().insert(host, pool);
         Ok(())
     }
 

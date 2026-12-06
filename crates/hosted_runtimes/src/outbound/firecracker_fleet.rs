@@ -29,7 +29,7 @@ use crate::domain::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use crate::domain::ids::ComputerId;
 use crate::domain::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};
 use crate::domain::models::{Computer, ControlPlaneId, HostRegistration};
-use crate::domain::overcommit::{HostAgentLimits, MemoryReport};
+use crate::domain::overcommit::{HostAgentLimits, MemoryReport, PoolReading, StoragePool};
 use crate::domain::ports::{
     Fleet, FleetEnrollment, FleetError, FleetInstance, GUEST_USER, GuestProcess, GuestUsage,
     HostLimitsState, HostMemory, InstanceStatus,
@@ -408,6 +408,20 @@ fn host_resources(resources: ComputerResources) -> Result<HostResources, Firecra
     })
 }
 
+/// When the host took a reading `age_millis` old as of `answered_at`, on
+/// this control plane's clock. An age past any representable time is the
+/// earliest time, which every freshness check finds stale.
+fn measured_before(
+    answered_at: chrono::DateTime<chrono::Utc>,
+    age_millis: u64,
+) -> chrono::DateTime<chrono::Utc> {
+    i64::try_from(age_millis)
+        .ok()
+        .and_then(chrono::TimeDelta::try_milliseconds)
+        .and_then(|age| answered_at.checked_sub_signed(age))
+        .unwrap_or(chrono::DateTime::<chrono::Utc>::MIN_UTC)
+}
+
 /// Paused and hibernated guests are on: the team powered them on.
 fn observed_status(state: PowerState) -> InstanceStatus {
     match state {
@@ -627,7 +641,7 @@ impl Fleet for FirecrackerFleet {
     /// Host-wide resident memory (`MemTotal - MemAvailable`: guests, the
     /// agent and the kernel, without reclaimable cache), the limits the host
     /// enforces and each of this control plane's guests' use.
-    #[tracing::instrument(name = "firecracker_fleet.memory", skip_all, fields(host = %self.config.host_name, resident_memory_mib = tracing::field::Empty, guests = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "firecracker_fleet.memory", skip_all, fields(host = %self.config.host_name, resident_memory_mib = tracing::field::Empty, guests = tracing::field::Empty, pool_used_bytes = tracing::field::Empty, pool_total_bytes = tracing::field::Empty, pool_age_millis = tracing::field::Empty), err)]
     async fn memory(&self) -> Result<HostMemory, FirecrackerFleetError> {
         let host = self.client.host().await;
         reachable(
@@ -661,6 +675,19 @@ impl Fleet for FirecrackerFleet {
         let span = tracing::Span::current();
         span.record("resident_memory_mib", resident_memory_mib);
         span.record("guests", guests.len());
+        let pool = match host.storage_pool {
+            Some(usage) => {
+                span.record("pool_used_bytes", usage.used_bytes);
+                span.record("pool_total_bytes", usage.total_bytes);
+                span.record("pool_age_millis", usage.age_millis);
+                StoragePool::Measured(PoolReading {
+                    used_bytes: usage.used_bytes,
+                    total_bytes: usage.total_bytes,
+                    measured_at: measured_before(measured_at, usage.age_millis),
+                })
+            }
+            None => StoragePool::NotMeasured,
+        };
         Ok(HostMemory {
             report: MemoryReport {
                 resident_memory_mib,
@@ -682,6 +709,7 @@ impl Fleet for FirecrackerFleet {
                 _ => None,
             }),
             guests,
+            pool,
         })
     }
 

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime_host\n            SET pool_used_bytes = $2, pool_total_bytes = $3, pool_measured_at = $4\n            WHERE id = $1\n              AND ($4::TIMESTAMPTZ IS NULL OR pool_measured_at IS NULL OR pool_measured_at <= $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11c99d1339cc42969ead96f153406f8a5b371c70e461938e5fee7d911b83955c"
+}

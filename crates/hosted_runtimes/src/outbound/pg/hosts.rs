@@ -142,12 +142,16 @@ struct HostStateRow {
     start_resident_memory_mib: i64,
     minimum_idle_seconds: i32,
     memory_report_freshness_seconds: i32,
+    pool_ceiling_percent: i32,
     awake_capacity_units: i32,
     sold_capacity_units: i32,
     total_vcpus: Option<i32>,
     total_memory_mib: Option<i64>,
     resident_memory_mib: Option<i64>,
     memory_reported_at: Option<chrono::DateTime<chrono::Utc>>,
+    pool_used_bytes: Option<i64>,
+    pool_total_bytes: Option<i64>,
+    pool_measured_at: Option<chrono::DateTime<chrono::Utc>>,
     registered_at: chrono::DateTime<chrono::Utc>,
     computers: i64,
 }
@@ -167,6 +171,7 @@ struct HostSettingsRow {
     start_resident_memory_mib: i64,
     minimum_idle_seconds: i32,
     memory_report_freshness_seconds: i32,
+    pool_ceiling_percent: i32,
 }
 
 impl HostSettingsRow {
@@ -185,6 +190,7 @@ impl HostSettingsRow {
             start_resident_memory_mib: u64::try_from(self.start_resident_memory_mib)?,
             minimum_idle_seconds: u32::try_from(self.minimum_idle_seconds)?,
             memory_report_freshness_seconds: u32::try_from(self.memory_report_freshness_seconds)?,
+            pool_ceiling_percent: u32::try_from(self.pool_ceiling_percent)?,
         })
     }
 }
@@ -205,6 +211,7 @@ impl HostStateRow {
             start_resident_memory_mib: self.start_resident_memory_mib,
             minimum_idle_seconds: self.minimum_idle_seconds,
             memory_report_freshness_seconds: self.memory_report_freshness_seconds,
+            pool_ceiling_percent: self.pool_ceiling_percent,
         }
         .settings()?;
         Ok(HostState {
@@ -218,6 +225,9 @@ impl HostStateRow {
             total_memory_mib: self.total_memory_mib.map(u64::try_from).transpose()?,
             resident_memory_mib: self.resident_memory_mib.map(u64::try_from).transpose()?,
             memory_reported_at: self.memory_reported_at,
+            pool_used_bytes: self.pool_used_bytes.map(u64::try_from).transpose()?,
+            pool_total_bytes: self.pool_total_bytes.map(u64::try_from).transpose()?,
+            pool_measured_at: self.pool_measured_at,
             computers: u32::try_from(self.computers)?,
             registered_at: self.registered_at,
         })
@@ -236,8 +246,10 @@ impl PgComputerRepo {
                    host.memory_low_watermark_percent, host.memory_high_watermark_percent,
                    host.memory_hard_ceiling_percent, host.start_resident_memory_mib,
                    host.minimum_idle_seconds, host.memory_report_freshness_seconds,
+                   host.pool_ceiling_percent,
                    host.awake_capacity_units, host.sold_capacity_units, host.total_vcpus,
                    host.total_memory_mib, host.resident_memory_mib, host.memory_reported_at,
+                   host.pool_used_bytes, host.pool_total_bytes, host.pool_measured_at,
                    host.registered_at,
                    (SELECT COUNT(*) FROM hosted_runtime computer
                     WHERE computer.host_id = host.id
@@ -308,14 +320,15 @@ impl HostAdminRepo for PgComputerRepo {
                 oversell_factor = $21, memory_low_watermark_percent = $22,
                 memory_high_watermark_percent = $23, memory_hard_ceiling_percent = $24,
                 start_resident_memory_mib = $25, minimum_idle_seconds = $26,
-                memory_report_freshness_seconds = $27, updated_at = now()
+                memory_report_freshness_seconds = $27, pool_ceiling_percent = $29,
+                updated_at = now()
             WHERE name = $1
               AND admitting = $2 AND max_concurrent_starts = $3 AND cpu_allocation_percent = $4
               AND ram_allocation_percent = $5 AND reserved_vcpus = $6 AND reserved_memory_gib = $7
               AND oversell_factor = $8 AND memory_low_watermark_percent = $9
               AND memory_high_watermark_percent = $10 AND memory_hard_ceiling_percent = $11
               AND start_resident_memory_mib = $12 AND minimum_idle_seconds = $13
-              AND memory_report_freshness_seconds = $14
+              AND memory_report_freshness_seconds = $14 AND pool_ceiling_percent = $28
             RETURNING id
             "#,
             host.as_str(),
@@ -345,6 +358,8 @@ impl HostAdminRepo for PgComputerRepo {
             i64::try_from(settings.start_resident_memory_mib)?,
             i32::try_from(settings.minimum_idle_seconds)?,
             i32::try_from(settings.memory_report_freshness_seconds)?,
+            i32::try_from(expected.pool_ceiling_percent)?,
+            i32::try_from(settings.pool_ceiling_percent)?,
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -360,7 +375,7 @@ impl HostAdminRepo for PgComputerRepo {
                    reserved_vcpus, reserved_memory_gib, oversell_factor,
                    memory_low_watermark_percent, memory_high_watermark_percent,
                    memory_hard_ceiling_percent, start_resident_memory_mib, minimum_idle_seconds,
-                   memory_report_freshness_seconds
+                   memory_report_freshness_seconds, pool_ceiling_percent
             FROM hosted_runtime_host
             WHERE name = $1
             "#,

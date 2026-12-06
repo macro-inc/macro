@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, name, cpu_allocation_percent, ram_allocation_percent, reserved_vcpus,\n                   reserved_memory_gib, oversell_factor, memory_low_watermark_percent,\n                   memory_high_watermark_percent, memory_hard_ceiling_percent,\n                   start_resident_memory_mib, minimum_idle_seconds, memory_report_freshness_seconds,\n                   total_vcpus, total_memory_mib, resident_memory_mib, memory_reported_at,\n                   admitted_since_report\n            FROM hosted_runtime_host\n            WHERE id = $1\n            FOR UPDATE\n            ",
+  "query": "\n            SELECT id, name, cpu_allocation_percent, ram_allocation_percent, reserved_vcpus,\n                   reserved_memory_gib, oversell_factor, memory_low_watermark_percent,\n                   memory_high_watermark_percent, memory_hard_ceiling_percent,\n                   start_resident_memory_mib, minimum_idle_seconds, memory_report_freshness_seconds,\n                   total_vcpus, total_memory_mib, resident_memory_mib, memory_reported_at,\n                   admitted_since_report, pool_ceiling_percent\n            FROM hosted_runtime_host\n            WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -92,6 +92,11 @@
         "ordinal": 17,
         "name": "admitted_since_report",
         "type_info": "Int4"
+      },
+      {
+        "ordinal": 18,
+        "name": "pool_ceiling_percent",
+        "type_info": "Int4"
       }
     ],
     "parameters": {
@@ -117,8 +122,9 @@
       true,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "9c60e1cced0235f894157004bffc48dcdc1677cbfd21802e3569c187f3184079"
+  "hash": "dcd3f17f71646370c8b2238b38962f8d76e04a437b4f5bf64bf8194484583ba1"
 }

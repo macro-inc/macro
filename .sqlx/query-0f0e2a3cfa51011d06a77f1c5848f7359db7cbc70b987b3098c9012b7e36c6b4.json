@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT host.id, host.name, host.endpoint, host.admitting, host.max_concurrent_starts,\n                   host.cpu_allocation_percent, host.ram_allocation_percent, host.reserved_vcpus,\n                   host.reserved_memory_gib, host.oversell_factor,\n                   host.memory_low_watermark_percent, host.memory_high_watermark_percent,\n                   host.memory_hard_ceiling_percent, host.start_resident_memory_mib,\n                   host.minimum_idle_seconds, host.memory_report_freshness_seconds,\n                   host.awake_capacity_units, host.sold_capacity_units, host.total_vcpus,\n                   host.total_memory_mib, host.resident_memory_mib, host.memory_reported_at,\n                   host.registered_at,\n                   (SELECT COUNT(*) FROM hosted_runtime computer\n                    WHERE computer.host_id = host.id\n                      AND (computer.state->'phase'->>'phase') <> 'destroying') AS \"computers!\"\n            FROM hosted_runtime_host host\n            WHERE $1::TEXT IS NULL OR host.name = $1\n            ORDER BY host.registered_at, host.id\n            ",
+  "query": "\n            SELECT host.id, host.name, host.endpoint, host.admitting, host.max_concurrent_starts,\n                   host.cpu_allocation_percent, host.ram_allocation_percent, host.reserved_vcpus,\n                   host.reserved_memory_gib, host.oversell_factor,\n                   host.memory_low_watermark_percent, host.memory_high_watermark_percent,\n                   host.memory_hard_ceiling_percent, host.start_resident_memory_mib,\n                   host.minimum_idle_seconds, host.memory_report_freshness_seconds,\n                   host.pool_ceiling_percent,\n                   host.awake_capacity_units, host.sold_capacity_units, host.total_vcpus,\n                   host.total_memory_mib, host.resident_memory_mib, host.memory_reported_at,\n                   host.pool_used_bytes, host.pool_total_bytes, host.pool_measured_at,\n                   host.registered_at,\n                   (SELECT COUNT(*) FROM hosted_runtime computer\n                    WHERE computer.host_id = host.id\n                      AND (computer.state->'phase'->>'phase') <> 'destroying') AS \"computers!\"\n            FROM hosted_runtime_host host\n            WHERE $1::TEXT IS NULL OR host.name = $1\n            ORDER BY host.registered_at, host.id\n            ",
   "describe": {
     "columns": [
       {
@@ -85,41 +85,61 @@
       },
       {
         "ordinal": 16,
-        "name": "awake_capacity_units",
+        "name": "pool_ceiling_percent",
         "type_info": "Int4"
       },
       {
         "ordinal": 17,
-        "name": "sold_capacity_units",
+        "name": "awake_capacity_units",
         "type_info": "Int4"
       },
       {
         "ordinal": 18,
-        "name": "total_vcpus",
+        "name": "sold_capacity_units",
         "type_info": "Int4"
       },
       {
         "ordinal": 19,
+        "name": "total_vcpus",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 20,
         "name": "total_memory_mib",
         "type_info": "Int8"
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "resident_memory_mib",
         "type_info": "Int8"
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "memory_reported_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
+        "name": "pool_used_bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 24,
+        "name": "pool_total_bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 25,
+        "name": "pool_measured_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 26,
         "name": "registered_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 23,
+        "ordinal": 27,
         "name": "computers!",
         "type_info": "Int8"
       }
@@ -148,6 +168,10 @@
       false,
       false,
       false,
+      false,
+      true,
+      true,
+      true,
       true,
       true,
       true,
@@ -156,5 +180,5 @@
       null
     ]
   },
-  "hash": "f965bd339c49d0deac735f499d827e26bec491bc8e7eff55bfd4a2007d14c146"
+  "hash": "0f0e2a3cfa51011d06a77f1c5848f7359db7cbc70b987b3098c9012b7e36c6b4"
 }

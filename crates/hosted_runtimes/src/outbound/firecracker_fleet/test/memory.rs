@@ -102,6 +102,41 @@ async fn memory_is_the_hosts_resident_memory_its_limits_and_this_control_planes_
             },
         ]
     );
+    // An agent that predates pool readings sends none.
+    assert_eq!(memory.pool, StoragePool::NotMeasured);
+}
+
+#[tokio::test]
+async fn the_pool_reading_is_dated_by_its_age_on_this_clock() {
+    let server = MockServer::start().await;
+    let mut host = host_info(json!(null));
+    host["storagePool"] = json!({"usedBytes": 850, "totalBytes": 1000, "ageMillis": 12_000});
+    Mock::given(method("GET"))
+        .and(path("/v1/host"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(host))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/computers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
+
+    let memory = fleet(&server).memory().await.unwrap();
+
+    let StoragePool::Measured(reading) = memory.pool else {
+        panic!("not measured: {:?}", memory.pool);
+    };
+    assert_eq!((reading.used_bytes, reading.total_bytes), (850, 1000));
+    assert_eq!(
+        memory.report.reported_at - reading.measured_at,
+        chrono::Duration::seconds(12)
+    );
+    // An age past any representable time reads as the earliest time.
+    assert_eq!(
+        measured_before(memory.report.reported_at, u64::MAX),
+        chrono::DateTime::<chrono::Utc>::MIN_UTC
+    );
 }
 
 #[tokio::test]

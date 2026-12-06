@@ -112,7 +112,9 @@ async fn changed(
 /// Whether no host can sell a computer of `units`, from what `allocation` reports.
 async fn sold_out(repo: &PgComputerRepo, units: u32) -> bool {
     let hosts = repo.allocation().await.unwrap();
-    !hosts.iter().any(|host| host.sells(units))
+    crate::domain::models::place(&hosts, units, now())
+        .host
+        .is_none()
 }
 
 /// A 16-vCPU host of `memory_gb` whose capacity is counted in units alone:

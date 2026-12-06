@@ -220,7 +220,9 @@ impl Held {
 
     /// Each resource's allocation, and its capacity where the model bounds it.
     /// Hosts record no separate vCPU, memory or disk capacity: units bound
-    /// vCPU and memory together, and disk is not bounded.
+    /// vCPU and memory together. Sold disk is not bounded; the storage pool
+    /// it lands on is, by its ceiling at placement, and is gauged per host
+    /// as `computer.host.pool.*` (`overcommit::telemetry::record_pool`).
     fn readings(&self) -> [(CapacityResource, u64, Option<u64>); 4] {
         [
             (

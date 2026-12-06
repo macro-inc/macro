@@ -1,7 +1,10 @@
 //! Hosts: what each one holds, how it registers, and how the control plane
 //! reaches it.
 
+use chrono::{DateTime, Utc};
+
 use crate::domain::lifecycle::HostId;
+use crate::domain::overcommit::{PlacementRefusal, PoolLimits, StoragePool};
 
 /// A host's unique name, as its row and its agent know it: 1 to 63 ASCII
 /// letters, digits, `.`, `_` or `-`.
@@ -67,6 +70,10 @@ pub struct HostAllocation {
     pub memory_gib: u32,
     /// Root disk in GiB sold on the host.
     pub disk_gib: u32,
+    /// Its storage pool as it last reported it.
+    pub pool: StoragePool,
+    /// How full that pool may be before nothing new is placed on it.
+    pub pool_limits: PoolLimits,
 }
 
 impl HostAllocation {
@@ -76,9 +83,55 @@ impl HostAllocation {
     }
 
     /// Whether the host can sell a computer of `units`: it runs it and has
-    /// that much sold capacity left, as `ComputerRepo::reserve` decides.
+    /// that much sold capacity left.
     pub fn sells(&self, units: u32) -> bool {
         self.runs(units) && self.sold_units + units <= self.host.sold_capacity_units
+    }
+
+    fn units_left(&self) -> u32 {
+        self.host
+            .sold_capacity_units
+            .saturating_sub(self.sold_units)
+    }
+}
+
+/// Where a new computer goes, as `ComputerRepo::reserve` decides it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    /// The host it is placed on; `None` when no host can take it (sold out).
+    pub host: Option<HostId>,
+    /// The hosts that sell it but were passed over before `host` was
+    /// found, each with why its storage pool refused.
+    pub passed_over: Vec<(HostId, PlacementRefusal)>,
+}
+
+/// Place a new computer of `units` at `now`: of the hosts that sell it, the
+/// one with the most sold capacity left (the lowest id on a tie) whose
+/// storage pool admits a new computer ([`PoolLimits::admit`]).
+pub fn place(hosts: &[HostAllocation], units: u32, now: DateTime<Utc>) -> Placement {
+    let mut ranked: Vec<&HostAllocation> = hosts.iter().filter(|host| host.sells(units)).collect();
+    ranked.sort_by_key(|host| {
+        (
+            std::cmp::Reverse(host.units_left()),
+            host.host.id.into_inner(),
+        )
+    });
+
+    let mut passed_over = Vec::new();
+    for host in ranked {
+        match host.pool_limits.admit(host.pool, now) {
+            Ok(()) => {
+                return Placement {
+                    host: Some(host.host.id),
+                    passed_over,
+                };
+            }
+            Err(refusal) => passed_over.push((host.host.id, refusal)),
+        }
+    }
+    Placement {
+        host: None,
+        passed_over,
     }
 }
 

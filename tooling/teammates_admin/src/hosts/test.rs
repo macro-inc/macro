@@ -30,6 +30,7 @@ fn read() -> HostSettings {
         start_resident_memory_mib: 1536,
         minimum_idle_seconds: 900,
         memory_report_freshness_seconds: 30,
+        pool_ceiling_percent: 85,
     }
 }
 

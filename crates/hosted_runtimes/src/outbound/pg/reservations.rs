@@ -1,6 +1,35 @@
 //! Purchase reservations: lookups by purchase key and their insertion.
 
 use super::*;
+use crate::domain::models::{Placement, place};
+use crate::domain::overcommit::telemetry::placement_refused;
+
+/// Put where a purchase was placed, and every host passed over for its
+/// storage pool, on the `reserve` span; count each pass-over with the
+/// start and wake refusals.
+fn record_placement(placement: &Placement) {
+    let span = tracing::Span::current();
+    if let Some(host) = placement.host {
+        span.record("host_id", tracing::field::display(host));
+    }
+    if placement.passed_over.is_empty() {
+        return;
+    }
+    let passed_over: Vec<String> = placement
+        .passed_over
+        .iter()
+        .map(|(host, refusal)| {
+            let reason: &'static str = (*refusal).into();
+            format!("{host}:{reason}")
+        })
+        .collect();
+    span.record("passed_over", passed_over.join(","));
+    for (host, refusal) in &placement.passed_over {
+        let reason: &'static str = (*refusal).into();
+        tracing::info!(host_id = %host, refusal = reason, "storage pool refused a purchase");
+        placement_refused(*host, *refusal);
+    }
+}
 
 impl PgComputerRepo {
     pub(super) fn reservations(
@@ -57,7 +86,7 @@ impl PgComputerRepo {
         expires_at: DateTime<Utc>,
     ) -> Result<Reserved, ReserveError<PgComputerError>> {
         let storage = |error: PgComputerError| ReserveError::Storage(error);
-        let computer_units = units(reservation.resources).map_err(storage)?;
+        let computer_units = reservation.resources.units();
         let mut tx = self
             .pool
             .begin()
@@ -84,39 +113,13 @@ impl PgComputerRepo {
             return Ok(Reserved::Pending(pending));
         }
         // Read holdings in a new statement after any host-lock wait.
-        let host = sqlx::query_scalar!(
-            r#"
-            WITH held AS (
-                SELECT host_id, GREATEST((memory_gib::BIGINT + 7) / 8, (vcpus::BIGINT + 3) / 4) AS units
-                FROM hosted_runtime WHERE (state->'phase'->>'phase') <> 'destroying'
-                UNION ALL
-                SELECT host_id, GREATEST((memory_gib::BIGINT + 7) / 8, (vcpus::BIGINT + 3) / 4)
-                FROM computer_reservation
-                UNION ALL
-                -- A moving computer also holds its units on the move's other host.
-                SELECT CASE WHEN computer.host_id = move.to_host THEN move.from_host ELSE move.to_host END,
-                       GREATEST((computer.memory_gib::BIGINT + 7) / 8, (computer.vcpus::BIGINT + 3) / 4)
-                FROM computer_move move JOIN hosted_runtime computer ON computer.id = move.computer_id
-                WHERE move.stage IN ('seeding', 'cutting_over', 'verifying', 'rolling_back')
-            )
-            SELECT host.id
-            FROM hosted_runtime_host host
-            LEFT JOIN held ON held.host_id = host.id
-            WHERE host.awake_capacity_units >= $1::BIGINT
-              AND host.admitting
-            GROUP BY host.id, host.sold_capacity_units
-            HAVING host.sold_capacity_units - COALESCE(SUM(held.units), 0) >= $1::BIGINT
-            ORDER BY host.sold_capacity_units - COALESCE(SUM(held.units), 0) DESC
-            LIMIT 1
-            "#,
-            i64::from(computer_units),
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|error| storage(error.into()))?;
-        let Some(host) = host else {
+        let hosts = Self::allocation_in(&mut tx).await.map_err(storage)?;
+        let placement = place(&hosts, computer_units, now);
+        record_placement(&placement);
+        let Some(host) = placement.host else {
             return Err(ReserveError::SoldOut);
         };
+        let host = host.into_inner();
 
         let int = |value: u32| i32::try_from(value).map_err(|error| storage(error.into()));
         sqlx::query!(

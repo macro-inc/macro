@@ -100,6 +100,13 @@ async fn allocation_counts_what_reserve_counts(pool: PgPool) {
             vcpus: 12,
             memory_gib: 32,
             disk_gib: 300,
+            pool: crate::domain::overcommit::StoragePool::NotMeasured,
+            // `host` sets the freshness so reports never go stale.
+            pool_limits: crate::domain::overcommit::PoolLimits::new(
+                crate::domain::overcommit::Percent::new(85),
+                Duration::seconds(2_000_000_000),
+            )
+            .unwrap(),
         }]
     );
 }
@@ -120,6 +127,98 @@ async fn a_pending_reservation_counts_toward_allocation(pool: PgPool) {
             vcpus: 4,
             memory_gib: 8,
             disk_gib: 100,
+            pool: crate::domain::overcommit::StoragePool::NotMeasured,
+            // `host` sets the freshness so reports never go stale.
+            pool_limits: crate::domain::overcommit::PoolLimits::new(
+                crate::domain::overcommit::Percent::new(85),
+                Duration::seconds(2_000_000_000),
+            )
+            .unwrap(),
         }]
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn reserve_passes_over_a_host_whose_storage_pool_is_above_its_ceiling(pool: PgPool) {
+    use crate::domain::overcommit::{PoolReading, StoragePool};
+    use crate::domain::ports::OvercommitRepo;
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool);
+    // 40 GB sold once: 5 units, more left than the other host's 3, so
+    // purchases go to it while its pool lets them.
+    let roomy = host(&repo, "capacity-roomy", 40, 0, 1).await;
+    let other = host(&repo, "capacity-other", 24, 0, 1).await;
+
+    // Above the default 85 % ceiling: passed over.
+    repo.record_pool_report(
+        roomy.id,
+        StoragePool::Measured(PoolReading {
+            used_bytes: 860,
+            total_bytes: 1000,
+            measured_at: now(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reserve(&repo, standard(1)).await.host, other.id);
+
+    // At the ceiling: placed.
+    repo.record_pool_report(
+        roomy.id,
+        StoragePool::Measured(PoolReading {
+            used_bytes: 850,
+            total_bytes: 1000,
+            measured_at: now(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reserve(&repo, standard(2)).await.host, roomy.id);
+
+    // An agent that does not measure its pool clears the reading and is
+    // never refused for it.
+    repo.record_pool_report(roomy.id, StoragePool::NotMeasured)
+        .await
+        .unwrap();
+    assert_eq!(reserve(&repo, standard(3)).await.host, roomy.id);
+
+    // A reading older than the host's memory report freshness refuses, even
+    // of an empty pool.
+    sqlx::query!(
+        "UPDATE hosted_runtime_host SET memory_report_freshness_seconds = 30 WHERE id = $1",
+        roomy.id.into_inner(),
+    )
+    .execute(&repo.pool)
+    .await
+    .unwrap();
+    repo.record_pool_report(
+        roomy.id,
+        StoragePool::Measured(PoolReading {
+            used_bytes: 0,
+            total_bytes: 1000,
+            measured_at: now() - Duration::seconds(31),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reserve(&repo, standard(4)).await.host, other.id);
+
+    // With the other host's pool full too, nothing is sold.
+    repo.record_pool_report(
+        other.id,
+        StoragePool::Measured(PoolReading {
+            used_bytes: 990,
+            total_bytes: 1000,
+            measured_at: now(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(sold_out(&repo, 1).await);
+    assert!(matches!(
+        repo.reserve(standard(5), now(), now() + Duration::minutes(15))
+            .await,
+        Err(ReserveError::SoldOut)
+    ));
 }

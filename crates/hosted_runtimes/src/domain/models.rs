@@ -16,6 +16,7 @@ use crate::domain::spec::{CatalogEntryId, ComputerResources};
 mod host;
 pub use host::{
     Host, HostAllocation, HostConnection, HostName, HostRecord, HostRegistration, InvalidHostName,
+    Placement, place,
 };
 
 /// How long a host heartbeat advertises an attached operator.

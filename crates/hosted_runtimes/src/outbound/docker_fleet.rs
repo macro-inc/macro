@@ -476,6 +476,7 @@ impl Fleet for DockerFleet {
                 reported_at: Utc::now(),
             },
             limits: HostLimitsState::Unsupported,
+            pool: crate::domain::overcommit::StoragePool::NotMeasured,
             guests: Vec::new(),
         })
     }

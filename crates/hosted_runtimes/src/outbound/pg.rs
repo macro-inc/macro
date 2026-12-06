@@ -212,10 +212,6 @@ impl crate::domain::ports::FleetAttachmentSource for PgComputerRepo {
     }
 }
 
-fn units(resources: ComputerResources) -> Result<i32, PgComputerError> {
-    Ok(i32::try_from(resources.units())?)
-}
-
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
 
 impl ComputerRepo for PgComputerRepo {
@@ -254,7 +250,7 @@ impl ComputerRepo for PgComputerRepo {
         self.revoke_guests(computer_id).await
     }
 
-    #[tracing::instrument(skip(self, reservation), fields(computer_id = %reservation.id), err)]
+    #[tracing::instrument(skip(self, reservation), fields(computer_id = %reservation.id, host_id = tracing::field::Empty, passed_over = tracing::field::Empty), err)]
     async fn reserve(
         &self,
         reservation: NewReservation,
@@ -1007,7 +1003,18 @@ impl ComputerRepo for PgComputerRepo {
 
     #[tracing::instrument(skip(self), err)]
     async fn allocation(&self) -> Result<Vec<HostAllocation>, PgComputerError> {
-        // The same holdings `reserve` checks: live computers and every reservation.
+        let mut connection = self.pool.acquire().await?;
+        Self::allocation_in(&mut connection).await
+    }
+}
+
+impl PgComputerRepo {
+    /// Every admitting host with what its live computers, reservations and
+    /// open moves hold, and its storage pool: what purchases are placed by
+    /// (`reserve`) and offers are sold from.
+    pub(super) async fn allocation_in(
+        connection: &mut sqlx::PgConnection,
+    ) -> Result<Vec<HostAllocation>, PgComputerError> {
         let rows = sqlx::query!(
             r#"
             WITH held AS (
@@ -1028,27 +1035,37 @@ impl ComputerRepo for PgComputerRepo {
                 host.name,
                 host.awake_capacity_units,
                 host.sold_capacity_units,
+                host.pool_used_bytes,
+                host.pool_total_bytes,
+                host.pool_measured_at,
+                host.pool_ceiling_percent,
+                host.memory_report_freshness_seconds,
                 COALESCE(SUM(GREATEST((held.memory_gib::BIGINT + 7) / 8, (held.vcpus::BIGINT + 3) / 4)), 0)::BIGINT AS "sold_units!",
                 COALESCE(SUM(held.vcpus), 0)::BIGINT AS "vcpus!",
                 COALESCE(SUM(held.memory_gib), 0)::BIGINT AS "memory_gib!",
                 COALESCE(SUM(held.disk_gib), 0)::BIGINT AS "disk_gib!"
             FROM hosted_runtime_host host
             LEFT JOIN held ON held.host_id = host.id
-            -- The hosts purchases are placed on; see `reserve`.
             WHERE host.admitting
             GROUP BY host.id
             ORDER BY host.id
             "#,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *connection)
         .await?;
 
         rows.into_iter()
             .map(|row| {
+                let name = host_name(&row.name)?;
+                let pool_limits = admission::pool_limits(
+                    &name,
+                    row.pool_ceiling_percent,
+                    row.memory_report_freshness_seconds,
+                )?;
                 Ok(HostAllocation {
                     host: Host {
                         id: HostId::new(row.id),
-                        name: host_name(&row.name)?,
+                        name,
                         awake_capacity_units: u32::try_from(row.awake_capacity_units)?,
                         sold_capacity_units: u32::try_from(row.sold_capacity_units)?,
                     },
@@ -1056,6 +1073,12 @@ impl ComputerRepo for PgComputerRepo {
                     vcpus: u32::try_from(row.vcpus)?,
                     memory_gib: u32::try_from(row.memory_gib)?,
                     disk_gib: u32::try_from(row.disk_gib)?,
+                    pool: admission::storage_pool(
+                        row.pool_used_bytes,
+                        row.pool_total_bytes,
+                        row.pool_measured_at,
+                    )?,
+                    pool_limits,
                 })
             })
             .collect()

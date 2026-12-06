@@ -11,7 +11,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::overcommit::telemetry::WakeReason;
-use crate::domain::overcommit::{HostAgentLimits, HostOvercommit, MemoryReport, WakeAdmission};
+use crate::domain::overcommit::{
+    HostAgentLimits, HostOvercommit, MemoryReport, StoragePool, WakeAdmission,
+};
 
 /// Why a wake is asked for, kept with the request until the computer wakes.
 /// When several ask before it does, the first asker's is kept.
@@ -72,6 +74,8 @@ pub struct HostMemory {
     pub report: MemoryReport,
     /// The memory limits the host enforces itself.
     pub limits: HostLimitsState,
+    /// Its storage pool, as the host last measured it.
+    pub pool: StoragePool,
     /// This control plane's guests.
     pub guests: Vec<GuestUsage>,
 }
@@ -127,6 +131,15 @@ pub trait OvercommitRepo: Send + Sync {
         &self,
         host: HostId,
         report: MemoryReport,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the host's latest storage pool reading. A host that no longer
+    /// measures its pool ([`StoragePool::NotMeasured`]) clears it; an older
+    /// reading never replaces a newer.
+    fn record_pool_report(
+        &self,
+        host: HostId,
+        pool: StoragePool,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Record which of the host's computers are hibernated, as its fleet
