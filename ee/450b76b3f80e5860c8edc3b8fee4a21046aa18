@@ -1,0 +1,52 @@
+crates/connect_gateway/src/inbound/axum_router.rs
+  s_a5bb497530fc09::t_2eae30d60747d2 9-10,35-36,38-45
+crates/connect_gateway/src/lib.rs
+  s_a5bb497530fc09::t_1353217d5c2d04 5
+crates/connect_gateway/src/domain/ports.rs
+  s_a5bb497530fc09::t_d3f481ba8ddf71 1-30
+crates/connect_gateway/src/test_support.rs
+  s_a5bb497530fc09::t_11e2cd079f7d8d 3
+crates/connect_gateway/src/domain/negotiation/test.rs
+  s_a5bb497530fc09::t_063076cfbd1100 1-57
+crates/connect_gateway/src/domain/negotiation.rs
+  s_a5bb497530fc09::t_d3f481ba8ddf71 1-62
+crates/connect_gateway/src/inbound/proxy.rs
+  s_a5bb497530fc09::t_7668f2282fd127 1-3,19-26,32-36,60-62,75,79,85,89,109,112,117-120,126,130,132,136-138,146,148-156,158-166,168-169
+  s_a5bb497530fc09::t_1353217d5c2d04 82-84,86-88,131
+  s_a5bb497530fc09::t_16d01d43d7f6b8 80-81
+crates/connect_gateway/src/domain/service/test.rs
+  s_a5bb497530fc09::t_063076cfbd1100 1-198,200-258,260-274,276-288,290-341,343-365,367-429
+  s_a5bb497530fc09::t_177b80e7655924 199,259,275,289,342,366
+crates/connect_gateway/src/outbound/vendor_mcp.rs
+  s_a5bb497530fc09::t_39936bbd02ffcd 1-3,7-28,35,98-133
+  s_a5bb497530fc09::t_06f7e81b6b4252 134
+crates/connect_gateway/src/domain/service.rs
+  s_a5bb497530fc09::t_dd88d1531c7032 1-178
+crates/connect_gateway/src/domain.rs
+  s_a5bb497530fc09::t_d3f481ba8ddf71 1-14
+crates/connect_gateway/src/domain/models.rs
+  s_a5bb497530fc09::t_d3f481ba8ddf71 1-93
+crates/connect_gateway/Cargo.toml
+  s_a5bb497530fc09::t_11e2cd079f7d8d 31,38-39
+  s_a5bb497530fc09::t_063076cfbd1100 46
+crates/connect_gateway/src/outbound.rs
+  s_a5bb497530fc09::t_39936bbd02ffcd 5
+Cargo.lock
+  s_a5bb497530fc09::t_9c32070a95853e 5684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ee450b76b3f80e5860c8edc3b8fee4a21046aa18",
+  "prompts": {},
+  "sessions": {
+    "s_a5bb497530fc09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d395e038-8a25-446c-a820-2b23f0cc416d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
