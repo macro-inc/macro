@@ -288,21 +288,24 @@ function createPeopleAndAgentDraft(
 
   const saveAgent = async (next: string | undefined) => {
     const project = field.project?.();
-    if (
-      needsProjectAgentConfirm({
-        entityType: field.entityType,
-        before: initialAgent,
-        after: next,
-        taskCount: project?.taskCount,
-      })
-    ) {
+    const change = {
+      entityType: field.entityType,
+      before: initialAgent,
+      after: next,
+    };
+    // Counting reads the server, so only a change that may ask counts.
+    const taskCount =
+      project && needsProjectAgentConfirm({ ...change, taskCount: undefined })
+        ? await project.taskCount()
+        : undefined;
+    if (needsProjectAgentConfirm({ ...change, taskCount })) {
       const agentName =
         picked().find(({ id }) => id === next)?.name ?? t('agentField.agent');
       const confirmed = await confirmProjectAgent(
         {
           agentName,
           projectName: project?.name ?? '',
-          taskCount: project?.taskCount,
+          taskCount,
         },
         dialogOwner
       );

@@ -15,8 +15,11 @@ import type { Property, PropertyApiValues } from '../types';
 /** What the confirmation for a project agent names. */
 export type AgentFieldProject = {
   name: string;
-  /** Tasks already in the project; undefined when unknown. */
-  taskCount: number | undefined;
+  /**
+   * Reads how many live tasks are in the project now; undefined when unknown.
+   * Read only when an agent is about to be added.
+   */
+  taskCount: () => Promise<number | undefined>;
 };
 
 /**
@@ -90,7 +93,7 @@ export function useAgentField(): AgentField | undefined {
       properties.entityType === 'INITIATIVE'
         ? () => ({
             name: properties.documentName ?? '',
-            taskCount: undefined,
+            taskCount: async () => undefined,
           })
         : undefined,
   };

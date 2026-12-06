@@ -16,6 +16,7 @@ import { type ParentProps, Show } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../../context/project-workspace';
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
+import { countLiveProjectTasks } from '../../queries/project-live-task-count';
 import { ProjectReferencedBy } from './project-referenced-by';
 
 const PROJECT_PROPERTY_ORDER = [
@@ -65,7 +66,8 @@ export function ProjectWorkspaceLayout(
       props.commands.saveProperty(props.project.id, property, value),
     project: () => ({
       name: props.project.name,
-      taskCount: props.project.taskCount ?? props.project.taskIds.length,
+      // The project's own count includes deleted tasks.
+      taskCount: () => countLiveProjectTasks(props.project.id),
     }),
   };
   return (

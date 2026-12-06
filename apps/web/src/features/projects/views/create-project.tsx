@@ -111,7 +111,7 @@ export function CreateProject(props: {
     agent: draftedAgent,
     save: async (property: Property, value: PropertyApiValues) =>
       composer.saveDraft(property, value),
-    project: () => ({ name: composer.name(), taskCount: 0 }),
+    project: () => ({ name: composer.name(), taskCount: async () => 0 }),
   };
   const offeredPills = createMemo(() => {
     const shown = definitions
