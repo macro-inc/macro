@@ -138,11 +138,12 @@ pub struct RequestedExternalSession {
     pub visibility: SessionVisibility,
     /// What opened the session, told to the runtime on the event.
     pub origin: trigger_context::TriggerOrigin,
-    /// How long the runtime gets to create the session, counted from the
-    /// request: the publish and every read count against it.
-    /// [`RUNTIME_ANSWER_TIMEOUT`] when someone is waiting on the answer,
-    /// less for a caller that must answer inside its own deadline.
-    pub answer_within: std::time::Duration,
+    /// When the runtime must have created the session by: the publish and
+    /// every read count against it. [`RUNTIME_ANSWER_TIMEOUT`] from the
+    /// request when someone is waiting on the answer. A caller with its own
+    /// deadline passes that same instant, so the requester refuses on the
+    /// same timer tick that would cut it off, and its refusal wins.
+    pub answer_by: tokio::time::Instant,
     /// What to do when the bot's harness is offline.
     pub offline: OfflineRuntime,
 }

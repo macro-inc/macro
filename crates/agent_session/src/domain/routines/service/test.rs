@@ -356,6 +356,7 @@ async fn managed_preparation_opens_the_session_with_the_openers_instructions() {
 async fn external_preparation_uses_requested_identity_and_model() {
     for override_model in [None, Some("override-model".to_owned())] {
         let fx = Fixture::new(false);
+        let started = tokio::time::Instant::now();
         let mut command = fx.prepare();
         command.selection.model = override_model.clone();
         if let Some(model) = &override_model {
@@ -374,7 +375,7 @@ async fn external_preparation_uses_requested_identity_and_model() {
                 model: override_model,
                 source: SessionSource::Routine,
                 visibility: SessionVisibility::Unlisted,
-                answer_within: crate::domain::routines::ROUTINE_PREPARE_BUDGET,
+                answer_by: started + crate::domain::routines::ROUTINE_PREPARE_BUDGET,
                 offline: crate::domain::ports::OfflineRuntime::Refuse,
             }]
         );
@@ -406,6 +407,7 @@ async fn only_a_routine_run_refuses_an_offline_machine() {
         ),
     ] {
         let fx = Fixture::new(false);
+        let started = tokio::time::Instant::now();
         let mut command = fx.prepare();
         command.source = source;
         // The fake runtime answers with the routine's session; only the
@@ -413,8 +415,8 @@ async fn only_a_routine_run_refuses_an_offline_machine() {
         let _ = fx.service.prepare(command).await;
         let requests = fx.openings.external.lock().unwrap();
         assert_eq!(
-            (requests[0].answer_within, requests[0].offline),
-            (answer_within, offline),
+            (requests[0].answer_by, requests[0].offline),
+            (started + answer_within, offline),
             "{source:?}"
         );
     }
@@ -422,14 +424,17 @@ async fn only_a_routine_run_refuses_an_offline_machine() {
 
 /// A routine's run has one budget from the moment preparing starts: a slow
 /// persona lookup leaves the runtime less time, never more than the route.
+/// The runtime is handed the run's own deadline, the very instant that cuts
+/// the run off, so the requester's refusal lands on the same timer tick.
 #[tokio::test(start_paused = true)]
 async fn a_slow_lookup_comes_out_of_a_routine_runs_budget() {
     let fx = Fixture::new(false);
     *fx.directory.1.lock().unwrap() = std::time::Duration::from_secs(10);
+    let started = tokio::time::Instant::now();
     fx.service.prepare(fx.prepare()).await.unwrap();
     assert_eq!(
-        fx.openings.external.lock().unwrap()[0].answer_within,
-        crate::domain::routines::ROUTINE_PREPARE_BUDGET - std::time::Duration::from_secs(10)
+        fx.openings.external.lock().unwrap()[0].answer_by,
+        started + crate::domain::routines::ROUTINE_PREPARE_BUDGET
     );
 }
 

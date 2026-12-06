@@ -87,7 +87,10 @@ where
             "agent_session.external_request",
             session_id = %request.session_id,
             bot_id = %request.bot_id,
-            answer_within_secs = request.answer_within.as_secs(),
+            answer_within_secs = request
+                .answer_by
+                .saturating_duration_since(Instant::now())
+                .as_secs(),
             connected = Empty,
             outcome = Empty,
         );
@@ -111,9 +114,9 @@ where
     Sessions: AgentSessionRepo,
 {
     async fn ask(&self, request: RequestedExternalSession) -> Result<AgentSession, Refusal> {
-        // The caller's whole budget, from the moment it asked: a slow
-        // publish or a slow read comes out of it, never on top of it.
-        let deadline = Instant::now() + request.answer_within;
+        // The caller's own deadline: a slow publish or a slow read comes out
+        // of it, never on top of it.
+        let deadline = request.answer_by;
         let session_id = request.session_id;
         // A caller-named id that already holds a session is taken, whoever's
         // it is: answering with it would hand a retry or a racing create a
@@ -236,7 +239,6 @@ fn timed_out(request: &RequestedExternalSession, last_error: &str) -> Refusal {
     tracing::warn!(
         session_id = %request.session_id,
         bot_id = %request.bot_id,
-        waited_secs = request.answer_within.as_secs(),
         last_error,
         "no runtime created the requested session in time"
     );

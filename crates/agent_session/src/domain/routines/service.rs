@@ -207,15 +207,12 @@ where
             }
             SelectedPersona::External { bot_id } => {
                 // Nobody is watching a routine's run: an offline machine is
-                // refused at once, and the runtime has what is left of the
-                // budget to answer. An agent's dispatch or a draft waits as
+                // refused at once, and the runtime has until the run's own
+                // deadline to answer. An agent's dispatch or a draft waits as
                 // the composer does.
-                let (answer_within, offline) = match deadline {
-                    Some(deadline) => (
-                        deadline.saturating_duration_since(Instant::now()),
-                        OfflineRuntime::Refuse,
-                    ),
-                    None => (RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask),
+                let (answer_by, offline) = match deadline {
+                    Some(deadline) => (deadline, OfflineRuntime::Refuse),
+                    None => (Instant::now() + RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask),
                 };
                 let requested = self.external.request(RequestedExternalSession {
                     session_id: command.session_id,
@@ -226,7 +223,7 @@ where
                     source: command.source,
                     visibility: command.visibility,
                     origin: command.origin,
-                    answer_within,
+                    answer_by,
                     offline,
                 });
                 // The requester keeps to the deadline itself; this also cuts

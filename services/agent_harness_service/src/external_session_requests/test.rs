@@ -123,7 +123,7 @@ impl Fixture {
             source: SessionSource::Routine,
             visibility: SessionVisibility::Unlisted,
             origin: Default::default(),
-            answer_within: Duration::from_secs(1),
+            answer_by: Instant::now() + Duration::from_secs(1),
             offline: OfflineRuntime::Refuse,
         }
     }
@@ -280,8 +280,9 @@ async fn a_read_that_outlasts_the_callers_deadline_asks_nothing(pool: PgPool) {
     fx.connect().await;
     let topic = Topic::default();
     let request = RequestedExternalSession {
-        // Spent before the presence lookup can answer.
-        answer_within: Duration::ZERO,
+        // Already past, so the timer fires as soon as the presence lookup
+        // waits on Postgres; a deadline of now could still race a fast read.
+        answer_by: Instant::now() - Duration::from_secs(1),
         ..fx.request()
     };
 
@@ -289,4 +290,28 @@ async fn a_read_that_outlasts_the_callers_deadline_asks_nothing(pool: PgPool) {
 
     assert!(matches!(error, AgentSessionError::Unknown(_)), "{error:?}");
     assert!(topic.published.lock().unwrap().is_empty());
+}
+
+/// A caller that cuts the request off at its own deadline, as a routine's run
+/// does, hands the requester that same instant: the requester's refusal lands
+/// on the same timer tick and wins, so the caller learns the runtime did not
+/// answer and the span records why.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_caller_cut_off_at_the_same_deadline_hears_the_refusal(pool: PgPool) {
+    let fx = Fixture::new(pool).await;
+    fx.connect().await;
+    let topic = Topic::default();
+    let request = fx.request();
+    let deadline = request.answer_by;
+
+    let answered = tokio::time::timeout_at(deadline, fx.requests(&topic).request(request)).await;
+
+    let error = answered
+        .expect("the requester answers before its caller cuts it off")
+        .unwrap_err();
+    assert!(
+        matches!(error, AgentSessionError::RuntimeUnavailable(_)),
+        "{error:?}"
+    );
+    assert_eq!(topic.published.lock().unwrap().len(), 1);
 }
