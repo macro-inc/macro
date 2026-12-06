@@ -160,7 +160,7 @@ fn a_release_is_staged_pending_or_not_published() {
     let release = |version: &str, staged: bool| ImageRelease {
         version: ImageVersion::try_new(version).unwrap(),
         source_sha: SourceSha::try_new(&"b".repeat(40)).unwrap(),
-        files: hosted_runtimes::domain::image_upgrade::ImageFiles::try_new(
+        files: hosted_runtimes_core::image_upgrade::ImageFiles::try_new(
             ["vmlinux", "rootfs.ext4", "boot_args"]
                 .iter()
                 .map(|name| {

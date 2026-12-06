@@ -1,6 +1,6 @@
 //! An agent computer's browser network over its guest's socket: the replica
 //! holding the socket asks the proxy pool for the computer's lease on its
-//! behalf (`team_agents::domain::browser_proxies`) and pushes it as
+//! behalf (`team_agents_core::browser_proxies`) and pushes it as
 //! `browser.lease`, renewed every [`RESIDENTIAL_RENEW_EVERY`] with
 //! [`LEASE_VALIDITY`] to run, or `browser.none` once while the agent waits
 //! for a proxy (asking again every [`DIRECT_ASK_EVERY`]). Asking is what
@@ -18,18 +18,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use hosted_runtimes::domain::guest::command::{
-    GuestCommands as _, SharedGuestCommands, outcome_kind,
+use hosted_runtimes_core::guest::command::{
+    GuestCommandError, GuestCommands as _, SharedGuestCommands, outcome_kind,
 };
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use opentelemetry::metrics::Counter;
-use team_agents::domain::browser_network::{
+use team_agents_core::browser_network::{
     AgentBrowserNetwork, FailureReason, FallbackReason as PoolFallbackReason, ProxyFailed,
     ProxyScheme as PoolScheme,
 };
-use team_agents::domain::browser_proxies::BrowserProxyService;
-use team_agents::domain::browser_proxies::lease::Observation;
-use team_agents::domain::models::TeamAgentError;
+use team_agents_core::browser_proxies::BrowserProxyService;
+use team_agents_core::browser_proxies::lease::Observation;
+use team_agents_core::models::TeamAgentError;
 use teammate_guest_protocol::browser::{
     BrowserCommand, BrowserFallback, BrowserOutcome, BrowserSetting, FallbackReason, ProxyScheme,
     ProxyUpstream,
@@ -463,9 +463,19 @@ async fn push(
                     }
                 }
             }
+            // Expired, timed out or undelivered alike: whether the guest
+            // applied it is unknown, so `none` is not assumed sent, and the
+            // next push comes on the shorter rhythm, well within the
+            // lease it renews.
             Err(error) => {
-                span.record("outcome", "not_sent");
+                let kind = match error {
+                    GuestCommandError::Expired => "expired",
+                    GuestCommandError::TimedOut => "timed_out",
+                    _ => "not_sent",
+                };
+                span.record("outcome", kind);
                 tracing::warn!(%computer_id, error = ?error, "could not push a guest its browser network");
+                *pushed = Pushed::Nothing;
                 return rhythm.direct;
             }
         }

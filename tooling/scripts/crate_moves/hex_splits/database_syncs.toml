@@ -1,0 +1,3 @@
+[place]
+trace_context = "core"
+wiring = "outbound"

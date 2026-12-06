@@ -1,8 +1,6 @@
 use std::num::NonZeroU16;
 
-use team_agents::domain::browser_network::{
-    ProxyCountry, ProxySecret, ProxyUpstream as PoolUpstream,
-};
+use team_agents_core::browser_network::{ProxyCountry, ProxySecret, ProxyUpstream as PoolUpstream};
 use teammate_guest_protocol::command::GuestOutcome;
 
 use super::*;
@@ -71,7 +69,7 @@ fn a_lease_is_pushed_with_its_sign_in_and_at_most_ten_minutes_to_run() {
     assert_eq!(super::setting(residential(Some(0))), None);
     assert_eq!(
         super::setting(AgentBrowserNetwork::Direct {
-            reason: team_agents::domain::browser_network::DirectReason::NoResidentialIp,
+            reason: team_agents_core::browser_network::DirectReason::NoResidentialIp,
         }),
         None
     );

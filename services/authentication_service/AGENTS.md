@@ -26,6 +26,8 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   refused grants stay 403 (`/internal/google_access_token`) and 401
   (`/internal/microsoft_access_token`). A refused Microsoft refresh is
   recorded, never revoked. FusionAuth `UserDoesNotExist` means "not linked".
+- Microsoft refresh tokens keep their pre-`macro_kms` KMS context and associated
+  data (`microsoft_token_cipher.rs`, pinned by its `test.rs`); never change either.
 - Never rotate a Stripe checkout idempotency key after an ambiguous failure: it
   can double-bill. `POST /webhooks/user/stripe` only verifies and stores;
   consumers are pure (`src/domain/stripe_consumers.rs`).

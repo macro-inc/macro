@@ -3,7 +3,7 @@
 The call transcription agent: a Python LiveKit agent, `macro-transcriber`, that
 joins a call's room, transcribes each participant and posts segments to cloud
 storage. LiveKit Cloud builds it from the `Dockerfile`. Dispatching it and
-storing transcripts is `crates/call`. Check: `python -m unittest` here, after
+storing transcripts is `crates/comms/call`. Check: `python -m unittest` here, after
 `pip install -r requirements.txt` (PR CI: `code_check_transcription.yml`).
 
 ## Deploys

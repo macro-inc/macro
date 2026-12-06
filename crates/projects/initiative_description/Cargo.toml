@@ -1,0 +1,18 @@
+[package]
+name = "initiative_description"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+entity_kind = { workspace = true }
+rootcause = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+collab_surface_core = {workspace = true,  default-features = false}
+project_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true }

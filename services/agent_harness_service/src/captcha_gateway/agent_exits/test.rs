@@ -1,16 +1,24 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use team_agents::domain::browser_network::{
-    AgentBrowserNetwork, ProxyFailed, ProxyScheme, ProxySecret, ProxyUpstream,
+use team_agents_core::models::TeamAgentError;
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessReceipt};
+use {
+    team_agents_core::browser_network::AgentBrowserNetwork,
+    team_agents_core::browser_network::ProxyFailed, team_agents_core::browser_network::ProxyScheme,
+    team_agents_core::browser_network::ProxySecret,
+    team_agents_core::browser_network::ProxyUpstream,
 };
-use team_agents::domain::browser_proxies::{
-    BrowserNetworkEvents, BrowserProxyService, ComputerCaller, EventCursor, ImportReport,
-    ImportedProxy, PoolCounts, RoundReport,
+use {
+    team_agents_core::browser_proxies::BrowserNetworkEvents,
+    team_agents_core::browser_proxies::BrowserProxyService,
+    team_agents_core::browser_proxies::ComputerCaller,
+    team_agents_core::browser_proxies::EventCursor,
+    team_agents_core::browser_proxies::ImportReport,
+    team_agents_core::browser_proxies::ImportedProxy,
+    team_agents_core::browser_proxies::PoolCounts, team_agents_core::browser_proxies::RoundReport,
 };
-use team_agents::domain::models::TeamAgentError;
 
 use super::{NoPool, PoolExits};
 use crate::captcha_gateway::solves::AgentExits;
@@ -52,7 +60,7 @@ impl Leases {
 impl BrowserProxyService for Leases {
     async fn caller_of(
         &self,
-        _: team_agents::domain::models::ComputerId,
+        _: team_agents_core::models::ComputerId,
     ) -> Result<ComputerCaller, TeamAgentError> {
         unreachable!("the gateway reads exits only")
     }
@@ -65,7 +73,7 @@ impl BrowserProxyService for Leases {
         &self,
         _: ComputerCaller,
         _: (uuid::Uuid, i64),
-        _: team_agents::domain::browser_proxies::lease::Observation,
+        _: team_agents_core::browser_proxies::lease::Observation,
     ) -> Result<(), TeamAgentError> {
         unreachable!("the gateway reads exits only")
     }

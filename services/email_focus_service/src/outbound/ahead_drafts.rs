@@ -4,8 +4,9 @@
 //! drafts ahead of time on, keeps to the day's cap, and never writes over a
 //! draft; this only asks, off the classification path.
 
-use feature_flags::{FeatureFlags, outbound::posthog_local::PostHogLocalFeatureFlags};
-use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use feature_flags_core::FeatureFlags;
+use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
+use macro_authorization_inbound::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Url, header::HeaderValue};
 use rootcause::Report;

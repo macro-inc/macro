@@ -25,13 +25,14 @@ cautionary example.
 
 ## 1. The crate
 
-- Create `services/<snake_name>_service/` (`checks/service_dir_names.py`
+- Create `services/<snake_name>_service/` (`checks/checks/python/service_dir_names.py`
   enforces the suffix) and add it to `members` in the root
-  `Cargo.toml`. Third-party dependencies use `{ workspace = true }`; add
-  `workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }`.
-- Run `just hakari` (`cargo x deps`) and commit the regenerated
-  `crates/workspace-hack` and `.github/workspace-dep-closures.json`. CI and nix both
-  fail without it.
+  `Cargo.toml`. Workspace crates and third-party dependencies both use
+  `{ workspace = true }`; add
+  `workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }`.
+- Run `just hakari` (`cargo x deps`) and commit what it regenerates: manifests,
+  `crates/workspace_hack` and
+  `.github/workspace-dep-closures.json`. CI and nix both fail without it.
 - The binary is a composition root. Domain logic goes in `crates/<domain>` with
   `inbound/`, `domain/`, and `outbound/` (see the
   [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)).
@@ -107,8 +108,8 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 5. Service discovery
 
-- Add a `service_url!` entry to `crates/macro_service_urls/src/lib.rs` with
-  `local`, `dev`, and `prod` values.
+- Add a type for the URL in [`service_urls`](../../crates/platform/config/service_urls/AGENTS.md)
+  with `local`, `dev`, and `prod` defaults. Callers depend on `service_urls`.
 - Add the in-network override in `local_env.rs`:
   `OVERRIDE_<NAME>_URL = http://<compose-alias>:8080`. The `local` default is a host
   port, which inside Docker points back at the caller.
@@ -128,7 +129,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
   must be `opt_in` or `modes: &[Mode::Local]`, or `run_dev` steals dev messages.
 - `tooling/xtask/crates/xtask_ports/src/layout.rs`: add the `Port` variant **at
   the end**; offsets come from declaration order.
-- `local/resources.rs` and `crates/macro_queues`: any queue or bucket the service
+- `local/resources.rs` and `crates/platform/events/macro_queues`: any queue or bucket the service
   needs. A worker whose queue doesn't exist locally spins in a tight loop.
 
 ## 7. API clients (HTTP services)
@@ -143,7 +144,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 8. Kafka topics (only if you add one)
 
-Add it to the `topics!` list in `crates/macro_event_topics/src/lib.rs` and run
+Add it to the `topics!` list in `crates/platform/events/macro_event_topics/src/lib.rs` and run
 `cargo x kafka-topics`. Never hand-edit `.github/kafka-cluster-topics.json`.
 
 ## Verify locally

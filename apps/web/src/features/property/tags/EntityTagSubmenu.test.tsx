@@ -364,15 +364,16 @@ it('does not apply a tag created under a login that has since left', async () =>
   expect(mocks.apply).not.toHaveBeenCalled();
 });
 
-it('dismisses the parent menu when navigating to tagged items', async () => {
+it('saves staged tags and dismisses the parent menu when navigating to tagged items', async () => {
   const { complete } = setup();
   await openTags();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Urgent' }));
   fireEvent.click(
     screen.getByRole('button', { name: 'View all items with tag Urgent' })
   );
 
   await waitFor(() => expect(mocks.openWithSplit).toHaveBeenCalledOnce());
-  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith(new Set(['urgent']));
   expect(complete).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).toBeNull();
 });
@@ -381,8 +382,9 @@ it('keeps tag editing alive after the parent menu unmounts', async () => {
   const { closeParent } = setup();
   await openTags();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Urgent' }));
-  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
   await screen.findByRole('dialog');
+  // Nothing was staged, so nothing was written.
+  expect(mocks.save).not.toHaveBeenCalled();
   expect(screen.queryByRole('menuitem', { name: 'Add tag' })).toBeNull();
   closeParent();
   expect(screen.getByPlaceholderText('Tag name')).toHaveProperty(

@@ -282,7 +282,7 @@ jobs:
             export PATH="/c/Program Files/CMake/bin:$PATH"
           fi
 
-          cargo build --release --package coding_agent_worker --target "$TARGET"
+          cargo build --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: x86_64-pc-windows-msvc
