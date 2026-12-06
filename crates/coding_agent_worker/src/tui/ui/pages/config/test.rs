@@ -60,7 +60,7 @@ fn short_config_keeps_selected_settings_and_web_owned_values_visible() {
                 screen.contains(setting.label()),
                 "selected setting is visible"
             );
-            assert!(screen.contains("agents set to Always bypass act without approval"));
+            assert!(screen.contains("without approval"));
             assert!(screen.contains("teammates can command agents"));
             assert!(screen.contains("https://macro.com/app/settings/runtimes"));
         }

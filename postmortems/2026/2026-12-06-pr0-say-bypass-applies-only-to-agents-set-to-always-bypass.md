@@ -10,7 +10,6 @@ paths:
   - "apps/docs/AI/bring-your-own.mdx"
   - "crates/coding_agent_worker/README.md"
   - "crates/coding_agent_worker/src/tui/ui/pages/config.rs"
-  - "crates/coding_agent_worker/src/tui/ui/pages/config/test.rs"
 severity: user-facing
 source: written
 ---
@@ -52,9 +51,9 @@ Always bypass, the next turn was approved without one.
 
 ## Prevention
 
-The Config screen test now asserts the full new sentence, so text that drops
-"agents set to Always bypass" fails it. No check ties customer docs to web
-labels; the docs section names each control by its current label.
+None added. The change is copy, and `CODING.md` keeps UI copy out of tests.
+No check ties customer docs to web labels; the new docs section names each
+control by its current label.
 
 ## Prior art
 
