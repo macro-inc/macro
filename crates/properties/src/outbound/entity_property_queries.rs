@@ -284,6 +284,33 @@ pub async fn upsert_entity_property_in_transaction(
     .await
 }
 
+/// Attach the property to the entity with a JSON null value, as an upsert of
+/// no value stores it, only where it is not attached yet. A stored value, null or not, is left as it is, so a writer
+/// that committed first (a project's agent inherited on creation) keeps its
+/// value. True when the row was inserted.
+pub async fn attach_entity_property_if_absent(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+) -> Result<bool, PropertyQueryError> {
+    let inserted = sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, $2, $3, $4, 'null'::jsonb)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type as EntityType,
+        property_definition_id,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(inserted > 0)
+}
+
 /// The entity already holds a value, so [`set_entity_property_if_empty`]
 /// writes nothing.
 #[derive(Debug, thiserror::Error)]

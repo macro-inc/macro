@@ -384,3 +384,31 @@ async fn assignees_naming_an_agent_are_refused_with_the_agent_field_named() {
         }
     }
 }
+
+/// A new task's pinned empty Agent attaches only where the task has none:
+/// it never upserts over an agent already inherited, and publishes nothing a
+/// consumer could read as clearing it.
+#[tokio::test]
+async fn attaching_an_empty_agent_writes_no_value_and_publishes_nothing() {
+    for already_attached in [false, true] {
+        let task_id = Uuid::now_v7();
+        let mut repo = task_repo(task_id, definition(SystemPropertyKey::AGENT_UUID, false), 0);
+        repo.expect_attach_entity_property_if_absent()
+            .times(1)
+            .withf(move |entity_id, kind, property_id| {
+                *entity_id == task_id.to_string()
+                    && *kind == EntityType::Task
+                    && *property_id == SystemPropertyKey::AGENT_UUID
+            })
+            .returning(move |_, _, _| Box::pin(async move { Ok(!already_attached) }));
+        let event_broker = RecordingEventBroker::default();
+        let service = service_with_event_broker(repo, event_broker.clone());
+
+        service
+            .attach_entity_property(&task_receipt(task_id), SystemPropertyKey::AGENT_UUID)
+            .await
+            .unwrap();
+
+        assert!(event_broker.events().is_empty());
+    }
+}

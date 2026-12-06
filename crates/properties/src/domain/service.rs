@@ -104,6 +104,16 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
+    /// Attach a property to an entity without a value, only where the entity
+    /// does not have it yet: a stored value, set by any writer, is kept. Checks
+    /// the same access as [`Self::set_entity_property`] and publishes no event,
+    /// since no value changes.
+    fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
     /// Give a task newly created in or moved into a project the project's
     /// Agent, only when the task has no agent of its own and the actor may use
     /// the project's. Both capabilities must belong to the same actor.

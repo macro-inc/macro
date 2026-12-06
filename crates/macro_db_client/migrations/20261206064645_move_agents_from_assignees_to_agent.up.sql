@@ -19,6 +19,10 @@
 -- ('null'), the way clearing Assignees in the app stores it; no creator is
 -- backfilled. Plain documents take an Agent value too, though the field can't
 -- be set on them: it reads like any value, and the trigger only acts on tasks.
+-- The move keeps agents whatever their eligibility today: a deleted agent, or
+-- one its task's people may no longer use, still lands in Agent (the app then
+-- shows it by a generic name, and replacing or clearing it works as usual).
+-- Checking eligibility here would mean dropping agents silently instead.
 --
 -- Search indexes property values from those events, so after the deploy run
 -- the search properties backfill (POST /internal/backfill/properties) for

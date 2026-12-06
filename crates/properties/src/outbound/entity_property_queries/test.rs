@@ -130,6 +130,67 @@ async fn an_inherited_agent_fills_only_an_empty_agent(pool: Pool<Postgres>) -> a
     Ok(())
 }
 
+/// A pinned empty field attaches where the entity lacks it and leaves a
+/// stored value, such as an inherited agent, as it is.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn attaching_an_empty_property_keeps_a_stored_value(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7().to_string();
+    set_entity_property_if_empty(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        SystemPropertyKey::AGENT_UUID,
+        assignment(),
+    )
+    .await?
+    .expect("an empty agent takes the inherited one");
+
+    let attached = attach_entity_property_if_absent(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        SystemPropertyKey::AGENT_UUID,
+    )
+    .await?;
+    assert!(!attached, "an assignment already exists");
+    assert!(
+        attach_entity_property_if_absent(
+            &pool,
+            &task_id,
+            EntityType::Task,
+            SystemPropertyKey::STATUS_UUID,
+        )
+        .await?,
+        "an absent property is attached"
+    );
+
+    let stored = sqlx::query!(
+        r#"
+        SELECT property_definition_id, values AS "values: serde_json::Value"
+        FROM entity_properties
+        WHERE entity_id = $1 AND entity_type = 'TASK'
+        "#,
+        task_id,
+    )
+    .fetch_all(&pool)
+    .await?
+    .into_iter()
+    .map(|row| (row.property_definition_id, row.values))
+    .collect::<HashMap<_, _>>();
+    assert_eq!(
+        stored.get(&SystemPropertyKey::AGENT_UUID),
+        Some(&Some(serde_json::to_value(assignment())?))
+    );
+    assert_eq!(
+        stored.get(&SystemPropertyKey::STATUS_UUID),
+        Some(&Some(serde_json::Value::Null)),
+        "attached the way an upsert of no value stores it"
+    );
+    Ok(())
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_inherited_agent_yields_to_a_concurrent_assignment(
     pool: Pool<Postgres>,

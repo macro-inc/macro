@@ -16,7 +16,14 @@ Both template editors use a bare neutral layout icon and a wide name input with 
 Templates hold a default name, Markdown description, selected properties and
 optional values, sharing, and up to 100 ordered starter tasks. Each starter holds
 inline fields, an optional task-template reference, and an assignee selection:
-fixed person, project lead, or unassigned. The server resolves references when
+fixed person, project lead, or unassigned. A starter's agent is its own `agent`
+setting and the project's is an ordinary Agent default; neither is ever an
+assignee. Templates saved before the Agent field are brought up to date when
+read (listed, opened, or applied), and so are plans admitted before it when
+they resume: agents in the project's Assignees default become its Agent default
+(the first one; the field holds one) and a starter assigned to an agent takes
+it as its own `agent` and is left unassigned. Writes that name an agent as an
+assignee are still refused. The server resolves references when
 creation begins. Missing or inaccessible references use inline fields; other
 lookup failures stop creation. Starter-task editing, lists, and sections are currently hidden in the web UI; backend and SDK support remain available. Saving a template preserves existing hidden blueprints, and templates with no starter tasks work normally.
 

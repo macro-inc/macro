@@ -7,14 +7,16 @@ pub use entity_templates::configuration::PropertyDefault;
 use entity_templates::dates::TemplateDates;
 pub use entity_templates::policy::{Membership, TeamAccess};
 use entity_templates::policy::{Ownership, valid_revision};
+use models_properties::api::SetPropertyValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use system_properties::SystemPropertyKey;
 use task_templates::domain::TaskTemplateConfiguration;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 const MAX_PROPERTIES: usize = 64;
 const MAX_DESCRIPTION_BYTES: usize = 16_384;
@@ -80,6 +82,35 @@ pub struct StarterTask {
 }
 
 impl ProjectTemplateConfiguration {
+    /// Bring a template saved before the Agent field up to date when it is
+    /// read, so loading, editing and applying it don't fail: in-app agents
+    /// once sat in Assignees, which now refuses them. The project's Assignees
+    /// default hands its agents to an Agent default
+    /// ([`entity_templates::configuration::move_agents_out_of_assignees`]),
+    /// and a starter assigned to an agent takes it as its own `agent` (unless
+    /// it has one, or it is the project's agent, which the task gets by
+    /// joining the project) and is left unassigned. `validate` still refuses
+    /// agents as assignees in new writes.
+    pub fn move_agents_out_of_assignees(&mut self) {
+        entity_templates::configuration::move_agents_out_of_assignees(
+            &mut self.property_ids,
+            &mut self.defaults,
+        );
+        let project_agent = self
+            .defaults
+            .iter()
+            .find(|default| default.property_id == SystemPropertyKey::AGENT_UUID)
+            .and_then(|default| agent_id(&default.value));
+        for starter in &mut self.starter_tasks {
+            starter.configuration.move_agents_out_of_assignees();
+            agent_out_of_assignee(
+                &mut starter.assignee,
+                &mut starter.agent,
+                project_agent.as_deref(),
+            );
+        }
+    }
+
     pub(crate) fn validate(&mut self) -> Result<(), Error> {
         // Agents work from a starter's `agent`, which starts them; Assignees
         // refuse them everywhere.
@@ -114,6 +145,34 @@ impl ProjectTemplateConfiguration {
             return Err(Error::Invalid);
         }
         Ok(())
+    }
+}
+
+/// A legacy starter assigned to an in-app agent takes it as its own `agent`
+/// (unless it has one, or it is `project_agent`, which the task gets by
+/// joining the project) and is left unassigned.
+pub(crate) fn agent_out_of_assignee(
+    assignee: &mut StarterAssignee,
+    agent: &mut Option<BotIdStr<'static>>,
+    project_agent: Option<&str>,
+) {
+    let StarterAssignee::Person { user_id } = assignee else {
+        return;
+    };
+    let Ok(legacy) = BotIdStr::try_from(user_id.clone()) else {
+        return;
+    };
+    if agent.is_none() && project_agent != Some(user_id.as_str()) {
+        *agent = Some(legacy);
+    }
+    *assignee = StarterAssignee::Unassigned;
+}
+
+/// The agent an Agent value names.
+pub(crate) fn agent_id(value: &SetPropertyValue) -> Option<String> {
+    match value {
+        SetPropertyValue::EntityReference { reference } => Some(reference.entity_id.clone()),
+        _ => None,
     }
 }
 
@@ -296,6 +355,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
         });
         for item in &mut templates {
             item.can_manage = ownership(item).can_manage(user, role);
+            item.configuration.move_agents_out_of_assignees();
         }
         Ok(templates)
     }
@@ -367,6 +427,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
             None
         };
         template.can_manage = ownership(&template).can_manage(user, role);
+        template.configuration.move_agents_out_of_assignees();
         Ok(template)
     }
 
