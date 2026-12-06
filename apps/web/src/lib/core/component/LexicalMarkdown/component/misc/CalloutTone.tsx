@@ -5,6 +5,7 @@ import Info from '@icon/system/regular/info.svg';
 import Warning from '@icon/system/regular/warning.svg';
 import { CALLOUT_TONES, type CalloutTone } from '@macro-inc/lexical-core';
 import { cn, Dropdown } from '@ui';
+import { stopLexicalPropagation } from 'lexical';
 import { For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -72,6 +73,10 @@ export function CalloutToneMenu(props: {
           size="icon-xs"
           aria-label={label()}
           tooltip={label()}
+          // The button sits inside the editable root: its keys open the menu
+          // and must not edit the callout.
+          on:keydown={stopLexicalPropagation}
+          on:keyup={stopLexicalPropagation}
           onPointerDown={keepEditorFocus}
           onMouseDown={keepEditorFocus}
         >
