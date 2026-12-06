@@ -1,10 +1,12 @@
 import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
+import CheckIcon from '@icon/system/regular/check.svg';
 import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
 import { cn, Dropdown, Input, MenuLayer } from '@ui';
 import type { JSX, ParentProps } from 'solid-js';
 import {
   createEffect,
+  createSignal,
   createUniqueId,
   For,
   on,
@@ -59,6 +61,9 @@ export function DesktopCalendarTime(props: {
     onChange: (option) => props.onChange(option),
   });
   const open = () => props.open && model.isOpen();
+  // The pointer highlights the row under it only while it is what's in use:
+  // the keyboard takes the highlight back, so Enter commits the row shown.
+  const [pointing, setPointing] = createSignal(false);
   const optionDomId = (option: TimeOption) =>
     `${id}-${option.id.replace('|', '-')}`;
   const activeDescendant = () => {
@@ -91,6 +96,7 @@ export function DesktopCalendarTime(props: {
     reveal();
   };
   const closeTime = () => {
+    setPointing(false);
     if (!props.open) return;
     model.reset();
     props.onClose();
@@ -105,6 +111,7 @@ export function DesktopCalendarTime(props: {
     input?.focus({ preventScroll: true });
   };
   const keyDown = (event: KeyboardEvent) => {
+    setPointing(false);
     if (event.key === 'Escape' && open()) {
       event.preventDefault();
       event.stopPropagation();
@@ -235,7 +242,13 @@ export function DesktopCalendarTime(props: {
           <MenuLayer>
             <Popover.Content
               as={Dropdown.ContentFrame}
-              class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] outline-none"
+              class="group/time-menu min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] outline-none"
+              data-pointing={pointing() ? '' : undefined}
+              // A scroll under a resting pointer moves nothing: only a real
+              // move hands the highlight back to the pointer.
+              onPointerMove={(event) => {
+                if (event.movementX || event.movementY) setPointing(true);
+              }}
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onPointerDownOutside={props.onPointerDownOutside}
@@ -275,7 +288,7 @@ export function TimeOptionList(
       id={props.id}
       role="listbox"
       aria-label={props.label}
-      class="group/time-list max-h-56 overflow-y-auto"
+      class="max-h-56 overflow-y-auto"
     >
       {props.children}
     </Dropdown.GroupFrame>
@@ -283,10 +296,10 @@ export function TimeOptionList(
 }
 
 /**
- * A menu row for one time. The pointer highlights the row under it, and
- * while it is over the list the keyboard's highlight steps aside, so one row
- * reads as highlighted, as in the app's menus; hovering never changes what
- * the field commits.
+ * A menu row for one time, the chosen one checked. While the pointer is in
+ * use it highlights the row under it and the keyboard's highlight steps
+ * aside, so one row reads as highlighted, as in the app's menus; hovering
+ * never changes what the field commits.
  */
 export function TimeOptionItem(
   props: ParentProps<{
@@ -302,12 +315,17 @@ export function TimeOptionItem(
       role="option"
       aria-selected={props.selected}
       data-highlighted={props.highlighted ? '' : undefined}
-      class="not-touch:hover:bg-ink/5 not-touch:group-hover/time-list:not-hover:data-highlighted:bg-transparent"
+      class="not-touch:group-data-pointing/time-menu:hover:bg-ink/5 not-touch:group-data-pointing/time-menu:group-hover/time-menu:not-hover:data-highlighted:bg-transparent"
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => props.onChoose()}
     >
       {props.children}
+      <span class="ml-auto flex w-3.5 shrink-0">
+        <Show when={props.selected}>
+          <CheckIcon class="size-3.5 text-accent" />
+        </Show>
+      </span>
     </Dropdown.ItemFrame>
   );
 }

@@ -5,7 +5,6 @@ import {
 import type { TimeOption } from '@app/components/date-time-range/time-options';
 import { formatLocale } from '@app/lib/i18n';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
-import CheckIcon from '@icon/system/regular/check.svg';
 import { addDays } from 'date-fns';
 import { For, Show } from 'solid-js';
 import { whenDateLabel } from '../../../core/when-summary';
@@ -54,11 +53,6 @@ export function WhenTimeOptions(props: {
               <Show when={option.detail}>
                 <span class="text-ink-extra-muted">{option.detail}</span>
               </Show>
-              <span class="flex w-3.5 shrink-0">
-                <Show when={option.id === props.selectedId}>
-                  <CheckIcon class="size-3.5 text-accent" />
-                </Show>
-              </span>
             </TimeOptionItem>
           </>
         )}
