@@ -73,7 +73,6 @@ async-trait = { workspace = true }
 attachment = { path = "../../crates/attachment", features = ["provider"] }
 authentication_service_client = { path = "../../crates/authentication_service_client" }
 aws-sdk-dynamodb = { workspace = true }
-aws-sdk-kms = { workspace = true }
 macro_kms = { path = "../../crates/macro_kms" }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }

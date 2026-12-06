@@ -729,7 +729,6 @@ dependencies = [
  "attachment",
  "authentication_service_client",
  "aws-sdk-dynamodb",
- "aws-sdk-kms",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
@@ -2525,7 +2524,6 @@ dependencies = [
  "async-stripe",
  "async-stripe-webhook",
  "async-trait",
- "aws-sdk-kms",
  "aws-sdk-secretsmanager",
  "aws-sdk-sesv2",
  "aws-sdk-sqs",
@@ -5133,10 +5131,10 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
- "aws-sdk-kms",
  "chrono",
  "codex_cloud_agents",
  "macro_db_migrator",
+ "macro_kms",
  "macro_user_id",
  "rootcause",
  "serde",
@@ -5146,7 +5144,6 @@ dependencies = [
  "tokio",
  "uuid",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
