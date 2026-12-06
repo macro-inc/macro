@@ -656,7 +656,10 @@ fn write_caches(
             }
             (None, None) => {}
         }
-        if let Some(cells) = cat_cells
+        // A scatter or bubble series reads x values, not categories: the
+        // chart's categories belong to its other plots.
+        let categorized = !matches!(doc.local(t.plot), "scatterChart" | "bubbleChart");
+        if let Some(cells) = cat_cells.filter(|_| categorized)
             && !b.multi_level()
         {
             let f = formula(&b.sheet_written, cells).unwrap_or_default();
@@ -675,9 +678,10 @@ fn write_caches(
             } else {
                 set_reference(doc, t.node, "cat", "strRef", &f, &str_cache(sheet, cells))?;
             }
-        } else if let (true, Some(range)) = (b.multi_level(), &b.cat_range) {
+        } else if let (true, true, Some(range)) = (categorized, b.multi_level(), &b.cat_range) {
             refresh_levels(doc, sheet, t.node, range, b.axis)?;
-        } else if let Some(labels) = literal_labels.filter(|_| b.literal_categories) {
+        } else if let Some(labels) = literal_labels.filter(|_| categorized && b.literal_categories)
+        {
             let points: String = labels
                 .iter()
                 .enumerate()
@@ -851,6 +855,16 @@ fn write_line(
     Ok(())
 }
 
+/// Writes `from`'s value (not its formula) into `to`.
+fn copy_value(sheet: &mut Sheet, from: CellRef, to: CellRef) -> Result<()> {
+    match sheet.value(from) {
+        CellValue::Number(v) => sheet.set_number(to, Some(v)),
+        CellValue::Empty => sheet.set_number(to, None),
+        CellValue::Text(t) | CellValue::Error(t) => sheet.set_text(to, &t),
+        CellValue::Bool(b) => sheet.set_text(to, if b { "TRUE" } else { "FALSE" }),
+    }
+}
+
 /// Grows or cuts an existing series' x values or sizes to `count` and writes
 /// the new numbers; a series without that role refuses them.
 #[expect(
@@ -950,6 +964,24 @@ pub(crate) fn rewrite(
         None => None,
     };
 
+    // Series that share x cells write them once: their requests must agree.
+    // The values each shared line holds once written, for new series too.
+    let mut shared_lines: Vec<(&Vec<CellRef>, &Vec<Option<f64>>)> = Vec::new();
+    for (bs, data) in b.bound.iter().zip(series) {
+        let (Some(line), Some(given)) = (&bs.x, &data.x) else {
+            continue;
+        };
+        match shared_lines.iter().find(|(l, _)| *l == line) {
+            Some((_, other)) if *other != given => {
+                return Err(Error::InvalidEdit(
+                    "series that share x values need the same x values".into(),
+                ));
+            }
+            Some(_) => {}
+            None => shared_lines.push((line, given)),
+        }
+    }
+
     // Existing series, by position.
     let mut targets: Vec<Target> = Vec::new();
     for (bs, data) in b.bound.iter().zip(series) {
@@ -1005,7 +1037,12 @@ pub(crate) fn rewrite(
     // New series: the next free row (or column) past the data, laid out like
     // the last series of their plot (name, values, own x values, sizes).
     if series.len() > b.bound.len() {
-        let plots = chart::plots(doc, area);
+        // Numbered as the outline numbers them: surface plots, which it
+        // doesn't list, don't count.
+        let plots: Vec<NodeId> = chart::plots(doc, area)
+            .into_iter()
+            .filter(|&p| !matches!(doc.local(p), "surfaceChart" | "surface3DChart"))
+            .collect();
         let max_lane = ours
             .iter()
             .chain(cat_cells.iter().flatten())
@@ -1057,8 +1094,15 @@ pub(crate) fn rewrite(
                     .iter()
                     .any(|o| o.node != template.node && o.x.as_ref() == Some(*x))
             });
+            // What the shared line holds once the existing series are written.
+            let final_x = shared_x.and_then(|x| {
+                shared_lines
+                    .iter()
+                    .find(|(l, _)| *l == x)
+                    .map(|(_, v)| v.as_slice())
+            });
             if let (Some(_), Some(new_x)) = (shared_x, &data.x)
-                && new_x.as_slice() != template.shown_x.as_slice()
+                && new_x.as_slice() != final_x.unwrap_or(template.shown_x.as_slice())
             {
                 return Err(Error::InvalidEdit(format!(
                     "series {k} would share the x values of the series before it; give it the same x values, or add it in the grid with its own"
@@ -1110,12 +1154,31 @@ pub(crate) fn rewrite(
             for (j, &cell) in value_cells.iter().enumerate() {
                 sheet.set_number(cell, data.values.get(j).copied().flatten())?;
             }
-            if own_x.is_some()
-                && let Some(cells) = &x_cells
-            {
-                let given = data.x.as_deref().unwrap_or(&template.shown_x);
-                for (j, &cell) in cells.iter().enumerate() {
-                    sheet.set_number(cell, given.get(j).copied().flatten())?;
+            // Values the template holds itself can't take new ones.
+            if data.x.is_some() && x_cells.is_none() {
+                return Err(Error::InvalidEdit(format!(
+                    "series {k} has x values, but the series it copies keeps none in cells"
+                )));
+            }
+            if data.sizes.is_some() && size_cells.is_none() {
+                return Err(Error::InvalidEdit(format!(
+                    "series {k} has bubble sizes, but the series it copies keeps none in cells"
+                )));
+            }
+            if let (Some(own), Some(cells)) = (&own_x, &x_cells) {
+                match &data.x {
+                    Some(given) => {
+                        for (j, &cell) in cells.iter().enumerate() {
+                            sheet.set_number(cell, given.get(j).copied().flatten())?;
+                        }
+                    }
+                    // Left out: the template's x cells as they are, text
+                    // and blanks included.
+                    None => {
+                        for (&from, &to) in own.iter().zip(cells) {
+                            copy_value(sheet, from, to)?;
+                        }
+                    }
                 }
             }
             if let Some(cells) = &size_cells {
@@ -1148,6 +1211,7 @@ pub(crate) fn rewrite(
             });
         }
     }
+    check_targets(doc, &b, &targets)?;
     for bs in b.bound.iter().skip(series.len()) {
         doc.detach(bs.node);
     }
@@ -1183,6 +1247,53 @@ fn cell_of(a1: &str) -> Result<CellRef> {
         Some((a, b)) if a == b => Ok(a),
         _ => Err(Error::InvalidEdit(format!("`{a1}` is not one cell"))),
     }
+}
+
+/// What an edit's series must keep, checked before anything is written back:
+/// x values only on scatter and bubble series and sizes only on bubble
+/// ones, a stock chart's series unchanged, and the cells they read together
+/// within what the next edit can bind.
+fn check_targets(doc: &XmlDoc, b: &Binding, targets: &[Target]) -> Result<()> {
+    for t in targets {
+        let kind = doc.local(t.plot);
+        if t.x.is_some() && !matches!(kind, "scatterChart" | "bubbleChart") {
+            return Err(Error::InvalidEdit(
+                "only scatter and bubble series have x values".into(),
+            ));
+        }
+        if t.sizes.is_some() && kind != "bubbleChart" {
+            return Err(Error::InvalidEdit(
+                "only bubble series have bubble sizes".into(),
+            ));
+        }
+    }
+    for bs in b
+        .bound
+        .iter()
+        .filter(|bs| doc.local(bs.plot) == "stockChart")
+    {
+        let kept = targets.iter().any(|t| t.node == bs.node);
+        let added = targets
+            .iter()
+            .any(|t| t.plot == bs.plot && !b.bound.iter().any(|o| o.node == t.node));
+        if !kept || added {
+            return Err(Error::InvalidEdit(
+                "a stock chart keeps its series (high, low, close, and open)".into(),
+            ));
+        }
+    }
+    let total: usize = targets
+        .iter()
+        .map(|t| {
+            t.values.len() + t.x.as_ref().map_or(0, Vec::len) + t.sizes.as_ref().map_or(0, Vec::len)
+        })
+        .sum();
+    if total > MAX_CELL_EDITS {
+        return Err(Error::InvalidEdit(format!(
+            "the chart would read more than {MAX_CELL_EDITS} cells"
+        )));
+    }
+    Ok(())
 }
 
 /// A range edit that leaves out a series' x values or bubble sizes: cells
@@ -1357,6 +1468,7 @@ pub(crate) fn set_cells(
                     literal_name: None,
                 });
             }
+            check_targets(doc, &b, &targets)?;
             for (bs, _) in b.bound.iter().zip(&kept).filter(|(_, kept)| !**kept) {
                 doc.detach(bs.node);
             }

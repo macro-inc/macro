@@ -496,6 +496,16 @@ pub(crate) fn set_data(
         pres.pkg.write(&book, sheet.save()?, None);
         return Ok(());
     }
+    // The chart's own data (one basic plot): no plots to pick, no x values or
+    // sizes to write.
+    if let Some(k) = series
+        .iter()
+        .position(|s| s.plot.is_some_and(|p| p != 0) || s.x.is_some() || s.sizes.is_some())
+    {
+        return Err(Error::InvalidEdit(format!(
+            "series {k} has a plot, x values or bubble sizes, which this chart's own data can't take"
+        )));
+    }
     let layout = {
         let doc = pres.xml_mut(&part)?;
         let plot = editable_plot(doc)?;

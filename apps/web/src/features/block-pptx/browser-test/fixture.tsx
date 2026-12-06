@@ -12,6 +12,7 @@ import '@fontsource-variable/inter';
 import '../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { createGoogleFontSource } from '@core/fonts/google-source';
+import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import type {
   CollabEntries,
   DeckOutline,
@@ -19,7 +20,7 @@ import type {
   EditResult,
 } from '@core/pptx-engine/types';
 import { LoroDoc } from 'loro-crdt';
-import { createSignal, For, Show, Suspense } from 'solid-js';
+import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import { PptxSkeleton } from '../components/pptx-skeleton';
@@ -333,6 +334,19 @@ function Fixture() {
   );
 }
 
+/**
+ * The app's hotkey root and global scope, as `Root` and `Layout` mount them;
+ * like the app's, the root stays off on touch devices.
+ */
+function HotkeyHost(props: { children: JSX.Element }) {
+  useHotKeyRoot();
+  return (
+    <div class="contents" ref={(el) => attachGlobalDOMScope(el)}>
+      {props.children}
+    </div>
+  );
+}
+
 const params = new URLSearchParams(location.search);
 // `?theme=Macro Light` (or another theme's name) draws the editor in it.
 const theme = params.get('theme');
@@ -341,18 +355,20 @@ if (theme) applyTheme(theme);
 // editor reads while it loads would replace the whole block with nothing.
 render(
   () => (
-    <Suspense>
-      {params.has('socket') ? (
-        <CollabFixture
-          params={params}
-          deckUrl={
-            CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
-          }
-        />
-      ) : (
-        <Fixture />
-      )}
-    </Suspense>
+    <HotkeyHost>
+      <Suspense>
+        {params.has('socket') ? (
+          <CollabFixture
+            params={params}
+            deckUrl={
+              CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
+            }
+          />
+        ) : (
+          <Fixture />
+        )}
+      </Suspense>
+    </HotkeyHost>
   ),
   document.getElementById('root')!
 );
