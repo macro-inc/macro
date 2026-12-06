@@ -107,9 +107,11 @@ pub(crate) const CONNECTION_CLEANUP_CONCURRENCY: usize = 16;
 pub(crate) const ORPHAN_PRUNE_LIMIT_PER_SEND: usize = 128;
 
 /// The most of a send's orphaned rows the ledger looks at, under its lock,
-/// to find ones to queue. Each send starts at a point drawn afresh, so no
-/// pattern of sends keeps a row from coming up, but nothing promises when:
-/// an entity sent to rarely may keep its orphans, skipped, a while longer.
+/// to find ones to queue. Each send starts at a point drawn afresh, so any
+/// send may reach any row and no fixed interleaving of sends keeps one out.
+/// Coverage is by chance, with no time bound: an entity sent to rarely, or
+/// only while the pruner's queue is full, may keep its orphans, skipped, a
+/// while longer.
 pub(crate) const ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND: usize = 2 * ORPHAN_PRUNE_LIMIT_PER_SEND;
 
 /// The most rows the orphan ledger remembers, queued or attempted, so it

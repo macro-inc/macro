@@ -62,16 +62,16 @@ heartbeat into the same table under PK `gateway_registry`
 its own reads and calls a peer dead once it has gone five minutes of its own
 monotonic time without seeing a new heartbeat from it, so no wall clock, a
 fast one included, can make a live peer read as dead. A missing entry is
-weaker evidence than a stopped heartbeat: absence counts only across reads at
-most 50 seconds apart with none failing between them, from the read that
+weaker evidence than a stopped heartbeat: absence counts only across reads
+at most 50 seconds apart with none failing between them, from the read that
 finds the entry missing and again from the first read after a gap or a
 failed read. An instance watches at most 8,192 peers, and at the bound
-registry entries take the places of dead peers gone from it, the longest gone
-first. A send skips rows of a dead instance and hands them to one background
-pruner (`service/orphan_pruner.rs`) that re-judges each when its turn comes
-and deletes it only if its owner, `created_at` and `last_ping` are
-unchanged. Nothing is judged from a read over two minutes old or for a row
-written or pinged around the read. A row naming no instance, from before
+registry entries take the places of dead peers gone from it, the longest
+gone first. A send skips rows of a dead instance and hands them to one
+background pruner (`service/orphan_pruner.rs`) that re-judges each when its
+turn comes and deletes it only if its owner, `created_at` and `last_ping`
+are unchanged. Nothing is judged from a read over two minutes old or for a
+row written or pinged around the read. A row naming no instance, from before
 this change, is never judged: nothing says its writer stopped, so the rows
 already left need a one-off delete once no task of the old version runs,
 selecting only rows with no `gateway_id` and deleting each on that
@@ -81,11 +81,12 @@ sockets, and its next heartbeat round, normally well within the other half
 of the threshold, drops its open ones and exits. A heartbeat only renews an
 entry that still exists: one refused because its entry was deleted exits the
 same way at once. So peers counting the entry's absence never judge a
-running instance dead while it serves; a task suspended for longer than the
-dead threshold is the exception, until its first heartbeat round after it
-resumes. Every registry call, and the background orphan and exit-sweep
-deletes, has a timeout; closing a socket and retiring a malformed row on
-read do not. Relay failures log once per send.
+running instance dead while it serves. A task suspended for longer than the
+dead threshold is the exception: it serves until its first heartbeat round
+after it resumes, or on, if neither of its clocks counted half the pause.
+Every registry call, and the background orphan and exit-sweep deletes, has a
+timeout; closing a socket and retiring a malformed row on read do not. Relay
+failures log once per send.
 
 ## How it was found
 
@@ -101,19 +102,19 @@ the observation bound and what takes a place at it; stale reads; rows
 written or pinged around a read; rows naming no instance) and the heartbeat
 against a fake registry and manager (startup, forgetting, the lease latch,
 exit on a lapse, a pause, a late acknowledgement, a clock step or a deleted
-entry, hung calls, cadence). `service/orphan_pruner/test.rs` covers re-judging
-mid-batch, shutdown, dedupe, a scan whose start is drawn per send,
-superseded, failed and hung deletes and the queue.
-`service/connection/test.rs` covers partitioning a send's rows (not a whole
-send through Redis) and dropping every socket. `service/dynamodb/tests.rs`
-builds the delete request and checks its condition (a row read without a
-ping matches one stored with a null ping), the stored `gateway_id`, the
-renewal's condition on its entry existing, and registry items, never read as
-connection rows; it runs renewals against a stub endpoint answering as
-DynamoDB does, so a refused condition reads as a deleted entry and other
-refusals as errors. A local run against LocalStack executed the deletes and
-an instance exiting after its entry was deleted. A table TTL would bound rows
-independently and is left to an infra change.
+entry, hung calls, cadence, sockets admitted while the exit sweeps).
+`service/orphan_pruner/test.rs` covers re-judging mid-batch, shutdown,
+dedupe, a scan whose start is drawn per send, superseded, failed and hung
+deletes and the queue. `service/connection/test.rs` covers partitioning a
+send's rows (not a whole send through Redis) and dropping every socket.
+`service/dynamodb/tests.rs` builds the delete request and checks its
+condition (a row read without a ping matches one stored with a null ping),
+the stored `gateway_id`, the renewal's condition on its entry existing, and
+registry items, never read as connection rows; it runs renewals against a
+stub endpoint answering as DynamoDB does, so a refused condition reads as a
+deleted entry and other refusals as errors. A local run against LocalStack
+executed the deletes and an instance exiting after its entry was deleted. A
+table TTL would bound rows independently and is left to an infra change.
 
 ## Prior art
 
