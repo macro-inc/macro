@@ -417,15 +417,20 @@ function landCreate(
   serverId: string | undefined,
   answered?: OccurrenceRecord
 ) {
-  forgetCreate(localId);
-  if (!serverId || serverId === localId) return;
-  landedCreates.set(localId, serverId);
-  if (answered) {
-    landedReplies.set(localId, mapCalendarOccurrence(answered));
-    const oldest = landedReplies.keys().next().value;
-    if (landedReplies.size > LANDED_REPLY_LIMIT && oldest !== undefined)
-      landedReplies.delete(oldest);
+  const replaced = !!serverId && serverId !== localId;
+  // Recorded before the create is forgotten, so whatever runs again as it
+  // stops being created already finds where it landed.
+  if (replaced) {
+    landedCreates.set(localId, serverId);
+    if (answered) {
+      landedReplies.set(localId, mapCalendarOccurrence(answered));
+      const oldest = landedReplies.keys().next().value;
+      if (landedReplies.size > LANDED_REPLY_LIMIT && oldest !== undefined)
+        landedReplies.delete(oldest);
+    }
   }
+  forgetCreate(localId);
+  if (!replaced) return;
   for (const listener of [...landedListeners]) listener(localId, serverId);
 }
 

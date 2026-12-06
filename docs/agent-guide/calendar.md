@@ -96,9 +96,9 @@ call to be linked. Over REST the composer closes when the provider answers,
 without waiting for the week to be read again; a create sent before the cache
 has answered a read still shows the same local copy at once, and the copy takes
 the provider's id as the provider answers, so a delete or move made on it
-before the week is read again addresses the provider's event. Until the create
-has an id from the server, by either path, its chip cannot be dragged or
-resized; it can be as soon as the id arrives.
+before the week is read again addresses the provider's event. While a create
+is out, by either path, its chip cannot be dragged or resized; it can be once
+the create is answered.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the

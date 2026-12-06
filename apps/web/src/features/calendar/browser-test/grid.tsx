@@ -17,6 +17,7 @@ import {
   type CalendarGridTaskDues,
 } from '../components/CalendarGrid';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
+import { useCreatingEventIds } from '../hooks/use-creating-event-ids';
 import type { CalendarGridPeriodView } from '../types';
 import { VIEWER_ID } from './stubs/user-context';
 
@@ -87,6 +88,7 @@ function Fixture() {
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
   const data = useCalendarOccurrenceData({ range });
   const create = useCreateCalendarEventMutation();
+  const creatingEventIds = useCreatingEventIds(data.visibleEvents);
   if (MOVES) {
     window.__moves = [];
     window.__createEvent = (title, startsAt, endsAt) =>
@@ -133,6 +135,7 @@ function Fixture() {
           selection={{ color: '#609fe2' }}
           onDatesSet={onDatesSet}
           taskDues={TASK_DUES}
+          immovableEventIds={creatingEventIds()}
           onEventTimeChange={
             MOVES
               ? (change, event) => {

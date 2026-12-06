@@ -20,7 +20,6 @@ import type {
 } from '@fullcalendar/interaction';
 import interactionPlugin from '@fullcalendar/interaction';
 import timeGridPlugin from '@fullcalendar/timegrid';
-import { trackCalendarEventCreating } from '@queries/calendar/graphql/mutations';
 import {
   type Accessor,
   createEffect,
@@ -353,6 +352,8 @@ export interface CalendarGridProps {
   selection: CalendarGridSelection;
   /** Rendered occurrence ids that should visually stand out from nearby events. */
   emphasizedEventIds?: ReadonlySet<string>;
+  /** Event ids whose chips cannot be dragged or resized. */
+  immovableEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
   taskDues?: CalendarGridTaskDues;
@@ -433,11 +434,9 @@ export function CalendarGrid(props: CalendarGridProps) {
           ? ['calendar-event-out-of-office']
           : []),
       ];
-      // A move of an event the server has not issued an id for is refused,
-      // so its chip stays put until the create lands.
       const movable =
         props.onEventTimeChange !== undefined &&
-        !trackCalendarEventCreating(event.eventId);
+        !props.immovableEventIds?.has(event.eventId);
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,

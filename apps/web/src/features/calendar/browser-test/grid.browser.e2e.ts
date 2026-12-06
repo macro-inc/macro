@@ -398,11 +398,15 @@ test.describe('moving a new event', () => {
     const chip = page.locator('.fc-timegrid-event', { hasText: 'Planning' });
     await expect(chip).toBeVisible();
     await expect(chip).not.toHaveClass(/fc-event-draggable/);
+    await expect(chip).not.toHaveClass(/fc-event-resizable/);
     await dragTo(page, chip, await slot(page, '2030-01-02', '16:00:00'));
     expect(await page.evaluate(() => window.__moves)).toEqual([]);
 
+    // The read that follows the create would draw the chip again mid-drag.
+    server.holdReads();
     await answerCreate?.();
     await expect(chip).toHaveClass(/fc-event-draggable/);
+    await expect(chip).toHaveClass(/fc-event-resizable/);
     await dragTo(page, chip, await slot(page, '2030-01-02', '16:00:00'));
     await expect
       .poll(() => page.evaluate(() => window.__moves))
