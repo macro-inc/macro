@@ -26,7 +26,8 @@ export function hasExpired<T>(entry: WALEntry<T>, cutoff: number): boolean {
 }
 
 export interface WALStore<T> {
-  append(update: T): Promise<void>;
+  /** Stores an undelivered entry; resolves with its id. */
+  append(update: T): Promise<number>;
   getAll(): Promise<WALEntry<T>[]>;
   /** Mark a set of entries as delivered (acked by transport). They remain in
    *  the store until pruneDelivered() is called. */
@@ -101,7 +102,7 @@ export class BrowserWALStore<T> implements WALStore<T> {
     }
   }
 
-  public async append(update: T): Promise<void> {
+  public async append(update: T): Promise<number> {
     const entry = {
       scopeId: this.scopeId,
       update,
@@ -119,8 +120,8 @@ export class BrowserWALStore<T> implements WALStore<T> {
       try {
         // Wrap synchronous request errors too, so tx.done is always observed.
         const write = async () => tx.store.add(entry);
-        await Promise.all([write(), tx.done]);
-        return;
+        const [id] = await Promise.all([write(), tx.done]);
+        return id;
       } catch (error) {
         const rolledBack = await aborted;
         if (
@@ -191,13 +192,15 @@ export class InMemoryWALStore<T> implements WALStore<T> {
   private entries: WALEntry<T>[] = [];
   private seq = 0;
 
-  async append(update: T): Promise<void> {
+  async append(update: T): Promise<number> {
+    const id = ++this.seq;
     this.entries.push({
-      id: ++this.seq,
+      id,
       update,
       delivered: false,
       createdAt: Date.now(),
     });
+    return id;
   }
 
   async getAll(): Promise<WALEntry<T>[]> {
@@ -230,7 +233,30 @@ export class InMemoryWALStore<T> implements WALStore<T> {
  * actual transport; the syncer handles persistence, batching, and dedupe.
  * Triggering flushes on transport reconnect (or other "try again" signals)
  * is the caller's responsibility.
+ *
+ * Updates are pushed in the order they were appended, after any undelivered
+ * entries an earlier session left in the store. By default an update is sent
+ * once its store write lands. With `sendBeforeStored`, it goes to the
+ * transport at once and the store write runs alongside: the store is then for
+ * replay after a reload or crash, not a step on the way to the network, and
+ * an update whose write fails is still sent.
  */
+/** A store write's id, or `undefined` when it failed. */
+async function idOrNothing(
+  written: Promise<number>
+): Promise<number | undefined> {
+  try {
+    return await written;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface WALSyncerOptions {
+  /** Send each update without waiting for its store write (see the class). */
+  sendBeforeStored?: boolean;
+}
+
 export class WALSyncer<T> {
   /** True while a flush is in progress — prevents concurrent flushes. */
   private isFlushing = false;
@@ -240,6 +266,27 @@ export class WALSyncer<T> {
   private reportedFailures = new Map<'initialization' | 'flush', string>();
   /** Appends still writing to the store; see {@link flushPending}. */
   private readonly writes = new Set<Promise<void>>();
+  /**
+   * Updates appended in this session and not yet acked, in order, each with
+   * its store id once written (`undefined` when the write failed).
+   */
+  private outbox: Array<{ update: T; stored: Promise<number | undefined> }> =
+    [];
+  /**
+   * Undelivered entries other writers left in the store (an earlier session,
+   * or another tab on the same document), oldest first.
+   */
+  private backlog: WALEntry<T>[] = [];
+  /** Store ids of this session's own entries. */
+  private readonly ownIds = new Set<number>();
+  /**
+   * Whether the store may hold another writer's undelivered entries the
+   * backlog lacks: another tab wrote some ({@link noteOtherWriters}), or a
+   * push failed while one may have closed. The next flush reads it once.
+   */
+  private rereadStore = false;
+  /** Marking acked entries delivered in the store, off the send path. */
+  private marking: Promise<void> = Promise.resolve();
   public pendingFlush: Promise<void> = Promise.resolve();
   private cleanupFns: Array<() => void> = [];
   private deliveryOutage:
@@ -261,14 +308,18 @@ export class WALSyncer<T> {
   constructor(
     private readonly store: WALStore<T>,
     private readonly push: (items: T[]) => Promise<boolean>,
-    private readonly label?: string
+    private readonly label?: string,
+    private readonly options: WALSyncerOptions = {}
   ) {
     void this.ready();
   }
 
-  /* Right now just drops expired entries. */
+  /* Drops expired entries and picks up what an earlier session left unsent. */
   private async setup(): Promise<void> {
     const deleted = await this.store.pruneExpired(WAL_TTL_MS);
+    // Every write this session starts waits for `ready()`, so the store holds
+    // only earlier sessions' entries here.
+    this.backlog = (await this.store.getAll()).filter((e) => !e.delivered);
     if (deleted > 0 && this.label) {
       logSyncService({
         documentId: this.label,
@@ -298,34 +349,55 @@ export class WALSyncer<T> {
     }
   }
 
+  /**
+   * Stores `item` and sends it, after its write lands or, with
+   * `sendBeforeStored`, at once. Rejects when the store write fails; with
+   * `sendBeforeStored` the update has still been handed to the transport.
+   */
   public async append(item: T): Promise<void> {
-    const appended = this.appendEntry(item);
-    this.writes.add(appended);
+    const written = this.storeEntry(item);
+    const stored = idOrNothing(written);
+    const settled = (async () => {
+      await stored;
+    })();
+    this.writes.add(settled);
     try {
-      await appended;
+      if (this.options.sendBeforeStored) {
+        this.enqueue(item, stored);
+        await written;
+      } else {
+        this.enqueue(item, Promise.resolve(await written));
+      }
     } finally {
-      this.writes.delete(appended);
+      this.writes.delete(settled);
     }
+  }
+
+  private enqueue(update: T, stored: Promise<number | undefined>): void {
+    this.outbox.push({ update, stored });
+    this.hasNewPending = true;
+    void this.flush(); // unawaited
   }
 
   /** Waits for appends still writing to the store, then flushes. */
   public async flushPending(): Promise<void> {
     await Promise.allSettled([...this.writes]);
     await this.flush();
+    await this.marking;
   }
 
-  private async appendEntry(item: T): Promise<void> {
+  private async storeEntry(item: T): Promise<number> {
     await this.ready();
-    await this.store.append(item);
+    const id = await this.store.append(item);
+    this.ownIds.add(id);
     if (this.label)
       logSyncService({
         documentId: this.label,
         level: 'debug',
-        context: { wal: await this.summary() },
+        context: {},
         message: 'WAL: wrote to IDB',
       });
-    this.hasNewPending = true;
-    void this.flush(); // unawaited
+    return id;
   }
 
   public flush(): Promise<void> {
@@ -374,11 +446,13 @@ export class WALSyncer<T> {
     });
   }
 
-  public pruneDelivered(): Promise<void> {
+  public async pruneDelivered(): Promise<void> {
+    await this.marking;
     return this.store.pruneDelivered();
   }
 
   public async summary(): Promise<WalContext> {
+    await this.marking;
     const entries = await this.store.getAll();
     const undelivered = entries.filter((e) => !e.delivered);
     return {
@@ -407,38 +481,52 @@ export class WALSyncer<T> {
 
     try {
       await this.ready();
-      const entries = await this.store.getAll();
-      const undelivered = entries.filter((e) => !e.delivered);
-      if (undelivered.length === 0) return; // nothing to do
+      if (this.rereadStore) {
+        this.rereadStore = false;
+        await this.adoptOtherWriters();
+      }
+      // Older entries first, then this session's, in the order appended.
+      const backlog = [...this.backlog];
+      const outbox = [...this.outbox];
+      const count = backlog.length + outbox.length;
+      if (count === 0) return; // nothing to do
 
       if (this.label)
         logSyncService({
           documentId: this.label,
           level: 'debug',
-          context: { wal: await this.summary() },
-          message: `WAL flush: pushing ${undelivered.length} entries`,
+          context: {},
+          message: `WAL flush: pushing ${count} entries`,
         });
 
       let delivered: boolean;
       try {
-        delivered = await this.push(undelivered.map((e) => e.update));
+        delivered = await this.push([
+          ...backlog.map((e) => e.update),
+          ...outbox.map((e) => e.update),
+        ]);
       } catch (e) {
-        this.recordDeliveryFailure('push_error', undelivered.length, e);
+        this.rereadStore = true;
+        this.recordDeliveryFailure('push_error', count, e);
         throw e;
       }
 
       if (delivered) {
-        await this.store.markDelivered(undelivered.map((e) => e.id));
-        this.recordDeliveryRecovery(undelivered.length);
+        // Appends made during the push stay queued behind what was sent.
+        this.backlog = this.backlog.slice(backlog.length);
+        this.outbox = this.outbox.slice(outbox.length);
+        this.markDelivered(backlog, outbox);
+        this.recordDeliveryRecovery(count);
         if (this.label)
           logSyncService({
             documentId: this.label,
             level: 'debug',
-            context: { wal: await this.summary() },
-            message: `WAL flush: delivered ${undelivered.length} entries`,
+            context: {},
+            message: `WAL flush: delivered ${count} entries`,
           });
       } else {
-        this.recordDeliveryFailure('not_acked', undelivered.length);
+        this.rereadStore = true;
+        this.recordDeliveryFailure('not_acked', count);
         succeeded = false;
       }
     } finally {
@@ -450,6 +538,49 @@ export class WALSyncer<T> {
       this.pendingFlush = this.doFlush();
       return this.pendingFlush;
     }
+  }
+
+  /**
+   * Another tab on this document wrote to the store. If it closes before
+   * delivering, this session sends what it left, as the next flush reads the
+   * store again.
+   */
+  public noteOtherWriters(): void {
+    this.rereadStore = true;
+  }
+
+  /** Adds other writers' undelivered entries to the backlog, oldest first. */
+  private async adoptOtherWriters(): Promise<void> {
+    const known = new Set(this.backlog.map((e) => e.id));
+    const found = (await this.store.getAll()).filter(
+      (e) => !e.delivered && !this.ownIds.has(e.id) && !known.has(e.id)
+    );
+    if (found.length === 0) return;
+    this.backlog = [...this.backlog, ...found].sort((a, b) => a.id - b.id);
+  }
+
+  /**
+   * Marks acked entries delivered once their store writes finish, without
+   * holding up the next send. A failed mark only means a duplicate push after
+   * a reload, which the document ignores.
+   */
+  private markDelivered(
+    backlog: WALEntry<T>[],
+    outbox: Array<{ stored: Promise<number | undefined> }>
+  ): void {
+    const previous = this.marking;
+    this.marking = (async () => {
+      await previous;
+      const ids = await Promise.all(outbox.map((e) => e.stored));
+      try {
+        await this.store.markDelivered([
+          ...backlog.map((e) => e.id),
+          ...ids.filter((id): id is number => id !== undefined),
+        ]);
+      } catch (error) {
+        this.reportFailure('flush', error);
+      }
+    })();
   }
 
   private recordDeliveryFailure(

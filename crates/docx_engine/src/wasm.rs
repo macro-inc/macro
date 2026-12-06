@@ -20,9 +20,7 @@ thread_local! {
 
 fn bundled_fonts() -> FontDb {
     let mut db = FontDb::new();
-    for data in pptx_engine::font::embedded::FONTS {
-        db.register(data.to_vec());
-    }
+    pptx_engine::font::embedded::register_bundled(&mut db);
     db
 }
 
