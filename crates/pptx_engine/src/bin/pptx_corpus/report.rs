@@ -82,9 +82,10 @@ img{{width:320px;border:1px solid #ccc;background:#fff}}.bad{{color:#b00020;font
                     ""
                 };
                 format!(
-                    "<span{class}>SSIM {:.4}</span><br>mismatch {:.2}%{base}<br>{} ms",
+                    "<span{class}>SSIM {:.4}</span><br>mismatch {:.2}%<br>ΔE {:.2}{base}<br>{} ms",
                     s.ssim,
                     s.mismatch * 100.0,
+                    s.delta_e,
                     r.millis
                 )
             }
@@ -122,7 +123,8 @@ img{{width:320px;border:1px solid #ccc;background:#fff}}.bad{{color:#b00020;font
         .map(|r| {
             serde_json::json!({
                 "deck": r.deck, "slide": r.slide, "ssim": r.score.map(|s| s.ssim),
-                "mismatch": r.score.map(|s| s.mismatch), "ms": r.millis, "error": r.error,
+                "mismatch": r.score.map(|s| s.mismatch), "delta_e": r.score.map(|s| s.delta_e),
+                "ms": r.millis, "error": r.error,
             })
         })
         .collect();
