@@ -169,7 +169,7 @@ test('grid edits, formulas included, are saved into the file', async ({
   await page.getByTestId('pptx-chart-data-close').click();
 
   // Save, then open the saved file as a new deck.
-  await page.getByTestId('pptx-save-state').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect
     .poll(() => page.evaluate(() => window.pptxFixture.saves()))
     .toBe(1);

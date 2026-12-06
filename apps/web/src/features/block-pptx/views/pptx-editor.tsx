@@ -24,7 +24,6 @@ import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
-import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CopySimple from '@icon/system/regular/copy-simple.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
@@ -3540,23 +3539,21 @@ export function PptxEditor() {
             }
             end={
               <div class="flex items-center gap-1">
-                <Show when={!readonly()}>
+                {/* Saving is automatic and silent; only a failed save shows,
+                    as a way to try again. */}
+                <Show when={!readonly() && session.saveState() === 'error'}>
                   <button
                     type="button"
-                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
+                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-failure text-xs hover:bg-ink/5"
                     data-testid="pptx-save-state"
-                    title="Save (⌘S)"
+                    aria-label="Save failed: try again"
+                    title="Save failed: try again (⌘S)"
                     onClick={() => {
                       session.save().catch(() => {});
                     }}
                   >
-                    <Show
-                      when={session.saveState() === 'error'}
-                      fallback={<CloudCheck class="size-3.5" />}
-                    >
-                      <WarningIcon class="size-3.5 text-failure" />
-                    </Show>
-                    {saveLabel()}
+                    <WarningIcon class="size-3.5" />
+                    Save failed
                   </button>
                 </Show>
                 <RibbonButton
