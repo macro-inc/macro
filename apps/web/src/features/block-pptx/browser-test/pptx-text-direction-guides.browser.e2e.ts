@@ -135,12 +135,11 @@ test('turns a text box vertical, types into it, and moves through it', async ({
   // The Format pane shows the direction; Stacked stands the letters up.
   await page.getByTestId('pptx-text-direction').click();
   await page.getByTestId('pptx-text-direction-more').click();
-  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveValue(
-    'vert'
+  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveText(
+    'Rotate all text 90°'
   );
-  await page
-    .getByTestId('pptx-pane-text-direction')
-    .selectOption('wordArtVert');
+  await page.getByTestId('pptx-pane-text-direction').click();
+  await page.getByRole('option', { name: 'Stacked', exact: true }).click();
   await expect
     .poll(
       async () =>

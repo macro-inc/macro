@@ -30,16 +30,17 @@ pptx-*` recipes below use it.
 ## Fidelity loop
 
 ```sh
-just pptx-loop        # pptx-refs, then score and round-trip, then a scoreboard row
+just pptx-loop        # pptx-refs, then score, round-trip and the M4 benchmark, then a scoreboard row
 just pptx-refs        # build the CLI, write fonts.conf, render references (unchanged decks skipped)
 just pptx-score       # score against the references; extra args go to `pptx_corpus score` (--update…)
 just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited deck
 ```
 
 Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
-`report/report.html` (renders, references, diffs), `roundtrip/`, and `scoreboard.md`, which
-`pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM, slides
-below 0.7 and 0.8, score and round-trip results). `PPTX_JOBS` sets LibreOffice workers (4).
+`report/report.html` (renders, references, diffs), `roundtrip/`, `bench.json`, and `scoreboard.md`,
+which `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM,
+slides below 0.7 and 0.8, score and round-trip results, and metric M4: the corpus totals of first
+paint, thumbnail strip and text edit in milliseconds, from `pptx_corpus bench`, native). `PPTX_JOBS` sets LibreOffice workers (4).
 `pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
 scoreboard row) when a reference render fails.
 

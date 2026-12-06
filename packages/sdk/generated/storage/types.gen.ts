@@ -37196,6 +37196,10 @@ export type PresaveDocumentHandlerData = {
 export type PresaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37475,6 +37479,10 @@ export type SaveDocumentHandlerData = {
 export type SaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37948,9 +37956,13 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing; retry the export.
+     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
+    /**
+     * The Word document is too large to export.
+     */
+    413: ErrorResponse;
     500: GenericErrorResponse;
 };
 

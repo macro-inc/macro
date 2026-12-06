@@ -28,6 +28,7 @@ import {
   type VideoDetailContext,
 } from '@app/features/drive-view/views/VideoDetail';
 import { getChannelEntityTarget } from '@app/features/next-soup/utils';
+import { t } from '@app/lib/i18n';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import {
   ChannelDetail,
@@ -44,6 +45,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { lazyNamed } from '@core/util/lazyNamed';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   children,
   createMemo,
@@ -319,7 +321,11 @@ export function EntityDetail(props: EntityDetailProps) {
           </VideoDetail>
         </Match>
         <Match when={blockType() === 'pdf'}>
-          <Suspense>
+          <Suspense
+            fallback={
+              <Skeleton.DocPage label={t('common.loading')} variant="pdf" />
+            }
+          >
             <PdfDetail documentId={props.target.id}>
               {(context) => <>{renderChildren(context)}</>}
             </PdfDetail>

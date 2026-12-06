@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { lazyNamed } from '@core/util/lazyNamed';
 import {
   AccountManagerRequestNode,
@@ -36,6 +37,7 @@ import {
   setDecorator,
 } from '@macro-inc/lexical-core/decoratorRegistry';
 import type { HtmlRenderDecoratorProps } from '@macro-inc/lexical-core/nodes/HtmlRenderNode';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createComponent, Suspense } from 'solid-js';
 import { AccountManagerRequest } from './component/decorator/AccountManagerRequest';
 import { AgentActivity } from './component/decorator/AgentActivity';
@@ -76,6 +78,14 @@ const LazyHtmlRender = lazyNamed(
 );
 const HtmlRender = (props: HtmlRenderDecoratorProps) =>
   createComponent(Suspense, {
+    get fallback() {
+      return createComponent(Skeleton.Root, {
+        label: t('documentLoading.message'),
+        get children() {
+          return createComponent(Skeleton.Text, { lines: 4, size: 'sm' });
+        },
+      });
+    },
     get children() {
       return createComponent(LazyHtmlRender, props);
     },

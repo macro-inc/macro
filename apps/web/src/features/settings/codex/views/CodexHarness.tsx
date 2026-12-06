@@ -10,11 +10,14 @@ import {
   useDisconnectCodex,
 } from '@queries/auth/codex';
 import { createSignal, Show, Suspense } from 'solid-js';
+import { SettingsActionSkeleton } from '../../components/settings-skeletons';
 import { CodexConnection } from '../components/CodexConnection';
 
 export function CodexHarness() {
   return (
-    <Suspense>
+    <Suspense
+      fallback={<SettingsActionSkeleton label="Loading Codex connection" />}
+    >
       <CodexHarnessContent />
     </Suspense>
   );
