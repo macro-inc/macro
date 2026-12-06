@@ -14,7 +14,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
 import { BitmapCanvas } from './bitmap-canvas';
 import { SlidePeers } from './peer-presence';
@@ -81,6 +81,19 @@ export function SlideRail(props: SlideRailProps) {
   const [menuSection, setMenuSection] = createSignal<string>();
   const [dropAt, setDropAt] = createSignal<number | null>(null);
   const isSelected = (id: number) => props.selectedIds.includes(id);
+  const shown = (i: number) => {
+    const slide = props.slides[i];
+    return !!slide && !props.slideHidden?.(slide.id);
+  };
+  /**
+   * The thumbnail Tab and F6 land on: the current slide's, or the first one
+   * shown when a collapsed section hides it (none: a section header takes
+   * the keyboard).
+   */
+  const entry = createMemo(() => {
+    if (shown(props.current)) return props.current;
+    return props.slides.findIndex((_, i) => shown(i));
+  });
 
   /** Thumbnails per row (1 in the rail). */
   const columns = () => {
@@ -113,7 +126,14 @@ export function SlideRail(props: SlideRailProps) {
         }
       : { ArrowUp: -1, ArrowDown: 1 };
     const mod = event.metaKey || event.ctrlKey;
-    if (event.key in step) {
+    if (
+      event.key === 'ContextMenu' ||
+      (event.shiftKey && event.key === 'F10')
+    ) {
+      // The menu key opens the current slide's menu (Hide, Duplicate, ...).
+      setMenuSection(undefined);
+      setMenuSlide(props.slides[props.current]);
+    } else if (event.key in step) {
       event.preventDefault();
       const to = Math.min(
         props.slides.length - 1,
@@ -266,8 +286,8 @@ export function SlideRail(props: SlideRailProps) {
                   data-testid="pptx-thumbnail"
                   aria-label={`Slide ${i() + 1}${slide.title ? `: ${slide.title}` : ''}${slide.hidden ? ', hidden' : ''}${props.selectedIds.length > 1 && isSelected(slide.id) ? ', selected' : ''}`}
                   aria-current={i() === props.current ? 'true' : undefined}
-                  tabIndex={i() === props.current ? 0 : -1}
-                  data-pptx-region-focus={i() === props.current || undefined}
+                  tabIndex={i() === entry() ? 0 : -1}
+                  data-pptx-region-focus={i() === entry() || undefined}
                   class="relative min-w-0 flex-1 overflow-hidden rounded-sm border-2 bg-page outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
                   classList={{
                     'border-accent': i() === props.current,
