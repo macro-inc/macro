@@ -10,11 +10,15 @@ exact developer shell, kache included):
     tooling/bazel-experiment/bench run all          # every scenario, canonical order
     tooling/bazel-experiment/bench run @current     # every scenario of one tool
 
-Each measured run appends one line to results/results.jsonl: scenario, tool,
+Each measured run adds one line to results/results.jsonl: scenario, tool,
 exact command, commit, wall/user/sys seconds, max RSS, exit code, loadavg and
 CPU pressure before/after, job cap, cache state, timestamp. A run's full output
 goes to the log dir (not checked in); a failed run keeps its last lines in the
 JSON line.
+
+The lines wait in the state dir until `bench run` ends and are appended to the
+results file then. The results file is tracked, and changing it mid-run would
+make every `nix develop` after it (run_local's included) copy the tree first.
 
 user/sys/max RSS come from wait4() on the measured shell: the CPU of every
 descendant it reaped, and the RSS of the largest single process. A Bazel build
@@ -29,6 +33,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import fnmatch
+import hashlib
 import json
 import os
 import platform
@@ -80,11 +85,11 @@ def cpu_pressure() -> float | None:
 
 
 def commit_info() -> dict:
-    dirty = sh("git status --porcelain -- . ':!tooling/bazel-experiment/results'")
+    # Tracked changes only: they are what makes `nix develop` copy the tree.
+    dirty = sh("git status --porcelain --untracked-files=no")
     return {
         "commit": sh("git rev-parse HEAD"),
         "commit_short": sh("git rev-parse --short=11 HEAD"),
-        "branch": sh("git rev-parse --abbrev-ref HEAD"),
         "dirty": bool(dirty),
     }
 
@@ -401,8 +406,27 @@ def run_runs(sc, args, session, ctx, cwd, env, runs, warmup, log_path, meta, ver
 
 
 def scrub(text: str) -> str:
-    """Keep machine paths (and the account name in them) out of the checked-in results."""
-    return text.replace(str(REPO), ".").replace(str(Path.home()), "~")
+    """Keep machine paths, the account name in them, and the host name out of the checked-in results."""
+    text = text.replace(str(REPO), ".").replace(str(Path.home()), "~")
+    return text.replace(os.uname().nodename, "host")
+
+
+def staged_results(results: Path) -> Path:
+    """Where a run's lines wait for the end of `bench run`: outside the tracked tree."""
+    key = hashlib.sha1(str(results.resolve()).encode()).hexdigest()[:8]
+    return STATE / f"results-staged-{key}.jsonl"
+
+
+def flush_results(results: Path) -> None:
+    """Append the staged lines (also any a crashed run left) to the results file."""
+    staged = staged_results(results)
+    if not staged.exists():
+        return
+    results.parent.mkdir(parents=True, exist_ok=True)
+    with results.open("a") as f:
+        f.write(staged.read_text())
+    staged.unlink()
+    print(f"results appended to {results}")
 
 
 def record(sc, args, session, ctx, cmd, meta, versions, machine, index, log_path, res, warm):
@@ -413,8 +437,8 @@ def record(sc, args, session, ctx, cmd, meta, versions, machine, index, log_path
         "warmup": warm,
         "run_index": index,
         "runs_planned": args.runs if args.runs is not None else sc.runs,
-        "command": scrub(cmd),
-        "cwd": scrub(str(ctx["CWD"]).replace(str(REPO), ".")),
+        "command": cmd,
+        "cwd": str(ctx["CWD"]),
         "description": sc.desc,
         "jobs": ctx["JOBS"],
         "session": session,
@@ -427,10 +451,11 @@ def record(sc, args, session, ctx, cmd, meta, versions, machine, index, log_path
     }
     if args.note:
         line["note"] = args.note
-    out = Path(args.results)
+    out = staged_results(Path(args.results))
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("a") as f:
-        f.write(json.dumps(line, sort_keys=False) + "\n")
+        # Scrub the whole line: collected output and log tails carry paths too.
+        f.write(scrub(json.dumps(line, sort_keys=False)) + "\n")
 
 
 def select(patterns: list[str]) -> list[Scenario]:
@@ -492,12 +517,18 @@ def main() -> None:
         "BAZEL_ROOT": os.environ.get("BAZEL_OUTPUT_USER_ROOT", str(STATE / "root")),
         "BAZEL": os.environ.get("BAZEL", str(HERE / "bazel")),
     }
+    if not args.dry_run and commit_info()["dirty"]:
+        print("warning: tracked files are changed, so every `nix develop` in this run copies the tree first; "
+              "commit them (results included) for clean numbers")
     failed = []
-    for sc in picked:
-        if not run_scenario(sc, args, session, ctx):
-            failed.append(sc.name)
-            if not args.keep_going and not args.dry_run:
-                break
+    try:
+        for sc in picked:
+            if not run_scenario(sc, args, session, ctx):
+                failed.append(sc.name)
+                if not args.keep_going and not args.dry_run:
+                    break
+    finally:
+        flush_results(Path(args.results))
     if failed:
         print(f"failed: {', '.join(failed)}")
         sys.exit(1)

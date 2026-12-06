@@ -23,6 +23,11 @@ shell. `BENCH_JOBS` (default 32) sets `CARGO_BUILD_JOBS`, Vitest's and
 nextest's workers. The Bazel side caps itself at 32 jobs in `.bazelrc`. Full
 output of every run goes to `~/.local/state/bazel-experiment/bench-logs/`.
 
+Commit before a run, results included. Any changed tracked file makes every
+`nix develop` in the run, `run_local`'s among them, copy the tree first (see
+below), and the harness warns. For the same reason a run's lines wait in the
+state dir and are appended to `results/results.jsonl` when `bench run` ends.
+
 Each line records: scenario, tool, cache state, exact command, commit, wall,
 user and sys seconds, max RSS, exit code, 1/5/15-minute load and CPU pressure
 before and after, job cap, versions, and a timestamp. A failed run keeps its
@@ -94,8 +99,8 @@ Edited files, picked from the workspace graph with `pick_crates.py`
   others).
 - `just check` runs with `CHECK_BASE=HEAD` and one edit each to the leaf and
   ts files, so its scope doesn't depend on how far the branch is from
-  `origin/main`. `results/results.jsonl` changes during the run and is in that
-  scope too.
+  `origin/main`. In the first `@current` session the results file was
+  untracked and in that scope too.
 - Fresh-worktree builds enter the new worktree's own dev shell (part of the
   time). The outer shell's `NIX_LDFLAGS` carries this worktree's path as an
   rpath, which reaches link lines.
@@ -106,7 +111,7 @@ Edited files, picked from the workspace graph with `pick_crates.py`
 - The kache store is shared and over its size limit (about 152 GB against
   107 GB) and evicting, and other sessions build at the same time. "Warm kache"
   therefore means "as warm as it was".
-- solaris has 96 threads and runs other agents' builds, so load stays high
+- The machine has 96 threads and runs other agents' builds, so load stays high
   (often 80–110 on the 1-minute average). Each line records load and CPU
   pressure. Compare medians at similar load, and read single runs with care.
 - The harness disables core dumps for everything it runs: an aborted Vitest
