@@ -171,6 +171,12 @@ export interface ChartSeriesOutline {
   formatCode?: string;
   /** Formats single points override `formatCode` with, per value. */
   pointFormatCodes?: (string | null)[];
+  /** Index of the series' plot in `ChartOutline.plots`. */
+  plot: number;
+  /** Scatter and bubble x values. */
+  x?: (number | null)[];
+  /** Bubble sizes. */
+  sizes?: (number | null)[];
   /** Explicit series color as `#RRGGBB`. */
   color?: string;
 }
@@ -184,6 +190,8 @@ export interface ChartOutline {
   dataLabels: boolean;
   categories: string[];
   series: ChartSeriesOutline[];
+  /** The chart's plots in document order (one, except for combinations). */
+  plots: ChartPlotOutline[];
   /** Whether setChartData/setChartType can rewrite it. */
   editable: boolean;
   /**
@@ -191,6 +199,14 @@ export interface ChartOutline {
    * formulas name one sheet's rows or columns: what setChartCells edits.
    */
   data?: ChartDataSource;
+}
+
+/** One plot of a chart: a combination has several. */
+export interface ChartPlotOutline {
+  kind: ChartKind;
+  grouping?: ChartGrouping;
+  /** Drawn against a second pair of axes. */
+  secondaryAxis: boolean;
 }
 
 /** Where a chart's data lives in its embedded workbook. */
@@ -213,8 +229,16 @@ export interface ChartDataRanges {
 export interface ChartSeriesRange {
   /** The name's cell (absent for a name the chart holds itself). */
   name?: string;
-  /** The values: one row or column, as long as the categories. */
+  /** The values (y values of scatter and bubble series): one row or column,
+   * as long as the categories. */
   values: string;
+  /** A scatter or bubble series' x values. */
+  x?: string;
+  /** A bubble series' sizes. */
+  sizes?: string;
+  /** The chart's series this range is for (0-based, plot order), so it keeps
+   * its plot when an earlier series is removed; absent for a new series. */
+  series?: number;
 }
 
 /** A formula's calculated result. */
