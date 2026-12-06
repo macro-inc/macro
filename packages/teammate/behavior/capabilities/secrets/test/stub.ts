@@ -184,6 +184,27 @@ const slotsOf = (secret: ItemSecret): Slots =>
         fields: [],
       };
 
+/** What the agent sends to post a request card. */
+const CredentialAsk = z.object({
+  channelId: z.string().min(1),
+  need: z.enum(['login', 'card', 'code', 'api_key']),
+  host: z.string().nullable(),
+  purpose: z.string().min(1).max(500),
+});
+
+/** A request card the agent posted, and what came of it. */
+type Card = z.infer<typeof CredentialAsk> & {
+  readonly requestId: string;
+  status: 'open' | 'answered' | 'pending_review' | 'declined' | 'expired';
+  item: {
+    readonly teamId: string;
+    readonly itemId: string;
+    readonly kind: ItemKind;
+    readonly version: number;
+  } | null;
+  readonly expiresAt: string;
+};
+
 export const stubVault = ({
   clock,
   teamId,
@@ -198,6 +219,17 @@ export const stubVault = ({
 }) => {
   const items = new Map<string, Item>();
   const grants = new Map<string, Grant>();
+  const cards = new Map<string, Card>();
+  /** Conversations the agent isn't in: a card there is refused as not found. */
+  const outside = new Set<string>();
+  /** How many more new cards the vault takes before it rate-limits. */
+  const cardBudget = { left: Number.POSITIVE_INFINITY };
+  const cardState = ({ requestId, status, item, expiresAt }: Card) => ({
+    requestId,
+    status,
+    item,
+    expiresAt,
+  });
   const requests = new Map<string, Request>();
   const revisions = new Map<string, number>();
   const operations = new Map<string, Written>();
@@ -410,6 +442,42 @@ export const stubVault = ({
       });
     }
 
+    if (parts[0] === 'credential-requests') {
+      if (parts.length === 1 && method === 'POST') {
+        const parsed = CredentialAsk.safeParse(await body(request));
+        if (!parsed.success) return refuse('invalid_request');
+        const ask = parsed.data;
+        if (outside.has(ask.channelId)) return refuse('not_found');
+        // One open card per need and host in a channel: asking again answers with it.
+        const open = [...cards.values()].find(
+          (card) =>
+            card.status === 'open' &&
+            card.channelId === ask.channelId &&
+            card.need === ask.need &&
+            card.host === ask.host
+        );
+        if (open !== undefined) return json(200, cardState(open));
+        if (cardBudget.left <= 0) return refuse('rate_limited', 90_000);
+        cardBudget.left -= 1;
+        const card: Card = {
+          requestId: newId(),
+          ...ask,
+          status: 'open',
+          item: null,
+          expiresAt: isoText(clock.now().add({ hours: 24 })),
+        };
+        cards.set(card.requestId, card);
+        return json(201, cardState(card));
+      }
+      if (parts.length === 2 && method === 'GET') {
+        const card = cards.get(decodeURIComponent(parts[1] ?? ''));
+        return card === undefined
+          ? refuse('not_found')
+          : json(200, cardState(card));
+      }
+      return refuse('not_found');
+    }
+
     if (parts[0] !== 'items' || parts[1] === undefined)
       return refuse('not_found');
     const itemId = decodeURIComponent(parts[1]);
@@ -576,6 +644,28 @@ export const stubVault = ({
     fetch: handle,
     calls,
     flags,
+    /** The request cards the agent posted, by id. */
+    cards,
+    outside,
+    cardBudget,
+    /** A person answers card `requestId` with the item `itemId`: the agent gets its handle only. */
+    answerCard: (requestId: string, itemId: string) => {
+      const card = cards.get(requestId);
+      const item = items.get(itemId);
+      if (card === undefined || item === undefined) return;
+      card.status = 'answered';
+      card.item = {
+        teamId: item.teamId,
+        itemId: item.id,
+        kind: item.kind,
+        version: item.version,
+      };
+    },
+    /** Card `requestId` ends unanswered. */
+    endCard: (requestId: string, status: 'declined' | 'expired') => {
+      const card = cards.get(requestId);
+      if (card !== undefined) card.status = status;
+    },
     /** An item someone else made: shared with the agent only if the owner does so. */
     add: (item: {
       readonly name: string;

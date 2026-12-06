@@ -23,6 +23,7 @@ import {
   untrack,
   useContext,
 } from 'solid-js';
+import type { PptxFontSource } from '../../core/font-source';
 import type { Swatch } from '../../core/palette';
 import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
@@ -95,10 +96,10 @@ export interface RibbonEnv {
   notesVisible: () => boolean;
   toggleNotes: () => void;
   download: () => void;
+  /** The fonts the font picker lists, beside the theme's. */
+  fontSource: PptxFontSource;
   /** Gives the keyboard back to the text being edited, or else the slide. */
   refocus: () => void;
-  /** Fonts picked recently, most recent first. */
-  recentFonts: () => string[];
   /** Extra tabs (tables, charts) contributed by the view. */
   extraTabs?: () => RibbonTab[];
   /** Header & Footer, slide size, and sections (dialogs and section view state). */
@@ -246,6 +247,7 @@ export function Ribbon(props: {
       <div
         class="flex shrink-0 flex-col border-edge-muted border-b bg-panel"
         data-testid="pptx-toolbar"
+        data-pptx-region="ribbon"
         onPointerDown={holdFocus}
         onMouseDown={holdFocus}
       >
@@ -263,6 +265,7 @@ export function Ribbon(props: {
                   type="button"
                   role="tab"
                   aria-selected={current()?.id === tab.id}
+                  data-pptx-region-focus={current()?.id === tab.id || undefined}
                   data-testid={`pptx-tab-${tab.id}`}
                   class="relative h-8 shrink-0 whitespace-nowrap px-2.5 font-medium text-xs"
                   classList={{

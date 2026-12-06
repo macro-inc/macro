@@ -390,9 +390,9 @@ pub struct ComputerOffer {
     pub sold_out: bool,
 }
 
-/// Why a purchase was refused, as a stable code the buy and add-agent dialogs
-/// show their own way. One vocabulary for `/team/computers` and
-/// `/team_agents`.
+/// Why a computer's purchase or release was refused, as a stable code the
+/// buy, add-agent and remove-agent paths handle their own way. One
+/// vocabulary for `/team/computers` and `/team_agents`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::Display, strum::AsRefStr)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
@@ -405,6 +405,8 @@ pub enum PurchaseRefusalCode {
     /// An earlier request with the same purchase key is still under way;
     /// retry with that key.
     InviteInProgress,
+    /// A runtime update or its recovery holds the computer; retry shortly.
+    ComputerBusy,
 }
 
 /// An agent teammate's computer as the team roster sees it.
@@ -571,8 +573,8 @@ impl Computer {
             && match self.state.phase {
                 Phase::Running => {
                     self.hibernated_at.is_none()
-                        && !self.state.macrod_connected
-                        && self.state.macrod_misses >= 1
+                        && !self.state.daemon_connected
+                        && self.state.daemon_misses >= 1
                 }
                 Phase::Crashed { retry: Some(_), .. } => true,
                 // Restarting after a crash, or a boot whose macrod has
@@ -580,7 +582,7 @@ impl Computer {
                 // reads Starting; so does a power-on or a move with no crash
                 // inside the window.
                 Phase::Booting => {
-                    self.state.macrod_misses >= 1
+                    self.state.daemon_misses >= 1
                         || self
                             .state
                             .recent_crashes

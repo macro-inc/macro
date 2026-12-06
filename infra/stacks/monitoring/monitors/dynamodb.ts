@@ -26,13 +26,14 @@ ${notify({ pages: false })}`,
 });
 
 // https://us5.datadoghq.com/monitors/16917574
-// connection-gateway-table-prod reads normally peak around 27 units an hour
-// (week to 2026-10-29) without throttling, so 10/20 fired on ordinary traffic.
+// Not the connection-gateway tables: they are on-demand (PAY_PER_REQUEST), so
+// consumed reads have no provisioned limit to approach, and their ordinary
+// traffic crossed 40/60 without a single throttled read.
 adopted('dynamodb-read-capacity', {
   name: 'Dynamodb ConsumedReadCapacityUnits High for {{tablename.name}}',
   type: 'query alert',
   query:
-    'avg(last_1h):avg:aws.dynamodb.consumed_read_capacity_units{*} by {tablename} > 60',
+    'avg(last_1h):avg:aws.dynamodb.consumed_read_capacity_units{tablename NOT IN (connection-gateway-table-prod-b7d67f7,connection-gateway-table-dev-f2b369a)} by {tablename} > 60',
   message: `DynamoDB table {{tablename.name}} is consuming {{value}} read capacity units.
 
 ${notify({ pages: false })}`,

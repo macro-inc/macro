@@ -291,9 +291,7 @@ export function sharePermissionFromCallRecord(
 }
 
 export function fetchCallSharePermission(callId: string) {
-  return callServiceClient
-    .getCallRecord(callId)
-    .then((result) => result.map(sharePermissionFromCallRecord));
+  return callServiceClient.getCallSharePermissions(callId);
 }
 
 /** The `sharePermission` patch that shares a call with the team, or revokes it. */

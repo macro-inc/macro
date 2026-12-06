@@ -370,7 +370,7 @@ function BackgroundStylesMenu(props: { master: MasterView }) {
             testId="pptx-master-background-reset"
             onClick={() => {
               close();
-              env.commands.setBackground(null);
+              fireAndForget(env.commands.setBackground(null), 'pptx-editor');
             }}
           />
         </div>
