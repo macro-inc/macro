@@ -59,14 +59,20 @@ export function peopleBeforeAgents<T>(
   );
 }
 
-/** A menu's row limit applies to its people; its few agents always stay listed. */
+/**
+ * A menu's row limit applies to its people; its few agents always stay
+ * listed, and so do the people `keep` picks out, such as a bounded section.
+ */
 export function capPeople<T>(
   rows: readonly T[],
   id: (row: T) => string,
-  limit: number
+  limit: number,
+  keep: (id: string) => boolean = () => false
 ): T[] {
   let people = 0;
-  return rows.filter((row) => isBotPrincipalId(id(row)) || people++ < limit);
+  return rows.filter(
+    (row) => isBotPrincipalId(id(row)) || keep(id(row)) || people++ < limit
+  );
 }
 
 /**

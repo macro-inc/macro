@@ -23,6 +23,11 @@ import {
   type AboutNeeds,
   aboutCapabilities,
 } from './capabilities/about/index.ts';
+import { approvalsContext } from './capabilities/approvals/context.ts';
+import {
+  type Needs as ApprovalsNeeds,
+  approvalsCapabilities,
+} from './capabilities/approvals/index.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import type { CallSessions } from './capabilities/calls/brain.ts';
@@ -42,8 +47,13 @@ import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
+import {
+  counted,
+  restartPending,
+  wakesBusy,
+} from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
-import { repositoryOf } from './capabilities/heartbeat/live.ts';
+import { repositoryOf, restartPortsOf } from './capabilities/heartbeat/live.ts';
 import {
   nextWakeReporter,
   type ReportNextWake,
@@ -132,6 +142,10 @@ import { unclaimed } from './context/own.ts';
 import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
 import { showAbout } from './events/handlers/about.ts';
+import {
+  approvalsHandlers,
+  noteApprovals,
+} from './events/handlers/approvals.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -160,6 +174,7 @@ import { credentialsSources } from './events/sources/credentials.ts';
 import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
+import { secretsSources } from './events/sources/secrets.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -235,6 +250,19 @@ export const assistant = (
       days: base.config.keep.detailDays,
     }),
     restart,
+    // What a restart onto landed code waits for: every wake (a job's run is
+    // one), and a call, whose process outlives a restart but reaches Macro
+    // and its speech through this process's relay. `calls` is made below;
+    // this runs only once it is.
+    busy: [
+      async () => wakesBusy(await steerOn.running.all()),
+      async () => {
+        const joins = await calls.decorations.calls.watcher.ports.joins();
+        return joins.length === 0
+          ? undefined
+          : `${counted(joins.length, 'call')} live`;
+      },
+    ],
   });
   // The one committer of what the library writes to the repository (jobs,
   // digests, each area's records; never the agent's own changes, which it
@@ -316,6 +344,8 @@ export const assistant = (
     clock: base.clock,
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const approvals = approvalsContext(base, scheduled.decorations.schedules);
+  const secretsEvents = secretsSources(secrets.decorations);
   // A value the browser reads in this process (saveToVault) is stored here.
   const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
@@ -330,8 +360,21 @@ export const assistant = (
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
-  // Answers to brain migrations are committed under the same git lock.
-  const migrations = migrationsContext(base, repository);
+  // Answers to brain migrations are committed under the same git lock, and
+  // the agent restarts onto them once nothing runs, as onto a landing.
+  const migrations = migrationsContext(
+    base,
+    repository,
+    heartbeat.decorations.heartbeat.restart === undefined
+      ? undefined
+      : restartPending(
+          restartPortsOf({
+            ...base,
+            ...heartbeat.decorations,
+            schedules: scheduled.decorations.schedules,
+          })
+        )
+  );
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
@@ -419,6 +462,7 @@ export const assistant = (
     screen: screen.decorations.screen,
     skills: skills.decorations.skills,
     credits: creditsTold,
+    own,
   });
   const built = behavior()
     .decorate(base)
@@ -462,6 +506,8 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
+    // Before chat and the mailbox: their sends check contact_outsider through it.
+    .use(approvals)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -503,7 +549,10 @@ export const assistant = (
     .use(screenHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled))
+    .use(secretsEvents)
+    .use(secretsHandlers(scheduled, secretsEvents))
+    .use(approvalsCapabilities)
+    .use(approvalsHandlers(scheduled))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)
@@ -546,6 +595,7 @@ export const assistant = (
           PeopleContext &
           ChatContext &
           SecretsNeeds &
+          ApprovalsNeeds &
           SkillsContext &
           SteerNeeds &
           AboutNeeds &
@@ -557,6 +607,7 @@ export const assistant = (
         showJobs,
         showPeople,
         noteAccess,
+        noteApprovals,
         showSkills,
       ])
     );

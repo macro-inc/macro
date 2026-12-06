@@ -7,17 +7,13 @@ import {
   useContext,
 } from 'solid-js';
 import type { PasswordDraft } from '../../passwords/core/types';
+import type { ApprovalRequestState } from '../core/approval';
 import type {
   CredentialRequestState,
   VaultPickerPage,
   VaultPickerQuery,
 } from '../core/request';
 
-/**
- * Why a request call failed. `forbidden`: the viewer may not answer (the
- * server's 403). `gone`: the request no longer exists. `failed`: anything
- * else, worth trying again.
- */
 /**
  * Why an answer or a decline didn't land: not the viewer's to answer (or the
  * agent is no longer on the team), gone, already settled (answered with
@@ -76,6 +72,19 @@ export type AgentRequestsContext = {
     draft: PasswordDraft,
     operationId: string
   ): Promise<Result<SavedItem, 'failed'>>;
+  /** An approval request's live state for the viewer; call under the consuming owner. */
+  createApprovalState(
+    requestId: Accessor<string>
+  ): Accessor<Read<ApprovalRequestState>>;
+  /** Approve what the agent asked to do. Repeating it is safe. */
+  approve(
+    requestId: string
+  ): Promise<Result<ApprovalRequestState, RequestFailure>>;
+  declineApproval(
+    requestId: string
+  ): Promise<Result<ApprovalRequestState, RequestFailure>>;
+  /** Where an approval's screenshot loads from, at the card's size. */
+  screenshotUrl(fileId: string): string;
   /** Enroll a verification-code seed on an item just created. */
   setTotp(itemId: string, key: string): Promise<Result<void, 'failed'>>;
   loadLogo(domain: string): Promise<string | undefined>;
