@@ -65,9 +65,8 @@ pub trait ImageSource {
 const FIT_BELOW: f64 = 0.5;
 
 /// A stretched picture drawn unrotated and downscaled, as a copy of a
-/// version resampled to its exact drawn pixel size, placed on whole device
-/// pixels; `None` when it is rotated, flipped, enlarged, or the raster size
-/// is unknown.
+/// version resampled onto the device pixels it covers; `None` when it is
+/// rotated, flipped, enlarged, or the raster size is unknown.
 fn fitted_paint(
     img: &ImageFill,
     part: &str,
@@ -88,21 +87,26 @@ fn fitted_paint(
     let top = (w.d * f64::from(dest.y) + w.f) * ppp;
     let right = (w.a * f64::from(dest.right()) + w.e) * ppp;
     let bottom = (w.d * f64::from(dest.bottom()) + w.f) * ppp;
-    let (x0, y0) = (left.round(), top.round());
-    let (pw, ph) = (
-        (right.round() - x0).max(1.0),
-        (bottom.round() - y0).max(1.0),
-    );
+    // Every device pixel the picture touches, whole, and the crop widened to
+    // match: each fitted pixel is then one device pixel, sampled where the
+    // picture really lies (rounding its edges instead moved and stretched
+    // it by up to a pixel, which blurred fine detail against the source).
+    // The picture's outline still clips the edge pixels.
+    let (x0, y0) = (left.floor(), top.floor());
+    let (pw, ph) = ((right.ceil() - x0).max(1.0), (bottom.ceil() - y0).max(1.0));
     let (src_w, src_h) = (f64::from(sx1 - sx0), f64::from(sy1 - sy0));
-    if pw / src_w >= FIT_BELOW || ph / src_h >= FIT_BELOW || pw > 16384.0 || ph > 16384.0 {
+    // Source pixels per device pixel.
+    let (kx, ky) = (src_w / (right - left), src_h / (bottom - top));
+    if 1.0 / kx >= FIT_BELOW || 1.0 / ky >= FIT_BELOW || pw > 16384.0 || ph > 16384.0 {
         return None;
     }
-    let image = images.fitted(
-        part,
-        &img.effects,
-        [sx0, sy0, sx1 - sx0, sy1 - sy0],
-        (pw as u32, ph as u32),
-    )?;
+    let crop = [
+        (f64::from(sx0) - (left - x0) * kx) as f32,
+        (f64::from(sy0) - (top - y0) * ky) as f32,
+        (pw * kx) as f32,
+        (ph * ky) as f32,
+    ];
+    let image = images.fitted(part, &img.effects, crop, (pw as u32, ph as u32))?;
     // Device pixels back to slide points, past the one-pixel border.
     let transform = Affine::translate(x0 / ppp, y0 / ppp)
         .pre_concat(&Affine::scale(1.0 / ppp, 1.0 / ppp))
@@ -538,3 +542,6 @@ pub fn shade_paint(p: Paint, factor: f32, lighten: bool) -> Paint {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod test;
