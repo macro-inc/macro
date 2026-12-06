@@ -342,6 +342,16 @@ pub trait RuntimeUpdates: Send + Sync {
         id: Uuid,
     ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, Self::Err>> + Send;
 
+    /// Clear the hold of request `id`, which ended
+    /// [`RuntimeUpdateOutcome::NeedsOperator`]: stamp `cleared_at`, so it no
+    /// longer holds its computer against moves, image upgrades and the
+    /// rollout. Clearing a cleared hold again answers
+    /// [`RuntimeUpdateHoldCleared::Cleared`].
+    fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<RuntimeUpdateHoldCleared, Self::Err>> + Send;
+
     /// Under the lease that holds request `id`: record that what its
     /// computer runs is unknown (no release). For a request an earlier
     /// lease may have run on the guest before its outcome was lost: the
@@ -392,6 +402,18 @@ pub enum RuntimeUpdateAbandoned {
     Started,
 }
 
+/// What clearing a runtime update's hold found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUpdateHoldCleared {
+    /// Its hold is cleared: now, or by an earlier clear this repeats.
+    Cleared,
+    /// No such update.
+    NotFound,
+    /// It holds nothing to clear: still pending (`None`), or it ended
+    /// with another outcome.
+    NotHeld(Option<RuntimeUpdateOutcome>),
+}
+
 /// What an operator's request for one computer's runtime update did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeUpdateRequested {
@@ -429,6 +451,15 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
         &self,
         id: Uuid,
     ) -> impl Future<Output = Result<RuntimeUpdateAbandoned, crate::domain::service::ComputerError>> + Send;
+
+    /// Clear `id`'s operator hold
+    /// ([`RuntimeUpdates::clear_runtime_update_hold`]).
+    fn clear_hold(
+        &self,
+        id: Uuid,
+    ) -> impl Future<
+        Output = Result<RuntimeUpdateHoldCleared, crate::domain::service::ComputerError>,
+    > + Send;
 }
 
 /// A host's fixed guest runtime update operation.

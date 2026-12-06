@@ -488,6 +488,13 @@ async function serve(
         Transferable[],
       ];
     })
+    .with({ kind: 'textCharacters' }, ({ docKey }) => {
+      const text = documentFor(docKey).textCharacters();
+      return [{ id, ok: true, kind: 'text', text }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
     .with({ kind: 'fontResolution' }, ({ docKey, families }) => {
       const fonts = JSON.parse(
         documentFor(docKey).fontResolution(JSON.stringify(families))

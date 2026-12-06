@@ -6,6 +6,7 @@ use super::{
         DocumentService,
         editing::{EditUsage, EditingWorkerService, EditorName},
     },
+    rendered_images::{RenderedImageStore, StoredImage},
 };
 use ai_billing::domain::admission::{AiAdmissionError, AiAdmissionService};
 use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
@@ -201,33 +202,11 @@ pub enum CanvasError {
     Failed(anyhow::Error),
 }
 
-/// A rendered Canvas PNG kept in static file storage.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredCanvasImage {
-    /// Static file id.
-    pub file_id: String,
-    /// Permanent URL of the image bytes.
-    pub url: String,
-}
-
-/// Keeps rendered Canvas images as static files owned by the caller.
-// async_trait: the router holds the store as `Arc<dyn CanvasImageStore>`.
-#[async_trait::async_trait]
-pub trait CanvasImageStore: Send + Sync + 'static {
-    /// Store PNG bytes for `owner` and return where they live.
-    async fn save_png(
-        &self,
-        owner: &MacroUserIdStr<'static>,
-        name: &str,
-        png: Vec<u8>,
-    ) -> anyhow::Result<StoredCanvasImage>;
-}
-
 /// A render whose image was stored rather than returned inline.
 #[derive(Debug)]
 pub struct StoredCanvasRender {
     /// The stored PNG.
-    pub image: StoredCanvasImage,
+    pub image: StoredImage,
     /// The render's metadata; its `model_media` is empty.
     pub render: CanvasRender,
 }
@@ -414,7 +393,7 @@ impl<D: CanvasDocumentLookup, W: EditingWorkerService> CanvasService<D, W> {
         actor: Option<&str>,
         item_ids: Option<Vec<String>>,
         crop: Option<CanvasBounds>,
-        images: &dyn CanvasImageStore,
+        images: &dyn RenderedImageStore,
     ) -> Result<StoredCanvasRender, CanvasError> {
         use base64::Engine as _;
         let document_id = receipt.entity().entity_id.clone();
