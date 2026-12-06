@@ -489,10 +489,10 @@ function Chip(props: { label: string }) {
 // flow, which re-links and backfills.
 function DisabledPrimaryRow(props: { email: string; onEnable: () => void }) {
   return (
-    <SettingsSurface class="flex flex-wrap items-center justify-between gap-3 min-h-14 px-4 py-3">
-      <div class="min-w-0 flex flex-1 basis-64 items-center gap-3">
-        <ProviderIcon provider="GMAIL" />
-        <div class="min-w-0 flex flex-col gap-0.5">
+    <SettingsSurface class="flex items-center gap-3 min-h-14 px-4 py-3">
+      <ProviderIcon provider="GMAIL" />
+      <div class="min-w-0 flex flex-1 flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex flex-1 basis-52 flex-col gap-0.5">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
             <span class="ph-no-capture max-w-full text-sm font-medium truncate text-ink-muted">
               {props.email}
@@ -502,10 +502,10 @@ function DisabledPrimaryRow(props: { email: string; onEnable: () => void }) {
           </div>
           <span class="text-xs text-ink-muted">Sync disabled</span>
         </div>
+        <Button variant="secondary" size="md" onClick={props.onEnable}>
+          Enable
+        </Button>
       </div>
-      <Button variant="secondary" size="md" onClick={props.onEnable}>
-        Enable
-      </Button>
     </SettingsSurface>
   );
 }
@@ -514,7 +514,7 @@ function ProviderIcon(props: { provider: EmailLink['provider'] }) {
   return (
     <span
       aria-hidden="true"
-      class="flex size-9 shrink-0 items-center justify-center [&_svg]:size-6"
+      class="flex size-9 shrink-0 items-center justify-center self-start [&_svg]:size-6"
     >
       <Switch fallback={<EnvelopeIcon />}>
         <Match when={props.provider === 'OUTLOOK'}>
@@ -539,12 +539,29 @@ function InboxRow(props: {
   onRemove: () => void;
   onTurnOffCalendar: () => void;
 }) {
+  // Alone, the borderless Remove lines its label up with the text above it.
+  const removeLeads = () => {
+    const { link } = props;
+    const imap = link.provider === 'IMAP';
+    const turnsOffCalendar =
+      props.isOwn &&
+      !imap &&
+      (!link.needs_calendar_permission || link.has_calendar_data);
+    return !(
+      link.needs_reauth ||
+      (!imap && link.needs_calendar_permission) ||
+      turnsOffCalendar ||
+      (props.isOwn && imap) ||
+      ENABLE_INBOX_RESYNC
+    );
+  };
   return (
     <SettingsSurface class="flex flex-col">
-      <div class="flex flex-wrap items-center justify-between gap-3 min-h-14 py-3 px-4">
-        <div class="min-w-0 flex flex-1 basis-64 items-center gap-3">
-          <ProviderIcon provider={props.link.provider} />
-          <div class="min-w-0 flex flex-col gap-0.5">
+      <div class="flex items-center gap-3 min-h-14 py-3 px-4">
+        <ProviderIcon provider={props.link.provider} />
+        {/* Actions that don't fit wrap under the text, at its left edge. */}
+        <div class="min-w-0 flex flex-1 flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex flex-1 basis-52 flex-col gap-0.5">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <span class="ph-no-capture max-w-full text-sm font-medium truncate">
                 {props.link.email_address}
@@ -631,111 +648,112 @@ function InboxRow(props: {
               </Show>
             </div>
           </div>
-        </div>
-        <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
-          <Show
-            when={
-              props.link.needs_reauth &&
-              (props.link.provider !== 'IMAP' || props.isOwn)
-            }
-          >
-            <Button
-              variant="primary"
-              size="md"
-              onClick={props.onReconnect}
-              aria-label={`Reconnect ${props.link.email_address}`}
+          <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
+            <Show
+              when={
+                props.link.needs_reauth &&
+                (props.link.provider !== 'IMAP' || props.isOwn)
+              }
             >
-              Reconnect
-            </Button>
-          </Show>
-          {/* A delegate can't reconnect an IMAP inbox: the password is the
+              <Button
+                variant="primary"
+                size="md"
+                onClick={props.onReconnect}
+                aria-label={`Reconnect ${props.link.email_address}`}
+              >
+                Reconnect
+              </Button>
+            </Show>
+            {/* A delegate can't reconnect an IMAP inbox: the password is the
               owner's. */}
-          <Show
-            when={
-              props.link.needs_reauth &&
-              props.link.provider === 'IMAP' &&
-              !props.isOwn
-            }
-          >
-            <span class="text-xs text-ink-muted">
-              Ask the inbox owner to reconnect.
-            </span>
-          </Show>
-          {/* Explicitly enabling calendar also restores mailbox access when
-              the Google grant has expired. */}
-          <Show
-            when={
-              props.link.provider !== 'IMAP' &&
-              props.link.needs_calendar_permission
-            }
-          >
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={props.onEnableCalendar}
-              aria-label={`Enable calendar for ${props.link.email_address}`}
+            <Show
+              when={
+                props.link.needs_reauth &&
+                props.link.provider === 'IMAP' &&
+                !props.isOwn
+              }
             >
-              Enable calendar
-            </Button>
-          </Show>
-          {/* Only the owner sees this: turning calendar off deletes the
+              <span class="text-xs text-ink-muted">
+                Ask the inbox owner to reconnect.
+              </span>
+            </Show>
+            {/* Explicitly enabling calendar also restores mailbox access when
+              the Google grant has expired. */}
+            <Show
+              when={
+                props.link.provider !== 'IMAP' &&
+                props.link.needs_calendar_permission
+              }
+            >
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={props.onEnableCalendar}
+                aria-label={`Enable calendar for ${props.link.email_address}`}
+              >
+                Enable calendar
+              </Button>
+            </Show>
+            {/* Only the owner sees this: turning calendar off deletes the
               inbox's calendar data, which a delegate must not do. Offered
               whenever that data exists, not only while the grant satisfies
               today's capability check — an inbox synced under an earlier scope
               set still has events to remove. */}
-          <Show
-            when={
-              props.isOwn &&
-              props.link.provider !== 'IMAP' &&
-              (!props.link.needs_calendar_permission ||
-                props.link.has_calendar_data)
-            }
-          >
-            <Tooltip label="Turn off calendar">
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                onClick={props.onTurnOffCalendar}
-                aria-label={`Turn off calendar for ${props.link.email_address}`}
-              >
-                <CalendarSlashIcon class="size-4" />
-              </Button>
-            </Tooltip>
-          </Show>
-          <Show when={props.isOwn && props.link.provider === 'IMAP'}>
-            <ImapMailboxSettings
-              linkId={props.link.id}
-              emailAddress={props.link.email_address}
-              onReconnect={props.onReconnect}
-            />
-          </Show>
-          <Show when={ENABLE_INBOX_RESYNC}>
-            <Tooltip label="Force sync">
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                disabled={
-                  props.resyncing ||
-                  (ENABLE_INBOX_SYNC_STATUS &&
-                    props.link.sync_status === SyncStatus.SYNCING)
-                }
-                onClick={props.onResync}
-                aria-label={`Force sync ${props.link.email_address}`}
-              >
-                <ArrowsClockwiseIcon class="size-4" />
-              </Button>
-            </Tooltip>
-          </Show>
-          <Tooltip label="Remove inbox">
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={props.onRemove}
-              aria-label={`Remove ${props.link.email_address}`}
+            <Show
+              when={
+                props.isOwn &&
+                props.link.provider !== 'IMAP' &&
+                (!props.link.needs_calendar_permission ||
+                  props.link.has_calendar_data)
+              }
             >
-              Remove
-            </Button>
-          </Tooltip>
+              <Tooltip label="Turn off calendar">
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  onClick={props.onTurnOffCalendar}
+                  aria-label={`Turn off calendar for ${props.link.email_address}`}
+                >
+                  <CalendarSlashIcon class="size-4" />
+                </Button>
+              </Tooltip>
+            </Show>
+            <Show when={props.isOwn && props.link.provider === 'IMAP'}>
+              <ImapMailboxSettings
+                linkId={props.link.id}
+                emailAddress={props.link.email_address}
+                onReconnect={props.onReconnect}
+              />
+            </Show>
+            <Show when={ENABLE_INBOX_RESYNC}>
+              <Tooltip label="Force sync">
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  disabled={
+                    props.resyncing ||
+                    (ENABLE_INBOX_SYNC_STATUS &&
+                      props.link.sync_status === SyncStatus.SYNCING)
+                  }
+                  onClick={props.onResync}
+                  aria-label={`Force sync ${props.link.email_address}`}
+                >
+                  <ArrowsClockwiseIcon class="size-4" />
+                </Button>
+              </Tooltip>
+            </Show>
+            <Tooltip label="Remove inbox">
+              <Button
+                variant="ghost"
+                size="md"
+                class={removeLeads() ? '-ml-2' : undefined}
+                onClick={props.onRemove}
+                aria-label={`Remove ${props.link.email_address}`}
+              >
+                Remove
+              </Button>
+            </Tooltip>
+          </div>
         </div>
       </div>
       <InboxSettingsOperations linkId={props.link.id} />
