@@ -219,7 +219,10 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   const row = page.getByTestId('pptx-ribbon-row');
   const first = row.getByRole('group', { name: 'Clipboard', exact: true });
   const last = row.getByRole('group', { name: 'Editing', exact: true });
-  const stepped = row.locator('[role="group"]:not([data-level="0"])');
+  // Ribbon groups only (a combobox is a group too).
+  const stepped = row.locator(
+    '[role="group"][data-level]:not([data-level="0"])'
+  );
   await expect(stepped).toHaveCount(0);
   // Full size: Paste is a large button, and groups show their names.
   await expect(first).toContainText('Clipboard');
