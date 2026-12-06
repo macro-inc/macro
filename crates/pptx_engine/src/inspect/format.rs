@@ -1,0 +1,167 @@
+//! The effective formatting the Format panes show: a shape's fill kind,
+//! outline and text box, and a slide's background, resolved through the
+//! slide, layout, master and theme (style references included) exactly as
+//! the renderer draws them, in the terms `setFill`, `setLine`, `formatBody`
+//! and `setBackground` take.
+
+use serde::Serialize;
+
+use crate::model::fill::{Fill, LineEndKind, LineProps, preset_dash};
+use crate::model::presentation::SlideContext;
+use crate::model::shape::background_fill;
+use crate::model::text::{Autofit, BodyProps};
+use crate::xml::Ns;
+
+/// Dash presets as `setLine` names them.
+const DASHES: [&str; 11] = [
+    "solid",
+    "dot",
+    "dash",
+    "lgDash",
+    "dashDot",
+    "lgDashDot",
+    "lgDashDotDot",
+    "sysDash",
+    "sysDot",
+    "sysDashDot",
+    "sysDashDotDot",
+];
+
+/// What kind of paint a fill is: `none`, `solid`, `gradient`, `pattern`,
+/// `picture`, or `group` (the enclosing group's fill).
+pub fn fill_kind(fill: &Fill) -> &'static str {
+    match fill {
+        Fill::None => "none",
+        Fill::Solid(_) => "solid",
+        Fill::Gradient(_) => "gradient",
+        Fill::Pattern { .. } => "pattern",
+        Fill::Image(_) => "picture",
+        Fill::Group => "group",
+    }
+}
+
+/// `#RRGGBB` of a solid or pattern fill, or of a gradient's first stop.
+pub fn fill_color(fill: &Fill) -> Option<String> {
+    let c = fill.representative_color()?;
+    let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Some(format!("#{:02X}{:02X}{:02X}", ch(c.r), ch(c.g), ch(c.b)))
+}
+
+/// A shape's effective outline.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineOutline {
+    /// The outline paints nothing (`setLine` with `none`).
+    pub none: bool,
+    /// Paint kind, as for fills.
+    pub kind: &'static str,
+    /// `#RRGGBB` of a solid outline (a gradient's first stop, a pattern's
+    /// foreground).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Width in points.
+    pub width: f32,
+    /// Dash preset (`solid`, `sysDot`, `dash`...), or `custom`.
+    pub dash: &'static str,
+    /// Start arrowhead: `none`, `triangle`, `stealth`, `diamond`, `oval`, `arrow`.
+    pub head: &'static str,
+    /// End arrowhead, as `head`.
+    pub tail: &'static str,
+}
+
+fn end_name(kind: Option<LineEndKind>) -> &'static str {
+    match kind {
+        None | Some(LineEndKind::None) => "none",
+        Some(LineEndKind::Triangle) => "triangle",
+        Some(LineEndKind::Stealth) => "stealth",
+        Some(LineEndKind::Diamond) => "diamond",
+        Some(LineEndKind::Oval) => "oval",
+        Some(LineEndKind::Arrow) => "arrow",
+    }
+}
+
+fn dash_name(dash: &Option<Vec<f32>>) -> &'static str {
+    match dash {
+        None => "solid",
+        Some(pattern) => DASHES
+            .iter()
+            .find(|name| preset_dash(name).as_ref() == Some(pattern))
+            .copied()
+            .unwrap_or("custom"),
+    }
+}
+
+/// The outline of resolved line properties.
+pub fn line_outline(line: &LineProps) -> LineOutline {
+    let fill = line.fill.clone().unwrap_or(Fill::None);
+    LineOutline {
+        none: fill.is_none(),
+        kind: fill_kind(&fill),
+        color: fill_color(&fill),
+        // As the renderer draws it: unset or 0 is PowerPoint's 0.75 pt.
+        width: line.width.filter(|w| *w > 0.0).unwrap_or(0.75),
+        dash: dash_name(line.dash.as_ref().unwrap_or(&None)),
+        head: end_name(line.head.as_ref().map(|e| e.kind)),
+        tail: end_name(line.tail.as_ref().map(|e| e.kind)),
+    }
+}
+
+/// A shape's effective text box settings.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BodyOutline {
+    /// Vertical alignment: `top`, `middle`, or `bottom`.
+    pub anchor: &'static str,
+    /// Margins `[left, top, right, bottom]` (points).
+    pub insets: [f32; 4],
+    /// Lines wrap at the box width.
+    pub wrap: bool,
+    /// Number of text columns.
+    pub columns: u32,
+    /// `none`, `shrink` (shrink text on overflow), or `resize` (resize shape
+    /// to fit text).
+    pub autofit: &'static str,
+}
+
+/// The outline of resolved body properties.
+pub fn body_outline(body: &BodyProps) -> BodyOutline {
+    BodyOutline {
+        anchor: super::anchor_name(body.anchor),
+        insets: body.insets,
+        wrap: body.wrap,
+        columns: body.num_col.max(1),
+        autofit: match body.autofit {
+            Autofit::None => "none",
+            Autofit::Normal { .. } => "shrink",
+            Autofit::Shape => "resize",
+        },
+    }
+}
+
+/// A slide's effective background.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundOutline {
+    /// Paint kind, as for fills.
+    pub kind: &'static str,
+    /// `#RRGGBB` of a solid background (a gradient's first stop, a pattern's
+    /// foreground).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The slide sets its own background (else it follows its layout).
+    pub own: bool,
+}
+
+/// The background `ctx`'s slide shows.
+pub fn background_outline(ctx: &SlideContext) -> BackgroundOutline {
+    let fill = background_fill(ctx);
+    let doc = &ctx.slide.doc;
+    BackgroundOutline {
+        kind: fill_kind(&fill),
+        color: fill_color(&fill),
+        own: doc.path(doc.root(), Ns::P, &["cSld", "bg"]).is_some(),
+    }
+}
+
+#[cfg(test)]
+mod test;

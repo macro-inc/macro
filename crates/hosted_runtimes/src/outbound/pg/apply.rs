@@ -121,10 +121,7 @@ impl PgComputerRepo {
             // On to the lifecycle already; only its guest sleeps.
             Self::request_wake_in(tx, computer_id, now).await?;
         }
-        if matches!(
-            event,
-            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
-        ) {
+        if matches!(event, Event::MacrodConnected | Event::GuestConnected) {
             // An image upgrade under way waits for exactly this.
             Self::note_upgrade_reconnect(tx, computer_id, now).await?;
         }
@@ -154,7 +151,7 @@ impl PgComputerRepo {
             delivered: matches!(event, Event::AgentDelivered),
         };
         let waiting_for_capacity = state.waiting_for_capacity();
-        let (phase, connected) = (state.phase.clone(), state.macrod_connected);
+        let (phase, connected) = (state.phase.clone(), state.daemon_connected);
         let finished_setup = state
             .setup
             .as_mut()

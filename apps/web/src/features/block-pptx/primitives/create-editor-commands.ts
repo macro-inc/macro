@@ -147,11 +147,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** The selected cell range, when formatting goes to cells. */
   const cellRange = () =>
     editor.editing() ? undefined : options.tableTarget();
-  const runs = (props: RunPatch) => {
+  /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
+  const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
-    return editor
-      .formatWith((t, range) => formatCommand(t, range, props))
-      .then(options.refocus);
+    const applied = editor.formatWith((t, range) =>
+      formatCommand(t, range, props)
+    );
+    return keepFocus ? applied : applied.then(options.refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -171,8 +173,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
   const setFont = (font: string) => runs({ font });
-  const setFontSize = (size: number) =>
-    runs({ size: Math.max(1, Math.min(4000, size)) });
+  const setFontSize = (size: number, keepFocus = false) =>
+    runs({ size: Math.max(1, Math.min(4000, size)) }, keepFocus);
   const stepSize = (direction: 1 | -1) =>
     setFontSize(stepFontSize(format().size ?? 18, direction));
   const setTextColor = (color: string) => runs({ color });
@@ -368,14 +370,24 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     }
     return editor.selection();
   };
-  const each = (build: (slide: number, shape: ShapeOutline) => EditOp) => {
+  const each = (
+    build: (slide: number, shape: ShapeOutline) => EditOp,
+    group?: string
+  ) => {
     const s = slide();
     if (!s) return Promise.resolve(null);
-    return apply(targets().map((shape) => build(s.id, shape)));
+    return apply(
+      targets().map((shape) => build(s.id, shape)),
+      group
+    );
   };
 
-  const setFill = (fill: FillSpec) =>
-    each((s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }));
+  /** Fills the selected shapes; edits sharing `group` are one undo step. */
+  const setFill = (fill: FillSpec, group?: string) =>
+    each(
+      (s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }),
+      group
+    );
   const fillColor = (color: string | null) =>
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
@@ -774,23 +786,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       'pptx-editor'
     );
   };
-  const setBackground = (fill: FillSpec | null, all = false) => {
+  const setBackground = (
+    fill: FillSpec | null,
+    all = false,
+    group?: string
+  ) => {
     const deck = session.outline();
     const s = slide();
     lastBackground = fill;
-    if (!deck || !s) return;
+    if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
       : selectedSlides().map((x) => x.id);
-    fireAndForget(
-      apply(
-        ids.map((id) => ({
-          op: 'setBackground' as const,
-          slide: id,
-          fill: fill ?? undefined,
-        }))
-      ),
-      'pptx-editor'
+    return apply(
+      ids.map((id) => ({
+        op: 'setBackground' as const,
+        slide: id,
+        fill: fill ?? undefined,
+      })),
+      group
     );
   };
 
@@ -1476,6 +1490,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   return {
     canEdit,
+    /** Edits still on their way to the engine; undo and redo wait for them. */
+    registerPending: session.registerPending,
     animate,
     updateAnimations,
     moveAnimation,

@@ -193,3 +193,30 @@ fn design_files_are_editable_documents_not_images() {
         Some(("billboard", "PSB"))
     );
 }
+
+#[test]
+fn simple_save_refuses_files_saved_through_save_document() {
+    assert_eq!(
+        check_simple_save(FileType::Docx),
+        Err(SimpleSaveRefusal::SavedThroughSaveDocument(FileType::Docx))
+    );
+    assert_eq!(
+        check_simple_save(FileType::Pdf),
+        Err(SimpleSaveRefusal::SavedThroughSaveDocument(FileType::Pdf))
+    );
+}
+
+#[test]
+fn simple_save_refuses_images() {
+    assert_eq!(
+        check_simple_save(FileType::Png),
+        Err(SimpleSaveRefusal::Image)
+    );
+}
+
+#[test]
+fn simple_save_accepts_files_saved_whole() {
+    for file_type in [FileType::Pptx, FileType::Md, FileType::Psd, FileType::Fig] {
+        assert_eq!(check_simple_save(file_type), Ok(()), "{file_type:?}");
+    }
+}
