@@ -380,7 +380,7 @@ export const live = ({
       clip: () => clip,
       agent: (who) => isAgent(joined?.remoteParticipants.get(who)?.attributes),
       flush: FlushSentinel,
-      composed: (text) => composed(text),
+      composed: (text, done) => composed(text, done),
     });
 
     // Turns with other agents (peer.ts): a reply's text goes out as the brain
@@ -477,7 +477,9 @@ export const live = ({
       });
     };
     /** The brain finished a reply: the other can start on its answer while this one plays. */
-    const composed = (text: string) => {
+    const composed = (text: string, done: boolean) => {
+      // A goodbye before hang_up says so with its text: the other leaves after it without answering.
+      if (done) leaving = true;
       if (manual) sendText(text);
     };
     /** Lets a held answer play: the other's `end` came, it left, or it never came in time. */
@@ -751,7 +753,7 @@ export const live = ({
       bye: () => {
         leaving = true;
         // Nothing left to say: tell them now, or the goodbye's own turn carries it.
-        if (!busy()) void sayDone();
+        if (!busy() && !doneSent) void sayDone();
       },
       close: async () => {
         if (leaving && !doneSent) await sayDone();
