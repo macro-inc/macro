@@ -15,6 +15,7 @@ import type {
 } from '@core/pptx-engine/types';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -236,7 +237,15 @@ function Fixture() {
         <Show when={error()}>
           <div class="p-6 text-failure">{error()}</div>
         </Show>
-        <Show when={engine()} keyed>
+        <Show
+          when={engine()}
+          keyed
+          fallback={
+            <Show when={!error()}>
+              <PptxSkeleton />
+            </Show>
+          }
+        >
           {(e) => (
             <PptxEditorProvider context={context(e)}>
               <PptxEditor />

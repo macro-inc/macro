@@ -38,7 +38,10 @@ with undo and autosave, selecting text by click, double-click, triple-click,
 drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
 resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. `pptx-ribbon-layout.browser.e2e.ts`
+local changes, read-only viewing, and the loading skeleton
+(`pptx-loading.browser.e2e.ts`: it holds the slide and the first thumbnail
+where the editor draws them, on desktop and phone, until the first slide has
+painted). `pptx-ribbon-layout.browser.e2e.ts`
 opens every ribbon tab, contextual ones included, at the widths of a 1440px
 window at 100%, 140% and 200% zoom and a narrow split, and fails on a caption
 spilling out of its button, an icon drawn 0px wide, overlapping controls, or a

@@ -78,7 +78,7 @@ import { MenuContent, MenuSub, NoIcon } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
-import { PptxStageSkeleton } from '../components/pptx-skeleton';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
@@ -364,6 +364,18 @@ export function PptxEditor() {
     if (!outline) return true;
     return outline.slides.length > 0 && !editor.firstRenderSettled();
   });
+  /**
+   * Latches once the first slide has painted (or failed to), the deck failed
+   * to open, or it has no slides; the skeleton covers the editor until then.
+   */
+  const painted = createMemo<boolean>(
+    (done) =>
+      done ||
+      editor.baseSettled() ||
+      !!loadError() ||
+      session.outline()?.slides.length === 0,
+    false
+  );
 
   // ---- tables ----------------------------------------------------------------
 
@@ -2582,9 +2594,16 @@ export function PptxEditor() {
   return (
     <div
       ref={root}
-      class="flex size-full min-h-0 flex-col bg-page"
+      class="relative flex size-full min-h-0 flex-col bg-page"
       data-testid="pptx-editor"
     >
+      <Show when={!painted()}>
+        <div class="absolute inset-0 z-30 bg-page" data-testid="pptx-loading">
+          <PptxSkeleton
+            aspect={session.outline() ? slideH() / slideW() : undefined}
+          />
+        </div>
+      </Show>
       <Ribbon
         env={env}
         tabs={tabs()}
@@ -2769,15 +2788,13 @@ export function PptxEditor() {
                 <Show
                   when={session.outline() && scale() > 0}
                   fallback={
-                    <div data-testid="pptx-loading">
-                      <Show when={loadError()} fallback={<PptxStageSkeleton />}>
-                        {(error) => (
-                          <span class="text-ink-muted text-sm">
-                            This presentation could not be opened: {error()}
-                          </span>
-                        )}
-                      </Show>
-                    </div>
+                    <Show when={loadError()}>
+                      {(error) => (
+                        <span class="text-ink-muted text-sm">
+                          This presentation could not be opened: {error()}
+                        </span>
+                      )}
+                    </Show>
                   }
                 >
                   <SlideStage
