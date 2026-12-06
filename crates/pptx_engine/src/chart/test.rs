@@ -512,7 +512,7 @@ fn series_and_point_caps() {
     let bytes = deck_with_media(&[""], &[]);
     let mut p = Presentation::open(bytes).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    let m = super::parse::parse(&part_in(&doc, &rels, &ctx)).unwrap();
+    let m = super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap();
     assert_eq!(m.groups[0].series.len(), super::model::MAX_SERIES);
 }
 
@@ -608,20 +608,21 @@ fn model(chart_xml: &str) -> super::model::ChartModel {
     let rels = crate::opc::Relationships::empty("/ppt/charts/chart1.xml");
     let mut p = Presentation::open(deck_with_media(&[""], &[])).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    super::parse::parse(&part_in(&doc, &rels, &ctx)).unwrap()
+    super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap()
 }
 
 /// A chart part drawn in a slide's theme, without a theme override.
 fn part_in<'a>(
     doc: &'a crate::xml::XmlDoc,
     rels: &'a crate::opc::Relationships,
-    ctx: &'a crate::model::presentation::SlideContext,
+    theme: &'a crate::model::theme::Theme,
+    color_map: &'a ColorMap,
 ) -> super::ChartPart<'a> {
     super::ChartPart {
         doc,
         rels,
-        theme: &ctx.theme,
-        color_map: &ctx.color_map,
+        theme,
+        color_map,
         theme_override: None,
     }
 }
