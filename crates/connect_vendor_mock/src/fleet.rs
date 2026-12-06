@@ -60,6 +60,7 @@ impl MockFleet {
         Self { mocks, api_only }
     }
 
+    /// The fleet's apps and their URLs, for `connect-vendor-mocks` to write.
     pub fn manifest(&self) -> Manifest {
         let apps = self
             .mocks
@@ -81,6 +82,13 @@ impl MockFleet {
             })
             .collect();
         Manifest { apps }
+    }
+
+    /// Stops every mock and waits until each has stopped serving.
+    pub async fn shutdown(self) {
+        for mock in self.mocks.into_values() {
+            mock.shutdown().await;
+        }
     }
 }
 

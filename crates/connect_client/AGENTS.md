@@ -37,6 +37,11 @@ The public Rust surface for Macro Connect customers. API changes here are breaki
   Connect's crates import only `wire`. A breaking change here breaks Macro's
   build in the same PR: fix `crates/connectors` with it.
 
+## Gotchas
+
+- `mcp_upstream`'s `.expect` holds because `ConnectClient::new` accepts only
+  hierarchical http(s) base URLs; removing it would change a public signature.
+
 ## Checks
 
 - `cargo nextest run --all-features -p connect_client`

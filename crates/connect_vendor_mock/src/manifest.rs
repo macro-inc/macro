@@ -1,7 +1,7 @@
 //! The local stack's contract between the mock vendors and Connect.
 //!
 //! `connect-vendor-mocks` starts one mock per profile and writes a
-//! [`Manifest`] as JSON. `connect_api` reads it from
+//! [`Manifest`] as JSON. Connect (`connect_server`) reads it from
 //! `CONNECT_VENDOR_MOCKS` and serves only the apps in it, pointed at their
 //! mocks. The local stack check (`connect_integration --mock-stack`) reads it
 //! to drive each mock through its [control API](CONTROL_PREFIX).
@@ -30,14 +30,17 @@ pub const CONTROL_PREFIX: &str = "/__mock";
 /// The client id and secret every mock knows as Connect's own OAuth app at
 /// an `own_app` vendor.
 pub const OWN_CLIENT_ID: &str = "mock-own-client";
+/// The secret of [`OWN_CLIENT_ID`].
 pub const OWN_CLIENT_SECRET: &str = "mock-own-secret";
 
 /// The user's own app at a `customer_app` vendor, in the shape Connect's
 /// setup page accepts (Slack's: digits, a dot, digits; an alphanumeric
 /// secret). Every mock knows it too.
 pub const CUSTOMER_CLIENT_ID: &str = "1000000001.2000000002";
+/// The secret of [`CUSTOMER_CLIENT_ID`].
 pub const CUSTOMER_CLIENT_SECRET: &str = "mockcustomersecret0001";
 
+/// The running fleet, as `connect-vendor-mocks` writes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -53,8 +56,12 @@ pub struct MockedApp {
     pub origin: String,
     /// The MCP endpoint, or the API base for an API connector.
     pub mcp_url: String,
+    /// The vendor's authorization endpoint, on the mock.
     pub authorization_url: String,
+    /// The vendor's token endpoint, on the mock.
     pub token_url: String,
+    /// The vendor's revocation endpoint, on the mock (`/revoke` when its
+    /// metadata names none).
     pub revocation_url: String,
     /// An API connector: Connect serves its MCP and calls the mock's API at
     /// `origin`.
@@ -68,6 +75,7 @@ pub struct MockedApp {
     pub api_key: Option<String>,
 }
 
+/// The body of `{control}/consent` and `{control}/deny`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConsentRequest {
@@ -83,6 +91,7 @@ pub struct ConsentRequest {
     pub user: Option<String>,
 }
 
+/// The answer to a consent or a denial: where the vendor sends the user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Redirect {
@@ -90,21 +99,28 @@ pub struct Redirect {
     pub redirect: String,
 }
 
+/// The body of `{control}/advance`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Advance {
+    /// How far the mock's clock moves forward.
     pub seconds: u64,
 }
 
+/// The body of `{control}/fault`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArmFault {
+    /// The fault to switch on.
     pub fault: Fault,
+    /// How many matching requests it applies to; `0` arms nothing.
     pub times: u32,
 }
 
+/// A control request the mock refused.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControlError {
+    /// Why, in words.
     pub error: String,
 }

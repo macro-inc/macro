@@ -1,4 +1,8 @@
-use super::*;
+use url::Url;
+
+use crate::acceptance::{
+    asks_for_api_key, is_login_redirect, oauth_error_in_body, response_excerpt,
+};
 
 mod load_tests {
     use std::collections::BTreeMap;
@@ -111,13 +115,12 @@ mod live {
     use zeroize::Zeroizing;
 
     use crate::{
-        customer_key,
         live::{
             API_READS, ApiUrl, AppReport, Config, GOING_LIVE, Outcome, READ_TOOLS, Read, Report,
-            api_read_result, api_read_url, choose_read, clean, highlevel_read_url, name_reads_only,
-            pass_reason, read_tool, redact, refreshed, rfc3339, rpc_message, run,
+            api_read_result, api_read_url, choose_read, clean, highlevel_read_url, live_apps,
+            name_reads_only, pass_reason, read_tool, redact, refreshed, rfc3339, rpc_message, run,
         },
-        live_apps,
+        run::customer_key,
     };
 
     fn report() -> Report {

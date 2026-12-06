@@ -16,7 +16,7 @@ use tokio::{task::JoinSet, time::Instant};
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::{is_origin, live::rpc_message};
+use crate::{live::rpc_message, run::is_origin};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 

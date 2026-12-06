@@ -19,7 +19,10 @@ icons live in `crates/connect_registry/apps/<id>/`.
 
 - Depends on: third-party workspace dependencies, plus the generated
   `workspace-hack` dependency required by root hakari tooling.
-- Used by: Connect services; Macro consumes the public client or SDK.
+- Used by: `connect_server`, `connect_connections`, `connect_gateway`,
+  `connect_api_connectors`, `connect_admin`, `connect_site`, `connect_store`,
+  `connect_service` and `connect_integration`; Macro consumes the public
+  client or SDK.
 
 ## Recipes
 
@@ -37,6 +40,9 @@ icons live in `crates/connect_registry/apps/<id>/`.
   `src/test.rs` enforces them; sources in git history).
   `NO_OFFICIAL_SVG_ICON` in `src/lib.rs` lists live apps with no official SVG
   yet; the catalog tests fail for any other live app without an icon.
+- A test in `src/test.rs` embeds a recorded vendor observation from
+  `crates/connect_vendor_mock/observations/`; nextest's determinator maps
+  changes there to this crate.
 - `own_app` entries may request explicit OAuth scopes; Slack's user scopes
   come from Macro's registered Slack app manifest.
 - The dated conformance table in `../../connect/docs/catalog.md` records probe URLs,

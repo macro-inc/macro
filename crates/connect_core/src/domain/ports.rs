@@ -22,6 +22,7 @@ pub struct SlackBot {
 /// Told when a Slack connection with a bot starts or ends, to keep the user's
 /// App Home in Slack true. A failed publish never fails a connect or a
 /// disconnect.
+// `async_trait`: held as `Arc<dyn ...>`, so it must be object safe.
 #[async_trait::async_trait]
 pub trait SlackHome: Send + Sync {
     /// A user's Slack consent came back with a bot, now stored. Returns at
@@ -38,6 +39,7 @@ pub trait SlackHome: Send + Sync {
 pub const SLACK_HOME_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Where Homes get a user's Slack bot, and drop one Slack says is dead.
+// `async_trait`: held as `Arc<dyn ...>`, so it must be object safe.
 #[async_trait::async_trait]
 pub trait SlackBots: Send + Sync {
     /// The user's Slack bot, if their Slack connection has one.
@@ -48,6 +50,7 @@ pub trait SlackBots: Send + Sync {
 
 /// What the MCP surfaces (the gateway and the API connectors) need of
 /// connections: the user's grant for an app, and what happened with it.
+// `async_trait`: held as `Arc<dyn ...>`, so it must be object safe.
 #[async_trait::async_trait]
 pub trait Grants: Send + Sync {
     /// The vendor MCP server's URL for the user's connection to `app_id`.
@@ -90,6 +93,7 @@ pub trait Grants: Send + Sync {
 }
 
 /// What a Slack Home's disconnect page needs of connections.
+// `async_trait`: held as `Arc<dyn ...>`, so it must be object safe.
 #[async_trait::async_trait]
 pub trait Disconnects: Send + Sync {
     /// Disconnects the user from `app_id` as deleting the connection through

@@ -1,7 +1,5 @@
 //! Metadata, challenges, and where the mock serves them.
 
-use std::time::Duration;
-
 use serde_json::{Value, json};
 
 use crate::support::{http, mcp, vendor};
@@ -202,7 +200,7 @@ async fn an_api_connector_has_oauth_metadata_and_no_mcp_endpoint() {
 }
 
 #[tokio::test]
-async fn dropping_the_mock_stops_the_server() {
+async fn shutting_down_the_mock_stops_the_server() {
     let mock = vendor("acme_dcr").await;
     let url = format!(
         "{}/.well-known/oauth-authorization-server/tenant",
@@ -210,13 +208,11 @@ async fn dropping_the_mock_stops_the_server() {
     );
     assert_eq!(get(url.clone()).await.status(), 200);
 
-    drop(mock);
-    for _ in 0..100 {
-        // A fresh client each time: a pooled connection is not a new one.
-        if http().get(&url).send().await.is_err() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the mock still answers after it was dropped");
+    // Dropping the mock cancels the same token without waiting.
+    mock.shutdown().await;
+    // A fresh client: a pooled connection is not a new one.
+    assert!(
+        http().get(&url).send().await.is_err(),
+        "the mock still answers after it was shut down"
+    );
 }

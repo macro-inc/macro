@@ -20,7 +20,8 @@ use axum::{
     extract::{Request, State as Shared},
     response::Response,
 };
-use tokio::{net::TcpListener, sync::oneshot};
+use tokio::net::TcpListener;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use self::{
     http::Incoming,
@@ -62,8 +63,11 @@ pub enum Fault {
     /// The token endpoint returns this raw body with this status and
     /// content type, for fuzzing Connect's parsing.
     RawTokenResponse {
+        /// The HTTP status.
         status: u16,
+        /// The `Content-Type` value.
         content_type: String,
+        /// The body, byte for byte.
         body: Vec<u8>,
     },
 }
@@ -86,6 +90,8 @@ pub struct Recorded {
     /// MCP or API requests answered for a working token. Rate-limited ones
     /// are in `rate_limited` instead.
     pub api_calls: u32,
+    /// MCP or API requests answered with a rate-limit response: the
+    /// profile's, or a bare 429 for `RateLimitNow` when it has none.
     pub rate_limited: u32,
     /// Requests to a key-only API's check read, with the issued key, another
     /// value, or none.
@@ -98,10 +104,12 @@ pub struct Recorded {
     pub requested_scopes: Vec<String>,
 }
 
-/// One running mock vendor on 127.0.0.1. Dropping it stops the server.
+/// One running mock vendor on 127.0.0.1. Dropping it stops the server
+/// without waiting; [`shutdown`](Self::shutdown) stops it and waits.
 pub struct MockVendor {
     state: Arc<Mutex<State>>,
-    shutdown: Option<oneshot::Sender<()>>,
+    cancel: CancellationToken,
+    tracker: TaskTracker,
 }
 
 impl MockVendor {
@@ -144,18 +152,28 @@ impl MockVendor {
         }
 
         let router = Router::new().fallback(handle).with_state(state.clone());
-        let (shutdown, stopped) = oneshot::channel::<()>();
-        tokio::spawn(async move {
-            // Ends when the sender is dropped with the `MockVendor`.
-            let serving = axum::serve(listener, router).with_graceful_shutdown(async {
-                let _ = stopped.await;
-            });
-            let _ = serving.await;
+        let cancel = CancellationToken::new();
+        let tracker = TaskTracker::new();
+        let stopped = cancel.clone().cancelled_owned();
+        tracker.spawn(async move {
+            // Ends when the token is cancelled: on `shutdown` or on drop.
+            let _ = axum::serve(listener, router)
+                .with_graceful_shutdown(stopped)
+                .await;
         });
+        tracker.close();
         Self {
             state,
-            shutdown: Some(shutdown),
+            cancel,
+            tracker,
         }
+    }
+
+    /// Stops the server and waits until it has closed its listener and
+    /// finished the requests in flight.
+    pub async fn shutdown(self) {
+        self.cancel.cancel();
+        self.tracker.wait().await;
     }
 
     /// Configures the vendor-side OAuth app of an `own_app` vendor: the
@@ -214,6 +232,7 @@ impl MockVendor {
     pub fn authorization_url(&self) -> String {
         self.state().site.authorization_url.clone()
     }
+    /// The token endpoint, for the same entry.
     pub fn token_url(&self) -> String {
         self.state().site.token_url.clone()
     }
@@ -302,6 +321,7 @@ impl MockVendor {
         }
     }
 
+    /// What the mock has seen so far.
     pub fn recorded(&self) -> Recorded {
         self.state().recorded.clone()
     }
@@ -313,9 +333,7 @@ impl MockVendor {
 
 impl Drop for MockVendor {
     fn drop(&mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
+        self.cancel.cancel();
     }
 }
 

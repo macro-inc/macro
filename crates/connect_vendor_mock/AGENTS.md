@@ -2,10 +2,10 @@
 
 ## What it is
 
-Stateful mocks of the vendors Connect connects to (OAuth server, MCP endpoint
-or REST API), on loopback, for Connect's tests, fuzzing and mock-stack run.
-The binary `connect-vendor-mocks` serves the whole fleet. Details and the
-choices the mock makes: [README.md](README.md).
+Test support: stateful mocks of the vendors Connect connects to (OAuth
+server, MCP endpoint or REST API), on loopback, for Connect's tests, fuzzing
+and mock-stack run. The binary `connect-vendor-mocks` serves the whole fleet.
+Details and the choices the mock makes: [README.md](README.md).
 
 ## Scope
 
@@ -26,3 +26,10 @@ choices the mock makes: [README.md](README.md).
 - Imported once from macro-connect (commit in
   `connect/tooling/import/code/UPSTREAM`); this copy is the source now. Port
   an upstream change by hand (`connect/docs/monorepo.md`).
+- `MockVendor::start` panics on an unreadable observation or a failed bind:
+  it is test support, and `load_profile` checks observations first.
+- Dropping a `MockVendor` or `MockFleet` cancels its server without waiting;
+  `shutdown().await` cancels and waits until it has stopped serving.
+- `connect/tooling/local.sh` runs the binary: it waits for the manifest
+  (written with one rename) and stops the fleet with SIGTERM, which shuts the
+  mocks down and then removes the manifest. An unknown `--app` exits 2.

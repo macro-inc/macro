@@ -2,16 +2,21 @@
 
 ## What it is
 
-An opt-in binary that checks a running Connect service through the public Rust client and HTTP endpoints. Workspace tests do not launch it.
+Test support: an opt-in runner that checks a running Connect service through
+the public Rust client and HTTP endpoints, as a library behind a thin binary.
+Workspace tests do not launch it.
 
 ## Start here
 
-- `src/main.rs`: scenarios and PASS/FAIL reporting.
+- `src/run.rs`: picks the mode from `Args` (`src/cli.rs`); `src/checks.rs`:
+  the default checks and PASS/FAIL lines; `src/acceptance.rs`: `--acceptance`.
 - `src/live.rs`: `--live`, a real read through Connect for one user's real
   connections (token export, then `initialize`, `tools/list`, and one read-only
-  tool from its `READ_TOOLS` table). The export also reads the vendor's own API
-  once (`API_READS`) for every live API connector and every live app with
-  `[api_key]`, whose export is the user's key; a test holds the table to both.
+  tool from its `READ_TOOLS` table, which `connect/tooling/macro-e2e.ts` parses
+  from this file). The export also reads the vendor's own API once
+  (`API_READS`, `src/live/api_reads.rs`) for every live API connector and every
+  live app with `[api_key]`, whose export is the user's key; a test holds the
+  table to both.
   Its `--json` report is a contract; see `connect/docs/testing.md`.
 - `connections_listing` checks summary, connection listing, and user listing
   parameters for a fresh user.
