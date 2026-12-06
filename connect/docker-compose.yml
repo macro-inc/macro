@@ -1,0 +1,18 @@
+# Connect's Postgres 17, for its tooling (connect/tooling/lib/db.sh starts it
+# on a loopback port per run). Prod runs 17 too.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: connect
+      POSTGRES_USER: connect
+      POSTGRES_PASSWORD: connect_local_only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U connect -d connect"]
+      interval: 2s
+      retries: 20
+    volumes:
+      - connect_db:/var/lib/postgresql/data
+
+volumes:
+  connect_db:
