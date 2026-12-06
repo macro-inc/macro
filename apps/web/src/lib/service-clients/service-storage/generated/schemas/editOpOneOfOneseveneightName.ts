@@ -6,6 +6,6 @@
  */
 
 /**
- * New name of the font scheme.
+ * New name of the color scheme.
  */
 export type EditOpOneOfOneseveneightName = string | null;

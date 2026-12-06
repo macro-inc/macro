@@ -365,6 +365,17 @@ export async function getMediaBytes(
     .bytes;
 }
 
+/** The bytes of an embedded package, such as a chart's workbook
+ * (`ChartDataSource.workbook`). */
+export async function getEmbeddedBytes(
+  docKey: string,
+  part: string
+): Promise<Uint8Array> {
+  return (
+    await request({ kind: 'embeddedBytes', docKey, part }, 'embeddedBytes')
+  ).bytes;
+}
+
 /** A shape's outline as editable paths with its local → slide transform. */
 export async function getGeometryPaths(
   docKey: string,

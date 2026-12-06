@@ -144,3 +144,22 @@ fn pictures_are_halved_only_while_still_drawn_at_most_half_size() {
     assert_eq!(halvings(0.05), 3);
     assert_eq!(halvings(0.0), 0);
 }
+
+#[test]
+fn fitting_averages_the_area_each_output_pixel_covers() {
+    let px = |v: u8| [v, v, v, 255];
+    // Three pixels in a row, fitted to two: each output covers 1.5 inputs.
+    let r = Raster {
+        width: 3,
+        height: 1,
+        pixels: [px(0), px(90), px(30)].concat(),
+    };
+    let f = fit(&r, [0.0, 0.0, 3.0, 1.0], 2, 1);
+    assert_eq!((f.width, f.height), (2, 1));
+    // (0 + 90 / 2) / 1.5 = 30; (90 / 2 + 30) / 1.5 = 50.
+    assert_eq!(&f.pixels[..4], &[30, 30, 30, 255]);
+    assert_eq!(&f.pixels[4..], &[50, 50, 50, 255]);
+    // A crop of the middle pixel alone.
+    let one = fit(&r, [1.0, 0.0, 1.0, 1.0], 1, 1);
+    assert_eq!(one.pixels, px(90));
+}
