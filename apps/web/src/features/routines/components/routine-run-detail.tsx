@@ -61,6 +61,10 @@ function RunStepItem(props: {
     const step = ran();
     return step?.kind === 'code' ? step : undefined;
   };
+  const agent = () => {
+    const step = ran();
+    return step?.kind === 'agent' ? step : undefined;
+  };
   const meta = () => {
     // An untitled step is already named by its kind.
     const parts = stepTitle(props.view, kind())
@@ -111,14 +115,19 @@ function RunStepItem(props: {
             </div>
           )}
         </Match>
-        <Match when={ran()?.kind === 'agent'}>
-          <div class="col-start-2 min-w-0">
-            <AskAiStep
-              error={ran()?.error}
-              onOpenConversation={props.onOpenConversation}
-              onOpenConversationInSplit={props.onOpenConversationInSplit}
-            />
-          </div>
+        <Match when={agent()}>
+          {(step) => (
+            <div class="col-start-2 min-w-0">
+              <AskAiStep
+                error={step().error}
+                reply={step().reply}
+                toolCalls={step().toolCalls}
+                changes={step().changes}
+                onOpenConversation={props.onOpenConversation}
+                onOpenConversationInSplit={props.onOpenConversationInSplit}
+              />
+            </div>
+          )}
         </Match>
       </Switch>
     </li>

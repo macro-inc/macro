@@ -524,7 +524,8 @@ export function RoutineDetailView(props: {
                     record.run,
                     record.startedAt,
                     runPerson,
-                    formatDateAndTime
+                    formatDateAndTime,
+                    record.skipped !== undefined
                   )
                 }
                 onOpenItem={props.onOpenItem}

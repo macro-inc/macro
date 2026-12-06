@@ -5,7 +5,8 @@ use std::time::Duration;
 use agent_session::domain::routines::{
     PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
     RoutineActivity, RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError,
-    RoutineSessions, ValidateRoutineSession, ValidatedRoutineSession,
+    RoutineSessions, RoutineStatusRequest, RoutineStatusSnapshot, ValidateRoutineSession,
+    ValidatedRoutineSession,
 };
 use anyhow::{Context, Result};
 use macro_authorization::INTERNAL_API_KEY_HEADER;
@@ -212,6 +213,20 @@ impl RoutineSessions for AgentSessionClient {
         command: RoutineSessionAction,
     ) -> Result<RoutineActionStatus, RoutineSessionError> {
         self.command(Operation::Status, &command).await
+    }
+
+    async fn status_with_summary(
+        &self,
+        action: RoutineSessionAction,
+    ) -> Result<RoutineStatusSnapshot, RoutineSessionError> {
+        self.command(
+            Operation::Status,
+            &RoutineStatusRequest {
+                action,
+                include_summary: true,
+            },
+        )
+        .await
     }
 
     async fn cancel(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {

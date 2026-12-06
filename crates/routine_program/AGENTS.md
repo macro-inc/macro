@@ -19,6 +19,8 @@ CreateRoutine, the drafter and Compose Routines read. Runs happen in
 
 ## Gotchas
 
+- An Ask AI `StepRecord` may carry the final reply and tool counts for the
+  runs page; older records lack them, so both stay optional.
 - `STEP_CONTEXT` must keep type-checking what the guide taught before, or saved
   code is rewritten. A field added to the message JSON
   (`scheduled_action`'s `outbound/event_content.rs`) is added to the type;

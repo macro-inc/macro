@@ -95,6 +95,21 @@ describe('routine run outcomes', () => {
     });
     expect(runOutcome(code(false))).toBe('nothing');
     expect(runOutcome(code(true))).toBe('succeeded');
+    // Ask AI acted unless it is known to have changed nothing.
+    const asked = (changes?: number) => ({
+      ...ran,
+      steps: [
+        {
+          path: '0',
+          kind: 'agent' as const,
+          toolCalls: 3,
+          ...(changes === undefined ? {} : { changes }),
+        },
+      ],
+    });
+    expect(runOutcome(asked())).toBe('succeeded');
+    expect(runOutcome(asked(1))).toBe('succeeded');
+    expect(runOutcome(asked(0))).toBe('nothing');
     expect(
       summarizeRun(
         {

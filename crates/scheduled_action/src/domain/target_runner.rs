@@ -6,8 +6,9 @@ use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_session::domain::{
     model::{AgentSessionId, SessionSource},
     routines::{
-        PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,
-        RoutineSessionError, RoutineSessions, ValidateRoutineSession,
+        PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineAgentSummary,
+        RoutineSessionAction, RoutineSessionError, RoutineSessions, RoutineStatusSnapshot,
+        ValidateRoutineSession,
     },
 };
 use anyhow::{Context, Result};
@@ -124,6 +125,7 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
         handle: &ExecutionHandle,
         prompt: String,
         context: Option<TriggerContext>,
+        summary: &mut Option<RoutineAgentSummary>,
     ) -> Result<()> {
         let bot_id = handle.agent.context("agent session was not prepared")?;
         let resource = handle
@@ -142,13 +144,13 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
                 action: identity.clone(),
                 prompt,
                 context,
-                withhold_content: false,
+                withhold_content: true,
             })
             .await?;
         if accepted.action_id != identity.action_id {
             return Err(RoutineSessionError::PromptDeliveryUnknown.into());
         }
-        self.await_completion(identity).await
+        self.await_completion(identity, summary).await
     }
 
     async fn cancel(
@@ -168,23 +170,42 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
 }
 
 impl<Sessions: RoutineSessions> TargetRunner<Sessions> {
-    async fn await_completion(&self, identity: RoutineSessionAction) -> Result<()> {
+    async fn await_completion(
+        &self,
+        identity: RoutineSessionAction,
+        summary: &mut Option<RoutineAgentSummary>,
+    ) -> Result<()> {
         let mut delay = INITIAL_POLL_DELAY;
         let mut failures = 0;
         loop {
             // Snapshot immediately: a fast runtime may finish before prompt returns.
             // No detached tasks or fresh execution deadline: the executor's remaining
             // budget bounds this entire loop, including each read and backoff sleep.
-            let status =
-                tokio::time::timeout(STATUS_TIMEOUT, self.sessions.status(identity.clone()))
-                    .await
-                    .unwrap_or(Err(RoutineSessionError::OperationFailed));
+            let status = tokio::time::timeout(
+                STATUS_TIMEOUT,
+                self.sessions.status_with_summary(identity.clone()),
+            )
+            .await
+            .unwrap_or(Err(RoutineSessionError::OperationFailed));
             match status {
-                Ok(RoutineActionStatus::Succeeded) => return Ok(()),
-                Ok(RoutineActionStatus::Failed(reason)) => {
+                Ok(RoutineStatusSnapshot {
+                    status: RoutineActionStatus::Succeeded,
+                    summary: snapshot,
+                }) => {
+                    *summary = snapshot;
+                    return Ok(());
+                }
+                Ok(RoutineStatusSnapshot {
+                    status: RoutineActionStatus::Failed(reason),
+                    summary: snapshot,
+                }) => {
+                    *summary = snapshot;
                     anyhow::bail!("initial agent action failed: {reason:?}");
                 }
-                Ok(RoutineActionStatus::Pending(_)) => failures = 0,
+                Ok(RoutineStatusSnapshot {
+                    status: RoutineActionStatus::Pending(_),
+                    ..
+                }) => failures = 0,
                 Err(error) => {
                     failures += 1;
                     if !matches!(

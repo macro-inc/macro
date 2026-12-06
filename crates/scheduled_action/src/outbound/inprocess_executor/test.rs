@@ -96,6 +96,22 @@ fn typed_history_never_falls_back_to_chat_for_unknown_metadata() {
 }
 
 #[test]
+fn version_one_history_still_reads_without_an_item_or_agent_summary() {
+    let value = json!({
+        "version": 1, "resource": null, "error": null,
+        "run": {
+            "at": "2026-11-30T12:00:00Z",
+            "started_by": {"kind": "event", "event": "channel.message_posted"}
+        },
+        "steps": [{"path": "0", "kind": "agent"}]
+    });
+    let result: ExecutionResult = serde_json::from_value(value).unwrap();
+    let encoded = serde_json::to_value(result).unwrap();
+    assert!(encoded["run"]["started_by"].get("item").is_none());
+    assert_eq!(encoded["steps"], json!([{"path": "0", "kind": "agent"}]));
+}
+
+#[test]
 fn handles_allocate_distinct_ids_before_preparation() {
     let first = ExecutionHandle::default();
     let second = ExecutionHandle::default();

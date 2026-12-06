@@ -64,11 +64,12 @@ export function runOutcome(record: HistoryRecord): RunOutcome {
   // A stopped run is recorded as unsuccessful, but nothing went wrong.
   if (record.stopped) return 'stopped';
   if (!record.success) return 'failed';
-  // Code acted when one of its writes went through.
-  const acted = record.steps?.some(
-    (step) =>
-      step.kind === 'agent' ||
-      step.calls.some((call) => call.write && call.status === 'completed')
+  // Code acted when one of its writes went through; Ask AI unless it is
+  // known to have changed nothing.
+  const acted = record.steps?.some((step) =>
+    step.kind === 'agent'
+      ? step.changes !== 0
+      : step.calls.some((call) => call.write && call.status === 'completed')
   );
   return record.steps?.length && !acted ? 'nothing' : 'succeeded';
 }
