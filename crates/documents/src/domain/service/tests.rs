@@ -4472,3 +4472,66 @@ async fn word_text_is_the_rooms_where_it_has_one() {
         }
     }
 }
+
+/// The convert service: records the `.docx` it was given and answers a PDF.
+#[derive(Default)]
+struct WordPdfFake {
+    converted: Mutex<Vec<Vec<u8>>>,
+}
+
+impl crate::domain::ports::WordPdfConverter for WordPdfFake {
+    fn convert<'a>(
+        &'a self,
+        document_id: &'a str,
+        docx: Vec<u8>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<Vec<u8>>> + Send + 'a>>
+    {
+        assert_eq!(document_id, "doc-1");
+        self.converted.lock().unwrap().push(docx);
+        Box::pin(std::future::ready(Ok(b"%PDF-live".to_vec())))
+    }
+}
+
+#[tokio::test]
+async fn a_word_pdf_is_rendered_from_the_room_its_edits_live_in() {
+    for (flag, room) in [(true, true), (true, false), (false, true)] {
+        let mut repo = make_mock_repo();
+        repo.expect_get_basic_document().returning(|_| {
+            let mut document = task_document_context("doc-1");
+            document.file_type = Some("docx".to_string());
+            Box::pin(std::future::ready(Ok(document)))
+        });
+        let mut sync = crate::domain::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_current_state()
+            .times(usize::from(flag))
+            .returning(move |_| {
+                Box::pin(std::future::ready(Ok(
+                    room.then(|| EDITED_WORD_ROOM.to_vec())
+                )))
+            });
+        let converter = Arc::new(WordPdfFake::default());
+        let service = spreadsheet_test_service(repo, sync)
+            .with_docx_live(Arc::new(DocxLiveFake(flag)))
+            .with_word_pdf(converter.clone());
+
+        let pdf = service
+            .live_word_pdf(authenticated_receipt("doc-1"))
+            .await
+            .unwrap();
+
+        let converted = converter.converted.lock().unwrap();
+        if flag && room {
+            assert_eq!(pdf.as_deref(), Some(b"%PDF-live".as_slice()));
+            let text = docx_engine::Document::open(converted[0].clone())
+                .unwrap()
+                .collab_state()
+                .unwrap()
+                .paragraph_texts()
+                .join("\n");
+            assert!(text.contains("Edited in Macro: "), "{text}");
+        } else {
+            assert_eq!(pdf, None);
+            assert!(converted.is_empty());
+        }
+    }
+}
