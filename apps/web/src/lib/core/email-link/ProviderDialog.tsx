@@ -15,6 +15,7 @@ import {
   type ManagedDialogProps,
   openDialog,
   Panel,
+  Skeleton,
 } from '@ui';
 import {
   createEffect,
@@ -80,13 +81,13 @@ export function EmailProviderDialog(
               </Show>
             </Dialog.Description>
             <Show when={props.loading}>
-              <div role="status" class="flex flex-col gap-2">
-                <span class="sr-only">
-                  {t('emailConnect.loadingProviders')}
-                </span>
-                <div class="skeleton-shimmer h-10 rounded-full bg-skeleton" />
-                <div class="skeleton-shimmer h-10 rounded-full bg-skeleton" />
-              </div>
+              <Skeleton.Root
+                label={t('emailConnect.loadingProviders')}
+                class="flex flex-col gap-2"
+              >
+                <Skeleton.Box radius="full" class="h-10" />
+                <Skeleton.Box radius="full" class="h-10" />
+              </Skeleton.Root>
             </Show>
             <Show when={props.failed}>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-failure/8 px-3 py-2 text-sm/5 text-failure">
