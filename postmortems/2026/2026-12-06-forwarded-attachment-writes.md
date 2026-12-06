@@ -18,6 +18,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/reply-composer.ts"
   - "apps/web/src/features/email-compose/primitives/send-readiness.ts"
   - "apps/web/src/features/email-compose/primitives/send-schedule.test.ts"
+  - "docs/agent-guide/email.md"
   - "apps/web/src/lib/queries/email/attachment.test.tsx"
   - "apps/web/src/lib/queries/email/attachment.ts"
   - "apps/web/src/lib/queries/email/draft-queue.test.ts"
@@ -59,8 +60,9 @@ local forwards with the saved attachments when reopening. Reconcile a receipt
 missing from the cache against the saved draft. Keep the working copy editable
 during an outage. Before delivery, verify the saved attachment list and
 ask for another Send if verification changes the visible files. Retain
-removals in the working copy so another open composer cannot register a
-file that was already removed from the same draft generation.
+removal intents in the working copy before DELETE. This stops another open
+composer from replaying the cancelled registration and lets a deliberate
+re-add register the file.
 
 ## How it was found
 

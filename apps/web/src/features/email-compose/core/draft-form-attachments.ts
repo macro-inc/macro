@@ -1,5 +1,14 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 
+export type ForwardedAttachmentIntent = {
+  attachmentId: string;
+  registrationIntent?: string;
+};
+
+export function forwardedAttachmentIntentKey(file: ForwardedAttachmentIntent) {
+  return file.registrationIntent ?? file.attachmentId;
+}
+
 export type DraftFormAttachment =
   | {
       type: 'local';
@@ -22,6 +31,7 @@ export type DraftFormAttachment =
       type: 'forwarded';
       attachmentId: string;
       registrationPending?: boolean;
+      registrationIntent?: string;
       /** The cached associations omit a file with a local registration receipt. */
       registrationUnverified?: boolean;
       fileName: string;

@@ -1,4 +1,7 @@
-import { draftFormAttachments } from '@app/features/email-compose/core/draft-form-attachments';
+import {
+  draftFormAttachments,
+  forwardedAttachmentIntentKey,
+} from '@app/features/email-compose/core/draft-form-attachments';
 import type {
   DraftAttempt,
   LocalDraft,
@@ -129,9 +132,15 @@ export async function readEmailDraft(
       const hasReceipt = missing.some(
         (file) => file.registrationPending === false
       );
+      const removedFiles = new Set(
+        local.removedForwardedAttachments?.map((file) => file.attachmentId)
+      );
+      const hasCachedRemoval = [...removedFiles].some((id) =>
+        registeredForwarded.has(id)
+      );
       // The cache may predate a receipt or show a removal by another device.
-      let fresh;
-      if (hasReceipt) {
+      let fresh: typeof serverDraft | undefined;
+      if (hasReceipt || hasCachedRemoval) {
         const thread = await fetchFreshEmailThread(
           serverDraft.thread_db_id,
           serverDraft.db_id
@@ -168,13 +177,18 @@ export async function readEmailDraft(
             workingCopy = undefined;
         }
       }
-      if (missing.length || workingCopy?.removedForwardedAttachments?.length) {
-        const removedLocally = new Set(
-          workingCopy?.removedForwardedAttachments
+      if (missing.length || hasCachedRemoval) {
+        const cancelled = new Set(
+          workingCopy?.removedForwardedAttachments?.map(
+            forwardedAttachmentIntentKey
+          )
         );
-        const saved = draftFormAttachments(draft).filter(
-          (file) =>
-            file.type !== 'forwarded' || !removedLocally.has(file.attachmentId)
+        const saved = draftFormAttachments(draft).map((file) =>
+          !fresh &&
+          file.type === 'forwarded' &&
+          removedFiles.has(file.attachmentId)
+            ? { ...file, registrationUnverified: true }
+            : file
         );
         const savedIds = new Set(saved.map((file) => file.attachmentId));
         const recoverable = [];
@@ -182,7 +196,11 @@ export async function readEmailDraft(
         if (workingCopy) {
           for (const file of missing) {
             if (savedIds.has(file.attachmentId)) continue;
-            if (file.registrationPending === true) recoverable.push(file);
+            if (
+              file.registrationPending === true &&
+              !cancelled.has(forwardedAttachmentIntentKey(file))
+            )
+              recoverable.push(file);
             if (file.registrationPending === false) {
               if (fresh) removed.add(file.attachmentId);
               else recoverable.push({ ...file, registrationUnverified: true });

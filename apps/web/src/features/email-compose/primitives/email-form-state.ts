@@ -12,6 +12,7 @@ import { decodeBase64Utf8 } from '../core/decode-base64';
 import {
   type DraftFormAttachment,
   draftFormAttachments,
+  forwardedAttachmentIntentKey,
 } from '../core/draft-form-attachments';
 import { inboxAddresses, replySenderAddress } from '../core/email-sender';
 import { forwardedAttachments } from '../core/forwarded-attachments';
@@ -239,6 +240,7 @@ export function createEmailFormState(
           type: 'forwarded' as const,
           attachmentId: a.db_id,
           registrationPending: true,
+          registrationIntent: crypto.randomUUID(),
           fileName: a.filename ?? 'attachment',
           mimeType: a.mime_type ?? 'application/octet-stream',
           fileSize: a.size_bytes ?? 0,
@@ -372,7 +374,7 @@ export function createEmailFormState(
           files.map((file) =>
             file.type === 'forwarded' &&
             file.registrationPending &&
-            registered.has(file.attachmentId)
+            registered.has(forwardedAttachmentIntentKey(file))
               ? { ...file, registrationPending: false }
               : file
           )

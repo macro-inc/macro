@@ -550,6 +550,12 @@ it('restores forwarded files when only the body save has settled', async () => {
     ...fresh.attachments_forwarded[0],
     attachment_id: 'already-removed',
   });
+  local.removedForwardedAttachments = [
+    {
+      attachmentId: 'already-removed',
+      registrationIntent: 'previous-forward',
+    },
+  ];
   expect((await readEmailDraft(serverId))?.attachments).toEqual([
     expect.objectContaining({ attachmentId: 'server-file' }),
     expect.objectContaining({ attachmentId: 'already-removed' }),

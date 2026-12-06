@@ -1,10 +1,14 @@
 import type { SaveEmailDraft } from '@app/features/email-compose/context/compose-capabilities';
+import {
+  type DraftFormAttachment,
+  type ForwardedAttachmentIntent,
+  forwardedAttachmentIntentKey,
+} from '@app/features/email-compose/core/draft-form-attachments';
 import type {
   DraftAttempt,
   LocalDraft,
   LocalDraftAttachment,
 } from '@app/features/email-compose/core/local-draft';
-import type { DraftFormAttachment } from '@app/features/email-compose/primitives/email-form-state';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { analytics } from '@app/lib/analytics';
 import { getNativeStagedUpload } from '@core/mobile/nativeStagedUpload';
@@ -416,19 +420,34 @@ export async function restoreLocalAttachments(
 ): Promise<DraftFormAttachment[]> {
   const owner = await emailStorageSession();
   const attachments: DraftFormAttachment[] = [];
+  const removed = new Set(
+    local.removedForwardedAttachments?.map(forwardedAttachmentIntentKey)
+  );
   for (const attachment of local.attachments) {
     if (attachment.type !== 'local') {
+      const cancelled =
+        attachment.type === 'forwarded' &&
+        removed.has(forwardedAttachmentIntentKey(attachment));
+      if (
+        attachment.type === 'forwarded' &&
+        attachment.registrationPending !== false &&
+        cancelled &&
+        !registeredForwarded?.has(attachment.attachmentId)
+      )
+        continue;
       attachments.push(
         attachment.type === 'forwarded'
           ? {
               ...attachment,
               registrationPending:
+                !cancelled &&
                 !registeredForwarded?.has(attachment.attachmentId) &&
                 (!local.serverDraftId ||
                   attachment.registrationPending !== false),
               ...(local.serverDraftId &&
-              attachment.registrationPending === false &&
-              !registeredForwarded?.has(attachment.attachmentId)
+              (cancelled ||
+                (attachment.registrationPending === false &&
+                  !registeredForwarded?.has(attachment.attachmentId)))
                 ? { registrationUnverified: true }
                 : {}),
             }
@@ -530,7 +549,8 @@ export async function clearLocalAttachmentReceipt(
 export async function recordForwardedAttachmentRegistration(
   draftId: string,
   draftGeneration: number,
-  attachmentId: string
+  attachmentId: string,
+  registrationIntent?: string
 ): Promise<void> {
   const owner = await emailStorageSession();
   const draft = await localDraftStore.read(owner, draftId);
@@ -546,7 +566,8 @@ export async function recordForwardedAttachmentRegistration(
       ...current,
       attachments: current.attachments.map((attachment) =>
         attachment.type === 'forwarded' &&
-        attachment.attachmentId === attachmentId
+        attachment.attachmentId === attachmentId &&
+        attachment.registrationIntent === registrationIntent
           ? { ...attachment, registrationPending: false }
           : attachment
       ),
@@ -562,7 +583,7 @@ export async function readRemovedForwardedAttachments(
   return new Set(
     draft?.serverDraftId === draftId &&
       (draft.content.draft_generation ?? 0) === draftGeneration
-      ? draft.removedForwardedAttachments
+      ? draft.removedForwardedAttachments?.map(forwardedAttachmentIntentKey)
       : undefined
   );
 }
@@ -570,7 +591,7 @@ export async function readRemovedForwardedAttachments(
 export async function recordForwardedAttachmentRemoval(
   draftId: string,
   draftGeneration: number,
-  attachmentId: string
+  removed: ForwardedAttachmentIntent
 ): Promise<void> {
   const owner = await emailStorageSession();
   const draft = await localDraftStore.read(owner, draftId);
@@ -582,18 +603,28 @@ export async function recordForwardedAttachmentRemoval(
       (current.content.draft_generation ?? 0) !== draftGeneration
     )
       return current;
+    const cancelled = new Map(
+      current.removedForwardedAttachments?.map((file) => [
+        forwardedAttachmentIntentKey(file),
+        file,
+      ])
+    );
+    cancelled.set(forwardedAttachmentIntentKey(removed), removed);
+    if (!removed.registrationIntent) {
+      const file = current.attachments.find(
+        (file) =>
+          file.type === 'forwarded' &&
+          file.attachmentId === removed.attachmentId
+      );
+      if (file?.type === 'forwarded' && file.registrationIntent)
+        cancelled.set(file.registrationIntent, {
+          attachmentId: file.attachmentId,
+          registrationIntent: file.registrationIntent,
+        });
+    }
     return {
       ...current,
-      removedForwardedAttachments: [
-        ...new Set([
-          ...(current.removedForwardedAttachments ?? []),
-          attachmentId,
-        ]),
-      ],
-      attachments: current.attachments.filter(
-        (file) =>
-          file.type !== 'forwarded' || file.attachmentId !== attachmentId
-      ),
+      removedForwardedAttachments: [...cancelled.values()],
     };
   });
 }

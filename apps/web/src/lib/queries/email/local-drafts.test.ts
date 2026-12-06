@@ -122,11 +122,9 @@ it('retains forwarded registration only for the draft generation that registered
     pending,
   ]);
 
-  await runtime.recordForwardedAttachmentRemoval(
-    'server',
-    2,
-    pending.attachmentId
-  );
+  await runtime.recordForwardedAttachmentRemoval('server', 2, {
+    attachmentId: pending.attachmentId,
+  });
   expect(await runtime.readRemovedForwardedAttachments('server', 2)).toEqual(
     new Set([pending.attachmentId])
   );
@@ -134,6 +132,15 @@ it('retains forwarded registration only for the draft generation that registered
   expect(await runtime.readRemovedForwardedAttachments('server', 1)).toEqual(
     new Set()
   );
+  const readded = { ...pending, registrationIntent: 'new-forward' };
+  expect(
+    (
+      await runtime.saveLocalDraft({
+        draft: { db_id: 'server', draft_generation: 2, subject: 'Draft' },
+        attachments: [readded],
+      })
+    ).attachments
+  ).toEqual([readded]);
   expect((await save(3)).attachments).toEqual([pending]);
 });
 

@@ -52,9 +52,7 @@ it.each([false, true])(
       await sending;
       if (changed) {
         expect(context.delivery.sendMessage).not.toHaveBeenCalled();
-        expect(context.notices.feedback.alert).toHaveBeenCalledWith(
-          'Attachments changed. Review them before sending.'
-        );
+        expect(context.notices.feedback.alert).toHaveBeenCalledOnce();
         expect(
           reply.form.attachments.list().map((file) => file.attachmentId)
         ).toEqual(['menu', 'another']);

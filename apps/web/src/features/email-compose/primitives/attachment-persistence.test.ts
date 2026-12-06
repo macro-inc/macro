@@ -262,6 +262,14 @@ describe('draft attachment persistence', () => {
     );
     expect(reopened.services.addForwardedAttachments).not.toHaveBeenCalled();
     expect(reopened.form.attachments.list()).toEqual([]);
+
+    reopened.form.attachments.add({
+      ...forwarded,
+      registrationIntent: 'new-forward',
+    });
+    await reopened.persistence.upload('draft');
+    expect(reopened.services.addForwardedAttachments).toHaveBeenCalledOnce();
+    expect(reopened.persistence.forwardingPending()).toBe(false);
   });
 
   it('removes a pending forwarded file when registration failed', async () => {

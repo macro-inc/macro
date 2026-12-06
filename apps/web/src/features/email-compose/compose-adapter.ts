@@ -689,7 +689,9 @@ export function createEmailComposeContext(): EmailComposeContext {
               await recordForwardedAttachmentRegistration(
                 draftId,
                 draftGeneration ?? 0,
-                attachmentId
+                attachmentId,
+                attachments.find((file) => file.attachmentId === attachmentId)
+                  ?.registrationIntent
               );
           },
           linkId: headerId(inboxId),
@@ -722,7 +724,19 @@ export function createEmailComposeContext(): EmailComposeContext {
         inboxId,
         draftGeneration,
         allowMissing,
+        registrationIntent,
       }) => {
+        // Store the cancelled intent before DELETE so receipt storage cannot
+        // turn a successful removal into a failed removal in the composer.
+        if (draftQueueActive())
+          await recordForwardedAttachmentRemoval(
+            draftId,
+            draftGeneration ?? 0,
+            {
+              attachmentId,
+              registrationIntent,
+            }
+          );
         await removeForwarded.mutateAsync({
           draftID: draftId,
           draftGeneration,
@@ -730,12 +744,6 @@ export function createEmailComposeContext(): EmailComposeContext {
           linkId: headerId(inboxId),
           allowMissing,
         });
-        if (draftQueueActive())
-          await recordForwardedAttachmentRemoval(
-            draftId,
-            draftGeneration ?? 0,
-            attachmentId
-          );
       },
     },
   };

@@ -1,3 +1,4 @@
+import { startUiOperation } from '@app/observability/ui-operation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Mutex } from 'async-mutex';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
@@ -7,7 +8,10 @@ import type {
   EmailConnectivity,
   EmailDraftStorage,
 } from '../context/compose-capabilities';
-import { draftFormAttachments } from '../core/draft-form-attachments';
+import {
+  draftFormAttachments,
+  forwardedAttachmentIntentKey,
+} from '../core/draft-form-attachments';
 import type { DraftFormAttachment } from './email-form-state';
 import type { EmailFormContextValue } from './email-form-types';
 
@@ -125,27 +129,38 @@ export function createAttachmentPersistence(options: {
               draft.draftGeneration ?? 0
             );
           if (!stillCurrent()) return;
-          for (const id of removed ?? [])
-            options.attachments.removeForwarded(id);
+          for (const file of options.attachments.list())
+            if (
+              file.type === 'forwarded' &&
+              file.registrationPending &&
+              removed?.has(forwardedAttachmentIntentKey(file))
+            )
+              options.attachments.removeForwarded(file.attachmentId);
           const attachments = options.attachments
             .list()
             .filter((item) => item.type === 'forwarded')
             .filter((item) => item.attachmentId && item.registrationPending)
-            .map(({ attachmentId }) => ({ attachmentId }));
+            .map(({ attachmentId, registrationIntent }) => ({
+              attachmentId,
+              registrationIntent,
+            }));
           if (!attachments.length) return;
           await options.services.addForwardedAttachments({
             ...draft,
             attachments,
             onRegistered: (attachmentId) => {
-              if (stillCurrent())
+              const registered = attachments.find(
+                (file) => file.attachmentId === attachmentId
+              );
+              if (registered && stillCurrent())
                 options.attachments.markForwardedRegistered(
-                  new Set([attachmentId])
+                  new Set([forwardedAttachmentIntentKey(registered)])
                 );
             },
           });
           if (!stillCurrent()) return;
           options.attachments.markForwardedRegistered(
-            new Set(attachments.map(({ attachmentId }) => attachmentId))
+            new Set(attachments.map(forwardedAttachmentIntentKey))
           );
         }
       );
@@ -166,10 +181,18 @@ export function createAttachmentPersistence(options: {
       const threadId = options.threadId?.();
       const draftGeneration = options.draftGeneration?.() ?? 0;
       const version = generation;
-      if (!draftId || !threadId || !options.reloadDraft) return 'unavailable';
+      const reloadDraft = options.reloadDraft;
+      if (
+        !draftId ||
+        !threadId ||
+        !reloadDraft ||
+        options.allowed?.() === false
+      )
+        return 'unavailable';
+      const operation = startUiOperation('email.send.verify_attachments');
 
       return withForwardedChanges(draftId, draftGeneration, async () => {
-        const draft = await options.reloadDraft!(draftId, threadId);
+        const draft = await operation.run(() => reloadDraft(draftId, threadId));
         if (
           !draft ||
           !draft.is_draft ||
@@ -197,13 +220,30 @@ export function createAttachmentPersistence(options: {
               !authoritative)
           )
             return [file];
-          return authoritative ? [authoritative] : [];
+          if (!authoritative) return [];
+          return [
+            file.type === 'forwarded' && authoritative.type === 'forwarded'
+              ? {
+                  ...authoritative,
+                  registrationIntent: file.registrationIntent,
+                }
+              : authoritative,
+          ];
         });
         options.attachments.replace([...retained, ...saved.values()]);
         return retained.length !== before.length || saved.size
           ? 'changed'
           : 'ready';
-      });
+      }).then(
+        (result) => {
+          operation.finish(result === 'unavailable' ? 'error' : 'success');
+          return result;
+        },
+        (error) => {
+          operation.finish('error');
+          throw error;
+        }
+      );
     },
     removing: () => removals() > 0,
     /** Local files can be uploaded again; remote-only draft files cannot be cloned. */
@@ -226,6 +266,7 @@ export function createAttachmentPersistence(options: {
               ? {
                   ...attachment,
                   registrationPending: true,
+                  registrationIntent: crypto.randomUUID(),
                   registrationUnverified: false,
                 }
               : attachment
@@ -381,6 +422,9 @@ export function createAttachmentPersistence(options: {
               current?.type === 'forwarded' ? current : attachment;
             await options.services.removeForwardedAttachment({
               ...request,
+              ...(forwarded.registrationIntent
+                ? { registrationIntent: forwarded.registrationIntent }
+                : {}),
               allowMissing:
                 forwarded.registrationPending ||
                 forwarded.registrationUnverified,

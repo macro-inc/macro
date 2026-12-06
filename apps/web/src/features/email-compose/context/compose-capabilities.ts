@@ -3,6 +3,7 @@ import type { LexicalEditor } from 'lexical';
 import type { Accessor } from 'solid-js';
 import type { MessageOperationSourceFactory } from '../../email-message/context/message-operation-source';
 import type { EmailMessage } from '../../email-message/core/email-message';
+import type { ForwardedAttachmentIntent } from '../core/draft-form-attachments';
 import type { EmailDraft } from '../core/email-draft';
 import type { EmailRecipient } from '../core/email-recipient';
 import type { SenderInbox } from '../core/email-sender';
@@ -212,7 +213,7 @@ export interface EmailAttachmentStorage {
   addForwardedAttachments(input: {
     draftGeneration?: number;
     draftId: string;
-    attachments: { attachmentId: string }[];
+    attachments: ForwardedAttachmentIntent[];
     inboxId?: string;
     onRegistered?: (attachmentId: string) => void;
   }): Promise<void>;
@@ -222,7 +223,10 @@ export interface EmailAttachmentStorage {
     draftGeneration: number
   ): Promise<ReadonlySet<string>>;
   removeForwardedAttachment(
-    input: EmailAttachmentChange & { allowMissing?: boolean }
+    input: EmailAttachmentChange & {
+      allowMissing?: boolean;
+      registrationIntent?: string;
+    }
   ): Promise<void>;
 }
 
