@@ -37,8 +37,9 @@
  * releases the claim the holder has on it then with the holder's own owner and
  * generation, so the head runs again without waiting out `QUEUE_LEASE_MS`. The
  * engine refuses the release once the claim has moved on. Inspections read the
- * whole queue, so the pump looks at most once per poll, plus twice for each
- * owner it saw leave: after the grace, and after a refused release.
+ * whole queue. The pump looks once per background poll, when a foreground
+ * caller needs to know whether a lease is being recovered, and to release or
+ * verify a departed owner's claim.
  */
 
 import { anyAbortSignal } from '@core/util/abort-signal';
@@ -66,6 +67,7 @@ import type {
   CommitOptimisticWriteResult,
   EnqueueOptimisticMutationResult,
   MutationClaim,
+  MutationInspection,
   MutationLease,
   QueryRevalidationWire,
 } from '../protocol';
@@ -218,6 +220,17 @@ type HeadClaim = {
   itemId: string;
   lease: MutationLease;
 };
+
+type HeadLeaseStatus = 'blocked' | 'recovering' | 'unleased';
+
+function activeClaimOf(entry?: MutationInspection): HeadClaim | undefined {
+  if (!entry?.lease || entry.lease.expiresAtMs <= Date.now()) return undefined;
+  return {
+    transactionId: entry.transactionId,
+    itemId: entry.uuid,
+    lease: entry.lease,
+  };
+}
 
 function sameClaim(a: HeadClaim, b: HeadClaim): boolean {
   return (
@@ -545,9 +558,10 @@ export function createMutationQueueRunner(
 
   function trackEnqueue(operation: Operation): PendingMutationEnqueue {
     const id = crypto.randomUUID();
-    const { promise: routed, resolve: resolveRoute } = Promise.withResolvers<
-      OperationResult | undefined
-    >();
+    let resolveRoute!: LiveQueuedOperation['resolveRoute'];
+    const routed = new Promise<OperationResult | undefined>((resolve) => {
+      resolveRoute = resolve;
+    });
     let state: ReturnType<PendingMutationEnqueue['state']> = 'pending';
     pendingEnqueues.set(id, {
       live: { operation, resolveRoute },
@@ -955,13 +969,34 @@ export function createMutationQueueRunner(
         (latestClaim !== claimBeforeProbe ||
           enqueueVersion !== enqueueBeforeProbe ||
           drainRequested);
+      const canInspectHead = () =>
+        !disposed &&
+        isCurrent(epoch) &&
+        deferredUntil === undefined &&
+        !isActive(head) &&
+        !probeChanged();
+      const claimHead = (at: number) =>
+        host.claimNextMutation(epoch.leaseOwner, at, at + QUEUE_LEASE_MS);
       let claimed: ClaimedMutation | undefined;
+      let leaseStatus: HeadLeaseStatus = 'blocked';
       try {
-        claimed = await host.claimNextMutation(
-          epoch.leaseOwner,
-          now,
-          now + QUEUE_LEASE_MS
-        );
+        claimed = await claimHead(now);
+        if (!claimed && canInspectHead()) {
+          const foregroundWaiting = Array.from(liveQueuedOps.values()).some(
+            ({ operation }) => optimisticContextOf(operation)?.waitForQueue
+          );
+          if (foregroundWaiting) {
+            leaseStatus = await watchHeadLease(epoch, true);
+            // Another page may have released the lease after our first probe.
+            if (leaseStatus === 'unleased' && canInspectHead())
+              claimed = await claimHead(Date.now());
+          } else {
+            fireAndForget(
+              watchHeadLease(epoch, false),
+              'graphql-cache-mutation-queue'
+            );
+          }
+        }
       } catch (error) {
         if (!isCurrent(epoch)) return;
         if (!probeChanged()) throw error;
@@ -971,20 +1006,6 @@ export function createMutationQueueRunner(
       if (!claimed) {
         // Enqueue can take the head while the pump is waiting for its probe.
         // An empty probe then says nothing about the live caller's progress.
-        let recoveringHead = false;
-        if (deferredUntil === undefined && !isActive(head) && !probeChanged()) {
-          const foregroundWaiting = Array.from(liveQueuedOps.values()).some(
-            ({ operation }) => optimisticContextOf(operation)?.waitForQueue
-          );
-          if (foregroundWaiting) {
-            recoveringHead = await watchHeadLease(epoch, true);
-          } else {
-            fireAndForget(
-              watchHeadLease(epoch, false),
-              'graphql-cache-mutation-queue'
-            );
-          }
-        }
         if (!isCurrent(epoch)) return;
         if (isActive(head)) {
           resolveLiveOperationsAsQueued(true);
@@ -994,7 +1015,7 @@ export function createMutationQueueRunner(
           scheduleDrain();
           return;
         }
-        resolveLiveOperationsAsQueued(recoveringHead);
+        resolveLiveOperationsAsQueued(leaseStatus === 'recovering');
         // Short retries keep their deadline; uncertain five-minute lease
         // backoffs must not prevent regular polling after a wakeup.
         scheduleDrain(
@@ -1023,35 +1044,41 @@ export function createMutationQueueRunner(
 
   /**
    * A page that reloads or closes mid-attempt leaves its claim on the head
-   * until the lease runs out, and every later mutation waits behind it. Looks
-   * at the head at most once per poll and watches the owner of its claim.
+   * until the lease runs out, and every later mutation waits behind it. Inspect
+   * the head before replying to a foreground caller or once per background poll.
    */
   async function watchHeadLease(
     epoch: StorageEpoch,
     foregroundWaiting: boolean
-  ): Promise<boolean> {
+  ): Promise<HeadLeaseStatus> {
     const now = Date.now();
     if (
       !foregroundWaiting &&
       headInspectedAt !== undefined &&
       now - headInspectedAt < EMPTY_QUEUE_POLL_MS
     )
-      return false;
+      return 'blocked';
     headInspectedAt = now;
     try {
       return await boundedMutationLifecycle(async () => {
-        const claim = await inspectHeadClaim();
-        if (!claim || disposed || !isCurrent(epoch)) return false;
+        const queued = await host.inspectMutations?.();
+        const first = queued?.[0];
+        if (!first || disposed || !isCurrent(epoch)) return 'blocked';
+        const claim = activeClaimOf(first);
+        if (!claim) return 'unleased';
         const holder = claim.lease.owner;
-        if (recoveringOwners.has(holder)) return foregroundWaiting;
-        const departed = foregroundWaiting && (await owner.hasDeparted(holder));
-        if (disposed || !isCurrent(epoch)) return false;
+        if (recoveringOwners.has(holder)) return 'recovering';
+        const departed =
+          foregroundWaiting && (await owner.hasDeparted?.(holder));
+        if (disposed || !isCurrent(epoch)) return 'blocked';
         fireAndForget(watchOwner(holder), 'graphql-cache-mutation-queue');
-        return departed || (foregroundWaiting && recoveringOwners.has(holder));
+        return departed || recoveringOwners.has(holder)
+          ? 'recovering'
+          : 'blocked';
       });
     } catch {
       // The next drain that finds the head held looks again.
-      return false;
+      return 'blocked';
     }
   }
 
@@ -1131,10 +1158,7 @@ export function createMutationQueueRunner(
   /** The head's claim, unless it has none or it has run out. */
   async function inspectHeadClaim(): Promise<HeadClaim | undefined> {
     const queued = await host.inspectMutations?.();
-    const first = queued?.[0];
-    const lease = first?.lease;
-    if (!first || !lease || lease.expiresAtMs <= Date.now()) return undefined;
-    return { transactionId: first.transactionId, itemId: first.uuid, lease };
+    return activeClaimOf(queued?.[0]);
   }
 
   /**

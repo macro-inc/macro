@@ -57,7 +57,7 @@ export type MutationQueueOwner = {
    */
   departed: (owner: string) => Promise<void> | undefined;
   /** Checks a foreign live owner without waiting for its page to leave. */
-  hasDeparted: (owner: string) => Promise<boolean>;
+  hasDeparted?: (owner: string) => Promise<boolean>;
   /** Lets the live owner go for good, as its page does when it closes. */
   dispose: () => void;
 };

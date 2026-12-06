@@ -149,12 +149,12 @@ it('checks whether a foreign live owner has left without waiting on its lock', a
   await flush();
   const previousOwner = before.claimOwner();
 
-  expect(await after.hasDeparted(previousOwner)).toBe(false);
+  expect(await after.hasDeparted?.(previousOwner)).toBe(false);
   lifecycle.hide();
   await flush();
-  expect(await after.hasDeparted(previousOwner)).toBe(true);
-  expect(await after.hasDeparted(after.claimOwner())).toBe(false);
-  expect(await after.hasDeparted('exchange:older-bundle')).toBe(false);
+  expect(await after.hasDeparted?.(previousOwner)).toBe(true);
+  expect(await after.hasDeparted?.(after.claimOwner())).toBe(false);
+  expect(await after.hasDeparted?.('exchange:older-bundle')).toBe(false);
 });
 
 it('never judges its own owners or one that held no lock', async () => {

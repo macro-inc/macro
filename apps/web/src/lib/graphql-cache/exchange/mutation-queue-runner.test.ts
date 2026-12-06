@@ -754,6 +754,29 @@ it.each(['empty', 'rejected'] as const)(
   }
 );
 
+it('claims the foreground save when inspection finds the head lease just expired', async () => {
+  const { runner, forwarded, host } = fixture();
+  const save = foregroundSave();
+  const claim = vi
+    .spyOn(host, 'claimNextMutation')
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(claimOf(enqueue(save, '2')));
+  host.inspectMutations = vi.fn(async () => [
+    headLeasedBy(GONE, Date.now() - 1),
+  ]);
+
+  const admitted = runner.admit(
+    save,
+    enqueue(save, '1', false),
+    runner.epoch()
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(claim).toHaveBeenCalledTimes(2);
+  expect(forwarded.map((op) => op.key)).toEqual([save.key]);
+  await expect(admitted).resolves.toBeUndefined();
+});
+
 it.each([
   ['a claim made without a lock', headLeasedBy('exchange:old')],
   ['an expired claim', headLeasedBy(GONE, Date.now() - 1)],
