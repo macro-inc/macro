@@ -6,6 +6,7 @@ import { debouncedDependent } from '@core/util/debounce';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
 import { fetchSnippetRaw } from '@queries/storage/snippets';
 import { Surface } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { LexicalEditor } from 'lexical';
 import {
   createEffect,
@@ -50,7 +51,7 @@ type SnippetsMenuProps = {
  */
 export function SnippetsMenu(props: SnippetsMenuProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <SnippetsMenuInner {...props} />
     </Suspense>
   );
@@ -62,7 +63,7 @@ function SnippetsMenuInner(props: SnippetsMenuProps) {
   const searchTerm = debouncedDependent(props.menu.searchTerm, 60);
   const activeSearchTerm = () => (props.menu.isOpen() ? searchTerm() : '');
 
-  const { entities: snippets } = useEntityMention({
+  const { entities: snippets, isLoading: snippetsLoading } = useEntityMention({
     buckets: ['snippet'],
     searchTerm: activeSearchTerm,
     enabled: props.menu.isOpen,
@@ -223,9 +224,16 @@ function SnippetsMenuInner(props: SnippetsMenuProps) {
             <Show
               when={filteredSnippets().length > 0}
               fallback={
-                <div class="px-3.5 pb-1 text-ink-extra-muted">
-                  {searchTerm() ? 'No results' : 'No snippets yet'}
-                </div>
+                <Show
+                  when={!snippetsLoading()}
+                  fallback={
+                    <Skeleton.List label="Loading snippets" count={3} />
+                  }
+                >
+                  <div class="px-3.5 pb-1 text-ink-extra-muted">
+                    {searchTerm() ? 'No results' : 'No snippets yet'}
+                  </div>
+                </Show>
               }
             >
               <div

@@ -16,6 +16,7 @@ import {
 } from '@queries/agent-session/pull-requests';
 import { useQuickAccessAgentSessionsQuery } from '@queries/soup/quick-access-agent-sessions';
 import { Button, Dropdown, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import { useOpenFromSidePanel } from './open-from-side-panel';
 
@@ -171,16 +172,17 @@ export function PrAgentSessionsContent(props: {
         <div class="text-ink-placeholder">{t('prPage.prDetailsLoadError')}</div>
       </Match>
       <Match when={!props.url}>
-        <div class="text-ink-placeholder" role="status">
-          {props.prStatus === 'pending'
-            ? t('prPage.loadingPrDetails')
-            : t('prPage.prUrlUnavailable')}
-        </div>
+        <Show
+          when={props.prStatus !== 'pending'}
+          fallback={
+            <Skeleton.List label={t('prPage.loadingAgentSessions')} count={2} />
+          }
+        >
+          <div class="text-ink-placeholder">{t('prPage.prUrlUnavailable')}</div>
+        </Show>
       </Match>
       <Match when={sessions.isPending}>
-        <div class="text-ink-placeholder" role="status">
-          {t('prPage.loadingAgentSessions')}
-        </div>
+        <Skeleton.List label={t('prPage.loadingAgentSessions')} count={2} />
       </Match>
       <Match when={sessions.isError}>
         <div class="text-ink-placeholder">

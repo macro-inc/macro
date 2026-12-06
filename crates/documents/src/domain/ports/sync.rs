@@ -30,6 +30,13 @@ pub trait DocumentSyncPort: Send + Sync + 'static {
         version_id: Option<SyncServiceVersionID>,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
+    /// The document's current collaborative state without history, as a Loro
+    /// snapshot, or `None` when it has none.
+    fn current_state(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send;
+
     /// Remove collaborative content created by a failed document copy.
     fn delete_document(&self, document_id: &str)
     -> impl Future<Output = anyhow::Result<()>> + Send;

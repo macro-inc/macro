@@ -1,15 +1,13 @@
 import { DiffExcerpt } from '@app/components/diff-view/DiffExcerpt';
 import { parsePatch } from '@app/components/diff-view/model/patch';
-import { CollapsibleSection } from '@app/components/view-shell';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
-import { beginInteraction, useFlow } from '@app/observability/flow';
+import { useFlow } from '@app/observability/flow';
 import {
   StaticMarkdown,
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { plainMessageLine } from '@core/util/plain-message-line';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
@@ -23,7 +21,6 @@ import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
   createMemo,
   createSignal,
-  createUniqueId,
   type JSX,
   Match,
   Show,
@@ -35,8 +32,10 @@ import type {
   PrPageComment,
   PrPageReadModel,
 } from '../../context/pr-page-read-model';
-import { prCommentIsOutdated } from '../../primitives/create-pr-thread-disclosure';
-import { prCommentDiffContext } from '../../primitives/pr-comment-diff';
+import {
+  prCommentDiffContext,
+  prCommentIsOutdated,
+} from '../../primitives/pr-comment-diff';
 import { parsePrSuggestion } from '../../primitives/pr-page-state';
 import {
   type PrPageTimelineItem,
@@ -219,37 +218,14 @@ export function PrTimelineComment(props: {
   diffs?: ReadonlyMap<string, FileDiffMetadata>;
   pending?: boolean;
   isReply?: boolean;
-  /** Canonical review-thread root; omit outside the timeline. */
+  /** Canonical root for the thread's file and outdated metadata. */
   threadRoot?: PrPageComment;
   threadContext?: JSX.Element;
 }) {
-  const { actions, threadDisclosure } = usePrPage();
+  const { actions } = usePrPage();
   const flow = useFlow();
-  const threadBodyId = createUniqueId();
   let authorLabel: HTMLSpanElement | undefined;
   const anchor = () => props.threadRoot ?? props.comment;
-  const threadOpen = () =>
-    props.threadRoot ? threadDisclosure.isOpen(props.threadRoot) : true;
-  const isCollapsible = () =>
-    props.threadRoot !== undefined &&
-    threadDisclosure.isCollapsible(props.threadRoot);
-  const preview = createMemo(() =>
-    threadOpen()
-      ? ''
-      : plainMessageLine(
-          normalizeGithubMarkdown(props.comment.body, { unwrapHtml: true })
-        )
-  );
-  const setThreadOpen = (open: boolean) => {
-    const root = props.threadRoot;
-    if (!root || !threadDisclosure.isCollapsible(root)) return;
-    const interaction = beginInteraction('pr.thread.toggle');
-    try {
-      threadDisclosure.setOpen(root, open);
-    } finally {
-      interaction.end();
-    }
-  };
   const diffContext = createMemo(() =>
     props.diffs ? prCommentDiffContext(anchor(), props.diffs) : undefined
   );
@@ -398,12 +374,7 @@ export function PrTimelineComment(props: {
         </article>
       }
     >
-      <CollapsibleSection.Root
-        as="article"
-        open={threadOpen()}
-        onOpenChange={setThreadOpen}
-        class="py-3"
-      >
+      <article class="py-3">
         <header class="flex min-w-0 items-center gap-3">
           <Show when={props.comment.authorLogin}>
             {(login) => (
@@ -433,44 +404,8 @@ export function PrTimelineComment(props: {
             </Show>
           </div>
         </header>
-        <Show when={!threadOpen() && preview()}>
-          <div class="min-w-0 pt-2 pl-11">
-            <Button
-              variant="ghost"
-              size="sm"
-              appearance="bare"
-              fullWidth
-              class="min-w-0 justify-start"
-              aria-expanded={threadOpen()}
-              aria-controls={threadBodyId}
-              onClick={() => setThreadOpen(true)}
-            >
-              <span class="min-w-0 truncate text-left font-normal text-ink-muted">
-                {preview()}
-              </span>
-            </Button>
-          </div>
-        </Show>
-        {/* Keep the controls target mounted while the disclosure body is absent. */}
-        <div id={threadBodyId} class="min-w-0">
-          <CollapsibleSection.Content class="pt-2 pl-11">
-            {content()}
-          </CollapsibleSection.Content>
-        </div>
-        <Show when={isCollapsible()}>
-          <div class="pt-2 pl-11">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-expanded={threadOpen()}
-              aria-controls={threadBodyId}
-              onClick={() => setThreadOpen(!threadOpen())}
-            >
-              {threadOpen() ? t('prPage.hideThread') : t('prPage.showThread')}
-            </Button>
-          </div>
-        </Show>
-      </CollapsibleSection.Root>
+        <div class="min-w-0 pt-2 pl-11">{content()}</div>
+      </article>
     </Show>
   );
 }

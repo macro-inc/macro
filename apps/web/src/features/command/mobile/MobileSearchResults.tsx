@@ -19,6 +19,7 @@ import {
 } from '@app/features/next-soup/soup-view/search-empty-reading';
 import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
 import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { projectRouteId } from '@app/features/projects/core/route';
 import { createSoupRowStore } from '@app/features/soup/collection/row-store';
@@ -44,7 +45,7 @@ import {
 } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { useDatabaseDiscoverySync } from '@queries/storage/databases';
-import { Button, CommandMenuListItem } from '@ui';
+import { Button, CommandMenuListItem, Skeleton, type SkeletonWidth } from '@ui';
 import {
   type Accessor,
   createEffect,
@@ -142,6 +143,31 @@ export function channelNameSearch(search: NameSearch): NameSearch {
     return search;
   const name = channelNameQuery(search.query);
   return name === undefined ? search : { query: name, category: 'channels' };
+}
+
+const NAME_ROW_WIDTHS: readonly SkeletonWidth[] = [
+  '3/5',
+  '2/5',
+  '1/2',
+  '2/3',
+  '1/3',
+  '1/2',
+];
+
+/** Name-result rows at the touch row height: icon and name. */
+function MobileSearchRowsSkeleton(props: { label: string }) {
+  return (
+    <Skeleton.Root label={props.label} class="flex flex-col">
+      <For each={NAME_ROW_WIDTHS}>
+        {(width) => (
+          <div class="flex min-h-11 items-center gap-2 px-3">
+            <Skeleton.Box radius="sm" class="size-5" />
+            <Skeleton.Line width={width} />
+          </div>
+        )}
+      </For>
+    </Skeleton.Root>
+  );
 }
 
 function MobileNameResults(props: {
@@ -352,9 +378,7 @@ function MobileNameResults(props: {
         </p>
       </Show>
       <Show when={stillLoading() && items().length === 0}>
-        <p role="status" class="p-3 text-ink-muted">
-          {t('commandMenu.loading')}
-        </p>
+        <MobileSearchRowsSkeleton label={t('commandMenu.loading')} />
       </Show>
       <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
@@ -539,9 +563,7 @@ function MobileFullTextResults(props: {
           (search.isSettling() || readingOn()) && results.items().length === 0
         }
       >
-        <p role="status" class="p-3 text-ink-muted">
-          {t('commandMenu.searching')}
-        </p>
+        <SoupListSkeleton label={t('commandMenu.searching')} count={6} />
       </Show>
       <Show when={search.error()}>
         <p role="alert" class="p-3 text-ink-muted">
@@ -668,12 +690,9 @@ export function MobileSearchResults() {
           {(id) => (
             <Suspense
               fallback={
-                <p
-                  role="status"
-                  class="px-3 touch:pt-(--mobile-content-inset-top)"
-                >
-                  {t('commandMenu.loading')}
-                </p>
+                <div class="touch:pt-(--mobile-content-inset-top)">
+                  <MobileSearchRowsSkeleton label={t('commandMenu.loading')} />
+                </div>
               }
             >
               <Show

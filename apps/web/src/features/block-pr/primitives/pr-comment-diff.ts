@@ -10,6 +10,14 @@ export type PrCommentDiffContext = {
   long: boolean;
 };
 
+export function prCommentIsOutdated(comment: PrPageComment): boolean {
+  return (
+    comment.source === 'review_comment' &&
+    comment.line == null &&
+    comment.originalLine != null
+  );
+}
+
 /** Only captured lines are anchors; a GitHub review comment has no stored hunk. */
 export function prCommentDiffContext(
   comment: PrPageComment,

@@ -123,8 +123,6 @@ export default {
   postComment: 'Post comment',
   commentPlaceholder: 'Leave a comment…',
   reply: 'Reply',
-  showThread: 'Show thread',
-  hideThread: 'Hide thread',
   resolve: 'Resolve',
   outdated: 'Outdated',
   suggestion: 'Suggested change',

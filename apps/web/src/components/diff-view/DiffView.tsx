@@ -14,6 +14,7 @@ import { DIFFS_TAG_NAME, type FileDiffOptions } from '@pierre/diffs';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
 import { Button, Card, cn, Tabs } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createContext,
@@ -346,9 +347,13 @@ function Stack(props: DiffListProps) {
       aria-busy={!view.ready()}
     >
       <Show when={!view.ready()}>
-        <div class="flex h-40 items-center justify-center text-xs text-ink-placeholder">
-          Loading the diff…
-        </div>
+        <Skeleton.Root label="Loading the diff" class="h-40 px-4 py-3">
+          <Skeleton.Text
+            lines={6}
+            size="xs"
+            widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
+          />
+        </Skeleton.Root>
       </Show>
       <div
         class={cn('flex min-w-0 flex-col gap-3 p-3 pb-24', props.contentClass)}
@@ -424,12 +429,16 @@ function Stack(props: DiffListProps) {
                     <Show
                       when={diffReveal.visible(path())}
                       fallback={
-                        <div
-                          class="flex h-40 items-center justify-center text-xs text-ink-placeholder"
-                          aria-label={`Loading diff for ${path()}`}
+                        <Skeleton.Root
+                          label={`Loading diff for ${path()}`}
+                          class="h-40 px-4 py-3"
                         >
-                          Loading the diff…
-                        </div>
+                          <Skeleton.Text
+                            lines={6}
+                            size="xs"
+                            widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
+                          />
+                        </Skeleton.Root>
                       }
                     >
                       <Show

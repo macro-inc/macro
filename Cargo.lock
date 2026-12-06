@@ -307,6 +307,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_approval_events"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_approvals"
+version = "0.1.0"
+dependencies = [
+ "agent_approval_events",
+ "async-trait",
+ "axum",
+ "chrono",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_changes"
 version = "0.1.0"
 dependencies = [
@@ -4738,6 +4779,7 @@ name = "channels"
 version = "0.1.0"
 dependencies = [
  "activity",
+ "agent_approval_events",
  "agent_correlation",
  "ai_toolset",
  "anyhow",
@@ -5126,6 +5168,7 @@ dependencies = [
  "claude_fold",
  "codex_fold",
  "crossterm 0.28.1",
+ "event_stream",
  "eventsource-stream",
  "firecracker_host_api",
  "flate2",
@@ -5176,7 +5219,6 @@ dependencies = [
  "tui-input",
  "uuid",
  "webbrowser",
- "webhook",
  "windows-sys 0.61.2",
  "wiremock",
  "workspace-hack",
@@ -7252,6 +7294,8 @@ dependencies = [
  "access_requests",
  "account_manager",
  "activity",
+ "agent_approval_events",
+ "agent_approvals",
  "agent_changes",
  "agent_correlation",
  "agent_credentials",
@@ -7313,6 +7357,7 @@ dependencies = [
  "entity_registry",
  "entity_registry_db_utils",
  "entity_templates",
+ "event_stream",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -7579,6 +7624,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "feature_flags",
  "fig_engine",
  "foreign_entity",
  "futures",
@@ -7653,6 +7699,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "js-sys",
+ "loro",
  "pptx_engine",
  "serde",
  "serde_json",
@@ -8604,6 +8651,7 @@ dependencies = [
  "cached",
  "clap",
  "database_env_vars",
+ "entity_access_db_utils",
  "futures",
  "harness_id",
  "macro_authorization",
@@ -8849,6 +8897,89 @@ checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
 dependencies = [
  "event-listener 5.4.2",
  "pin-project-lite",
+]
+
+[[package]]
+name = "event_access"
+version = "0.1.0"
+dependencies = [
+ "macro_user_id",
+ "model-entity",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "event_stream"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "agent_approval_events",
+ "agent_mail_events",
+ "agent_session",
+ "agent_trigger",
+ "axum",
+ "bot_id",
+ "bots",
+ "calendar_events",
+ "call",
+ "channels",
+ "chat",
+ "chrono",
+ "databases",
+ "documents",
+ "email",
+ "entity_access",
+ "event_access",
+ "feature_flags",
+ "forms",
+ "futures",
+ "github",
+ "github_pull_requests",
+ "harness_id",
+ "hex",
+ "http-body-util",
+ "initiative",
+ "kafka_util",
+ "macro_authorization",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "messages",
+ "model-error-response",
+ "model_owner",
+ "model_user",
+ "notification",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "password_events",
+ "projects",
+ "properties",
+ "rate_limit",
+ "rdkafka",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "teams",
+ "thiserror 2.0.18",
+ "time_tracking",
+ "tokio",
+ "tokio-stream",
+ "tower 0.5.3",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "trigger_context",
+ "user_events",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -13847,6 +13978,7 @@ name = "macro_event_broker"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "event_access",
  "kafka_util",
  "macro_event_topics",
  "opentelemetry",
@@ -17151,6 +17283,7 @@ dependencies = [
  "gif",
  "js-sys",
  "miniz_oxide",
+ "nom 8.0.0",
  "png",
  "schemars 1.2.1",
  "serde",
@@ -18038,6 +18171,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "hex",
+ "macro_env_var",
  "redis",
  "rootcause",
  "serde",
@@ -22182,6 +22316,7 @@ dependencies = [
  "futures",
  "hosted_runtimes",
  "http 1.4.0",
+ "libc",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
@@ -22225,6 +22360,7 @@ version = "0.1.0"
 dependencies = [
  "agent_mailbox",
  "axum",
+ "chrono",
  "constant_time_eq 0.3.1",
  "hosted_runtimes",
  "macro_authorization",
@@ -24283,20 +24419,18 @@ dependencies = [
  "documents",
  "egress_guard",
  "entity_access",
+ "event_stream",
  "futures",
  "kafka_util",
  "macro_authorization",
  "macro_db_migrator",
  "macro_event_broker",
- "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
  "messages",
  "model-error-response",
  "model_owner",
  "model_user",
- "opentelemetry",
- "opentelemetry_sdk",
  "password_events",
  "rate_limit",
  "rdkafka",
@@ -24306,14 +24440,11 @@ dependencies = [
  "serde_json",
  "sqlx",
  "sqs_client",
- "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
  "trigger_context",
  "url",
  "user_events",

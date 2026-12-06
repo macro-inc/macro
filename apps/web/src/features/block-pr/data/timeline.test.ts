@@ -4,10 +4,8 @@ import type {
   DiscussionThread,
 } from '@core/comments/discussion';
 import type { GithubPullRequestComment } from '@service-storage/generated/schemas';
-import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { PrPageComment } from '../context/pr-page-read-model';
-import { createPrThreadDisclosure } from '../primitives/create-pr-thread-disclosure';
 import { prCommentDiffContext } from '../primitives/pr-comment-diff';
 import {
   prPageThreadHasRenderedRow,
@@ -597,107 +595,6 @@ describe('PR page timeline', () => {
     );
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({ kind: 'comment', comment: { id: 8 } });
-  });
-});
-
-describe('page-session review-thread disclosure', () => {
-  it('starts outdated threads closed without mistaking missing anchors or current lines for outdatedness', () => {
-    createRoot((dispose) => {
-      const threads = createPrThreadDisclosure(() => 'page-1');
-      expect(threads.isOpen(reviewComment(1, 0, { originalLine: 12 }))).toBe(
-        false
-      );
-      expect(
-        threads.isOpen(reviewComment(2, 0, { line: null, originalLine: 12 }))
-      ).toBe(false);
-      expect(
-        threads.isOpen(reviewComment(3, 0, { line: 15, originalLine: 12 }))
-      ).toBe(true);
-      expect(threads.isOpen(reviewComment(4, 0))).toBe(true);
-      dispose();
-    });
-  });
-
-  it('retains independent choices across filtering, reparenting and refreshed comment objects', () => {
-    createRoot((dispose) => {
-      const threads = createPrThreadDisclosure(() => 'page-1');
-      const outdated = reviewComment(1, 0, { originalLine: 12 });
-      const other = reviewComment(2, 0, { originalLine: 18 });
-      threads.setOpen(outdated, true);
-      threads.setOpen(other, false);
-      const filtered = prPageTimelineFeed([other], [], true);
-      expect(
-        filtered[0].kind === 'comment' && threads.isOpen(filtered[0].comment)
-      ).toBe(false);
-      const refreshed = prPageTimelineFeed(
-        [
-          { ...outdated, pullRequestReviewId: 7 },
-          { ...other, pullRequestReviewId: 7 },
-          comment(7, { source: 'review', reviewState: 'approved', body: '' }),
-        ],
-        []
-      );
-      const review = refreshed.find((entry) => entry.kind === 'review');
-      if (!review || review.kind !== 'review')
-        throw new Error('Expected review');
-      expect(
-        review.threads.map((thread) => threads.isOpen(thread.comment))
-      ).toEqual([true, false]);
-      threads.setOpen(other, true);
-      expect(threads.isOpen({ ...other, body: 'Updated text' })).toBe(true);
-      dispose();
-    });
-  });
-
-  it('isolates choices by page and account without persisting beyond the owner', () => {
-    createRoot((dispose) => {
-      const [scope, setScope] = createSignal('account-1:page-1');
-      const threads = createPrThreadDisclosure(scope);
-      const outdated = reviewComment(1, 0, { originalLine: 15 });
-      threads.setOpen(outdated, true);
-      expect(threads.isOpen(comment(1))).toBe(true);
-      setScope('account-1:page-2');
-      expect(threads.isOpen(outdated)).toBe(false);
-      threads.setOpen(outdated, true);
-      setScope('account-2:page-1');
-      expect(threads.isOpen(outdated)).toBe(false);
-      setScope('account-1:page-1');
-      expect(threads.isOpen(outdated)).toBe(true);
-      const nextSession = createPrThreadDisclosure(scope);
-      expect(nextSession.isOpen(outdated)).toBe(false);
-      dispose();
-    });
-  });
-
-  it('notifies mounted consumers when their thread or page scope changes, not for sibling choices', () => {
-    createRoot((dispose) => {
-      const [scope, setScope] = createSignal('page-1');
-      const threads = createPrThreadDisclosure(scope);
-      const outdated = reviewComment(1, 0, { originalLine: 15 });
-      const observed: boolean[] = [];
-      createComputed(() => observed.push(threads.isOpen(outdated)));
-      threads.setOpen(outdated, true);
-      threads.setOpen(reviewComment(2, 0, { originalLine: 17 }), true);
-      setScope('page-2');
-      setScope('page-1');
-      threads.setOpen(outdated, false);
-      expect(observed).toEqual([false, true, false, true, false]);
-      dispose();
-    });
-  });
-
-  it('keeps current threads expanded and ignores stale collapse requests without losing the outdated choice', () => {
-    createRoot((dispose) => {
-      const threads = createPrThreadDisclosure(() => 'page-1');
-      const outdated = reviewComment(1, 0, { originalLine: 12 });
-      const current = { ...outdated, line: 12 };
-      threads.setOpen(outdated, true);
-      threads.setOpen(current, false);
-      expect(threads.isOpen(current)).toBe(true);
-      expect(threads.isOpen(outdated)).toBe(true);
-      expect(threads.isCollapsible(current)).toBe(false);
-      dispose();
-    });
   });
 });
 

@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { createBrowserChangesActions } from '@app/features/changes/browser-host';
 import { ChangesProvider } from '@app/features/changes/changes';
 import { createPaneViewState } from '@app/features/changes/pane-view-state';
@@ -19,6 +18,7 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
+import { Skeleton } from '@ui';
 import {
   type Accessor,
   createEffect,
@@ -264,13 +264,13 @@ export function PrPage(props: {
   return (
     <Suspense
       fallback={
-        <ListSkeleton.Root
+        <Skeleton.Root
           label={t('prPage.loading')}
           class="flex size-full flex-col gap-4 p-6"
         >
-          <ListSkeleton.Bar class="h-6 w-3/4" />
-          <ListSkeleton.Bar class="w-1/2" />
-        </ListSkeleton.Root>
+          <Skeleton.Box radius="full" class="h-6 w-3/4" />
+          <Skeleton.Box radius="full" class="h-2.5 w-1/2" />
+        </Skeleton.Root>
       }
     >
       <TraceFlow

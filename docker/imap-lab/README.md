@@ -46,9 +46,9 @@ This explicit local profile starts Dovecot on the instance's services network,
 relays submission to a dedicated Mailpit, and serves the connection enrollment and Outlook flags on an
 internal Caddy listener. The ordinary application Mailpit retains its authentication
 settings for sign-up mail. No other local stack needs to turn on the profile.
-Connect your verified sign-in address in Email. For manual settings, use
-`maillab.example.net` for both hosts, implicit TLS on 993 and 465, the sign-in
-address as both usernames, and the lab password `pass`.
+Connect your sign-in address in Email (any lab mailbox address works too). For
+manual settings, use `maillab.example.net` for both hosts, implicit TLS on 993
+and 465, the mailbox address as both usernames, and the lab password `pass`.
 
 Run `just imap-e2e-browser` to exercise this setup with desktop and phone
 Chromium. The test signs into Macro, connects its mailbox, reads a message

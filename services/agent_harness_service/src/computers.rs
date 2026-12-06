@@ -104,6 +104,21 @@ pub fn harness_service(pool: &PgPool) -> PgHarnessService {
     )
 }
 
+/// A computer's live harness, the one its enrollment pairs (by
+/// `computer_id`, the source `hosted_runtime.harness_id` is recorded from):
+/// what its screen's routes and links name.
+pub(crate) fn harness_of(pool: &PgPool) -> guest::HarnessOf {
+    let harnesses = Arc::new(harness_service(pool));
+    Arc::new(move |computer_id| {
+        let harnesses = Arc::clone(&harnesses);
+        Box::pin(async move {
+            HarnessService::computer_harness(&*harnesses, computer_id)
+                .await
+                .map_err(|error| rootcause::Report::new(error).into_dynamic())
+        })
+    })
+}
+
 /// The notification ingress the operator's setup notices go through.
 pub type SetupNotifications =
     notification::domain::service::SqsNotificationIngress<notification::outbound::queue::SqsQueue>;
@@ -165,11 +180,11 @@ pub(crate) async fn desired_runtime(
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
         }),
-        installed: Arc::new(move |computer_id, release| {
+        installed: Arc::new(move |computer_id, installed| {
             let operator = Arc::clone(&operator);
             Box::pin(async move {
                 operator
-                    .record_first_runtime(computer_id, &release)
+                    .record_first_runtime(computer_id, &installed)
                     .await
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
@@ -680,7 +695,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::ClaudeStatus => shutdown
                     .run_until_cancelled(async {
-                        let computers = operator.awake_computers().await?;
+                        let computers = operator.awake_person_computers().await?;
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
                         Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
                     })

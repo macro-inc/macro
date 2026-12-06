@@ -16,6 +16,7 @@ export default defineConfig({
     include: [
       'src/collab/**/*.{test,spec}.{ts,tsx}',
       'src/docx/**/*.{test,spec}.{ts,tsx}',
+      'src/office/**/*.{test,spec}.{ts,tsx}',
     ],
     name: 'collaboration',
   },

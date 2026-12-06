@@ -8,7 +8,7 @@ components unrouted and agent-session Changes behavior independent.
 - `pr-page.tsx`: production adapter/host composition and desktop/mobile switch.
 - `queries/pr-page-source.ts`, `data/pr-detail.ts`: normalized Soup detail and live reads.
 - `context/`: typed page read/actions contracts; `primitives/`: reactive behavior.
-- `views/shared/pr-timeline.tsx`: discussion and thread disclosures.
+- `views/shared/pr-timeline.tsx`: discussion and fully expanded review threads.
 - `views/shared/pr-page.docs.tsx`: isolated gallery fixtures.
 
 ## Invariants
@@ -20,8 +20,7 @@ components unrouted and agent-session Changes behavior independent.
 - Measure against the PR pane, preserve the app shell, and retain one page scroller; use shared Pager/dock ownership and host-provided list-return callbacks on phones.
 - Reuse ScrollArea Root/Viewport/Scrollbar: native refs, events and sticky children belong to Viewport; keep MobileDrawer.ScrollBody as its phone `as` part.
 - Pass sticky layout owners through refs; never discover them through feature DOM selectors or infer sticking from a strip threshold.
-- Keep thread choices by account/page/canonical root at PrPageProvider; only outdated threads collapse (closed by default), while current threads stay open. Extend the same eligibility condition for a real resolved flag.
-- Keep file anchors first in expanded bodies; collapsed threads show a plain-text preview and Show thread, with Hide thread last when expanded. Keep headers passive, without carets or reply counts.
+- Always render review threads fully expanded, including outdated comments; keep passive one-line metadata and file anchors above content.
 - Prefer current then original comment anchors, respect known diff sides and reject ambiguous hunks; reuse shared captured excerpts and DiffExcerpt instead of fetching another patch.
 - Render GitHub bodies through normalizeGithubMarkdown and StaticMarkdown; validate saved destinations with getAllowedHttpUrl.
 

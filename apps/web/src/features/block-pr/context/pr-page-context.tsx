@@ -2,11 +2,9 @@ import type { ChangesSource } from '@app/features/changes/context/changes-contex
 import {
   type Accessor,
   createContext,
-  mergeProps,
   type ParentProps,
   useContext,
 } from 'solid-js';
-import { createPrThreadDisclosure } from '../primitives/create-pr-thread-disclosure';
 import type { PrPageActions } from './pr-page-actions';
 import type { PrPageReadModel } from './pr-page-read-model';
 
@@ -21,26 +19,18 @@ export type PrPageContext = {
   retry?: () => void;
 };
 
-type PrPageValue = PrPageContext & {
-  threadDisclosure: ReturnType<typeof createPrThreadDisclosure>;
-};
-
-const PrPageContextValue = createContext<PrPageValue>();
+const PrPageContextValue = createContext<PrPageContext>();
 
 /** The route owns the adapters; descendants consume only this contract. */
 export function PrPageProvider(props: ParentProps<{ value: PrPageContext }>) {
-  const threadDisclosure = createPrThreadDisclosure(() =>
-    JSON.stringify([props.value.account?.(), props.value.page()?.id])
-  );
-  const value = mergeProps(() => props.value, { threadDisclosure });
   return (
-    <PrPageContextValue.Provider value={value}>
+    <PrPageContextValue.Provider value={props.value}>
       {props.children}
     </PrPageContextValue.Provider>
   );
 }
 
-export function usePrPage(): PrPageValue {
+export function usePrPage(): PrPageContext {
   const value = useContext(PrPageContextValue);
   if (!value) throw new Error('PrPageProvider is required');
   return value;

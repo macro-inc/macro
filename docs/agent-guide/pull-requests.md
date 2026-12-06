@@ -168,7 +168,7 @@ then original line, and respects a known diff side. An unknown side with matches
 in different hunks is ambiguous and gets no excerpt. Shared captured-diff-excerpt
 crops and rebases one hunk; DiffExcerpt renders it without a new patch request.
 Missing captured context retains a file anchor without a code window. A thread's
-file:line link is a separate first line in the expanded body, after the header and
+file:line link is a separate first line in the body, after the header and
 before code windows or comment text. Other comment rows keep their reference
 pill below metadata. Suggested-change fences render as display-only blocks.
 Review comments with no current line but a retained originalLine show a small
@@ -176,15 +176,9 @@ Review comments with no current line but a retained originalLine show a small
 checks' gold. Thread headers stay on one line: avatar, name, timestamp next to the
 name, then the Outdated badge when applicable. Headers are not disclosure controls;
 there is no caret or reply count.
-Outdated threads start closed, showing one muted, truncated plain-text line from
-the first comment, then a small ghost **Show thread** button on its own line.
-Clicking the preview or button expands the header, file link and full comments.
-Expanded outdated threads end with a matching **Hide thread** button. These native
-buttons expose aria-expanded and aria-controls. Current threads always stay open
-and have no Show/Hide action. Choices remain scoped to account/page/canonical
-thread root across filtering, refreshes, tabs and responsive remounts. A future
-resolved flag belongs in the same eligibility condition; outdatedness does not
-imply resolution.
+All review threads, including outdated threads, show their full comment bodies and
+replies. There are no collapsed previews, Show/Hide actions or per-thread disclosure
+choices. Outdatedness does not imply resolution.
 
 The M2 merge box uses the standard raised Card slots without an outline or
 internal divider lines, retaining the canonical ambient shadow. Its main

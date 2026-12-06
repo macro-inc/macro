@@ -1,9 +1,9 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import FolderIcon from '@icon/system/regular/folder-simple.svg';
 import { queryReadyGate } from '@queries/gate';
 import { useProjectPreviewQuery } from '@queries/storage/project-preview';
 import { buttonClasses, cn, HoverCard } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show } from 'solid-js';
 import { useKnownFolders } from '../context/known-folders';
 import type { ProjectContainedEntity, ProjectEntity } from '../types/entity';
@@ -91,7 +91,11 @@ export function ProjectBreadCrumb(props: {
         <Show
           when={folder()}
           fallback={
-            loading() ? <ListSkeleton.Bar class="h-2 w-10" /> : undefined
+            loading() ? (
+              <Skeleton.Root label={t('common.loading')}>
+                <Skeleton.Box radius="full" class="h-2 w-10" />
+              </Skeleton.Root>
+            ) : undefined
           }
         >
           {(data) => (
