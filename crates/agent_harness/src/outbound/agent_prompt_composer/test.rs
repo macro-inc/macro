@@ -62,6 +62,7 @@ async fn the_trigger_reaches_the_lexical_service_beside_the_people() {
             start: None,
             due: None,
             assignees: Vec::new(),
+            agent: None,
             project: Some(ProjectRef {
                 id: Uuid::from_u128(0xA1),
                 name: "Calendar polish".to_owned(),

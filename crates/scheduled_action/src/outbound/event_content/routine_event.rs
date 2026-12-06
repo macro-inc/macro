@@ -210,6 +210,7 @@ fn task_snapshot(
         due: None,
         assignees: Vec::new(),
         // Projects are read under their own access, which the run does not carry.
+        agent: None,
         project: None,
     };
     for property in properties {

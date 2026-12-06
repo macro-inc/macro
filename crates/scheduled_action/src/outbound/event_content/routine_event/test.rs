@@ -339,6 +339,7 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                     name: "sam@example.com".into(),
                     email: Some("sam@example.com".into()),
                 }],
+                agent: None,
                 project: None,
             },
             pull_request: None,
