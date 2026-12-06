@@ -781,7 +781,10 @@ export function FormatTools(props: {
     'code',
   ];
   const OverflowInlineFormats: InlineFormat[] = ['superscript', 'subscript'];
-  const PopupOverflowMenu = (overflowProps: { compact: boolean }) => (
+  const PopupOverflowMenu = (overflowProps: {
+    compact: boolean;
+    onCloseAutoFocus: (event: Event) => void;
+  }) => (
     <Dropdown>
       <Dropdown.Trigger
         variant="ghost"
@@ -792,11 +795,7 @@ export function FormatTools(props: {
       >
         <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
       </Dropdown.Trigger>
-      <Dropdown.Content
-        onCloseAutoFocus={() => {
-          lastFocusedEditor()?.focus();
-        }}
-      >
+      <Dropdown.Content onCloseAutoFocus={overflowProps.onCloseAutoFocus}>
         <Show when={!buttonIsDisabled()}>
           <Dropdown.Group>
             <For
@@ -915,8 +914,11 @@ export function FormatTools(props: {
     const compact = () =>
       (columnSize.width ?? Number.POSITIVE_INFINITY) <
       COMPACT_TOOLBAR_COLUMN_WIDTH;
-    const focusEditor = () => {
-      lastFocusedEditor()?.focus();
+    // A closing menu returns focus to the editor, not to its trigger, even
+    // when the toolbar mounted after the editor took focus.
+    const focusEditor = (event: Event) => {
+      event.preventDefault();
+      (lastFocusedEditor() ?? editor())?.focus();
     };
     const InlineButton = (buttonProps: { format: InlineFormat }) => (
       <InlineFormatButton
@@ -1003,7 +1005,7 @@ export function FormatTools(props: {
         </Button>
         {props.commentButton}
         <Toolbar.Divider />
-        <PopupOverflowMenu compact={compact()} />
+        <PopupOverflowMenu compact={compact()} onCloseAutoFocus={focusEditor} />
       </div>
     );
   } else {

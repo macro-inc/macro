@@ -1,5 +1,4 @@
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
-import { makePersistedState } from '@app/lib/persistence';
 import { useFlow } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { applyAiOps } from '@block-md/ai-edit/applyAiOps';
@@ -115,6 +114,14 @@ import { FormatTools } from './FormatTools';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
 const MENU_ID = 'markdown-popup';
+
+/** Identifies a range selection by its endpoints, or null without one. */
+function $selectionSignature(): string | null {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return null;
+  const { anchor, focus } = selection;
+  return `${anchor.key}:${anchor.offset}:${focus.key}:${focus.offset}`;
+}
 /** How long the toolbar waits after a selection settles before it shows. */
 const SHOW_DELAY_MS = 150;
 const LAST_HIGHLIGHT_STORAGE = createUserScopedStorage(
@@ -186,7 +193,10 @@ export function MarkdownPopup(props: {
   // than mirroring it reactively; an in-flight edit keeps it alive past the
   // popup (see the onCleanup below).
   const setSelectionAndHighlight = (value: EnhancedSelection | null) => {
-    setDismissed(false);
+    // Geometry updates republish the same selection; only a new one undoes Esc.
+    if (dismissedFor() !== editor.read($selectionSignature)) {
+      setDismissedFor(null);
+    }
     setSelection(value);
     setAiEditLocation(editor.read(() => $getSelectionLocation()));
   };
@@ -212,32 +222,28 @@ export function MarkdownPopup(props: {
 
   const currentUserId = useUserId();
 
-  // Shift Mod H repeats the last highlight color this account picked.
-  const [lastHighlight, setLastHighlight] = makePersistedState(
-    createSignal<HighlightColorToken>(DEFAULT_HIGHLIGHT_COLOR),
-    {
-      storages: {
-        restore: () => {
-          const userId = currentUserId();
-          if (!userId) return;
-          const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
-            LAST_HIGHLIGHT_STORAGE.read(userId)
-          );
-          return parsed.success ? parsed.data : undefined;
-        },
-        write: (token) => {
-          const userId = currentUserId();
-          if (userId) LAST_HIGHLIGHT_STORAGE.write(userId, token);
-        },
-      },
-    }
-  );
+  // Shift Mod H repeats the last highlight color this account picked. It is
+  // read from storage on each use, so every open document shares it.
+  const lastHighlight = (): HighlightColorToken => {
+    const userId = currentUserId();
+    if (!userId) return DEFAULT_HIGHLIGHT_COLOR;
+    const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
+      LAST_HIGHLIGHT_STORAGE.read(userId)
+    );
+    return parsed.success ? parsed.data : DEFAULT_HIGHLIGHT_COLOR;
+  };
+  const setLastHighlight = (token: HighlightColorToken) => {
+    const userId = currentUserId();
+    if (userId) LAST_HIGHLIGHT_STORAGE.write(userId, token);
+  };
   plugins.use(textStylePlugin({ lastHighlight, setLastHighlight }));
 
   // The toolbar stays out of the way while the mouse is still selecting, and
   // Esc puts it away until the selection changes.
   const [mouseSelecting, setMouseSelecting] = createSignal(false);
-  const [dismissed, setDismissed] = createSignal(false);
+  // The selection Esc dismissed the toolbar for, if any.
+  const [dismissedFor, setDismissedFor] = createSignal<string | null>(null);
+  const dismissed = () => dismissedFor() !== null;
   const wantsPopup = () => popupVisible() && !mouseSelecting() && !dismissed();
   // Shows once the selection has settled; hides at once.
   const settled = debouncedDependent(wantsPopup, SHOW_DELAY_MS);
@@ -246,7 +252,7 @@ export function MarkdownPopup(props: {
   // Keep the native iOS selection menu from stacking on top of the popup;
   // the popup carries copy/cut/paste itself while suppression is active.
   createEffect(() => {
-    setNativeEditMenuSuppressed(popupVisible());
+    setNativeEditMenuSuppressed(popupVisible() && !dismissed());
   });
   onCleanup(() => {
     setNativeEditMenuSuppressed(false);
@@ -336,7 +342,8 @@ export function MarkdownPopup(props: {
       if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
     }),
     registerRootEventListener(editor, 'keydown', (e) => {
-      if (e.key === 'Escape' && popupVisible()) setDismissed(true);
+      if (e.key !== 'Escape' || !popupVisible()) return;
+      setDismissedFor(editor.read($selectionSignature) ?? null);
     }),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
       if (relatedTarget && relatedTarget instanceof Node) {
