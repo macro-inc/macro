@@ -1073,27 +1073,29 @@ where
         else {
             return Ok(());
         };
-        let agents = references
-            .into_iter()
-            .filter(|reference| {
-                reference.entity_type == EntityType::User
-                    && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
-            })
-            .collect::<Vec<_>>();
-        if agents.is_empty() {
+        // A project holds one agent; one saved before that rule may hold
+        // several, and then the last listed is passed on.
+        let Some(agent) = references.into_iter().rev().find(|reference| {
+            reference.entity_type == EntityType::User
+                && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
+        }) else {
             return Ok(());
-        }
+        };
 
-        let mutation = self
+        // A task that already has an agent keeps it.
+        let Some(mutation) = self
             .repository
-            .add_entity_property_references(
+            .add_agent_assignee_unless_assigned(
                 task.entity_id(),
                 EntityType::Task,
                 SystemPropertyKey::ASSIGNEES_UUID,
-                agents,
+                agent,
             )
             .await
-            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?;
+            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?
+        else {
+            return Ok(());
+        };
         if mutation.value != mutation.previous_value {
             self.publish_property_event(Self::entity_property_updated_event(
                 &mutation.property,

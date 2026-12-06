@@ -445,20 +445,20 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await?)
     }
 
-    #[tracing::instrument(skip(self, references), err)]
-    async fn add_entity_property_references(
+    #[tracing::instrument(skip(self, agent), err)]
+    async fn add_agent_assignee_unless_assigned(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> Result<EntityPropertyMutationSnapshot, Self::Err> {
-        entity_property_queries::add_entity_property_references(
+        agent: EntityReference,
+    ) -> Result<Option<EntityPropertyMutationSnapshot>, Self::Err> {
+        entity_property_queries::add_agent_assignee_unless_assigned(
             &self.pool,
             entity_id,
             entity_type,
             property_definition_id,
-            references,
+            agent,
         )
         .await
     }

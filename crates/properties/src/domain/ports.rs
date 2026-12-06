@@ -291,15 +291,17 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
-    /// Append entity references atomically while preserving current references.
-    /// Duplicates are ignored and the snapshot captures the locked previous value.
-    fn add_entity_property_references(
+    /// Append `agent` to an Assignees value atomically, preserving the
+    /// references already there, unless the value already holds an agent
+    /// (a `bot|` user): then nothing is written and the answer is `None`.
+    /// The snapshot captures the locked previous value.
+    fn add_agent_assignee_unless_assigned(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
+        agent: EntityReference,
+    ) -> impl Future<Output = Result<Option<EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Atomically add one option to a multi-select entity property value,
     /// attaching the property if needed. Re-adding a present option is deduped.

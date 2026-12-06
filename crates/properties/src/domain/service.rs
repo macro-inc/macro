@@ -104,9 +104,11 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
-    /// Append the project's agent assignees to a newly added task, preserving
-    /// existing assignees and concurrent edits. Both capabilities must belong
-    /// to the same actor. Publishes assignment changes with the task's attribution.
+    /// Give a newly added task the project's agent, unless the task already
+    /// has an agent: then it keeps its own. Existing assignees and concurrent
+    /// edits are preserved, and a project holding several agents (saved before
+    /// the one-agent rule) passes on the last listed. Both capabilities must
+    /// belong to the same actor. Publishes the assignment with the task's attribution.
     /// The caller verifies the task's current project membership.
     /// Documents that are no longer tasks are ignored.
     fn inherit_project_agent_assignees(
