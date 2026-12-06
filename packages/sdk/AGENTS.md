@@ -1,8 +1,7 @@
 # Macro SDK
 
-`@macro-inc/sdk`: entity handles over the generated service clients. Agent code
-mode programs run against it, so its TSDoc is agent-facing documentation.
-Wrapping an endpoint: the `add-sdk-endpoint` skill and the
+`@macro-inc/sdk`: entity handles over generated clients; agent code mode uses it.
+TSDoc is agent-facing. Endpoint wrappers: `add-sdk-endpoint` and
 [SDK rule](../../.agents/rules/sdk.md). Releases: `RELEASING.md`.
 
 ## Boundaries
