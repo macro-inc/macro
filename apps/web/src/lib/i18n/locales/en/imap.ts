@@ -78,6 +78,8 @@ export default {
   role: 'Role',
   syncFolder: 'Sync folder',
   saveSettings: 'Save settings',
+  senderName: 'Sender name',
+  senderNamePlaceholder: 'Your name',
   setupInstructions: '{{provider}} setup instructions',
   mailProvider: 'Mail provider',
   unsyncedFolders: {
