@@ -52,8 +52,7 @@ maybe_env_vars!(
     pub struct PipedreamMcpUrl;
     /// Comma-separated browser origins allowed to embed Pipedream's hosted
     /// Connect UI (sent as the Connect token's `allowed_origins`). Defaults
-    /// by deploy environment: the app origin (`https://macro.com` /
-    /// `https://dev.macro.com`) plus localhost outside production.
+    /// to the app origin, `macro_service_urls::AppServiceUrl`.
     pub struct PipedreamAllowedOrigins;
     /// Absolute URL Pipedream posts connect-flow outcomes to, minted into
     /// every Connect token. Must carry the shared secret as a `secret` query
@@ -224,7 +223,7 @@ impl Config {
                 api_url: value(self.pipedream_api_url.value()),
                 mcp_url: value(self.pipedream_mcp_url.value()),
             },
-            self.pipedream_allowed_origins(),
+            self.pipedream_allowed_origins()?,
             self.pipedream_webhook_uri(),
         );
 
@@ -246,22 +245,15 @@ impl Config {
     }
 
     /// Browser origins allowed to embed Pipedream's hosted Connect UI:
-    /// `PIPEDREAM_ALLOWED_ORIGINS`, or the app's origins for this environment.
-    pub fn pipedream_allowed_origins(&self) -> Vec<String> {
+    /// `PIPEDREAM_ALLOWED_ORIGINS`, or the app's origin.
+    pub fn pipedream_allowed_origins(&self) -> anyhow::Result<Vec<String>> {
         match self.pipedream_allowed_origins.value() {
-            Some(origins) => origins
+            Some(origins) => Ok(origins
                 .split(',')
                 .map(|origin| origin.trim().to_owned())
                 .filter(|origin| !origin.is_empty())
-                .collect(),
-            None => match self.environment {
-                Environment::Production => vec!["https://macro.com".to_owned()],
-                Environment::Develop => vec![
-                    "https://dev.macro.com".to_owned(),
-                    "http://localhost:3000".to_owned(),
-                ],
-                Environment::Local => vec!["http://localhost:3000".to_owned()],
-            },
+                .collect()),
+            None => Ok(vec![macro_service_urls::AppServiceUrl::new()?.to_string()]),
         }
     }
 

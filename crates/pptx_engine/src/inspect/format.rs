@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::model::fill::{Fill, LineEndKind, LineProps, preset_dash};
+use crate::model::fill::{Fill, GradientKind, LineEndKind, LineProps, preset_dash};
 use crate::model::presentation::SlideContext;
 use crate::model::shape::background_fill;
 use crate::model::text::{Autofit, BodyProps};
@@ -45,6 +45,44 @@ pub fn fill_color(fill: &Fill) -> Option<String> {
     let c = fill.representative_color()?;
     let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     Some(format!("#{:02X}{:02X}{:02X}", ch(c.r), ch(c.g), ch(c.b)))
+}
+
+/// The opacity of a solid fill below 1 (`setFill`'s `alpha`), or `None`
+/// for an opaque or non-solid fill.
+pub fn fill_alpha(fill: &Fill) -> Option<f32> {
+    match fill {
+        Fill::Solid(c) if c.a < 1.0 => Some(c.a.clamp(0.0, 1.0)),
+        _ => None,
+    }
+}
+
+/// A gradient fill's stops and direction, in the terms `setFill` takes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GradientOutline {
+    /// `#RRGGBB` of each stop, in order.
+    pub colors: Vec<String>,
+    /// Degrees of a linear gradient; `None` for a path (radial) gradient.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub angle: Option<f32>,
+}
+
+/// The outline of a gradient fill, or `None` for any other fill.
+pub fn gradient_outline(fill: &Fill) -> Option<GradientOutline> {
+    let Fill::Gradient(g) = fill else {
+        return None;
+    };
+    Some(GradientOutline {
+        colors: g
+            .stops
+            .iter()
+            .filter_map(|stop| fill_color(&Fill::Solid(stop.color)))
+            .collect(),
+        angle: match g.kind {
+            GradientKind::Linear { angle, .. } => Some(angle),
+            GradientKind::Path { .. } => None,
+        },
+    })
 }
 
 /// A shape's effective outline.
@@ -148,6 +186,12 @@ pub struct BackgroundOutline {
     /// foreground).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Opacity of a translucent solid background.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alpha: Option<f32>,
+    /// Stops and direction of a gradient background.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<GradientOutline>,
     /// The slide sets its own background (else it follows its layout).
     pub own: bool,
 }
@@ -159,6 +203,8 @@ pub fn background_outline(ctx: &SlideContext) -> BackgroundOutline {
     BackgroundOutline {
         kind: fill_kind(&fill),
         color: fill_color(&fill),
+        alpha: fill_alpha(&fill),
+        gradient: gradient_outline(&fill),
         own: doc.path(doc.root(), Ns::P, &["cSld", "bg"]).is_some(),
     }
 }
