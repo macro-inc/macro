@@ -13,6 +13,9 @@ import {
   enableCollab,
   findText,
   getEmbeddedBytes,
+  getFontFamilies,
+  getFontResolution,
+  getFontSubstitutes,
   getGeometryPaths,
   getLinkRegions,
   getMediaBytes,
@@ -21,10 +24,12 @@ import {
   getSlideOutline,
   getSmartArtCatalog,
   getSmartArtPreviews,
+  getTextCharacters,
   getTextLayout,
   openPresentation,
   openPresentationEntries,
   redoEdit,
+  registerFont,
   renderEquation,
   renderSlide,
   renderSlideLayer,
@@ -113,6 +118,13 @@ function readers(key: string) {
     copySlides: (slides: number[]) => copySlides(key, slides),
     findText: (query: string, options?: FindOptions) =>
       findText(key, query, options),
+    fonts: {
+      families: () => getFontFamilies(key),
+      characters: () => getTextCharacters(key),
+      resolve: (families: string[]) => getFontResolution(key, families),
+      substitutes: getFontSubstitutes,
+      register: registerFont,
+    },
   };
 }
 

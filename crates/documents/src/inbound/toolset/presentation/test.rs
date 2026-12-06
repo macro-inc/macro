@@ -100,3 +100,63 @@ fn unknown_operations_and_properties_are_rejected() {
     }));
     assert!(bad_prop.is_err());
 }
+
+#[test]
+fn render_presentation_has_a_valid_model_schema() {
+    let render = generate_validated_input_schema::<RenderPresentation>().unwrap();
+    assert_eq!(render.name, "RenderPresentation");
+}
+
+#[test]
+fn an_edit_result_carries_image_references_and_transient_pixels() {
+    let png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let (preview, pixels) = slide_images(crate::domain::presentation::RenderedSlides {
+        slide_count: 9,
+        images: vec![crate::domain::presentation::RenderedImage {
+            file_id: "file-0".into(),
+            slides: vec![2],
+            width: 1568,
+            height: 882,
+            png,
+        }],
+        omitted: vec![],
+    });
+    let response = EditPresentationResponse {
+        outcome: PresentationEditOutcome {
+            document_id: "d".into(),
+            created: vec![],
+            structure_changed: false,
+            changed_slides: "Slide 2".into(),
+        },
+        preview: Some(preview),
+        transient_model_media: pixels,
+    };
+
+    let mut json = serde_json::to_value(&response).unwrap();
+    let images = ai_toolset::transient_media::take_transient_images(&mut json).unwrap();
+
+    assert_eq!(images, vec!["iVBORw0KGgo=".to_owned()]);
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "documentId": "d",
+            "created": [],
+            "structureChanged": false,
+            "changedSlides": "Slide 2",
+            "preview": {
+                "slideCount": 9,
+                "images": [{ "fileId": "file-0", "slides": [2], "width": 1568, "height": 882 }],
+                "omitted": [],
+            },
+            "imagesShownOnce": 1,
+        })
+    );
+}
+
+#[test]
+fn a_render_never_makes_more_images_than_a_result_may_show() {
+    assert_eq!(
+        crate::domain::presentation::MAX_IMAGES,
+        ai_toolset::transient_media::MAX_TRANSIENT_IMAGES
+    );
+}

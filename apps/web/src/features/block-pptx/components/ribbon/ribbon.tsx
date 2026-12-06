@@ -41,6 +41,7 @@ import {
   RibbonLayoutContext,
   type RibbonLevel,
 } from './controls';
+import { KeyTips } from './keytips';
 import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './metrics';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
@@ -86,7 +87,8 @@ export interface RibbonEnv {
   /** Starts the slide show; `presenter` opens Presenter View. */
   present: (fromCurrent: boolean, presenter?: boolean) => void;
   find: (replace: boolean) => void;
-  zoom: () => number | 'fit';
+  /** The zoom the slide is drawn at, Fit included (1 = 100%). */
+  zoomLevel: () => number;
   setZoom: (zoom: number | 'fit') => void;
   /** The Animations tab and pane. */
   animation: {
@@ -404,6 +406,7 @@ export function Ribbon(props: {
             </Show>
           </RibbonLayoutContext.Provider>
         </div>
+        <KeyTips ribbon={() => root} />
       </div>
     </RibbonContext.Provider>
   );

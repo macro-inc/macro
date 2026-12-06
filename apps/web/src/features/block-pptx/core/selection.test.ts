@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   alignOps,
   boundsOf,
+  growOps,
   rectFromPoints,
   reorderOps,
+  rotateByOps,
   scaleBox,
   shapesInRect,
   unionBounds,
@@ -113,6 +115,33 @@ describe('z-order', () => {
   it('sends to back top-first', () => {
     expect(reorderOps(1, picked, all, 'back').map((o) => o.shape)).toEqual([
       3, 1,
+    ]);
+  });
+});
+
+describe('keyboard rotate and resize', () => {
+  it('turns each shape 15 degrees, wrapping past a full turn', () => {
+    const ops = rotateByOps(
+      1,
+      [shape(1, 0, 0, 10, 10, 350), shape(2, 0, 0, 10, 10, 0)],
+      15
+    );
+    expect(ops).toEqual([
+      { op: 'setTransform', slide: 1, shape: 1, rotation: 5 },
+      { op: 'setTransform', slide: 1, shape: 2, rotation: 15 },
+    ]);
+    expect(rotateByOps(1, [shape(1, 0, 0, 10, 10, 0)], -15)[0]).toMatchObject({
+      rotation: 345,
+    });
+  });
+  it('keeps a flat line flat', () => {
+    expect(growOps(1, [shape(1, 0, 0, 100, 0)], { w: 1, h: 0 })).toEqual([
+      { op: 'setTransform', slide: 1, shape: 1, w: 101 },
+    ]);
+  });
+  it('grows from the top-left corner and never below 1pt', () => {
+    expect(growOps(1, [shape(1, 5, 5, 10, 2)], { w: 1, h: -3 })).toEqual([
+      { op: 'setTransform', slide: 1, shape: 1, w: 11, h: 1 },
     ]);
   });
 });

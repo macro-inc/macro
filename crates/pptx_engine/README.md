@@ -26,7 +26,8 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -190,6 +191,19 @@ random (`opc::IdSource`), so concurrent additions never collide. The corpus
 test checks that every deck renders identically after a round trip through
 the maps.
 
+That is format 1 (`collab::Layout::Shapes`), which a shape's text shares
+whole, so two people typing in one box overwrite each other. Format 2
+(`Layout::Text`, `pptxMeta.format = 2`) moves each slide shape's text body
+into a rich text in `pptxText` (`collab::text_body`: characters with one mark
+per run property, paragraph ends as `\n` carrying the paragraph properties),
+which merges character by character; the shape entry keeps a placeholder.
+Text changes travel as `CollabChange::Text` deltas (counted in UTF-16 units,
+like Loro's JavaScript text). Each shared text keeps the XML it was read from
+and the hash of its content, and writes that XML back while the content is
+unchanged, so the corpus test also checks that format 2 saves the same bytes
+as format 1. The engine reads both formats and refuses newer ones; it writes
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+
 ### Fonts
 
 The engine bundles metric-compatible fonts (Liberation Sans/Serif/Mono for
@@ -197,8 +211,15 @@ Arial/Times New Roman/Courier New, Carlito for Calibri, Caladea for Cambria,
 DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
-those (`font::SUBSTITUTES`), and hosts can register more font files.
-`Presentation::missing_fonts` reports what a deck asked for but did not get.
+those (`font::SUBSTITUTES`), and hosts can register more font files:
+TrueType, OpenType, collections, and WOFF/WOFF2 (unpacked by `font_db`). A
+variable font is entered once per style it can draw (regular and bold
+weights, upright and italic), each at its place on the font's axes, so its
+bold is real rather than synthetic. `Presentation::missing_fonts` reports what
+a deck asked for but did not get, `FontDb::resolve` (wasm `fontResolution`)
+says how each family is drawn (exact, embedded, substitute, fallback), and
+`font::substitutes_for` (wasm `fontSubstitutes`) names the replacements a
+host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
 `font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
@@ -253,8 +274,11 @@ one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: right-to-left runs are shaped (joined, ligatures, marks) and drawn
+  in visual order, but paragraphs have no bidirectional reordering yet, so
+  mixed-direction lines keep their words in logical order; vertical
+  (upright) text is not shaped; no hyphenation, no font-based fallback for
+  CJK beyond the bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.

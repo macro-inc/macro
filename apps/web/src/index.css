@@ -1766,6 +1766,12 @@ a {
   transform-origin: var(--kb-popper-content-transform-origin, top center);
   animation: var(--animate-menu-open);
 
+  /* A menu closed before its open animation started would otherwise stay
+     mounted until that animation ended, the page inert under it. */
+  &[data-closed] {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }

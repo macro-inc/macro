@@ -64,18 +64,28 @@ export function chartAxis(ranges: ChartDataRanges): ChartAxis {
   return 'columns';
 }
 
-/** Every range of the chart with its role, for outlining in the grid. */
+/** What a range of the chart's data holds. */
+export type ChartRangeRole = 'categories' | 'name' | 'values' | 'x' | 'sizes';
+
+/** Every range of the chart with its role, for outlining in the grid. A
+ * scatter chart's series often share one x column, outlined once. */
 export function chartRangeRoles(
   ranges: ChartDataRanges
-): { bounds: Bounds; role: 'categories' | 'name' | 'values' }[] {
-  const out: { bounds: Bounds; role: 'categories' | 'name' | 'values' }[] = [];
-  const categories = ranges.categories && rangeBounds(ranges.categories);
-  if (categories) out.push({ bounds: categories, role: 'categories' });
+): { bounds: Bounds; role: ChartRangeRole }[] {
+  const out: { bounds: Bounds; role: ChartRangeRole }[] = [];
+  const seen = new Set<string>();
+  const add = (a1: string | undefined, role: ChartRangeRole) => {
+    const bounds = a1 && rangeBounds(a1);
+    if (!bounds || seen.has(`${role}:${a1}`)) return;
+    seen.add(`${role}:${a1}`);
+    out.push({ bounds, role });
+  };
+  add(ranges.categories, 'categories');
   for (const series of ranges.series) {
-    const name = series.name && rangeBounds(series.name);
-    if (name) out.push({ bounds: name, role: 'name' });
-    const values = rangeBounds(series.values);
-    if (values) out.push({ bounds: values, role: 'values' });
+    add(series.name, 'name');
+    add(series.x, 'x');
+    add(series.values, 'values');
+    add(series.sizes, 'sizes');
   }
   return out;
 }
@@ -85,6 +95,14 @@ function resizeLine(b: Bounds, axis: ChartAxis, count: number): Bounds {
   return axis === 'rows'
     ? { ...b, right: b.left + count - 1 }
     : { ...b, bottom: b.top + count - 1 };
+}
+
+/** The direction a line runs: its own when it spans several cells (x values
+ * can run across while the values run down), else the chart's. */
+function lineAxis(b: Bounds, axis: ChartAxis): ChartAxis {
+  if (b.right > b.left) return 'rows';
+  if (b.bottom > b.top) return 'columns';
+  return axis;
 }
 
 /** How many categories the chart has. */
@@ -150,8 +168,16 @@ function growAlong(
   return {
     categories: categories && boundsA1(resizeLine(categories, axis, count + 1)),
     series: ranges.series.map((s) => {
-      const b = rangeBounds(s.values);
-      return b ? { ...s, values: boundsA1(resizeLine(b, axis, count + 1)) } : s;
+      const grow = (a1: string | undefined) => {
+        const b = a1 ? rangeBounds(a1) : undefined;
+        return b && boundsA1(resizeLine(b, lineAxis(b, axis), count + 1));
+      };
+      return {
+        ...s,
+        values: grow(s.values) ?? s.values,
+        ...(s.x ? { x: grow(s.x) } : {}),
+        ...(s.sizes ? { sizes: grow(s.sizes) } : {}),
+      };
     }),
   };
 }
@@ -170,14 +196,31 @@ function growAcross(
     lastName && (axis === 'rows' ? lastName.left : lastName.top);
   const inSpan =
     (along >= start && along <= start + count - 1) || along === nameAlong;
-  if (lane !== Math.max(...lanes) + 1 || !inSpan) return;
+  // A bubble series needs a lane for its sizes too: added from the ranges,
+  // not by typing.
+  if (lane !== Math.max(...lanes) + 1 || !inSpan || last?.sizes) return;
   const place = (b: Bounds): Bounds =>
     axis === 'rows'
       ? { ...b, top: lane, bottom: lane }
       : { ...b, left: lane, right: lane };
+  const values = place(resizeLine(firstValues, axis, count));
+  // A lane another role reads (a scatter series' x values next to its y
+  // values) is an edit of that role, not a new series.
+  if (
+    chartRangeRoles(ranges).some(
+      ({ bounds }) =>
+        bounds.left <= values.right &&
+        values.left <= bounds.right &&
+        bounds.top <= values.bottom &&
+        values.top <= bounds.bottom
+    )
+  )
+    return;
   const series: ChartSeriesRange = {
     ...(lastName ? { name: boundsA1(place(lastName)) } : {}),
-    values: boundsA1(place(resizeLine(firstValues, axis, count))),
+    values: boundsA1(values),
+    // A scatter series shares the last one's x values.
+    ...(last?.x ? { x: last.x } : {}),
   };
   return { ...ranges, series: [...ranges.series, series] };
 }
@@ -234,11 +277,19 @@ export function shiftRanges(
     const values = rangeBounds(s.values);
     const nextValues = values && shiftBounds(values, change);
     if (!nextValues) continue;
-    const name = s.name ? rangeBounds(s.name) : undefined;
-    const nextName = name && shiftBounds(name, change);
+    const moved = (a1: string | undefined) => {
+      const b = a1 ? rangeBounds(a1) : undefined;
+      const next = b && shiftBounds(b, change);
+      return next && boundsA1(next);
+    };
+    const name = moved(s.name);
+    const x = moved(s.x);
+    const sizes = moved(s.sizes);
     series.push({
-      ...(nextName ? { name: boundsA1(nextName) } : {}),
+      ...(name ? { name } : {}),
       values: boundsA1(nextValues),
+      ...(x ? { x } : {}),
+      ...(sizes ? { sizes } : {}),
     });
   }
   if (series.length === 0) return;
@@ -330,4 +381,13 @@ export function rangesAfterChange(
 
 export function sameRanges(a: ChartDataRanges, b: ChartDataRanges): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The ranges with each series naming the chart series it is, in order: what
+ * the chart holds once they are committed. */
+export function numberSeries(ranges: ChartDataRanges): ChartDataRanges {
+  return {
+    ...ranges,
+    series: ranges.series.map((s, series) => ({ ...s, series })),
+  };
 }
