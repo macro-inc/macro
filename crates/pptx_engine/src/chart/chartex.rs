@@ -11,16 +11,18 @@
 //!   category on top;
 //! - box and whisker: a floating bar per category from the first to the
 //!   third quartile, with whiskers, median, mean and dots
-//!   (`SeriesModel::boxes`).
+//!   (`SeriesModel::boxes`);
+//! - treemap and sunburst: the category levels and sizes of one series,
+//!   laid out when drawn (`tiles.rs`).
 //!
-//! Kinds the engine doesn't draw yet return `None`, and the caller draws
-//! the picture PowerPoint stored as the chart's fallback.
+//! Kinds the engine doesn't draw yet (region maps) return `None`, and the
+//! caller draws the chart's fallback.
 
 use super::ChartPart;
 use super::model::{
     AxisKind, AxisModel, Blanks, BoxMarks, BoxSeries, ChartModel, DataRef, GroupModel, Grouping,
-    Kind, LabelModel, LabelPos, LabelsModel, LegendModel, LegendPos, NumFmt, PointModel,
-    SeriesModel, ShapeProps, Side, TextSpec, TickLabels, TitleModel,
+    Kind, LabelModel, LabelPos, LabelsModel, LegendModel, LegendPos, NumFmt, ParentLabels,
+    PointModel, SeriesModel, ShapeProps, Side, TextSpec, TickLabels, TitleModel,
 };
 use super::parse::{Cx, effective_theme};
 use super::plot::default_axis;
@@ -173,6 +175,8 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
         }
         ChartExKind::Funnel => vec![funnel(&cx, first, &data)?],
         ChartExKind::BoxWhisker => vec![box_whisker(&cx, &series_nodes, &data, &palette)?],
+        ChartExKind::Treemap => vec![tiles(&cx, first, &data, &palette, Kind::Treemap)?],
+        ChartExKind::Sunburst => vec![tiles(&cx, first, &data, &palette, Kind::Sunburst)?],
         _ => return None,
     };
     let mut axes = axes;
@@ -556,6 +560,7 @@ fn bar_group(series: SeriesModel, gap_width: f32) -> GroupModel {
         is_3d: false,
         gap_depth: 0.0,
         connectors: None,
+        parent_labels: ParentLabels::default(),
     }
 }
 
@@ -1014,6 +1019,48 @@ fn box_whisker(
         }
     }
     group
+}
+
+/// A treemap or sunburst: one series of category levels and sizes, its
+/// labels in the background color (they sit on the colored tiles).
+fn tiles(
+    cx: &Cx<'_>,
+    node: NodeId,
+    data: &[(u32, Vec<Dim>)],
+    palette: &Palette,
+    kind: Kind,
+) -> Option<GroupModel> {
+    let doc = cx.doc;
+    let id = data_id(cx, node);
+    let val = dim_of(data, id, "size")
+        .or_else(|| dim_of(data, id, "val"))?
+        .clone();
+    let mut labels = data_labels(cx, node);
+    if let Some(l) = &mut labels {
+        l.all.text.props.color.get_or_insert(palette.bg1);
+    }
+    let series = SeriesModel {
+        name: series_name(cx, node),
+        shape: cx.shape(node),
+        labels,
+        cat: dim_of(data, id, "cat").cloned(),
+        val: Some(val),
+        ..SeriesModel::default()
+    };
+    let mut g = bar_group(series, 0.0);
+    g.kind = kind;
+    g.ax_ids = Vec::new();
+    g.vary_colors = true;
+    g.parent_labels = match cx
+        .kid(node, "layoutPr")
+        .and_then(|l| cx.kid(l, "parentLabelLayout"))
+        .and_then(|p| doc.attr(p, "val"))
+    {
+        Some("overlapping") => ParentLabels::Overlapping,
+        Some("none") => ParentLabels::Hidden,
+        _ => ParentLabels::Banner,
+    };
+    Some(g)
 }
 
 /// A series' name (`cx:tx/cx:txData/cx:v`).

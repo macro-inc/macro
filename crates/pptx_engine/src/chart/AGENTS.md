@@ -9,9 +9,9 @@ seed of the shared Office chart crate (MACRO-8007).
 ## Scope
 
 - Owns: parsing (`parse.rs`; Office 2016 `cx:` charts in `chartex.rs`,
-  their math in `statistics.rs`), the model, layout (title, legend, plot
-  area, axes, ticks, number formats, data labels), and drawing per chart
-  family.
+  their math in `statistics.rs`, treemaps and sunbursts drawn in
+  `tiles.rs`), the model, layout (title, legend, plot area, axes, ticks,
+  number formats, data labels), and drawing per chart family.
 - Not here: graphic frames, user shapes, and clipping → `render/chart.rs`,
   `render/chart_user_shapes.rs`; the chart outline → `inspect/chart.rs`;
   chart edits and the embedded workbook → `edit/chart*.rs`.
