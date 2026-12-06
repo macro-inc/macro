@@ -88,7 +88,7 @@ export function WhenMonthGrid(props: {
                         day={day()}
                         month={calendar.month()}
                         class={cn(
-                          'mx-auto flex items-center justify-center rounded-full outline-none text-ink data-today:font-semibold data-selected:bg-ink/6! data-selected:text-ink! data-range-start:bg-ink/6! data-range-start:text-ink! data-range-end:bg-ink/6! data-range-end:text-ink! data-in-range:bg-ink/6 not-touch:hover:bg-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted disabled:text-ink-disabled disabled:pointer-events-none',
+                          'mx-auto flex items-center justify-center rounded-full outline-none text-ink data-today:font-semibold data-selected:bg-accent! data-selected:text-button-accent-ink! data-range-start:bg-accent! data-range-start:text-button-accent-ink! data-range-end:bg-accent! data-range-end:text-button-accent-ink! data-in-range:bg-selected not-touch:hover:bg-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted disabled:text-ink-disabled disabled:pointer-events-none',
                           compact() ? 'size-7 text-xs' : 'size-9 text-base',
                           day().getMonth() !== calendar.month().getMonth() &&
                             'text-ink-disabled',

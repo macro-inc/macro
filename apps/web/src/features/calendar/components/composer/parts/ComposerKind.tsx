@@ -67,10 +67,11 @@ export function ComposerKind(props: { f3?: boolean; disabled?: boolean } = {}) {
         disabled={
           props.disabled || model.formIsDisabled() || model.detailsLocked()
         }
-        variant="pills"
+        // The chosen kind is a value: accent, like other form choices.
+        variant={props.f3 ? 'choices-filled' : 'choices'}
         wrap
         touch="pills"
-        size="sm"
+        size={props.f3 ? 'md' : 'sm'}
       />
     </Show>
   );
