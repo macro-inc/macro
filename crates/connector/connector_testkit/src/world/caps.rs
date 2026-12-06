@@ -30,7 +30,7 @@ pub fn caps(name: &str) -> Caps {
         separate_accounts,
     };
     match name {
-        "oauth_code" => c(true, true, true, false, true),
+        "oauth_code" => c(true, false, true, true, true),
         "oauth_pkce_rotating" => c(true, true, true, true, true),
         "shop_scoped" => c(true, false, false, false, true),
         "nested_token" => c(true, false, false, true, true),
