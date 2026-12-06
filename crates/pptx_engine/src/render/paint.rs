@@ -47,6 +47,11 @@ pub trait ImageSource {
         Some(Arc::new(prepare(&small, effects, true, 0)))
     }
 
+    /// Width and height of the decoded picture for an image part, in pixels.
+    fn size(&mut self, part: &str) -> Option<(u32, u32)> {
+        self.raster(part).map(|r| (r.width, r.height))
+    }
+
     /// Output pixels per point of the raster being drawn, when known: then
     /// pictures drawn much smaller than their size are prepared smaller.
     fn pixels_per_point(&self) -> Option<f32> {
@@ -294,8 +299,9 @@ fn image_paint(
     images: &mut dyn ImageSource,
 ) -> Option<Paint> {
     let part = img.part.as_deref()?;
-    let base = images.raster(part)?;
-    let (iw, ih) = (base.width as f32, base.height as f32);
+    // The size alone, so a prepared picture already cached decodes nothing.
+    let (iw, ih) = images.size(part)?;
+    let (iw, ih) = (iw as f32, ih as f32);
     match &img.mode {
         ImageMode::Stretch(fill_rect) => {
             let dest = Rect::from_ltrb(

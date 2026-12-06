@@ -3,6 +3,7 @@ import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import InfoIcon from '@icon/system/regular/info.svg';
 import { Button, ButtonGroup, cn, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import {
   type InsightHostOption,
@@ -558,9 +559,7 @@ export function InsightsPanel(props: {
           </div>
         </Show>
         <Show when={props.loading}>
-          <p role="status" class="text-sm text-ink-muted">
-            Loading booking insights…
-          </p>
+          <Skeleton.Section label="Loading booking insights" count={4} />
         </Show>
         <Show when={!props.error}>
           <div

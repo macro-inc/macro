@@ -5,6 +5,7 @@ import {
   SidePanel,
 } from '@components/app/side-panel';
 import type { Database } from '@service-storage/generated/schemas/database';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 
 export function DatabaseSidePanelSections(props: {
@@ -14,7 +15,10 @@ export function DatabaseSidePanelSections(props: {
   return (
     <>
       <SidePanel.Section id="details" title="Details" defaultOpen order={10}>
-        <Show when={props.database} fallback={<SidePanel.Loading />}>
+        <Show
+          when={props.database}
+          fallback={<Skeleton.Section label="Loading details" count={2} />}
+        >
           {(database) => (
             <SidePanel.Grid>
               <SidePanel.Row label="Owner">

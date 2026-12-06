@@ -152,7 +152,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           testId="pptx-smartart-add-shape"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <AddShapeItems smartArt={s()} close={close} />
             </div>
           )}
@@ -165,7 +165,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           data-testid="pptx-smartart-text-pane"
           onClick={() => s().pane.toggle()}
         >
-          <SidebarSimple />
+          <SidebarSimple class="size-4" />
           Text Pane
         </RibbonTextButton>
         <RibbonButton
@@ -317,7 +317,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           disabled={!supported()}
           onClick={() => fireAndForget(s().reset(), 'pptx-editor')}
         >
-          <ArrowCounterClockwise />
+          <ArrowCounterClockwise class="size-4" />
           Reset Graphic
         </RibbonTextButton>
         <RibbonPopover
@@ -327,7 +327,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           testId="pptx-smartart-convert"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <PopoverItem
                 label="Convert to Text"
                 testId="pptx-smartart-convert-text"

@@ -19,6 +19,7 @@ import {
   Dropdown,
   openDialog,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ok } from 'neverthrow';
 import { For, getOwner, type Owner, onCleanup, Show } from 'solid-js';
 import { SavedViewCreateButton } from '../../saved-views/components/saved-view-create-button';
@@ -414,9 +415,7 @@ export function TaskSavedViewsList(props: {
             </SavedViewListEntries>
           </SavedViewList.Items>
           <Show when={views().loading() && !items()}>
-            <p class="px-3 py-2 text-xs text-ink-muted" role="status">
-              Loading views…
-            </p>
+            <Skeleton.List label="Loading views" count={3} />
           </Show>
           <Show when={views().error()}>
             <Button

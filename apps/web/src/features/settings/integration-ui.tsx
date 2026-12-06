@@ -1,6 +1,6 @@
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import { cn } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { type JSX, Show } from 'solid-js';
 import { settingsTarget } from './core/settings-target';
 
@@ -57,7 +57,7 @@ export function ConnectAction(props: {
   const body = (
     <>
       <Show when={props.loading}>
-        <SpinnerIcon class="size-4 animate-spin" />
+        <Spinner size="sm" decorative />
       </Show>
       {props.label}
       <Show when={variant() === 'connect' && !props.loading}>

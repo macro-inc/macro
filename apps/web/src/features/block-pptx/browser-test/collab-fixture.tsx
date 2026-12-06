@@ -115,6 +115,7 @@ export function CollabFixture(props: {
   window.pptxFixture = {
     saved: () => null,
     saves: () => 0,
+    renders: () => [],
     engine,
     errors,
     notices: () => [],

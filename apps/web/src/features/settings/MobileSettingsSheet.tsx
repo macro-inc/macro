@@ -23,6 +23,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { SettingsSearchResults } from './components/settings-search-results';
 import { SettingsSearchTarget } from './components/settings-search-target';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import {
   type SettingsSearchResult,
   searchSettings,
@@ -97,6 +98,14 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       }}
       side="bottom"
       closeOnOutsidePointerStrategy="pointerdown"
+      onOutsidePointer={(event) => {
+        // Managed dialogs portal outside the settings drawer. Their controls own the tap.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[role="dialog"]')
+        )
+          event.preventDefault();
+      }}
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
@@ -260,12 +269,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
                   >
                     <Suspense
                       fallback={
-                        <div
-                          role="status"
-                          class="p-8 text-center text-sm text-ink-muted"
-                        >
-                          {t('settingsNav.loadingSettings')}
-                        </div>
+                        <SettingsPageSkeleton
+                          label={t('settingsNav.loadingSettings')}
+                        />
                       }
                     >
                       <Show

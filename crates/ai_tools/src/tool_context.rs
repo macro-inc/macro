@@ -2305,6 +2305,7 @@ pub fn build_activity_read_service(
                 activity::outbound::entity_access_audience::EntityAccessActivityAudience::new(
                     entity_access_service.clone(),
                 ),
+                properties.clone(),
             ),
         )
         .with_metadata_resolver(ToolActivityMetadataResolver::new(
