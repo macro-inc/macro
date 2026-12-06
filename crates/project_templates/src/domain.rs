@@ -13,6 +13,9 @@ use task_templates::domain::TaskTemplateConfiguration;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 const MAX_PROPERTIES: usize = 64;
 const MAX_DESCRIPTION_BYTES: usize = 16_384;
 const MAX_CONFIGURATION_BYTES: usize = 262_144;
@@ -78,6 +81,14 @@ pub struct StarterTask {
 
 impl ProjectTemplateConfiguration {
     pub(crate) fn validate(&mut self) -> Result<(), Error> {
+        // Agents work from a starter's `agent`, which starts them; Assignees
+        // refuse them everywhere.
+        if self.starter_tasks.iter().any(|task| {
+            matches!(&task.assignee, StarterAssignee::Person { user_id }
+                if BotIdStr::parse_from_str(user_id).is_ok())
+        }) {
+            return Err(Error::AgentAsAssignee);
+        }
         if self.property_ids.len() > MAX_PROPERTIES
             || self.defaults.len() > MAX_PROPERTIES
             || self.description_markdown.len() > MAX_DESCRIPTION_BYTES
@@ -208,6 +219,11 @@ pub enum Error {
     /// Invalid or oversized configuration.
     #[error("invalid project template input")]
     Invalid,
+    /// A starter task names an in-app agent as its assignee.
+    #[error(
+        "a starter task's assignee can't be an agent: set the agent in the starter task's `agent` field instead"
+    )]
+    AgentAsAssignee,
     /// Storage or membership failure, retained without exposing content to clients.
     #[error("project template operation failed")]
     Internal(rootcause::Report),

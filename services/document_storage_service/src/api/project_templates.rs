@@ -49,7 +49,7 @@ impl IntoResponse for ApiError {
             Error::NotFound => StatusCode::NOT_FOUND,
             Error::Forbidden => StatusCode::FORBIDDEN,
             Error::Conflict => StatusCode::CONFLICT,
-            Error::Invalid => StatusCode::BAD_REQUEST,
+            Error::Invalid | Error::AgentAsAssignee => StatusCode::BAD_REQUEST,
             Error::Internal(_) => {
                 tracing::error!(error = %self.0, "project template operation failed");
                 StatusCode::INTERNAL_SERVER_ERROR
