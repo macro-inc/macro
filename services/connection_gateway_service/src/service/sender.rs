@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::constants::DEFAULT_TIMEOUT_THRESHOLD;
 use crate::context::ApiContext;
 use crate::model::connection::StoredConnectionEntity;
-use crate::model::message::Message;
+use crate::model::message::{Message, record_span_error};
 use crate::model::sender::MessageReceipt;
 use crate::service::connection::{Partitioned, SendOutcome};
 use crate::service::redis::MessageWithConnection;
@@ -43,18 +43,29 @@ where
     tracing::trace!("sending message to entity");
     let api_context: &ApiContext = ctx.as_ref();
 
-    let read = tracing::info_span!(
-        "connection_gateway.read_entity_rows",
-        row_count = tracing::field::Empty,
-    );
-    let connections = api_context
-        .connection_manager
-        .get_entries_by_entity(entity)
-        .instrument(read.clone())
-        .await?;
-    read.record("row_count", connections.len());
-
     let manager = &api_context.connection_manager;
+    // Each phase span is dropped once its work is done, so it ends there and
+    // not when the relay that follows does.
+    let connections = {
+        let read = tracing::info_span!(
+            "connection_gateway.read_entity_rows",
+            row_count = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+            otel.status_description = tracing::field::Empty,
+        );
+        let read_rows = manager
+            .get_entries_by_entity(entity)
+            .instrument(read.clone())
+            .await;
+        match &read_rows {
+            Ok(rows) => {
+                read.record("row_count", rows.len());
+            }
+            Err(error) => record_span_error(&read, error),
+        }
+        read_rows?
+    };
+
     let (local_connections, other_connections): (Vec<&StoredConnectionEntity>, Vec<_>) =
         connections
             .iter()
@@ -62,24 +73,26 @@ where
     // Rows a dead instance left behind have no socket anywhere: relaying to
     // them published the message once per row, for no one, and counted the
     // row as a delivery. The pruner deletes them; the send never waits on it.
-    let skip = tracing::info_span!(
-        "connection_gateway.skip_orphaned_rows",
-        orphaned_connection_count = tracing::field::Empty,
-        orphaned_queued_count = tracing::field::Empty,
-        registry_snapshot_fresh = tracing::field::Empty,
-    );
-    let remote_connections = skip.in_scope(|| {
-        let Partitioned {
-            orphaned,
-            live,
-            snapshot_fresh,
-        } = manager.partition_orphaned(other_connections);
-        let queued = manager.queue_orphaned_entries(&orphaned);
-        skip.record("orphaned_connection_count", orphaned.len());
-        skip.record("orphaned_queued_count", queued);
-        skip.record("registry_snapshot_fresh", snapshot_fresh);
-        live
-    });
+    let remote_connections = {
+        let skip = tracing::info_span!(
+            "connection_gateway.skip_orphaned_rows",
+            orphaned_connection_count = tracing::field::Empty,
+            orphaned_queued_count = tracing::field::Empty,
+            registry_snapshot_fresh = tracing::field::Empty,
+        );
+        skip.in_scope(|| {
+            let Partitioned {
+                orphaned,
+                live,
+                snapshot_fresh,
+            } = manager.partition_orphaned(other_connections);
+            let queued = manager.queue_orphaned_entries(&orphaned);
+            skip.record("orphaned_connection_count", orphaned.len());
+            skip.record("orphaned_queued_count", queued);
+            skip.record("registry_snapshot_fresh", snapshot_fresh);
+            live
+        })
+    };
 
     Ok(send_messages_to_connections(
         api_context,

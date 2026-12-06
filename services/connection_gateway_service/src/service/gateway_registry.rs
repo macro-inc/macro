@@ -23,7 +23,7 @@ use crate::{
         GATEWAY_HEARD_OF_CAPACITY, GATEWAY_HEARTBEAT_INTERVAL, GATEWAY_OBSERVED_CAPACITY,
         GATEWAY_READ_GAP_LIMIT, GATEWAY_SNAPSHOT_MAX_AGE,
     },
-    model::connection::StoredConnectionEntity,
+    model::{connection::StoredConnectionEntity, message::record_span_error},
     service::connection::ConnectionManager,
 };
 use anyhow::Result;
@@ -597,11 +597,16 @@ async fn register_inner(
 ) -> Result<Registration> {
     let renewal = Renewal::now();
     let booted_at = renewal.unix_millis;
+    let write = tracing::info_span!(
+        "connection_gateway.register_gateway.write",
+        otel.status_code = tracing::field::Empty,
+        otel.status_description = tracing::field::Empty,
+    );
     bounded(registry.register(&gateway, booted_at))
-        .instrument(tracing::info_span!(
-            "connection_gateway.register_gateway.write"
-        ))
-        .await?;
+        .instrument(write.clone())
+        .await
+        .inspect_err(|error| record_span_error(&write, error))?;
+    drop(write);
     connections.lease().renew(renewal);
     let mut registration = Registration {
         gateway,

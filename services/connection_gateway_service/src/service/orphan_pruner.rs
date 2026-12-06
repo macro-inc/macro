@@ -8,7 +8,7 @@ use crate::{
         CONNECTION_CLEANUP_CONCURRENCY, ORPHAN_PRUNE_BATCH, ORPHAN_PRUNE_DEDUPE_CAPACITY,
         ORPHAN_PRUNE_DEDUPE_WINDOW, ORPHAN_PRUNE_QUEUE_CAPACITY, ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND,
     },
-    model::connection::StoredConnectionEntity,
+    model::{connection::StoredConnectionEntity, message::uuid_field},
     service::{
         connection::{ConnectionRepo, OrphanRemoval},
         gateway_registry::{RegistrySnapshot, bounded},
@@ -317,11 +317,15 @@ async fn prune_one(
     ledger: &OrphanLedger,
     entry: StoredConnectionEntity,
 ) -> Outcome {
-    // Both ids are opaque; the row's partition key may name a user.
+    // Only ids of the shape gateways mint are recorded: the row's partition
+    // key may name a user, and its other fields are free text.
     let span = tracing::info_span!(
         "connection_gateway.delete_orphaned_entry",
-        gateway_id = entry.gateway_id.as_ref().map(|gateway| gateway.0.as_str()),
-        connection.id = %entry.connection_id,
+        gateway_id = entry
+            .gateway_id
+            .as_ref()
+            .and_then(|gateway| uuid_field(&gateway.0)),
+        connection.id = uuid_field(&entry.connection_id),
         outcome = tracing::field::Empty,
     );
     let orphaned = snapshot.borrow().liveness().is_orphaned(&entry);

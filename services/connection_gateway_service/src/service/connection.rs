@@ -4,7 +4,7 @@ use crate::{
     },
     model::{
         connection::{Connection, StoredConnectionEntity},
-        message::{Message, OutgoingMessage},
+        message::{Message, OutgoingMessage, record_span_error, uuid_field},
         tracking::{EntityConnection, UserEntityConnection},
     },
     service::{
@@ -156,6 +156,39 @@ pub struct DroppedConnections {
     pub undeleted: usize,
     /// The first failed delete, or the timeout that cut the deletes short.
     pub error: Option<anyhow::Error>,
+}
+
+/// Records on a socket's row-delete span how the delete ended, once, when
+/// dropped: `cancelled` unless it finished, as when the exit sweep's timeout
+/// cuts it short.
+struct DeleteOutcome {
+    span: tracing::Span,
+    outcome: &'static str,
+}
+
+impl DeleteOutcome {
+    fn new(span: tracing::Span) -> Self {
+        Self {
+            span,
+            outcome: "cancelled",
+        }
+    }
+
+    fn finished(&mut self, result: &Result<()>) {
+        self.outcome = match result {
+            Ok(()) => "deleted",
+            Err(error) => {
+                record_span_error(&self.span, error);
+                "failed"
+            }
+        };
+    }
+}
+
+impl Drop for DeleteOutcome {
+    fn drop(&mut self) {
+        self.span.record("outcome", self.outcome);
+    }
 }
 
 #[derive(Clone)]
@@ -318,14 +351,17 @@ impl ConnectionManager {
                     let persistence = Arc::clone(&self.persistence);
                     let span = tracing::info_span!(
                         "connection_gateway.delete_connection_rows",
-                        connection.id = %id,
-                        deleted = tracing::field::Empty,
+                        connection.id = uuid_field(&id),
+                        outcome = tracing::field::Empty,
+                        otel.status_code = tracing::field::Empty,
+                        otel.status_description = tracing::field::Empty,
                     );
+                    let mut outcome = DeleteOutcome::new(span.clone());
                     async move {
                         let result = persistence
                             .remove_all_entries_for_by_connection_id(&id)
                             .await;
-                        tracing::Span::current().record("deleted", result.is_ok());
+                        outcome.finished(&result);
                         result
                     }
                     .instrument(span)
