@@ -13,6 +13,11 @@ import { createSignal, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailEmptyState } from './EmailEmptyState';
 
+// The IMAP dialog loads lazily and now pulls in the GraphQL cache (to refresh
+// mail accounts); load it during collection so a cold import doesn't eat the
+// find timeouts below.
+await import('@core/email-link/ImapConnectDialog');
+
 const providers = vi.hoisted(() => vi.fn());
 const mail = vi.hoisted(() => ({
   discover: vi.fn(),
