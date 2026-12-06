@@ -10,14 +10,12 @@ import {
   makeShareAction,
 } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
-import { beginInteraction } from '@app/observability/flow';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, getEntityProjectId } from '@entity';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import { Telemetry } from '@macro-inc/observability';
 import * as Effect from 'effect/Effect';
 import * as FiberSet from 'effect/FiberSet';
 import * as Layer from 'effect/Layer';
@@ -31,7 +29,6 @@ import {
   DriveFolderOverlay,
   DriveNotifier,
   DriveObserved,
-  DriveTelemetry,
 } from './context/drive-services';
 import type { DriveFolderMetadata } from './context/drive-source';
 import { DriveWriteError } from './core/drive-errors';
@@ -63,6 +60,7 @@ import {
 import {
   createDriveWritesLayer,
   DRIVE_REFRESH_LIVE,
+  driveTelemetryLayer,
 } from './queries/drive-host-services';
 
 /**
@@ -193,12 +191,6 @@ const DRIVE_NOTIFIER_LIVE = Layer.effect(
   })
 );
 
-const DRIVE_TELEMETRY_LIVE = Layer.succeed(DriveTelemetry, {
-  beginInteraction: (name, attributes) =>
-    beginInteraction(name, { attributes }),
-  captureContext: () => Telemetry.captureContext(),
-});
-
 function chatMention(entity: EntityData): string | undefined {
   return match(entity)
     .with({ type: 'document' }, (document) =>
@@ -279,7 +271,7 @@ export function createDriveRedesignHost(options: {
         createDriveWritesLayer(options.userId),
         DRIVE_REFRESH_LIVE,
         DRIVE_NOTIFIER_LIVE,
-        DRIVE_TELEMETRY_LIVE,
+        driveTelemetryLayer(),
         DRIVE_CHAT_LIVE,
         Layer.succeed(DriveObserved, {
           viewerId: () => untrack(options.userId),

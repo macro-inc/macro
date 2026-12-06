@@ -1,5 +1,4 @@
 import type { EntityData } from '@entity';
-import type { Attribute, Attributes, Span } from '@macro-inc/observability';
 import type * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -30,40 +29,7 @@ import {
   trashWithUndo,
 } from './drive-host-programs';
 import { createDriveRuntime } from './drive-runtime';
-
-/** A span that remembers what Drive recorded on it. */
-class RecordingSpan implements Span {
-  readonly attributes: Record<string, Attribute> = {};
-  readonly errors: unknown[] = [];
-  readonly children: RecordingSpan[] = [];
-  ended = false;
-  constructor(readonly name: string) {}
-  span<T>(name: string, operation: (span: Span) => Promise<T>): Promise<T>;
-  span(name: string): Span;
-  span<T>(name: string, operation?: (span: Span) => Promise<T>) {
-    const child = new RecordingSpan(name);
-    this.children.push(child);
-    if (!operation) return child;
-    return operation(child).finally(() => child.end());
-  }
-  run<T>(operation: () => T): T {
-    return operation();
-  }
-  setAttr(name: string, value: Attribute) {
-    this.attributes[name] = value;
-  }
-  event(_name: string, _attributes?: Attributes) {}
-  error(error: unknown) {
-    this.errors.push(error);
-  }
-  traceparent() {
-    return undefined;
-  }
-  injectTraceHeaders() {}
-  end() {
-    this.ended = true;
-  }
-}
+import { RecordingSpan, spanName } from './drive-telemetry.test-helpers';
 
 type Writes = Context.Service.Shape<typeof DriveWrites>;
 
@@ -104,7 +70,7 @@ function fakeDrive(
   const write = (entry: string) =>
     Effect.flatMap(CurrentDriveSpan, (span) =>
       Effect.sync(() => {
-        log.push({ write: entry, span: span?.name });
+        log.push({ write: entry, span: spanName(span) });
       })
     );
   const ids = (entities: readonly { id: string }[]) =>
@@ -148,6 +114,7 @@ function fakeDrive(
         return { span, end: () => span.end() };
       },
       captureContext: () => new RecordingSpan('captured'),
+      startSpan: (name) => new RecordingSpan(name),
     }),
     Layer.succeed(DriveObserved, {
       viewerId: () => VIEWER,
@@ -235,7 +202,7 @@ describe('moveWithUndo', () => {
               Effect.sync(() => {
                 drive.log.push({
                   write: `move ${entities[0].id} -> ${to?.id}`,
-                  span: span?.name,
+                  span: spanName(span),
                 });
               })
             ),

@@ -6,12 +6,15 @@ import type * as Effect from 'effect/Effect';
 import type { Accessor } from 'solid-js';
 import type { DriveReadError, DriveWriteError } from '../core/drive-errors';
 import type { DriveNotice } from '../core/drive-host-rules';
+import type { DriveShareProvenance } from '../core/drive-share-provenance';
+import type { DriveTrashItemType } from '../core/drive-trash';
 import type {
   DriveUndoAction,
   DriveUndoResult,
   MoveUndoItem,
   UndoableEntityRef,
 } from '../core/drive-undo';
+import type { FolderUpload } from '../core/folder-composer';
 import type { DriveFolderMetadata } from './drive-source';
 
 /**
@@ -111,6 +114,8 @@ export class DriveTelemetry extends Context.Service<
     ) => DriveInteraction;
     /** The trace a read started now belongs to (the flow's, or the active one). */
     readonly captureContext: () => TraceContext;
+    /** Starts a span under a captured trace; the caller ends it. */
+    readonly startSpan: (name: string, parent: TraceContext) => Span;
   }
 >()('drive/DriveTelemetry') {}
 
@@ -222,19 +227,81 @@ export class DriveUndoStack extends Context.Service<
   }
 >()('drive/DriveUndoStack') {}
 
-/** Answers for one batch of share provenance rows. */
-export type DriveShareProvenanceAnswer<Data> = {
-  data?: Data;
-  /** The read failed; rows without an answer stay unsettled. */
-  error?: unknown;
+/** A row whose share provenance is asked for, keyed as the labels are. */
+export type DriveShareProvenanceRow = {
+  key: string;
+  type: 'document' | 'database' | 'form' | 'project';
+  id: string;
+};
+
+/** What one read found for a batch of rows. */
+export type DriveShareProvenanceAnswer = {
+  /** The rows that carry a provenance edge. */
+  found: readonly DriveShareProvenance[];
+  /**
+   * The server answered for every row. A partial answer settles only the
+   * rows it found: an error can null the edge of a row that was shared.
+   */
+  whole: boolean;
+  /** Rows the server returned, found or not. */
+  returned: number;
 };
 
 /** Reads why items were shared with the viewer, a batch at a time. */
 export class DriveShareProvenanceReader extends Context.Service<
   DriveShareProvenanceReader,
   {
-    readonly read: <Input, Data>(
-      input: Input
-    ) => Effect.Effect<DriveShareProvenanceAnswer<Data>, DriveReadError>;
+    readonly read: (
+      rows: readonly DriveShareProvenanceRow[]
+    ) => Effect.Effect<DriveShareProvenanceAnswer, DriveReadError>;
   }
 >()('drive/DriveShareProvenanceReader') {}
+
+/** A Trash row a restore or permanent delete addresses. */
+export type DriveTrashRef = { id: string; itemType: DriveTrashItemType };
+
+/** Writes that empty Trash, and the reads they repeat. */
+export class DriveTrashWrites extends Context.Service<
+  DriveTrashWrites,
+  {
+    readonly restore: (
+      item: DriveTrashRef
+    ) => Effect.Effect<void, DriveWriteError>;
+    readonly deleteForever: (
+      item: DriveTrashRef
+    ) => Effect.Effect<void, DriveWriteError>;
+    /** Best effort: the Trash list, and the folder tree when asked. */
+    readonly refresh: (folders: boolean) => Effect.Effect<void>;
+  }
+>()('drive/DriveTrashWrites') {}
+
+/** The signed-in account, and which sign-in of it, a write was asked for. */
+export type DriveAccount = {
+  readonly userId: string;
+  readonly session: number;
+};
+
+/** Which account Drive's reads and writes belong to right now. */
+export class DriveAccountScope extends Context.Service<
+  DriveAccountScope,
+  {
+    readonly current: () => DriveAccount | undefined;
+    readonly isCurrent: (account: DriveAccount) => boolean;
+  }
+>()('drive/DriveAccountScope') {}
+
+/** The writes behind creating a folder with tags and files. */
+export class DriveFolderCreation extends Context.Service<
+  DriveFolderCreation,
+  {
+    readonly create: (name: string) => Effect.Effect<string, DriveWriteError>;
+    readonly saveTags: (
+      id: string,
+      tags: Record<string, string[]>
+    ) => Effect.Effect<void, DriveWriteError>;
+    readonly upload: (
+      id: string,
+      file: FolderUpload
+    ) => Effect.Effect<void, DriveWriteError>;
+  }
+>()('drive/DriveFolderCreation') {}

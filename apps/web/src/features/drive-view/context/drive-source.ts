@@ -3,7 +3,10 @@ import type { SoupEntityRow } from '@app/features/soup/collection/types';
 import type { DatabaseEntity, EntityData } from '@entity';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import type { Accessor } from 'solid-js';
+import type { DriveShareProvenance } from '../core/drive-share-provenance';
+import type { DriveTrashItem } from '../core/drive-trash';
 import type { DriveFolder, DriveState } from '../core/types';
+import type { DriveAccount, DriveTrashRef } from './drive-services';
 
 export type DriveListItem = SoupEntityRow<EntityData>;
 
@@ -62,4 +65,40 @@ export type DriveSidebarSource = {
   foldersLoading: Accessor<boolean>;
   foldersError: Accessor<boolean>;
   retryFolders: () => Promise<void>;
+};
+
+/** Trash's list, read reactively by the queries layer. */
+export type DriveTrashReads = {
+  items: Accessor<DriveTrashItem[]>;
+  isLoading: Accessor<boolean>;
+  isFetching: Accessor<boolean>;
+  isLoadingMore: Accessor<boolean>;
+  hasMore: Accessor<boolean>;
+  error: Accessor<unknown>;
+  loadMore: () => Promise<void>;
+  refresh: () => Promise<void>;
+};
+
+export type DriveTrashSource = DriveTrashReads & {
+  restoreItems: (
+    items: readonly DriveTrashRef[],
+    expectedAccount?: DriveAccount
+  ) => Promise<{ restored: number; failed: number }>;
+  permanentlyDeleteItems: (
+    items: readonly DriveTrashRef[],
+    expectedAccount?: DriveAccount
+  ) => Promise<{ deleted: number; failed: number }>;
+};
+
+/** How each Shared with me row reached the viewer. */
+export type DriveShareProvenanceSource = {
+  byKey: Accessor<ReadonlyMap<string, DriveShareProvenance>>;
+  get: (
+    entity: Pick<EntityData, 'type' | 'id'>
+  ) => DriveShareProvenance | undefined;
+  isLoading: Accessor<boolean>;
+  /** A row on screen has no answer because its last read failed. */
+  hasError: Accessor<boolean>;
+  /** Read every row on screen again, as a refreshed list does. */
+  refresh: () => void;
 };

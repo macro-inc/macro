@@ -71,6 +71,7 @@ import type {
   DriveListSource,
   DriveSharedSection,
   DriveSidebarSource,
+  DriveTrashSource,
 } from '../context/drive-source';
 import {
   isDriveModifiedPreset,
@@ -99,7 +100,6 @@ import {
   DRIVE_UNDO_STACK_LAYER,
 } from '../primitives/drive-undo';
 import { createDriveViewPreferences } from '../primitives/drive-view-preferences';
-import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
