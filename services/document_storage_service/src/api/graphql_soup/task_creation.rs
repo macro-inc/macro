@@ -88,9 +88,8 @@ impl TaskCreation for DssTaskCreation {
             let documents = self.documents.clone();
             let principal = self.principal.clone();
             let id = task.id;
-            let create = async move {
-                create_task_once(&documents, &principal, team, id, request).await
-            };
+            let create =
+                async move { create_task_once(&documents, &principal, team, id, request).await };
             let outcome = tokio::spawn(agent_correlation::context::capture(
                 create.in_current_span(),
             ))
