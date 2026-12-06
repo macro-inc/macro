@@ -16,7 +16,7 @@ pub struct ImapLab {
 
 impl ImapLab {
     fn local() -> Result<Self, Report> {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docker/imap-lab");
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../docker/imap-lab");
         if !root.join("generated/ca.pem").is_file() {
             bail!("prepare and start docker/imap-lab before an IMAP scenario");
         }
