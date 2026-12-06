@@ -292,6 +292,13 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.
         "email.cancelAgentMailboxQueuedSend",
+        // Expecting mail only lets automated mail from a domain wake the
+        // caller, for at most an hour; nothing is sent.
+        "email.expectAgentMailboxMail",
+        // A snapshot of the caller's own mail posts nothing: the channel's
+        // members read it only through a card a message posts, a send the
+        // scope refuses.
+        "email.createAgentMailSnapshot",
         "email.recoverDraftTransfer",
         "email.addDraftAttachment",
         "email.removeDraftAttachment",
