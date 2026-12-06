@@ -608,7 +608,7 @@ ensure-sync-worker:
     set -euo pipefail
     SHIM="{{sync_service_dir}}/build/worker/shim.mjs"
     ROOT="{{justfile_directory()}}/../.."
-    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop-schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$ROOT/crates/types/models/macro_sync_service_jwt" "$ROOT/crates/platform/telemetry/worker_rs_otel" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" -newer "$SHIM" -print -quit)" ]; then
+    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop_schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$ROOT/crates/types/models/macro_sync_service_jwt" "$ROOT/crates/platform/telemetry/worker_rs_otel" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" -newer "$SHIM" -print -quit)" ]; then
         just --justfile "{{justfile()}}" build-sync-worker
     fi
 
