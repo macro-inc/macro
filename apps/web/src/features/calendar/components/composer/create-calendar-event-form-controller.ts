@@ -329,7 +329,6 @@ export function createCalendarEventFormController(
   const reminderMinutes = createMemo(
     () => reminderEdits() ?? baselineReminderMinutes()
   );
-  /** What the target calendar's defaults would give this event. */
   const preservedReminderCount = createMemo(() => {
     const reminders = state().reminders;
     if (!reminders || reminders.useDefault) return 0;
