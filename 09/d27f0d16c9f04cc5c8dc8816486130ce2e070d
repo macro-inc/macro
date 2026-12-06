@@ -1,0 +1,21 @@
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts
+  s_be904517fa7b0a::t_8507e2eaacf52d 5983-6016
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts
+  s_be904517fa7b0a::t_8507e2eaacf52d 971-972
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09d27f0d16c9f04cc5c8dc8816486130ce2e070d",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
