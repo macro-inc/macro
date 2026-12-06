@@ -1032,11 +1032,11 @@ deletion. `documents.byTeamSlug('ENG-42')` resolves a task reference.
 `sharePermissions`, `permissionsToken` and `documents.validatePermissionsToken`
 expose document access contracts.
 
-`document.blockReactions()` lists markdown block reactions grouped by block and
-emoji. Each group contains the reacting users and a count. Pass a durable editor
-node ID to `document.block(id)` to get a handle. `react(emoji)` and
-`unreact(emoji)` require comment access. `clearReactions()` removes every reaction
-on the block and requires edit access.
+`macro.blockReactions` reacts to whole blocks of a markdown document by their
+durable editor node id: `list(document)` groups reactions by block and emoji,
+`react(document, blockId, emoji, { add })` adds or removes your own (comment
+access), and `clear(document, blockId)` removes every reaction on a block (edit
+access).
 
 `macro.githubPullRequests.byId(foreignEntityId)` reads stored GitHub snapshots;
 `changes()` returns a changeset handle with `patch()`. `macro.entityMentions.create`

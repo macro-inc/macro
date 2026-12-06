@@ -8,6 +8,7 @@ import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
 import { ApiKeyNamespace } from './entities/api-keys/namespace';
 import { AudioNamespace } from './entities/audio/namespace';
+import { BlockReactionsNamespace } from './entities/block-reactions/namespace';
 import { BotsNamespace } from './entities/bots/namespace';
 import { CalendarNamespace } from './entities/calendar/namespace';
 import { CallRecordNamespace } from './entities/calls/namespace';
@@ -354,6 +355,8 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   /** Build forms and submit answers without granting respondents database access. */
   readonly forms: FormNamespace;
 
+  /** Emoji reactions on blocks of markdown documents. */
+  readonly blockReactions: BlockReactionsNamespace;
   /** Generate images with AI and attach them to messages. */
   readonly images: ImagesNamespace;
 
@@ -458,6 +461,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.favorites = new FavoritesNamespace(client);
     this.foreignEntities = new ForeignEntityNamespace(client);
     this.forms = new FormNamespace(client);
+    this.blockReactions = new BlockReactionsNamespace(client);
     this.images = new ImagesNamespace(client);
     this.audio = new AudioNamespace(client);
     this.imports = new ImportNamespace(client);
@@ -590,6 +594,11 @@ export {
   type UploadAudioOptions,
 } from './entities/audio/namespace';
 export {
+  type BlockReactionGroup,
+  type BlockReactions,
+  BlockReactionsNamespace,
+} from './entities/block-reactions/namespace';
+export {
   Bot,
   type BotOwner,
   type BotWebhook,
@@ -682,11 +691,6 @@ export {
   EditOutcomeUnknownError,
 } from './entities/documents/ai-edit';
 export { DocumentAnchor } from './entities/documents/anchor';
-export {
-  type BlockReactionGroup,
-  type BlockReactions,
-  DocumentBlock,
-} from './entities/documents/block';
 export {
   DocumentChangedError,
   type DocumentMarkdown,

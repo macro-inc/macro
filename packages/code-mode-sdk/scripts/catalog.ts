@@ -39,6 +39,7 @@ export const entityDirectories: readonly string[] = [
   'crm-mailbox-removal',
   'databases',
   'documents',
+  'block-reactions',
   'email',
   'favorites',
   'foreign',
