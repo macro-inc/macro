@@ -4898,9 +4898,25 @@ export type ChartSeriesData = {
      */
     name: string;
     /**
-     * One value per category (`null` for a blank).
+     * For a new series of a combination chart: the index of the plot it
+     * joins (the outline's `plots`; the last series' plot when omitted).
+     */
+    plot?: number | null;
+    /**
+     * A bubble series' sizes, one per value (kept when omitted; 1 for a
+     * new series).
+     */
+    sizes?: Array<number | null> | null;
+    /**
+     * One value per category (`null` for a blank); a scatter or bubble
+     * series' y values.
      */
     values: Array<number | null>;
+    /**
+     * A scatter or bubble series' x values, one per value (kept when
+     * omitted; a new series shares or copies the previous one's).
+     */
+    x?: Array<number | null> | null;
 };
 
 /**
@@ -6667,6 +6683,31 @@ export type CreatePipelineRequest = {
      * generic pipeline starts without a Stage field, so these add one.
      */
     stages?: Array<string>;
+};
+
+/**
+ * A new, empty presentation to create.
+ */
+export type CreatePresentationRequest = {
+    /**
+     * Presentation name, without the `.pptx` extension.
+     */
+    documentName: string;
+    /**
+     * Project to create it in; the caller needs edit access to it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created presentation.
+ */
+export type CreatePresentationResponse = {
+    /**
+     * The new presentation's document ID; it opens like any uploaded
+     * `.pptx`.
+     */
+    documentId: string;
 };
 
 export type CreateProjectRequest = {
@@ -9573,14 +9614,50 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */
@@ -21045,6 +21122,39 @@ export type PresentationEditRequest = {
 };
 
 /**
+ * The bytes of a stored PNG render.
+ */
+export type PresentationRenderPng = Blob | File;
+
+/**
+ * Which slides to render.
+ */
+export type PresentationRenderRequest = {
+    /**
+     * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+     */
+    slides?: Array<SlideNumber> | null;
+};
+
+/**
+ * Slides rendered as at most two PNGs, kept as the caller's files.
+ */
+export type PresentationRendered = {
+    /**
+     * The images, in slide order.
+     */
+    images: Array<PresentationSlideImage>;
+    /**
+     * Slides asked for but not rendered, over the limit of 8.
+     */
+    omitted: Array<number>;
+    /**
+     * Slides in the deck.
+     */
+    slideCount: number;
+};
+
+/**
  * A save refused because the deck was saved by someone else after the
  * expected version; bring their changes in and save again.
  */
@@ -21063,6 +21173,30 @@ export type PresentationSaved = {
      * The new version's id.
      */
     version: number;
+};
+
+/**
+ * A stored PNG of one or more slides.
+ */
+export type PresentationSlideImage = {
+    /**
+     * Static file id of the PNG; read it through
+     * `GET /documents/{document_id}/presentation/renders/{file_id}`.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * 1-based slides it shows, left to right, top to bottom, in a grid of
+     * two columns when there are several.
+     */
+    slides: Array<number>;
+    /**
+     * Width in pixels.
+     */
+    width: number;
 };
 
 export type PresignedUrl = {
@@ -24088,6 +24222,11 @@ export type SlackTimestamp = string;
  * Slack member identity (U or W prefix), including USLACKBOT.
  */
 export type SlackUserId = string;
+
+/**
+ * A 1-based slide number.
+ */
+export type SlideNumber = number;
 
 /**
  * How slide content follows a new slide size
@@ -37050,6 +37189,41 @@ export type CreateMarkdownHandlerResponses = {
 
 export type CreateMarkdownHandlerResponse = CreateMarkdownHandlerResponses[keyof CreateMarkdownHandlerResponses];
 
+export type CreatePresentationData = {
+    body: CreatePresentationRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_presentation';
+};
+
+export type CreatePresentationErrors = {
+    /**
+     * An empty name
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: ErrorResponse;
+    /**
+     * Project edit access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CreatePresentationError = CreatePresentationErrors[keyof CreatePresentationErrors];
+
+export type CreatePresentationResponses = {
+    200: CreatePresentationResponse;
+};
+
+export type CreatePresentationResponse2 = CreatePresentationResponses[keyof CreatePresentationResponses];
+
 export type CreateSkillHandlerData = {
     body: CreateSkillRequest;
     path?: never;
@@ -38572,6 +38746,89 @@ export type SavePresentationFileResponses = {
 };
 
 export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
+
+export type RenderPresentationData = {
+    body: PresentationRenderRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/render';
+};
+
+export type RenderPresentationErrors = {
+    /**
+     * Not a readable PowerPoint presentation, or a slide outside the deck
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type RenderPresentationError = RenderPresentationErrors[keyof RenderPresentationErrors];
+
+export type RenderPresentationResponses = {
+    200: PresentationRendered;
+};
+
+export type RenderPresentationResponse = RenderPresentationResponses[keyof RenderPresentationResponses];
+
+export type GetPresentationRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+        /**
+         * Static file id of the render
+         */
+        file_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/renders/{file_id}';
+};
+
+export type GetPresentationRenderErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * No such document, or no render of it with this id
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type GetPresentationRenderError = GetPresentationRenderErrors[keyof GetPresentationRenderErrors];
+
+export type GetPresentationRenderResponses = {
+    /**
+     * The PNG
+     */
+    200: PresentationRenderPng;
+};
+
+export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;

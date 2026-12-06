@@ -8,6 +8,7 @@
 import type {
   AnimationClass,
   AnimationSpec,
+  BackgroundOutline,
   BorderEdges,
   BulletSpec,
   CellRef,
@@ -15,6 +16,9 @@ import type {
   ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
+  ChartStyle,
+  ChartTypeKind,
+  CombinedChartKind,
   CropOutline,
   EditableChartKind,
   EditOp,
@@ -35,6 +39,7 @@ import { createSignal } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
+import { backgroundFill } from '../core/fill';
 import { formatState, stepFontSize } from '../core/formatting';
 import { linkSpan } from '../core/links';
 import { mediaBox, mediaType } from '../core/media';
@@ -43,7 +48,9 @@ import { aspectCrop, NO_CROP } from '../core/picture';
 import {
   type AlignMode,
   alignOps,
+  growOps,
   reorderOps,
+  rotateByOps,
   rotateOps,
   sizeOps,
 } from '../core/selection';
@@ -144,6 +151,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const src = editor.formatSource();
     const p = src.range?.[0].paragraph ?? 0;
     return src.layout?.styles[p];
+  };
+  /** The first and last paragraph the edited text's caret or selection covers. */
+  const editedParagraphs = (): [number, number] | undefined => {
+    if (!editor.editing()) return undefined;
+    const range = editor.formatSource().range;
+    if (!range) return undefined;
+    const [a, b] = [range[0].paragraph, range[1].paragraph];
+    return [Math.min(a, b), Math.max(a, b)];
   };
   /** Text formatting applies: text is edited, or text shapes or cells are selected. */
   const textActive = () =>
@@ -443,6 +458,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
     each((s, shape) => ({ op: 'setLine', slide: s, shape: shape.id, line }));
+  /** Sets each selected shape's outline to its own `build(shape)`, as one edit. */
+  const setLineEach = (build: (shape: ShapeOutline) => LinePatch) =>
+    each((s, shape) => ({
+      op: 'setLine',
+      slide: s,
+      shape: shape.id,
+      line: build(shape),
+    }));
   const setGeometry = (preset: string) =>
     each((s, shape) => ({
       op: 'setGeometry',
@@ -501,6 +524,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const s = slide();
     if (!s) return;
     fireAndForget(apply(rotateOps(s.id, targets(), change)), 'pptx-editor');
+  };
+  /** Turns the selection by `degrees` clockwise (Alt+arrow keys). */
+  const rotateBy = async (degrees: number) => {
+    const s = slide();
+    if (s) await apply(rotateByOps(s.id, targets(), degrees));
+  };
+  /** Grows or shrinks the selection (Shift+arrow keys). */
+  const grow = async (delta: { w: number; h: number }) => {
+    const s = slide();
+    if (s) await apply(growOps(s.id, targets(), delta));
   };
   const resize = (size: { w?: number; h?: number }) => {
     const s = slide();
@@ -697,7 +730,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       { op: 'formatChart', slide: s.id, shape: chart.id, ...change },
     ]);
   };
-  const setChartType = (kind: EditableChartKind, grouping?: ChartGrouping) => {
+  const setChartType = (
+    kind: ChartTypeKind,
+    grouping?: ChartGrouping,
+    style?: ChartStyle
+  ) => {
     const s = slide();
     const chart = chartShape();
     if (!s || !chart) return Promise.resolve(null);
@@ -708,6 +745,27 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         shape: chart.id,
         kind,
         ...(grouping ? { grouping } : {}),
+        ...(style ? { style } : {}),
+      },
+    ]);
+  };
+  /** Changes one series' chart type and axis (PowerPoint's Combo chart). */
+  const setSeriesChartType = (
+    series: number,
+    kind: CombinedChartKind,
+    secondaryAxis: boolean
+  ) => {
+    const s = slide();
+    const chart = chartShape();
+    if (!s || !chart) return Promise.resolve(null);
+    return apply([
+      {
+        op: 'setSeriesChartType',
+        slide: s.id,
+        shape: chart.id,
+        series,
+        kind,
+        secondaryAxis,
       },
     ]);
   };
@@ -844,19 +902,47 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     );
     if (current !== undefined) goToSlideId(current);
   };
-  let lastBackground: FillSpec | null = null;
+  /**
+   * The current slide's background as every slide can take it: `null` to
+   * follow the layout, `undefined` for a picture or pattern, which
+   * `setBackground` cannot express.
+   */
+  const currentBackground = () => {
+    const bg = slide()?.background;
+    return bg ? backgroundFill(bg) : undefined;
+  };
+  /** Gives every slide the background the current slide shows. */
   const applyBackgroundToAll = () => {
     const deck = session.outline();
-    if (!deck) return;
+    const fill = currentBackground();
+    if (!deck || fill === undefined) return;
     fireAndForget(
       apply(
         deck.slides.map((x) => ({
           op: 'setBackground' as const,
           slide: x.id,
-          fill: lastBackground ?? undefined,
+          fill: fill ?? undefined,
         }))
       ),
       'pptx-editor'
+    );
+  };
+  /**
+   * Sets each selected slide's background to its own `build(background)`,
+   * as one edit (one undo step with others sharing `group`).
+   */
+  const setBackgroundEach = (
+    build: (background: BackgroundOutline | undefined) => FillSpec | null,
+    group?: string
+  ) => {
+    if (!session.outline() || !slide()) return Promise.resolve(null);
+    return apply(
+      selectedSlides().map((x) => ({
+        op: 'setBackground' as const,
+        slide: x.id,
+        fill: build(x.background) ?? undefined,
+      })),
+      group
     );
   };
   const setBackground = (
@@ -866,7 +952,6 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   ) => {
     const deck = session.outline();
     const s = slide();
-    lastBackground = fill;
     if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
@@ -1627,12 +1712,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     targets,
     setFill,
     setFillEach,
+    editedParagraphs,
     fillColor,
     setLine,
+    setLineEach,
     setGeometry,
     arrange,
     alignShapes,
     rotate,
+    rotateBy,
+    grow,
     resize,
     move,
     setRotation,
@@ -1655,6 +1744,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     replaceImage,
     formatChart,
     setChartType,
+    setSeriesChartType,
     setChartData,
     setChartCells,
     insertChart,
@@ -1666,6 +1756,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     moveSlide,
     moveSlides,
     setBackground,
+    setBackgroundEach,
+    canApplyBackgroundToAll: () => currentBackground() !== undefined,
     applyBackgroundToAll,
     paragraphs,
     apply,

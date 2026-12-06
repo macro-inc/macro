@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::domain::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use crate::domain::ids::ComputerId;
-use crate::domain::image::{GuestImage, GuestImages, ROOT_DISK_GIB, data_disk_gib};
+use crate::domain::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};
 use crate::domain::models::{Computer, ControlPlaneId, HostRegistration};
 use crate::domain::overcommit::{HostAgentLimits, MemoryReport};
 use crate::domain::ports::{
@@ -60,8 +60,6 @@ const ROOT: u32 = 0;
 pub struct FirecrackerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// Image names the host has goldens for, such as `macro-box/2026-11-17`.
-    pub images: GuestImages<GuestImage>,
     /// The host row's name, which registration keeps.
     pub host_name: crate::domain::models::HostName,
 }
@@ -456,6 +454,7 @@ impl Fleet for FirecrackerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, FirecrackerFleetError> {
         let existing = self.find(computer.id).await?;
@@ -501,7 +500,6 @@ impl Fleet for FirecrackerFleet {
         }
         let resources = host_resources(computer.resources)?;
         let enrollment = enrollment.issue().await?;
-        let image = self.config.images.for_enrollment(&enrollment).clone();
         let created = self
             .client
             .create(

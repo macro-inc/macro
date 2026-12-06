@@ -66,6 +66,10 @@ test('typing right after inserting a text box goes into the new box', async ({
   await page.getByTestId('pptx-tab-insert').click();
   // Dispatched: the narrow ribbon can draw another button over this one.
   await page.getByTestId('pptx-insert-textbox').dispatchEvent('click');
+  // Text box arms a placement tool; a click on an empty part of the slide
+  // places the box, and the keys typed at once go into it.
+  const empty = await screen(page, 100, 470);
+  await page.mouse.click(empty.x, empty.y);
   await page.keyboard.type('Fresh note');
   await expect
     .poll(async () => {

@@ -53,7 +53,22 @@ pub(crate) fn entries(m: &ChartModel, legend: &LegendModel) -> Vec<Entry> {
         {
             vertical_stack = true;
         }
-        if m.varies(g) {
+        if matches!(g.kind, Kind::Treemap | Kind::Sunburst) {
+            // One entry per top-level category.
+            let Some(s) = g.series.first() else { continue };
+            for (r, root) in super::tiles::roots(s).into_iter().enumerate() {
+                out.push(Entry {
+                    text: root.name,
+                    look: Look {
+                        fill: Some(super::tiles::root_fill(m, r)),
+                        line: None,
+                        marker: None,
+                    },
+                    kind,
+                    style: base.clone(),
+                });
+            }
+        } else if m.varies(g) {
             let Some(s) = g.series.first() else { continue };
             let cats = s.cat.as_ref();
             for i in 0..s.len() {

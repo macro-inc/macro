@@ -104,6 +104,26 @@ test('the Format pane shows effective line values on one control column', async 
   await expect(page.getByTestId('pptx-pane-line-color')).toHaveCount(0);
 });
 
+test('the Text box tab shows the title’s inherited text box and paragraph values', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  await pane(page)
+    .getByRole('radio', { name: 'Text box', exact: true })
+    .locator('..')
+    .click();
+  const body = (await title(page))?.body;
+  expect(body).toBeDefined();
+  await expect(page.getByTestId('pptx-pane-anchor')).not.toContainText('—');
+  await expect(page.getByTestId('pptx-pane-autofit')).not.toContainText('—');
+  const format = (await title(page))?.paragraphs?.[0].format;
+  expect(format?.lineSpacing).toBeDefined();
+  await expect(page.getByTestId('pptx-pane-line-spacing')).toHaveValue(
+    String(format?.lineSpacing)
+  );
+});
+
 test('a fill edit keeps the fill settings it does not change', async ({
   page,
 }) => {
@@ -161,7 +181,7 @@ test('the Format pane tabs stay on one row for pictures', async ({ page }) => {
   expect(frame?.height).toBeLessThan(40);
 });
 
-test('Format background shows the layout background the slide follows', async ({
+test('Format background is a dialog showing the layout background the slide follows', async ({
   page,
 }) => {
   await open(page);
@@ -170,18 +190,98 @@ test('Format background shows the layout background the slide follows', async ({
   const empty = await screen(page, 480, 480);
   await page.mouse.click(empty.x, empty.y, { button: 'right' });
   await page.getByRole('menuitem', { name: 'Format background…' }).click();
-  const follow = page.getByTestId('pptx-background-reset');
+  const dialog = page.getByTestId('pptx-background-dialog');
+  await expect(dialog).toBeVisible();
+  const follow = dialog.getByTestId('pptx-background-reset');
   await expect(follow.getByRole('checkbox')).toBeChecked();
   await expect(
-    pane(page).getByRole('radio', {
+    dialog.getByRole('radio', {
       name: before?.kind === 'gradient' ? 'Gradient' : 'Solid',
       exact: true,
     })
   ).toBeChecked();
 
-  await choose(page, 'Gradient');
+  await dialog
+    .getByRole('radio', { name: 'Gradient', exact: true })
+    .locator('..')
+    .click();
   await expect
     .poll(async () => (await outline(page)).slides[0].background)
     .toMatchObject({ kind: 'gradient', own: true });
   await expect(follow.getByRole('checkbox')).not.toBeChecked();
+
+  // Follow the layout's background again, then close with Done.
+  await follow.getByText("Follow the layout's background").click();
+  await expect
+    .poll(async () => (await outline(page)).slides[0].background?.own)
+    .toBe(false);
+  await dialog.getByTestId('pptx-background-done').click();
+  await expect(dialog).toBeHidden();
+});
+
+test('with nothing selected the Format pane shows the slide background', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  // Clicking empty slide clears the selection; the pane stays and turns to
+  // the slide's background, as PowerPoint's does.
+  const empty = await screen(page, 480, 480);
+  await page.mouse.click(empty.x, empty.y);
+  await expect(pane(page).getByRole('heading')).toHaveText('Format background');
+  const background = pane(page).getByTestId('pptx-pane-background');
+  await expect(background).toBeVisible();
+  await expect(
+    background.getByTestId('pptx-background-reset').getByRole('checkbox')
+  ).toBeChecked();
+  await choose(page, 'Gradient');
+  await expect
+    .poll(async () => (await outline(page)).slides[0].background)
+    .toMatchObject({ kind: 'gradient', own: true });
+
+  // Selecting a shape brings its formatting back.
+  const at = await screen(page, 480, 226);
+  await page.mouse.click(at.x, at.y);
+  await expect(pane(page).getByRole('heading')).toHaveText('Format shape');
+  await expect(pane(page).getByTestId('pptx-pane-fill')).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a color picked in the pane sheet applies and keeps the sheet open', async ({
+    page,
+  }) => {
+    await page.goto(
+      `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&phone`
+    );
+    await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+    // A phone opens the deck to view; Edit turns editing on.
+    await page.getByTestId('pptx-phone-edit').tap();
+    await formatTitle(page);
+    await choose(page, 'Solid');
+    await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+    const before = (await title(page))?.fill;
+    await page.getByTestId('pptx-pane-fill-color').tap();
+    const swatches = page.locator(
+      '[data-popper-positioner] button[aria-label]'
+    );
+    await expect(swatches.first()).toBeVisible();
+    // A swatch other than the current color.
+    const count = await swatches.count();
+    let picked = false;
+    for (let i = count - 1; i >= 0 && !picked; i--) {
+      const swatch = swatches.nth(i);
+      const label = await swatch.getAttribute('aria-label');
+      if (!label || label === 'No color') continue;
+      await swatch.tap();
+      picked = true;
+    }
+    await expect.poll(async () => (await title(page))?.fill).not.toBe(before);
+    await expect(pane(page)).toBeVisible();
+  });
 });

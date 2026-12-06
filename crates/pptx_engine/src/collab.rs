@@ -70,7 +70,8 @@ impl Layout {
         }
     }
 
-    fn from_format(format: u32) -> Option<Self> {
+    /// The layout a `pptxMeta.format` value names, if this engine knows it.
+    pub fn from_format(format: u32) -> Option<Self> {
         match format {
             1 => Some(Layout::Shapes),
             2 => Some(Layout::Text),
