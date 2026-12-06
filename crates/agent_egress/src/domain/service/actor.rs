@@ -14,6 +14,47 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use tracing::Instrument as _;
 
+/// The tool every prompt tells the model to name its turn for.
+const EXECUTE_CODE: &str = "ExecuteCode";
+/// The argument that names it.
+const TURN_ID: &str = "turn_id";
+/// The answer to a call for a turn that is not the current one, worded as
+/// the in-process runtime words it.
+pub(super) const STALE_TURN: &str =
+    "The original execution turn is no longer active; nothing was done.";
+
+/// Checks and drops the `turn_id` of a call to Macro's own `ExecuteCode`.
+///
+/// Every prompt tells the model to send its turn as `turn_id` with
+/// `ExecuteCode`. The session server's `ExecuteCode` requires it, but
+/// Macro's own takes no `turn_id` and refuses unknown fields, so a model
+/// that picked it was refused. A `turn_id` other than the turn the session
+/// last dispatched, or one sent before any turn, is refused here, so a
+/// stale call never runs; the current one is dropped, so the call runs on
+/// whichever server the model picked. A call without `turn_id` is left as
+/// it was. Unlike the session server, this does not also require the turn
+/// to be still running: Macro's own `ExecuteCode` never checked turns.
+pub(super) fn take_code_turn(
+    request: &mut Value,
+    prompter: Option<&TurnPrompter>,
+) -> Result<(), &'static str> {
+    if request["method"] != TOOLS_CALL_METHOD || request["params"]["name"] != EXECUTE_CODE {
+        return Ok(());
+    }
+    let Some(turn) = request
+        .pointer_mut("/params/arguments")
+        .and_then(Value::as_object_mut)
+        .and_then(|arguments| arguments.remove(TURN_ID))
+    else {
+        return Ok(());
+    };
+    let active = prompter.map(|prompter| prompter.action_id.to_string());
+    match (turn.as_str(), active.as_deref()) {
+        (Some(turn), Some(active)) if turn == active => Ok(()),
+        _ => Err(STALE_TURN),
+    }
+}
+
 /// Preserve the original MCP session/callback capabilities for owner calls.
 /// Other-account calls use independently authenticated, actor-keyed sessions.
 pub(super) fn owner_call_arguments(
