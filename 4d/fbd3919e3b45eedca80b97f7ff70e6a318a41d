@@ -1,0 +1,21 @@
+apps/web/src/features/tasks-view/views/mobile/task-detail-pane.tsx
+  s_8e659ff89a8868::t_f2059a0e92388d 8-9,12-16
+  s_8e659ff89a8868::t_ff1394b0cd0950 2
+  s_8e659ff89a8868::t_4d142c682df194 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4dfbd3919e3b45eedca80b97f7ff70e6a318a41d",
+  "prompts": {},
+  "sessions": {
+    "s_8e659ff89a8868": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "667567f7-bde6-4028-9ff8-61bf5d430bc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
