@@ -703,64 +703,140 @@ pub fn blur_alpha(a: &mut [u8], w: usize, h: usize, radius: f32) {
 }
 
 fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, horizontal: bool) {
-    let (outer, inner) = if horizontal { (h, w) } else { (w, h) };
-    let idx = |o: usize, i: usize| if horizontal { o * w + i } else { i * w + o };
     let win = (2 * r + 1) as f32;
-    for o in 0..outer {
-        let mut sum = 0.0f32;
-        // Window over [i - r, i + r] with zero padding.
-        for i in 0..=r.min(inner - 1) {
-            sum += src[idx(o, i)];
+    if horizontal {
+        for (s, d) in src.chunks_exact(w).zip(dst.chunks_exact_mut(w)) {
+            box_line(s, d, r, win);
         }
-        for i in 0..inner {
-            dst[idx(o, i)] = sum / win;
-            let add = i + r + 1;
-            if add < inner {
-                sum += src[idx(o, add)];
+        return;
+    }
+    // Down the columns, all columns at once a row at a time, so memory is
+    // read in order; each column sums in the same order as `box_line`.
+    let mut sums = vec![0.0f32; w];
+    for i in 0..=r.min(h - 1) {
+        for (sum, v) in sums.iter_mut().zip(&src[i * w..(i + 1) * w]) {
+            *sum += v;
+        }
+    }
+    for i in 0..h {
+        for (d, sum) in dst[i * w..(i + 1) * w].iter_mut().zip(&sums) {
+            *d = sum / win;
+        }
+        let add = i + r + 1;
+        if add < h {
+            for (sum, v) in sums.iter_mut().zip(&src[add * w..(add + 1) * w]) {
+                *sum += v;
             }
-            if i >= r {
-                sum -= src[idx(o, i - r)];
+        }
+        if i >= r {
+            let sub = i - r;
+            for (sum, v) in sums.iter_mut().zip(&src[sub * w..(sub + 1) * w]) {
+                *sum -= v;
             }
         }
     }
 }
 
-fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
-    let r = radius.round() as i32;
-    if r <= 0 {
-        return;
+/// One line of a box blur: the mean over `[i - r, i + r]`, zero outside.
+fn box_line(src: &[f32], dst: &mut [f32], r: usize, win: f32) {
+    let n = src.len();
+    let mut sum = 0.0f32;
+    for v in &src[..=r.min(n - 1)] {
+        sum += v;
     }
-    let src = a.to_vec();
-    let mut tmp = vec![0u8; src.len()];
-    let pick = |x: u8, y: u8| if dilate { x.max(y) } else { x.min(y) };
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let xx = x + k;
-                let s = if xx < 0 || xx >= w as i32 {
-                    0
-                } else {
-                    src[(y * w as i32 + xx) as usize]
-                };
-                v = pick(v, s);
-            }
-            tmp[(y * w as i32 + x) as usize] = v;
+    for i in 0..n {
+        dst[i] = sum / win;
+        let add = i + r + 1;
+        if add < n {
+            sum += src[add];
+        }
+        if i >= r {
+            sum -= src[i - r];
         }
     }
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let mut v = if dilate { 0 } else { 255 };
-            for k in -r..=r {
-                let yy = y + k;
-                let s = if yy < 0 || yy >= h as i32 {
-                    0
-                } else {
-                    tmp[(yy * w as i32 + x) as usize]
-                };
-                v = pick(v, s);
-            }
-            a[(y * w as i32 + x) as usize] = v;
+}
+
+/// Dilates (max) or erodes (min) alpha over a square of half-width
+/// `radius`, treating pixels outside the image as transparent: two
+/// separable passes of a running max/min.
+fn morph(a: &mut [u8], w: usize, h: usize, radius: f32, dilate: bool) {
+    let r = radius.round() as i32;
+    if r <= 0 || w == 0 || h == 0 {
+        return;
+    }
+    // Past the longest side every window already spans the whole line, so a
+    // larger radius changes nothing but the buffers' size.
+    let r = (r as usize).min(w.max(h));
+    let mut window = Window::new(r, w.max(h), dilate);
+    let mut line = vec![0u8; w.max(h)];
+    for row in a.chunks_exact_mut(w) {
+        line[..w].copy_from_slice(row);
+        window.run(&line[..w], row);
+    }
+    let mut column = vec![0u8; h];
+    for x in 0..w {
+        for (y, v) in line[..h].iter_mut().enumerate() {
+            *v = a[y * w + x];
+        }
+        window.run(&line[..h], &mut column);
+        for (y, v) in column.iter().enumerate() {
+            a[y * w + x] = *v;
+        }
+    }
+}
+
+/// A running max (or min) over `2r + 1` samples, with zeros past both ends
+/// (van Herk / Gil-Werman: three comparisons per sample, whatever `r`).
+struct Window {
+    r: usize,
+    dilate: bool,
+    padded: Vec<u8>,
+    prefix: Vec<u8>,
+    suffix: Vec<u8>,
+}
+
+impl Window {
+    fn new(r: usize, longest: usize, dilate: bool) -> Self {
+        let n = longest + 2 * r;
+        Self {
+            r,
+            dilate,
+            padded: vec![0; n],
+            prefix: vec![0; n],
+            suffix: vec![0; n],
+        }
+    }
+
+    fn pick(&self, x: u8, y: u8) -> u8 {
+        if self.dilate { x.max(y) } else { x.min(y) }
+    }
+
+    /// `out[i]` = max/min of `src[i - r ..= i + r]`, zero outside `src`.
+    fn run(&mut self, src: &[u8], out: &mut [u8]) {
+        let (r, n) = (self.r, src.len());
+        let size = 2 * r + 1;
+        let len = n + 2 * r;
+        self.padded[..len].fill(0);
+        self.padded[r..r + n].copy_from_slice(src);
+        // Running picks from each block's start (prefix) and to its end (suffix).
+        for i in 0..len {
+            let v = self.padded[i];
+            self.prefix[i] = if i % size == 0 {
+                v
+            } else {
+                self.pick(self.prefix[i - 1], v)
+            };
+        }
+        for i in (0..len).rev() {
+            let v = self.padded[i];
+            self.suffix[i] = if i + 1 == len || (i + 1) % size == 0 {
+                v
+            } else {
+                self.pick(self.suffix[i + 1], v)
+            };
+        }
+        for (i, o) in out.iter_mut().enumerate().take(n) {
+            *o = self.pick(self.suffix[i], self.prefix[i + size - 1]);
         }
     }
 }

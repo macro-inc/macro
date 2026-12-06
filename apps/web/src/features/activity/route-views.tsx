@@ -7,6 +7,7 @@ import {
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { Show } from 'solid-js';
 import { activitySearch } from './activity-search';
+import { ActivityFeedSkeleton } from './components/activity-feed-skeleton';
 import { openEntityInSplit } from './open-entity-in-split';
 import { useActivityFeedFlag } from './use-activity-feed-flag';
 import { MyActivityView } from './views/my-activity-view';
@@ -30,7 +31,14 @@ export const ActivityRouteView = withAuth(() => {
     <Show
       when={enabled()}
       fallback={
-        <Show when={posthog.flagsLoaded()}>
+        <Show
+          when={posthog.flagsLoaded()}
+          fallback={
+            <div class="flex size-full min-h-0 flex-col pt-12">
+              <ActivityFeedSkeleton label="Loading activity" count={8} />
+            </div>
+          }
+        >
           <RedirectSplit to={{ type: 'component', id: 'home' }} />
         </Show>
       }
