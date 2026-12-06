@@ -313,6 +313,47 @@ async fn a_hung_row_delete_does_not_keep_dropped_sockets_open_or_hold_the_drop()
     assert!(forwarder.await.unwrap_err().is_cancelled());
 }
 
+/// The handler returns at a failed admission without its own teardown, so
+/// the manager lets the socket go: nothing else would until the exit.
+#[tokio::test(start_paused = true)]
+async fn a_socket_whose_row_fails_to_write_is_let_go() {
+    let repo = Arc::new(CleanupRepo {
+        failing_insert: Some(Box::new(|| {})),
+        ..CleanupRepo::default()
+    });
+    let manager = ConnectionManager::with_repo(repo.clone());
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
+    let forwarder = tokio::spawn(std::future::pending::<()>());
+
+    let added = manager
+        .add_connection(
+            model_entity::EntityType::User
+                .with_entity_str("user-id")
+                .with_connection_str("new-connection")
+                .with_user_str("user-id"),
+            sender,
+            forwarder.abort_handle(),
+        )
+        .await;
+
+    assert!(
+        matches!(added, Err(AddConnectionError::Persistence(_))),
+        "{added:?}"
+    );
+    assert!(!manager.has_connection("new-connection"));
+    assert_eq!(
+        manager
+            .connection_count
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
+    assert!(
+        receiver.is_closed(),
+        "the manager holds no sender for the socket"
+    );
+    assert!(forwarder.await.unwrap_err().is_cancelled());
+}
+
 #[test]
 fn a_manager_that_never_started_the_pruner_queues_nothing() {
     let manager = ConnectionManager::new(UnusedRepo);

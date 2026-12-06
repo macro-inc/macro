@@ -116,7 +116,7 @@ pub enum AddConnectionError {
     #[error("gateway lease expired; not taking new connections")]
     LeaseExpired,
     /// The socket's row write failed or went unconfirmed: one whose response
-    /// was lost may still have landed.
+    /// was lost may still have landed. The socket has been let go.
     #[error("connection row write failed or went unconfirmed: {0}")]
     Persistence(rootcause::Report),
 }
@@ -449,10 +449,15 @@ impl ConnectionManager {
             return Err(AddConnectionError::LeaseExpired);
         }
 
-        self.persistence
-            .insert_connection_entry(connection)
-            .await
-            .map_err(|error| AddConnectionError::Persistence(error.into_rootcause()))?;
+        let connection_id = connection.extra.connection_id.to_string();
+        if let Err(error) = self.persistence.insert_connection_entry(connection).await {
+            // Its handler returns without its own teardown, so a socket left
+            // here would keep its slot, its count and its forwarder until the
+            // exit. A write that landed unconfirmed leaves a row naming this
+            // live instance; peers prune it once this instance is gone.
+            self.close_socket(&connection_id);
+            return Err(AddConnectionError::Persistence(error.into_rootcause()));
+        }
 
         Ok(())
     }
