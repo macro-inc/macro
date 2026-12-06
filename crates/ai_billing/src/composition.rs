@@ -2,9 +2,10 @@
 //! Stripe: quota admission, the usage recorder that asks the
 //! authentication service to settle, and operator credit grants.
 
+#[cfg(feature = "pg-admission")]
+use crate::AiStandingReader;
 use crate::{
-    AiAdmissionService, AiPricing, AiStandingReader, AiUsageBilling, AiUsageEnforcement,
-    BillingAdmissionService,
+    AiAdmissionService, AiPricing, AiUsageBilling, AiUsageEnforcement, BillingAdmissionService,
     domain::{BillingServiceImpl, ports::NoOpSettlementTrigger},
     outbound::{
         HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo,

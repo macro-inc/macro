@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Select, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   createUniqueId,
@@ -42,8 +44,11 @@ function ComposerFooter(props: {
 }) {
   const s = props.state;
   const action = () => {
-    if (s.sending() && !s.savingEmailDraft()) return 'Working…';
     const intent = s.draft().intent;
+    // The event draft speaks the interface language; the other drafts don't yet.
+    if (s.sending() && !s.savingEmailDraft())
+      return intent === 'calendar' ? t('calendar.draftCreating') : 'Working…';
+    if (intent === 'calendar') return t('calendar.createEvent');
     return intent ? actionLabels[intent] : 'Continue';
   };
   return (
@@ -239,9 +244,14 @@ export function UniversalComposer(props: {
               properties={
                 <Suspense
                   fallback={
-                    <span class="text-xs text-ink-muted">
-                      Loading task properties…
-                    </span>
+                    <Skeleton.Root
+                      label="Loading task properties"
+                      class="flex gap-2"
+                    >
+                      <Skeleton.Box radius="full" class="h-6 w-20" />
+                      <Skeleton.Box radius="full" class="h-6 w-24" />
+                      <Skeleton.Box radius="full" class="h-6 w-16" />
+                    </Skeleton.Root>
                   }
                 >
                   {props.taskFields}

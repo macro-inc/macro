@@ -10,6 +10,8 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { ModelRole } from '../../agent/roles.ts';
 import type { Disk } from '../../context/disk.ts';
+import type { SideOutcome } from '../../context/side.ts';
+import { isBotId } from '../../context/user-id.ts';
 import { fill } from '../../prompt/fill.ts';
 import { elapsed } from './config.ts';
 import { type AskModel, jsonIn } from './judge.ts';
@@ -26,7 +28,6 @@ export const askMaxAgeMs = 30 * 60_000;
 const maxTopic = 2000;
 const maxNeed = 80;
 const maxWords = 1000;
-const bot = 'bot|';
 /** A mention tag is Macro's markup, not their words. */
 const mentionTag = /<m-[\w-]+>[^<]*<\/m-[\w-]+>/g;
 
@@ -111,7 +112,7 @@ export const askToJoin = async (
 ): Promise<AskOutcome> => {
   const now = ports.clock.now();
   const message = await ports.message(input.message.channel, input.message.id);
-  if (message.author === (await ports.me()) || message.author.startsWith(bot))
+  if (message.author === (await ports.me()) || isBotId(message.author))
     return { ok: false, why: "That's not a person asking." };
   if (elapsed(now, message.at) > askMaxAgeMs)
     return { ok: false, why: 'That message is too old to be asking now.' };
@@ -190,6 +191,11 @@ export const parseSwitch = (out: string): Weighed => {
         by: 'rule',
       };
 };
+
+/** A switch judgment as its side call's span records it: switch, stay, or unreadable. */
+export const switchOutcome = (weighed: Weighed): SideOutcome => ({
+  label: weighed.by === 'rule' ? 'unreadable' : weighed.go ? 'switch' : 'stay',
+});
 
 /** The switch judgment: one quick model call. A failure is a stay with the reason on record. */
 export const weigh =

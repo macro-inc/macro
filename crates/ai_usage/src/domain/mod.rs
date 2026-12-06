@@ -12,8 +12,8 @@ pub use counting::{AiUsageEnforcement, NON_BILLABLE_AI_FEATURES, is_billable_fea
 pub use ports::{
     AiFeature, CompletionUsage, FeatureUsage, FinancialFuture, FinancialRateResolver,
     FinancialUsage, InvocationFunding, ModelPricing, NoOpUsageRecorder, Price, Result,
-    SYSTEM_USER_ID, Usage, UsageAmount, UsageApiParams, UsageContext, UsageError, UsageEvent,
-    UsageRecorder, UsageRepo, UsageService, UsageSummary, normalize_model_id,
+    RoutineUsage, SYSTEM_USER_ID, Usage, UsageAmount, UsageApiParams, UsageContext, UsageError,
+    UsageEvent, UsageRecorder, UsageRepo, UsageService, UsageSummary, normalize_model_id,
 };
 pub use service::UsageServiceImpl;
 pub use usage_change::UsageChange;

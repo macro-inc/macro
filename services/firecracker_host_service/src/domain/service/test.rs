@@ -196,12 +196,14 @@ impl Goldens for FakeGoldens {
 pub(super) type Launch = (BootSource, Option<EnrollmentDocument>);
 
 /// Processes as pids in a set; `launches` records each launch's source and
-/// the enrollment its MMDS document carried.
+/// the enrollment its MMDS document carried, `launched_images` the image it
+/// named.
 #[derive(Clone, Default)]
 pub(super) struct FakeMachines {
     pub(super) alive: Arc<Mutex<std::collections::HashSet<i32>>>,
     next_pid: Arc<Mutex<i32>>,
     pub(super) launches: Arc<Mutex<Vec<Launch>>>,
+    pub(super) launched_images: Arc<Mutex<Vec<GuestImage>>>,
     pub(super) hibernations: Arc<Mutex<std::collections::HashSet<ComputerId>>>,
     /// Jails on the host; a launch adds its computer's, a kill removes it.
     pub(super) jails: Arc<Mutex<std::collections::HashSet<Jail>>>,
@@ -249,6 +251,10 @@ impl Machines for FakeMachines {
             .lock()
             .unwrap()
             .push((source, document.macro_data.enrollment.clone()));
+        self.launched_images
+            .lock()
+            .unwrap()
+            .push(document.macro_data.identity.image.clone());
         Ok(Launched {
             process: Process { slot, pid: *next },
             phases: LaunchPhases::default(),

@@ -23,6 +23,7 @@ use std::{
 };
 
 mod credential;
+mod credential_request;
 pub(crate) mod fakes;
 mod totp_window;
 
@@ -45,6 +46,8 @@ pub(crate) struct Vault {
     pub(crate) directory: Arc<FakeDirectory>,
     pub(crate) availability: Arc<FakeAgentAvailability>,
     pub(crate) sink: Arc<FakeSink>,
+    pub(crate) channels: Arc<FakeChannels>,
+    pub(crate) changes: Arc<FakeChanges>,
 }
 
 pub(crate) fn vault() -> Vault {
@@ -74,7 +77,14 @@ pub(crate) fn vault() -> Vault {
         retired: Mutex::new(vec![]),
         deferred: Mutex::new(vec![]),
         credential_events: Mutex::new(vec![]),
+        credential_requests: Mutex::new(HashMap::new()),
+        request_events: Mutex::new(vec![]),
     });
+    let channels = Arc::new(FakeChannels {
+        participants: Mutex::new(HashMap::new()),
+        teams: Mutex::new(HashMap::new()),
+    });
+    let changes = Arc::new(FakeChanges::default());
     let directory = Arc::new(FakeDirectory {
         agent: Mutex::new(Some(DirectoryAgent {
             agent_user_id: user(AGENT),
@@ -96,15 +106,19 @@ pub(crate) fn vault() -> Vault {
         delivered: Mutex::new(vec![]),
         credential_hints: Mutex::new(vec![]),
         failing: Mutex::new(vec![]),
+        request_facts: Mutex::new(vec![]),
     });
     let service = AgentVaultService {
         vault: Arc::new(PasswordService {
             setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+            changes: changes.clone(),
             repository: items.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),
         }),
         agents: agents.clone(),
+        requests: agents.clone(),
+        channels: channels.clone(),
         directory: directory.clone(),
         availability: availability.clone(),
         events: sink.clone(),
@@ -118,6 +132,8 @@ pub(crate) fn vault() -> Vault {
         directory,
         availability,
         sink,
+        channels,
+        changes,
     }
 }
 
@@ -1995,4 +2011,74 @@ async fn access_reports_the_current_grant_apart_from_authority() {
             "useBasis"
         ]
     );
+}
+
+#[tokio::test]
+async fn a_reviewer_may_grant_an_admitted_agent_only_the_items_they_manage() {
+    let vault = vault();
+    insert(
+        &vault,
+        1,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    insert(
+        &vault,
+        2,
+        ADMIN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    let human = Actor {
+        user_id: user(HUMAN),
+    };
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+    let ids = |page: crate::domain::models::ItemPage| {
+        page.items
+            .into_iter()
+            .map(|item| item.view.metadata.id.0.as_u128())
+            .collect::<Vec<_>>()
+    };
+    let query = || crate::domain::models::ItemQuery {
+        limit: 50,
+        ..Default::default()
+    };
+
+    // The member manages only what they created; the admin manages both.
+    let own = vault
+        .service
+        .grantable_items(&human, TEAM, &user(AGENT), query())
+        .await
+        .unwrap();
+    assert_eq!(ids(own), [1]);
+    let mut all = ids(vault
+        .service
+        .grantable_items(&admin, TEAM, &user(AGENT), query())
+        .await
+        .unwrap());
+    all.sort_unstable();
+    assert_eq!(all, [1, 2]);
+
+    // An unknown account, or an agent whose computer is gone, is no target.
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(HUMAN)).await,
+        Err(AgentError::NotFound)
+    ));
+    vault
+        .directory
+        .agent
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .computer_live = false;
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(AGENT)).await,
+        Err(AgentError::NotFound)
+    ));
 }

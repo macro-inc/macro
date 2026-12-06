@@ -1,4 +1,3 @@
-import { ThrownResultError } from '@core/util/result';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
@@ -54,6 +53,7 @@ it('marks the vault unreachable when a username read gets no answer, and recover
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -153,16 +153,11 @@ it('shows nothing without a failure', () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it.each([
-  ['NETWORK_ERROR', 'unreachable'],
-  ['SERVICE_UNAVAILABLE', 'serviceUnavailable'],
-] as const)(
-  'marks the list stale when its reload fails with %s',
-  async (code, problem) => {
+it.each(['unreachable', 'serviceUnavailable'] as const)(
+  'marks the list stale when its read fails as %s',
+  async (problem) => {
     const source = createFakePasswordSource();
-    source.list = vi
-      .fn()
-      .mockRejectedValueOnce(new ThrownResultError([{ code, message: code }]));
+    source.list = vi.fn().mockRejectedValueOnce(problem);
     let controller: VaultController | undefined;
     function Probe() {
       controller = createVault();
@@ -178,6 +173,7 @@ it.each([
           value={{
             scope: FIXTURE_SCOPE,
             source,
+            metadata: source.metadata,
             recipients: () => [],
             recipientsLoading: () => false,
             recipientsError: () => false,

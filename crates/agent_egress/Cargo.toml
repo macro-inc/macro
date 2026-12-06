@@ -56,6 +56,7 @@ connectors = { path = "../connectors" }
 mcp_toolset = { path = "../mcp_toolset" }
 macro_uuid = { path = "../macro_uuid" }
 model_owner = { path = "../model_owner" }
+nom = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }

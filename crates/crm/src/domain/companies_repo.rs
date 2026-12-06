@@ -595,8 +595,9 @@ pub trait CompaniesRepository:
     /// visible regardless of how each one got hidden.
     ///
     /// Hide additionally forces `email_sync = false`, blocking ingestion and
-    /// team email access. Unhide leaves that exclusion in place until an admin
-    /// explicitly removes it with [`set_email_sync`]. Refuse hiding when that
+    /// team email access. Unhide enables sync unless a company domain or its parent
+    /// is explicitly team-blocked, and schedules consent-aware history in the
+    /// same transaction when eligibility returns. Refuse hiding when that
     /// exclusion covers a team member's primary connected mailbox domain.
     ///
     /// Both branches hold the same per-`(team, domain)` advisory locks
@@ -664,6 +665,19 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         contact_id: &uuid::Uuid,
         name: &str,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Set (`Some`) or clear (`None`) the contact's LinkedIn profile, already
+    /// normalized, with [`Self::set_contact_name`]'s scope, hidden guard and
+    /// `manually_created` mark. Returns [`CrmError::ContactNotFoundForTeam`]
+    /// when the contact doesn't exist, belongs to another team, or is hidden
+    /// from the caller.
+    fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 

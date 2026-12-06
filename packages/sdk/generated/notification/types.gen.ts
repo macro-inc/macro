@@ -380,6 +380,11 @@ export type ChannelInviteMetadata = {
 
 export type ChannelMentionMetadata = CommonChannelMetadata & {
     /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
+    /**
      * The message content
      */
     messageContent: string;
@@ -425,6 +430,11 @@ export type ChannelMessageReactionMetadata = CommonChannelMetadata & {
 };
 
 export type ChannelMessageSendMetadata = CommonChannelMetadata & {
+    /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
     /**
      * The content of the message
      */
@@ -473,6 +483,11 @@ export type ChannelNotificationSettingsResponse = {
 };
 
 export type ChannelReplyMetadata = CommonChannelMetadata & {
+    /**
+     * Whether the message includes attachments. Stored with the notification
+     * so a message that is only an attachment still has a preview.
+     */
+    hasAttachments?: boolean;
     /**
      * The message content
      */

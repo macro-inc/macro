@@ -1055,13 +1055,13 @@ async fn redacts_run_token_from_results_keys_console_stderr_and_errors() {
             !serialized.contains(token),
             "run credential escaped redaction"
         );
-        assert!(serialized.contains("[REDACTED]"));
+        assert!(serialized.contains("…[redacted]"));
         match outcome {
             Outcome::Succeeded { value } => {
-                assert_eq!(value["[REDACTED]"], "[REDACTED]");
-                assert_eq!(value["embedded"], "Bearer [REDACTED]");
+                assert_eq!(value["…[redacted]"], "…[redacted]");
+                assert_eq!(value["embedded"], "Bearer …[redacted]");
             }
-            Outcome::Failed { error } => assert_eq!(error.message, "Error: token [REDACTED]"),
+            Outcome::Failed { error } => assert_eq!(error.message, "Error: token …[redacted]"),
             unexpected => panic!("unexpected outcome: {unexpected:?}"),
         }
     }
@@ -1181,7 +1181,7 @@ export async function main(context: Context): Promise<object> {
     assert_eq!(
         value,
         serde_json::json!({
-            "keys": ["macro", "trigger"],
+            "keys": ["inputs", "macro", "subRoutines", "trigger"],
             "subject": "Invoice 7",
             "connect": "undefined",
             "worker": "undefined",

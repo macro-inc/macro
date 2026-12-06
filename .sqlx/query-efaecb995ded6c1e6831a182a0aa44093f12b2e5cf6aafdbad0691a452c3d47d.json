@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT click_model, ahead_enabled, ahead_model\n             FROM email_draft_reply_settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "click_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "ahead_enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "ahead_model",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "efaecb995ded6c1e6831a182a0aa44093f12b2e5cf6aafdbad0691a452c3d47d"
+}

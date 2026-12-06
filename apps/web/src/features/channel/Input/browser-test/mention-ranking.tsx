@@ -2,6 +2,7 @@ import '@app/index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { DocumentMentionStatic } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
+import { initializeLexical } from '@core/component/LexicalMarkdown/init';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
@@ -30,7 +31,9 @@ import { ChannelInput } from '../ChannelInput';
 import { makeInputValuePersistenceKey } from '../utils/persistence';
 
 const CHANNEL_ID = 'mention-fixture-channel';
-// Render the stored chip without a backend preview or app navigation host.
+// Mention chips render as in the app; the stored document chip renders
+// without a backend preview or app navigation host.
+initializeLexical();
 setDecorator(DocumentMentionNode, DocumentMentionStatic);
 const CRM_SCENARIO = new URLSearchParams(location.search).has('crm');
 const PEOPLE_SCENARIO = new URLSearchParams(location.search).has('people');

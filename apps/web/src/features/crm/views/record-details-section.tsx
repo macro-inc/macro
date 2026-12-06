@@ -6,7 +6,11 @@ import type { CrmContact } from '../core/contact';
 import { RECORD_PANEL_ORDER } from '../core/record';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
-import { ContactCompanyField, ContactEmailField } from './contact-properties';
+import {
+  ContactCompanyField,
+  ContactEmailField,
+  ContactLinkedinField,
+} from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 
 /** Factual details, laid out like the Properties rows below them. */
@@ -65,12 +69,17 @@ export function RecordDetailsSection(props: {
                   onOpenCompany={props.onOpenCompany}
                 />
               </SidePanel.Row>
+              <Show when={contact().linkedinUrl !== undefined}>
+                <SidePanel.Row label={t('crm.linkedin')}>
+                  <ContactLinkedinField contact={contact()} surface="details" />
+                </SidePanel.Row>
+              </Show>
             </>
           )}
         </Show>
       </SidePanel.Grid>
-      {/* Archive sits with the record's facts, not in the top bar. A record
-          that is already archived offers Restore beside its name instead. */}
+      {/* Archive and Restore sit with the record's facts, not in the top bar.
+          An archived record also offers Restore beside its name. */}
       <div class="flex pt-2">
         <Show when={props.company?.id} keyed>
           {(id) => <CompanyVisibilityButton labelled companyId={id} />}

@@ -868,6 +868,7 @@ async fn first_erasure_and_quarantine_are_not_starved_by_repeat_tombstones(pool:
 }
 
 mod access;
+mod name_search;
 pub(crate) mod support;
 mod update_plan;
 mod vault_setup;

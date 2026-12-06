@@ -299,12 +299,16 @@ impl WorkLogEvent {
 
     /// Its `detail`, as stored.
     pub fn detail(&self) -> Result<serde_json::Value, serde_json::Error> {
-        Ok(match serde_json::to_value(self)? {
-            serde_json::Value::Object(mut fields) => {
-                fields.remove("detail").unwrap_or(serde_json::Value::Null)
-            }
-            other => other,
-        })
+        match self {
+            Self::Note(facts) => serde_json::to_value(facts),
+            Self::TakeOver(driver) => serde_json::to_value(driver),
+            Self::HandBack(hand_back) => serde_json::to_value(hand_back),
+            Self::Captcha(captcha) => serde_json::to_value(captcha),
+            Self::SignIn(signed_in) => serde_json::to_value(signed_in),
+            Self::SelfChange(change) => serde_json::to_value(change),
+            Self::RevertRequested(request) => serde_json::to_value(request),
+            Self::Tests(tests) => serde_json::to_value(tests),
+        }
     }
 }
 
@@ -316,6 +320,36 @@ pub struct EntityLink {
     pub entity_type: EntityType,
     /// Its id.
     pub entity_id: String,
+}
+
+/// What a runtime row named that the teammate cannot view: its task, or a
+/// link of a type. Never an id: the refusal reaches the runtime and the
+/// span, and the id may be someone's private entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusedLink {
+    /// The `taskId`: a Macro task (a document), never a job of the runtime.
+    Task,
+    /// A link of this type.
+    Entity(EntityType),
+}
+
+impl RefusedLink {
+    /// Its name in a refusal and on a span: `task`, or the entity type.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Task => "task",
+            Self::Entity(entity_type) => entity_type.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for RefusedLink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Task => formatter.write_str("task (taskId)"),
+            Self::Entity(entity_type) => write!(formatter, "{entity_type} link"),
+        }
+    }
 }
 
 /// A row to write.
@@ -442,9 +476,12 @@ pub enum WorkLogError {
     /// The request breaks a rule.
     #[error("{0}")]
     InvalidInput(String),
-    /// A linked entity, the task or the teammate is not visible to the caller.
+    /// The teammate or its row is not there for the caller.
     #[error("{0} not found")]
     NotFound(&'static str),
+    /// The teammate cannot view a link or the task its runtime named.
+    #[error("the teammate cannot see the {0} it named")]
+    NotVisible(RefusedLink),
     /// The id belongs to another teammate's row.
     #[error("that id belongs to another row")]
     Conflict,

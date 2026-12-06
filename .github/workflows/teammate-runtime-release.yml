@@ -8,6 +8,8 @@ on:
     paths:
       - packages/teammate/**
       - packages/muppet/**
+      - packages/agent-portrait/package.json
+      - packages/agent-portrait/src/**
       - packages/observability/package.json
       - packages/observability/src/**
       - packages/sdk/package.json
@@ -39,6 +41,7 @@ jobs:
     runs-on: namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
     env:
       ARTIFACT_DIR: target/teammate-runtime-release
+      CLI_DIR: target/teammate-runtime-release-cli
     timeout-minutes: 120
     steps:
       - name: Checkout
@@ -61,13 +64,146 @@ jobs:
           nix-cache-public-key: ${{ vars.NIX_CACHE_PUBLIC_KEY }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      - name: Publish the release unless its runtime is released
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+        with:
+          shell: agent-daemon
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+      - name: Build teammates_admin
         run: |
+          set -euo pipefail
+          export SQLX_OFFLINE=true
+
+          # A static binary works on the migrator without the build runner's libraries.
+          target=x86_64-unknown-linux-musl
+          # The billing dependency uses OpenSSL. Take the musl headers and archives
+          # from the same locked Nix input as the build tools.
+          openssl_dev=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^dev')
+          openssl_out=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkgsStatic.openssl^out')
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_INCLUDE_DIR="$openssl_dev/include"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_LIB_DIR="$openssl_out/lib"
+          export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_STATIC=1
+          features=()
+          [[ ${CLI_DEFAULT_FEATURES:-true} == false ]] && features+=(--no-default-features)
+          [[ -n ${CLI_FEATURE:-} ]] && features+=(--features "$CLI_FEATURE")
+          cargo zigbuild --release --locked --target "$target" -p "$CLI_PACKAGE" \
+            "${features[@]}" --bin "$CLI_BIN"
+
+          binary="${CARGO_TARGET_DIR:-target}/$target/release/$CLI_BIN"
+          headers=$(readelf -lW "$binary")
+          if grep -qE '^[[:space:]]*INTERP[[:space:]]' <<<"$headers"; then
+            echo '::error::the rollout CLI depends on shared libraries'
+            exit 1
+          fi
+          "$binary" --help
+          mkdir -p "$CLI_DIR"
+          install -m 0755 "$binary" "$CLI_DIR/$CLI_BIN"
+          digest=$(sha256sum "$CLI_DIR/$CLI_BIN" | cut -d ' ' -f1)
+          printf 'sha256=%s\n' "$digest" >>"$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          CLI_PACKAGE: teammates_admin
+          CLI_BIN: teammates_admin
+          CLI_DEFAULT_FEATURES: 'false'
+          CLI_FEATURE: release
+      - id: plan
+        name: Plan the release
+        run: |
+          # The teammate runtime bundle's format: its archive, manifest, template
+          # contract and release record. The Agent runtime rollout and the Teammate
+          # runtime release embed this first; `just run_local --computers docker`
+          # (xtask_local's `teammate_runtime.rs`) runs it to publish the worktree's
+          # runtime to its LocalStack. The caller defines `tool`, which runs a command
+          # with zstd and jq on PATH, and `jq`.
+
+          # Pack the built runtime in directory $1 into $2/runtime.tar{,.zst} and set
+          # `digest` to the archive's SHA-256. zstd writes the same bytes for any
+          # thread count, so -T0 changes only how long it takes.
+          pack_runtime_bundle() {
+            local runtime=$1 out=$2
+            tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C "$runtime" -cf "$out/runtime.tar" bun.lock template.json node_modules transpiler-cache
+            tool zstd -q -T0 -10 "$out/runtime.tar" -o "$out/runtime.tar.zst"
+            digest=$(sha256sum "$out/runtime.tar.zst" | cut -d' ' -f1)
+          }
+
+          # Write the manifest of the runtime in directory $1, packed with `digest`,
+          # as source $2 to file $3.
+          write_runtime_manifest() {
+            local modules="$1/node_modules/@macro-inc"
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -nS --arg version "$2" --arg digest "$digest" \
+              --slurpfile teammate "$modules/teammate/package.json" \
+              --slurpfile muppet "$modules/muppet/package.json" \
+              --slurpfile sdk "$modules/sdk/package.json" \
+              --slurpfile observability "$modules/observability/package.json" \
+              '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
+                teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
+                muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
+                observabilityVersion: $observability[0].version}' >"$3"
+          }
+
+          # Print the checkout's template contract: what agents on the template depend
+          # on, the starter's dependency fields (the ones the guest updater compares)
+          # and the teammate's muppetApi.
+          runtime_template_contract() {
+            jq -ncS --slurpfile template packages/starter-agent/package.json \
+              --slurpfile teammate packages/teammate/package.json '{
+                template: ($template[0] | {dependencies, devDependencies, optionalDependencies,
+                  peerDependencies, workspaces, overrides}),
+                muppetApi: $teammate[0].muppetApi}' | sha256sum | cut -d' ' -f1
+          }
+
+          # Write the release record of version $2 (major $3, from derivation $4 with
+          # template contract $5) for the bundle whose manifest is file $1, to file $6.
+          write_release_record() {
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -S --arg version "$2" --argjson major "$3" --arg drvPath "$4" \
+              --arg contract "$5" '{
+                version: $version, sourceSha: .version, digest: .digest,
+                muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
+                templateContract: $contract,
+                packages: {teammate: .teammateVersion, muppet: .muppetVersion,
+                  sdk: .sdkVersion, observability: .observabilityVersion}
+              }' "$1" >"$6"
+          }
           # Shared by the Agent runtime rollout and the Teammate runtime release, each
-          # of which embeds it before its own script. Build `.#macro-agent-runtime` at
-          # the checked-out commit and publish it to the Nix cache bucket as the
-          # immutable bundle agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,
-          # manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
+          # of which embeds it after agent_runtime_pack.sh and before its own script.
+          # Build `.#macro-agent-runtime` at the checked-out commit and publish it to
+          # the Nix cache bucket as the immutable bundle
+          # agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
           # SOURCE_SHA.
           set -euo pipefail
 
@@ -94,22 +230,9 @@ jobs:
           # the archive's SHA-256 and write $ARTIFACT_DIR/manifest.json.
           build_runtime_bundle() {
             nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
-            tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-              -C "$work/runtime" -cf "$work/runtime.tar" bun.lock template.json node_modules transpiler-cache
-            tool zstd -q -T1 -10 "$work/runtime.tar" -o "$work/runtime.tar.zst"
-            digest=$(sha256sum "$work/runtime.tar.zst" | cut -d' ' -f1)
+            pack_runtime_bundle "$work/runtime" "$work"
             mkdir -p "$ARTIFACT_DIR"
-            local modules="$work/runtime/node_modules/@macro-inc"
-            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -nS --arg version "$SOURCE_SHA" --arg digest "$digest" \
-              --slurpfile teammate "$modules/teammate/package.json" \
-              --slurpfile muppet "$modules/muppet/package.json" \
-              --slurpfile sdk "$modules/sdk/package.json" \
-              --slurpfile observability "$modules/observability/package.json" \
-              '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
-                teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
-                muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
-                observabilityVersion: $observability[0].version}' >"$ARTIFACT_DIR/manifest.json"
+            write_runtime_manifest "$work/runtime" "$SOURCE_SHA" "$ARTIFACT_DIR/manifest.json"
           }
 
           # Create the bucket key $2 from the file $1. The key cannot be overwritten:
@@ -130,236 +253,153 @@ jobs:
             put_immutable "$ARTIFACT_DIR/manifest.json" "$bundles/$SOURCE_SHA/manifest.json"
             echo "Published runtime $SOURCE_SHA (SHA-256 $digest)"
           }
-
-          # Runs after agent_runtime_bundle.sh, which the step embeds first.
-          # Release the runtime main's tip builds, unless it is already the newest
-          # release of its major.minor. packages/teammate's `version` owns
-          # major.minor; a release takes the next patch (the version as written for
-          # the first release of a major.minor), so patches are contiguous and a
-          # revert to an older runtime is released again, as the newest. Every object
-          # is created once and never overwritten:
-          #   agent-runtime-bundles/<sha>/{runtime.tar.zst,manifest.json}  the bundle
-          #   agent-runtime-bundles/releases/<version>.json                its release
-          #   agent-runtime-bundles/contracts/<major>.json                 the major's template contract
-          # The deploy key can't list the bucket, so the newest patch is found by
-          # probing keys (O(log n) reads). Never delete or edit a release record or a
-          # contract: the search assumes contiguous patches, and without the list
-          # permission S3 can't tell a missing key from a denied one.
-
-          [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "teammate runtime releases are published only from main, not ${GITHUB_REF:-an unknown ref}"
-          SOURCE_SHA=$(git rev-parse HEAD)
-          [[ $SOURCE_SHA == "${GITHUB_SHA:-}" ]] || fail "checked out $SOURCE_SHA, not the workflow's commit ${GITHUB_SHA:-}"
-
-          # Whether commit $2 is commit $1 or a descendant of it ($2 may be `main`),
-          # from GitHub's compare API.
-          descends_from() {
-            local status
-            status=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/compare/$1...$2" |
-              jq -r .status) || fail "comparing $1 with $2 failed"
-            [[ $status == identical || $status == ahead ]]
-          }
-          descends_from "$SOURCE_SHA" main ||
-            fail "$SOURCE_SHA is not on main; teammate runtime releases come only from main's history"
-
-          package_version=$(jq -r .version packages/teammate/package.json)
-          [[ $package_version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
-            fail "packages/teammate/package.json: \"version\" $package_version must be major.minor.patch; releases publish no prereleases or build metadata"
-          major=${BASH_REMATCH[1]}
-          minor=${BASH_REMATCH[2]}
-          first_patch=${BASH_REMATCH[3]}
-          # The most patches a major.minor holds, and the most this run tries to claim.
-          max_patches=100000
-          max_claims=5
-
-          # What agents on the template depend on: the starter's dependency fields
-          # (the ones the guest updater compares) and the teammate's muppetApi.
-          template_contract=$(jq -ncS --slurpfile template packages/starter-agent/package.json \
-            --slurpfile teammate packages/teammate/package.json '{
-              template: ($template[0] | {dependencies, devDependencies, optionalDependencies,
-                peerDependencies, workspaces, overrides}),
-              muppetApi: $teammate[0].muppetApi}' | sha256sum | cut -d' ' -f1)
-
-          aws_error() {
-            # Keep the full AWS error in the log, including any continuation lines.
-            echo "AWS said:"
-            cat "$work/aws.err"
-          }
-
-          # Read key $1 into file $2. Returns 1 when it is missing (S3 answers 403 for
-          # a missing key when the key cannot list the bucket); fails on anything else.
-          read_object() {
-            if tool aws s3api get-object --bucket "$bucket" --key "$1" "$2" >/dev/null 2>"$work/aws.err"; then
-              return 0
-            fi
-            grep -qE '\((403|404|AccessDenied|NoSuchKey|NotFound)\)' "$work/aws.err" ||
-              { aws_error; fail "reading $1 failed"; }
-            return 1
-          }
-
-          # Create key $1 from file $2. Returns 1 when the key exists; fails on
-          # anything else.
-          create_object() {
-            if tool aws s3api put-object --bucket "$bucket" --key "$1" \
-              --if-none-match '*' --body "$2" >/dev/null 2>"$work/aws.err"; then
-              return 0
-            fi
-            grep -q 'PreconditionFailed\|(412)' "$work/aws.err" ||
-              { aws_error; fail "publishing $1 failed"; }
-            return 1
-          }
-
-          release_key() { echo "$bundles/releases/$1.json"; }
-          contract_key="$bundles/contracts/$major.json"
-
-          # Check the release record in file $1 is version $2's.
-          check_record() {
-            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -e --arg version "$2" --argjson major "$major" '
-              .version == $version and .major == $major
-              and (.sourceSha | type == "string" and test("^[0-9a-f]{40}$"))
-              and (.digest | type == "string" and test("^[0-9a-f]{64}$"))
-              and (.drvPath | type == "string" and test("^/nix/store/[^/]+\\.drv$"))
-              and (.templateContract | type == "string" and test("^[0-9a-f]{64}$"))
-              and (.muppetApi | type == "number" and . >= 0 and . % 1 == 0)
-              and (.packages | type == "object")
-              ' "$1" >/dev/null || fail "$(release_key "$2") is not a valid release record"
-          }
-
-          contract_changed() {
-            fail "packages/teammate/package.json: the template contract changed without a major bump (major $major was released with another starter template dependency set or muppetApi); set \"version\" to $((major + 1)).0.0"
-          }
-
-          # Refuse a contract other than the one major $major was first released with.
-          check_contract() {
-            read_object "$contract_key" "$work/contract.json" || return 0
-            [[ $(jq -r .templateContract "$work/contract.json") == "$template_contract" ]] || contract_changed
-          }
-
-          # The contract object exists (its create got 412): it must be readable and
-          # match. Unlike the first check, an unreadable object is never "no contract".
-          require_contract() {
-            read_object "$contract_key" "$work/contract.json" ||
-              { aws_error; fail "$contract_key exists but can't be read"; }
-            [[ $(jq -r .templateContract "$work/contract.json") == "$template_contract" ]] || contract_changed
-          }
-
-          # This runtime is already the newest release, $1: say why and stop.
-          released_as() {
-            echo "Teammate runtime $SOURCE_SHA is already the newest release of $major.$minor, $1 ($2); nothing to publish"
-            exit 0
-          }
-
-          # Patch $1 of this major.minor is released (its record read into a file).
-          released() {
-            read_object "$(release_key "$major.$minor.$1")" "$work/release-$1.json"
-          }
-
-          # The newest patch of this major.minor, or nothing. Patches are contiguous
-          # from first_patch: gallop up, then bisect.
-          newest_patch() {
-            released "$first_patch" || return 0
-            local low=$first_patch step=1 high middle
-            while released $((low + step)); do
-              low=$((low + step))
-              step=$((step * 2))
-              ((step <= max_patches)) || fail "$major.$minor has more than $max_patches releases"
-            done
-            high=$((low + step))
-            while ((high - low > 1)); do
-              middle=$(((low + high) / 2))
-              if released "$middle"; then low=$middle; else high=$middle; fi
-            done
-            echo "$low"
-          }
-
+          # Runs after agent_runtime_pack.sh and agent_runtime_bundle.sh, which the
+          # step embeds first. Plan the release of the runtime main's tip builds,
+          # before building it: `teammates_admin runtime publish` (hosted_runtimes'
+          # runtime_publish) numbers it, checks main's history and the major's
+          # template contract, and says `build=false` when the newest release of its
+          # major.minor has this derivation. The derivation and the contract go on to
+          # the publish step.
           drv=$(nix eval --raw .#macro-agent-runtime.drvPath)
-          [[ $drv =~ ^/nix/store/[^/]+\.drv$ ]] || fail "unexpected derivation path $drv"
-          check_contract
+          contract=$(runtime_template_contract)
+          printf 'drv=%s\ncontract=%s\n' "$drv" "$contract" >>"$GITHUB_OUTPUT"
+          "$CLI_DIR/teammates_admin" runtime publish --source "$(git rev-parse HEAD)" \
+            --drv "$drv" --template-contract "$contract"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Build and publish the release
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          # The teammate runtime bundle's format: its archive, manifest, template
+          # contract and release record. The Agent runtime rollout and the Teammate
+          # runtime release embed this first; `just run_local --computers docker`
+          # (xtask_local's `teammate_runtime.rs`) runs it to publish the worktree's
+          # runtime to its LocalStack. The caller defines `tool`, which runs a command
+          # with zstd and jq on PATH, and `jq`.
 
-          newest=$(newest_patch)
-          # Commit $1 released patch $2. Patches follow history: a re-run of an old
-          # run would publish older code as a newer patch.
-          check_descends() {
-            descends_from "$1" "$SOURCE_SHA" ||
-              fail "$SOURCE_SHA is not a descendant of $1, which released $major.$minor.$2; an old run can't release after a newer one. Dispatch this workflow from main to release main's tip"
+          # Pack the built runtime in directory $1 into $2/runtime.tar{,.zst} and set
+          # `digest` to the archive's SHA-256. zstd writes the same bytes for any
+          # thread count, so -T0 changes only how long it takes.
+          pack_runtime_bundle() {
+            local runtime=$1 out=$2
+            tar --hard-dereference --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C "$runtime" -cf "$out/runtime.tar" bun.lock template.json node_modules transpiler-cache
+            tool zstd -q -T0 -10 "$out/runtime.tar" -o "$out/runtime.tar.zst"
+            digest=$(sha256sum "$out/runtime.tar.zst" | cut -d' ' -f1)
           }
 
-          if [[ -n $newest ]]; then
-            check_record "$work/release-$newest.json" "$major.$minor.$newest"
-            check_descends "$(jq -r .sourceSha "$work/release-$newest.json")" "$newest"
-            if [[ $(jq -r .drvPath "$work/release-$newest.json") == "$drv" ]]; then
-              released_as "$major.$minor.$newest" "same derivation; nothing built"
-            fi
-            patch=$((newest + 1))
-          else
-            patch=$first_patch
-          fi
-
-          build_runtime_bundle
-          [[ $(jq -r .teammateVersion "$ARTIFACT_DIR/manifest.json") == "$package_version" ]] ||
-            fail "the built runtime's @macro-inc/teammate is not version $package_version"
-
-          if [[ -n $newest ]]; then
-            if [[ $(jq -r .digest "$work/release-$newest.json") == "$digest" ]]; then
-              released_as "$major.$minor.$newest" "same archive digest"
-            fi
-            # Another zstd can compress the same archive to other bytes: compare the
-            # archives themselves.
-            newest_sha=$(jq -r .sourceSha "$work/release-$newest.json")
-            read_object "$bundles/$newest_sha/runtime.tar.zst" "$work/newest.tar.zst" ||
-              { aws_error; fail "the runtime released as $major.$minor.$newest from $newest_sha can't be read"; }
-            tool zstd -q -d "$work/newest.tar.zst" -o "$work/newest.tar"
-            if cmp --silent "$work/newest.tar" "$work/runtime.tar"; then
-              released_as "$major.$minor.$newest" "same archive"
-            fi
-          fi
-
-          # Write and check version $1's record, as it will be created.
-          make_record() {
+          # Write the manifest of the runtime in directory $1, packed with `digest`,
+          # as source $2 to file $3.
+          write_runtime_manifest() {
+            local modules="$1/node_modules/@macro-inc"
             # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -S --arg version "$1" --argjson major "$major" --arg drvPath "$drv" \
-              --arg contract "$template_contract" '{
+            jq -nS --arg version "$2" --arg digest "$digest" \
+              --slurpfile teammate "$modules/teammate/package.json" \
+              --slurpfile muppet "$modules/muppet/package.json" \
+              --slurpfile sdk "$modules/sdk/package.json" \
+              --slurpfile observability "$modules/observability/package.json" \
+              '{version: $version, digest: $digest, muppetApi: $muppet[0].apiLevel,
+                teammateVersion: $teammate[0].version, teammateMuppetApi: $teammate[0].muppetApi,
+                muppetVersion: $muppet[0].version, sdkVersion: $sdk[0].version,
+                observabilityVersion: $observability[0].version}' >"$3"
+          }
+
+          # Print the checkout's template contract: what agents on the template depend
+          # on, the starter's dependency fields (the ones the guest updater compares)
+          # and the teammate's muppetApi.
+          runtime_template_contract() {
+            jq -ncS --slurpfile template packages/starter-agent/package.json \
+              --slurpfile teammate packages/teammate/package.json '{
+                template: ($template[0] | {dependencies, devDependencies, optionalDependencies,
+                  peerDependencies, workspaces, overrides}),
+                muppetApi: $teammate[0].muppetApi}' | sha256sum | cut -d' ' -f1
+          }
+
+          # Write the release record of version $2 (major $3, from derivation $4 with
+          # template contract $5) for the bundle whose manifest is file $1, to file $6.
+          write_release_record() {
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -S --arg version "$2" --argjson major "$3" --arg drvPath "$4" \
+              --arg contract "$5" '{
                 version: $version, sourceSha: .version, digest: .digest,
                 muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
                 templateContract: $contract,
                 packages: {teammate: .teammateVersion, muppet: .muppetVersion,
                   sdk: .sdkVersion, observability: .observabilityVersion}
-              }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
-            check_record "$ARTIFACT_DIR/release.json" "$1"
+              }' "$1" >"$6"
+          }
+          # Shared by the Agent runtime rollout and the Teammate runtime release, each
+          # of which embeds it after agent_runtime_pack.sh and before its own script.
+          # Build `.#macro-agent-runtime` at the checked-out commit and publish it to
+          # the Nix cache bucket as the immutable bundle
+          # agent-runtime-bundles/<SOURCE_SHA>/{runtime.tar.zst,manifest.json}. Reads NIX_CACHE_URL and ARTIFACT_DIR; the functions read
+          # SOURCE_SHA.
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1" >&2
+            exit 1
           }
 
-          # Nothing is written before the record is known to be valid.
-          make_record "$major.$minor.$patch"
+          # s3://<bucket>?region=<region>
+          [[ ${NIX_CACHE_URL:-} =~ ^s3://([a-z0-9.-]+)\?(.*\&)?region=([a-z0-9-]+) ]] ||
+            fail "the NIX_CACHE_URL repository variable is not an s3:// URL with a region"
+          bucket=${BASH_REMATCH[1]}
+          export AWS_DEFAULT_REGION=${BASH_REMATCH[3]}
+          bundles=agent-runtime-bundles
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          # Resolve the tools once: a run can make hundreds of bucket calls.
+          # shellcheck disable=SC2016 # the inner shell expands $PATH
+          tool_path=$(nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c bash -c 'printf %s "$PATH"')
+          tool() { PATH=$tool_path command "$@"; }
+          jq() { tool jq "$@"; }
 
-          publish_runtime_bundle
-          # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-          jq -nS --argjson major "$major" --arg contract "$template_contract" \
-            '{major: $major, templateContract: $contract}' >"$work/new-contract.json"
-          for ((claim = 0; claim < max_claims; claim++)); do
-            version="$major.$minor.$patch"
-            make_record "$version"
-            # The first release of a major pins its template contract, just before
-            # the release itself, so a failed run pins nothing.
-            create_object "$contract_key" "$work/new-contract.json" || require_contract
-            if create_object "$(release_key "$version")" "$ARTIFACT_DIR/release.json"; then
-              echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
-              exit 0
+          # Build and pack the runtime into $work/runtime.tar{,.zst}, set `digest` to
+          # the archive's SHA-256 and write $ARTIFACT_DIR/manifest.json.
+          build_runtime_bundle() {
+            nix build --print-build-logs --out-link "$work/runtime" .#macro-agent-runtime
+            pack_runtime_bundle "$work/runtime" "$work"
+            mkdir -p "$ARTIFACT_DIR"
+            write_runtime_manifest "$work/runtime" "$SOURCE_SHA" "$ARTIFACT_DIR/manifest.json"
+          }
+
+          # Create the bucket key $2 from the file $1. The key cannot be overwritten:
+          # a retry succeeds only if the bytes already there are exactly the same.
+          put_immutable() {
+            local path=$1 key=$2
+            if tool aws s3api put-object --bucket "$bucket" --key "$key" \
+              --if-none-match '*' --body "$path" >/dev/null; then
+              return
             fi
-            # Another run took this patch first.
-            read_object "$(release_key "$version")" "$work/claimed.json" ||
-              { aws_error; fail "$(release_key "$version") is published but can't be read"; }
-            check_record "$work/claimed.json" "$version"
-            if [[ $(jq -r .digest "$work/claimed.json") == "$digest" ]]; then
-              released_as "$version" "another run released the same archive"
-            fi
-            check_descends "$(jq -r .sourceSha "$work/claimed.json")" "$patch"
-            echo "Patch $version was taken by another run; trying the next"
-            patch=$((patch + 1))
-          done
-          fail "no free patch in $major.$minor after $max_claims attempts"
+            tool aws s3api get-object --bucket "$bucket" --key "$key" "$work/published" >/dev/null
+            cmp --silent "$work/published" "$path" || fail "$key is already published with different bytes"
+          }
+
+          # Publish what build_runtime_bundle made, under $SOURCE_SHA.
+          publish_runtime_bundle() {
+            put_immutable "$work/runtime.tar.zst" "$bundles/$SOURCE_SHA/runtime.tar.zst"
+            put_immutable "$ARTIFACT_DIR/manifest.json" "$bundles/$SOURCE_SHA/manifest.json"
+            echo "Published runtime $SOURCE_SHA (SHA-256 $digest)"
+          }
+          # Runs after agent_runtime_pack.sh and agent_runtime_bundle.sh, which the
+          # step embeds first. Build the runtime and hand the bundle to `teammates_admin
+          # runtime publish`, which publishes it unless the newest release has the same
+          # archive, and creates its release record once. DRV and CONTRACT come from
+          # the plan step.
+          SOURCE_SHA=$(git rev-parse HEAD)
+          build_runtime_bundle
+          mv "$work/runtime.tar" "$work/runtime.tar.zst" "$ARTIFACT_DIR/"
+          "$CLI_DIR/teammates_admin" runtime publish --source "$SOURCE_SHA" \
+            --drv "$DRV" --template-contract "$CONTRACT" --bundle "$ARTIFACT_DIR"
         shell: bash
         env:
+          DRV: ${{ steps.plan.outputs.drv }}
+          CONTRACT: ${{ steps.plan.outputs.contract }}
           GH_TOKEN: ${{ github.token }}
           NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}

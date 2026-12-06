@@ -43,6 +43,7 @@ const CONNECTORS_ALERTS: Channel = Channel {
     label: "The connectors channel",
     webhook: vars::CONNECTORS_E2E_ALERT_WEBHOOK_URL,
     token: vars::CONNECTORS_E2E_ALERT_BOT_TOKEN,
+    posts_recoveries: true,
 };
 
 /// Build the workflow.

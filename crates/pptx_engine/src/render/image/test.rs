@@ -116,3 +116,50 @@ fn huge_color_counts_read_only_indexable_entries() {
     // Without a pixel offset, the stored count only pushes the data out of range.
     assert!(decode_dib(&dib, None).is_ok());
 }
+
+#[test]
+fn halving_averages_each_two_by_two_and_rounds_odd_sizes_up() {
+    let px = |v: u8| [v, v, v, 255];
+    let r = Raster {
+        width: 3,
+        height: 2,
+        pixels: [px(0), px(100), px(7), px(200), px(100), px(9)].concat(),
+    };
+    let h = halve(&r);
+    assert_eq!((h.width, h.height), (2, 1));
+    // (0 + 100 + 200 + 100) / 4 = 100; the odd column averages its own two.
+    assert_eq!(&h.pixels[..4], &[100, 100, 100, 255]);
+    assert_eq!(&h.pixels[4..], &[8, 8, 8, 255]);
+}
+
+#[test]
+fn pictures_are_halved_only_while_still_drawn_at_most_half_size() {
+    use crate::render::paint::halvings;
+    assert_eq!(halvings(1.0), 0);
+    assert_eq!(halvings(0.3), 0);
+    assert_eq!(halvings(0.25), 0);
+    assert_eq!(halvings(0.24), 1);
+    assert_eq!(halvings(0.2), 1);
+    assert_eq!(halvings(0.1), 2);
+    assert_eq!(halvings(0.05), 3);
+    assert_eq!(halvings(0.0), 0);
+}
+
+#[test]
+fn fitting_averages_the_area_each_output_pixel_covers() {
+    let px = |v: u8| [v, v, v, 255];
+    // Three pixels in a row, fitted to two: each output covers 1.5 inputs.
+    let r = Raster {
+        width: 3,
+        height: 1,
+        pixels: [px(0), px(90), px(30)].concat(),
+    };
+    let f = fit(&r, [0.0, 0.0, 3.0, 1.0], 2, 1);
+    assert_eq!((f.width, f.height), (2, 1));
+    // (0 + 90 / 2) / 1.5 = 30; (90 / 2 + 30) / 1.5 = 50.
+    assert_eq!(&f.pixels[..4], &[30, 30, 30, 255]);
+    assert_eq!(&f.pixels[4..], &[50, 50, 50, 255]);
+    // A crop of the middle pixel alone.
+    let one = fit(&r, [1.0, 0.0, 1.0, 1.0], 1, 1);
+    assert_eq!(one.pixels, px(90));
+}

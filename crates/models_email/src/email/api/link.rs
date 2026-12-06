@@ -1,5 +1,4 @@
 use crate::api::settings::Settings;
-use crate::service;
 use crate::service::backfill::BackfillJobStatus;
 use chrono::{DateTime, Utc};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
@@ -64,6 +63,8 @@ pub enum UserProvider {
     Gmail,
     /// Microsoft Outlook and Microsoft 365.
     Outlook,
+    /// An inbox connected through IMAP and SMTP.
+    Imap,
 }
 
 impl UserProvider {
@@ -71,6 +72,7 @@ impl UserProvider {
         match self {
             UserProvider::Gmail => "GMAIL",
             UserProvider::Outlook => "OUTLOOK",
+            UserProvider::Imap => "IMAP",
         }
     }
 }
@@ -86,6 +88,7 @@ impl From<crate::email::service::link::UserProvider> for UserProvider {
         match provider {
             crate::email::service::link::UserProvider::Gmail => UserProvider::Gmail,
             crate::email::service::link::UserProvider::Outlook => UserProvider::Outlook,
+            crate::email::service::link::UserProvider::Imap => UserProvider::Imap,
         }
     }
 }
@@ -103,6 +106,12 @@ pub struct Link {
     pub provider: UserProvider,
     pub is_sync_active: bool,
     pub sync_status: SyncStatus,
+    /// Sync issue independent of rejected credentials.
+    #[serde(default)]
+    pub mailbox_issue: Option<crate::service::link::MailboxIssue>,
+    /// Messages whose headers could not be read; full scans retry them.
+    #[serde(default)]
+    pub unreadable_messages: u32,
     /// Whether the link's Google grant needs to be reconnected. Drives the
     /// per-inbox reconnect prompt independently of the sync-status badge.
     pub needs_reauth: bool,
@@ -124,37 +133,10 @@ pub struct Link {
     pub has_calendar_data: bool,
     pub settings: Settings,
     pub is_primary: bool,
+    /// Whether the caller owns this inbox. False for an inbox another account
+    /// owns that the caller reaches through a delegation edge, the caller's
+    /// own other Macro account's included.
+    pub is_own: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-}
-
-impl Link {
-    pub fn new(
-        source: service::link::Link,
-        settings: Settings,
-        sync_status: SyncStatus,
-        photo_url: Option<String>,
-        needs_calendar_permission: bool,
-        calendar_disabled: bool,
-        has_calendar_data: bool,
-    ) -> Self {
-        Link {
-            id: source.id,
-            macro_id: source.macro_id,
-            fusionauth_user_id: source.fusionauth_user_id,
-            email_address: source.email_address,
-            photo_url,
-            provider: UserProvider::from(source.provider),
-            is_sync_active: source.is_sync_active,
-            sync_status,
-            needs_reauth: source.needs_reauth,
-            needs_calendar_permission,
-            calendar_disabled,
-            has_calendar_data,
-            settings,
-            is_primary: source.is_primary,
-            created_at: source.created_at,
-            updated_at: source.updated_at,
-        }
-    }
 }

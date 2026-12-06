@@ -127,6 +127,11 @@ export type BuildTaskQueryOptions = {
   dueDate?: TaskDatePredicate;
   startDate?: TaskDatePredicate;
   calendar?: DateBucketBoundaries;
+  /**
+   * The viewer's zone, sent while whole days are on so the server reads a
+   * date without a time held at 00:00 UTC as that day there.
+   */
+  timeZone?: string;
   searching?: boolean;
   /** Only tasks whose property references this entity. */
   reference?: TaskReferenceScope;
@@ -201,6 +206,7 @@ export function buildFlatTaskSoupInput(
     sortPropertyDefinitionId,
     sortDirection,
     filters: buildTaskSoupFilters(options),
+    ...(options.timeZone && { timeZone: options.timeZone }),
   };
 }
 
@@ -222,6 +228,7 @@ export function buildTaskSoupInput(
     sortPropertyDefinitionId,
     sortDirection,
     filters: buildTaskSoupFilters(options),
+    ...(options.timeZone && { timeZone: options.timeZone }),
   };
 }
 

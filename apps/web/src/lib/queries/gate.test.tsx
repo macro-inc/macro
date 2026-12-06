@@ -6,7 +6,7 @@ import {
   type UseQueryResult,
   useQuery,
 } from '@tanstack/solid-query';
-import { Suspense } from 'solid-js';
+import { type Accessor, createSignal, Suspense } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryReadyGate } from './gate';
 
@@ -23,6 +23,8 @@ function mount(options: {
   queryFn?: () => Promise<string>;
   /** Read through a narrow feature contract instead of the TanStack result. */
   contract?: boolean;
+  /** Options that change while the query is mounted. */
+  meta?: Accessor<number>;
 }) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -30,12 +32,18 @@ function mount(options: {
   clients.push(client);
   const request = options.queryFn ?? vi.fn(() => new Promise<string>(() => {}));
   let query: UseQueryResult<string> | undefined;
+  let suspensions = 0;
+  function Suspended() {
+    suspensions++;
+    return <div data-testid="suspended" />;
+  }
   function View() {
     query = useQuery(() => ({
       queryKey: ['gate-test'],
       queryFn: request,
       enabled: options.enabled,
       initialData: options.initialData,
+      meta: options.meta && { version: options.meta() },
     }));
     const result = query;
     const contract: {
@@ -56,12 +64,17 @@ function mount(options: {
   }
   render(() => (
     <QueryClientProvider client={client}>
-      <Suspense fallback={<div data-testid="suspended" />}>
+      <Suspense fallback={<Suspended />}>
         <View />
       </Suspense>
     </QueryClientProvider>
   ));
-  return { client, request, query: () => query! };
+  return {
+    client,
+    request,
+    query: () => query!,
+    suspensions: () => suspensions,
+  };
 }
 
 function expectContent(text: string) {
@@ -112,6 +125,21 @@ describe('queryReadyGate', () => {
     });
     await waitFor(() => expect(h.query().isError).toBe(true));
     expectContent('pending');
+  });
+
+  it('keeps the caller on screen as the options of a query whose first load failed change', async () => {
+    const [meta, setMeta] = createSignal(0);
+    const h = mount({
+      meta,
+      queryFn: async () => {
+        throw new Error('Not found');
+      },
+    });
+    await waitFor(() => expect(h.query().isError).toBe(true));
+    setMeta(1);
+    setMeta(2);
+    await waitFor(() => expectContent('pending'));
+    expect(h.suspensions()).toBe(0);
   });
 
   it('gates a narrow query contract the same way', async () => {

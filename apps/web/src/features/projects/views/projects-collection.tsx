@@ -24,16 +24,15 @@ import { compareDateDesc } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
+import { ProjectRowsSkeleton } from '../components/project-skeletons';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
 import { useProjectSavedViews } from '../context/project-saved-views-context';
 import {
@@ -54,8 +53,8 @@ import {
 } from '../queries/project-group-move';
 import {
   projectTimelineDates,
+  projectTimelineRescheduledEnds,
   projectTimelineTimed,
-  projectTimelineWholeDay,
   projectTimelineWholeDayEnd,
 } from '../queries/project-timeline';
 import { createProjectRowMenus } from './project-row-menus';
@@ -280,16 +279,9 @@ export function ProjectsCollection(props: {
         (property) =>
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
       ) ?? buildStartDateDefaultProperty();
-    const dates = projectTimelineDates(row, true);
-    if (dates.start == null) throw new Error('Project has no start to move');
-    const ends = rescheduledStartDue(
-      {
-        start: new Date(dates.start),
-        due: dates.end ? new Date(dates.end) : null,
-        wholeDay: projectTimelineWholeDay(row),
-      },
-      range
-    );
+    if (projectTimelineDates(row, true).start == null)
+      throw new Error('Project has no start to move');
+    const ends = projectTimelineRescheduledEnds(row, range);
     if (!ends.length) return;
     await commands.saveProperties(
       ends.map(({ field, value, hasTime }) => ({
@@ -520,9 +512,7 @@ export function ProjectsCollection(props: {
           when={ready()}
           fallback={
             <Show when={savedViews?.draft.view().kind === 'loading'}>
-              <p role="status" class="p-4 text-ink-muted">
-                Loading view…
-              </p>
+              <ProjectRowsSkeleton label="Loading view" />
             </Show>
           }
         >
@@ -544,15 +534,7 @@ export function ProjectsCollection(props: {
                 ref={(element) => {
                   grid = element;
                 }}
-                loadingContent={
-                  <div class="grid flex-1 place-items-center text-ink-muted">
-                    <SpinnerIcon
-                      aria-hidden={false}
-                      class="size-5 animate-spin"
-                      aria-label="Loading projects"
-                    />
-                  </div>
-                }
+                loadingContent={<ProjectRowsSkeleton />}
                 errorContent={
                   <div
                     role="alert"

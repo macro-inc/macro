@@ -8,6 +8,9 @@ use crate::domain::program_runner::test::{OWNER, action};
 
 const CURRENT: &str = "0.3.0+current";
 
+/// A rewrite asked for: the code, its problems, and the run it was for.
+type Rewrite = (String, Vec<String>, Option<RoutineUsage>);
+
 /// Code that uses `tasks.create` fails to check; the model rewrites it to
 /// `tasks.add`, unless `rewrite_fails`; a dry run fails if `dry_run_fails`.
 #[derive(Default)]
@@ -17,9 +20,13 @@ struct Code {
     readers_break: bool,
     rewrite_fails: bool,
     rewrite_still_fails: bool,
+    /// The rewrite holds U+0000 where the code meant its escape.
+    rewrite_holds_nul: bool,
     dry_run_fails: bool,
-    dry_runs: Mutex<Vec<(Value, bool)>>,
-    rewrites: Mutex<Vec<(String, Vec<String>)>>,
+    /// The dry run's error quotes U+0000 that the code made at run time.
+    dry_run_error_holds_nul: bool,
+    dry_runs: Mutex<Vec<(Value, bool, Option<RoutineUsage>)>>,
+    rewrites: Mutex<Vec<Rewrite>>,
 }
 
 impl RoutineCode for Code {
@@ -48,6 +55,7 @@ impl RoutineCode for Code {
                         && returns_string(*index))
             })
             .map(|(index, step)| StepProblems {
+                sub_routine: None,
                 index,
                 title: step.title.clone(),
                 problems: vec![
@@ -66,9 +74,11 @@ impl RoutineCode for Code {
         self.dry_runs
             .lock()
             .unwrap()
-            .push((run.context.clone(), run.dry_run));
+            .push((run.context.clone(), run.dry_run, run.run));
         CodeOutcome {
-            result: if self.dry_run_fails {
+            result: if self.dry_run_error_holds_nul {
+                Err("Error: bad\u{0}value".into())
+            } else if self.dry_run_fails {
                 Err("TypeError: cannot read properties of undefined".into())
             } else {
                 Ok(Value::Null)
@@ -97,16 +107,20 @@ impl RoutineCode for Code {
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<RoutineUsage>,
     ) -> std::result::Result<String, String> {
         self.rewrites
             .lock()
             .unwrap()
-            .push((steps.to_owned(), problems.to_vec()));
+            .push((steps.to_owned(), problems.to_vec(), run));
         if self.rewrite_fails {
             return Err("the model is unavailable".into());
         }
         if self.rewrite_still_fails {
             return Ok("still broken".into());
+        }
+        if self.rewrite_holds_nul {
+            return Ok("await macro.tasks.add(x.replace(/[\u{0}-\\u001f]/g, ''))".into());
         }
         if self.readers_break {
             return Ok("return String(await macro.tasks.add(x))".into());
@@ -206,6 +220,14 @@ fn routine(source: &str, sdk: Option<&str>) -> ScheduledAction {
     action(task)
 }
 
+/// The run an upgrade is done for.
+const RUN: RoutineUsage = RoutineUsage {
+    routine_id: macro_uuid::Uuid::from_u128(1),
+    root_id: macro_uuid::Uuid::from_u128(1),
+    run_id: Some(macro_uuid::Uuid::from_u128(2)),
+    step: None,
+};
+
 fn context() -> Value {
     json!({
         "run": { "id": "run-1", "at": "2026-11-01T09:00:00Z", "timezone": "UTC", "dryRun": false },
@@ -225,6 +247,7 @@ async fn upgrade(
         action,
         RoutineProgram::from_task(&action.task).unwrap(),
         &context(),
+        Some(RUN),
     )
     .await
 }
@@ -259,12 +282,17 @@ async fn failing_code_is_rewritten_checked_dry_run_and_saved_once() {
     let action = routine("await macro.tasks.create(x)", Some("0.2.0+old"));
     let program = upgrade(&code, &upgrades, &action).await.unwrap();
     assert_eq!(program.code_steps()[0].source, "await macro.tasks.add(x)");
-    // The model saw the code's problems, not the trigger.
-    assert_eq!(code.rewrites.lock().unwrap().len(), 1);
+    // The model saw the code's problems, not the trigger, and its usage is
+    // the run's.
+    let rewrites = code.rewrites.lock().unwrap().clone();
+    assert_eq!(rewrites.len(), 1);
+    assert_eq!(rewrites[0].2, Some(RUN));
     let dry_runs = code.dry_runs.lock().unwrap().clone();
     assert_eq!(dry_runs.len(), 1);
-    let (context, dry_run) = &dry_runs[0];
+    let (context, dry_run, run) = &dry_runs[0];
     assert!(*dry_run);
+    // A dry run is no run: its code's AI isn't the run's.
+    assert_eq!(*run, None);
     // The dry run replays this run's trigger and time, marked as a dry run.
     assert_eq!(context["trigger"]["item"]["entity_id"], "thread-1");
     assert_eq!(context["run"]["at"], "2026-11-01T09:00:00Z");
@@ -332,6 +360,55 @@ async fn a_rewrite_that_fails_its_checks_pauses_the_routine_with_it() {
         // A rewrite that exists is kept for the owner to review.
         assert_eq!(proposal.is_some(), !code.rewrite_fails);
     }
+}
+
+#[tokio::test]
+async fn a_rewrite_holding_a_nul_pauses_the_routine_without_keeping_it() {
+    let code = Code {
+        rewrite_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert_eq!(
+        reason,
+        "The routine's code was updated for Macro's current SDK, but the update can't be saved: \
+         the code of step 1 contains a NUL character (U+0000)"
+    );
+    // Neither saved nor kept for review: the store can't hold it.
+    assert_eq!(
+        upgrades.recorded.lock().unwrap()[1..],
+        [Recorded::NeedsUpdate(reason, None)]
+    );
+    assert!(code.dry_runs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_dry_run_error_holding_a_nul_is_kept_with_it_replaced() {
+    let code = Code {
+        dry_run_error_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert!(reason.contains("Error: bad\u{FFFD}value"), "{reason}");
+    let recorded = upgrades.recorded.lock().unwrap().clone();
+    let Recorded::NeedsUpdate(recorded_reason, proposal) = &recorded[1] else {
+        panic!("{recorded:?}");
+    };
+    assert_eq!(*recorded_reason, reason);
+    assert!(!recorded_reason.contains('\0'));
+    assert!(proposal.is_some());
 }
 
 #[tokio::test]

@@ -5,11 +5,17 @@
 import { afterEach, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join as joinPath } from 'node:path';
+import { instant } from '@macro-inc/muppet/utilities/time';
 import { passthrough } from '../../../agent/trace.ts';
 import { disk, shell } from '../../../context/index.ts';
 import { join } from '../../../context/test/fakes.ts';
+import {
+  decideRestart,
+  type RestartRecord,
+  restartPending,
+} from '../../heartbeat/idle-restart.ts';
 import { type Sandbox, sandbox } from '../../heartbeat/test/sandbox.ts';
-import { runnerFlags } from '../context.ts';
+import { type Migrations, runnerFlags } from '../context.ts';
 import {
   applyMigration,
   declineMigration,
@@ -18,6 +24,14 @@ import {
   stageMigration,
 } from '../index.ts';
 import { readManifest } from '../manifest.ts';
+import { ownerTelling } from '../tell.ts';
+
+/** An apply that ran: one refused for uncommitted changes fails the test with its reason. */
+const applied = async (...input: Parameters<typeof applyMigration>) => {
+  const answered = await applyMigration(...input);
+  if ('refused' in answered) throw new Error(answered.reason);
+  return answered;
+};
 
 const runner = joinPath(import.meta.dir, '..', 'runner.ts');
 const fixture = joinPath(import.meta.dir, 'fixtures', '01');
@@ -29,7 +43,11 @@ afterEach(async () => {
 });
 
 /** A brain with a greeting to rename, a runtime carrying migration 01 (with `main` as its code), and the context over both. */
-const brain = async (main?: string) => {
+const brain = async (
+  main?: string,
+  manifest?: string,
+  restart?: Migrations['restartPending']
+) => {
   const box = await sandbox();
   opened.push(box);
   await box.theirs('config/greeting.json', '{\n  "hello": "Hi"\n}\n');
@@ -37,7 +55,7 @@ const brain = async (main?: string) => {
   const catalog = `${box.root}/runtime/.migrations`;
   await box.write(
     `${catalog}/01/MIGRATION.md`,
-    await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8')
+    manifest ?? (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
   );
   await box.write(
     `${catalog}/01/main.ts`,
@@ -61,6 +79,16 @@ const brain = async (main?: string) => {
         }),
       lockWaitMs: 1000,
       raise: () => undefined,
+      tell: ownerTelling({
+        outbox: `${box.root}/run/migrations/tell-owner.jsonl`,
+        dm: (text) => box.repository().dm(text),
+        trace: passthrough,
+        failed: async (error) => {
+          throw error;
+        },
+        afterMs: 60_000,
+      }),
+      restartPending: restart,
     },
   };
   return { box, context, catalog };
@@ -95,7 +123,7 @@ test('apply copies the folder in, runs it, commits the change with its trailer, 
     { number: 1, staged: false, askOwner: true },
   ]);
 
-  const answered = await applyMigration(context, { number: 1 });
+  const answered = await applied(context, { number: 1 });
 
   expect(answered).toMatchObject({
     number: 1,
@@ -155,9 +183,13 @@ test('apply refuses while the agent has uncommitted changes in what it touches, 
   const { box, context } = await brain();
   await box.write(`${box.live}/config/greeting.json`, '{"hello": "Hey"}\n');
 
-  await expect(applyMigration(context, { number: 1 })).rejects.toThrow(
-    "commit or undo your changes to config/greeting.json first (git's commit), then apply it"
-  );
+  expect(await applyMigration(context, { number: 1 })).toEqual({
+    number: 1,
+    refused: 'uncommitted-changes',
+    files: ['config/greeting.json'],
+    reason:
+      "commit or undo your changes to config/greeting.json first (git's commit), then apply it",
+  });
   expect(await box.read(`${box.live}/config/greeting.json`)).toBe(
     '{"hello": "Hey"}\n'
   );
@@ -186,7 +218,7 @@ test('a staged main.ts the agent edits is adapted, and the owner who decided is 
     ((await box.read(main)) ?? '').replace('greeting: hello', 'welcome: hello')
   );
 
-  const answered = await applyMigration(context, {
+  const answered = await applied(context, {
     number: 1,
     decidedBy: owner,
   });
@@ -213,7 +245,7 @@ export const apply = async (repo: string): Promise<boolean> => {
 `
   );
 
-  const answered = await applyMigration(context, { number: 1 });
+  const answered = await applied(context, { number: 1 });
 
   expect(answered).toMatchObject({ status: 'failed', commit: null });
   expect(answered.reason).toContain('code.ts');
@@ -321,7 +353,7 @@ test('a push that rebases the change records the commit the remote has', async (
     },
   };
 
-  const answered = await applyMigration(racing, { number: 1 });
+  const answered = await applied(racing, { number: 1 });
 
   const change = await changeCommit(box);
   expect(answered.commit).toBe(change);
@@ -329,4 +361,189 @@ test('a push that rebases the change records the commit the remote has', async (
     await box.git(box.remote, 'cat-file', '-e', `${change}:owner.md`)
   ).toBe('');
   expect((await remoteRecord(box)).commit).toBe(change);
+});
+
+/** Migration 01 as one the agent decides without asking, its owner message saying what it did. */
+const decidesItself = async () =>
+  (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
+    .replace(
+      /owner_message: >-\n(?: {2}.*\n)+/,
+      'owner_message: >-\n  I renamed "hello" to "greeting" in config/greeting.json, as the\n  runtime now reads it. The text is the same.\n'
+    )
+    .replace('reversible: true\n', 'reversible: true\nask_owner: false\n');
+
+test('what the agent applies itself reaches its owner as one DM when the wake ends', async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(async () => {
+    await applied(context, { number: 1 });
+    expect(box.sent.length).toBe(before);
+  });
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
+  ]);
+});
+
+test("what bin/agent applies in a process of its own reaches the owner from the agent's process", async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  // `bin/agent applyMigration` from the wake's shell: the same brain and
+  // outbox, a process that exits before any DM of its own could go.
+  const command: MigrationsContext = {
+    ...context,
+    migrations: {
+      ...context.migrations,
+      tell: ownerTelling({
+        outbox: `${box.root}/run/migrations/tell-owner.jsonl`,
+        dm: async () => {
+          throw new Error('the command never sends');
+        },
+        trace: passthrough,
+        failed: async (error) => {
+          throw error;
+        },
+        afterMs: 60_000,
+      }),
+    },
+  };
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(() => applied(command, { number: 1 }));
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
+  ]);
+  await context.migrations.tell.flush();
+  expect(box.sent.length).toBe(before + 1);
+});
+
+test('a decline the agent made itself reaches its owner with its reason', async () => {
+  const { box, context } = await brain(undefined, await decidesItself());
+  const before = box.sent.length;
+
+  await context.migrations.tell.during(() =>
+    declineMigration(context, {
+      number: 1,
+      reason: 'My owner asked me to keep "hello".',
+    })
+  );
+
+  expect(box.sent.slice(before)).toEqual([
+    'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I declined it. My owner asked me to keep "hello".',
+  ]);
+});
+
+test('what its owner decided, or was asked about, is not told back to them', async () => {
+  const decidedByOwner = await brain(undefined, await decidesItself());
+  const asked = await brain();
+  const before = [decidedByOwner.box.sent.length, asked.box.sent.length];
+
+  await decidedByOwner.context.migrations.tell.during(() =>
+    applied(decidedByOwner.context, { number: 1, decidedBy: owner })
+  );
+  await asked.context.migrations.tell.during(() =>
+    applied(asked.context, { number: 1 })
+  );
+
+  expect(decidedByOwner.box.sent.slice(before[0])).toEqual([]);
+  expect(asked.box.sent.slice(before[1])).toEqual([]);
+});
+
+/**
+ * The guest's runtime updater refuses while the behavior the agent runs
+ * differs from HEAD outside `state/` ("the live behavior differs from HEAD",
+ * `tooling/teammates_admin/src/guest/transaction`): the diff it takes, between
+ * the revision the agent booted on and HEAD.
+ */
+const behaviorChanges = async (box: Sandbox, booted: string) =>
+  (
+    await box.git(
+      box.live,
+      'diff',
+      '--name-only',
+      booted,
+      'HEAD',
+      '--',
+      '.',
+      ':(exclude)state'
+    )
+  )
+    .trim()
+    .split('\n')
+    .filter((path) => path !== '');
+
+test('an answer restarts the agent onto it once nothing runs, so a runtime update stops refusing', async () => {
+  // The heartbeat's restart file, in memory.
+  let record: RestartRecord | undefined;
+  const armed: string[] = [];
+  const now = instant('2026-11-09T15:00:00Z');
+  const { box, context } = await brain(
+    undefined,
+    undefined,
+    restartPending({
+      locked: (act) => act(),
+      read: async () => record,
+      write: async (next) => {
+        record = next;
+      },
+      now: () => now,
+      arm: async () => {
+        armed.push('restart-check');
+      },
+    })
+  );
+  // The agent booted a minute ago on this revision.
+  const booted = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  const startedAt = now.subtract({ minutes: 1 });
+
+  const answered = await applied(context, { number: 1 });
+
+  // What the guest refused on: the change and its record, outside state/.
+  expect(await behaviorChanges(box, booted)).toEqual([
+    '.migrations/01/MIGRATION.md',
+    '.migrations/01/main.ts',
+    'config/greeting.json',
+  ]);
+  const head = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  expect(answered.restarting).toBe(true);
+  expect(record?.pending).toEqual({
+    sha: head,
+    branch: 'main',
+    since: '2026-11-09T15:00:00Z',
+    at: '2026-11-09T15:00:00Z',
+  });
+  expect(armed).toEqual(['restart-check']);
+
+  // Nothing runs: the process that booted before the answer restarts.
+  const limits = {
+    guard: Temporal.Duration.from({ minutes: 0 }),
+    maxWait: Temporal.Duration.from({ minutes: 30 }),
+  };
+  expect(
+    decideRestart(
+      { pending: record?.pending, startedAt, asked: undefined, busy: [], now },
+      limits
+    )
+  ).toEqual({ action: 'restart' });
+  // The new process runs HEAD, so the restart is done and nothing differs.
+  const restarted = now.add({ seconds: 5 });
+  expect(
+    decideRestart(
+      {
+        pending: record?.pending,
+        startedAt: restarted,
+        asked: now,
+        busy: [],
+        now: restarted,
+      },
+      limits
+    )
+  ).toEqual({ action: 'done' });
+  expect(await behaviorChanges(box, head)).toEqual([]);
+});
+
+test('without a supervisor an answer records no restart', async () => {
+  const { context } = await brain();
+  expect((await applied(context, { number: 1 })).restarting).toBe(false);
 });

@@ -327,15 +327,23 @@ fn undo_redo_and_typing_groups() {
     )
     .unwrap();
     assert_eq!(shape_text(ed.presentation_mut(), 256, 2), "Abcd");
-    // The move is one step, the typing burst another.
+    // The move is one step, the typing burst another, each with its own id
+    // that follows it between the undo and redo stacks.
+    let moved = ed.undo_step().unwrap();
     ed.undo().unwrap();
+    assert_eq!(ed.redo_step(), Some(moved));
+    let typed = ed.undo_step().unwrap();
+    assert_ne!(typed, moved);
     assert_eq!(shape_text(ed.presentation_mut(), 256, 2), "Abcd");
     let r = ed.undo().unwrap();
     assert_eq!(r.changed_slides, vec![256]);
     assert_eq!(shape_text(ed.presentation_mut(), 256, 2), "A");
     assert!(!ed.can_undo());
+    assert_eq!(ed.undo_step(), None);
+    assert_eq!(ed.redo_step(), Some(typed));
     ed.redo().unwrap();
     assert_eq!(shape_text(ed.presentation_mut(), 256, 2), "Abcd");
+    assert_eq!(ed.undo_step(), Some(typed));
     assert!(ed.can_redo());
 }
 

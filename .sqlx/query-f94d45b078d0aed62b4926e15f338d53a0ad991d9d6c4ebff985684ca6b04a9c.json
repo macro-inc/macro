@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_imap_link_state (link_id, sender_name)\n            SELECT\n                link_id,\n                sender_name\n            FROM\n                email_imap_connection_attempts\n            WHERE\n                id = $2\n                AND link_id = $1\n                AND sender_name IS NOT NULL\n            ON CONFLICT (link_id)\n                DO UPDATE SET\n                    sender_name = EXCLUDED.sender_name\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f94d45b078d0aed62b4926e15f338d53a0ad991d9d6c4ebff985684ca6b04a9c"
+}

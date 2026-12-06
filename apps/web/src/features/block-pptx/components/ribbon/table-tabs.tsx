@@ -16,13 +16,15 @@ import Trash from '@icon/system/regular/trash.svg';
 import { For, Show } from 'solid-js';
 import {
   ColorPicker,
-  NumberField,
   PopoverItem,
   PopoverLabel,
   RibbonButton,
   RibbonGroup,
   RibbonPopover,
+  RibbonRow,
+  RibbonStack,
   RibbonTextButton,
+  SizeFields,
 } from './controls';
 import { useRibbon } from './ribbon';
 import { TextDirectionMenu } from './text-direction';
@@ -121,6 +123,7 @@ export function TableDesignTab(props: TableTabProps) {
       <Show when={props.styles.length > 0}>
         <RibbonGroup label="Table styles">
           <RibbonPopover
+            large
             label="Table styles"
             text={style()?.name ?? 'Styles'}
             icon={<span class="sr-only">Table styles</span>}
@@ -128,7 +131,7 @@ export function TableDesignTab(props: TableTabProps) {
             testId="pptx-table-styles"
           >
             {(close) => (
-              <div class="flex max-h-[60vh] w-72 flex-col overflow-y-auto">
+              <div class="flex max-h-[60vh] min-w-72 flex-col overflow-y-auto">
                 <For each={props.styles}>
                   {(s) => (
                     <PopoverItem
@@ -176,7 +179,7 @@ export function TableDesignTab(props: TableTabProps) {
           testId="pptx-cell-borders"
         >
           {(close) => (
-            <div class="flex w-56 flex-col">
+            <div class="flex min-w-56 flex-col">
               <For each={BORDER_EDGES}>
                 {([edges, label]) => (
                   <PopoverItem
@@ -280,12 +283,13 @@ export function TableLayoutTab(props: TableTabProps) {
     <>
       <RibbonGroup label="Table">
         <RibbonPopover
+          large
           label="Select"
           text="Select"
           icon={<span class="sr-only">Select</span>}
         >
           {(close) => (
-            <div class="flex w-40 flex-col">
+            <div class="flex min-w-40 flex-col">
               <PopoverItem
                 label="Select row"
                 onClick={() => {
@@ -313,6 +317,7 @@ export function TableLayoutTab(props: TableTabProps) {
       </RibbonGroup>
       <RibbonGroup label="Rows and columns">
         <RibbonPopover
+          large
           label="Delete"
           text="Delete"
           icon={<Trash class="size-3.5" />}
@@ -320,7 +325,7 @@ export function TableLayoutTab(props: TableTabProps) {
           testId="pptx-table-delete"
         >
           {(close) => (
-            <div class="flex w-40 flex-col">
+            <div class="flex min-w-40 flex-col">
               <PopoverItem
                 label="Delete columns"
                 onClick={() => {
@@ -345,147 +350,164 @@ export function TableLayoutTab(props: TableTabProps) {
             </div>
           )}
         </RibbonPopover>
-        <RibbonTextButton
-          aria-label="Insert above"
-          disabled={ro()}
-          data-testid="pptx-insert-row-above"
-          onClick={() => fireAndForget(c.insertRows('above'), 'pptx-editor')}
-        >
-          Insert above
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Insert below"
-          disabled={ro()}
-          data-testid="pptx-insert-row-below"
-          onClick={() => fireAndForget(c.insertRows('below'), 'pptx-editor')}
-        >
-          Insert below
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Insert left"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.insertColumns('left'), 'pptx-editor')}
-        >
-          Insert left
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Insert right"
-          disabled={ro()}
-          data-testid="pptx-insert-col-right"
-          onClick={() => fireAndForget(c.insertColumns('right'), 'pptx-editor')}
-        >
-          Insert right
-        </RibbonTextButton>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Insert above"
+            disabled={ro()}
+            data-testid="pptx-insert-row-above"
+            onClick={() => fireAndForget(c.insertRows('above'), 'pptx-editor')}
+          >
+            Insert above
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Insert below"
+            disabled={ro()}
+            data-testid="pptx-insert-row-below"
+            onClick={() => fireAndForget(c.insertRows('below'), 'pptx-editor')}
+          >
+            Insert below
+          </RibbonTextButton>
+        </RibbonStack>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Insert left"
+            disabled={ro()}
+            onClick={() =>
+              fireAndForget(c.insertColumns('left'), 'pptx-editor')
+            }
+          >
+            Insert left
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Insert right"
+            disabled={ro()}
+            data-testid="pptx-insert-col-right"
+            onClick={() =>
+              fireAndForget(c.insertColumns('right'), 'pptx-editor')
+            }
+          >
+            Insert right
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
       <RibbonGroup label="Merge">
-        <RibbonTextButton
-          aria-label="Merge cells"
-          disabled={ro() || !c.canMerge()}
-          data-testid="pptx-merge-cells"
-          onClick={() => fireAndForget(c.mergeCells(), 'pptx-editor')}
-        >
-          Merge cells
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Split cells"
-          disabled={ro() || !c.canSplit()}
-          onClick={() => fireAndForget(c.splitCells(), 'pptx-editor')}
-        >
-          Split cells
-        </RibbonTextButton>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Merge cells"
+            disabled={ro() || !c.canMerge()}
+            data-testid="pptx-merge-cells"
+            onClick={() => fireAndForget(c.mergeCells(), 'pptx-editor')}
+          >
+            Merge cells
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Split cells"
+            disabled={ro() || !c.canSplit()}
+            onClick={() => fireAndForget(c.splitCells(), 'pptx-editor')}
+          >
+            Split cells
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Cell size">
-        <NumberField
-          label="Row height"
-          unit="pt"
-          value={c.cellSize()?.h}
-          min={4}
-          max={2000}
+      <RibbonGroup label="Cell Size">
+        <SizeFields
+          height={c.cellSize()?.h}
+          width={c.cellSize()?.w}
           disabled={ro()}
-          onCommit={(h) => fireAndForget(c.setCellSize({ h }), 'pptx-editor')}
+          heightLabel="Row height"
+          widthLabel="Column width"
+          onHeight={(h) => fireAndForget(c.setCellSize({ h }), 'pptx-editor')}
+          onWidth={(w) => fireAndForget(c.setCellSize({ w }), 'pptx-editor')}
         />
-        <NumberField
-          label="Column width"
-          unit="pt"
-          value={c.cellSize()?.w}
-          min={4}
-          max={2000}
-          disabled={ro()}
-          onCommit={(w) => fireAndForget(c.setCellSize({ w }), 'pptx-editor')}
-        />
-        <RibbonTextButton
-          aria-label="Distribute rows"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.distributeRows(), 'pptx-editor')}
-        >
-          Distribute rows
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Distribute columns"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.distributeColumns(), 'pptx-editor')}
-        >
-          Distribute columns
-        </RibbonTextButton>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Distribute rows"
+            disabled={ro()}
+            onClick={() => fireAndForget(c.distributeRows(), 'pptx-editor')}
+          >
+            Distribute Rows
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Distribute columns"
+            disabled={ro()}
+            onClick={() => fireAndForget(c.distributeColumns(), 'pptx-editor')}
+          >
+            Distribute Columns
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
       <RibbonGroup label="Alignment">
-        <RibbonButton
-          aria-label="Align left"
-          tooltip="Align left"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.alignCells('left'), 'pptx-editor')}
-        >
-          <TextAlignLeft />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Center"
-          tooltip="Center"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.alignCells('center'), 'pptx-editor')}
-        >
-          <TextAlignCenter />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Align right"
-          tooltip="Align right"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.alignCells('right'), 'pptx-editor')}
-        >
-          <TextAlignRight />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Align top"
-          tooltip="Align top"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.anchorCells('top'), 'pptx-editor')}
-        >
-          <AlignTop />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Center vertically"
-          tooltip="Center vertically"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.anchorCells('middle'), 'pptx-editor')}
-        >
-          <AlignCenterVertical />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Align bottom"
-          tooltip="Align bottom"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.anchorCells('bottom'), 'pptx-editor')}
-        >
-          <AlignBottom />
-        </RibbonButton>
-        <TextDirectionMenu
-          current={c.textDirection()}
-          disabled={ro()}
-          testId="pptx-cell-text-direction"
-          onPick={(direction) =>
-            fireAndForget(c.setTextDirection(direction), 'pptx-editor')
-          }
-          onMore={() => env.openFormatPane('text')}
-        />
+        <RibbonStack>
+          <RibbonRow>
+            <RibbonButton
+              aria-label="Align left"
+              tooltip="Align left"
+              disabled={ro()}
+              onClick={() => fireAndForget(c.alignCells('left'), 'pptx-editor')}
+            >
+              <TextAlignLeft />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Center"
+              tooltip="Center"
+              disabled={ro()}
+              onClick={() =>
+                fireAndForget(c.alignCells('center'), 'pptx-editor')
+              }
+            >
+              <TextAlignCenter />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Align right"
+              tooltip="Align right"
+              disabled={ro()}
+              onClick={() =>
+                fireAndForget(c.alignCells('right'), 'pptx-editor')
+              }
+            >
+              <TextAlignRight />
+            </RibbonButton>
+          </RibbonRow>
+          <RibbonRow>
+            <RibbonButton
+              aria-label="Align top"
+              tooltip="Align top"
+              disabled={ro()}
+              onClick={() => fireAndForget(c.anchorCells('top'), 'pptx-editor')}
+            >
+              <AlignTop />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Center vertically"
+              tooltip="Center vertically"
+              disabled={ro()}
+              onClick={() =>
+                fireAndForget(c.anchorCells('middle'), 'pptx-editor')
+              }
+            >
+              <AlignCenterVertical />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Align bottom"
+              tooltip="Align bottom"
+              disabled={ro()}
+              onClick={() =>
+                fireAndForget(c.anchorCells('bottom'), 'pptx-editor')
+              }
+            >
+              <AlignBottom />
+            </RibbonButton>
+            <TextDirectionMenu
+              current={c.textDirection()}
+              disabled={ro()}
+              testId="pptx-cell-text-direction"
+              onPick={(direction) =>
+                fireAndForget(c.setTextDirection(direction), 'pptx-editor')
+              }
+              onMore={() => env.openFormatPane('text')}
+            />
+          </RibbonRow>
+        </RibbonStack>
       </RibbonGroup>
     </>
   );

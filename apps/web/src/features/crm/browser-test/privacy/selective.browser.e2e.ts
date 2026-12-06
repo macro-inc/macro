@@ -339,6 +339,25 @@ test('gate off retains selected rules, history and single-action withdrawal', as
   );
 });
 
+test('stopping after an unsaved edit is not a change made elsewhere', async ({
+  page,
+}) => {
+  await openSettings(page, '/?selective-settings&contributing');
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'CRM', exact: true }).last().click();
+  await page
+    .getByRole('button', { name: 'Stop sharing my emails', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Keep', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to CRM', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Stop sharing my emails', exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Sharing changed since you opened this' })
+  ).toHaveCount(0);
+});
+
 test('a disconnected mailbox connects without enabling selected sharing', async ({
   page,
 }) => {

@@ -11,14 +11,14 @@ use hosted_runtimes::domain::{
     enrollment::EnrollmentGeneration,
 };
 use macro_user_id::cowlike::CowLike;
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::user_id::{AGENT_EMAIL_DOMAIN, MacroUserIdStr};
 use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::browser_network::BrowserCountry;
 use super::browser_network::key::BrowserNetworkKey;
 use super::models::{
-    AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
+    AgentApiKey, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
     TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
     UpdateTeamAgent,
@@ -30,8 +30,11 @@ use super::ports::{
 };
 use super::voice::AgentVoice;
 
+mod enrollment;
 mod profile;
 mod removal;
+
+use enrollment::EarlierKeys;
 #[cfg(test)]
 mod test;
 
@@ -194,7 +197,9 @@ fn avatar_url(avatar: Option<String>) -> Result<Option<String>, TeamAgentError> 
     }
 }
 
-fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
+/// What the invite refuses before it creates anything: its name, purchase
+/// key, profile texts and picture.
+pub(crate) fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
     let name = AgentName::try_new(&request.name)?;
     let purchase_key = PurchaseKey::try_new(request.purchase_key)
         .map_err(|_| TeamAgentError::InvalidPurchaseKey)?;
@@ -325,9 +330,9 @@ where
     }
 
     /// The receipt team's agent, or `NotFound`.
-    async fn team_record(
+    async fn team_record<Permission: RequiredPermission>(
         &self,
-        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        receipt: &EntityAccessReceipt<Permission>,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<TeamAgentRecord, TeamAgentError> {
         let team_id = team_id(receipt)?;
@@ -339,49 +344,64 @@ where
             .ok_or(TeamAgentError::NotFound)
     }
 
+    /// Take back what a failed invite made. Deleting the account cascades the
+    /// rows that name the agent's keys and repository, so when one of those
+    /// can't be released the account stays, listed on its team, and removing
+    /// the agent releases it.
     #[tracing::instrument(
         name = "team_agents.invite.undo",
         skip_all,
-        fields(repo = undo.repo, joined_team = undo.joined_team)
+        fields(repo = undo.repo, joined_team = undo.joined_team, outcome)
     )]
     async fn undo(&self, receipt: EntityAccessReceipt<AdminTeamRole>, undo: Undo) {
         let Some(agent) = &undo.account else {
             return;
         };
+        if let Err(error) = self.undo_holdings(agent, &undo).await {
+            tracing::error!(
+                error = ?error,
+                "could not release a partly invited agent's holdings; keeping it on its team for removal"
+            );
+            tracing::Span::current().record("outcome", "kept");
+            return;
+        }
+        // Deleting the account cascades its membership too.
+        if undo.joined_team
+            && let Err(error) = self.membership.undo_add_agent(receipt, agent).await
+        {
+            tracing::error!(error = ?error, "could not take a partly invited agent off its team");
+        }
+        // With its holdings gone, an account left over holds nothing, and
+        // removing the agent finishes.
+        let outcome = match self.repository.delete_account(agent).await {
+            Ok(()) => "undone",
+            Err(error) => {
+                tracing::error!(error = ?error, "could not delete a partly invited agent's account");
+                "kept"
+            }
+        };
+        tracing::Span::current().record("outcome", outcome);
+    }
+
+    /// What a failed invite gave the agent beyond its account: its keys,
+    /// mailbox and repository.
+    async fn undo_holdings(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        undo: &Undo,
+    ) -> Result<(), TeamAgentError> {
         if undo.credentials {
-            let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
-                tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
-            });
-            let _ = self
-                .repository
+            self.api_keys.revoke_all(agent).await?;
+            self.repository
                 .set_browser_network_key(agent, None)
                 .await
-                .inspect_err(|error| {
-                    tracing::error!(error = ?error, "could not revoke a partly invited agent's browser network key");
-                });
+                .map_err(TeamAgentError::internal)?;
             self.release_mailbox(agent).await;
         }
         if undo.repo {
-            let _ = self.repos.delete(agent).await.inspect_err(|error| {
-                tracing::error!(error = ?error, "could not delete a partly invited agent's repository");
-            });
+            self.repos.delete(agent).await?;
         }
-        if undo.joined_team {
-            let _ = self
-                .membership
-                .undo_add_agent(receipt, agent)
-                .await
-                .inspect_err(|error| {
-                    tracing::error!(error = ?error, "could not take a partly invited agent off its team");
-                });
-        }
-        let _ = self
-            .repository
-            .delete_account(agent)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(error = ?error, "could not delete a partly invited agent's account");
-            });
+        Ok(())
     }
 
     /// The agent's account, recorded in `undo`; the rest of the invite runs
@@ -874,14 +894,36 @@ where
     }
 
     #[tracing::instrument(
+        name = "team_agents.update_own",
+        skip_all,
+        fields(
+            team_id = %receipt.entity().entity_id,
+            agent_user_id = tracing::field::Empty,
+            rename = request.name.is_some(),
+            picture = request.avatar_url.is_some(),
+            portrait = matches!(request.portrait, Some(Some(_))),
+            job_description = request.job_description.is_some(),
+        ),
+        err
+    )]
+    async fn update_own(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+        request: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.change_own_profile(receipt, request).await
+    }
+
+    #[tracing::instrument(
         name = "team_agents.agent_online",
         skip_all,
-        fields(team_id = %receipt.entity().entity_id, agent_user_id = tracing::field::Empty, computer_id = tracing::field::Empty, first = tracing::field::Empty),
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = tracing::field::Empty, computer_id = tracing::field::Empty, first = tracing::field::Empty, retired_keys = tracing::field::Empty),
         err
     )]
     async fn agent_online(
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
+        presented_key: Option<AgentApiKey>,
     ) -> Result<(), TeamAgentError> {
         let agent = acting_user(&receipt)?;
         let team_id = team_id(&receipt)?;
@@ -906,6 +948,14 @@ where
         }
         let first = record.first_online_at.is_none();
         span.record("first", first);
+
+        // A run on a redelivered environment reports with its new key: the
+        // keys it replaced stop working now that the agent holds it. Failing
+        // fails the report, which the agent repeats until it is taken.
+        if let Some(key) = &presented_key {
+            let retired = self.api_keys.retire_superseded(&agent, key).await?;
+            span.record("retired_keys", retired);
+        }
 
         // Every report tells the computer, which is idempotent: a computer
         // whose agent was first stamped online before the computer recorded
@@ -950,151 +1000,23 @@ where
         computer_id: ComputerId,
         generation: EnrollmentGeneration,
     ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
-        let Some(agent) = self
-            .computers
-            .agent_of(computer_id)
+        self.issue(computer_id, generation, EarlierKeys::Revoked)
             .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not read the computer's agent");
-                AgentEnrollmentError::IssuanceFailed
-            })?
-        else {
-            return Ok(None);
-        };
-        tracing::Span::current().record(
-            "agent_user_id",
-            tracing::field::display(agent_credentials::telemetry_id(agent.as_ref())),
-        );
-        let record = self
-            .repository
-            .get(&agent)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.redeliver_enrollment",
+        skip(self),
+        fields(agent_user_id = tracing::field::Empty),
+        err
+    )]
+    async fn redeliver_enrollment(
+        &self,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
+        self.issue(computer_id, generation, EarlierKeys::KeptUntilOnline)
             .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not read the agent");
-                AgentEnrollmentError::IssuanceFailed
-            })?
-            .ok_or(AgentEnrollmentError::NotFound)?;
-
-        // A computer being removed may still redial before the seat goes: no
-        // fresh key or repository for it, or they would outlive the release.
-        let state = self
-            .computers
-            .state(record.team_id, computer_id)
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not read the computer's state");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
-        if state == ComputerState::Released {
-            tracing::info!("the computer is released; enrolling without its agent");
-            return Ok(None);
-        }
-
-        // With the rollout off for the agent's creator (as its brain checks
-        // it), the computer enrolls as a plain one: no fresh key or repo
-        // token, no agent environment, so the agent doesn't start.
-        if !agent_credentials::agent_teammates_enabled(&self.creators, self.flags.as_ref(), &agent)
-            .await
-        {
-            tracing::warn!(
-                "agent teammates are off for this agent (its creator's rollout); enrolling without it"
-            );
-            return Ok(None);
-        }
-
-        // Each guest creation gets fresh credentials; the previous ones stop
-        // working, so a lost earlier guest can no longer act as the agent.
-        let api_key = self.api_keys.mint(&agent).await.map_err(|error| {
-            tracing::error!(error = ?error, "could not mint the agent's API key");
-            AgentEnrollmentError::IssuanceFailed
-        })?;
-        // The computer's own credential for its browser network, which the
-        // agent never sees; it replaces the last guest's.
-        let browser_network_key = BrowserNetworkKey::mint();
-        self.repository
-            .set_browser_network_key(&agent, Some(browser_network_key.hash()))
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not store the computer's browser network key");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
-        let repo = self
-            .repos
-            .create(&agent, record.team_id, &record.persona_seed)
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not prepare the agent's repository");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
-
-        // A release while these were issued (the agent removed, or a second
-        // failed first start) may have revoked the agent's credentials
-        // before they existed: revoke the key again and void the repo token
-        // by issuing one nobody gets, as removing an agent does. The
-        // repository stays: a removal keeps it, and a take-back deletes it.
-        if self.released(record.team_id, computer_id).await? {
-            self.api_keys.revoke_all(&agent).await.map_err(|error| {
-                tracing::error!(error = ?error, "could not revoke a released computer's agent key");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
-            self.repository
-                .set_browser_network_key(&agent, None)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not revoke a released computer's browser network key");
-                    AgentEnrollmentError::IssuanceFailed
-                })?;
-            self.repos
-                .create(&agent, record.team_id, &record.persona_seed)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not void a released computer's repo token");
-                    AgentEnrollmentError::IssuanceFailed
-                })?;
-            return Ok(None);
-        }
-
-        let mut values = BTreeMap::new();
-        for (key, value) in self.environment.environment().map_err(|error| {
-            tracing::error!(error = ?error, "could not resolve the agent's addresses");
-            AgentEnrollmentError::IssuanceFailed
-        })? {
-            env_entry(&mut values, key, value)?;
-        }
-        env_entry(&mut values, env_keys::API_KEY, api_key.expose().to_owned())?;
-        env_entry(
-            &mut values,
-            env_keys::ANTHROPIC_AUTH_TOKEN,
-            api_key.expose().to_owned(),
-        )?;
-        env_entry(
-            &mut values,
-            env_keys::AGENT_USER_ID,
-            agent.as_ref().to_owned(),
-        )?;
-        env_entry(
-            &mut values,
-            env_keys::AGENT_NAME,
-            record.persona_seed.name.clone(),
-        )?;
-        env_entry(&mut values, env_keys::TEAM_ID, record.team_id.to_string())?;
-        env_entry(&mut values, env_keys::COMPUTER_ID, computer_id.to_string())?;
-        env_entry(&mut values, env_keys::REPO_URL, repo.url)?;
-        env_entry(
-            &mut values,
-            env_keys::REPO_TOKEN,
-            repo.token.expose().to_owned(),
-        )?;
-        let env = AgentEnv::new(values).map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
-        tracing::info!(generation = generation.get(), "issued agent enrollment");
-
-        Ok(Some(AgentEnrollment {
-            agent_user_id: agent,
-            env,
-            // Beside the environment, never in it: an older harness forwards
-            // the environment whole, which an older image hands the agent.
-            browser_network_key: Some(AgentSecret::new(browser_network_key.expose().to_owned())),
-        }))
     }
 }
 

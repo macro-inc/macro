@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT ON (computer_id) computer_id, id\n            FROM agent_runtime_update\n            WHERE channel = $1 AND release_version = $2 AND computer_id = ANY($3)\n            ORDER BY computer_id, id DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "computer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7098b54c7ad03dfef51b8d043e8ea74048a038dd9d67500152f1d6624bd17503"
+}

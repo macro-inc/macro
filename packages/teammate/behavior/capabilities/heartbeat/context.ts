@@ -12,10 +12,12 @@ import { dirname, join as joinPath } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
 import type { Bucket } from '../../context/state.ts';
 import { limits, owner, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
-import type { Held } from './repository.ts';
+import { remoteHandler, routeName, scriptGit } from './remote.ts';
+import { agentGit, type Git, type Held } from './repository.ts';
 import type { StuckCheck } from './stuck.ts';
 
 /** What other areas hand the heartbeat when the behavior is composed. */
@@ -34,6 +36,12 @@ export type Extras = {
    * when the agent is next started.
    */
   readonly restart?: () => Promise<void>;
+  /**
+   * What a restart would cut off: each says, in a few words, what of its
+   * area is running (wakes, a call), or undefined when nothing is. The
+   * restart onto landed code waits for all of them (`idle-restart.ts`).
+   */
+  readonly busy?: readonly (() => Promise<string | undefined>)[];
 };
 
 /** A lock that other processes respect, and that the system drops if its holder dies. */
@@ -100,6 +108,45 @@ const tree: Tree = {
   },
 };
 
+/**
+ * Git in the live checkout, as the agent: its identity from its settings,
+ * never git config. In a script's process, what reaches the remote goes to
+ * the agent's process (`remote.ts`): only that one can read the
+ * credentials the remote takes.
+ */
+export const gitOf = (base: Base): Git => {
+  const local = agentGit(base);
+  const side = base.side;
+  if (side.kind === 'script')
+    return scriptGit({
+      local,
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+      trace: base.trace,
+    });
+  side.serve(
+    routeName,
+    remoteHandler({
+      git: local,
+      remote: settings.remote,
+      main: settings.main,
+      trace: base.trace,
+    })
+  );
+  return local;
+};
+
+/** HEAD's SHA, or undefined when git can't say. */
+const headOf = async (git: Git): Promise<string | undefined> => {
+  try {
+    const parsed = await git(['rev-parse', '--verify', '-q', 'HEAD']);
+    return parsed.code === 0 ? parsed.stdout.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   const { state, clock, join, config } = base;
   const worktrees = join(config.root, settings.worktrees);
@@ -114,10 +161,13 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   // The checks a tick decided on: a source of their own, so each wakes as
   // its own event, with its own short profile.
   const checks = channel<StuckCheck>('dependent');
+  const git = gitOf(base);
   return behavior<Base>()
     .decorate({
       stuckChecks: { push: checks.push },
       heartbeat: {
+        /** Git in the live checkout, as the agent (`gitOf`). */
+        git,
         paths: paths({ state, join }),
         /** The state directory and its buckets. */
         stateRoot: dirname(memory),
@@ -138,6 +188,20 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
         sections: extras.sections ?? [],
         prune: extras.prune ?? [],
         restart: extras.restart,
+        busy: extras.busy ?? [],
+        /** When this process started: a landing before it is already running. */
+        startedAt: clock.now(),
+        /**
+         * The HEAD this process booted on, read as it starts: in the agent's
+         * supervised process, the launcher's `boot-head`, written just before
+         * it started this one. Undefined elsewhere, or when HEAD can't be read.
+         */
+        booted:
+          base.side.kind === 'agent' && extras.restart !== undefined
+            ? headOf(git)
+            : Promise.resolve(undefined),
+        /** The last reason a pending restart waited, so a wait is logged once. */
+        restartSaid: new Map<'wait', string>(),
         /** Why the tick that is running now woke the agent. Undefined between ticks. */
         awake: new Map<'reason', string>(),
       },

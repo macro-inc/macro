@@ -8,13 +8,21 @@ import { Show } from 'solid-js';
  * holds a Macro credential the session has replaced, so its Macro tools are
  * refused until macrod restarts it, which it does before a prompt that finds
  * the agent idle. The live region stays mounted above the composer so the
- * notice is announced when it appears.
+ * notice is announced when it appears, and uses `sr-only` while empty so it
+ * takes no flex gap when inactive.
  */
 export function StaleRuntimeCredentialNotice(props: { stale: boolean }) {
   return (
-    <div role="status" aria-live="polite" data-runtime-credential-stale>
+    <div
+      role="status"
+      aria-live="polite"
+      class={props.stale ? undefined : 'sr-only'}
+    >
       <Show when={props.stale}>
-        <div class="flex min-h-8 min-w-0 items-center px-1">
+        <div
+          class="flex min-h-8 min-w-0 items-center px-1"
+          data-runtime-credential-stale
+        >
           <Tooltip
             label={t('localRuntime.staleCredentialHint')}
             as="span"

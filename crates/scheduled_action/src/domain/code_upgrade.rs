@@ -8,16 +8,18 @@
 //! rewritten: unreviewed code must not act under their name, so the routine
 //! is paused for them with its code as it was.
 
+use ai_usage::RoutineUsage;
 use anyhow::{Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use routine_program::{CodeIdentity, RoutineProgram, SdkFingerprint};
+use routine_program::{CodeIdentity, RoutineProgram, SdkFingerprint, Step, SubRoutineId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use super::models::ScheduledAction;
+use super::nul_characters::nul_in_task;
 use super::ports::{CodeRun, CodeUpgrades, RoutineCode, ScheduledActionRepo, StepProblems};
 
 #[cfg(test)]
@@ -71,7 +73,8 @@ pub struct NeedsUpdate(pub String);
 /// `program`, with its code working against the current SDK and step
 /// contract: as it was, or rewritten and saved. Fails with [`NeedsUpdate`]
 /// when it can't be. `context` is what the run's code receives (`run`,
-/// `routine`, `trigger`); a rewrite is dry-run with it.
+/// `routine`, `trigger`); a rewrite is dry-run with it. A rewrite's AI is
+/// recorded against `run`, the run it is done for.
 #[tracing::instrument(name = "routine.code_upgrade", skip_all, fields(
     action_id = %action.id.map(|id| id.to_string()).unwrap_or_default(),
     outcome = tracing::field::Empty,
@@ -83,12 +86,13 @@ pub async fn current_code(
     action: &ScheduledAction,
     mut program: RoutineProgram,
     context: &Value,
+    run: Option<RoutineUsage>,
 ) -> Result<RoutineProgram> {
     let Some(version) = code.sdk() else {
         // Code steps fail on their own with the executor's reason.
         return Ok(program);
     };
-    if program.code_steps().is_empty() || program.sdk.as_ref() == Some(&version) {
+    if !program.has_code() || program.sdk.as_ref() == Some(&version) {
         return Ok(program);
     }
     let span = tracing::Span::current();
@@ -127,7 +131,11 @@ pub async fn current_code(
         span.record("outcome", "owner_identity");
         bail!(NeedsUpdate(reason))
     }
-    match rewrite(code, owner, action, program, &failing, context, &version).await {
+    match rewrite(
+        code, owner, action, program, &failing, context, &version, run,
+    )
+    .await
+    {
         Ok((program, task)) => {
             upgrades.save_rewrite(action, &version, &task).await?;
             span.record("outcome", "rewritten");
@@ -146,6 +154,10 @@ pub async fn current_code(
 
 /// The rewritten program and the task to save, or why not and the rewrite
 /// that failed, for the owner to review.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one upgrade's inputs, each used once; a struct would only rename them"
+)]
 async fn rewrite(
     code: &impl RoutineCode,
     owner: &MacroUserIdStr<'static>,
@@ -154,30 +166,37 @@ async fn rewrite(
     failing: &[StepProblems],
     context: &Value,
     version: &SdkFingerprint,
+    run: Option<RoutineUsage>,
 ) -> std::result::Result<(RoutineProgram, Value), (String, Option<Value>)> {
-    // Each step's own view of the outputs before it, for the model.
-    let outputs: Vec<String> = program
+    // Each step's own view of the outputs before it, for the model, by its
+    // sub-routine (none for the routine's own) and place among its code steps.
+    let outputs: Vec<(Option<SubRoutineId>, usize, String)> = program
         .check_files()
         .into_iter()
         .map(|file| {
-            file.source
+            let context = file
+                .source
                 .lines()
                 .rev()
                 .find(|line| line.starts_with("type StepContext = "))
                 .unwrap_or_default()
-                .to_owned()
+                .to_owned();
+            (file.sub_routine, file.index, context)
         })
         .collect();
-    // Which code steps, in program order, were rewritten.
+    // Which of the routine's own code steps, in program order, were rewritten.
     let mut rewritten = Vec::new();
     for (index, step) in program.code_steps_mut().into_iter().enumerate() {
-        let Some(failure) = failing.iter().find(|failure| failure.index == index) else {
+        let Some(failure) = failing
+            .iter()
+            .find(|failure| failure.sub_routine.is_none() && failure.index == index)
+        else {
             rewritten.push(false);
             continue;
         };
-        let steps = outputs.get(index).map(String::as_str).unwrap_or_default();
+        let steps = step_context(&outputs, None, index);
         let source = code
-            .rewrite(owner, step, steps, &failure.problems)
+            .rewrite(owner, step, steps, &failure.problems, run)
             .await
             .map_err(|reason| {
                 (
@@ -191,9 +210,48 @@ async fn rewrite(
         step.source = source;
         rewritten.push(true);
     }
+    // A sub-routine's steps are rewritten the same way; they run only once
+    // spawned, so the type check stands for them.
+    for definition in &mut program.sub_routines {
+        let id = definition.id.clone();
+        let code_steps = definition.steps.iter_mut().filter_map(|step| match step {
+            Step::Code(code) => Some(code),
+            Step::Agent(_) => None,
+        });
+        for (index, step) in code_steps.enumerate() {
+            let Some(failure) = failing.iter().find(|failure| {
+                failure.sub_routine.as_ref() == Some(&id) && failure.index == index
+            }) else {
+                continue;
+            };
+            let steps = step_context(&outputs, Some(&id), index);
+            step.source = code
+                .rewrite(owner, step, steps, &failure.problems, run)
+                .await
+                .map_err(|reason| {
+                    (
+                        format!(
+                            "\"{}\" in sub-routine `{id}` doesn't work with Macro's current SDK, and it couldn't be updated: {reason}",
+                            step.title.trim()
+                        ),
+                        None,
+                    )
+                })?;
+        }
+    }
     program.assign_step_ids();
     program.sdk = Some(version.clone());
     let task = task_with(&action.task, &program).map_err(|error| (error.to_string(), None))?;
+    // The store can't hold the rewrite, nor keep it for review.
+    if let Some(place) = nul_in_task(&task) {
+        return Err((
+            format!(
+                "The routine's code was updated for Macro's current SDK, but the update can't \
+                 be saved: {place} contains a NUL character (U+0000)"
+            ),
+            None,
+        ));
+    }
     let failed = |reason: String| (reason, Some(task.clone()));
     // A rewrite keeps the step's knobs, so it must still read every one.
     if let Err(error) = program.validate() {
@@ -243,6 +301,7 @@ async fn rewrite(
                     dry_run: true,
                     acts_as: program.code_identity(),
                     routine_id,
+                    run: None,
                 },
             )
             .await;
@@ -256,18 +315,46 @@ async fn rewrite(
     Ok((program, task))
 }
 
-/// `task` with `program`'s steps and recorded SDK, keeping everything else.
+/// The `type StepContext` line of one code step's check file.
+fn step_context<'a>(
+    outputs: &'a [(Option<SubRoutineId>, usize, String)],
+    sub_routine: Option<&SubRoutineId>,
+    index: usize,
+) -> &'a str {
+    outputs
+        .iter()
+        .find(|(id, at, _)| id.as_ref() == sub_routine && *at == index)
+        .map(|(_, _, context)| context.as_str())
+        .unwrap_or_default()
+}
+
+/// `task` with `program`'s steps, sub-routines and recorded SDK, keeping
+/// everything else.
 fn task_with(task: &Value, program: &RoutineProgram) -> Result<Value> {
     let mut task = task.clone();
     let Value::Object(fields) = &mut task else {
         bail!("a routine with code steps has an object task");
     };
     fields.insert("steps".into(), serde_json::to_value(&program.steps)?);
+    if !program.sub_routines.is_empty() {
+        fields.insert(
+            "sub_routines".into(),
+            serde_json::to_value(&program.sub_routines)?,
+        );
+    }
     fields.insert("sdk".into(), serde_json::to_value(&program.sdk)?);
     Ok(task)
 }
 
+/// `reason` as it is kept for the owner: at most [`MAX_REASON_CHARS`], with
+/// each NUL character replaced, since the store can't hold one and a dry
+/// run's error can quote one the code made.
 fn bounded(reason: String) -> String {
+    let reason = if reason.contains('\0') {
+        reason.replace('\0', "\u{FFFD}")
+    } else {
+        reason
+    };
     match reason.char_indices().nth(MAX_REASON_CHARS - 1) {
         Some((end, _)) => format!("{}…", &reason[..end]),
         None => reason,
@@ -378,7 +465,9 @@ pub async fn sweep(
             };
             let owner = action.owner_user()?.clone();
             let context = sweep_context(&action, &owner);
-            match current_code(code, upgrades, &owner, &action, program, &context).await {
+            // Upkeep outside any run, still recorded against the routine.
+            let usage = action.usage(None);
+            match current_code(code, upgrades, &owner, &action, program, &context, usage).await {
                 Ok(_) => done.upgraded += 1,
                 Err(error) if error.downcast_ref::<NeedsUpdate>().is_some() => done.waiting += 1,
                 Err(error) => return Err(error),

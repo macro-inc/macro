@@ -159,7 +159,8 @@ export function getExpiresAt(token: string) {
 
 // Promise to track ongoing refresh operations to prevent multiple concurrent refreshes
 let ongoingRefresh: Promise<string | null> | null = null;
-async function getAccessToken(): Promise<string | null> {
+/** Read or refresh the signed-in person's FusionAuth session token. */
+export async function getPersonalAccessToken(): Promise<string | null> {
   const data = accessTokenData();
   if (!data) {
     return null;
@@ -179,6 +180,9 @@ async function getAccessToken(): Promise<string | null> {
           accessToken,
           refreshToken,
         });
+        // A sign-out or sign-in replaced the tokens meanwhile: storing these
+        // would bring back the account this refresh started from.
+        if (accessTokenData()?.refreshToken !== refreshToken) return null;
 
         if (result.isOk()) {
           // After successful refresh, get the updated access token from storage
@@ -367,14 +371,12 @@ export const authServiceClient = {
     );
   },
   async logout() {
-    // The server only ends the sign-in it can authenticate, so an expired
-    // access token is refreshed first; otherwise the next native sign-in
-    // would quietly reuse this account's single sign-on session.
-    const result = await fetchWithAuth<EmptyResponse>(`${authHost}/logout`, {
-      method: 'POST',
-    });
+    // A plain request, never refreshed: sign-out suspends refreshes, and the
+    // server ends this account's single sign-on sessions from its access
+    // token cookie even once it has expired. `endServerSession` refreshes
+    // and retries once if an older server answers 401.
     setAccessTokenData(null);
-    return result;
+    return authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' });
   },
   async getUserInfo() {
     return (
@@ -576,7 +578,7 @@ export const authServiceClient = {
     ).map((result) => result);
   },
   async macroApiToken() {
-    const accessToken = await getAccessToken();
+    const accessToken = await getPersonalAccessToken();
     if (!accessToken) {
       Telemetry.warn('No access token found, fetching with cookies');
       return authApiFetch<MacroApiTokenResponse>('/jwt/macro_api_token');

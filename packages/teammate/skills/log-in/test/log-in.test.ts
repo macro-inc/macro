@@ -75,6 +75,10 @@ const start: readonly Recorded[] = [
     where: 'the password field',
     result: password,
   },
+  {
+    call: 'mailbox.expect',
+    expected: { fromDomain: 'linear.app', until: '2026-12-01T12:30:00.000Z' },
+  },
 ];
 const submit = {
   goal: 'Submit the sign-in form; stop when you are signed in, or when it asks for a code.',
@@ -198,6 +202,31 @@ test('fails when the site still shows the password field', async () => {
     ])
   );
   expect(replayed.ran.outcome).toMatchObject({
+    kind: 'failed',
+    error: 'not signed in: the page still has a "password" field',
+  });
+
+  // The fast loop hands a cleared password field back rather than call it
+  // done: still a refused password, never a wait for a code.
+  const handedBack = await replay(
+    skills,
+    recording([
+      ...start,
+      {
+        call: 'subgoal',
+        request: submit,
+        result: secret(password, 'a password field is still empty'),
+      },
+      { call: 'page', result: password },
+      {
+        call: 'verify',
+        claim: 'signed in',
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
+        page: password,
+      },
+    ])
+  );
+  expect(handedBack.ran.outcome).toMatchObject({
     kind: 'failed',
     error: 'not signed in: the page still has a "password" field',
   });

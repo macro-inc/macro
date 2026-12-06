@@ -9,12 +9,12 @@ export function crmMentionLookup(
   deps: Pick<CrmRecordDependencies, 'storage'>
 ): CrmMentionLookup<ResultError<FetchWithTokenErrorCode>[]> {
   return {
-    contactByEmail: (email) =>
-      new ResultAsync(deps.storage.getContactByEmail({ email })).map(
+    contactByEmail: (email, signal) =>
+      new ResultAsync(deps.storage.getContactByEmail({ email, signal })).map(
         ({ contact }) => contact?.id
       ),
-    companyByDomain: (domain) =>
-      new ResultAsync(deps.storage.getCompanyByDomain({ domain })).map(
+    companyByDomain: (domain, signal) =>
+      new ResultAsync(deps.storage.getCompanyByDomain({ domain, signal })).map(
         ({ company }) => company?.id
       ),
   };

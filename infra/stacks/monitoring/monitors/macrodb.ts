@@ -1,11 +1,25 @@
 // MacroDB (macro-db-prod and its read replica) health.
 //
 // Thresholds come from two weeks of 5-minute data before the October overload.
-// Monitors on CloudWatch metrics also exist in Grafana
-// (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); change both together.
-// Grafana pages on-call for those through GoAlert, so they only notify here.
+// Monitors on CloudWatch metrics, except the storage forecast, also exist
+// in Grafana (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix);
+// change both together.
+// Grafana pages on-call for the ones marked `pages` there, through GoAlert, so
+// they only notify here.
 import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
+
+// Used bytes (allocated less free) against the instances' storage autoscaling
+// cap, not free bytes: each autoscale step raised free space and reset a
+// free-bytes forecast (it fired on 2026-12-01 between resizes and went quiet
+// after them while usage kept growing). Used bytes run on through a resize.
+// `MAX_ALLOCATED_BYTES` is `MaxAllocatedStorage` (10,000 GiB) for both
+// instances, from `aws rds describe-db-instances` on 2026-12-05 and
+// infra/stacks/macrodb/Pulumi.prod.yaml; change it with that cap. Reaching it
+// stops autoscaling, and the disk then fills. Datadog only: Grafana has no
+// allocated-storage series.
+const MAX_ALLOCATED_BYTES = 10_000 * 1024 ** 3;
+const USED_SHARE_OF_CAP = `(avg:aws.rds.total_storage_space{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier} - avg:aws.rds.free_storage_space{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier}) / ${MAX_ALLOCATED_BYTES}`;
 
 // One graph per monitor below, titled like it, with its thresholds.
 const dashboard = new datadog.Dashboard('macrodb-alerts', {
@@ -51,6 +65,11 @@ const dashboard = new datadog.Dashboard('macrodb-alerts', {
           'avg:aws.rds.cpuutilization{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier}',
         critical: '85',
         warning: '70',
+      }),
+      thresholdGraph({
+        title: 'macro-db-prod CPU saturated',
+        query: 'avg:aws.rds.cpuutilization{dbinstanceidentifier:macro-db-prod}',
+        critical: '90',
       }),
       thresholdGraph({
         title: 'macro-db-prod disk read latency high',
@@ -157,10 +176,10 @@ const dashboard = new datadog.Dashboard('macrodb-alerts', {
         warning: '1500000000000',
       }),
       thresholdGraph({
-        title: 'macro-db-prod free storage forecast to run low within a week',
-        query:
-          "forecast(min:aws.rds.free_storage_space{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier}, 'linear', 1)",
-        critical: '500000000000',
+        title:
+          'macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks',
+        query: `forecast(${USED_SHARE_OF_CAP}, 'linear', 1)`,
+        critical: '0.9',
       }),
     ]),
   ],
@@ -227,6 +246,25 @@ prodMonitor('macrodb-cpu', {
   pages: false,
   description:
     '{{dbinstanceidentifier.name}} CPU averaged {{value}}% over 15 minutes. Normal peaks are about 30%.',
+  dashboard: dashboard.url,
+  runbook: 'docs/runbooks/macrodb.md#load',
+});
+
+// A heads-up beside macrodb-cpu's 15-minute page: every minute of five above
+// 90%. Grafana's copy is the fast one; this one evaluates 15 minutes late.
+prodMonitor('macrodb-primary-cpu-saturated', {
+  title: 'macro-db-prod CPU saturated',
+  service: 'macro-db-prod',
+  query:
+    'min(last_5m):avg:aws.rds.cpuutilization{dbinstanceidentifier:macro-db-prod} > 90',
+  monitorThresholds: { critical: '90', criticalRecovery: '80' },
+  requireFullWindow: true,
+  // Datadog's AWS crawl lands CloudWatch points minutes late; a full window
+  // needs them all.
+  evaluationDelay: 900,
+  pages: false,
+  description:
+    'macro-db-prod CPU has been above 90% every minute for five minutes ({{value}}% at the lowest). Its one-minute p99 is about 22%; the November 9 overload held 98% for an hour. The 15-minute CPU monitor follows if it lasts.',
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/macrodb.md#load',
 });
@@ -323,16 +361,16 @@ prodMonitor('macrodb-free-storage', {
   runbook: 'docs/runbooks/macrodb.md#storage',
 });
 
-// Datadog only: Grafana alerting has no forecast function.
+// Constants and why: MAX_ALLOCATED_BYTES at the top of this file.
 prodMonitor('macrodb-free-storage-forecast', {
-  title: 'macro-db-prod free storage forecast to run low within a week',
+  title:
+    'macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks',
   service: 'macro-db-prod',
-  query:
-    "min(next_1w):forecast(min:aws.rds.free_storage_space{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier}, 'linear', 1, interval='60m', history='1w', model='default') <= 500000000000",
-  monitorThresholds: { critical: '500000000000' },
+  query: `max(next_2w):forecast(${USED_SHARE_OF_CAP}, 'linear', 1, interval='60m', history='1w', model='default') >= 0.9`,
+  monitorThresholds: { critical: '0.9' },
   pages: false,
   description:
-    'At the current write rate {{dbinstanceidentifier.name}} drops below 500 GB free within a week. Find what started writing; recent growth was 100-200 GB a day.',
+    "At the last week's growth, {{dbinstanceidentifier.name}} uses 90% of its 10,000 GiB autoscaling cap within two weeks; at the cap autoscaling stops and the disk fills. It was about 51% on 2026-12-05, growing about 110 GB a day. Find what is writing, or raise MaxAllocatedStorage in infra/stacks/macrodb (and MAX_ALLOCATED_BYTES here).",
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/macrodb.md#storage',
 });

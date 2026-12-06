@@ -296,10 +296,14 @@ pub struct EntityFilterAst {
 }
 
 impl EntityFilterAst {
-    /// Read every DATE range Soup evaluates in the viewer's `zone`, or by
-    /// instant without one, replacing whatever zone the filter carried (a
-    /// continuation cursor holds the one its first page was read in).
+    /// Read every DATE range and initiative due-date bound Soup evaluates in
+    /// the viewer's `zone`, or by instant without one, replacing whatever
+    /// zone the filter carried (a continuation cursor holds the one its first
+    /// page was read in).
     pub fn with_whole_days_in(mut self, zone: Option<&properties::WholeDayZone>) -> Self {
+        self.initiative_filter = self
+            .initiative_filter
+            .map(|tree| Arc::new(tree.map_literals(|literal| literal.with_whole_days_in(zone))));
         self.properties_filter = self
             .properties_filter
             .map(|tree| Arc::new(tree.map_literals(|literal| literal.with_whole_days_in(zone))));

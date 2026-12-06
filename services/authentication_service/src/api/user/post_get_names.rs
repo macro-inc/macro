@@ -49,10 +49,11 @@ async fn lookup_names(
     ctx: &ApiContext,
     req: PostGetNamesRequestBody,
 ) -> Result<Response, Response> {
-    let user_names = get_user_names(&ctx.db, &req.user_ids).await.map_err(|e| {
+    let mut user_names = get_user_names(&ctx.db, &req.user_ids).await.map_err(|e| {
         tracing::error!(error=?e, "failed to update user name");
         (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
     })?;
+    ctx.shown_emails.fill(&mut user_names).await;
 
     Ok((StatusCode::OK, Json(UserNames { names: user_names })).into_response())
 }

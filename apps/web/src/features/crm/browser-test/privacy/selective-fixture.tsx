@@ -1,6 +1,5 @@
 import '@fontsource-variable/inter';
 import { ViewShell } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SettingsSidebar } from '@app/features/settings/components/settings-sidebar';
 import { MobileSettingsSheet } from '@app/features/settings/MobileSettingsSheet';
 import { SettingsPage } from '@app/features/settings/primitives';
@@ -12,6 +11,7 @@ import { queryClient, queryPersistence } from '@queries/client';
 import { crmProtectedQueryKey } from '@queries/crm-cache-scope';
 import { previewKeys } from '@queries/preview/keys';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import {
   MailboxRemovalSettings,
@@ -20,7 +20,12 @@ import {
 import { CrmEmailPrivacySettings } from '../../views/email-privacy';
 import { finishPolicyRead, policyCalls } from './policy-adapter';
 import { finishPrivacyRead, lastChange, lastToast } from './preview-adapters';
-import { failReads, releaseRestore, removalCalls } from './removal-adapter';
+import {
+  failReads,
+  releaseCount,
+  releaseRestore,
+  removalCalls,
+} from './removal-adapter';
 
 applyTheme('macro-light');
 for (const [id, type, name] of [
@@ -44,7 +49,7 @@ export function SelectiveSettingsFixture() {
   const [trashRemoval, setTrashRemoval] = createSignal<string>();
   const params = new URLSearchParams(location.search);
   const content = () => (
-    <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
+    <Suspense fallback={<Skeleton.Pane label="Loading" />}>
       <Show when={params.has('retirement')}>
         <Button
           onClick={async () => {
@@ -65,6 +70,9 @@ export function SelectiveSettingsFixture() {
       </Show>
       <Show when={params.has('restore-held')}>
         <Button onClick={releaseRestore}>Finish restore</Button>
+      </Show>
+      <Show when={params.has('count-held')}>
+        <Button onClick={releaseCount}>Finish count</Button>
       </Show>
       <Show
         when={trashRemoval()}

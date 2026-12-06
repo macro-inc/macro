@@ -27,6 +27,7 @@ import { useForwardEventEmail } from '@app/features/calendar-view/components/use
 import { useOpenEventComposer } from '@app/features/calendar-view/components/use-open-event-composer';
 import { copyCalendarEventMention } from '@app/features/calendar-view/copy-event-mention';
 import { downloadCalendarEventIcs } from '@app/features/calendar-view/download-event-ics';
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
@@ -59,6 +60,8 @@ interface SelectedEventDetailsProps {
   boundary: HTMLElement;
   anchor: Accessor<HTMLElement | undefined>;
   event: Accessor<CalendarEvent | undefined>;
+  /** Changes only when someone chooses another event, not when it is replaced. */
+  selection: Accessor<number | undefined>;
   timeFormat: Accessor<CalendarTimeFormat>;
   onClose: () => void;
 }
@@ -66,9 +69,10 @@ interface SelectedEventDetailsProps {
 /**
  * Renders selected event details in a mobile drawer or anchored popover.
  *
- * Both are keyed on the stable event id — not the view model's object
- * identity — so optimistic cache writes and refetches update them in place
- * instead of remounting them (which would close their dialogs). When the
+ * Both are keyed on the selection — not the event's id or the view model's
+ * object identity — so optimistic cache writes, refetches, a created event's
+ * server copy and a move made elsewhere update them in place instead of
+ * remounting them (which would close their dialogs and drop focus). When the
  * event leaves the cache entirely (e.g. deleted from another tab) the
  * overlay closes rather than lingering on stale data.
  */
@@ -80,42 +84,35 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
           (calendar) => calendar.id === reminderCalendarIdOf(event)
         )?.defaultReminders
       : undefined;
-  const popoverSelection = createMemo(
-    () => {
-      const event = props.event();
-      const anchor = props.anchor();
-
-      return event && anchor ? { anchor, eventId: event.id } : undefined;
-    },
-    undefined,
-    {
-      equals: (previous, next) =>
-        previous?.anchor === next?.anchor &&
-        previous?.eventId === next?.eventId,
-    }
+  const popoverSelection = createMemo(() =>
+    props.anchor() && props.event() ? props.selection() : undefined
   );
-  const drawerSelection = createMemo(() => props.event()?.id, undefined, {
-    equals: (previous, next) => previous === next,
-  });
+  const drawerSelection = createMemo(() =>
+    props.event() ? props.selection() : undefined
+  );
 
   return (
     <Show
       when={isMobile()}
       fallback={
         <Show keyed when={popoverSelection()}>
-          {(selected) => (
+          {(_eventId) => (
             <Show when={props.event()}>
               {(currentEvent) => (
-                <EventDetailsPopover
-                  boundary={props.boundary}
-                  anchor={selected.anchor}
-                  event={currentEvent()}
-                  timeFormat={props.timeFormat()}
-                  defaultReminders={defaultReminders(currentEvent())}
-                  onOpenChange={(open) => {
-                    if (!open) props.onClose();
-                  }}
-                />
+                <Show when={props.anchor()}>
+                  {(anchor) => (
+                    <EventDetailsPopover
+                      boundary={props.boundary}
+                      anchor={anchor()}
+                      event={currentEvent()}
+                      timeFormat={props.timeFormat()}
+                      defaultReminders={defaultReminders(currentEvent())}
+                      onOpenChange={(open) => {
+                        if (!open) props.onClose();
+                      }}
+                    />
+                  )}
+                </Show>
               )}
             </Show>
           )}
@@ -166,15 +163,15 @@ function EveryoneElseDeclinedNotice(props: {
         </span>
         <div class="flex min-w-0 flex-col gap-4">
           <div role="status" class="font-medium text-ink">
-            Everyone else declined this event
+            {t('calendar.everyoneElseDeclined')}
           </div>
           <Show when={props.canEdit}>
             <div class="flex justify-end gap-1">
               <Button variant="ghost" size="sm" onClick={props.onDelete}>
-                Delete
+                {t('common.delete')}
               </Button>
               <Button variant="primary" size="sm" onClick={props.onReschedule}>
-                Reschedule
+                {t('calendar.reschedule')}
               </Button>
             </div>
           </Show>
@@ -235,7 +232,7 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
           <div class="flex shrink-0 items-center justify-between gap-3 px-6 pb-4">
             <MobileDrawer.Close
               as={Button}
-              aria-label="Close event details"
+              aria-label={t('calendar.closeEventDetails')}
               variant="ghost"
               size="icon-md"
               class="size-11 rounded-full bg-control text-ink-muted"
@@ -245,8 +242,8 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
             <div class="flex items-center gap-1">
               <Show when={!props.event.teamProjection}>
                 <CopyButton
-                  aria-label="Copy event"
-                  tooltip="Copy event"
+                  aria-label={t('calendar.copyEvent')}
+                  tooltip={t('calendar.copyEvent')}
                   variant="ghost"
                   size="icon-md"
                   class="size-11 bg-control text-ink-muted"
@@ -254,8 +251,8 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
                   icon={<LinkIcon class="size-5 shrink-0" />}
                 />
                 <Button
-                  aria-label="Download .ics"
-                  tooltip="Download .ics"
+                  aria-label={t('calendar.downloadIcs')}
+                  tooltip={t('calendar.downloadIcs')}
                   variant="ghost"
                   size="icon-md"
                   class="size-11 bg-control text-ink-muted"
@@ -264,8 +261,8 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
                   <DownloadSimpleIcon class="size-5 shrink-0" />
                 </Button>
                 <Button
-                  aria-label="Forward by email"
-                  tooltip="Forward by email"
+                  aria-label={t('calendar.forwardByEmail')}
+                  tooltip={t('calendar.forwardByEmail')}
                   variant="ghost"
                   size="icon-md"
                   class="size-11 bg-control text-ink-muted"
@@ -276,8 +273,8 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
               </Show>
               <Show when={canEdit()}>
                 <Button
-                  aria-label="Edit event"
-                  tooltip="Edit event"
+                  aria-label={t('calendar.detailsEditEvent')}
+                  tooltip={t('calendar.detailsEditEvent')}
                   variant="ghost"
                   size="icon-md"
                   class="size-11 bg-control text-ink-muted"
@@ -357,31 +354,44 @@ function useDeleteEventDialog(props: {
 }) {
   const dialog = useImperativeDialog(DeleteEventDialog);
 
+  // Reads the event live: the details follow what replaces it, such as a
+  // move made elsewhere or a created event's server copy, with this open.
   const open = () =>
-    dialog.open({
+    dialog.open(() => ({
       event: props.event(),
       onDeleted: () => {
         dialog.close();
         props.onDeleted();
       },
-    });
+    }));
 
   return { open, isOpen: dialog.isOpen };
 }
 
 /** A snapshot is the viewer's own copy; deleting it leaves the meeting alone. */
 function deleteEventLabel(event: CalendarEvent) {
-  return event.isSnapshot ? 'Delete your copy' : 'Delete event';
+  return event.isSnapshot
+    ? t('calendar.deleteYourCopy')
+    : t('calendar.deleteEvent');
 }
 
-const DELETE_SCOPE_OPTIONS = [
-  { scope: 'this_event', label: 'This event' },
-  { scope: 'this_and_following', label: 'This and following events' },
-  { scope: 'all', label: 'All events' },
-] as const satisfies readonly {
+function deleteScopeOptions(): {
   scope: CalendarDeletionScope;
   label: string;
-}[];
+}[] {
+  return [
+    { scope: 'this_event', label: t('calendar.thisEvent') },
+    {
+      scope: 'this_and_following',
+      label: t('calendar.thisAndFollowingEvents'),
+    },
+    { scope: 'all', label: t('calendar.allEvents') },
+  ];
+}
+
+function reportDeleteFailure(error: Error) {
+  toast.failure(t('calendar.deleteEventFailed'), { subtext: error.message });
+}
 
 function DeleteEventDialog(
   props: ManagedDialogProps & {
@@ -395,13 +405,12 @@ function DeleteEventDialog(
   const [scope, setScope] = createSignal<CalendarDeletionScope>('this_event');
   const deleteEvent = useDeleteCalendarEventMutation({
     onSuccess: () => props.onDeleted(),
-    onError: (error) => {
-      toast.failure('Failed to delete event', { subtext: error.message });
-    },
+    onError: reportDeleteFailure,
   });
   const confirm = () => {
     const effectiveScope = isRecurring() ? scope() : 'all';
     deleteEvent.mutate({
+      onRefused: reportDeleteFailure,
       eventId: props.event.eventId,
       calendarId: props.event.calendarId,
       scope: effectiveScope,
@@ -414,15 +423,20 @@ function DeleteEventDialog(
     });
   };
 
-  const title = () => props.event.title || 'Untitled event';
+  const title = () => props.event.title || t('calendar.untitledEvent');
   const prompt = () => {
     if (props.event.isSnapshot) {
-      return `Delete your copy of “${title()}”? The shared event stays as it is.`;
+      return t('calendar.deleteYourCopyPrompt', { title: title() });
     }
-    const question = `${isRecurring() ? 'Remove' : 'Delete'} “${title()}”?`;
-    return eventEmailRecipients(props.event).length > 0
-      ? `${question} Guests will be notified.`
-      : question;
+    const notifies = eventEmailRecipients(props.event).length > 0;
+    if (isRecurring()) {
+      return notifies
+        ? t('calendar.removeEventPromptGuests', { title: title() })
+        : t('calendar.removeEventPrompt', { title: title() });
+    }
+    return notifies
+      ? t('calendar.deleteEventPromptGuests', { title: title() })
+      : t('calendar.deleteEventPrompt', { title: title() });
   };
 
   return (
@@ -432,6 +446,8 @@ function DeleteEventDialog(
       title={deleteEventLabel(props.event)}
       pending={deleteEvent.isPending}
       onDelete={confirm}
+      cancelLabel={t('common.cancel')}
+      deleteLabel={t('common.delete')}
     >
       <Show when={isRecurring()} fallback={<p>{prompt()}</p>}>
         <div class="flex flex-col gap-3">
@@ -439,9 +455,9 @@ function DeleteEventDialog(
           <RadioGroup
             value={scope()}
             onChange={(value) => setScope(value as CalendarDeletionScope)}
-            aria-label="Delete recurring event"
+            aria-label={t('calendar.deleteRecurringEvent')}
           >
-            <For each={DELETE_SCOPE_OPTIONS}>
+            <For each={deleteScopeOptions()}>
               {(option) => (
                 <RadioGroup.Item value={option.scope}>
                   <RadioGroup.ItemControl />
@@ -608,10 +624,14 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={
-                      pinned() ? 'Unpin event details' : 'Pin event details'
+                      pinned()
+                        ? t('calendar.unpinEventDetails')
+                        : t('calendar.pinEventDetails')
                     }
                     tooltip={
-                      pinned() ? 'Unpin event details' : 'Pin event details'
+                      pinned()
+                        ? t('calendar.unpinEventDetails')
+                        : t('calendar.pinEventDetails')
                     }
                     aria-pressed={pinned()}
                     onClick={() => {
@@ -624,8 +644,8 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                 </Show>
                 <Show when={!props.event.teamProjection}>
                   <CopyButton
-                    aria-label="Copy event"
-                    tooltip="Copy event"
+                    aria-label={t('calendar.copyEvent')}
+                    tooltip={t('calendar.copyEvent')}
                     variant="ghost"
                     size="icon-sm"
                     class="text-ink-muted"
@@ -633,8 +653,8 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     icon={<LinkIcon class="size-4 shrink-0" />}
                   />
                   <Button
-                    aria-label="Download .ics"
-                    tooltip="Download .ics"
+                    aria-label={t('calendar.downloadIcs')}
+                    tooltip={t('calendar.downloadIcs')}
                     variant="ghost"
                     size="icon-sm"
                     class="text-ink-muted"
@@ -643,8 +663,8 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     <DownloadSimpleIcon class="size-4 shrink-0" />
                   </Button>
                   <Button
-                    aria-label="Forward by email"
-                    tooltip="Forward by email"
+                    aria-label={t('calendar.forwardByEmail')}
+                    tooltip={t('calendar.forwardByEmail')}
                     variant="ghost"
                     size="icon-sm"
                     class="text-ink-muted"
@@ -655,8 +675,8 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                 </Show>
                 <Show when={canEdit()}>
                   <Button
-                    aria-label="Edit event"
-                    tooltip="Edit event"
+                    aria-label={t('calendar.detailsEditEvent')}
+                    tooltip={t('calendar.detailsEditEvent')}
                     variant="ghost"
                     size="icon-sm"
                     class="text-ink-muted"
@@ -680,8 +700,8 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                 {/* Kobalte names the button "Dismiss" unless it gets an aria-label. */}
                 <Popover.CloseButton
                   as={Button}
-                  aria-label="Close event details"
-                  tooltip="Close event details"
+                  aria-label={t('calendar.closeEventDetails')}
+                  tooltip={t('calendar.closeEventDetails')}
                   variant="ghost"
                   size="icon-sm"
                   class="rounded-md text-ink-muted"

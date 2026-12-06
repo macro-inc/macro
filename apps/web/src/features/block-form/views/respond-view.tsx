@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { usePending } from '@app/observability/flow';
 import {
   startUiOperation,
@@ -9,8 +8,9 @@ import ArrowLeft from '@icon/system/regular/arrow-left.svg';
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
 import CalendarCheck from '@icon/system/regular/calendar-check.svg';
 import PaperPlaneTilt from '@icon/system/regular/paper-plane-tilt.svg';
-import Spinner from '@icon/system/regular/spinner.svg';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createMemo,
   createUniqueId,
@@ -215,7 +215,7 @@ export function RespondView(props: {
     );
 
   return (
-    <div class={props.compact ? undefined : 'px-6'}>
+    <div class={props.compact ? undefined : 'px-6 touch:max-sm:px-4'}>
       <div
         ref={root}
         class={cn(
@@ -267,13 +267,13 @@ export function RespondView(props: {
                 footer={
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();
                     }}
                   >
-                    Try again
+                    Start over
                   </Button>
                 }
               />
@@ -294,27 +294,23 @@ export function RespondView(props: {
                 <Show when={step().preview}>
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();
                     }}
                   >
-                    Try again
+                    Start over
                   </Button>
                 </Show>
               </>
             )}
           </Match>
           <Match when={respond.view().kind === 'loading'}>
-            <div
-              class="flex flex-col gap-3"
-              aria-busy="true"
-              aria-label="Loading"
-            >
-              <ListSkeleton.Bar class="h-24 w-full rounded-xl" />
-              <ListSkeleton.Bar class="h-24 w-full rounded-xl" />
-            </div>
+            <Skeleton.Root label="Loading form" class="flex flex-col gap-3">
+              <Skeleton.Box radius="xl" class="h-24 w-full" />
+              <Skeleton.Box radius="xl" class="h-24 w-full" />
+            </Skeleton.Root>
           </Match>
           <Match
             when={(() => {
@@ -723,7 +719,7 @@ export function RespondView(props: {
                           when={answering().submitting}
                           fallback={<PaperPlaneTilt class="size-3.5" />}
                         >
-                          <Spinner class="size-3.5 animate-spin" />
+                          <Spinner size="sm" decorative class="size-3.5" />
                         </Show>
                         {respond.editing()
                           ? 'Update response'

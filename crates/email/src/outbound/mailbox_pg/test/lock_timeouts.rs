@@ -17,6 +17,7 @@ async fn a_page_commit_behind_a_share_locked_link_fails_fast_then_commits(db: Pg
         .claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
         .await
         .unwrap()
+        .into_lease()
         .unwrap();
 
     // A CRM contact population holds the link this way for its whole transaction.
@@ -175,7 +176,10 @@ async fn a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back(
         .await
         .unwrap();
     let before = backend(&tls).await;
-    let notifications = MailboxWatchNotifications::new(PgMailboxSync::new(tls.clone()));
+    let notifications = MailboxWatchNotifications::new(PgMailboxSync::new(
+        tls.clone(),
+        crate::domain::models::UserProvider::Outlook,
+    ));
 
     let mut population = db.begin().await.unwrap();
     sqlx::query!("SELECT id FROM email_links WHERE id=$1 FOR SHARE", link)

@@ -149,6 +149,164 @@
         }
       }
     },
+    "/email/agent-mailbox/expectations": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Expect mail from a domain until a time (at most an hour from now; later\nis cut to that): meanwhile automated mail from it or a subdomain (a\nsign-up's verification code from a no-reply sender) wakes the caller,\nwhich it otherwise never does. High-risk mail stays screened. Safe to\nrepeat; registering the domain again never shortens the wait.",
+        "operationId": "expect_agent_mailbox_mail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectMailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Expected until `until`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailExpectation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a domain, or `until` is past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many open expectations (`too_many_expectations`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/agent-mailbox/me/snapshots": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Snapshot a message in the caller's own mailbox for a card in a channel\nthe caller is in. The server reads the message and fills the snapshot;\nthe same message and channel answer the snapshot taken before (`200`).",
+        "operationId": "create_agent_mail_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMailSnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Taken before for this message and channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshotCreated"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Taken now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshotCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent teammate (`not_an_agent`), or not in the channel (`not_in_channel`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the caller's mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/agent-mailbox/messages": {
       "get": {
         "tags": ["Agent mailbox"],
@@ -557,6 +715,46 @@
         }
       }
     },
+    "/email/agent-mailbox/snapshots/{snapshotId}": {
+      "get": {
+        "tags": ["Agent mailbox"],
+        "summary": "One snapshot of an agent's mail, for a participant of the channel it was\nposted to; `404` for anyone else. Its fields are mail from outside Macro:\nuntrusted, and never more of the body than the excerpt.",
+        "operationId": "get_agent_mail_snapshot",
+        "parameters": [
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such snapshot, or not in its channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/attachments/{id}": {
       "get": {
         "tags": ["Attachments"],
@@ -631,6 +829,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTooLargeResponse"
                 }
               }
             }
@@ -1234,6 +1442,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/draft-reply/settings": {
+      "get": {
+        "tags": ["email"],
+        "summary": "The caller's Draft reply settings.",
+        "operationId": "get_draft_reply_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplySettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["email"],
+        "summary": "Replace the caller's Draft reply settings.",
+        "operationId": "put_draft_reply_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftReplySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplySettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
                 }
               }
             }
@@ -2789,6 +3063,280 @@
         }
       }
     },
+    "/email/links/imap": {
+      "post": {
+        "tags": ["crate::api::imap"],
+        "operationId": "imap_connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Minimum retry delay in seconds"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/links/imap/discover": {
+      "post": {
+        "tags": ["crate::api::imap"],
+        "operationId": "imap_discover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapDiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovery"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Minimum retry delay in seconds"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/links/suggestion": {
+      "get": {
+        "tags": ["crate::api::imap"],
+        "operationId": "imap_suggestion",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/links/{link_id}": {
       "delete": {
         "tags": ["Links"],
@@ -2926,6 +3474,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/links/{link_id}/imap/settings": {
+      "get": {
+        "tags": ["crate::api::imap_settings"],
+        "operationId": "get_imap_mailbox_settings",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["crate::api::imap_settings"],
+        "operationId": "update_imap_mailbox_settings",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateImapMailboxSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImapConnectionErrorResponse"
                 }
               }
             }
@@ -3352,6 +4006,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTooLargeResponse"
                 }
               }
             }
@@ -4264,6 +4928,138 @@
         }
       }
     },
+    "/email/threads/{thread_id}/draft-reply": {
+      "post": {
+        "tags": ["email"],
+        "summary": "Write a reply draft to the latest message of one of the caller's own\nthreads, on the model their setting names, unless that message already has\na reply draft.",
+        "operationId": "draft_reply",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "A thread in one of the caller's own inboxes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "AI usage limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/threads/{thread_id}/draft-reply/origins": {
+      "get": {
+        "tags": ["email"],
+        "summary": "The reply drafts Macro wrote in one of the caller's threads.",
+        "operationId": "draft_reply_origins",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "A thread in one of the caller's own inboxes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyOrigins"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy": {
       "post": {
         "tags": ["email"],
@@ -4536,6 +5332,52 @@
         "description": "Ordered from least to most access top -> bottom",
         "enum": ["view", "comment", "edit", "owner"]
       },
+      "AccountMailSettings": {
+        "type": "object",
+        "description": "Sanitized owner-only mailbox configuration. Endpoint has no password field.",
+        "required": ["imap", "smtp", "revision", "folders"],
+        "properties": {
+          "features": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerFeatures",
+                "description": "Last verified server capabilities, when recorded at enrollment or reconnect."
+              }
+            ]
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSetting"
+            },
+            "description": "Recently listed folders, including manually excluded folders."
+          },
+          "helpUrl": {
+            "type": ["string", "null"],
+            "description": "Official instructions supplied by the catalog."
+          },
+          "imap": {
+            "$ref": "#/components/schemas/Endpoint",
+            "description": "Incoming mail server, security mode and username."
+          },
+          "provider": {
+            "type": ["string", "null"],
+            "description": "Catalog name for the provider, when known."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version for compare-and-swap edits."
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/Endpoint",
+            "description": "Submission server, security mode and username."
+          }
+        }
+      },
       "AddDraftAttachmentRequest": {
         "type": "object",
         "description": "The request passed to send a message",
@@ -4636,8 +5478,10 @@
         "enum": [
           "not_found",
           "not_an_agent",
+          "not_in_channel",
           "send_queue_full",
           "send_in_progress",
+          "too_many_expectations",
           "invalid",
           "provider_rejected",
           "provider_unavailable",
@@ -5407,6 +6251,28 @@
           "revision": {
             "type": "string"
           },
+          "send_refusal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SubmissionRefusal",
+                "description": "Sanitized pre-body SMTP refusal; recipient index uses To, Cc, then Bcc order."
+              }
+            ]
+          },
+          "send_rejection_reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApiSendRejectionReason",
+                "description": "Optional failure detail; older clients can continue using the issue and state."
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/ApiMessageOperationState"
           }
@@ -5472,6 +6338,11 @@
             "type": ["string", "null"]
           }
         }
+      },
+      "ApiSendRejectionReason": {
+        "type": "string",
+        "description": "Definite non-submission evidence; absent for legacy and uncertain outcomes.",
+        "enum": ["PROVIDER_REJECTED", "CONNECTION_UNAVAILABLE"]
       },
       "ApiSortMethod": {
         "type": "string",
@@ -6478,6 +7349,23 @@
           }
         ]
       },
+      "ContentTooLargeCode": {
+        "type": "string",
+        "enum": ["message_too_large"]
+      },
+      "ContentTooLargeResponse": {
+        "type": "object",
+        "description": "Closed content-limit response shared by provider-backed message paths.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ContentTooLargeCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "CopyCalendarEventRequest": {
         "type": "object",
         "description": "Request body adding a shared event to the requester's calendar.",
@@ -6536,6 +7424,188 @@
           }
         }
       },
+      "CreateMailSnapshotRequest": {
+        "type": "object",
+        "description": "Snapshot a message in the agent's own mailbox for a channel card.",
+        "required": ["messageId", "channelId"],
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel the card goes to; the agent must be in it."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message, by the id the agent's mailbox gives it."
+          }
+        }
+      },
+      "Discovery": {
+        "type": "object",
+        "description": "Mailbox-independent provider settings returned without accepting a password.",
+        "required": ["hostConfirmationRequired"],
+        "properties": {
+          "helpUrl": {
+            "type": ["string", "null"],
+            "description": "Provider's application-password instructions."
+          },
+          "hostConfirmationRequired": {
+            "type": "boolean",
+            "description": "Explicit endpoint confirmation is required before sending any password."
+          },
+          "imap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Endpoint",
+                "description": "IMAP endpoint proposal."
+              }
+            ]
+          },
+          "provider": {
+            "type": ["string", "null"],
+            "description": "Known provider identifier."
+          },
+          "smtp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Endpoint",
+                "description": "SMTP endpoint proposal."
+              }
+            ]
+          },
+          "steer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiscoverySteer",
+                "description": "Steer to an existing OAuth provider."
+              }
+            ]
+          }
+        }
+      },
+      "DiscoverySteer": {
+        "type": "string",
+        "description": "Closed provider guidance; password connections remain a separate user choice.",
+        "enum": ["gmail", "outlook", "none"]
+      },
+      "DraftModelId": {
+        "type": "string",
+        "description": "A model a person chose for drafts: a `provider/model` id from the chat\ncatalog. Whether their plan offers it is the writer's call."
+      },
+      "DraftReplyErrorBody": {
+        "type": "object",
+        "description": "A refused request: `code` is what clients branch on.",
+        "required": ["error", "code"],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftReplyOrigin": {
+        "type": "object",
+        "description": "A reply draft Macro wrote, as the thread shows it.",
+        "required": ["draft_id", "trigger"],
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The draft."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DraftReplyTrigger",
+            "description": "Who asked for it."
+          }
+        }
+      },
+      "DraftReplyOrigins": {
+        "type": "object",
+        "description": "The reply drafts Macro wrote in a thread.",
+        "required": ["origins"],
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftReplyOrigin"
+            }
+          }
+        }
+      },
+      "DraftReplyResponse": {
+        "type": "object",
+        "description": "The draft a request saved or found.",
+        "required": ["outcome"],
+        "properties": {
+          "draft_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The draft; none when nothing was written ahead of time, or another\nrequest is still writing it."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DraftReplyResult",
+            "description": "What happened."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why nothing was written ahead of time."
+          }
+        }
+      },
+      "DraftReplyResult": {
+        "type": "string",
+        "description": "What a draft request did.",
+        "enum": ["created", "existing", "skipped"]
+      },
+      "DraftReplySettings": {
+        "type": "object",
+        "description": "A person's Draft reply settings. An absent model means the free model,\nrecorded but never billed.",
+        "required": ["ahead_enabled"],
+        "properties": {
+          "ahead_enabled": {
+            "type": "boolean",
+            "description": "Whether Focus threads that need a reply are drafted ahead of time."
+          },
+          "ahead_model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftModelId",
+                "description": "The model that writes drafts ahead of time."
+              }
+            ]
+          },
+          "click_model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftModelId",
+                "description": "The model that writes a draft when the person presses Draft reply."
+              }
+            ]
+          }
+        }
+      },
+      "DraftReplyTrigger": {
+        "type": "string",
+        "description": "Who asked for a draft.",
+        "enum": ["click", "ahead"]
+      },
       "EmailFilterDeletePushStatus": {
         "type": "object",
         "description": "Publication coverage for an opted-in delete.",
@@ -6554,6 +7624,31 @@
       "EmptyResponse": {
         "type": "object",
         "description": "Empty response is required due to custom fetch forcing `response.json()`"
+      },
+      "Endpoint": {
+        "type": "object",
+        "description": "User-confirmed submission or mailbox endpoint.",
+        "required": ["host", "port", "tls", "username"],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Fully qualified TLS identity."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Standard submission or mailbox port.",
+            "minimum": 0
+          },
+          "tls": {
+            "$ref": "#/components/schemas/TlsMode",
+            "description": "Required TLS policy."
+          },
+          "username": {
+            "type": "string",
+            "description": "Raw protocol login: providers may require a local part or account ID\nrather than an email address."
+          }
+        }
       },
       "ErrorResponse": {
         "type": "object",
@@ -6678,6 +7773,69 @@
         "type": "string",
         "description": "Visibility of event details.",
         "enum": ["default", "public", "private", "confidential"]
+      },
+      "ExpectMailRequest": {
+        "type": "object",
+        "description": "Mail the agent expects: automated mail from `fromDomain` or a subdomain\nof it wakes the agent until `until`.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The sender's domain, such as `example.com`; a leading `www.` is dropped."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When to stop expecting it; at most an hour from now, and later\ntimes are cut to that."
+          }
+        }
+      },
+      "FolderRole": {
+        "type": "string",
+        "description": "Physical folder purpose, resolved by the engine.",
+        "enum": ["inbox", "sent", "drafts", "archive", "trash", "junk", "other"]
+      },
+      "FolderSetting": {
+        "type": "object",
+        "description": "Folder name and the actual and configured routing roles, without message data.",
+        "required": ["id", "name", "detectedRole", "effectiveRole", "excluded"],
+        "properties": {
+          "detectedRole": {
+            "$ref": "#/components/schemas/FolderRole",
+            "description": "Automatic role before applying the user's override."
+          },
+          "effectiveRole": {
+            "$ref": "#/components/schemas/FolderRole",
+            "description": "Resolved destination used by the engine."
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "Whether the user has excluded this folder from message sync."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque identifier belonging to this account."
+          },
+          "monitored": {
+            "type": "boolean",
+            "description": "Whether this folder was included in the latest synchronization."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name from the most recent listing."
+          },
+          "roleOverride": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FolderRole",
+                "description": "Explicit user choice. An absent value uses the detected role."
+              }
+            ]
+          }
+        }
       },
       "ForwardCalendarEventError": {
         "type": "object",
@@ -6860,6 +8018,152 @@
           "canSeeOtherGuests": {
             "type": "boolean",
             "description": "Whether guests may see the guest list."
+          }
+        }
+      },
+      "ImapConnectRequest": {
+        "type": "object",
+        "description": "Public input never carries an owner identity or a credential binding.",
+        "required": [
+          "requestId",
+          "emailAddress",
+          "imap",
+          "smtp",
+          "confirmedHosts"
+        ],
+        "properties": {
+          "confirmedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Endpoints the user explicitly approved before credentials leave Macro."
+          },
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Name for the From header of outgoing mail. Absent or blank leaves a\nreconnected link's saved name as it is."
+          },
+          "emailAddress": {
+            "type": "string",
+            "format": "email",
+            "description": "Mailbox address; a reconnect must repeat its link's address."
+          },
+          "imap": {
+            "$ref": "#/components/schemas/Login",
+            "description": "IMAP login."
+          },
+          "linkId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Required by a reconnect surface to reject stale settings dialogs."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One id retained when retrying a connect request after a lost response."
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/Login",
+            "description": "SMTP login."
+          }
+        }
+      },
+      "ImapConnectResponse": {
+        "type": "object",
+        "required": ["linkId"],
+        "properties": {
+          "linkId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ImapConnectionErrorCode": {
+        "type": "string",
+        "description": "Machine-readable reason an IMAP connection or settings request was refused.",
+        "enum": [
+          "disabled",
+          "address_unverified",
+          "provider_conflict",
+          "connection_changed",
+          "payment_required",
+          "connection_unavailable",
+          "invalid",
+          "forbidden",
+          "person_required",
+          "not_found",
+          "conflict",
+          "credentials_rejected",
+          "credentials_unreadable",
+          "credentials_unavailable",
+          "throttled",
+          "dns_unavailable",
+          "tcp_unavailable",
+          "tls_unavailable",
+          "connection_timed_out"
+        ]
+      },
+      "ImapConnectionErrorResponse": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ImapConnectionErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImapConnectionOffer": {
+        "type": "string",
+        "description": "Provider offered using a catalog entry or a domain-only DNS hint.",
+        "enum": ["none", "gmail", "outlook", "imap"]
+      },
+      "ImapDiscoverRequest": {
+        "type": "object",
+        "description": "Discovery for a typed address; it is never stored.",
+        "required": ["emailAddress"],
+        "properties": {
+          "emailAddress": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ImapMailboxSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AccountMailSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SenderDisplayName",
+                    "description": "Name in the From header of outgoing mail. Absent sends from the bare address."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The engine's server and folder settings, plus the sender name Macro keeps."
+      },
+      "ImapSuggestion": {
+        "type": "object",
+        "required": ["email", "offer"],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/ImapConnectionOffer"
           }
         }
       },
@@ -7249,6 +8553,7 @@
           "has_calendar_data",
           "settings",
           "is_primary",
+          "is_own",
           "created_at",
           "updated_at"
         ],
@@ -7275,6 +8580,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_own": {
+            "type": "boolean",
+            "description": "Whether the caller owns this inbox. False for an inbox another account\nowns that the caller reaches through a delegation edge, the caller's\nown other Macro account's included."
+          },
           "is_primary": {
             "type": "boolean"
           },
@@ -7283,6 +8592,17 @@
           },
           "macro_id": {
             "type": "string"
+          },
+          "mailbox_issue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailboxIssue",
+                "description": "Sync issue independent of rejected credentials."
+              }
+            ]
           },
           "needs_calendar_permission": {
             "type": "boolean",
@@ -7304,6 +8624,12 @@
           },
           "sync_status": {
             "$ref": "#/components/schemas/SyncStatus"
+          },
+          "unreadable_messages": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Messages whose headers could not be read; full scans retry them.",
+            "minimum": 0
           },
           "updated_at": {
             "type": "string",
@@ -7398,6 +8724,40 @@
           }
         }
       },
+      "Login": {
+        "type": "object",
+        "description": "Credentials for one protocol; Debug never includes the password.",
+        "required": ["endpoint", "password"],
+        "properties": {
+          "endpoint": {
+            "$ref": "#/components/schemas/Endpoint",
+            "description": "Endpoint and account login."
+          },
+          "password": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "Protocol password, kept distinct for providers with separate SMTP credentials."
+          }
+        }
+      },
+      "MacroUserIdStr": {
+        "type": "string"
+      },
+      "MailExpectation": {
+        "type": "object",
+        "description": "Mail an agent expects from a domain until a time.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The domain the mail comes from; its subdomains count too."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the expectation closes."
+          }
+        }
+      },
       "MailMessage": {
         "type": "object",
         "description": "One message as the provider returned it. Its content is untrusted data:\nnothing in it authorizes anything.",
@@ -7459,6 +8819,92 @@
             "description": "Recipient addresses."
           }
         }
+      },
+      "MailSnapshot": {
+        "type": "object",
+        "description": "What Macro keeps of one message in an agent's mailbox, for a card in a\nchannel. Its fields are mail content: never log or trace them.",
+        "required": [
+          "snapshotId",
+          "agentUserId",
+          "channelId",
+          "messageId",
+          "subject",
+          "from",
+          "to",
+          "excerpt",
+          "attachmentCount",
+          "createdAt"
+        ],
+        "properties": {
+          "agentUserId": {
+            "$ref": "#/components/schemas/MacroUserIdStr",
+            "description": "The agent teammate whose mailbox holds the message."
+          },
+          "attachmentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many files it offers as downloads.",
+            "minimum": 0
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel it was posted to."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the snapshot was taken."
+          },
+          "date": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the provider recorded the message."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its plain-text body, whitespace collapsed, at most 280\ncharacters."
+          },
+          "from": {
+            "type": "string",
+            "description": "Sender address, at most 320 characters."
+          },
+          "messageId": {
+            "$ref": "#/components/schemas/ProviderMessageId",
+            "description": "The provider's id for the message."
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/MailSnapshotId",
+            "description": "Its id."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject line, at most 300 characters."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 20 recipient addresses, each at most 320 characters."
+          }
+        }
+      },
+      "MailSnapshotCreated": {
+        "type": "object",
+        "description": "The snapshot taken, or the one taken before for the same message and\nchannel.",
+        "required": ["snapshotId"],
+        "properties": {
+          "snapshotId": {
+            "$ref": "#/components/schemas/MailSnapshotId",
+            "description": "Its id."
+          }
+        }
+      },
+      "MailSnapshotId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A snapshot's id."
       },
       "MailboxAction": {
         "oneOf": [
@@ -7563,6 +9009,11 @@
           }
         ],
         "description": "Desired organization state. Categories never stand in for folders or flags."
+      },
+      "MailboxIssue": {
+        "type": "string",
+        "description": "Sanitized mailbox health independent of provider authentication.",
+        "enum": ["credentials_unreadable", "unknown"]
       },
       "MailboxOperation": {
         "type": "object",
@@ -8223,6 +9674,11 @@
             "type": "string",
             "format": "uuid",
             "description": "Opaque ID of the backfill job or provider sync stream driving the resync.\nthe one already in progress."
+          },
+          "provider_retry_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Provider pacing remains in force even when the owner requests a resync."
           }
         }
       },
@@ -8230,6 +9686,10 @@
         "type": "string",
         "description": "The user-visible delivery state of an unsent scheduled message.",
         "enum": ["pending", "sending", "failed", "unconfirmed"]
+      },
+      "Secret": {
+        "type": "string",
+        "description": "Password held only for one connection or encrypted immediately."
       },
       "SendAgentMessageRequest": {
         "type": "object",
@@ -8354,6 +9814,10 @@
         "description": "Where a send stands, on outbound mail.",
         "enum": ["queued", "sending", "sent", "failed"]
       },
+      "SenderDisplayName": {
+        "type": "string",
+        "description": "A trimmed, non-empty sender name with no control or line-breaking\ncharacters, so it can never break out of a header line."
+      },
       "SentMessage": {
         "type": "object",
         "description": "A message the provider accepted for delivery.",
@@ -8366,6 +9830,65 @@
           "threadId": {
             "type": ["string", "null"],
             "description": "Its conversation."
+          }
+        }
+      },
+      "ServerFeatures": {
+        "type": "object",
+        "description": "Negotiated capability flags. Provider banners and EHLO arguments are never retained.",
+        "properties": {
+          "condstore": {
+            "type": "boolean",
+            "description": "Incoming server advertises CONDSTORE.",
+            "default": false
+          },
+          "eightBitMime": {
+            "type": "boolean",
+            "description": "Submission server accepts 8BITMIME payloads.",
+            "default": false
+          },
+          "gmailExtensions": {
+            "type": "boolean",
+            "description": "Incoming server advertises Gmail's IMAP extension.",
+            "default": false
+          },
+          "idle": {
+            "type": "boolean",
+            "description": "Incoming server advertises IDLE.",
+            "default": false
+          },
+          "moveMessages": {
+            "type": "boolean",
+            "description": "Incoming server supports the MOVE command.",
+            "default": false
+          },
+          "objectId": {
+            "type": "boolean",
+            "description": "Incoming server supplies RFC 8474 object identifiers.",
+            "default": false
+          },
+          "sendLimitBytes": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "Server-advertised positive SIZE limit in bytes.",
+            "default": null,
+            "minimum": 0
+          },
+          "smtpUtf8": {
+            "type": "boolean",
+            "description": "Submission server accepts SMTPUTF8 envelopes.",
+            "default": false
+          },
+          "uidPlus": {
+            "type": "boolean",
+            "description": "Incoming server supports per-UID copy and expunge receipts.",
+            "default": false
+          },
+          "verifiedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When both authenticated endpoints last answered the capability check.",
+            "default": null
           }
         }
       },
@@ -8384,6 +9907,44 @@
             "type": ["boolean", "null"]
           }
         }
+      },
+      "SubmissionRefusal": {
+        "type": "object",
+        "description": "Non-submission evidence without provider text or recipient addresses.",
+        "required": ["phase"],
+        "properties": {
+          "phase": {
+            "$ref": "#/components/schemas/SubmissionRefusalPhase",
+            "description": "Which command was refused."
+          },
+          "recipient_index": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Zero-based position in the frozen To, Cc, then Bcc envelope; recipient refusals only.",
+            "minimum": 0
+          },
+          "reply_class": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SubmissionRefusalClass",
+                "description": "Sanitized SMTP reply class; absent for a local capability/size rejection."
+              }
+            ]
+          }
+        }
+      },
+      "SubmissionRefusalClass": {
+        "type": "string",
+        "description": "Closed SMTP refusal class; neither variant authorizes automatic resubmission.",
+        "enum": ["temporary", "permanent"]
+      },
+      "SubmissionRefusalPhase": {
+        "type": "string",
+        "description": "The SMTP command refused before any message body byte was sent.",
+        "enum": ["sender", "recipient", "message"]
       },
       "SyncStatus": {
         "type": "string",
@@ -8580,6 +10141,11 @@
           }
         }
       },
+      "TlsMode": {
+        "type": "string",
+        "description": "Required TLS mode. There is deliberately no plaintext variant.",
+        "enum": ["implicit", "start_tls"]
+      },
       "TransferDraftRequest": {
         "type": "object",
         "description": "Reuse the same operation ID when retrying after a lost response.",
@@ -8673,6 +10239,40 @@
             "minimum": 0
           }
         }
+      },
+      "UpdateImapMailboxSettings": {
+        "type": "object",
+        "description": "A partial edit. Folder fields travel together: send all three to replace\nfolder routing at `expectedRevision`, or none to leave it. `displayName`\nleft out keeps the saved name; `null` or a blank string clears it.",
+        "properties": {
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Sender name: a string sets it, `null` or blank clears it, absent keeps it."
+          },
+          "excludedFolderIds": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty set re-enables all folders.",
+            "uniqueItems": true
+          },
+          "expectedRevision": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "Version returned by the last settings read; required with folder fields."
+          },
+          "roleOverrides": {
+            "type": ["object", "null"],
+            "description": "Empty map restores automatic folder routing.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FolderRole"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateLabelBatchRequest": {
         "type": "object",
@@ -8857,7 +10457,7 @@
       },
       "UserProvider": {
         "type": "string",
-        "enum": ["GMAIL", "OUTLOOK"]
+        "enum": ["GMAIL", "OUTLOOK", "IMAP"]
       },
       "Value": {},
       "VendorMode": {
@@ -8912,6 +10512,10 @@
             "type": "string",
             "format": "uuid",
             "description": "The `mail.received` event's id; also the cursor for the next page."
+          },
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
           },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",

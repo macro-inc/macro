@@ -155,10 +155,11 @@ Macro hands over a different credential anyway, macrod reports the agent stale
 (`_session/credential_stale`), which Macro shows on the session and in macrod's
 Sessions tab, and the next Macro prompt relaunches the agent with the new
 credential (`/exit` or `/quit`, then a resume of the same conversation) before
-typing it, once Herdr reports the agent idle. An agent that is not idle (a
-background command still runs) or does not exit takes the prompt as it is and
-stays stale until a later prompt. Any launch, including the one after an agent
-was closed, clears the mark.
+typing it, once Herdr reports the agent idle and a resumable native session ID
+is known. An agent that is not idle (a background command still runs), reports
+no idle status or session ID (Codex under herdr-core), or does not exit takes
+the prompt as it is and stays stale until a later prompt or manual restart.
+Any launch, including the one after an agent was closed, clears the mark.
 
 Codex's documented [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
@@ -220,8 +221,9 @@ macrod's hidden `<macrod-runtime>` header and other leading Macro tags.
 
 herdr-core does not guess status; it shows what a program reports through
 OSC 7501. Claude Code reports it. Codex does not, so under herdr-core a Codex
-session loses three things: busy detection before a prompt, remote permission
-answers (approve in Herdr), and cancelling a turn Macro did not start.
+session loses four things: busy detection before a prompt, remote permission
+answers (approve in Herdr), cancelling a turn Macro did not start, and
+automatic relaunch when its Macro credential goes stale (restart it in Herdr).
 Transcripts still end its turns. Without a reported session ID, macrod finds
 Codex's transcript by working directory and start time. Viewer windows
 (`macrod herdr-pane`) report their own state through OSC 7501.
