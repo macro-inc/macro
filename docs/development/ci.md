@@ -15,9 +15,12 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. It
-runs none of the web app, workspace Rust, functional or browser suites;
-[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+web app's Vitest suite it runs only the files a change can break: those it
+changes and those importing what it changes (`Test (changed files)`, `vitest
+--changed` against `main`). It runs none of the workspace Rust, functional or
+browser suites, nor the whole Vitest suite; [Main tests](#main-tests) run them
+after the merge. Typecheck still runs a
 few small package tests beside their type checks (such as the SDK docs and
 the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
 Run the tests your change affects before you ask for CI.
@@ -159,7 +162,7 @@ last job is the same `Tell Macro Alerts` job, so what follows holds for it
 too, with the nightly run in place of the sweep.
 
 The connectors suite (`connectors_e2e.yml`,
-[its guide](../../crates/connectors_e2e/AGENTS.md)) drives dev as two real test
+[its guide](../../crates/testing/connectors_e2e/AGENTS.md)) drives dev as two real test
 accounts, so it runs only nightly at 05:00 UTC and by hand
 (`gh workflow run connectors_e2e.yml --ref <branch>`): never on pull requests
 or pushes. Its last job, `Tell the connectors channel`, is the same job posting
@@ -233,19 +236,19 @@ last pass.
    that will not be fixed now: keep the test, asserting the right behaviour,
    and mark it as a known bug, so it stops gating. A Rust scenario gets
    `#[ignore = "known bug: <class id>"]`
-   ([`crates/email_e2e/AGENTS.md`](../../crates/email_e2e/AGENTS.md)); a
+   ([`crates/testing/email_e2e/AGENTS.md`](../../crates/testing/email_e2e/AGENTS.md)); a
    browser test gets `{ tag: '@known-bug' }` and a line in
    `ledger/waivers.tsv`
    ([README](../../apps/web/tests/email-e2e/README.md)). A bug that shows
    only in some runs is also tagged `@sometimes` (browser) or named under
-   `[[intermittent_bug]]` in `crates/email_e2e/coverage/waivers.toml` (Rust).
+   `[[intermittent_bug]]` in `crates/testing/email_e2e/coverage/waivers.toml` (Rust).
    A channels test is marked `knownDefect()` with a row in
    `ledger/known-defects.tsv`, or wraps the check in `failsSometimes` with a
    row in `ledger/intermittent-defects.tsv`.
 4. Kept for a known bug and now passing: the bug is fixed, and the alert
    comes from the known-bug report, not from a gating test. Remove the
    `#[ignore]` and the `bug` line of its function in
-   `crates/email_e2e/coverage/functions.toml`, or the `@known-bug` tag and
+   `crates/testing/email_e2e/coverage/functions.toml`, or the `@known-bug` tag and
    its waiver line, so the test gates again.
    The channels suite runs its known-defect tests in every run, so one that
    passes fails the run and is named with the failed tests as "marked as a

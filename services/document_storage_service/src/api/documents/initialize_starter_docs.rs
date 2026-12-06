@@ -3,30 +3,36 @@ use axum::{
     extract::State,
     response::{IntoResponse, Json, Response},
 };
-use channels::domain::{models::CreateEntityMentionOptions, ports::ChannelService};
-use documents_hex::domain::{
-    create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument},
-    models::{DocumentError, PropertyInput},
-    starter::seed_starter_documents,
-};
-use entity_access::domain::{
-    models::{BotAccessScope, EditAccessLevel},
-    ports::EntityAccessService,
-};
-use favorites::domain::ports::{FavoriteView, FavoritesService};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use model::document_storage_service_internal::{
+use model_owner::CreationPrincipal;
+use properties_types::api::{AddPropertyOptionRequest, AddStringOptionRequest, SetPropertyValue};
+use properties_types::service::property_option::PropertyOptionValue;
+use reqwest::StatusCode;
+use shared_types::document_storage_service_internal::{
     InitializeStarterDocsResponse, StarterDocHowToGuide,
 };
-use model::response::GenericResponse;
-use model_entity::EntityType;
-use model_owner::CreationPrincipal;
-use models_properties::api::{AddPropertyOptionRequest, AddStringOptionRequest, SetPropertyValue};
-use models_properties::service::property_option::PropertyOptionValue;
-use properties::{PropertiesService as _, domain::model::TagScope};
-use reqwest::StatusCode;
-use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
+use shared_types::response::GenericResponse;
+use {channels_core::models::CreateEntityMentionOptions, channels_core::ports::ChannelService};
+use {
+    documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata,
+    documents_core::create::NewMarkdownTextDocument, documents_core::models::DocumentError,
+    documents_core::models::PropertyInput, documents_core::starter::seed_starter_documents,
+};
+use {
+    entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
+use {favorites_core::ports::FavoriteView, favorites_core::ports::FavoritesService};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {properties_core::PropertiesService as _, properties_core::model::TagScope};
+use {
+    system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
+    system_properties_core::model::SystemPropertyKey,
+};
 
 /// Also the name `get_starter_docs` resolves the guide by, so the two stay in
 /// sync from one definition.
@@ -267,9 +273,9 @@ pub async fn handler(
                             PropertyInput {
                                 property_id: SystemPropertyKey::ASSIGNEES_UUID.to_string(),
                                 value: SetPropertyValue::MultiEntityReference {
-                                    references: vec![models_properties::EntityReference {
+                                    references: vec![properties_types::EntityReference {
                                         entity_id: user_id.as_ref().to_string(),
-                                        entity_type: models_properties::EntityType::User,
+                                        entity_type: properties_types::EntityType::User,
                                         specific_message_id: None,
                                     }],
                                 },

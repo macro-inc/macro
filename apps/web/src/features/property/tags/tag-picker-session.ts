@@ -163,6 +163,9 @@ export function createTagPickerSession(props: {
 
   const persistSelection = async () => {
     if (saved()) return true;
+    // Nothing staged, nothing to write: a picker closed before it showed the
+    // item's tags would otherwise write the empty selection it started with.
+    if (locallyAddedIds.size === 0 && locallyRemovedIds.size === 0) return true;
     setSaved(true);
 
     try {
@@ -313,9 +316,13 @@ export function createTagPickerSession(props: {
     );
   };
 
+  // One add at a time: a second Enter or click while one is on its way would
+  // add the tag twice.
+  let creating = false;
   const createTag = async (scope: TagScope) => {
     const value = createDraftLabel().trim();
-    if (!value) return;
+    if (!value || creating) return;
+    creating = true;
 
     // The add is dropped if another login takes over before it is sent.
     const session = queryAccountSession();
@@ -343,6 +350,8 @@ export function createTagPickerSession(props: {
       props.onClose();
     } catch (error) {
       console.error('Failed to create tag', error);
+    } finally {
+      creating = false;
     }
   };
 

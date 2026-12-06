@@ -1,6 +1,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { LoggedEvent } from '@macro-inc/sdk/generated/agent-harness';
 import { match } from 'ts-pattern';
+import type { MailboxArea } from '../../capabilities/mailbox/context.ts';
 import type { Base } from '../../context/index.ts';
 import {
   teammateEventsLog,
@@ -11,8 +12,9 @@ import {
 const deliverSpan = 'teammate.event.deliver';
 
 /**
- * The area that still hears of each kind its own way, until it moves onto
- * this log: until then the event is only logged here.
+ * The area each kind is for. Mail is handled here; the others still hear
+ * of their kind their own way until they move onto this log, so their
+ * events are only logged.
  */
 export const handledBy = (event: LoggedEvent) =>
   match(event)
@@ -26,17 +28,43 @@ export const handledBy = (event: LoggedEvent) =>
     .exhaustive();
 
 /**
+ * What one event does beyond being logged: `mail.received` catches the
+ * mailbox up (its arrivals carry what the turn needs), in the event's trace.
+ */
+const handle = (
+  event: LoggedEvent,
+  { mailReceived }: Pick<MailboxArea, 'mailReceived'>
+): Promise<void> =>
+  match(event)
+    .with({ kind: 'mail.received' }, ({ payload, traceparent }) =>
+      mailReceived({
+        messageId: payload.messageId,
+        traceparent: traceparent ?? undefined,
+      })
+    )
+    .with(
+      { kind: 'message.posted' },
+      { kind: 'computer.control_taken' },
+      { kind: 'computer.control_returned' },
+      { kind: 'usage.restored' },
+      { kind: 'events.overflowed' },
+      async () => undefined
+    )
+    .exhaustive();
+
+/**
  * Every server event, logged by kind, seq and id (never its payload) in a
- * `teammate.event.deliver` span that parents on the event's trace.
+ * `teammate.event.deliver` span that parents on the event's trace, then
+ * handled by its area where it has moved onto this log.
  */
 export const teammateEventsHandlers = (
   sources: ReturnType<typeof teammateEventsSources>
 ) =>
-  behavior<Pick<Base, 'log' | 'trace'>>()
+  behavior<Pick<Base, 'log' | 'trace'> & Pick<MailboxArea, 'mailReceived'>>()
     .use(sources)
     .on(
       (sources) => sources.teammateEvents,
-      async (event, { log, trace }) =>
+      async (event, { log, trace, mailReceived }) =>
         trace(
           deliverSpan,
           async (span) => {
@@ -51,6 +79,7 @@ export const teammateEventsHandlers = (
               id: event.id,
               handled_by: area,
             });
+            await handle(event, { mailReceived });
           },
           event.traceparent ?? undefined
         )
