@@ -14,6 +14,7 @@ import {
   UsageListRow,
   UsageSection,
   UsageStat,
+  UsageSummarySkeleton,
 } from '../components/usage-summary';
 import {
   atLeast,
@@ -195,9 +196,7 @@ export function UsageSummary(props: UsageSummaryProps) {
           )}
         </Match>
         <Match when={true}>
-          <p role="status" class="py-10 text-center text-sm text-ink-muted">
-            {t('routineUsage.loading')}
-          </p>
+          <UsageSummarySkeleton />
         </Match>
       </Switch>
     </div>

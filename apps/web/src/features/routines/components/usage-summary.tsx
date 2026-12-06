@@ -2,8 +2,9 @@ import { formatLocale, t } from '@app/lib/i18n';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ChartBarIcon from '@icon/system/regular/chart-bar.svg';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { JSX } from 'solid-js';
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { RunOutcome } from '../core/step-history';
 import { LoadingRunTitle, OutcomeDot } from './run-list-row';
 
@@ -13,7 +14,8 @@ import { LoadingRunTitle, OutcomeDot } from './run-list-row';
  */
 export function UsageSummaryRow(props: {
   window: string;
-  runs: string;
+  /** The window's runs; absent while the summary loads: a line stands in for it. */
+  runs?: string;
   usage?: string;
   selected: boolean;
   onSelect: () => void;
@@ -40,7 +42,19 @@ export function UsageSummaryRow(props: {
         {props.window}
       </span>
       <span class="col-start-2 row-start-2 min-w-0 truncate text-xs text-ink-muted">
-        {props.runs}
+        <Show
+          when={props.runs !== undefined}
+          fallback={
+            <Skeleton.Root
+              label={t('routineUsage.loading')}
+              class="inline-flex"
+            >
+              <Skeleton.Line size="xs" width={120} />
+            </Skeleton.Root>
+          }
+        >
+          {props.runs}
+        </Show>
       </span>
       {/* Narrow panes open the summary in place of the list. */}
       <CaretRightIcon class="col-start-4 row-span-2 row-start-1 hidden size-3.5 text-ink-extra-muted @max-[720px]/runs:block" />
@@ -48,6 +62,30 @@ export function UsageSummaryRow(props: {
         {props.usage ?? ''}
       </span>
     </button>
+  );
+}
+
+/** The summary's headline numbers and chart while it loads, at their size. */
+export function UsageSummarySkeleton() {
+  return (
+    <Skeleton.Root label={t('routineUsage.loading')} class="grid gap-6">
+      <span class="grid grid-cols-4 border-y border-edge-muted @max-[560px]/usage:grid-cols-2 @max-[560px]/usage:border-t-0">
+        <For each={[0, 1, 2, 3]}>
+          {() => (
+            <span class="grid min-w-0 content-start gap-1 py-3 @min-[561px]/usage:px-4 @min-[561px]/usage:first:pl-0 @max-[560px]/usage:odd:pr-3 @max-[560px]/usage:even:pl-3">
+              <Skeleton.Line size="xs" width="1/2" />
+              <Skeleton.Line size="lg" width="1/3" />
+              <Skeleton.Line size="xs" width="3/4" />
+              <Skeleton.Line size="xs" width="1/2" />
+            </span>
+          )}
+        </For>
+      </span>
+      <span class="grid gap-3">
+        <Skeleton.Line size="sm" width="1/4" />
+        <Skeleton.Box class="h-36 w-full" />
+      </span>
+    </Skeleton.Root>
   );
 }
 

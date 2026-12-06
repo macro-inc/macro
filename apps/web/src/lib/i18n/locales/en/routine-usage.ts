@@ -32,7 +32,7 @@ export default {
   shortened: 'Since {{date}}: earlier usage is more than one read covers',
   summaryPartial:
     'At least this much: the routines it created are more than one read covers.',
-  loading: 'Loading usage…',
+  loading: 'Loading usage',
   unavailable: 'Couldn’t load usage.',
   none: 'No AI usage in this window.',
   totalUsage: 'Total usage',

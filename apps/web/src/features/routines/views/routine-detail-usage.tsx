@@ -111,7 +111,7 @@ export function createDetailUsage(
       const ready = () => readyWith(chosen(), usage.unit());
       const runs = () => {
         const current = ready();
-        if (!current) return t('routineUsage.loading');
+        if (!current) return undefined;
         const counts = windowRuns(
           inputs.records(),
           current.summary.from,
