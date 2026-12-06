@@ -12,7 +12,6 @@ use crate::config::Config;
 use analytics::McpAnalytics;
 use analytics_client::{AnalyticsClient, AnalyticsClientConfig, PostHogConfig};
 use anyhow::Context;
-use cursor_api_key::cipher::AwsKmsCiphertexts;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use mcp_auth_proxy::{
     domain::{
@@ -60,7 +59,7 @@ pub async fn router(
     secrets: &secretsmanager_client::SecretsManager,
     tool_context: ai_tools::ToolServiceContext,
     db: sqlx::PgPool,
-    kms: aws_sdk_kms::Client,
+    kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
     background_tasks: tokio_util::task::TaskTracker,
     cancellation: tokio_util::sync::CancellationToken,
@@ -172,7 +171,7 @@ async fn build_auth_proxy(
     secretsmanager_client: &secretsmanager_client::SecretsManager,
     public_url: &macro_service_urls::McpPublicUrl,
     db: sqlx::PgPool,
-    kms: aws_sdk_kms::Client,
+    kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
 ) -> anyhow::Result<(
     McpAuthProxyServiceImpl<RedisCutoverAuthStore>,
@@ -237,13 +236,7 @@ async fn build_auth_proxy(
         ),
         jwt_args,
     };
-    let postgres = PostgresAuthStore::new(
-        db,
-        Arc::new(AwsKmsCiphertexts::new(
-            kms,
-            config.mcp_oauth_kms_key_id.as_ref().to_owned(),
-        )),
-    );
+    let postgres = PostgresAuthStore::new(db, kms, config.mcp_oauth_kms_key_id.as_ref().parse()?);
     let store = Arc::new(RedisCutoverAuthStore::new(
         postgres.clone(),
         legacy_clients.clone(),

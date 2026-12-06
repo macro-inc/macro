@@ -5977,6 +5977,9 @@
     ],
     "cursor_api_key": [
       "crates/cursor_api_key",
+      "crates/macro_aws_config",
+      "crates/macro_env_var",
+      "crates/macro_kms",
       "crates/workspace-hack"
     ],
     "cursor_cloud_agents": [
@@ -14325,7 +14328,6 @@
       "crates/bot_id",
       "crates/bot_token",
       "crates/cowlike",
-      "crates/cursor_api_key",
       "crates/document_sub_type",
       "crates/fusionauth",
       "crates/genai_telemetry",
@@ -14333,8 +14335,10 @@
       "crates/harness_token",
       "crates/macro_auth",
       "crates/macro_authorization",
+      "crates/macro_aws_config",
       "crates/macro_env",
       "crates/macro_env_var",
+      "crates/macro_kms",
       "crates/macro_service_urls",
       "crates/macro_tower_layers",
       "crates/macro_user_id",
