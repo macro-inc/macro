@@ -126,7 +126,7 @@ impl World {
         let refresh_lock = Arc::new(MemRefreshLock::new());
         let events = Arc::new(RecordingEvents::new());
         let audit = Arc::new(RecordingAudit::new());
-        let tokens = Arc::new(TestUserTokens::new());
+        let tokens = Arc::new(TestUserTokens::seeded(seed));
         let config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
 
         let mut installed = BTreeMap::new();

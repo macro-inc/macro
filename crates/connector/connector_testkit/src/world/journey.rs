@@ -30,11 +30,22 @@ pub const FIRST_ACCOUNT: &str = "alice";
 /// The vendor account a journey connects second.
 pub const SECOND_ACCOUNT: &str = "bob";
 
-/// Runs the whole journey for `mode` in `world`, skipping what `caps` says
-/// the mode can't do. `Err` names the first step that went wrong; a panic
-/// inside the service (an unimplemented pipeline) propagates as is.
+/// Runs the whole journey for `mode` in `world` as [`JOURNEY_USER`].
 pub async fn full(world: &World, mode: &Mode, caps: Caps) -> Result<(), String> {
-    let user = World::user(JOURNEY_USER);
+    full_as(world, &World::user(JOURNEY_USER), mode, caps).await
+}
+
+/// Runs the whole journey for `mode` in `world` as `user`, who must have no
+/// connections yet, skipping what `caps` says the mode can't do. `Err` names
+/// the first step that went wrong; a panic inside the service (an
+/// unimplemented pipeline) propagates as is.
+pub async fn full_as(
+    world: &World,
+    user: &MacroUserId,
+    mode: &Mode,
+    caps: Caps,
+) -> Result<(), String> {
+    let user = user.clone();
     let name = &mode.profile.name;
     let controls = world.vendor.controls(name);
 

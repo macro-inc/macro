@@ -76,22 +76,23 @@ fn seen_text(seen: &[Seen]) -> String {
 #[tokio::test]
 async fn no_canary_leaves_the_core_in_any_mode() {
     let world = world(modes::all());
+    let mut users = Vec::new();
     for mode in world.modes.clone() {
-        journey::full(&world, &mode, caps(mode.name))
+        let user = World::user(&format!("ada.{}", mode.name));
+        journey::full_as(&world, &user, &mode, caps(mode.name))
             .await
             .unwrap_or_else(|e| panic!("mode {}: {e}", mode.name));
-        // Declined and failed flows leave nothing behind either.
+        // Declined flows leave nothing behind either.
         if caps(mode.name).consent_page {
-            world
-                .connect(&World::user("cy"), &mode, &Consent::Decline)
-                .await;
+            world.connect(&user, &mode, &Consent::Decline).await;
         }
+        users.push(user);
     }
     let providers =
         connector_core::ports::inbound::Connect::providers(world.service.as_ref()).await;
     world.note("providers", &providers);
-    for user in ["ada", "cy"] {
-        let listed = world.service.list(&World::user(user)).await;
+    for user in &users {
+        let listed = world.service.list(user).await;
         world.note("list", &listed);
     }
     world.assert_no_canary_leaked();
