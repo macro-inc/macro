@@ -1,0 +1,94 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5338-5346,5377
+Cargo.lock
+  h_659b58cf3b37bf 5578-5611,5698,5704
+Cargo.toml
+  h_659b58cf3b37bf 78
+crates/connect_connections/Cargo.toml
+  h_659b58cf3b37bf 1-58
+crates/connect_connections/src/domain/funnel.rs
+  h_659b58cf3b37bf 237
+crates/connect_connections/src/domain/funnel/test.rs
+  h_659b58cf3b37bf 1-78
+crates/connect_connections/src/domain/oauth.rs
+  h_659b58cf3b37bf 54,57,64,76,624,1026,1053,3053,3072,3084
+crates/connect_connections/src/inbound.rs
+  h_659b58cf3b37bf 1-22
+crates/connect_connections/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 12-13,92-94
+crates/connect_connections/src/inbound/customer_clients.rs
+  h_659b58cf3b37bf 13
+crates/connect_connections/src/inbound/funnel.rs
+  h_659b58cf3b37bf 14,99
+crates/connect_connections/src/inbound/funnel/test.rs
+  h_659b58cf3b37bf 1-39
+crates/connect_connections/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_connections/src/outbound.rs
+  h_659b58cf3b37bf 1-4
+crates/connect_connections/src/outbound/cipher.rs
+  h_659b58cf3b37bf 1-248
+crates/connect_connections/src/outbound/oauth.rs
+  h_659b58cf3b37bf 1230
+crates/connect_connections/src/outbound/oauth/discovery.rs
+  h_659b58cf3b37bf 485
+crates/connect_connections/src/outbound/oauth/discovery/test.rs
+  h_659b58cf3b37bf 1-135
+crates/connect_connections/src/outbound/oauth/test.rs
+  h_659b58cf3b37bf 1-349
+crates/connect_connections/src/test_support.rs
+  h_659b58cf3b37bf 1-8
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 25,31,57
+services/connect_service/src/accounts_test.rs
+  h_659b58cf3b37bf 29,34-43
+services/connect_service/src/admin_test.rs
+  h_659b58cf3b37bf 23,40-46
+services/connect_service/src/card_test.rs
+  h_659b58cf3b37bf 27-33,88
+services/connect_service/src/funnel_test.rs
+  h_659b58cf3b37bf 29,34-43
+services/connect_service/src/fuzz_test.rs
+  h_659b58cf3b37bf 46-47,52-55,1756-1758,1780-1781,3581-3584,3876
+services/connect_service/src/load_test.rs
+  h_659b58cf3b37bf 27-31,34
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 21-27,37,40,434,465,511,519-521,527-529,543-545,554,672-677,679-688
+services/connect_service/src/mcp/api_connector/test.rs
+  h_659b58cf3b37bf 27-32,38
+services/connect_service/src/oauth_test.rs
+  h_659b58cf3b37bf 22-23,28-31,283,1240-1241,1251,1952,2034,2066-2071,2085,2125-2129,5137,5465,5491,5515,5553,6069,6361
+services/connect_service/src/outbound.rs
+  h_659b58cf3b37bf 1,11-12,14,16
+services/connect_service/src/outbound/account_store.rs
+  h_659b58cf3b37bf 570
+services/connect_service/src/outbound/funnel_store.rs
+  h_659b58cf3b37bf 8
+services/connect_service/src/outbound/oauth_store.rs
+  h_659b58cf3b37bf 7
+services/connect_service/src/outbound/test.rs
+  h_659b58cf3b37bf 2-11,224-227,276
+services/connect_service/src/pages_test.rs
+  h_659b58cf3b37bf 77,81,85,101,105-106,118-119,133-134,151-152,164-165,200-201
+services/connect_service/src/signup_test.rs
+  h_659b58cf3b37bf 30-39
+services/connect_service/src/slack_home/test.rs
+  h_659b58cf3b37bf 28,35-38,330
+services/connect_service/src/test.rs
+  h_659b58cf3b37bf 15,17,24,27,623,625,635,694,697,977-979,981,1019,1022,1197-1199,1201,1228,1231
+services/connect_service/src/vendor_mock_test.rs
+  h_659b58cf3b37bf 46-50,56,611,1560-1563,2385,2435,2529,2676-2679
+services/connect_service/src/vendor_mocks.rs
+  h_659b58cf3b37bf 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9986e2ac6897e90b7280460906dda26889363d10",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
