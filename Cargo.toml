@@ -1,8 +1,16 @@
 [workspace]
 resolver = "2"
 # Patched third-party crates ([patch.crates-io]) and nightly-only cargo-fuzz
-# crates, not workspace members.
-exclude = ["vendor", "crates/password_import/fuzz"]
+# crates, not workspace members. Also git worktrees made inside this checkout
+# (.worktrees/, .claude/worktrees/): without this, cargo resolving a crate in a
+# nested worktree's vendor/ climbs to this manifest and fails, and
+# `cargo fmt --all` prints its help text instead of formatting.
+exclude = [
+  "vendor",
+  "crates/password_import/fuzz",
+  ".worktrees",
+  ".claude/worktrees",
+]
 
 members = [
   "crates/metering_core",
