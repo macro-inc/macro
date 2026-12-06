@@ -941,6 +941,8 @@ hosts: they ignore the argument and repair reciprocal links and Blocked state fr
 the server response when the edit settles. Keep the durable envelope at version 3
 so a rolled-back host can still read queued commands. This additive argument does
 not raise the native floor or require a Play release; use `skip-android-update`.
+Register the Soup task replay adapter when constructing the shared native cache
+engine. Offline dependency deltas and cancellation use the browser host's policy.
 
 Android ConnectivityManager reports the validated default network and takes a
 fresh snapshot on resume. Captive/unvalidated networks count as offline. Older
