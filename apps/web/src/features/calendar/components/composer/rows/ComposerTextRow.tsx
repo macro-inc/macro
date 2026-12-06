@@ -3,6 +3,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
+import { Button, Input } from '@ui';
 import {
   type ComponentProps,
   createSignal,
@@ -16,6 +17,7 @@ import {
   sanitizeCalendarDescription,
 } from '../../../utils/calendar-description';
 import { ComposerDescription } from '../parts/ComposerDescription';
+import { ComposerPlaceholder } from './ComposerSummary';
 
 type TextRowProps = {
   field: 'description' | 'location';
@@ -67,31 +69,21 @@ export function ComposerTextRow(props: TextRowProps) {
     );
   });
   const reveal = (button: HTMLButtonElement) => {
-    const interaction = beginInteraction(
-      props.field === 'description'
-        ? 'calendar.composer.description.edit'
-        : 'calendar.composer.location.edit'
+    setEditing(true);
+    triggerFocusInput(
+      () => (props.field === 'description' ? editor : input),
+      button
     );
-    try {
-      setEditing(true);
-      triggerFocusInput(
-        () => (props.field === 'description' ? editor : input),
-        button
-      );
-      if (props.field === 'description') {
-        queueMicrotask(() => {
-          if (!editor?.isConnected) return;
-          const range = document.createRange();
-          range.selectNodeContents(editor);
-          range.collapse(false);
-          const selection = window.getSelection();
-          selection?.removeAllRanges();
-          selection?.addRange(range);
-        });
-      }
-    } finally {
-      interaction.end();
-    }
+    if (props.field !== 'description') return;
+    queueMicrotask(() => {
+      if (!editor?.isConnected) return;
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
   };
   const openLink = (event: MouseEvent) => {
     const anchor =
@@ -129,44 +121,58 @@ export function ComposerTextRow(props: TextRowProps) {
       <Show
         when={editing()}
         fallback={
-          <div class="relative min-h-8 touch:min-h-11 rounded-lg not-touch:hover:bg-ink/6">
-            <button
-              ref={summary}
-              type="button"
-              aria-label={label()}
-              class="absolute inset-0 w-full rounded-lg keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-              disabled={model.fieldIsDisabled(props.field)}
-              onClick={(event) => reveal(event.currentTarget)}
-            />
-            <Show
-              when={props.field === 'description' && value()}
-              fallback={
-                <div class="pointer-events-none flex min-h-8 touch:min-h-11 items-center px-3 py-1 text-sm">
-                  <span
-                    class="truncate"
-                    classList={{ 'text-ink-extra-muted': !value() }}
-                  >
-                    {value() || label()}
-                  </span>
-                </div>
-              }
-            >
+          <Show
+            when={props.field === 'description' && value()}
+            fallback={
+              <ComposerPlaceholder
+                ref={(element) => (summary = element)}
+                name={props.field}
+                label={label()}
+                value={value()}
+                disabled={model.fieldIsDisabled(props.field)}
+                onOpen={() => summary && reveal(summary)}
+              />
+            }
+          >
+            {/* Links in the text open; the rest of the text edits. A button
+              can't hold links, so the row button lies under the text. */}
+            <div class="relative">
+              <Button
+                ref={(element) => (summary = element)}
+                variant="row"
+                size="summary"
+                fullWidth
+                class="absolute inset-0"
+                aria-label={t('calendar.description')}
+                disabled={model.fieldIsDisabled('description')}
+                onClick={(event) => {
+                  const interaction = beginInteraction(
+                    'calendar.composer.description.open'
+                  );
+                  try {
+                    reveal(event.currentTarget);
+                  } finally {
+                    interaction.end();
+                  }
+                }}
+              />
               <div
-                class="pointer-events-none relative min-h-8 px-3 py-1 text-sm break-words [&_a]:pointer-events-auto [&_a]:text-link [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4 [&_p+p]:mt-1"
+                class="pointer-events-none relative px-3 py-1.5 text-sm break-words [&_a]:pointer-events-auto [&_a]:text-link [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4 [&_p+p]:mt-1"
                 innerHTML={value()}
                 onClick={openLink}
               />
-            </Show>
-          </div>
+            </div>
+          </Show>
         }
       >
         <Show
           when={props.field === 'description'}
           fallback={
-            <input
+            <Input
               ref={input}
+              variant="value"
+              size="md"
               type="text"
-              class="h-8 touch:h-11 w-full rounded-lg bg-ink/6 px-3 text-sm text-ink outline-none"
               aria-label={t('calendar.location')}
               placeholder={label()}
               value={model.state().location}
@@ -184,7 +190,6 @@ export function ComposerTextRow(props: TextRowProps) {
           }
         >
           <div
-            class="rounded-lg bg-ink/6 px-3 py-1 [&_[data-slot=text-field-surface]]:!min-h-0 [&_[data-slot=text-field-surface]]:!border-0 [&_[data-slot=text-field-surface]]:!bg-transparent [&_[data-slot=text-field-surface]]:!p-0"
             onKeyDown={(event) => {
               if (
                 event.key !== 'Escape' ||

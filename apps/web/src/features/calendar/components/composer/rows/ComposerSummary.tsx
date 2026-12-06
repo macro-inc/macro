@@ -1,37 +1,80 @@
 import { beginInteraction } from '@app/observability/flow';
-import type { JSX } from 'solid-js';
+import { Button } from '@ui';
+import { type JSX, Show } from 'solid-js';
 
+export type ComposerSummaryName =
+  | 'date'
+  | 'guests'
+  | 'calendar'
+  | 'description'
+  | 'location';
+
+function opened(name: ComposerSummaryName, open: () => void) {
+  const interaction = beginInteraction(`calendar.composer.${name}.open`);
+  try {
+    open();
+  } finally {
+    interaction.end();
+  }
+}
+
+/** A group's resting value: one or two lines that open the group in place. */
 export function ComposerSummary(props: {
-  name: 'date' | 'guests' | 'calendar';
+  name: ComposerSummaryName;
   title: JSX.Element;
   detail?: string;
   empty?: boolean;
+  disabled?: boolean;
+  ref?: (element: HTMLButtonElement) => void;
   onOpen: () => void;
 }) {
   return (
-    <button
-      type="button"
-      class="flex w-full flex-col items-start rounded-lg py-1 pr-2.5 pl-3 text-left not-touch:hover:bg-ink/6 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-      onClick={() => {
-        const interaction = beginInteraction(
-          `calendar.composer.${props.name}.open`
-        );
-        try {
-          props.onOpen();
-        } finally {
-          interaction.end();
-        }
-      }}
+    <Button
+      ref={props.ref}
+      variant="row"
+      size="summary"
+      fullWidth
+      disabled={props.disabled}
+      onClick={() => opened(props.name, props.onOpen)}
     >
       <span
-        class="min-h-5 min-w-0 max-w-full text-sm"
+        class="min-w-0 max-w-full"
         classList={{ 'text-ink-extra-muted': props.empty }}
       >
         {props.title}
       </span>
-      {props.detail && (
-        <span class="text-xs text-ink-muted">{props.detail}</span>
-      )}
-    </button>
+      <Show when={props.detail}>
+        {(detail) => <span class="text-xs text-ink-muted">{detail()}</span>}
+      </Show>
+    </Button>
+  );
+}
+
+/** An empty field's one-line placeholder, or a short value, on the row. */
+export function ComposerPlaceholder(props: {
+  name: ComposerSummaryName;
+  label: string;
+  value?: string;
+  disabled?: boolean;
+  ref?: (element: HTMLButtonElement) => void;
+  onOpen: () => void;
+}) {
+  return (
+    <Button
+      ref={props.ref}
+      variant="row"
+      size="select"
+      fullWidth
+      aria-label={props.value ? undefined : props.label}
+      disabled={props.disabled}
+      onClick={() => opened(props.name, props.onOpen)}
+    >
+      <span
+        class="min-w-0 truncate"
+        classList={{ 'text-ink-extra-muted': !props.value }}
+      >
+        {props.value || props.label}
+      </span>
+    </Button>
   );
 }

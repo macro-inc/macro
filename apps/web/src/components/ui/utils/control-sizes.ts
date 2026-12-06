@@ -32,6 +32,7 @@ export const buttonControlFrames = {
   'sheet-row': 'min-h-11',
   field: 'min-h-9',
   select: 'h-8',
+  summary: 'min-h-8',
   'icon-xs': 'h-6',
   'icon-sm': 'h-7',
   'icon-md': 'h-8',
