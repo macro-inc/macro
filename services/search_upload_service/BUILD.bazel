@@ -18,6 +18,7 @@ _RUSTC_ENV = RUSTC_ENV | {
     "CARGO_PKG_REPOSITORY": "",
     "CARGO_PKG_LICENSE": "",
     "CARGO_PKG_RUST_VERSION": "",
+    "CARGO_MANIFEST_DIR": "/proc/self/cwd/services/search_upload_service",
 }
 
 rust_binary(

@@ -14,6 +14,14 @@ TEST_PROFILE_ONLY = select({
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
+# Run-time environment of every test. Tests run from the runfiles root, which
+# is the workspace root insta resolves snapshot paths (file!()) against; a
+# failed snapshot doesn't write a .snap.new into the runfiles tree.
+TEST_ENV = {
+    "INSTA_UPDATE": "no",
+    "INSTA_WORKSPACE_ROOT": ".",
+}
+
 # Environment of every first-party rustc action.
 #
 # sqlx's query macros read the offline query cache (SQLX_OFFLINE) from
@@ -22,8 +30,18 @@ TEST_PROFILE_ONLY = select({
 # rules_rust's process wrapper replaces ${pwd} with the action's execution root,
 # so the action key holds no absolute path. rustc_env values go through "Make"
 # variable expansion first, hence $$.
+#
+# With --config=testdb the macros check queries against DATABASE_URL instead
+# (a Make variable: --define=DATABASE_URL=...), as `cargo test` does: tests'
+# own queries have no .sqlx entries. The schema isn't an input Bazel sees, so
+# those outputs depend on the database they were built against.
 RUSTC_ENV = {
     "CARGO": "$${pwd}/bazel/rust/sqlx_cargo.sh",
     "SQLX_BAZEL_ROOT": "$${pwd}",
-    "SQLX_OFFLINE": "true",
-}
+} | select({
+    "//bazel/rust:sqlx_online": {
+        "DATABASE_URL": "$(DATABASE_URL)",
+        "SQLX_OFFLINE": "false",
+    },
+    "//conditions:default": {"SQLX_OFFLINE": "true"},
+})
