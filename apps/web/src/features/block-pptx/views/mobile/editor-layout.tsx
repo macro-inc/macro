@@ -303,6 +303,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         {props.stage}
         {props.panes}
       </div>
+      {props.dataPanel}
       <Show when={!props.masterActive && !props.sorterActive}>
         {props.strip}
       </Show>
