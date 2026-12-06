@@ -22,12 +22,14 @@ import { ComposerPlaceholder } from './ComposerSummary';
 type TextRowProps = {
   field: 'description' | 'location';
   resolveAppLink?: ComponentProps<typeof ComposerDescription>['resolveAppLink'];
+  /** Start with the editor open, unfocused. */
+  defaultOpen?: boolean;
 };
 
 /** A plain summary switches to an editor in the same value column. */
 export function ComposerTextRow(props: TextRowProps) {
   const model = useCalendarComposer();
-  const [editing, setEditing] = createSignal(false);
+  const [editing, setEditing] = createSignal(props.defaultOpen ?? false);
   let root: HTMLDivElement | undefined;
   let editor: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;

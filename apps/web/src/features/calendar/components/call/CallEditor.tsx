@@ -24,6 +24,8 @@ type CallEditorProps = {
   existing?: CalendarCall;
   disabled?: boolean;
   onChange: (choice: CalendarCallChoice) => void;
+  /** Start with the choices open, as a gallery shows the open row. */
+  defaultOpen?: boolean;
 };
 
 function createCallChoices(props: CallEditorProps) {
@@ -32,7 +34,7 @@ function createCallChoices(props: CallEditorProps) {
   const choices = (): CalendarCallChoice[] => [...available(), 'none'];
   const call = () =>
     props.original === props.value ? props.existing : undefined;
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(props.defaultOpen ?? false);
   createEffect(() => {
     if (props.disabled) setOpen(false);
   });
@@ -68,6 +70,8 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
       <Dropdown
         open={editor.open()}
         onOpenChange={editor.changeOpen}
+        // A menu open from the start must not take the page from the rest.
+        modal={!props.defaultOpen}
         placement="bottom-start"
       >
         <CalendarCallSummary

@@ -16,12 +16,12 @@ import { ComposerGuestRows } from '../parts/ComposerGuestRows';
  * The open guests group: the search field (its picker opens with the group),
  * one row per guest, then guest permissions.
  */
-export function ComposerGuestsGroup() {
+export function ComposerGuestsGroup(props: { pickerOpen?: boolean } = {}) {
   const model = useCalendarComposer();
   const { current, added, disabled, selection } = createComposerGuestSelection(
     model.guests
   );
-  const [open, setOpen] = createSignal(true);
+  const [open, setOpen] = createSignal(props.pickerOpen ?? true);
   let trigger: HTMLButtonElement | undefined;
   // The organizer is listed first in the rows and is never a pickable guest.
   const fixed = () => {

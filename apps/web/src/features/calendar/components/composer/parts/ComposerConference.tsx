@@ -11,6 +11,7 @@ export interface ComposerConferenceProps {
   onChange: (value: CalendarCallChoice) => void;
   disabled?: boolean;
   wide?: boolean;
+  defaultOpen?: boolean;
 }
 
 export function ComposerConference(props: ComposerConferenceProps) {
@@ -29,6 +30,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
       disabled={props.disabled}
       onChange={props.onChange}
       wide={props.wide}
+      defaultOpen={props.defaultOpen}
     />
   );
 }
