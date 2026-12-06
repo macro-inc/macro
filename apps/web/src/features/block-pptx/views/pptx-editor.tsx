@@ -215,7 +215,10 @@ import {
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createRightPane } from '../primitives/create-right-pane';
-import { createSlideEditor } from '../primitives/create-slide-editor';
+import {
+  createSlideEditor,
+  type DragState,
+} from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
   createSpellCheck,
@@ -2603,12 +2606,33 @@ export function PptxEditor() {
 
   // ---- overlay geometry --------------------------------------------------
 
+  /** A single shape moving with its rendered layer: it is drawn where it goes. */
+  const liveMove = (d: DragState | null): d is DragState =>
+    !!d?.active &&
+    d.kind === 'move' &&
+    d.shape !== undefined &&
+    !!editor.images().layer;
+
+  /** The selection's box: it follows a shape that moves with the pointer. */
+  const selectionBox = (): Box | undefined => {
+    const edit = editor.editing();
+    if (edit?.bounds) return edit.bounds;
+    const d = editor.drag();
+    const list = editor.selection();
+    if (list.length > 1) {
+      // The group's box turns with the pointer while it is dragged.
+      if (d?.active && d.kind === 'rotate') return editor.dragPreview(d);
+      return { ...unionBounds(list.map(boxOf)), rotation: 0 } as Box;
+    }
+    if (liveMove(d)) return editor.dragPreview(d);
+    return list[0] ? boxOf(list[0]) : undefined;
+  };
+
   const overlay = () => {
     const edit = editor.editing();
     const d = editor.drag();
     const list = editor.selection();
     const multiple = list.length > 1;
-    const bounds = multiple ? unionBounds(list.map(boxOf)) : undefined;
     const range = tableRange();
     const rangeShape = range && editor.findShape(range.shape);
     const g = rangeShape && tableGeometry(rangeShape);
@@ -2616,21 +2640,12 @@ export function PptxEditor() {
     const guideShape = guide && editor.findShape(guide.shape);
     const guideGeometry = guideShape && tableGeometry(guideShape);
     return {
-      selection: edit?.bounds
-        ? edit.bounds
-        : multiple && d?.active && d.kind === 'rotate'
-          ? // The group's box turns with the pointer while it is dragged.
-            editor.dragPreview(d)
-          : multiple && bounds
-            ? ({ ...bounds, rotation: 0 } as Box)
-            : list[0]
-              ? boxOf(list[0])
-              : undefined,
+      selection: selectionBox(),
       outlines: multiple ? list.map(boxOf) : undefined,
       rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
-          ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
+          ? liveMove(d)
             ? []
             : editor.dragBoxes(d).map((b) => b.box)
           : [],

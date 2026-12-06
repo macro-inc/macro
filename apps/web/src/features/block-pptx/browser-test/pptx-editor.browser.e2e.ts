@@ -122,10 +122,19 @@ test('moves a shape by dragging and resizes it with a handle', async ({
     SUBTITLE.y + SUBTITLE.h / 2 + 24
   );
   // Alt drops it exactly where it is let go, wherever a guide sits nearby.
+  const before = await page.getByTestId('pptx-selection').boundingBox();
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.keyboard.down('Alt');
   await page.mouse.move(to.x, to.y, { steps: 8 });
+  // The selection moves with the shape while it is dragged, not after.
+  await expect
+    .poll(
+      async () =>
+        ((await page.getByTestId('pptx-selection').boundingBox())?.x ?? 0) -
+        (before?.x ?? 0)
+    )
+    .toBeCloseTo(to.x - from.x, -0.5);
   await page.mouse.up();
   await page.keyboard.up('Alt');
   await expect
