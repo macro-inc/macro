@@ -587,6 +587,9 @@ esac"#,
             "-c",
             "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
         ])
+        // CI's dev shell sets `BASH_ENV`, which would put the real
+        // `realpath` back in front of the stand-in.
+        .env_remove("BASH_ENV")
         .current_dir(&root)
         .env("STUB_BIN", &bin)
         .env("STUB_DIR", temp.path())

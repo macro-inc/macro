@@ -489,7 +489,7 @@ async fn the_attached_skill_leaves_byte_budgets_to_the_entities() {
     let skill = system_skills::compose_routines::CODE.to_string();
     // Entities that fit the cap with room for the SDK to grow, but would not
     // if the skill counted against it.
-    let relevant = &["routines", "tasks", "channels"];
+    let relevant = &["routines", "tasks", "notifications"];
     let classifier: Arc<dyn Cognition> = Arc::new(Classifier {
         requests: Mutex::new(vec![]),
         delay: Duration::ZERO,
@@ -499,7 +499,7 @@ async fn the_attached_skill_leaves_byte_budgets_to_the_entities() {
     let routed = select_documentation(
         &user(),
         RoutingRequest {
-            latest: "when a task is done, post it in #sales",
+            latest: "when a task is done, remind its assignee about it",
             previous: None,
         },
         Some(&classifier),

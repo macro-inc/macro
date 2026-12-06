@@ -125,10 +125,21 @@ const policies = {
   UpdateTimeEntry:
     'custom: whole-entry edit queued per entry, and Time logged on the task',
   DeleteTimeEntry: 'custom: entry list removal and Time logged on the task',
+  PlanTime:
+    'custom: client session id and the planned session lists the block shows in',
+  UpdatePlannedSession:
+    'custom: the moved span, queued per session, in the planned session lists',
+  DeletePlannedSession: 'custom: the block leaves the planned session lists',
+  LogPlannedSession:
+    'custom: the session leaves the planned lists as an entry of its id in the logged lists, and Time logged on the task',
   StartTimer:
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
     'authoritative: the server clock decides the length, and a long timer needs a choice',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer again for a server that refuses its replaced session field',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer again for a server that refuses its replaced session field',
   SetPasswordItemFavorite: "custom: the viewer's own star on the item",
   MovePasswordItem: "custom: the item's folder, version-checked",
   SharePasswordItem: 'custom: sharing counts predicted from the grants sent',

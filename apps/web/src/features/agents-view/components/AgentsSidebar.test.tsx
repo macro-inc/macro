@@ -112,6 +112,7 @@ afterEach(() => {
 
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
+  createElementSize: () => ({ width: null, height: null }),
 }));
 const splitPanel = vi.hoisted(() => ({
   splitHotkeyScope: 'test',

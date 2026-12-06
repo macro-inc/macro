@@ -457,12 +457,21 @@ describe('routine execution picker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { rosterLoading: true },
-    { rosterError: true },
-    { availabilityLoading: true },
-  ])('does not rewrite saved choices while roster status is %j', (status) => {
-    const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
+  it.each([{ rosterLoading: true }, { availabilityLoading: true }])(
+    'does not rewrite saved choices or warn while roster status is %j',
+    (status) => {
+      const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
+      // Still loading isn't wrong yet: the picker's own rows show it.
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
+
+  it('warns without rewriting saved choices when the roster fails to load', () => {
+    const { onChange } = mount(
+      { kind: 'agent', agentId: managedId },
+      { rosterError: true }
+    );
     expect(screen.getByRole('status')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -475,7 +484,8 @@ describe('routine execution picker', () => {
     });
     const prompt = screen.getByRole('textbox', { name: 'Routine prompt' });
     fireEvent.input(prompt, { target: { value: 'Keep writing' } });
-    expect(screen.getByRole('status').textContent).toContain('Loading models');
+    // A catalog still loading can't show the saved model missing yet.
+    expect(screen.queryByRole('status')).toBeNull();
     const trigger = openAgents();
     const agent = screen.getByRole('button', { name: /^Researcher/ });
     agent.focus();
