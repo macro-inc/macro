@@ -1,4 +1,5 @@
 use crate::model::connection::StoredConnectionEntity;
+use crate::model::message::uuid_field;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
 use crate::service::connection::{ConnectionManager, ConnectionRepo, OrphanRemoval};
 use crate::service::gateway_registry::{
@@ -177,16 +178,18 @@ impl DynamoDbConnectionGatewayPersistence {
     ) -> Result<Vec<StoredConnectionEntity>> {
         let ReadRows { entries, malformed } = read_rows(items)?;
         for row in malformed {
+            // The key is stored text, not a parsed id: only a UUID one is
+            // recorded, so a hand-written email key never reaches a log.
             if row.missing.is_empty() {
                 tracing::warn!(
-                    connection_id = %row.sk,
+                    connection_id = uuid_field(&row.sk),
                     "skipping a connection row this instance cannot read"
                 );
                 continue;
             }
             let retired = self.retire(&row).await;
             tracing::warn!(
-                connection_id = %row.sk,
+                connection_id = uuid_field(&row.sk),
                 missing = ?row.missing,
                 retired = retired.is_ok(),
                 error = ?retired.err(),
