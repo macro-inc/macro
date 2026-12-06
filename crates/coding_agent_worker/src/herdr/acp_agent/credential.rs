@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
 use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};
-use crate::herdr::cli::HerdrCli;
+use crate::herdr::cli::{AgentStatus, HerdrCli};
 use crate::private_file;
 
 #[cfg(test)]
@@ -240,9 +240,9 @@ impl Adapter {
                 return Ok(());
             }
             match herdr.agent_info(&name).await {
-                Ok(info) => match info.status.as_str() {
-                    "idle" | "done" => {}
-                    "unknown" => {
+                Ok(info) => match info.status {
+                    AgentStatus::Idle | AgentStatus::Done => {}
+                    AgentStatus::Unknown => {
                         tracing::Span::current().record("outcome", "status_unknown");
                         tracing::warn!(
                             session = %session.id,
@@ -250,7 +250,7 @@ impl Adapter {
                         );
                         return Ok(());
                     }
-                    _ => {
+                    AgentStatus::Working | AgentStatus::Blocked => {
                         tracing::Span::current().record("outcome", "busy");
                         tracing::warn!(
                             session = %session.id,
