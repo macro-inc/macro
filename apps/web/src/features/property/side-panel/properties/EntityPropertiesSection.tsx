@@ -8,6 +8,7 @@ import Plus from '@icon/system/regular/plus.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { Property as PropertyNS, useProperty } from '@property';
 import { AddPropertyButton } from '@property/component/AddPropertyButton';
+import { AddPropertyPopover } from '@property/component/add-property/AddPropertyPopover';
 import { EntityLinkPill } from '@property/component/EntityLinkPill';
 import { Modals } from '@property/component/modal';
 import { ProjectLinkPill } from '@property/component/ProjectLinkPill';
@@ -559,24 +560,36 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
 }
 
 function AddPropertyHeaderAction() {
-  const ctx = usePropertiesContext();
+  const [open, setOpen] = createSignal(false);
+  const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      class="text-ink-extra-muted"
-      aria-label={t('common.addProperty')}
-      title={t('common.addProperty')}
-      onClick={(event) => {
-        event.stopPropagation();
-        ctx.openPropertySelector();
-      }}
-    >
-      <Plus class="size-4" />
-    </Button>
+    <>
+      <Button
+        ref={setAnchor}
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        class="text-ink-extra-muted"
+        aria-label={t('common.addProperty')}
+        aria-haspopup="dialog"
+        aria-expanded={open()}
+        title={t('common.addProperty')}
+        onClick={(event: MouseEvent) => {
+          event.stopPropagation();
+          setOpen((current) => !current);
+        }}
+      >
+        <Plus class="size-4" />
+      </Button>
+      <AddPropertyPopover
+        open={open()}
+        anchor={anchor}
+        onClose={() => setOpen(false)}
+      />
+    </>
   );
 }
+
 function propertyFromPendingDefinition(
   definition: PropertyDefinitionDomain
 ): Property | undefined {

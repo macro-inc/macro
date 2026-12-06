@@ -20,6 +20,9 @@ export {
   SheetEditor,
 } from './editors';
 export { EditorPopover } from './editors/popover/EditorPopover';
+// PopoverEditor that also edits text, number, link and checkbox values, for
+// chips that show those types.
+export { ValuePopoverEditor } from './editors/popover/ValuePopoverEditor';
 // Display extractors take property as a prop and render no behavior;
 // behavior extractors (Caret, EditTrigger, Pill) read from <Property.Root>
 // context.

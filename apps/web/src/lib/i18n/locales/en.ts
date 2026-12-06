@@ -50,6 +50,7 @@ import passwords from './en/passwords';
 import planRaise from './en/plan-raise';
 import prPage from './en/pr-page';
 import promptBlock from './en/prompt-block';
+import propertyPopover from './en/property-popover';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
 import routineMenu from './en/routine-menu';
@@ -138,6 +139,7 @@ export default {
   notificationsInbox,
   passwords,
   prPage,
+  propertyPopover,
   promptBlock,
   routineDrafts,
   routineFilters,

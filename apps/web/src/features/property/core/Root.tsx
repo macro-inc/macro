@@ -3,6 +3,7 @@ import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { cn, Dropdown } from '@ui';
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
@@ -19,6 +20,7 @@ import {
   type PropertyRootContextValue,
   type PropertySaveFn,
 } from './context';
+import { useValueEditorRequests } from './value-editor-request';
 
 interface PropertyRootProps
   extends Omit<
@@ -183,6 +185,22 @@ export function Root(props: PropertyRootProps) {
       }
     }, 0);
   };
+
+  // A property just added from Add property opens its value editor here,
+  // through the same trigger a click uses, once its chip shows.
+  const valueEditorRequests = useValueEditorRequests();
+  createEffect(() => {
+    const requested = valueEditorRequests?.pending();
+    if (!requested || requested !== local.property.propertyDefinitionId) return;
+    if (!local.canEdit || !rootElement?.isConnected) return;
+    const trigger = rootElement.querySelector<HTMLElement>(
+      'button:not([data-property-row-action])'
+    );
+    if (!trigger || !valueEditorRequests?.claim(requested)) return;
+    requestAnimationFrame(() => {
+      if (trigger.isConnected) trigger.click();
+    });
+  });
 
   const value: PropertyRootContextValue = {
     property,
