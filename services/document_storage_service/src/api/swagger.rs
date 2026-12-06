@@ -309,7 +309,7 @@ use email_policy::EmailPolicySchemas;
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
+/// renamed those paths (`call_inbound::...` was `call_inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
@@ -470,6 +470,8 @@ impl Modify for StableTags {
         documents_inbound::axum_router::presentation::read_presentation_handler,
         documents_inbound::axum_router::presentation::edit_presentation_handler,
         documents_inbound::axum_router::presentation::copy_presentation_handler,
+        documents_inbound::axum_router::presentation::render_presentation_handler,
+        documents_inbound::axum_router::presentation::get_presentation_render_handler,
         documents_inbound::axum_router::presentation::save_presentation_file_handler,
         documents_inbound::axum_router::word_document::read_word_document_handler,
         documents_inbound::axum_router::word_document::edit_word_document_handler,

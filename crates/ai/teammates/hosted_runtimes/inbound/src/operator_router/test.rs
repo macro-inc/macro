@@ -306,6 +306,13 @@ impl RuntimeUpdateAdmin for Updates {
     async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
         Ok(RuntimeUpdateAbandoned::NotFound)
     }
+
+    async fn clear_hold(
+        &self,
+        _id: Uuid,
+    ) -> Result<hosted_runtimes_core::runtime_update::RuntimeUpdateHoldCleared, ComputerError> {
+        Ok(hosted_runtimes_core::runtime_update::RuntimeUpdateHoldCleared::NotFound)
+    }
 }
 
 #[tokio::test]

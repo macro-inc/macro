@@ -13,13 +13,13 @@ import { importSpreadsheetSheets } from '@macro-inc/spreadsheet/workbook-documen
 import { Button } from '@ui/components/Button';
 import {
   batch,
-  createEffect,
   createMemo,
   createSignal,
   For,
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CellAction } from '../../block-spreadsheet/components/SpreadsheetCellMenu';
@@ -241,10 +241,7 @@ function ChartSheetGrid(props: {
     .find((s) => s.name.toLowerCase() === props.snapshot.sheet.toLowerCase());
   if (dataSheet) store.setActiveSheet(dataSheet.id);
   const [structureBusy, setStructureBusy] = createSignal(false);
-  // Typing waits for the chart's own data to be read, or the first edits
-  // would be taken for it.
-  const [baseline, setBaseline] = createSignal(false);
-  const editable = () => store.canEdit() && !structureBusy() && baseline();
+  const editable = () => store.canEdit() && !structureBusy();
   // The chart's ranges by the data sheet's cells, around each row or column
   // change: undoing or redoing one brings its cells back, and these ranges
   // with them.
@@ -314,13 +311,14 @@ function ChartSheetGrid(props: {
   });
   const sync = createChartSheetSync({
     cells: sheetCells,
+    // Before any calculation: the workbook as the chart's data was read.
+    opened: untrack(sheetCells),
     settled: () =>
       !calculation.busy() &&
       store.activeSheetId() in calculation.workbookValues(),
     ranges: props.snapshot.ranges,
     commit: props.source.commit,
   });
-  createEffect(() => setBaseline(sync.ready()));
   const highlights = () =>
     chartRangeRoles(sync.ranges()).map(({ bounds, role }) => ({
       bounds,

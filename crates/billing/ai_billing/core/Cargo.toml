@@ -5,6 +5,8 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_admission = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true, default-features = false }

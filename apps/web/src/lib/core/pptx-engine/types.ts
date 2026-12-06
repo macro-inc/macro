@@ -23,6 +23,24 @@ export interface ParagraphOutline {
   level: number;
   /** The paragraph's equations, in order (absent when none). */
   equations?: EquationOutline[];
+  /** Its effective alignment, indents and spacing, inherited or not. */
+  format?: ParagraphFormatOutline;
+}
+
+/** A paragraph's effective format (`inspect::ParagraphFormatOutline`). */
+export interface ParagraphFormatOutline {
+  align: 'left' | 'center' | 'right' | 'justify' | 'distributed';
+  /** Indent before text, in points. */
+  marginLeft: number;
+  /** First-line indent relative to `marginLeft`, in points (negative hangs). */
+  indent: number;
+  /** Points; absent when given as a percent of the text. */
+  spaceBefore?: number;
+  spaceAfter?: number;
+  /** A multiple of single spacing; absent when exact. */
+  lineSpacing?: number;
+  /** Exact line spacing in points; absent when a multiple. */
+  lineSpacingPoints?: number;
 }
 
 /** An equation in a paragraph; it counts as one character of its text. */

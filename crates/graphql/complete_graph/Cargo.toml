@@ -16,6 +16,7 @@ axum = { workspace = true }
 async-stream = { workspace = true }
 entity_mutation_core = { workspace = true }
 graphql_activity = { workspace = true }
+graphql_ai_usage = { workspace = true }
 graphql_calendar = { workspace = true }
 graphql_contacts = { workspace = true }
 graphql_channel = { workspace = true }

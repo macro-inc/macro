@@ -428,7 +428,14 @@ pub async fn build(
             sync_service_client.clone(),
         ),
     )
-    .with_presentation_files(Arc::new(document_files.clone()))
+    .with_presentation_files(
+        Arc::new(document_files.clone()),
+        Arc::new(
+            documents_outbound::static_file_images::StaticFileRenderedImages::new(
+                side_effect_clients.static_files.clone(),
+            ),
+        ),
+    )
     .with_word_document_files(Arc::new(document_files.clone()))
     .with_design_files(Arc::new(document_files.clone()))
     .with_photoshop_files(Arc::new(document_files.clone()))

@@ -13,6 +13,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`complete_graph`](complete_graph/AGENTS.md) | Part of the web client's shared infrastructure: this crate composes the domain GraphQL adapter crates (`graphql_soup`, `graphql_properties`, `graphql_notification` … |
 | [`graphql_activity`](graphql_activity/AGENTS.md) | Backs the Activity feed feature across the app: a GraphQL adapter exposing three read surfaces over the `activity_events` log — the viewer's feed, a trailing-year … |
+| [`graphql_ai_usage`](graphql_ai_usage/AGENTS.md) | Live AI usage for the web app: the GraphQL subscription root that pushes a viewer's usage position when billing announces a change. |
 | [`graphql_calendar`](graphql_calendar/) | Backs the Calendar feature: the GraphQL inbound adapter exposing typed calendar/event/occurrence objects, reads, mutations, and the authenticated user's calendar query … |
 | [`graphql_team_agent_mail`](graphql_team_agent_mail/AGENTS.md) | GraphQL reads of an agent teammate's mailbox for its team admins. |
 | [`graphql_time_tracking`](graphql_time_tracking/AGENTS.md) | GraphQL adapter for task time tracking. |

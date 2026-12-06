@@ -337,6 +337,7 @@ members = [
   "crates/entities/registry/shared_entity_registry",
   "crates/graphql/complete_graph",
   "crates/graphql/graphql_activity",
+  "crates/graphql/graphql_ai_usage",
   "crates/graphql/graphql_calendar",
   "crates/graphql/graphql_channel",
   "crates/graphql/graphql_common",
@@ -824,6 +825,8 @@ rmcp = { version = "3.9.0", features = [
   "transport-streamable-http-server",
 ] }
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
+harfrust = { version = "0.14", default-features = false, features = ["std"] }
+unicode-script = "0.5.8"
 sse-stream = "0.2"
 rrule = "0.14.0"
 rsa = "0.9.10"
@@ -1257,6 +1260,7 @@ granola_sync_core = { path = "crates/integrations/granola_sync/core", default-fe
 granola_sync_inbound = { path = "crates/integrations/granola_sync/inbound", default-features = false }
 granola_sync_outbound = { path = "crates/integrations/granola_sync/outbound", default-features = false }
 graphql_activity = { path = "crates/graphql/graphql_activity" }
+graphql_ai_usage = { path = "crates/graphql/graphql_ai_usage" }
 graphql_calendar = { path = "crates/graphql/graphql_calendar" }
 graphql_channel = { path = "crates/graphql/graphql_channel" }
 graphql_common = { path = "crates/graphql/graphql_common" }

@@ -5,6 +5,8 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_usage_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }

@@ -12,6 +12,8 @@ document_create = ["dep:sha2"]
 docx_live = ["dep:docx_engine", "dep:loro"]
 document_create_adapters = ["document_create"]
 schema = ["macro_user_id/schema", "pptx_engine?/openapi"]
+# The in-memory rendered-image store, for documents_inbound's route tests.
+test-utils = []
 service = ["docx_live", "dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
 
 [dependencies]

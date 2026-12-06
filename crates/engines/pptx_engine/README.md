@@ -26,7 +26,8 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -273,8 +274,11 @@ one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: right-to-left runs are shaped (joined, ligatures, marks) and drawn
+  in visual order, but paragraphs have no bidirectional reordering yet, so
+  mixed-direction lines keep their words in logical order; vertical
+  (upright) text is not shaped; no hyphenation, no font-based fallback for
+  CJK beyond the bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.

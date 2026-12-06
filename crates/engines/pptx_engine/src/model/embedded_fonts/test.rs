@@ -361,3 +361,19 @@ fn families_still_missing_stay_listed_after_the_host_registers_another() {
     assert!(!missing.iter().any(|m| m == "Carlito"), "{missing:?}");
     assert!(missing.iter().any(|m| m == "Nowhere Sans"), "{missing:?}");
 }
+
+#[test]
+fn lists_every_character_the_text_uses_once() {
+    let bytes = crate::test_support::deck(&[&text_box(
+        2,
+        0,
+        0,
+        914400,
+        914400,
+        r#"<a:p><a:r><a:rPr lang="ja-JP"/><a:t>売上 売上 abc</a:t></a:r></a:p>"#,
+    )]);
+    let mut pres = Presentation::open(bytes).unwrap();
+    let chars = pres.text_characters();
+    assert!(chars.contains('売') && chars.contains('上') && chars.contains('c'));
+    assert_eq!(chars.matches('売').count(), 1);
+}

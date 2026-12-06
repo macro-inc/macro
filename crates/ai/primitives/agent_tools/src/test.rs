@@ -333,6 +333,7 @@ fn code_mode_reads_and_edits_office_and_design_files_through_the_sdk() {
     for name in [
         "ReadPresentation",
         "EditPresentation",
+        "RenderPresentation",
         "ReadWordDocument",
         "EditWordDocument",
         "ReadDesign",
@@ -345,12 +346,15 @@ fn code_mode_reads_and_edits_office_and_design_files_through_the_sdk() {
             "{name}"
         );
     }
-    assert!(
-        tools_for(AiHost::AgentSession)
-            .toolset
-            .tools
-            .contains_key("EditPresentation")
-    );
+    for name in ["EditPresentation", "RenderPresentation"] {
+        assert!(
+            tools_for(AiHost::AgentSession)
+                .toolset
+                .tools
+                .contains_key(name),
+            "{name}"
+        );
+    }
 }
 
 #[test]

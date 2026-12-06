@@ -32,6 +32,9 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 - Native image results stay native through tool output and history; providers
   that can't take them get an explanation, never encoded pixels in text, and
   telemetry records counts, never pixels.
+- Transient tool images (`ai_toolset::transient_media`) reach the model only
+  in the live call; stored and streamed results keep `imagesShownOnce`, and a
+  replayed result says the images are not kept (`src/convert.rs`).
 - Replayed history names every MCP call as the turn declares it,
   `mcp__<service>__<tool>` (`types::mcp_tool_name`), never the bare tool name:
   Gemini reading undeclared names in unsigned history writes its own calls as

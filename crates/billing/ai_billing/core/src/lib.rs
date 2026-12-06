@@ -61,6 +61,7 @@ pub mod plan_change;
 pub mod policy;
 pub mod ports;
 pub mod pricing;
+pub mod realtime;
 pub mod service;
 pub mod sweep;
 pub mod team_seats;
@@ -68,6 +69,11 @@ pub mod team_seats;
 pub use admission::{
     AdmissionFuture, AiAdmissionError, AiAdmissionService, AiStanding, AiStandingReader,
     BillingAdmissionService, DisabledAiAdmissionService, MeteredStanding, StandingFuture,
+};
+pub use realtime::{
+    AiUsagePush, AiUsageRealtimeService, AiUsageStream, AiUsageSubscriptionService,
+    NoOpUsageChangePublisher, ReceivedUsageChange, SharedUsageInvalidator, SharedUsageReads,
+    UsageChange, UsageChangePublisher, UsageChangeSource, UsageSnapshotReader,
 };
 pub use credit_grant::{CreditGrant, CreditGrantRepo, CreditGrantService, GrantTarget};
 pub use invite_reward::{

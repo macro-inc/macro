@@ -46,7 +46,7 @@ location_check = []
 [dependencies]
 agent_mail_realtime_core = { workspace = true }
 agent_mail_realtime_inbound = { workspace = true }
-ai_billing_outbound = { workspace = true, default-features = false }
+ai_billing_outbound = { workspace = true, default-features = false, features = ["pg-admission"] }
 graphql_passwords = { workspace = true }
 graphql_team_agent_mail = { workspace = true }
 password_events = { workspace = true }
@@ -61,6 +61,7 @@ agent_tools = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-graphql = { workspace = true }
+graphql_ai_usage = { workspace = true }
 async-graphql-axum = "7.0.17"
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-s3 = { workspace = true }

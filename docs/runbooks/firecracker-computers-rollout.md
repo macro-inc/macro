@@ -494,7 +494,7 @@ and releases its lease, so the computer is no longer held. It is refused
 `restarted_at`, `from_version` or `back_online_at`): a started transaction
 finishes or rolls back on the guest, so never abandon a fenced update. An
 update that already ended is a conflict (exit 5), including one held as
-`needs_operator`, which only recovery clears. When a lease ever held the
+`needs_operator`, which `runtime clear-hold` clears after recovery (below). When a lease ever held the
 request, the guest may have been sent it, so what the computer runs is
 recorded as unknown and the rollout updates it again. A lease holder's late
 stamps or outcome for an abandoned update are ignored. The release rollout
@@ -506,19 +506,19 @@ abandoned it, when and why, from the audit log.
 If the guest is ineligible for an image upgrade, use manual host recovery.
 After the guest daemon's `runtime.status` (the selection under
 `/home/.macro-agent-runtime/current`, no `transaction.json` left) shows
-settlement and the agent is ready, clear the exact hold in dev Postgres.
-Set the `computer_id` and `request_id` psql variables to the affected UUIDs
-and confirm the statement returns one row.
+settlement and the agent is ready, clear the exact hold through the control
+plane, never by hand in SQL:
 
-```sql
-UPDATE agent_runtime_update
-SET cleared_at = now()
-WHERE id = :'request_id'::uuid
-  AND computer_id = :'computer_id'::uuid
-  AND outcome = 'needs_operator'
-  AND cleared_at IS NULL
-RETURNING id, computer_id, cleared_at;
+```sh
+teammates_admin --env dev runtime clear-hold <update id>
 ```
+
+It asks for the update id typed again (`--yes` skips that) and is audited. It
+stamps `cleared_at` on that update only while it ended `needs_operator`;
+clearing a cleared hold again answers cleared and keeps the first time. A
+pending update, or one that ended any other way, holds nothing to clear (a
+conflict, exit 5): abandon a pending one instead, if its guest never started
+it.
 
 Service updates leave the guest daemon and the guest running. The guest
 daemon prunes retired bundles at boot, before each runtime transaction and
