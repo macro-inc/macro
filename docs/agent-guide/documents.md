@@ -1473,7 +1473,9 @@ Layout and test hooks:
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
   fill, `pptx-background-reset` to follow the layout's background,
-  `pptx-background-apply-all` and `pptx-background-done`.
+  `pptx-background-apply-all` and `pptx-background-done`. While nothing is
+  selected, the Format pane shows the same fields inline under "Format
+  background" (`pptx-pane-background`), as PowerPoint's does.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
