@@ -1,9 +1,4 @@
-import {
-  $isListItemNode,
-  $isListNode,
-  type ListItemNode,
-  type ListNode,
-} from '@lexical/list';
+import { $isListItemNode, $isListNode, type ListNode } from '@lexical/list';
 import { DRAG_DROP_PASTE } from '@lexical/rich-text';
 import { $dfs, mergeRegister } from '@lexical/utils';
 import {
@@ -95,37 +90,40 @@ type InsertPoint = {
 };
 
 /**
- * The end of the list item a drop at `clientY` belongs under: the item over
- * the pointer's lower half, else the item above. Media inserted there joins
- * that item instead of splitting the list.
+ * Use the last item whose midpoint the pointer has passed. The marker gutter
+ * stays available for top-level drops, including beside nested items.
  */
-function $listItemInsertPoint(
+function $listInsertPoint(
   editor: LexicalEditor,
   list: ListNode,
-  clientY: number
-): InsertPoint | null {
-  const items = $dfs(list)
-    .map(({ node }) => node)
-    .filter(
-      (node): node is ListItemNode =>
-        $isListItemNode(node) && !$isListNode(node.getFirstChild())
-    );
-  const index = items.findIndex(
-    (item) =>
-      clientY <=
-      (elementKeyToDomRect(editor, item.getKey())?.bottom ?? -Infinity)
-  );
-  if (index === -1) return null;
-  const rect = elementKeyToDomRect(editor, items[index].getKey());
-  const target =
-    rect && clientY >= rect.top + rect.height * 0.5
-      ? items[index]
-      : items[index - 1];
-  if (!target) return null;
+  listRect: DOMRect,
+  { clientX, clientY }: { clientX: number; clientY: number }
+): InsertPoint {
+  let target: InsertPoint | null = null;
+  for (const { node } of $dfs(list)) {
+    // Empty items send inserted images to the previous item. Key the preview
+    // and selection to that item directly.
+    if (
+      !$isListItemNode(node) ||
+      node.isEmpty() ||
+      $isListNode(node.getFirstChild())
+    )
+      continue;
+    const key = node.getKey();
+    const rect = elementKeyToDomRect(editor, key);
+    if (!rect) continue;
+    if (clientY < rect.top + rect.height / 2) break;
+    target = { key, position: 'after', domRect: rect };
+  }
+
+  if (target?.domRect && clientX >= Math.floor(target.domRect.left)) {
+    return target;
+  }
+
   return {
-    key: target.getKey(),
-    position: 'after',
-    domRect: elementKeyToDomRect(editor, target.getKey()) ?? null,
+    key: list.getKey(),
+    position: clientY < listRect.top + listRect.height / 2 ? 'before' : 'after',
+    domRect: listRect,
   };
 }
 
@@ -163,13 +161,13 @@ export function calculateInsertPoint(
       };
     }
 
-    const lastRect = elementKeyToDomRect(
-      editor,
-      children[children.length - 1].getKey()
-    );
-    if (lastRect && event.clientY > lastRect.bottom) {
+    const lastChild = children[children.length - 1];
+    const lastRect = elementKeyToDomRect(editor, lastChild.getKey());
+    const lastPadding =
+      intoListItems && $isListNode(lastChild) ? collisionPadding : 0;
+    if (lastRect && event.clientY > lastRect.bottom + lastPadding) {
       return {
-        key: children[children.length - 1].getKey(),
+        key: lastChild.getKey(),
         position: 'after',
         domRect: lastRect,
       };
@@ -186,12 +184,10 @@ export function calculateInsertPoint(
       const rect = elem.getBoundingClientRect();
 
       if (containsY(rect, event.clientY, collisionPadding)) {
-        const listItemPoint =
-          intoListItems && $isListNode(childNode)
-            ? $listItemInsertPoint(editor, childNode, event.clientY)
-            : null;
-        if (listItemPoint) return listItemPoint;
-        if (event.clientY < rect.top + rect.height * 0.5) {
+        if (intoListItems && $isListNode(childNode)) {
+          return $listInsertPoint(editor, childNode, rect, event);
+        }
+        if (event.clientY < rect.top + rect.height / 2) {
           const priorSibling = childNode.getPreviousSibling();
           if (priorSibling) {
             const priorSiblingRect = editor
@@ -214,9 +210,14 @@ export function calculateInsertPoint(
   });
 }
 
-// Files dropped into a list (images, attachments) join the item under the pointer.
-function carriesFiles(event: DragEvent) {
-  return event.dataTransfer?.types.includes('Files') ?? false;
+// The file-drop directive also accepts images from HTML drags. Browsers only
+// expose the transfer types during dragover, and the directive reads the HTML on drop.
+function canCarryFiles(event: DragEvent) {
+  return (
+    event.dataTransfer?.types.some(
+      (type) => type === 'Files' || type === 'text/html'
+    ) ?? false
+  );
 }
 
 function registerDragInsert(
@@ -231,7 +232,7 @@ function registerDragInsert(
       editor,
       event,
       collisionPadding,
-      carriesFiles(event)
+      canCarryFiles(event)
     );
 
     if (!key || !position) {
@@ -267,7 +268,7 @@ function registerDragInsert(
       editor,
       event,
       collisionPadding,
-      carriesFiles(event)
+      canCarryFiles(event)
     );
     if (!key || !position) {
       return;
@@ -318,16 +319,20 @@ function registerDragInsert(
     editor.registerCommand(
       SET_SELECTION_AT_INSERTION,
       ([key, position]) => {
-        if (!key) return false;
         const node = $getNodeByKey(key);
         if (!node) return false;
-        editor.update(() => {
-          if (position === 'before') {
-            node.selectStart();
-          } else if (position === 'after') {
-            node.selectEnd();
-          }
-        });
+
+        if ($isListNode(node)) {
+          // Selecting either end of the list would enter an item. Select the
+          // root boundary so media insertion happens beside the list.
+          const offset =
+            node.getIndexWithinParent() + (position === 'after' ? 1 : 0);
+          $getRoot().select(offset, offset);
+        } else if (position === 'before') {
+          node.selectStart();
+        } else {
+          node.selectEnd();
+        }
         return true;
       },
       COMMAND_PRIORITY_NORMAL

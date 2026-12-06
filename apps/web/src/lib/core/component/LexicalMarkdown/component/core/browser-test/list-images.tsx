@@ -1,8 +1,15 @@
 import '@app/index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { $isListNode } from '@lexical/list';
-import { $getRoot, $isElementNode, $isTextNode } from 'lexical';
-import { createSignal } from 'solid-js';
+import { $isImageNode } from '@macro-inc/lexical-core';
+import {
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isNodeSelection,
+  $isTextNode,
+} from 'lexical';
+import { createSignal, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildConfig } from '../../../builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '../../../builder/MarkdownShell';
@@ -28,10 +35,27 @@ function Fixture() {
   document.documentElement.dataset.touchDevice = String(isTouchDevice());
   const [saved, setSaved] = createSignal('');
   const [itemIndex, setItemIndex] = createSignal(0);
+  const [imageSelected, setImageSelected] = createSignal(false);
   const editor = buildConfig('markdown')
     .namespace('list-images')
     .withHistory()
     .withMedia({ fileDrop: true });
+  onMount(() => {
+    onCleanup(
+      editor.lexical.registerUpdateListener(({ editorState }) => {
+        setImageSelected(
+          editorState.read(() => {
+            const selection = $getSelection();
+            return (
+              $isNodeSelection(selection) &&
+              selection.getNodes().length === 1 &&
+              $isImageNode(selection.getNodes()[0])
+            );
+          })
+        );
+      })
+    );
+  });
   return (
     <StaticMarkdownContext>
       <main class="h-dvh overflow-y-auto p-6 bg-page text-ink max-w-2xl space-y-6">
@@ -83,6 +107,7 @@ function Fixture() {
         <button onClick={() => setSaved(editor.controls.getMarkdown())}>
           Save
         </button>
+        <output aria-label="Image selected">{String(imageSelected())}</output>
         <pre data-testid="saved-markdown">{saved()}</pre>
         <section data-testid="saved">
           <StaticMarkdown markdown={saved()} />

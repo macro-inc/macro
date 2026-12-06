@@ -1,11 +1,16 @@
 import { $isListItemNode, type ListItemNode } from '@lexical/list';
+import { mergeRegister } from '@lexical/utils';
 import { $isImageNode, type ImageNode } from '@macro-inc/lexical-core';
 import {
+  $createNodeSelection,
   $findMatchingParent,
+  $getAdjacentNode,
   $getSelection,
   $isRangeSelection,
+  $setSelection,
   COMMAND_PRIORITY_NORMAL,
   INSERT_PARAGRAPH_COMMAND,
+  KEY_ARROW_DOWN_COMMAND,
   type LexicalEditor,
 } from 'lexical';
 
@@ -73,9 +78,40 @@ function $insertParagraphAboveImages(): boolean {
 }
 
 export function registerListItemImages(editor: LexicalEditor) {
-  return editor.registerCommand(
-    INSERT_PARAGRAPH_COMMAND,
-    $insertParagraphAboveImages,
-    COMMAND_PRIORITY_NORMAL
+  return mergeRegister(
+    editor.registerCommand(
+      INSERT_PARAGRAPH_COMMAND,
+      $insertParagraphAboveImages,
+      COMMAND_PRIORITY_NORMAL
+    ),
+    editor.registerCommand(
+      KEY_ARROW_DOWN_COMMAND,
+      (event) => {
+        if (
+          event?.shiftKey ||
+          event?.altKey ||
+          event?.ctrlKey ||
+          event?.metaKey
+        )
+          return false;
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed())
+          return false;
+        const image = $getAdjacentNode(selection.focus, false);
+        if (
+          !image ||
+          !$isImageNode(image) ||
+          !$isListItemNode(image.getParent())
+        )
+          return false;
+
+        const imageSelection = $createNodeSelection();
+        imageSelection.add(image.getKey());
+        $setSelection(imageSelection);
+        event?.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_NORMAL
+    )
   );
 }
