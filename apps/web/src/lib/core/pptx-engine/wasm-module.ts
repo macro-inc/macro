@@ -4,7 +4,7 @@
  *
  * Build the package with:
  *   just build-pptx-engine-wasm
- * which runs wasm-pack over crates/pptx_engine into
+ * which runs wasm-pack over crates/engines/pptx/pptx_engine_wasm into
  * src/lib/core/pptx-engine/wasm/ (gitignored).
  */
 
@@ -67,6 +67,8 @@ export interface WasmPptxDocument {
   missingFonts: () => string;
   /** JSON array of the Latin font families the text names, most used first. */
   fontFamilies: () => string;
+  /** The bytes of the embedded font drawn for a family, if the deck has one. */
+  embeddedFontData: (family: string) => Uint8Array | undefined;
   /** Every character the text uses, each once. */
   textCharacters: () => string;
   /** `FontResolution[]` JSON for a JSON array of family names. */

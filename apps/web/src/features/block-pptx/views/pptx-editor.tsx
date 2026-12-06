@@ -7,6 +7,7 @@
 
 import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
+import { toast } from '@core/component/Toast/Toast';
 import { IS_MAC } from '@core/constant/isMac';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import type {
@@ -23,7 +24,6 @@ import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
-import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CopySimple from '@icon/system/regular/copy-simple.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
@@ -66,6 +66,7 @@ import {
 } from '../components/animation-pane';
 import { BackgroundDialog } from '../components/background-dialog';
 import {
+  CHART_CHOICES,
   ChartDataEditor,
   ChartDesignTab,
   ChartGallery,
@@ -146,7 +147,11 @@ import {
   type SelectUnit,
   selectionQuads,
 } from '../core/caret';
-import { type ChartRangeRole, chartRangeRoles } from '../core/chart-sheet';
+import {
+  type ChartRangeRole,
+  chartRangeRoles,
+  sameRanges,
+} from '../core/chart-sheet';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
 import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
@@ -215,14 +220,17 @@ import {
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createRightPane } from '../primitives/create-right-pane';
-import { createSlideEditor } from '../primitives/create-slide-editor';
+import {
+  createSlideEditor,
+  type DragState,
+} from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
   createSpellCheck,
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
-import { createStagePan } from '../primitives/create-stage-pan';
+import { createStagePan, DOUBLE_TAP_MS } from '../primitives/create-stage-pan';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -295,13 +303,19 @@ export function PptxEditor() {
   // The arrangement of the regions: desktop, or the phone's (chosen by the block's entry).
   const layout = useContext(EditorLayoutContext);
   const { engine } = context;
-  const readonly = () => !context.canEdit();
+  /**
+   * Viewing on a phone (its layout opens decks to view, with an Edit
+   * button): nothing on the slide can be changed until Edit.
+   */
+  const [viewing, setViewing] = createSignal(!!layout.opensToView);
+  const canEdit = () => context.canEdit() && !viewing();
+  const readonly = () => !canEdit();
 
   const session = createPresentationSession({
     engine,
     persist: context.persist,
     storedVersion: context.storedVersion,
-    canEdit: context.canEdit,
+    canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
     notifyWarning: context.notifyWarning,
@@ -376,7 +390,7 @@ export function PptxEditor() {
     slide: () => ({ w: slideW(), h: slideH() }),
     visible: () => view.options().drawingGuides,
     setVisible: (on) => view.set({ drawingGuides: on }),
-    canEdit: context.canEdit,
+    canEdit,
     apply: (list) => session.apply([{ op: 'setGuides', guides: list }]),
   });
   /** Whether Slide Master view is open (masters and layouts on the stage). */
@@ -392,7 +406,7 @@ export function PptxEditor() {
     engine: viewEngine,
     session,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     pointsPerPixel: unit,
     snap: () => ({
@@ -759,7 +773,7 @@ export function PptxEditor() {
   const deckSetup = createDeckSetup({
     session,
     commands,
-    canEdit: context.canEdit,
+    canEdit,
     // Header & Footer applies to the slides, whatever view is open.
     selectedSlideIds: () =>
       session.view() === 'master'
@@ -801,7 +815,7 @@ export function PptxEditor() {
     session,
     editor,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     onExit: () => queueMicrotask(focusStage),
   });
@@ -810,7 +824,7 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     onExit: () => queueMicrotask(focusStage),
   });
 
@@ -1095,6 +1109,32 @@ export function PptxEditor() {
   // ---- pointer ---------------------------------------------------------------
 
   let clickRun: ClickRun | null = null;
+  /**
+   * A finger's press on the one selected text shape. Lifted without moving,
+   * it edits the shape with the caret there, as PowerPoint does on touch; a
+   * first tap only selects.
+   */
+  let tapToEdit: { id: number; at: Point; pointer: number } | null = null;
+  /** The last finger tap on a shape, to tell a double tap from two taps. */
+  let lastShapeTap: { id: number; time: number } | null = null;
+  /** The shape a single tap just opened, which the double tap it starts may still select a word in. */
+  let tapOpened: { id: number; time: number } | null = null;
+  const shapeAt = (at: Point) => {
+    const slide = session.currentSlide();
+    return slide ? hitTest(slide.shapes, at) : undefined;
+  };
+  // A press anywhere off the slide (the Format button, a sheet) between two
+  // taps on a shape makes the second a tap of its own, not a double tap.
+  onMount(() => {
+    const forgetShapeTap = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && stage?.contains(e.target)))
+        lastShapeTap = null;
+    };
+    document.addEventListener('pointerdown', forgetShapeTap, true);
+    onCleanup(() =>
+      document.removeEventListener('pointerdown', forgetShapeTap, true)
+    );
+  });
 
   /** Where an armed Insert ▸ Text box press started, while it is held. */
   let textBoxStart: Point | null = null;
@@ -1102,9 +1142,23 @@ export function PptxEditor() {
   const slideSize = () => ({ w: slideW(), h: slideH() });
 
   const onPointerDown = (e: PointerEvent) => {
+    tapToEdit = null;
     if (e.button !== 0) {
       clickRun = null;
       return;
+    }
+    if (e.pointerType === 'touch' && !readonly() && !editor.editing()) {
+      const at = toSlide(e);
+      const hit = shapeAt(at);
+      const selected = editor.selection();
+      if (
+        hit?.textEditable &&
+        !hit.smartArt &&
+        hit.kind !== 'table' &&
+        selected.length === 1 &&
+        selected[0].id === hit.id
+      )
+        tapToEdit = { id: hit.id, at, pointer: e.pointerId };
     }
     if (cellEdit())
       fireAndForget(
@@ -1344,6 +1398,11 @@ export function PptxEditor() {
   };
 
   const onPointerUp = (e: PointerEvent) => {
+    const tap =
+      tapToEdit?.pointer === e.pointerId && !editor.drag()?.active
+        ? tapToEdit
+        : null;
+    tapToEdit = null;
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
     if (draggedEnd) {
@@ -1399,6 +1458,19 @@ export function PptxEditor() {
     fireAndForget(editor.pointerUp(), 'pptx-editor');
     if (painter.active() && editor.editing())
       fireAndForget(painter.paintSelection(), 'pptx-editor');
+    if (e.pointerType !== 'touch') return;
+    const previous = lastShapeTap;
+    const hit = shapeAt(toSlide(e));
+    lastShapeTap = hit ? { id: hit.id, time: e.timeStamp } : null;
+    // The second tap of a double tap leaves the word to the double-click.
+    const double =
+      !!previous &&
+      previous.id === tap?.id &&
+      e.timeStamp - previous.time < DOUBLE_TAP_MS;
+    if (tap && !double) {
+      tapOpened = { id: tap.id, time: e.timeStamp };
+      fireAndForget(startEditing(tap.id, tap.at), 'pptx-editor');
+    }
   };
 
   const onDoubleClick = (e: MouseEvent) => {
@@ -1406,7 +1478,12 @@ export function PptxEditor() {
     const at = toSlide(e);
     const slide = session.currentSlide();
     const hit = slide ? hitTest(slide.shapes, at) : undefined;
-    if (!hit || editor.editing()) return;
+    // A double tap whose first tap opened the shape still selects a word.
+    const reopen =
+      tapOpened?.id === hit?.id &&
+      e.timeStamp - (tapOpened?.time ?? 0) < 2 * DOUBLE_TAP_MS;
+    tapOpened = null;
+    if (!hit || (editor.editing() && !reopen)) return;
     if (hit.kind === 'table') return;
     if (hit.kind === 'chart') {
       chartEditor(hit);
@@ -2349,7 +2426,7 @@ export function PptxEditor() {
   const comments = createComments({
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
     pane: rightPane.slot('comments'),
   });
@@ -2357,9 +2434,9 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     visible: () =>
-      context.canEdit() && !sorter() && presenting() === null && !previewing(),
+      canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
     pane: rightPane.slot('spelling'),
@@ -2383,10 +2460,11 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
-    // A pane opened while the dictionary loads keeps the slot.
+    // A pane opened while the dictionary loads keeps the slot, and Done
+    // (back to viewing) meanwhile cancels it.
     const before = rightPane.pane();
     try {
-      await spellingPane.start(() => rightPane.pane() === before);
+      await spellingPane.start(() => canEdit() && rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -2517,6 +2595,7 @@ export function PptxEditor() {
   ) => {
     const before = acknowledged;
     let changedHere = false;
+    structureRedo = undefined;
     gridCommits++;
     try {
       const result = await commands.setChartCells(open.slideId, open.id, edit);
@@ -2537,6 +2616,80 @@ export function PptxEditor() {
       }
     }
   };
+  // A row or column change the grid undid through the presentation's
+  // history: redoable from the grid while nothing else changed the chart.
+  let structureRedo:
+    | { slideId: number; id: number; steps: number; key: string | undefined }
+    | undefined;
+  const readsRanges = (
+    open: { slideId: number; id: number },
+    ranges: ChartDataRanges
+  ) => {
+    const current = chartShape(open)?.chart?.data?.ranges;
+    // Ranges match by their cells; series identities are the grid's own.
+    const cellsOf = (r: ChartDataRanges) => ({
+      ...r,
+      series: r.series.map(({ name, values, x, sizes }) => ({
+        name,
+        values,
+        x,
+        sizes,
+      })),
+    });
+    return !!current && sameRanges(cellsOf(current), cellsOf(ranges));
+  };
+  // The structural undo running now: a redo pressed meanwhile waits for it.
+  let structureUndo: Promise<void> | undefined;
+  const undoChartStructure = (
+    open: { slideId: number; id: number },
+    before: ChartDataRanges,
+    steps: number
+  ) => {
+    const running = stepBackStructure(open, before, steps);
+    structureUndo = running;
+    return running;
+  };
+  const stepBackStructure = async (
+    open: { slideId: number; id: number },
+    before: ChartDataRanges,
+    steps: number
+  ) => {
+    let undone = 0;
+    while (
+      !readsRanges(open, before) &&
+      undone < steps &&
+      session.history().canUndo
+    ) {
+      await session.undo();
+      undone++;
+    }
+    const restored = readsRanges(open, before);
+    structureRedo =
+      restored && undone > 0
+        ? { ...open, steps: undone, key: chartKey(open) }
+        : undefined;
+    if (!restored)
+      toast.failure(
+        "That change can't be undone from the grid; use Undo on the slide."
+      );
+    setChartDataShape({ slideId: open.slideId, id: open.id });
+  };
+  const redoChartStructure = async (open: { slideId: number; id: number }) => {
+    await structureUndo;
+    const redo = structureRedo;
+    structureRedo = undefined;
+    if (
+      !redo ||
+      redo.slideId !== open.slideId ||
+      redo.id !== open.id ||
+      redo.key !== chartKey(open)
+    )
+      return false;
+    for (let i = 0; i < redo.steps && session.history().canRedo; i++)
+      await session.redo();
+    setChartDataShape({ slideId: open.slideId, id: open.id });
+    return true;
+  };
   const chartEditor = (shape: ShapeOutline) => openChartData(shape.id);
 
   let replacePictureInput!: HTMLInputElement;
@@ -2552,12 +2705,33 @@ export function PptxEditor() {
 
   // ---- overlay geometry --------------------------------------------------
 
+  /** A single shape moving with its rendered layer: it is drawn where it goes. */
+  const liveMove = (d: DragState | null): d is DragState =>
+    !!d?.active &&
+    d.kind === 'move' &&
+    d.shape !== undefined &&
+    !!editor.images().layer;
+
+  /** The selection's box: it follows a shape that moves with the pointer. */
+  const selectionBox = (): Box | undefined => {
+    const edit = editor.editing();
+    if (edit?.bounds) return edit.bounds;
+    const d = editor.drag();
+    const list = editor.selection();
+    if (list.length > 1) {
+      // The group's box turns with the pointer while it is dragged.
+      if (d?.active && d.kind === 'rotate') return editor.dragPreview(d);
+      return { ...unionBounds(list.map(boxOf)), rotation: 0 } as Box;
+    }
+    if (liveMove(d)) return editor.dragPreview(d);
+    return list[0] ? boxOf(list[0]) : undefined;
+  };
+
   const overlay = () => {
     const edit = editor.editing();
     const d = editor.drag();
     const list = editor.selection();
     const multiple = list.length > 1;
-    const bounds = multiple ? unionBounds(list.map(boxOf)) : undefined;
     const range = tableRange();
     const rangeShape = range && editor.findShape(range.shape);
     const g = rangeShape && tableGeometry(rangeShape);
@@ -2565,21 +2739,12 @@ export function PptxEditor() {
     const guideShape = guide && editor.findShape(guide.shape);
     const guideGeometry = guideShape && tableGeometry(guideShape);
     return {
-      selection: edit?.bounds
-        ? edit.bounds
-        : multiple && d?.active && d.kind === 'rotate'
-          ? // The group's box turns with the pointer while it is dragged.
-            editor.dragPreview(d)
-          : multiple && bounds
-            ? ({ ...bounds, rotation: 0 } as Box)
-            : list[0]
-              ? boxOf(list[0])
-              : undefined,
+      selection: selectionBox(),
       outlines: multiple ? list.map(boxOf) : undefined,
       rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
-          ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
+          ? liveMove(d)
             ? []
             : editor.dragBoxes(d).map((b) => b.box)
           : [],
@@ -2793,6 +2958,7 @@ export function PptxEditor() {
     paste: pasteCommand,
     formatPainter: painter,
     openFormatPane,
+    formatPaneOpen: () => pane() !== null,
     openLink: () => fireAndForget(openLinkDialog(), 'pptx-editor'),
     selectionPane: { open: selectionPane, toggle: toggleSelectionPane },
     view,
@@ -2850,6 +3016,7 @@ export function PptxEditor() {
 
   const chartInsertMenu = (close: () => void) => (
     <ChartGallery
+      groups={CHART_CHOICES}
       onPick={(choice) => {
         close();
         fireAndForget(
@@ -3317,6 +3484,21 @@ export function PptxEditor() {
         canUndo={session.history().canUndo}
         canRedo={session.history().canRedo}
         onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        canEdit={context.canEdit()}
+        viewing={viewing()}
+        onViewing={(on) => {
+          if (on) {
+            // Done leaves no mode running: what was being edited stays.
+            painter.cancel();
+            if (crop.active()) fireAndForget(crop.commit(), 'pptx-editor');
+            if (editPoints.active()) editPoints.exit();
+            setCellEdit(null);
+            setTableRange(null);
+            if (editor.editing()) editor.stopEditing();
+            editor.select(null);
+          }
+          setViewing(on);
+        }}
         activeTab={ribbonTab()}
         onTabChange={setRibbonTab}
         masterActive={!!masterActive()}
@@ -3370,23 +3552,21 @@ export function PptxEditor() {
             }
             end={
               <div class="flex items-center gap-1">
-                <Show when={!readonly()}>
+                {/* Saving is automatic and silent; only a failed save shows,
+                    as a way to try again. */}
+                <Show when={!readonly() && session.saveState() === 'error'}>
                   <button
                     type="button"
-                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
+                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-failure text-xs hover:bg-ink/5"
                     data-testid="pptx-save-state"
-                    title="Save (⌘S)"
+                    aria-label="Save failed: try again"
+                    title="Save failed: try again (⌘S)"
                     onClick={() => {
                       session.save().catch(() => {});
                     }}
                   >
-                    <Show
-                      when={session.saveState() === 'error'}
-                      fallback={<CloudCheck class="size-3.5" />}
-                    >
-                      <WarningIcon class="size-3.5 text-failure" />
-                    </Show>
-                    {saveLabel()}
+                    <WarningIcon class="size-3.5" />
+                    Save failed
                   </button>
                 </Show>
                 <RibbonButton
@@ -4138,6 +4318,9 @@ export function PptxEditor() {
                   embeddedBytes: open.embeddedBytes,
                   commit: (edit) => commitChartCells(open, edit),
                   finish: () => session.breakGroup(),
+                  undoStructure: (before, steps) =>
+                    undoChartStructure(open, before, steps),
+                  redoStructure: () => redoChartStructure(open),
                 })}
                 onClose={() => {
                   setChartDataShape(null);

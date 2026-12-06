@@ -1,12 +1,16 @@
 # Presentation editor browser fixture
 
 This entry mounts the real `PptxEditor` with the wasm engine in its module
-worker, over decks from `crates/pptx_engine/tests/corpus`. It loads no
+worker, over decks from `crates/engines/pptx/pptx_engine/tests/corpus`. It loads no
 authentication, document storage, or product routes: saves are kept in memory
 and exposed to tests. It verifies the editor and engine integration, not
 storage or permissions.
 
 From `apps/web` (build the engine first with `just ensure-pptx-engine-wasm`):
+it rebuilds when the engine's sources, `Cargo.lock`, toolchain or build flags
+differ from what the wasm was built from, by content (`input-key.txt` beside
+the wasm), and the suite refuses to start against a wasm built from anything
+else (`wasm-check.ts`).
 
 ```sh
 bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
@@ -75,6 +79,10 @@ buttons, icons, then one button that opens the group), and Show tabs only
 (Ctrl+F1) opens the body over the slide. The same file checks that View ▸
 Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown.
+`pptx-dialog-close.browser.e2e.ts` closes a dialog in the task that opened
+it: a presentation dialog, and the fixture's `openAnimatedDialog`, which
+plays the shared desktop open animation the editor's own dialogs skip. Either
+must be gone at once, the page taking the next click.
 `pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
 desktop, through the app's hotkey root (the fixture mounts it as the app
 does), and on a touch tablet, where the root is off and the editor runs the

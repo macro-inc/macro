@@ -55,6 +55,26 @@ export function confirmMergePullRequest(
   );
 }
 
+/** Native automatic-merge changes require consent for the covering stack scope. */
+export function confirmAutoMergeStackChange(
+  enabled: boolean,
+  owner: Owner | null
+) {
+  return confirmDialog(
+    {
+      title: t('prPage.autoMergeStackConfirm'),
+      body: enabled
+        ? t('prPage.autoMergeStackEnable')
+        : t('prPage.autoMergeStackDisable'),
+      confirmLabel: t('prPage.autoMergeStackConfirmLabel'),
+      class: 'w-120',
+      bodyClass: 'p-6',
+      footerClass: 'border-t-0 px-6 pb-6 pt-0',
+    },
+    { owner }
+  );
+}
+
 /**
  * Merge an eligible open PR, or retry the read for an already accepted merge.
  * Recovery stays available when eligibility changes; it never submits a write.

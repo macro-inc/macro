@@ -2,7 +2,7 @@ services:
   sqs:
     image: softwaremill/elasticmq-native:1.7.1
     profiles: ["e2e"]
-    ports: ["127.0.0.1:37924:9324"]
+    ports: ["127.0.0.1:16924:9324"]
   kafka:
     image: apache/kafka:3.9.1
     profiles: ["e2e"]
@@ -12,7 +12,7 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:9093"
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:37992
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:16992
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
@@ -20,7 +20,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-    ports: ["127.0.0.1:37992:9092"]
+    ports: ["127.0.0.1:16992:9092"]
   stalwart:
     image: stalwartlabs/stalwart:v1.1.1
     profiles: ["stalwart"]
@@ -31,17 +31,17 @@ services:
       - stalwart-config:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
     ports:
-      - "127.0.0.1:36993:993"
-      - "127.0.0.1:36465:465"
-      - "127.0.0.1:36880:8080"
-      - "127.0.0.1:36443:443"
+      - "127.0.0.1:17993:993"
+      - "127.0.0.1:17465:465"
+      - "127.0.0.1:17880:8080"
+      - "127.0.0.1:17443:443"
   localstack:
     image: localstack/localstack:4
     environment:
       SERVICES: kms
       AWS_DEFAULT_REGION: us-east-1
     ports:
-      - "127.0.0.1:${IMAP_LAB_KMS_PORT:-35456}:4566"
+      - "127.0.0.1:${IMAP_LAB_KMS_PORT:-19456}:4566"
   dovecot:
     image: dovecot/dovecot:2.4.4
     environment:
@@ -51,16 +51,16 @@ services:
       - ./generated:/etc/dovecot/lab-tls:ro
       - ./generated/relay-rawlog:/tmp/macro-relay-rawlog
     ports:
-      - "127.0.0.1:${IMAP_LAB_IMAPS_PORT:-35993}:31993"
-      - "127.0.0.1:${IMAP_LAB_STARTTLS_PORT:-35143}:31143"
-      - "127.0.0.1:${IMAP_LAB_SMTPS_PORT:-35465}:31465"
-      - "127.0.0.1:${IMAP_LAB_SUBMISSION_PORT:-35587}:31587"
+      - "127.0.0.1:${IMAP_LAB_IMAPS_PORT:-19993}:31993"
+      - "127.0.0.1:${IMAP_LAB_STARTTLS_PORT:-19143}:31143"
+      - "127.0.0.1:${IMAP_LAB_SMTPS_PORT:-19465}:31465"
+      - "127.0.0.1:${IMAP_LAB_SUBMISSION_PORT:-19587}:31587"
     depends_on:
       - mailpit
   mailpit:
     image: axllent/mailpit:v1.20
     ports:
-      - "127.0.0.1:${IMAP_LAB_MAILPIT_PORT:-35825}:8025"
+      - "127.0.0.1:${IMAP_LAB_MAILPIT_PORT:-19825}:8025"
 
 volumes:
   stalwart-config:

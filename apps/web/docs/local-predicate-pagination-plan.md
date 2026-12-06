@@ -251,8 +251,8 @@ In `predicate-index`:
 
 Files:
 
-- `crates/predicate_index/src/lib.rs`;
-- `crates/predicate_index/src/test.rs`.
+- `crates/local_cache/predicate_index/src/lib.rs`;
+- `crates/local_cache/predicate_index/src/test.rs`.
 
 ### Phase 2: Add effective Turso keyset execution
 
@@ -271,13 +271,13 @@ In `cache-turso` and `cache-core`:
 
 Files:
 
-- `crates/client/cache-core/src/predicate.rs`;
-- `crates/client/cache-core/src/engine.rs`;
-- `crates/client/cache-core/tests/predicate.rs`;
-- `crates/client/cache-core/tests/optimistic.rs` where queue transitions affect cursor validity;
-- `crates/client/cache-turso/src/storage.rs`;
-- `crates/client/cache-turso/src/storage/test.rs`;
-- `crates/client/cache-turso/tests/predicate.rs`.
+- `crates/local_cache/cache_core/src/predicate.rs`;
+- `crates/local_cache/cache_core/src/engine.rs`;
+- `crates/local_cache/cache_core/tests/predicate.rs`;
+- `crates/local_cache/cache_core/tests/optimistic.rs` where queue transitions affect cursor validity;
+- `crates/local_cache/cache_turso/src/storage.rs`;
+- `crates/local_cache/cache_turso/src/storage/test.rs`;
+- `crates/local_cache/cache_turso/tests/predicate.rs`.
 
 ### Phase 3: Compile and transport local cursors
 
@@ -293,9 +293,9 @@ In the Soup adapter and browser composition boundary:
 
 Likely files:
 
-- `crates/item_filter_index/src/lib.rs` and tests;
-- `crates/soup_filter_cache_adapter/src/lib.rs` and tests;
-- `crates/client/cache-wasm/src/shell.rs` and tests;
+- `crates/local_cache/item_filter_index/src/lib.rs` and tests;
+- `crates/local_cache/soup_filter_cache_adapter/src/lib.rs` and tests;
+- `crates/local_cache/cache_wasm/src/shell.rs` and tests;
 - `apps/web/src/lib/graphql-cache/protocol.ts` and tests;
 - `apps/web/src/lib/graphql-cache/worker/wasm-module.ts`;
 - worker/coordinator protocol and core tests as required;

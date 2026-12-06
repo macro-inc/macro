@@ -11,15 +11,16 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand, ValueEnum};
-use contacts::domain::backfill::{
-    BackfillPass, BackfillRequest, BackfillSettings, DirectoryBackfill,
-};
-use contacts::outbound::repository::DbContactsRepository;
-use database_env_vars::DatabaseUrl;
+use contacts_outbound::repository::DbContactsRepository;
+use datastore_env_vars::DatabaseUrl;
 use macro_entrypoint::MacroEntrypoint;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use {
+    contacts_core::backfill::BackfillPass, contacts_core::backfill::BackfillRequest,
+    contacts_core::backfill::BackfillSettings, contacts_core::backfill::DirectoryBackfill,
+};
 
 /// Every address the signup support roster (`MACRO_SUPPORT_EMAILS` in
 /// `authentication_service`'s `create_user_webhook.rs`) has held. Each

@@ -1093,6 +1093,13 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+**PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
+in project create menus and the mobile create sheet) makes a blank 16:9
+deck through `POST /documents/create_presentation` and opens it. It is
+behind the `enable-pptx-create` PostHog flag, off by default everywhere
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
+`enable-pptx-editor`.
+
 Layout and test hooks:
 
 - **Ribbon** (`pptx-toolbar`): tabs `pptx-tab-<id>` for Home, Insert,
@@ -1178,7 +1185,8 @@ Layout and test hooks:
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
   **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
-  thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
+  thumbnails reorder by dragging (on touch, by holding a thumbnail still
+  until it lifts, then dragging; `pptx-phone.browser.e2e.ts`); right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
   slide (`aria-selected`; the status bar shows `pptx-status-selected`);
@@ -1288,7 +1296,8 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
-  On touch, a double tap edits with the word selected, a finger held on the
+  On touch, a tap on the selected text shape edits it with the caret at the
+  tap (a first tap only selects), a double tap edits with the word selected, a finger held on the
   text being edited selects the word there, a selection shows knobs at its
   ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
   it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
@@ -1468,9 +1477,11 @@ Layout and test hooks:
   keeps each shape's other margins. The Animation, Selection,
   Comments and Spelling panes share the same 320px shell and one slot:
   opening one replaces whichever is open, and closing it leaves the slot
-  empty (`pptx-panes.browser.e2e.ts`); on phones every
-  pane opens as a bottom sheet (the fixture's `?phone`).
-- **Phones** (the fixture's `?phone`): a top bar (`pptx-phone-top-bar`:
+  empty (`pptx-panes.browser.e2e.ts`); on phones, and on touch tablets
+  narrower than 900px (upright), every pane opens as a bottom sheet (the
+  fixture's `?phone`), and turning a tablet moves an open pane between the
+  side and the sheet (`pptx-tablet.browser.e2e.ts`).
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
   Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
   slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
   bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
@@ -1783,8 +1794,9 @@ table cell. Not bound yet: Regroup, Paste Special, the animation painter,
 moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
-and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
-changes**, **Saving…**, or **Save failed**. Each save stores the whole file as a
+and when the editor closes (Cmd/Ctrl+S saves now). Saving shows no status;
+only a failed save shows `pptx-save-state` (**Save failed**, click to try
+again) beside Print. Each save stores the whole file as a
 new document version through `PUT /documents/{id}/simple_save` (limit
 100 MB). Viewers without edit access get the same view with editing disabled.
 
@@ -1826,6 +1838,13 @@ chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
 the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
 with the viewer's access to the deck. SDK programs render with
 `document.renderPresentation({ slides })`.
+
+New decks come from `POST /documents/create_presentation`
+(`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
+`fileExtension: "pptx"` and empty content, or the SDK's
+`macro.documents.createPresentation({ name })`. Each stores the engine's blank
+deck (16:9, Office theme, the eleven standard layouts, one empty Title Slide)
+as an ordinary `.pptx` that opens at `/app/pptx/<documentId>`.
 
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
@@ -2357,7 +2376,7 @@ bunx vite --config src/features/block-fig/browser-test/vite.config.ts
 # http://127.0.0.1:3019/?file=showcase.fig
 ```
 
-It opens files from `crates/fig_engine/tests/fixtures` (the synthetic
+It opens files from `crates/engines/fig/fig_engine/tests/fixtures` (the synthetic
 `showcase.fig`, `design-system.fig` with components, a component set,
 properties, and styles, and `prototype.fig`, a clickable prototype), or from any directory named by `FIG_CORPUS_DIR`; the header
 also opens a local `.fig`. `?edit` makes the file editable and `?new` opens a
@@ -2618,7 +2637,7 @@ menus) makes a new one with a single 1920 × 1080 artboard. Both are behind
 the `enable-ai-editor` PostHog flag (on by default in development builds;
 `ENABLE_AI_EDITOR` overrides it); with the flag off the block offers the
 file for download. The file is read, rendered, and edited by the Rust
-`ai_engine` compiled to WebAssembly, in a primary worker plus up to three
+`illustrator_engine` compiled to WebAssembly, in a primary worker plus up to three
 tile-raster helpers; the canvas composites tiles at the device pixel ratio
 over a gray pasteboard and redraws only what an edit changed.
 
@@ -2637,7 +2656,7 @@ faithfully is listed in `ai-warnings`.
 
 Everyone with the file open edits it live. Changes go through the sync
 service as the Loro maps `aiMeta`, `aiDoc`, `aiNodes`, and `aiImages`
-(`ai_engine::collab`); the stored `.ai` stays the base everyone opens, and
+(`illustrator_engine::collab`); the stored `.ai` stays the base everyone opens, and
 the first person who can edit seeds the shared copy. Each person creates
 objects in an id session (1–4095) picked at random among those the people
 present do not use, published in their presence. Undo takes back only your
@@ -2758,7 +2777,7 @@ Illustrator documents (`ai`). All three are design files in the `vector`
 association, beside Figma designs, so a Photoshop document is never handled
 as a picture, despite its `image/vnd.adobe.photoshop` media type: the image
 block and image attachments for the agent skip it. The backend reads these
-documents with the Rust `psd_engine` and `ai_engine`, the same engines the
+documents with the Rust `psd_engine` and `illustrator_engine`, the same engines the
 browser editors run as WebAssembly.
 
 Macro AI reads them with `ReadPhotoshopDocument` and
@@ -2773,7 +2792,7 @@ attaching one points the agent at its tool):
 - Illustrator: the artboards with their names, positions, and sizes in
   points, then the layer tree from top to bottom with each object's kind,
   name, id, position, size, fill, and stroke, and the text of text objects
-  with their fonts (`ai_engine::describe::outline`).
+  with their fonts (`illustrator_engine::describe::outline`).
 
 Descriptions stop at about 60,000 characters. The tools open files up to
 300 MB; a Photoshop document whose layers decode to more than 512 MB of

@@ -5,10 +5,14 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{models::EmailErr, ports::EmailService};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
+use email_thread_id::EmailThreadId;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use uuid::Uuid;
+use {email_core::models::EmailErr, email_core::ports::EmailService};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug)]
 pub struct SeenThreadError(EmailErr);
@@ -65,7 +69,7 @@ pub async fn seen_handler(
         .service()
         .mark_thread_seen(
             authorization.authorization.user.macro_user_id.clone(),
-            thread_id,
+            EmailThreadId::from_uuid(thread_id),
         )
         .await
         .map_err(SeenThreadError)?;

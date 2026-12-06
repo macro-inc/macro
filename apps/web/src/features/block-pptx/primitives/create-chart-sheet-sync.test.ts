@@ -1,5 +1,5 @@
 import type { ChartDataRanges } from '@core/pptx-engine/types';
-import { createRoot, createSignal } from 'solid-js';
+import { batch, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { ChartSheetEdit } from '../context/chart-sheet-source';
 import type { SheetCell } from '../core/chart-sheet';
@@ -28,7 +28,8 @@ const OPENED: Record<string, SheetCell> = {
 
 function setup(
   commit: (edit: ChartSheetEdit) => Promise<void>,
-  settledAtFirst = true
+  settledAtFirst = true,
+  isolate?: () => void
 ) {
   const [cells, setCells] = createSignal<Record<string, SheetCell>>(OPENED);
   const [settled, setSettled] = createSignal(settledAtFirst);
@@ -39,6 +40,7 @@ function setup(
       settled,
       ranges: RANGES,
       commit,
+      isolate,
     })
   );
   return { sync, setCells, setSettled };
@@ -78,6 +80,40 @@ describe('createChartSheetSync', () => {
     setSettled(true);
     await drain();
     expect(sent).toHaveLength(1);
+  });
+
+  it('commits a row or column change as an undo step of its own', async () => {
+    const steps: string[] = [];
+    const { sync, setCells } = setup(
+      async () => {
+        steps.push('commit');
+      },
+      true,
+      () => steps.push('break')
+    );
+    await drain();
+    // A row inserted above row 3 moves B3 to B4.
+    const change = {
+      axis: 'row' as const,
+      index: 2,
+      count: 1,
+      kind: 'insert' as const,
+    };
+    const moved = sync.shifted(change);
+    if (!moved) throw new Error('The insert left no series.');
+    // The panel moves the cells and the ranges in one batch.
+    batch(() => {
+      setCells({ B2: number(1), B4: number(2) });
+      sync.moveTo(moved, change);
+    });
+    await drain();
+    expect(steps).toEqual(['break', 'commit', 'break']);
+    expect(sync.commitsSinceStructure()).toBe(0);
+
+    setCells({ B2: number(5), B4: number(2) });
+    await drain();
+    expect(steps).toEqual(['break', 'commit', 'break', 'commit']);
+    expect(sync.commitsSinceStructure()).toBe(1);
   });
 
   it('sends cells typed before the first calculation settles', async () => {
