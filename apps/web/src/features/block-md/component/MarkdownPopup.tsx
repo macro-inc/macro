@@ -4,7 +4,6 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { applyAiOps } from '@block-md/ai-edit/applyAiOps';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { GeneralizedPopup } from '@core/component/GeneralizedPopup/Popup';
-import { PopupPositioner } from '@core/component/GeneralizedPopup/PopupPositioner';
 import { LocationHighlight } from '@core/component/LexicalMarkdown/component/core/Highlights';
 import {
   createMenuOpenSignal,
@@ -96,11 +95,13 @@ import {
   hasActiveAiEdit,
   requestAiEditWithToast,
 } from '../queries/ai-edit';
+import { copyLink } from '../util/copyLink';
 import {
   $insertAtSavedPoint,
   type SavedPoint,
 } from '../util/insertAtSavedPoint';
 import { CommentButton } from './CommentButton';
+import { FloatingToolbar, FloatingToolbarSurface } from './FloatingToolbar';
 import { FormatTools } from './FormatTools';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
@@ -548,16 +549,8 @@ export function MarkdownPopup(props: {
   const handleShare = async () => {
     const location = editor.read(() => $getLocationUrl('md', blockId));
     if (!location) return;
-    try {
-      await navigator.clipboard.writeText(location);
-    } catch (error) {
-      Telemetry.error(error, { surface: 'markdown-editor' });
-      toast.failure('Could not copy link');
-      return;
-    }
-    // Desktop gets the inline check-icon flip; on touch the toolbar is
-    // small and easily dismissed, so confirm with a toast as well.
-    if (isTouchDevice()) toast.success('Link copied to clipboard');
+    if (!(await copyLink(location))) return;
+    // Desktop gets the inline check-icon flip.
     setLocationCopied(true);
     setTimeout(() => setLocationCopied(false), 2000);
   };
@@ -675,7 +668,7 @@ export function MarkdownPopup(props: {
       <Show
         when={activePrompt() !== 'none'}
         fallback={
-          <Toolbar ref={measureToolbar}>
+          <FloatingToolbarSurface ref={measureToolbar}>
             {/* Selection actions: AI edit + create task. */}
             <Show when={shouldShowEditWithAiButton()}>
               <Toolbar.Button size="sm" onClick={() => setActivePrompt('ai')}>
@@ -740,7 +733,7 @@ export function MarkdownPopup(props: {
                 class={locationCopied() ? 'text-success-ink size-4' : 'size-4'}
               />
             </Toolbar.Button>
-          </Toolbar>
+          </FloatingToolbarSurface>
         }
       >
         <Toolbar
@@ -826,13 +819,13 @@ export function MarkdownPopup(props: {
       <Show
         when={isTouchDevice()}
         fallback={
-          <PopupPositioner
+          <FloatingToolbar
             anchor={anchorRef()!}
-            useBlockBoundary
+            column={editor.getRootElement() ?? undefined}
             ref={setMenuRef}
           >
             <MarkdownPopupToolbar />
-          </PopupPositioner>
+          </FloatingToolbar>
         }
       >
         <GeneralizedPopup

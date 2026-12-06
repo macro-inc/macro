@@ -4,7 +4,9 @@ import {
   autoUpdate,
   type Boundary,
   computePosition,
+  detectOverflow,
   flip,
+  type Middleware,
   offset as offsetMiddleware,
   type Placement,
   shift,
@@ -34,6 +36,17 @@ type PopupPositionerProps = {
    * clipping ancestors. Only takes effect inside a block context.
    */
   useBlockBoundary?: boolean;
+  /**
+   * Element the popup is kept inside horizontally (with `shiftPadding`), such
+   * as the editor's text column. Overrides `useBlockBoundary` for shifting.
+   */
+  shiftBoundary?: Element;
+  /**
+   * For a `top` placement: move below the anchor only when less than this
+   * many pixels are visible above it, instead of whenever the popup would
+   * overflow.
+   */
+  minSpaceAbove?: number;
   /** Stacking depth for the floating layer. Defaults to 2. */
   layerDepth?: 0 | 1 | 2 | 3 | 4;
   /** Classes on the positioned container, including its stacking order. */
@@ -41,6 +54,29 @@ type PopupPositionerProps = {
   /** Forwarded to the positioned container element. */
   ref?: Ref<HTMLDivElement>;
 };
+
+/**
+ * Keeps a `top` placement while at least `minSpace` pixels of the clipping
+ * area are visible above the anchor, and moves the popup below it otherwise.
+ */
+function stayAboveUnlessCramped(minSpace: number): Middleware {
+  return {
+    name: 'stayAboveUnlessCramped',
+    async fn(state) {
+      const [side, alignment] = state.placement.split('-');
+      if (side !== 'top') return {};
+      const overflow = await detectOverflow(state, {
+        elementContext: 'reference',
+      });
+      // `overflow.top` is how far the anchor's top sits above the clip edge.
+      if (-overflow.top >= minSpace) return {};
+      const placement = (
+        alignment ? `bottom-${alignment}` : 'bottom'
+      ) as Placement;
+      return { reset: { placement } };
+    },
+  };
+}
 
 /**
  * Headless positioning wrapper. Anchors its children to a reference element
@@ -61,15 +97,21 @@ export function PopupPositioner(props: PopupPositionerProps) {
   const updatePosition = async () => {
     const ref = popupRef();
     if (!ref) return;
+    const minSpaceAbove = props.minSpaceAbove;
     const { x, y } = await computePosition(props.anchor, ref, {
       placement: props.placement ?? 'bottom',
       middleware: [
         offsetMiddleware(props.offset ?? 12),
-        flip({
-          fallbackStrategy: 'initialPlacement',
-          boundary,
+        minSpaceAbove === undefined
+          ? flip({
+              fallbackStrategy: 'initialPlacement',
+              boundary,
+            })
+          : stayAboveUnlessCramped(minSpaceAbove),
+        shift({
+          padding: props.shiftPadding ?? 8,
+          boundary: props.shiftBoundary ?? boundary,
         }),
-        shift({ padding: props.shiftPadding ?? 8, boundary }),
       ],
     });
 
