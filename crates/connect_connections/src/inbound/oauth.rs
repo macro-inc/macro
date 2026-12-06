@@ -12,14 +12,19 @@ use super::{
     ConnectionsState,
     connect::{connect_failed_page, expired_connect_page, installed_page_html},
 };
-use crate::domain::oauth::is_client_partition;
+use crate::domain::oauth::{CallbackRequest, is_client_partition};
 use connect_core::{domain::Error, inbound::api_error};
 
+/// A vendor's OAuth callback query.
 #[derive(Deserialize)]
 pub struct CallbackQuery {
+    /// The OAuth state Connect sent; missing from a vendor-side install.
     pub state: Option<String>,
+    /// The authorization code.
     pub code: Option<String>,
+    /// The vendor's error, when the consent failed.
     pub error: Option<String>,
+    /// The issuer, for vendors that send it (RFC 9207).
     pub iss: Option<String>,
 }
 
@@ -72,25 +77,15 @@ pub fn client_metadata_document(client_id: &str, shared: &str) -> serde_json::Va
 }
 
 /// What a callback answers, decided from its query alone.
-#[derive(Debug, PartialEq, Eq)]
-pub enum CallbackPage<'a> {
-    /// A connect session's callback: the flow decides, by this state.
-    Flow(&'a str),
-    /// An install started on the vendor's side (a marketplace listing): a
-    /// code and no state. No customer or user to bind it to, so the code is
-    /// never exchanged, stored, logged, or shown.
-    Installed,
-    /// No state and nothing installed: some vendors drop `state` when the
-    /// user declines, and there is no customer to send them back to.
-    Expired,
-}
+pub type CallbackPage<'a> = CallbackRequest<'a>;
 
+/// [`CallbackRequest::classify`] over a callback's query.
 pub fn callback_page(query: &CallbackQuery) -> CallbackPage<'_> {
-    match (&query.state, &query.code, &query.error) {
-        (Some(state), _, _) => CallbackPage::Flow(state),
-        (None, Some(code), None) if !code.is_empty() => CallbackPage::Installed,
-        (None, _, _) => CallbackPage::Expired,
-    }
+    CallbackRequest::classify(
+        query.state.as_deref(),
+        query.code.as_deref(),
+        query.error.as_deref(),
+    )
 }
 
 #[utoipa::path(get, path = "/v1/oauth/callback", responses((status = 200, description = "Installed page, for an install started from the vendor's marketplace"), (status = 303, description = "Return to customer"), (status = 400)))]

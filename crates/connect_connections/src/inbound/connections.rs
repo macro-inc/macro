@@ -2,7 +2,7 @@
 
 use axum::{
     Json,
-    extract::{Extension, Path, Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use connect_client::wire::{
@@ -12,36 +12,30 @@ use connect_client::wire::{
 use connect_registry::{Access, App};
 use serde::Deserialize;
 
-use super::ConnectionsState;
+use super::{ConnectionsState, customer::CustomerId};
 use crate::domain::{self, ConnectionStatus as DomainConnectionStatus};
 use connect_core::{domain::Error, inbound::api_error};
 
-/// A listed connection's `access`, as the wire spells it. An app gone from
-/// the catalog serves nothing.
+/// A listed connection's `access`, as the wire spells it.
 pub fn connection_access(
     apps: &[App],
     app_id: &str,
     scopes: &[String],
     leg: &domain::ApiLeg,
 ) -> Vec<String> {
-    apps.iter()
-        .find(|app| app.id.as_str() == app_id)
-        .map(|app| {
-            domain::oauth::connection_access(app, scopes, leg)
-                .into_iter()
-                .map(|access| match access {
-                    Access::Mcp => "mcp".to_owned(),
-                    Access::Api => "api".to_owned(),
-                })
-                .collect()
+    domain::oauth::connection_access_for(apps, app_id, scopes, leg)
+        .into_iter()
+        .map(|access| match access {
+            Access::Mcp => "mcp".to_owned(),
+            Access::Api => "api".to_owned(),
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 #[utoipa::path(get, path = "/v1/users/{external_user_id}/connections", params(("external_user_id" = String, Path)), responses((status = 200, body = [Connection]), (status = 401)), security(("customer_key" = [])))]
 pub async fn list_connections(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
     Path(user_id): Path<String>,
 ) -> Result<Json<Vec<Connection>>, (StatusCode, Json<ErrorResponse>)> {
     state
@@ -85,7 +79,7 @@ pub struct CustomerConnectionsQuery {
 #[utoipa::path(get, path = "/v1/connections", params(("limit" = Option<u16>, Query, description = "Page size, default 100, maximum 500"), ("cursor" = Option<String>, Query, description = "Opaque next_cursor from the prior page"), ("app_id" = Option<String>, Query), ("status" = Option<String>, Query, description = "active or needs_reauth")), responses((status = 200, body = ConnectionsPage), (status = 400, body = ErrorResponse, description = "invalid_limit, invalid_cursor, invalid_app_id, or invalid_status"), (status = 401)), security(("customer_key" = [])))]
 pub async fn list_customer_connections(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
     Query(query): Query<CustomerConnectionsQuery>,
 ) -> Result<Json<ConnectionsPage>, (StatusCode, Json<ErrorResponse>)> {
     let page = state
@@ -127,7 +121,7 @@ pub async fn list_customer_connections(
 #[utoipa::path(get, path = "/v1/users", params(("limit" = Option<u16>, Query, description = "Users per page, default 100, maximum 500"), ("cursor" = Option<String>, Query, description = "Opaque next_cursor from the prior page"), ("app_id" = Option<String>, Query), ("status" = Option<String>, Query, description = "active or needs_reauth")), responses((status = 200, body = UsersPage), (status = 400, body = ErrorResponse, description = "invalid_limit, invalid_cursor, invalid_app_id, or invalid_status"), (status = 401)), security(("customer_key" = [])))]
 pub async fn list_users(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
     Query(query): Query<CustomerConnectionsQuery>,
 ) -> Result<Json<UsersPage>, (StatusCode, Json<ErrorResponse>)> {
     let page = state
@@ -182,7 +176,7 @@ pub async fn list_users(
 #[utoipa::path(get, path = "/v1/connections/summary", responses((status = 200, body = ConnectionsSummary), (status = 401)), security(("customer_key" = [])))]
 pub async fn connections_summary(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
 ) -> Result<Json<ConnectionsSummary>, (StatusCode, Json<ErrorResponse>)> {
     let summary = state
         .connections
@@ -208,7 +202,7 @@ pub async fn connections_summary(
 #[utoipa::path(delete, path = "/v1/users/{external_user_id}/connections/{app_id}", params(("external_user_id" = String, Path), ("app_id" = String, Path)), responses((status = 200, body = DeleteResponse, description = "Deleted; says whether the vendor revoked the grant too"), (status = 401), (status = 404)), security(("customer_key" = [])))]
 pub async fn delete_connection(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
     Path((user_id, app_id)): Path<(String, String)>,
 ) -> Result<Json<DeleteResponse>, (StatusCode, Json<ErrorResponse>)> {
     match state
@@ -227,7 +221,7 @@ pub async fn delete_connection(
 #[utoipa::path(get, path = "/v1/users/{external_user_id}/connections/{app_id}/token", params(("external_user_id" = String, Path), ("app_id" = String, Path)), responses((status = 200, body = TokenResponse), (status = 401), (status = 404), (status = 409, body = ErrorResponse, description = "Token expired; reauthorization required")), security(("customer_key" = [])))]
 pub async fn export_token(
     State(state): State<ConnectionsState>,
-    Extension(customer_id): Extension<uuid::Uuid>,
+    CustomerId(customer_id): CustomerId,
     Path((user_id, app_id)): Path<(String, String)>,
 ) -> Result<Json<TokenResponse>, (StatusCode, Json<ErrorResponse>)> {
     let mut grant = state
