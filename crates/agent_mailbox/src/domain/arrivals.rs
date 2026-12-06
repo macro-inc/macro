@@ -1,8 +1,11 @@
 //! Mail arriving in an agent teammate's mailbox: a provider delivery says
 //! which message arrived; the service reads it back, screens it in code, and
-//! records it once in the arrivals outbox. The relay then publishes
-//! `mail.received` and wakes the agent's computer, retrying until both
-//! succeed. No model sees mail the screen held back.
+//! records it once in the arrivals outbox. Mail the agent hears of gets its
+//! `mail.received` teammate event in the same transaction, which asks for
+//! the agent's computer to wake; the agent's computer reads it from its event
+//! log. The relay then publishes the `mail.received` Kafka event (webhooks,
+//! event streams, the admins' live view), retrying until it goes out. No
+//! model sees mail the screen held back.
 //!
 //! A delivery is only a hint: the message is read through the mailbox's own
 //! provider path and must be inbound mail in that mailbox, so a forged or
@@ -14,29 +17,26 @@ mod test;
 use chrono::{Duration, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
-use uuid::Uuid;
 
 use crate::domain::expectations::ExpectedDomain;
 use crate::domain::models::{
     AgentMailboxError, Arrival, Disposition, IndexedMessage, InjectionRisk, MailMessage,
-    MailNotice, MessageDirection, ReceivedMail,
+    MailNotice, MessageDirection, ReceivedMail, UnpublishedMail,
 };
-use crate::domain::ports::{
-    AgentWakes, ArrivalOutbox, MailChanges, MailEvents, MailProvider, ProviderError,
-};
+use crate::domain::ports::{ArrivalOutbox, MailChanges, MailEvents, MailProvider, ProviderError};
 
 /// How many received messages one relay round takes.
 pub const RELAY_BATCH: u16 = 10;
 /// How long a claimed message is held from other replicas.
 ///
-/// Covers a whole round at its slowest (each message's publish and wake
-/// timing out), so no other replica takes a message still being relayed.
+/// Covers a whole round at its slowest (each message's publish timing
+/// out), so no other replica takes a message still being relayed.
 pub const RELAY_LEASE: Duration = Duration::minutes(5);
 /// What relaying one message came to, as its span records it.
 #[derive(Clone, Copy, Debug, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
 enum RelayOutcome {
-    /// Published (once) and woken.
+    /// Published.
     Relayed,
     /// Put off for a retry.
     Deferred,
@@ -58,11 +58,10 @@ const NO_REPLY_SENDERS: &[&str] = &[
 const BULK_PRECEDENCE: &[&str] = &["bulk", "junk", "list"];
 
 /// The arrivals use cases.
-pub struct MailArrivals<Outbox, Provider, Events, Wakes, Changes> {
+pub struct MailArrivals<Outbox, Provider, Events, Changes> {
     outbox: Outbox,
     provider: Provider,
     events: Events,
-    wakes: Wakes,
     changes: Changes,
 }
 
@@ -70,35 +69,27 @@ fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> A
     AgentMailboxError::Internal(rootcause::Report::new(error).into_dynamic())
 }
 
-impl<Outbox, Provider, Events, Wakes, Changes>
-    MailArrivals<Outbox, Provider, Events, Wakes, Changes>
+impl<Outbox, Provider, Events, Changes> MailArrivals<Outbox, Provider, Events, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
-    Wakes: AgentWakes,
     Changes: MailChanges,
 {
     /// Compose the service.
-    pub fn new(
-        outbox: Outbox,
-        provider: Provider,
-        events: Events,
-        wakes: Wakes,
-        changes: Changes,
-    ) -> Self {
+    pub fn new(outbox: Outbox, provider: Provider, events: Events, changes: Changes) -> Self {
         Self {
             outbox,
             provider,
             events,
-            wakes,
             changes,
         }
     }
 
     /// Accept one provider delivery saying `notice` arrived. Safe to repeat:
-    /// a message is recorded once. `traceparent` is the delivery's span, so
-    /// the event and the agent's handling join its trace.
+    /// a message is recorded once. `traceparent` is the delivery's span,
+    /// stored with the mail and its teammate event, so the wake, the Kafka
+    /// event and the agent's handling join its trace.
     #[tracing::instrument(
         name = "agent_mailbox.mail_arrived",
         skip_all,
@@ -190,13 +181,11 @@ where
             mailbox: notice.mailbox,
             message: notice.message,
             agent: mailbox.agent,
-            event_id: Uuid::now_v7(),
             received_at,
             injection_risk: message.injection_risk,
             disposition,
             expected_from_domain,
             traceparent,
-            published: false,
         };
         let recorded = self
             .outbox
@@ -207,7 +196,7 @@ where
             return Ok(Arrival::Duplicate);
         }
         // Every disposition is indexed, automated mail too, so the admins'
-        // view hears of each; only the relay tells the agent.
+        // view hears of each; only its teammate event tells the agent.
         self.changes
             .changed(&mail.agent, std::slice::from_ref(&mail.message));
         Ok(Arrival::Recorded(disposition))
@@ -232,10 +221,11 @@ where
             .map(|expectation| expectation.from_domain))
     }
 
-    /// One relay round: publish `mail.received` and wake the agent for each
-    /// recorded message due, marking it relayed once both succeed. A failure
-    /// puts that message off and the next round retries it; a retried event
-    /// may arrive twice, and the agent handles a message once.
+    /// One relay round: publish the `mail.received` Kafka event for each
+    /// recorded message due. A failure puts that message off and the next
+    /// round retries it; a retried event may arrive twice, and consumers
+    /// dedupe by its event id. The agent already heard of it from its
+    /// teammate event, written with the mail.
     ///
     /// Each message is relayed in its own span, in the delivery's trace; a
     /// round with nothing due records no span of its own.
@@ -255,30 +245,32 @@ where
         Ok(relayed)
     }
 
-    /// Relay one message under the span of the delivery that noticed it:
-    /// publish once, then wake; marked relayed once the wake succeeds. A
-    /// failed wake retries only the wake.
-    async fn relay_one(&self, mail: &ReceivedMail) -> bool {
+    /// Publish one message under the span of the delivery that noticed it.
+    async fn relay_one(&self, unpublished: &UnpublishedMail) -> bool {
         let span = tracing::info_span!(
             "agent_mailbox.relay",
-            provider.message_id = %mail.message.0,
-            event_id = %mail.event_id,
+            provider.message_id = %unpublished.mail.message.0,
+            event_id = %unpublished.event_id,
             outcome = tracing::field::Empty,
         );
         // Parented before it starts, so the relay joins the delivery's trace.
-        crate::trace_context::adopt(&span, mail.traceparent.as_deref());
+        crate::trace_context::adopt(&span, unpublished.mail.traceparent.as_deref());
         async {
-            let relayed = match self.publish_and_wake(mail).await {
-                Ok(()) => self.outbox.mark_relayed(mail).await.map_err(internal),
+            let relayed = match self.events.received(unpublished).await {
+                Ok(()) => self
+                    .outbox
+                    .mark_published(unpublished)
+                    .await
+                    .map_err(internal),
                 Err(error) => {
-                    tracing::warn!(error = %error, "could not relay received mail; retrying later");
-                    // The relay failed whether or not the deferral is
+                    tracing::warn!(error = %error, "could not publish received mail; retrying later");
+                    // The publish failed whether or not the deferral is
                     // recorded; an unrecorded one is retried once the lease
                     // runs out.
-                    if let Err(defer_error) = self.outbox.defer(mail).await {
+                    if let Err(defer_error) = self.outbox.defer(unpublished).await {
                         tracing::warn!(error = %defer_error, "could not defer received mail");
                     }
-                    Err(error)
+                    Err(internal(error))
                 }
             };
             let outcome = if relayed.is_ok() {
@@ -291,14 +283,6 @@ where
         }
         .instrument(span)
         .await
-    }
-
-    async fn publish_and_wake(&self, mail: &ReceivedMail) -> Result<(), AgentMailboxError> {
-        if !mail.published {
-            self.events.received(mail).await.map_err(internal)?;
-            self.outbox.mark_published(mail).await.map_err(internal)?;
-        }
-        self.wakes.wake(&mail.agent).await.map_err(internal)
     }
 }
 
@@ -352,13 +336,12 @@ pub trait MailArrivalUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Arrival, AgentMailboxError>> + Send;
 }
 
-impl<Outbox, Provider, Events, Wakes, Changes> MailArrivalUseCases
-    for MailArrivals<Outbox, Provider, Events, Wakes, Changes>
+impl<Outbox, Provider, Events, Changes> MailArrivalUseCases
+    for MailArrivals<Outbox, Provider, Events, Changes>
 where
     Outbox: ArrivalOutbox,
     Provider: MailProvider,
     Events: MailEvents,
-    Wakes: AgentWakes,
     Changes: MailChanges,
 {
     fn mail_arrived(

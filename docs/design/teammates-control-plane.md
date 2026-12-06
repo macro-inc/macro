@@ -127,7 +127,8 @@ Rules every command keeps:
   other environments' mailboxes on the shared provider account as
   `other-env`, read-only: it changes only its own.
 - **Service-to-service routes stay.** `/internal/computers/agents/{user_id}/wake`
-  (`computer_wake_client`, called by email_service and agent_mailbox) is not an
+  (`computer_wake_client`; no service calls it since mail moved onto
+  `crates/teammate_events`) is not an
   operator route and keeps its path and the internal key. Only the operator
   routes `teammates_admin` calls today move onto `/internal/admin`:
   `/internal/release-channels*`, `/internal/runtime-updates*`,

@@ -3,7 +3,9 @@ use std::sync::Mutex;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::models::{AgentKeyStatus, AgentOwner, EncryptedProviderApiKey};
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion, SealedDirect};
+
+use crate::domain::models::{AgentKeyStatus, AgentOwner};
 
 const BOT: &str = "00000000-0000-0000-0000-0000000000b0";
 
@@ -16,11 +18,11 @@ fn agent(harness: &str, model: &str) -> KeyedAgent {
     }
 }
 
-fn encrypted() -> EncryptedProviderApiKey {
-    EncryptedProviderApiKey {
-        key_ciphertext: vec![1],
-        encryption_version: 1,
-        kms_key_id: "kms".to_owned(),
+fn encrypted() -> SealedDirect {
+    SealedDirect {
+        ciphertext: KmsCiphertext::for_tests(vec![1]),
+        kms_key_id: KmsKeyArn::new("kms".to_owned()).expect("key id"),
+        version: SchemeVersion::new(1),
     }
 }
 
@@ -38,7 +40,7 @@ impl AgentKeyRepo for FakeRepo {
         &self,
         _bot_id: Uuid,
         provider: ModelProvider,
-        _encrypted: &EncryptedProviderApiKey,
+        _encrypted: &SealedDirect,
         key_prefix: &str,
     ) -> Result<AgentKeyStatus> {
         *self.stored.lock().expect("lock") = Some((provider, key_prefix.to_owned()));
@@ -99,11 +101,7 @@ struct FakeCipher {
 
 #[async_trait::async_trait]
 impl AgentKeyCipher for FakeCipher {
-    async fn encrypt(
-        &self,
-        _bot_id: Uuid,
-        _key: &ProviderApiKey,
-    ) -> Result<EncryptedProviderApiKey> {
+    async fn encrypt(&self, _bot_id: Uuid, _key: &ProviderApiKey) -> Result<SealedDirect> {
         *self.encrypted.lock().expect("lock") += 1;
         Ok(encrypted())
     }
@@ -112,7 +110,7 @@ impl AgentKeyCipher for FakeCipher {
         &self,
         _bot_id: Uuid,
         provider: ModelProvider,
-        _encrypted: &EncryptedProviderApiKey,
+        _encrypted: &SealedDirect,
     ) -> Result<ProviderApiKey> {
         let plaintext = match provider {
             ModelProvider::Anthropic => "sk-ant-api03-abc",

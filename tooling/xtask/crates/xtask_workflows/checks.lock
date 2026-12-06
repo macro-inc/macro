@@ -152,7 +152,7 @@ check	export-datadog-observability.yml	export	export
 check	firecracker-image-rollout.yml	validate	Validate the inputs
 check	firecracker-image-rollout.yml	check-teammate	Check the teammate package
 check	firecracker-image-rollout.yml	build	Build and publish the image
-check	firecracker-image-rollout.yml	roll-out	Roll out (${{ inputs.environment }})
+check	firecracker-image-rollout.yml	roll-out	Roll out (${{ needs.validate.outputs.environment }})
 check	ios-app-store-publish.yml	publish	Release the approved iOS version on the App Store
 check	ios-app-store-release.yml	release	iOS App Store Release
 check	ios-release-drift.yml	drift	iOS Release Drift
