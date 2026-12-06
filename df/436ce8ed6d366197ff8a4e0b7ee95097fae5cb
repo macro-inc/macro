@@ -1,0 +1,19 @@
+crates/agent_code_mode/src/domain/documentation/test.rs
+  s_e5dd35fcd7f420::t_051b11866d8192 488
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df436ce8ed6d366197ff8a4e0b7ee95097fae5cb",
+  "prompts": {},
+  "sessions": {
+    "s_e5dd35fcd7f420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee3ba887-a67b-447d-8eb0-52410483dedb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
