@@ -1176,15 +1176,15 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
         manager.lease().expire_for_deleted_entry();
         manager.drop_all_connections().await;
 
-        let inserted = inserted(&repo);
+        let mut refused = Vec::new();
         for handler in handlers {
-            if let Some(refused) = handler.await.unwrap() {
-                assert!(
-                    !inserted.contains(&refused),
-                    "a refused socket writes no row"
-                );
-            }
+            refused.extend(handler.await.unwrap());
         }
+        let inserted = inserted(&repo);
+        assert!(
+            refused.iter().all(|id| !inserted.contains(id)),
+            "a refused socket writes no row"
+        );
         for forwarder in forwarders {
             let abort = forwarder.abort_handle();
             let ended = tokio::time::timeout(10 * SECOND, forwarder).await;
