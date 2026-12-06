@@ -23,6 +23,8 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("nix/workflow-lint.nix"),
     xtask_paths::repo_glob!("nix/patches/actionlint-*"),
     xtask_paths::repo_glob!(".github/kafka-cluster-topics.json"),
+    // connect_tests.yml's push paths are rendered from the closures.
+    xtask_paths::repo_glob!(".github/workspace-dep-closures.json"),
 ];
 
 /// Build the workflow.
