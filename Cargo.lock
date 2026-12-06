@@ -24633,6 +24633,7 @@ dependencies = [
  "entity_access_db_utils",
  "external_chat",
  "macro_db_migrator",
+ "macro_kms",
  "macro_user_id",
  "sqlx",
  "tokio",
@@ -24645,7 +24646,6 @@ dependencies = [
  "whatsmeow",
  "whatsmeow_signal",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -24718,7 +24718,6 @@ name = "whatsapp_session_service"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "aws-sdk-kms",
  "axum",
  "chrono",
  "database_env_vars",
@@ -24730,6 +24729,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
+ "macro_kms",
  "macro_service_urls",
  "nom 8.0.0",
  "reqwest 0.13.4",
@@ -24759,11 +24759,11 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
- "aws-sdk-kms",
  "chrono",
  "futures",
  "hex",
  "macro_db_migrator",
+ "macro_kms",
  "postcard",
  "prost 0.14.3",
  "rand 0.9.4",
