@@ -280,7 +280,7 @@ test('Slide Master view inserts, renames, duplicates, and deletes layouts and pl
   await expect(page.getByTestId('pptx-slide-rail')).toBeVisible();
   await page.getByTestId('pptx-new-slide-layout').click();
   await page
-    .getByRole('button', { name: 'Quarterly Picture', exact: true })
+    .getByRole('menuitem', { name: 'Quarterly Picture', exact: true })
     .click();
   await expect(page.getByTestId('pptx-thumbnail')).toHaveCount(9);
   await expect
