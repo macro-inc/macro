@@ -222,7 +222,7 @@ import {
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
-import { createStagePan } from '../primitives/create-stage-pan';
+import { createStagePan, DOUBLE_TAP_MS } from '../primitives/create-stage-pan';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -1095,6 +1095,20 @@ export function PptxEditor() {
   // ---- pointer ---------------------------------------------------------------
 
   let clickRun: ClickRun | null = null;
+  /**
+   * A finger's press on the one selected text shape. Lifted without moving,
+   * it edits the shape with the caret there, as PowerPoint does on touch; a
+   * first tap only selects.
+   */
+  let tapToEdit: { id: number; at: Point; pointer: number } | null = null;
+  /** The last finger tap on a shape, to tell a double tap from two taps. */
+  let lastShapeTap: { id: number; time: number } | null = null;
+  /** The shape a single tap just opened, which the double tap it starts may still select a word in. */
+  let tapOpened: { id: number; time: number } | null = null;
+  const shapeAt = (at: Point) => {
+    const slide = session.currentSlide();
+    return slide ? hitTest(slide.shapes, at) : undefined;
+  };
 
   /** Where an armed Insert ▸ Text box press started, while it is held. */
   let textBoxStart: Point | null = null;
@@ -1102,9 +1116,23 @@ export function PptxEditor() {
   const slideSize = () => ({ w: slideW(), h: slideH() });
 
   const onPointerDown = (e: PointerEvent) => {
+    tapToEdit = null;
     if (e.button !== 0) {
       clickRun = null;
       return;
+    }
+    if (e.pointerType === 'touch' && !readonly() && !editor.editing()) {
+      const at = toSlide(e);
+      const hit = shapeAt(at);
+      const selected = editor.selection();
+      if (
+        hit?.textEditable &&
+        !hit.smartArt &&
+        hit.kind !== 'table' &&
+        selected.length === 1 &&
+        selected[0].id === hit.id
+      )
+        tapToEdit = { id: hit.id, at, pointer: e.pointerId };
     }
     if (cellEdit())
       fireAndForget(
@@ -1344,6 +1372,11 @@ export function PptxEditor() {
   };
 
   const onPointerUp = (e: PointerEvent) => {
+    const tap =
+      tapToEdit?.pointer === e.pointerId && !editor.drag()?.active
+        ? tapToEdit
+        : null;
+    tapToEdit = null;
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
     if (draggedEnd) {
@@ -1399,6 +1432,19 @@ export function PptxEditor() {
     fireAndForget(editor.pointerUp(), 'pptx-editor');
     if (painter.active() && editor.editing())
       fireAndForget(painter.paintSelection(), 'pptx-editor');
+    if (e.pointerType !== 'touch') return;
+    const previous = lastShapeTap;
+    const hit = shapeAt(toSlide(e));
+    lastShapeTap = hit ? { id: hit.id, time: e.timeStamp } : null;
+    // The second tap of a double tap leaves the word to the double-click.
+    const double =
+      !!previous &&
+      previous.id === tap?.id &&
+      e.timeStamp - previous.time < DOUBLE_TAP_MS;
+    if (tap && !double) {
+      tapOpened = { id: tap.id, time: e.timeStamp };
+      fireAndForget(startEditing(tap.id, tap.at), 'pptx-editor');
+    }
   };
 
   const onDoubleClick = (e: MouseEvent) => {
@@ -1406,7 +1452,12 @@ export function PptxEditor() {
     const at = toSlide(e);
     const slide = session.currentSlide();
     const hit = slide ? hitTest(slide.shapes, at) : undefined;
-    if (!hit || editor.editing()) return;
+    // A double tap whose first tap opened the shape still selects a word.
+    const reopen =
+      tapOpened?.id === hit?.id &&
+      e.timeStamp - (tapOpened?.time ?? 0) < 2 * DOUBLE_TAP_MS;
+    tapOpened = null;
+    if (!hit || (editor.editing() && !reopen)) return;
     if (hit.kind === 'table') return;
     if (hit.kind === 'chart') {
       chartEditor(hit);

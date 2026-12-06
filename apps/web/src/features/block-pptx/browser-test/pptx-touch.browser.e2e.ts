@@ -342,3 +342,28 @@ test('editing text by touch on a narrow stage zooms in on the box', async ({
   await page.setViewportSize({ width: 393, height: 420 });
   await expect(page.getByTestId('pptx-selection-end-end')).toBeInViewport();
 });
+
+test('a tap on a selected text shape edits it with the caret there', async ({
+  context,
+}) => {
+  const { page } = await tablet(context);
+  const t = await title(page);
+  const text = t.paragraphs?.[0]?.text ?? '';
+  // Inside the title's text, clear of the handles on its edges.
+  const at = await screen(page, t.x + t.w / 2, t.y + t.h * 0.4);
+  // A first tap only selects.
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await expect(page.getByTestId('pptx-caret')).toHaveCount(0);
+  // A tap on it once selected puts the caret where the finger was.
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(at.x, at.y);
+  const caret = page.getByTestId('pptx-caret');
+  await expect(caret).toBeAttached();
+  const box = (await caret.boundingBox())!;
+  expect(Math.abs(box.x - at.x)).toBeLessThan(30);
+  await page.keyboard.type('!');
+  await expect
+    .poll(async () => (await title(page)).paragraphs?.[0]?.text?.length)
+    .toBe(text.length + 1);
+});
