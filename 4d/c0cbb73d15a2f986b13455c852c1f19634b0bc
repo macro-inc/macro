@@ -1,0 +1,73 @@
+crates/connect_vendor_mock/src/profile.rs
+  s_f9a12e8bfe69d7::t_cd67449b0bbfd3 28,30,32,34,36,68,72,79,116,120,122,124,128,137,188,192,199,212,216,218,220,224,238,242,248,268,272,274,278,282,288,294,296,301,305,309,311-312,314,332,335,338,340,343,346,348,351-352,354-359
+crates/connect_vendor_mock/src/lib.rs
+  s_f9a12e8bfe69d7::t_b37c13bf6af892 1-2
+crates/connect_vendor_mock/src/manifest.rs
+  s_f9a12e8bfe69d7::t_71d1d048a1e54e 4
+  s_f9a12e8bfe69d7::t_cd67449b0bbfd3 33,40,43,59,61,63-64,78,94,102,106,110,114,116,120,124
+crates/connect_vendor_mock/src/fleet.rs
+  s_f9a12e8bfe69d7::t_84f6f0e78162a0 63
+crates/connect_vendor_mock/src/server.rs
+  s_f9a12e8bfe69d7::t_48bd4fdb799566 66,68,70,235,324
+crates/connect_integration/src/load.rs
+  s_f9a12e8bfe69d7::t_04c00e3b4980f9 19
+crates/connect_integration/src/run.rs
+  s_f9a12e8bfe69d7::t_04c00e3b4980f9 5,99,103-104
+  s_f9a12e8bfe69d7::t_c777a41fe957ff 1-4,6-98,100-102,105-109
+crates/connect_integration/src/billing.rs
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 13-14,437
+  s_f9a12e8bfe69d7::t_04c00e3b4980f9 382
+crates/connect_integration/src/main.rs
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 1-2,4,7,11
+crates/connect_integration/src/live/api_reads.rs
+  s_f9a12e8bfe69d7::t_2cc07d6dcba284 1-161
+crates/connect_integration/src/checks.rs
+  s_f9a12e8bfe69d7::t_c777a41fe957ff 1-2,4-15,17-28,30,32-40,42-44,46-56,60-109,111-113,115-436,438-485,487-551
+  s_f9a12e8bfe69d7::t_fe38ea98e74726 29,31,41,45
+  s_f9a12e8bfe69d7::t_c13e9fab6f07ed 3
+  s_f9a12e8bfe69d7::t_11407fa8bdf1c8 57-59,110,114,486
+  s_f9a12e8bfe69d7::t_ab73f4b7cd9ccc 16
+  s_f9a12e8bfe69d7::t_71d1d048a1e54e 437
+crates/connect_integration/src/live.rs
+  s_f9a12e8bfe69d7::t_2ede78a5dddda9 26-28
+  s_f9a12e8bfe69d7::t_2cc07d6dcba284 8-9,12,20,24-25,29,1044-1116
+crates/connect_integration/src/test.rs
+  s_f9a12e8bfe69d7::t_c242a63c701e58 1-5,120-121,123
+crates/connect_integration/src/lib.rs
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 1-21
+crates/connect_integration/Cargo.toml
+  s_f9a12e8bfe69d7::t_c13e9fab6f07ed 6
+crates/connect_integration/src/cli.rs
+  s_f9a12e8bfe69d7::t_c777a41fe957ff 1-7,10-11,13-14,17-18,21-22,25-26,29-30,32-75
+  s_f9a12e8bfe69d7::t_6b05c06e8dbb21 8-9,12,15-16,19-20,23-24,27-28,31
+crates/connect_integration/src/mock_stack.rs
+  s_f9a12e8bfe69d7::t_04c00e3b4980f9 542
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 800
+crates/connect_integration/src/acceptance.rs
+  s_f9a12e8bfe69d7::t_c777a41fe957ff 1-5,7,10,14-160,162-201,203-205,207-225,227-230,232-234,236-242
+  s_f9a12e8bfe69d7::t_a764333dd4a475 9,13,161,202,206,226,231,235
+  s_f9a12e8bfe69d7::t_c13e9fab6f07ed 11
+  s_f9a12e8bfe69d7::t_fe38ea98e74726 6,8
+  s_f9a12e8bfe69d7::t_7beb04ebeca062 12
+crates/connect_integration/src/billing/test.rs
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 1-11,14-42
+  s_f9a12e8bfe69d7::t_c242a63c701e58 12-13
+crates/connect_integration/src/mock_stack/test.rs
+  s_f9a12e8bfe69d7::t_abcd7dd582cb84 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4dc0cbb73d15a2f986b13455c852c1f19634b0bc",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
