@@ -43,7 +43,6 @@ codex_connection = { path = "../../crates/codex_connection" }
 codex_cloud_agents = { path = "../../crates/codex_cloud_agents" }
 cursor_api_key = { path = "../../crates/cursor_api_key" }
 cursor_cloud_agents = { path = "../../crates/cursor_cloud_agents" }
-aes-gcm = { workspace = true }
 calendar_events = { path = "../../crates/calendar_events", features = ["postgres"] }
 analytics_client = { path = "../../crates/analytics_client" }
 anyhow = { workspace = true }
@@ -210,6 +209,8 @@ workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 database_env_vars = { path = "../../crates/database_env_vars" }
 
 [dev-dependencies]
+aes-gcm = { workspace = true }
+macro_kms = { path = "../../crates/macro_kms", features = ["fake"] }
 cool_asserts = "2"
 macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
 macro_db_migrator = { path = "../../crates/macro_db_migrator" }

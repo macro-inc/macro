@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT g.grant_id AS \"grant_id!\", g.generation, g.revision, g.fusionauth_user_id, g.email_address,\n                g.refresh_token_ciphertext, g.encrypted_data_key, g.nonce, g.encryption_version, g.kms_key_id,g.scopes,\n                g.refresh_refused_at\n            FROM microsoft_oauth_grant_versions g JOIN email_links l ON l.grant_id = g.grant_id\n                AND l.grant_generation = g.generation AND l.fusionauth_user_id = g.fusionauth_user_id\n                AND lower(l.email_address) = g.email_address\n            WHERE l.id = $1 AND g.generation = $2 AND l.provider = 'OUTLOOK'\n                AND l.is_sync_active AND l.sync_generation = $3 AND g.revoked_at IS NULL\n        ",
+  "query": "\n            SELECT g.grant_id AS \"grant_id!\", g.generation, g.revision, g.fusionauth_user_id, g.email_address,\n                g.refresh_token_ciphertext AS \"refresh_token_ciphertext: AeadCiphertext\",\n                g.encrypted_data_key AS \"encrypted_data_key: KmsCiphertext\",\n                g.nonce AS \"nonce: Nonce\", g.encryption_version,\n                g.kms_key_id AS \"kms_key_id: KmsKeyArn\", g.scopes,\n                g.refresh_refused_at\n            FROM microsoft_oauth_grant_versions g JOIN email_links l ON l.grant_id = g.grant_id\n                AND l.grant_generation = g.generation AND l.fusionauth_user_id = g.fusionauth_user_id\n                AND lower(l.email_address) = g.email_address\n            WHERE l.id = $1 AND g.generation = $2 AND l.provider = 'OUTLOOK'\n                AND l.is_sync_active AND l.sync_generation = $3 AND g.revoked_at IS NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -30,17 +30,17 @@
       },
       {
         "ordinal": 5,
-        "name": "refresh_token_ciphertext",
+        "name": "refresh_token_ciphertext: AeadCiphertext",
         "type_info": "Bytea"
       },
       {
         "ordinal": 6,
-        "name": "encrypted_data_key",
+        "name": "encrypted_data_key: KmsCiphertext",
         "type_info": "Bytea"
       },
       {
         "ordinal": 7,
-        "name": "nonce",
+        "name": "nonce: Nonce",
         "type_info": "Bytea"
       },
       {
@@ -50,7 +50,7 @@
       },
       {
         "ordinal": 9,
-        "name": "kms_key_id",
+        "name": "kms_key_id: KmsKeyArn",
         "type_info": "Text"
       },
       {
@@ -86,5 +86,5 @@
       true
     ]
   },
-  "hash": "a59cafd0bcdc079b5736a7b424c06dd572a59d55eb74f29c15d1e9ee08de1f0d"
+  "hash": "2aec927fa0e8cbe97fb87c45322c19ab570290025292b86aabee66a533959b4a"
 }
