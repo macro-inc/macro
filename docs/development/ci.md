@@ -15,9 +15,12 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. It
-runs none of the web app, workspace Rust, functional or browser suites;
-[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+web app's Vitest suite it runs only the files a change can break: those it
+changes and those importing what it changes (`Test (changed files)`, `vitest
+--changed` against `main`). It runs none of the workspace Rust, functional or
+browser suites, nor the whole Vitest suite; [Main tests](#main-tests) run them
+after the merge. Typecheck still runs a
 few small package tests beside their type checks (such as the SDK docs and
 the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
 Run the tests your change affects before you ask for CI.
