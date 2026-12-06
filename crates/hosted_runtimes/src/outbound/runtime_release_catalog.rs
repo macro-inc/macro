@@ -8,6 +8,8 @@ use aws_sdk_s3::presigning::PresigningConfig;
 use semver::Version;
 use tracing::field::Empty;
 
+use crate::domain::image_admin::{ImageFileUrls, image_file_key};
+use crate::domain::image_upgrade::{ImageFile, ImageVersion, SourceUrl};
 use crate::domain::ports::{BundleUrls, RuntimeReleaseCatalog};
 use crate::domain::runtime_release::{
     MAX_RECORD_BYTES, RELEASES_PREFIX, RuntimeCatalogError, RuntimeRelease, RuntimeReleaseError,
@@ -182,6 +184,39 @@ impl BundleUrls for S3RuntimeReleaseCatalog {
             .await
             .map_err(unavailable)?;
         Ok(request.uri().to_owned())
+    }
+}
+
+/// The image bucket is this bucket: the image workflow uploads each
+/// release's files beside the runtime bundles.
+impl ImageFileUrls for S3RuntimeReleaseCatalog {
+    type Err = RuntimeCatalogError;
+
+    /// Presigned locally: no request reaches S3 until a host downloads.
+    #[tracing::instrument(
+        name = "computer.image_release.file_url",
+        skip_all,
+        fields(image = %version, file = %file.name),
+        err
+    )]
+    async fn file_url(
+        &self,
+        version: &ImageVersion,
+        file: &ImageFile,
+        lifetime: std::time::Duration,
+    ) -> Result<SourceUrl, RuntimeCatalogError> {
+        let config = PresigningConfig::expires_in(lifetime).map_err(unavailable)?;
+        let request = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(image_file_key(version, file))
+            .presigned(config)
+            .await
+            .map_err(unavailable)?;
+        SourceUrl::try_new(request.uri()).ok_or_else(|| {
+            RuntimeCatalogError::Unavailable("the presigned image URL is not https".into())
+        })
     }
 }
 

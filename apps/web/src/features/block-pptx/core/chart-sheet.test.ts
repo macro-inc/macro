@@ -4,6 +4,7 @@ import {
   chartAxis,
   chartCellEdits,
   chartCellValue,
+  chartRangeRoles,
   growRanges,
   rangeBounds,
   rangesAfterChange,
@@ -90,6 +91,52 @@ describe('chart ranges', () => {
       rangesAfterChange(ROWS, after, { ...after, A4: { source: 'Total' } })
         .series
     ).toHaveLength(3);
+  });
+
+  it('carries scatter x values and bubble sizes with their series', () => {
+    // A scatter chart in columns: shared x in A, series in B and C.
+    const scatter: ChartDataRanges = {
+      series: [
+        { name: 'B1', x: 'A2:A4', values: 'B2:B4' },
+        { name: 'C1', x: 'A2:A4', values: 'C2:C4' },
+      ],
+    };
+    expect(chartRangeRoles(scatter).filter((r) => r.role === 'x')).toHaveLength(
+      1
+    );
+    expect(growRanges(scatter, { row: 4, column: 1 }).series[0]).toEqual({
+      name: 'B1',
+      x: 'A2:A5',
+      values: 'B2:B5',
+    });
+    // A new series shares the x column.
+    expect(growRanges(scatter, { row: 0, column: 3 }).series[2]).toEqual({
+      name: 'D1',
+      values: 'D2:D4',
+      x: 'A2:A4',
+    });
+    // x values running across grow across while the values grow down.
+    const across: ChartDataRanges = {
+      series: [{ x: 'D2:F2', values: 'B2:B4' }],
+    };
+    expect(growRanges(across, { row: 4, column: 1 }).series[0]).toEqual({
+      x: 'D2:G2',
+      values: 'B2:B5',
+    });
+    // Editing x values in the lane after the last series adds none.
+    const xAfter: ChartDataRanges = {
+      series: [{ name: 'B1', x: 'C2:C4', values: 'B2:B4' }],
+    };
+    expect(growRanges(xAfter, { row: 2, column: 2 })).toBe(xAfter);
+    // A bubble series needs its sizes' lane too: no series by typing.
+    const bubble: ChartDataRanges = {
+      series: [{ name: 'B1', x: 'A2:A4', values: 'B2:B4', sizes: 'C2:C4' }],
+    };
+    expect(growRanges(bubble, { row: 0, column: 2 })).toBe(bubble);
+    expect(
+      shiftRanges(bubble, { axis: 'row', index: 0, count: 1, kind: 'insert' })
+        ?.series[0]
+    ).toEqual({ name: 'B2', values: 'B3:B5', x: 'A3:A5', sizes: 'C3:C5' });
   });
 
   it('follows inserted and deleted rows and columns', () => {

@@ -24,6 +24,8 @@ mod harness;
 #[cfg(feature = "operator")]
 mod hosts;
 #[cfg(feature = "operator")]
+mod images;
+#[cfg(feature = "operator")]
 mod mail;
 #[cfg(feature = "operator")]
 mod proxies;
@@ -87,6 +89,9 @@ enum OperatorCommand {
     /// The runtime every teammate runs, and one computer's update.
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
+    /// Published images, and the image each family of computers runs.
+    #[command(subcommand)]
+    Images(images::ImagesCommandLine),
     /// Agent teammates' mailboxes at the mail provider.
     #[command(subcommand)]
     Mail(mail::MailCommandLine),
@@ -135,6 +140,7 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
         OperatorCommand::Computers(command) => computers::run(command, context).await,
         OperatorCommand::Proxies(command) => proxies::run(command, context).await,
         OperatorCommand::Runtime(command) => runtime::run(command, context).await,
+        OperatorCommand::Images(command) => images::run(command, context).await,
         OperatorCommand::Mail(command) => mail::run(command, context).await,
         OperatorCommand::Channels(command) => channels::run(command, context.env)
             .await
