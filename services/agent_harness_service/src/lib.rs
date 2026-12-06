@@ -154,7 +154,7 @@ use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
 use containers::{InMemRuntime, RoutedContainers};
-use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
+use cursor_api_key::cipher::CursorApiKeyCipher;
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
@@ -877,7 +877,7 @@ pub async fn run() -> anyhow::Result<()> {
         &secrets,
         tool_context.clone(),
         pool.clone(),
-        aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(macro_kms::AwsKms::new(&aws_config)),
         macro_auth::middleware::decode_jwt::JwtValidationArgs::new_with_secret_manager(
             config.environment,
             &secrets,
@@ -1194,9 +1194,7 @@ pub async fn run() -> anyhow::Result<()> {
     // harness whose IAM role grants more than it uses.
     let cursor_keys = PgCursorApiKeys::new(
         pool.clone(),
-        KmsCursorApiKeyCipher::new(AwsKmsCiphertexts::decrypting(aws_sdk_kms::Client::new(
-            &aws_config,
-        ))),
+        CursorApiKeyCipher::reader(macro_kms::AwsKms::new(&aws_config)),
     );
     // Which repositories a session may work on is the owner's question, not
     // the deployment's: the same App credentials the egress proxy mints tokens
