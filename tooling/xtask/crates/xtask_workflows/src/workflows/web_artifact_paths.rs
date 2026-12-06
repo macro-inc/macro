@@ -26,8 +26,8 @@ pub const WEB_ARTIFACT_PATHS: &[RepoGlob<'static>] = &[
     RepoGlob::new("crates/types/primitives/filter_ast/**"),
     RepoGlob::new("crates/search/item_filters/**"),
     RepoGlob::new("crates/types/primitives/natural_time/**"),
-    RepoGlob::new("crates/passwords/password_import/**"),
-    RepoGlob::new("crates/passwords/password_import_wasm/**"),
+    RepoGlob::new("crates/passwords/import/password_import/**"),
+    RepoGlob::new("crates/passwords/import/password_import_wasm/**"),
     RepoGlob::new("static_assets/schema.graphql"),
     // `apps/web/tsconfig.json` includes it and the app imports it.
     RepoGlob::new("crates/ai/sessions/agent_harness/core/sandbox_sizes.json"),

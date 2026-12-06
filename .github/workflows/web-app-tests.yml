@@ -60,8 +60,8 @@ jobs:
               - 'crates/types/primitives/filter_ast/**'
               - 'crates/search/item_filters/**'
               - 'crates/types/primitives/natural_time/**'
-              - 'crates/passwords/password_import/**'
-              - 'crates/passwords/password_import_wasm/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
               - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'Cargo.toml'
@@ -98,8 +98,8 @@ jobs:
               - 'crates/types/primitives/filter_ast/**'
               - 'crates/search/item_filters/**'
               - 'crates/types/primitives/natural_time/**'
-              - 'crates/passwords/password_import/**'
-              - 'crates/passwords/password_import_wasm/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
               - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'services/lexical_service/**'
@@ -157,8 +157,8 @@ jobs:
               - 'apps/web/src/features/block-pptx/**'
               - 'apps/web/src/lib/core/pptx-engine/**'
               - 'apps/web/src/lib/service-clients/service-sync/**'
-              - 'crates/engines/pptx_engine/**'
-              - 'crates/engines/pptx_engine_wasm/**'
+              - 'crates/engines/pptx/pptx_engine/**'
+              - 'crates/engines/pptx/pptx_engine_wasm/**'
               - 'crates/engines/font_db/**'
               - 'services/sync_service/**'
               - 'crates/types/models/macro_sync_service_jwt/**'
@@ -550,7 +550,7 @@ jobs:
         timeout-minutes: 20
         working-directory: apps/web
       - name: Fetch real-world pptx decks
-        run: git lfs pull --include 'crates/engines/pptx_engine/tests/corpus/wild/*'
+        run: git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'
       - name: Presentation Browser Tests
         run: |-
           bunx playwright install-deps chromium

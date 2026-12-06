@@ -317,8 +317,8 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
     for path in [
         "apps/web/src/features/block-pptx/**",
         "apps/web/src/lib/core/pptx-engine/**",
-        "crates/engines/pptx_engine/**",
-        "crates/engines/pptx_engine_wasm/**",
+        "crates/engines/pptx/pptx_engine/**",
+        "crates/engines/pptx/pptx_engine_wasm/**",
         "crates/engines/font_db/**",
         "services/sync_service/**",
         "packages/collaboration/**",
@@ -328,7 +328,7 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
     // A change to the wasm wrapper alone (the suite builds the engine through
     // it) or to the shared font crate must select the suite.
     for changed in [
-        "crates/engines/pptx_engine_wasm/src/lib.rs",
+        "crates/engines/pptx/pptx_engine_wasm/src/lib.rs",
         "crates/engines/font_db/src/woff.rs",
     ] {
         let selected = pptx.lines().any(|line| {
@@ -366,7 +366,7 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
     let suite = job.find("just test-pptx-browser").expect("suite");
     assert!(build < suite, "{job}");
     let decks = job
-        .find("git lfs pull --include 'crates/engines/pptx_engine/tests/corpus/wild/*'")
+        .find("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
         .expect("the real-world decks are fetched from LFS");
     assert!(decks < suite, "{job}");
     let deps = job

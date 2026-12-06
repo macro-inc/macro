@@ -7,7 +7,7 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, MetadataProvider};
 
-const INTER: &[u8] = include_bytes!("../../../fig_engine/fonts/InterVariable.ttf");
+const INTER: &[u8] = include_bytes!("../../../fig/fig_engine/fonts/InterVariable.ttf");
 
 fn tables(sfnt: &[u8]) -> Vec<(u32, Vec<u8>)> {
     let n = usize::from(be16(sfnt, 4).unwrap());

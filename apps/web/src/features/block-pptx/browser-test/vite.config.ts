@@ -14,7 +14,7 @@ const workspaceDirectory = fileURLToPath(
 
 const corpusDirectory = fileURLToPath(
   new URL(
-    '../../../../../../crates/engines/pptx_engine/tests/corpus/',
+    '../../../../../../crates/engines/pptx/pptx_engine/tests/corpus/',
     import.meta.url
   )
 );

@@ -4349,9 +4349,9 @@ impl crate::ports::DocxLiveFlag for DocxLiveFake {
 }
 
 /// A Word document edited in Macro: the web editor's room of the NDA after a
-/// second peer typed into it (`crates/engines/docx_engine/scripts/loro_fixtures.ts`).
+/// second peer typed into it (`crates/engines/docx/docx_engine/scripts/loro_fixtures.ts`).
 const EDITED_WORD_ROOM: &[u8] =
-    include_bytes!("../../../../../engines/docx_engine/tests/fixtures/loro/nda.loro");
+    include_bytes!("../../../../../engines/docx/docx_engine/tests/fixtures/loro/nda.loro");
 
 #[tokio::test]
 async fn a_word_copy_copies_the_room_its_edits_live_in() {

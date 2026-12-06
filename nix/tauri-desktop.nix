@@ -240,40 +240,40 @@
         }
         {
           name = "pptx_engine";
-          crate = "crates/engines/pptx_engine_wasm";
+          crate = "crates/engines/pptx/pptx_engine_wasm";
           dir = "pptx-engine";
           simd = true;
         }
         {
           name = "docx_engine";
-          crate = "crates/engines/docx_engine_wasm";
+          crate = "crates/engines/docx/docx_engine_wasm";
           dir = "docx-engine";
           simd = true;
         }
         {
           name = "fig_engine";
-          crate = "crates/engines/fig_engine_wasm";
+          crate = "crates/engines/fig/fig_engine_wasm";
           dir = "fig-engine";
           simd = true;
           profile = "fig-engine-wasm";
         }
         {
           name = "psd_engine";
-          crate = "crates/engines/psd_engine_wasm";
+          crate = "crates/engines/psd/psd_engine_wasm";
           dir = "psd-engine";
           simd = true;
           profile = "psd-engine-wasm";
         }
         {
           name = "ai_engine";
-          crate = "crates/engines/ai_engine_wasm";
+          crate = "crates/engines/illustrator/ai_engine_wasm";
           dir = "ai-engine";
           simd = true;
           profile = "ai-engine-wasm";
         }
         {
           name = "password_import_wasm";
-          crate = "crates/passwords/password_import_wasm";
+          crate = "crates/passwords/import/password_import_wasm";
           dir = "password-import";
         }
       ];
