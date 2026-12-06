@@ -19,6 +19,13 @@
 -- backfilled. Plain documents take an Agent value too, though the field can't
 -- be set on them: it reads like any value, and the trigger only acts on tasks.
 --
+-- Search indexes property values from those events, so after the deploy run
+-- the search properties backfill (POST /internal/backfill/properties) for
+-- TASK, INITIATIVE and DOCUMENT with updated_after just before this migration
+-- ran: it reindexes, and starts nothing. An agent the previous release adds
+-- to Assignees after this commits stays there; running this SQL again by hand
+-- moves it the same way.
+--
 -- Production had about 900 such entities (2026-12-06). Candidates are found
 -- through the Assignees definition's index; the writes touch only their rows.
 
@@ -53,10 +60,15 @@ SELECT
 FROM entity_properties AS assignees
 WHERE assignees.property_definition_id = '00000001-0000-0000-0000-000000000001'
   AND assignees.entity_type IN ('TASK', 'INITIATIVE', 'DOCUMENT')
-  AND jsonb_typeof(assignees.values -> 'value') = 'array'
   AND EXISTS (
       SELECT 1
-      FROM jsonb_array_elements(assignees.values -> 'value') AS reference
+      FROM jsonb_array_elements(
+          CASE
+              WHEN jsonb_typeof(assignees.values -> 'value') = 'array'
+                  THEN assignees.values -> 'value'
+              ELSE '[]'::jsonb
+          END
+      ) AS reference
       WHERE reference ->> 'entity_id' LIKE 'bot|%'
   )
 FOR UPDATE;
