@@ -86,7 +86,9 @@ export function StartDueTimes(props: StartDueTimesProps) {
   const options = createMemo<TimeOption[]>(() => {
     const { start, due, wholeDay } = props.dates;
     if (props.field === 'due' && start && (!due || isSameDay(start, due))) {
-      const ends = endTimeOptions(format(start, 'HH:mm'), props.hour12);
+      // The task date picker isn't translated yet, so its lengths stay English
+      // beside its English labels.
+      const ends = endTimeOptions(format(start, 'HH:mm'), props.hour12, true);
       // Beside a date without a time there is no length to label times with.
       return wholeDay
         ? ends.map((option) => ({ ...option, detail: undefined }))
