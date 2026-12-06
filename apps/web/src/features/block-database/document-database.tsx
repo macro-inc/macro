@@ -21,7 +21,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  getOwner,
   onCleanup,
+  runWithOwner,
   Show,
   useContext,
 } from 'solid-js';
@@ -76,6 +78,7 @@ export function DocumentDatabase(props: {
     (!!editor &&
       editor.getRootElement() === document.activeElement &&
       editor.getEditorState().read(() => $getSelection() === null));
+  const owner = getOwner();
   // The grid hands over its actions once it mounts, after the title focus.
   // By then the person may be elsewhere: only take focus nobody else has.
   createEffect(() => {
@@ -95,7 +98,12 @@ export function DocumentDatabase(props: {
         active === card
       );
     };
-    fireAndForget(actions.focusFirstCell(stillFree), 'database-view');
+    // The wait for rows must outlive this effect, which reruns right away.
+    fireAndForget(
+      runWithOwner(owner, () => actions.focusFirstCell(stillFree)) ??
+        Promise.resolve(),
+      'database-view'
+    );
   });
   // Both title controls save through one queue, so a slow draft save can
   // never land after a rename made in the title that replaced it.
