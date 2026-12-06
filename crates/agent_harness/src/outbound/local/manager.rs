@@ -8,7 +8,6 @@ use crate::domain::error::{HarnessError, Result};
 use crate::domain::model::{SandboxEgress, SpawnContainer};
 use crate::domain::ports::ContainerManager;
 use crate::domain::sandbox::{SandboxResizeEffect, create_only_resize_effect};
-use crate::outbound::daytona::AnthropicApiKey;
 use crate::outbound::provision::{self, SESSION_LABEL};
 use crate::outbound::sidecar::SidecarTransport;
 
@@ -26,8 +25,6 @@ pub struct LocalSettings {
     pub image: String,
     /// Compose network the sandbox joins so this service can dial it by name.
     pub network: String,
-    /// Key sandboxes run Anthropic models with.
-    pub anthropic_api_key: AnthropicApiKey,
 }
 
 /// Hands out containers on the local Docker daemon.
@@ -45,7 +42,6 @@ pub struct LocalContainerManager {
     docker: Docker,
     image: String,
     network: String,
-    anthropic_api_key: AnthropicApiKey,
 }
 
 impl LocalContainerManager {
@@ -56,13 +52,11 @@ impl LocalContainerManager {
             docker_binary,
             image,
             network,
-            anthropic_api_key,
         } = settings;
         Self {
             docker: Docker::new(docker_binary),
             image,
             network,
-            anthropic_api_key,
         }
     }
 
@@ -235,7 +229,7 @@ impl ContainerManager for LocalContainerManager {
             image: self.image.clone(),
             name: container_name(session_id),
             labels: vec![(SESSION_LABEL.to_owned(), session_id.to_string())],
-            env: sandbox_env(&self.anthropic_api_key, egress),
+            env: sandbox_env(egress),
             network: self.network.clone(),
         };
         let container = self.docker.run(&spec).await.map_err(unavailable)?;
@@ -326,16 +320,8 @@ fn sidecar_address(container: &ContainerRef) -> String {
     format!("{}:{}", container.name, provision::SIDECAR_PORT)
 }
 
-fn sandbox_env(
-    anthropic_api_key: &AnthropicApiKey,
-    egress: SandboxEgress,
-) -> Vec<(String, String)> {
-    let mut env = vec![(
-        "ANTHROPIC_API_KEY".to_owned(),
-        anthropic_api_key.expose().to_owned(),
-    )];
-    env.extend(egress.environment());
-    env
+fn sandbox_env(egress: SandboxEgress) -> Vec<(String, String)> {
+    egress.environment().into_iter().collect()
 }
 
 fn unavailable(error: LocalError) -> HarnessError {

@@ -1,6 +1,7 @@
 //! The local protocol between macrod and a `macrod herdr-pane` window:
 //! newline-delimited JSON over a Unix socket only this user can open.
 
+use agent_client_protocol::schema::v1::{PermissionOption, RequestId};
 use serde::{Deserialize, Serialize};
 
 /// Where an ACP session's turn stands, as herdr understands agents.
@@ -42,18 +43,6 @@ impl AgentState {
     }
 }
 
-/// One answer an agent offered to a permission request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PermissionChoice {
-    /// The id the answer must name.
-    pub option_id: String,
-    /// What to show.
-    pub name: String,
-    /// `allow_once`, `allow_always`, `reject_once` or `reject_always`.
-    pub kind: String,
-}
-
 /// macrod to a pane window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -86,11 +75,11 @@ pub(crate) enum ToPane {
     /// Macro may give: the service refuses approvals a runtime forwards.
     Permission {
         /// The agent's request id.
-        request_id: serde_json::Value,
+        request_id: RequestId,
         /// The tool call it is about.
         title: Option<String>,
         /// What the agent offered.
-        options: Vec<PermissionChoice>,
+        options: Vec<PermissionOption>,
     },
     /// A permission request was answered, from here or from Macro.
     PermissionSettled,

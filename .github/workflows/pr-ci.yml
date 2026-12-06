@@ -553,6 +553,8 @@ jobs:
               - '**/CLAUDE.md'
               - '.agents/rules/**'
               - 'nix/tauri-desktop.nix'
+              - '**/*compose*.yml'
+              - '**/*compose*.yaml'
               - 'static_assets/schema.graphql'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'

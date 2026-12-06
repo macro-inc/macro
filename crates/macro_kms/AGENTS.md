@@ -1,8 +1,9 @@
 # macro_kms
 
 The one way to store a user or third-party secret in Postgres (CS-72): AWS KMS plus
-AES-256-GCM, bound to a `Purpose`, a scheme version and an owner. The
-hand-written ciphers in the features move onto it one PR at a time.
+AES-256-GCM, bound to a `Purpose`, a scheme version and an owner. Model caller:
+`crates/agent_api_keys/src/outbound/kms.rs` and its `kms/test.rs`. The other
+features' hand-written ciphers move onto it one PR at a time.
 
 ## Scope
 
