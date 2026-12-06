@@ -1,14 +1,15 @@
 //! A chart's outline for editors and AI tools: type, title, legend, and the
 //! cached data, read through the same parser rendering uses.
 
-use super::dlabel::effective;
-use super::model::{ChartModel, GroupModel, Grouping, Kind, LegendPos, SeriesModel};
-use super::parse;
+use crate::chart::ChartPart;
+use crate::chart::dlabel::effective;
+use crate::chart::model::{ChartModel, GroupModel, Grouping, Kind, LegendPos, SeriesModel};
+use crate::chart::parse;
 use crate::inspect::{ChartOutline, ChartSeriesOutline};
 use crate::model::fill::Fill;
-use crate::model::presentation::{PartRef, SlideContext};
+use crate::model::presentation::{PartRef, Presentation, SlideContext};
+use crate::render::chart::theme_override_part;
 use crate::xml::{NodeId, Ns, XmlDoc};
-use std::sync::Arc;
 
 /// The outline name of the first plot element of a chart part.
 fn first_plot_kind(doc: &XmlDoc) -> &'static str {
@@ -112,13 +113,22 @@ fn series_color(g: &GroupModel, s: &SeriesModel) -> Option<String> {
     }
 }
 
-/// The outline of a chart part (`editable` is left `false` for the caller to decide).
-pub(crate) fn outline(
-    chart: &PartRef,
+/// The outline of a chart part (type, title, legend, cached data), read with
+/// the slide's theme and the chart's theme override (`editable` is left
+/// `false` for the caller to decide).
+pub(crate) fn chart_outline(
+    pres: &mut Presentation,
     ctx: &SlideContext,
-    theme_override: Option<&Arc<XmlDoc>>,
+    chart: &PartRef,
 ) -> Option<ChartOutline> {
-    let m = parse::parse(chart, ctx, theme_override)?;
+    let theme_override = theme_override_part(chart).and_then(|name| pres.xml(&name).ok());
+    let m = parse::parse(&ChartPart {
+        doc: &chart.doc,
+        rels: &chart.rels,
+        theme: &ctx.theme,
+        color_map: &ctx.color_map,
+        theme_override: theme_override.as_ref(),
+    })?;
     let mut series: Vec<(&GroupModel, &SeriesModel)> = m
         .groups
         .iter()

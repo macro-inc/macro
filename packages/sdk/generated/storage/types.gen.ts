@@ -37886,9 +37886,13 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing; retry the export.
+     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
+    /**
+     * The Word document is too large to export.
+     */
+    413: ErrorResponse;
     500: GenericErrorResponse;
 };
 

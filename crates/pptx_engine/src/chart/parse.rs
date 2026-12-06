@@ -4,6 +4,7 @@
 //! defaults Office applies, and series/point counts are capped so a hostile
 //! part cannot make rendering unbounded.
 
+use super::ChartPart;
 use super::date::TimeUnit;
 use super::model::{
     AxisKind, AxisModel, Blanks, ChartModel, Crosses, DataRef, DataTableModel, GroupModel,
@@ -15,8 +16,8 @@ use super::model::{
 use super::style::Palette;
 use crate::model::color::{ColorContext, ColorMap, Rgba};
 use crate::model::fill::{Fill, find_fill, parse_line};
-use crate::model::presentation::{PartRef, SlideContext};
 use crate::model::theme::Theme;
+use crate::opc::Relationships;
 use crate::xml::{NodeId, Ns, XmlDoc, parse_bool};
 
 /// Parsing context.
@@ -24,7 +25,7 @@ struct Cx<'a> {
     doc: &'a XmlDoc,
     colors: ColorContext<'a>,
     theme: &'a Theme,
-    part: &'a PartRef,
+    rels: &'a Relationships,
 }
 
 impl Cx<'_> {
@@ -96,7 +97,7 @@ impl Cx<'_> {
         let Some(sp) = self.kid(node, "spPr") else {
             return ShapeProps::default();
         };
-        let rels = self.part.rels.clone();
+        let rels = self.rels;
         let resolver = move |id: &str| rels.target_part(id);
         ShapeProps {
             fill: find_fill(self.doc, sp, &self.colors, &resolver),
@@ -109,7 +110,7 @@ impl Cx<'_> {
 
     fn rpr(&self, node: NodeId) -> TextProps {
         let doc = self.doc;
-        let rels = self.part.rels.clone();
+        let rels = self.rels;
         let resolver = move |id: &str| rels.target_part(id);
         let color = find_fill(doc, node, &self.colors, &resolver).and_then(|f| match f {
             Fill::None => Some(Rgba::TRANSPARENT),
@@ -834,21 +835,17 @@ fn effective_theme(base: &Theme, theme_override: Option<&std::sync::Arc<XmlDoc>>
     theme
 }
 
-/// Parses a chart part (`theme_override`: the chart's `themeOverride` part).
-pub(crate) fn parse(
-    part: &PartRef,
-    ctx: &SlideContext,
-    theme_override: Option<&std::sync::Arc<XmlDoc>>,
-) -> Option<ChartModel> {
-    let doc = &part.doc;
+/// Parses a chart part.
+pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
+    let doc = part.doc;
     let root = doc.root();
     if !doc.is(root, Ns::C, "chartSpace") {
         return None;
     }
-    let theme = effective_theme(&ctx.theme, theme_override);
+    let theme = effective_theme(part.theme, part.theme_override);
     let map = doc
         .child(root, Ns::C, "clrMapOvr")
-        .map_or_else(|| ctx.color_map.clone(), |n| ColorMap::parse(doc, n));
+        .map_or_else(|| part.color_map.clone(), |n| ColorMap::parse(doc, n));
     let colors = ColorContext {
         scheme: &theme.colors,
         map: &map,
@@ -858,7 +855,7 @@ pub(crate) fn parse(
         doc,
         colors,
         theme: &theme,
-        part,
+        rels: part.rels,
     };
     let chart = cx.kid(root, "chart")?;
     let plot = cx.kid(chart, "plotArea");
