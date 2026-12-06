@@ -916,8 +916,6 @@ fn run_functional_tests() -> Step<Run> {
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
-/// Sign-in, sign-up, and onboarding against their fake backends: real views in
-/// Chromium, no network, so they run on every web PR.
 /// The last step of the setup every browser suite needs.
 const BROWSER_SETUP: StepHandle<()> = StepHandle::new("browser_setup", ());
 
@@ -929,6 +927,8 @@ fn after_the_browser_setup(selected: Expr<Bool>) -> Expr<Bool> {
         .and(selected)
 }
 
+/// Sign-in, sign-up, and onboarding against their fake backends: real views in
+/// Chromium, no network, so they run on every web PR.
 fn run_signup_browser_tests() -> Step<Run> {
     Step::new("Sign-up Browser Tests")
         .run("just test-signup-browser")
