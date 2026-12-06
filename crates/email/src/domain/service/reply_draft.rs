@@ -81,6 +81,7 @@ where
             body_text: Some(draft.body_text),
             body_html: Some(URL_SAFE_NO_PAD.encode(draft.body_html)),
             body_macro: None,
+            body_markdown: None,
             headers_json: None,
             send_time: None,
             include_signature: None,
