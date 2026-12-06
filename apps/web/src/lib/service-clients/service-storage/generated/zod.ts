@@ -331,6 +331,278 @@ export const claimAccountManagerTokenResponse = zod
   .describe('The credential, returned only by the claim that issued it.');
 
 /**
+ * @summary Ask the people in a channel the agent is in to approve one dangerous action.
+ */
+export const agentApprovalsAgentRequestBodyScreenshotHeightMin = 0;
+
+export const agentApprovalsAgentRequestBodyScreenshotWidthMin = 0;
+
+export const agentApprovalsAgentRequestBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    purpose: zod
+      .string()
+      .describe('The question, shown quoted to people; 1 to 500 characters.'),
+    screenshot: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            fileId: zod.string().describe('The stored image file.'),
+            height: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotHeightMin)
+              .describe('Height in pixels.'),
+            width: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe(
+            'A screenshot of what the agent is about to do, stored as a file.'
+          ),
+      ])
+      .optional(),
+  })
+  .describe('Agent request body.');
+
+export const agentApprovalsAgentRequestResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own approval request.
+ */
+export const agentApprovalsAgentGetParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentGetResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary Spend this agent's approval right before taking the approved action.
+ */
+export const agentApprovalsAgentUseParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentUseBody = zod
+  .object({
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+  })
+  .describe(
+    'The agent spending an approval names the action it is about to take.'
+  );
+
+export const agentApprovalsAgentUseResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary An agent's approval request, as a person in its channel sees it on its card.
+ */
+export const agentApprovalsStateParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsStateResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Approve an agent's request: it may take the action once, within the hour.
+ */
+export const agentApprovalsApproveParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsApproveResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Decline an agent's request.
+ */
+export const agentApprovalsDeclineParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsDeclineResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
  * @summary Handler for `GET /agents`.
  */
 export const listAgentsResponseItem = zod
@@ -6629,8 +6901,10 @@ export const createChannelBody = zod
         'Whether team members automatically join this channel. Defaults to false.'
       ),
     channel_type: zod
-      .enum(['public', 'private', 'direct_message', 'team'])
-      .describe('Type of channel.'),
+      .enum(['private', 'direct_message', 'team'])
+      .describe(
+        "Type of channel to create: private, direct message or team. Public\nchannels can't be created."
+      ),
     name: zod.string().nullish().describe('Optional channel name.'),
     participants: zod
       .array(zod.string())
@@ -43970,6 +44244,72 @@ export const getEntityPermissionResponse = zod
     }),
   ])
   .describe('API response envelope for entity permissions.');
+
+/**
+ * @summary List the public events this credential can receive.
+ */
+export const eventCatalogResponse = zod
+  .object({
+    events: zod
+      .array(
+        zod
+          .object({
+            audience: zod
+              .array(
+                zod
+                  .enum([
+                    'entity',
+                    'entity_at_least',
+                    'recipient',
+                    'owner',
+                    'team',
+                    'team_admins',
+                    'teams_of',
+                    'contacts_of',
+                    'workspace',
+                    'snapshot',
+                    'person',
+                    'github_installation',
+                  ])
+                  .describe(
+                    'The class of rule that decides who receives an event.'
+                  )
+              )
+              .describe('The rule classes that can admit a subscriber.'),
+            entity_types: zod
+              .array(zod.string())
+              .describe('The public entity types its `entity_type` can be.'),
+            name: zod.string().describe('The public event name.'),
+            stage: zod
+              .string()
+              .describe(
+                'Rollout stage: `preview` events need the `public-event-stream` flag.'
+              ),
+          })
+          .describe('One registered public event.')
+      )
+      .describe(
+        'Every event this credential can receive, with its entity types, rule\nclasses and rollout stage.'
+      ),
+  })
+  .describe('The public events visible to a credential.');
+
+/**
+ * @summary Stream matching public events to the caller over Server-Sent Events.
+ */
+export const streamEventsQueryParams = zod.object({
+  scope: zod
+    .enum(['user', 'team'])
+    .describe(
+      'Personal or team workspace whose webhook lifecycle events are delivered.'
+    ),
+  filters: zod
+    .string()
+    .optional()
+    .describe(
+      'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
+    ),
+});
 
 /**
  * @summary List external chats the caller can view, including without a provider account.
@@ -103491,9 +103831,10 @@ export const editProjectV2Response = zod.object({
 });
 
 /**
- * @summary Stream matching broker events to the caller over Server-Sent Events.
+ * @summary OpenAPI entry for [`stream_events`] under its original path, kept while
+clients still call it; the route itself is served by [`stream_events`].
  */
-export const streamEventsQueryParams = zod.object({
+export const streamEventsAliasQueryParams = zod.object({
   scope: zod
     .enum(['user', 'team'])
     .describe(
@@ -103503,7 +103844,7 @@ export const streamEventsQueryParams = zod.object({
     .string()
     .optional()
     .describe(
-      'URL-encoded JSON array of webhook filters, identical to the persisted\nwebhook `filters` field.'
+      'URL-encoded JSON array of filters, identical to the persisted webhook\n`filters` field.'
     ),
 });
 
@@ -103532,18 +103873,26 @@ export const listWebhooksResponse = zod
             filters: zod.array(
               zod
                 .object({
+                  entity_types: zod
+                    .array(zod.string())
+                    .nullish()
+                    .describe(
+                      'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+                    ),
                   events: zod
                     .array(zod.string())
-                    .describe('Event names matched by this filter.'),
+                    .describe(
+                      'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                    ),
                   ids: zod
                     .array(zod.string())
                     .nullish()
                     .describe(
-                      'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+                      'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
                     ),
                 })
                 .describe(
-                  'Event and optional entity-id constraints used to match webhook deliveries.'
+                  'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
                 )
             ),
             headers: zod.record(zod.string(), zod.string()),
@@ -103588,18 +103937,26 @@ export const createWebhookBody = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod
@@ -103614,7 +103971,7 @@ export const createWebhookBody = zod
     scope: zod
       .enum(['user', 'team'])
       .describe(
-        'Scope that owns a newly-created webhook.\n\nClients serialize this, so both derives are used. `Display`\/`FromStr`\nspell the same names as serde, for query strings and config values.'
+        'Personal or team workspace whose webhook lifecycle events a stream\ndelivers. Clients serialize this, so both derives are used. `Display` and\n`FromStr` spell the same names as serde.'
       ),
   })
   .describe(
@@ -103642,18 +103999,26 @@ export const getWebhookResponse = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod.record(zod.string(), zod.string()),
@@ -103705,18 +104070,26 @@ export const patchWebhookBody = zod
         zod.array(
           zod
             .object({
+              entity_types: zod
+                .array(zod.string())
+                .nullish()
+                .describe(
+                  'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+                ),
               events: zod
                 .array(zod.string())
-                .describe('Event names matched by this filter.'),
+                .describe(
+                  'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+                ),
               ids: zod
                 .array(zod.string())
                 .nullish()
                 .describe(
-                  'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+                  'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
                 ),
             })
             .describe(
-              'Event and optional entity-id constraints used to match webhook deliveries.'
+              'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
             )
         ),
       ])
@@ -103752,18 +104125,26 @@ export const patchWebhookResponse = zod
     filters: zod.array(
       zod
         .object({
+          entity_types: zod
+            .array(zod.string())
+            .nullish()
+            .describe(
+              'Entity types matched by this filter, such as `document` or `channel`.\nWhen absent, the filter matches every entity type.'
+            ),
           events: zod
             .array(zod.string())
-            .describe('Event names matched by this filter.'),
+            .describe(
+              'Event names matched by this filter: exact names, a family wildcard\nsuch as `document.\*`, or `\*` for every event. Live streams honour `\*`\nfor every caller; family wildcards, and any wildcard on a webhook,\nrequire the `public-event-stream` feature.'
+            ),
           ids: zod
             .array(zod.string())
             .nullish()
             .describe(
-              'Entity ids matched by this filter. When absent, the filter matches all entity ids.'
+              'Entity ids matched by this filter. When absent, the filter matches all\nentity ids.'
             ),
         })
         .describe(
-          'Event and optional entity-id constraints used to match webhook deliveries.'
+          'Event and optional entity constraints that select deliveries. Every\npresent constraint must accept an event for the filter to.'
         )
     ),
     headers: zod.record(zod.string(), zod.string()),

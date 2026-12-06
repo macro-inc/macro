@@ -19,5 +19,4 @@ export const Failure = {
   host_lost: 'host_lost',
   setup_exhausted: 'setup_exhausted',
   agent_not_started: 'agent_not_started',
-  agent_unsupported: 'agent_unsupported',
 } as const;
