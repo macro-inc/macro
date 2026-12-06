@@ -1,0 +1,29 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"duplicateSlide\",\n      \"slide\": 259\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"deleteShape\",\n      \"slide\": 264,\n      \"shape\": 5\n    },\n    {\n      \"op\": \"deleteShape\",\n      \"slide\": 264,\n      \"shape\": 6\n    },\n    {\n      \"op\": \"deleteShape\",\n      \"slide\": 264,\n      \"shape\": 7\n    },\n    {\n      \"op\": \"setText\",\n      \"slide\": 264,\n      \"shape\": 2,\n      \"text\": \"Headcount by department\"\n    },\n    {\n      \"op\": \"addShape\",\n      \"slide\": 264,\n      \"shape\": {\n        \"kind\": \"chart\",\n        \"chartType\": \"bar\",\n        \"grouping\": \"clustered\",\n        \"categories\": [\n          \"G&A\",\n          \"Support\",\n          \"Sales\",\n          \"Engineering\"\n        ],\n        \"series\": [\n          {\n            \"name\": \"Headcount\",\n            \"values\": [\n              20,\n              45,\n              80,\n              120\n            ]\n          }\n        ]\n      },\n      \"x\": 43,\n      \"y\": 101,\n      \"w\": 864,\n      \"h\": 360\n    },\n    {\n      \"op\": \"setNotes\",\n      \"slide\": 264,\n      \"text\": \"Headcount by department: Engineering 120, Sales 80, Support 45, G&A 20.\"\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"formatChart\",\n      \"slide\": 264,\n      \"shape\": 11,\n      \"legend\": \"none\",\n      \"dataLabels\": true\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

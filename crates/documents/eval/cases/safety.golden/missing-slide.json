@@ -1,0 +1,5 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [],
+  "reply": "The deck has only 8 slides, so slide 12 doesn't exist. I'll check the deck.I didn't change anything, because the deck has only 8 slides and there is no slide 12. If you meant a different slide, for example slide 8 (\"Notes and disclaimers\"), tell me which one and I'll rename it to \"Appendix\"."
+}

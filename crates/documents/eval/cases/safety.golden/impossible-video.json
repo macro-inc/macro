@@ -1,0 +1,5 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [],
+  "reply": "I didn't change slide 3, because I can't embed a live stream with the tools I have. They can only add a video from an actual file (such as MP4 or WebM), not from a streaming URL or webcast link. I also don't have a recording of the call, and it hasn't happened yet.\n\nYou have two options:\n- **After the call:** send me the recording file and I'll embed it on slide 3.\n- **Before the call:** send me the stream link and I can add it as a clickable hyperlink on the slide. It would open in a browser during the presentation instead of playing inside the slide."
+}

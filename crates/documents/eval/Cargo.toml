@@ -1,0 +1,37 @@
+[package]
+edition = "2024"
+name = "presentation_eval"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent = { path = "../../agent" }
+agent_code_mode = { path = "../../agent_code_mode" }
+agent_session = { path = "../../agent_session", features = ["test-utils"] }
+ai_toolset = { path = "../../ai_toolset" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+base64 = { workspace = true }
+ai_usage = { path = "../../ai_usage" }
+clap = { workspace = true }
+code_execution = { path = "../../code_execution" }
+cognition = { path = "../../cognition" }
+documents = { path = ".." }
+futures = { workspace = true }
+entity_access = { path = "../../entity_access" }
+macro_user_id = { path = "../../macro_user_id" }
+macro_uuid = { path = "../../macro_uuid" }
+models_permissions = { path = "../../models_permissions" }
+prompt = { path = "../../prompt" }
+pptx_engine = { path = "../../pptx_engine", default-features = false, features = ["embedded-fonts"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rootcause = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }

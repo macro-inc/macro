@@ -4,6 +4,8 @@
 
 mod accumulator;
 mod agent_loop;
+/// The model picker's Auto entry and the model its turns run on.
+pub mod auto_model;
 mod completion;
 mod convert;
 mod error;
@@ -11,7 +13,6 @@ mod hook;
 mod model;
 mod stream;
 /// Structured output via prompted JSON generation.
-pub mod auto_model;
 pub mod structured_output;
 mod system_prompt;
 mod telemetry;
@@ -49,5 +50,6 @@ pub use system_prompt::{PromptSection, SystemPrompt};
 pub use tool_adapter::{DynToolSetAdapter, ToolsetToolAdapter, normalize_request_schema};
 pub use tool_result_limit::{ReadToolResult, ToolResultLimit};
 
+pub use rig_core::OneOrMany;
 pub use rig_core::completion::CompletionError;
-pub use rig_core::message::Message;
+pub use rig_core::message::{ImageMediaType, Message, UserContent};

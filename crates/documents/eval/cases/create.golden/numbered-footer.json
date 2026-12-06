@@ -1,0 +1,13 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 2,\n      \"text\": \"Q4 All-Hands\"\n    },\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"text\": \"Quarterly company update\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Title and Content\",\n      \"title\": \"Wins\",\n      \"body\": \"Closed 3 enterprise deals\\nLaunched the mobile app\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Title and Content\",\n      \"title\": \"Priorities\",\n      \"body\": \"Hire 10 engineers\\nCut support response time to 4 hours\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Title and Content\",\n      \"title\": \"Next steps\",\n      \"body\": \"Team leads share plans by Friday\"\n    },\n    {\n      \"op\": \"setHeaderFooter\",\n      \"slideNumber\": true,\n      \"footer\": true,\n      \"footerText\": \"Internal\"\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

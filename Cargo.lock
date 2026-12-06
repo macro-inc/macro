@@ -17413,6 +17413,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "presentation_eval"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "agent_code_mode",
+ "agent_session",
+ "ai_toolset",
+ "ai_usage",
+ "anyhow",
+ "async-trait",
+ "axum",
+ "axum-extra",
+ "base64 0.22.1",
+ "clap",
+ "code_execution",
+ "cognition",
+ "documents",
+ "entity_access",
+ "futures",
+ "macro_user_id",
+ "macro_uuid",
+ "models_permissions",
+ "pptx_engine",
+ "prompt",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "pretty_assertions"
 version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

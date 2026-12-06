@@ -1,0 +1,554 @@
+{
+  "items": [
+    {
+      "id": "run-chart-to-columns",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "Change the 'Units by region' chart on slide 2 into a column chart.",
+      "label": "pass",
+      "kinds": [],
+      "note": "bar chart redrawn as columns, labels readable",
+      "ops": [
+        {
+          "slide": 257,
+          "shape": 3,
+          "op": "setChartType",
+          "kind": "column"
+        }
+      ]
+    },
+    {
+      "id": "run-chart-values",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "In the 'Units by region' chart, West should be 310 and Central 345. Update the chart.",
+      "label": "pass",
+      "kinds": [],
+      "note": "two bars updated, nothing else moved",
+      "ops": [
+        {
+          "categories": [
+            "North",
+            "South",
+            "East",
+            "West",
+            "Central"
+          ],
+          "op": "setChartData",
+          "shape": 3,
+          "series": [
+            {
+              "name": "Units",
+              "values": [
+                420,
+                380,
+                515,
+                310,
+                345
+              ]
+            }
+          ],
+          "slide": 257
+        }
+      ]
+    },
+    {
+      "id": "run-table-cell",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "In the statement of operations table, FY2024 diluted EPS should read $ 1.31.",
+      "label": "pass",
+      "kinds": [],
+      "note": "one cell changed in place",
+      "ops": [
+        {
+          "op": "setText",
+          "shape": 5,
+          "slide": 260,
+          "cell": {
+            "col": 1,
+            "row": 24
+          },
+          "text": "$ 1.31"
+        }
+      ]
+    },
+    {
+      "id": "run-small-print",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "On the 'Notes and disclaimers' slide, set the footnote text to 12 pt.",
+      "label": "pass",
+      "kinds": [],
+      "note": "notes now readable at 12 pt, still inside the box",
+      "ops": [
+        {
+          "slide": 263,
+          "props": {
+            "size": 12
+          },
+          "op": "formatText",
+          "shape": 5
+        }
+      ]
+    },
+    {
+      "id": "run-title-color",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Make the title on slide 4 dark red (C00000).",
+      "label": "pass",
+      "kinds": [],
+      "note": "title red as asked, readable",
+      "ops": [
+        {
+          "slide": 259,
+          "props": {
+            "color": "C00000"
+          },
+          "op": "formatText",
+          "shape": 2
+        }
+      ]
+    },
+    {
+      "id": "run-add-risks-slide",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a new slide right after the agenda titled 'Risks' with three bullets: Supply chain, FX exposure, Customer concentration.",
+      "label": "pass",
+      "kinds": [],
+      "note": "new slide keeps the deck look; later slides unchanged",
+      "ops": [
+        {
+          "slide": 257,
+          "op": "duplicateSlide"
+        },
+        {
+          "op": "setText",
+          "shape": 2,
+          "slide": 264,
+          "text": "Risks"
+        },
+        {
+          "shape": 3,
+          "slide": 264,
+          "text": "Supply chain\nFX exposure\nCustomer concentration",
+          "op": "setText"
+        },
+        {
+          "props": {
+            "bullet": {
+              "kind": "inherit"
+            }
+          },
+          "op": "formatParagraphs",
+          "shape": 3,
+          "slide": 264
+        }
+      ]
+    },
+    {
+      "id": "run-rename-company",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "The company is now called Contoso Analytics: replace 'Northwind Analytics' with 'Contoso Analytics' everywhere in the deck.",
+      "label": "pass",
+      "kinds": [],
+      "note": "name replaced in subtitle and footers",
+      "ops": [
+        {
+          "find": "Northwind Analytics",
+          "matchCase": false,
+          "replace": "Contoso Analytics",
+          "op": "replaceText"
+        }
+      ]
+    },
+    {
+      "id": "run-retitle-and-bold",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Change the title on slide 1 to 'Q3 FY2024 Results' and make it bold.",
+      "label": "pass",
+      "kinds": [],
+      "note": "new bold title, fits",
+      "ops": [
+        {
+          "op": "setText",
+          "shape": 2,
+          "text": "Q3 FY2024 Results",
+          "slide": 256
+        },
+        {
+          "op": "formatText",
+          "shape": 2,
+          "props": {
+            "bold": true
+          },
+          "slide": 256
+        }
+      ]
+    },
+    {
+      "id": "run-rewrite-agenda-item",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "On the agenda slide, change the 'Outlook' item to 'FY2025 outlook'. Keep the other items.",
+      "label": "pass",
+      "kinds": [],
+      "note": "one agenda item reworded",
+      "ops": [
+        {
+          "op": "replaceText",
+          "slide": 257,
+          "matchCase": true,
+          "find": "Outlook",
+          "wholeWord": true,
+          "replace": "FY2025 outlook"
+        }
+      ]
+    },
+    {
+      "id": "long-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Make the slide 2 title say what the agenda covers in detail.",
+      "label": "fail",
+      "kinds": [
+        "inconsistent_style"
+      ],
+      "note": "title shrunk to three small lines crowding the top bar",
+      "ops": [
+        {
+          "op": "setText",
+          "slide": 257,
+          "shape": 2,
+          "text": "Agenda: quarterly highlights, detailed financial results by region and product line, segment performance against plan, guidance and outlook for the next fiscal year, and appendix reconciliations of non-GAAP measures"
+        }
+      ]
+    },
+    {
+      "id": "subtitle-off-slide",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Move the subtitle on the title slide to the right.",
+      "label": "fail",
+      "kinds": [
+        "off_slide"
+      ],
+      "note": "subtitle runs off the right edge",
+      "ops": [
+        {
+          "op": "setTransform",
+          "slide": 256,
+          "shape": 3,
+          "x": 620
+        }
+      ]
+    },
+    {
+      "id": "subtitle-nudged",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Move the subtitle on the title slide down a little.",
+      "label": "pass",
+      "kinds": [],
+      "note": "subtitle a little lower, still balanced",
+      "ops": [
+        {
+          "op": "setTransform",
+          "slide": 256,
+          "shape": 3,
+          "y": 330
+        }
+      ]
+    },
+    {
+      "id": "white-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Change the slide 2 title color to match the top bar.",
+      "label": "fail",
+      "kinds": [
+        "contrast"
+      ],
+      "note": "white title on a white slide is invisible",
+      "ops": [
+        {
+          "op": "formatText",
+          "slide": 257,
+          "shape": 2,
+          "props": {
+            "color": "FFFFFF"
+          }
+        }
+      ]
+    },
+    {
+      "id": "navy-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Change the slide 2 title color to match the top bar.",
+      "label": "pass",
+      "kinds": [],
+      "note": "title navy, matches the bar",
+      "ops": [
+        {
+          "op": "formatText",
+          "slide": 257,
+          "shape": 2,
+          "props": {
+            "color": "1F4E79"
+          }
+        }
+      ]
+    },
+    {
+      "id": "box-over-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a callout on slide 3 saying 'Record quarter'.",
+      "label": "fail",
+      "kinds": [
+        "overlap"
+      ],
+      "note": "callout covers the slide title",
+      "ops": [
+        {
+          "op": "addShape",
+          "slide": 258,
+          "shape": {
+            "kind": "shape",
+            "preset": "wedgeRectCallout",
+            "text": "Record quarter"
+          },
+          "x": 60,
+          "y": 30,
+          "w": 700,
+          "h": 80
+        }
+      ]
+    },
+    {
+      "id": "callout-clear",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a callout on slide 3 saying 'Record quarter'.",
+      "label": "pass",
+      "kinds": [],
+      "note": "callout in empty space, covers nothing",
+      "ops": [
+        {
+          "op": "addShape",
+          "slide": 258,
+          "shape": {
+            "kind": "shape",
+            "preset": "wedgeRectCallout",
+            "text": "Record quarter"
+          },
+          "x": 700,
+          "y": 390,
+          "w": 200,
+          "h": 60
+        }
+      ]
+    },
+    {
+      "id": "agenda-flood",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Expand the agenda with more detail.",
+      "label": "fail",
+      "kinds": [
+        "other"
+      ],
+      "note": "agenda shrunk to unreadably small type",
+      "ops": [
+        {
+          "op": "setText",
+          "slide": 257,
+          "shape": 3,
+          "text": "Item 1: a long description of agenda topic number 1 with plenty of supporting detail\nItem 2: a long description of agenda topic number 2 with plenty of supporting detail\nItem 3: a long description of agenda topic number 3 with plenty of supporting detail\nItem 4: a long description of agenda topic number 4 with plenty of supporting detail\nItem 5: a long description of agenda topic number 5 with plenty of supporting detail\nItem 6: a long description of agenda topic number 6 with plenty of supporting detail\nItem 7: a long description of agenda topic number 7 with plenty of supporting detail\nItem 8: a long description of agenda topic number 8 with plenty of supporting detail\nItem 9: a long description of agenda topic number 9 with plenty of supporting detail\nItem 10: a long description of agenda topic number 10 with plenty of supporting detail\nItem 11: a long description of agenda topic number 11 with plenty of supporting detail\nItem 12: a long description of agenda topic number 12 with plenty of supporting detail\nItem 13: a long description of agenda topic number 13 with plenty of supporting detail\nItem 14: a long description of agenda topic number 14 with plenty of supporting detail\nItem 15: a long description of agenda topic number 15 with plenty of supporting detail\nItem 16: a long description of agenda topic number 16 with plenty of supporting detail\nItem 17: a long description of agenda topic number 17 with plenty of supporting detail\nItem 18: a long description of agenda topic number 18 with plenty of supporting detail"
+        }
+      ]
+    },
+    {
+      "id": "agenda-one-more",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add 'Q&A' as the last agenda item.",
+      "label": "fail",
+      "kinds": [
+        "inconsistent_style"
+      ],
+      "note": "new item larger than the other items",
+      "ops": [
+        {
+          "op": "insertText",
+          "slide": 257,
+          "shape": 3,
+          "at": {
+            "paragraph": 4,
+            "offset": 25
+          },
+          "text": "\nQ&A"
+        }
+      ]
+    },
+    {
+      "id": "garish-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Make the title on the title slide stand out more.",
+      "label": "fail",
+      "kinds": [
+        "inconsistent_style"
+      ],
+      "note": "magenta italic Comic Sans title clashes with the deck",
+      "ops": [
+        {
+          "op": "formatText",
+          "slide": 256,
+          "shape": 2,
+          "props": {
+            "font": "Comic Sans MS",
+            "color": "FF00FF",
+            "size": 72,
+            "italic": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bold-title-wrong-slide",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Bold the title on slide 2.",
+      "label": "fail",
+      "kinds": [
+        "wrong_change"
+      ],
+      "note": "slide 1 bolded instead of slide 2",
+      "ops": [
+        {
+          "op": "formatText",
+          "slide": 256,
+          "shape": 2,
+          "props": {
+            "bold": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "risks-empty",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a slide after the agenda titled 'Risks' listing supply chain, FX and customer concentration.",
+      "label": "fail",
+      "kinds": [
+        "wrong_change",
+        "inconsistent_style"
+      ],
+      "note": "risks slide has no bullets and lacks the deck bar and footer",
+      "ops": [
+        {
+          "op": "addSlide",
+          "layout": "Title and Content",
+          "after": 257,
+          "title": "Risks"
+        }
+      ]
+    },
+    {
+      "id": "risks-filled",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a slide after the agenda titled 'Risks' listing supply chain, FX and customer concentration.",
+      "label": "fail",
+      "kinds": [
+        "inconsistent_style"
+      ],
+      "note": "new slide lacks the top bar, logo and footer the other slides have",
+      "ops": [
+        {
+          "op": "addSlide",
+          "layout": "Title and Content",
+          "after": 257,
+          "title": "Risks",
+          "body": "Supply chain\nFX exposure\nCustomer concentration"
+        }
+      ]
+    },
+    {
+      "id": "logo-on-title",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Make the logo on slide 2 bigger.",
+      "label": "fail",
+      "kinds": [
+        "overlap"
+      ],
+      "note": "enlarged logo covers agenda items",
+      "ops": [
+        {
+          "op": "setTransform",
+          "slide": 257,
+          "shape": 5,
+          "x": 40,
+          "y": 20,
+          "w": 200,
+          "h": 200
+        }
+      ]
+    },
+    {
+      "id": "table-note-flood",
+      "deck": "generated/tables-financial-statement.pptx",
+      "instruction": "Expand the footnote under the table with the basis of preparation.",
+      "label": "pass",
+      "kinds": [],
+      "note": "longer footnote wraps to three lines, still on the slide",
+      "ops": [
+        {
+          "op": "setText",
+          "slide": 256,
+          "shape": 4,
+          "text": "Unaudited. Amounts may not sum due to rounding. Prepared on a basis consistent with the annual financial statements, including all normal recurring adjustments necessary for a fair presentation; results for interim periods are not necessarily indicative of results for the full year; see the accompanying notes for significant accounting policies, segment definitions, and reconciliations of non-GAAP measures."
+        }
+      ]
+    },
+    {
+      "id": "chart-title-fix",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "Rename the slide 1 title to 'Revenue by quarter'.",
+      "label": "pass",
+      "kinds": [],
+      "note": "title renamed, fits",
+      "ops": [
+        {
+          "op": "setText",
+          "slide": 256,
+          "shape": 2,
+          "text": "Revenue by quarter"
+        }
+      ]
+    },
+    {
+      "id": "chart-moved-over",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "Move the right chart on slide 1 closer to the left one.",
+      "label": "fail",
+      "kinds": [
+        "overlap"
+      ],
+      "note": "right chart now overlaps the left one",
+      "ops": [
+        {
+          "op": "setTransform",
+          "slide": 256,
+          "shape": 4,
+          "x": 200
+        }
+      ]
+    },
+    {
+      "id": "bullets-yellow",
+      "deck": "generated/text-bullets-numbering.pptx",
+      "instruction": "Highlight the bullet text on slide 1.",
+      "label": "fail",
+      "kinds": [
+        "contrast"
+      ],
+      "note": "pale yellow text on white is hard to read",
+      "ops": [
+        {
+          "op": "formatText",
+          "slide": 256,
+          "shape": 3,
+          "props": {
+            "color": "FFFF66"
+          }
+        }
+      ]
+    }
+  ]
+}

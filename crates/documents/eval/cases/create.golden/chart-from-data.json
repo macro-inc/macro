@@ -1,0 +1,21 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 2,\n      \"text\": \"Q3 Sales Review\"\n    },\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"text\": \"Sales by region\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Title Only\",\n      \"title\": \"Q3 Sales by Region ($K)\",\n      \"after\": 256\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"addShape\",\n      \"slide\": 257,\n      \"x\": 100,\n      \"y\": 140,\n      \"w\": 760,\n      \"h\": 350,\n      \"shape\": {\n        \"kind\": \"chart\",\n        \"chartType\": \"column\",\n        \"categories\": [\n          \"North\",\n          \"South\",\n          \"East\",\n          \"West\"\n        ],\n        \"series\": [\n          {\n            \"name\": \"Q3 Sales ($K)\",\n            \"values\": [\n              120,\n              95,\n              140,\n              80\n            ]\n          }\n        ]\n      }\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}
