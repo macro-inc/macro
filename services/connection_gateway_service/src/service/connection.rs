@@ -484,12 +484,13 @@ impl ConnectionManager {
     pub async fn remove_connection(&self, connection_id: &str) -> Result<()> {
         self.close_socket(connection_id);
 
-        // Once the lease has expired, the eviction pass deletes the rows of
-        // the sockets this instance holds when it starts, with bounded
-        // concurrency. Rows it never reaches, such as those of a socket that
-        // closed between expiry and the pass, are left to later sends, which
-        // may queue them for pruning once peers judge this instance dead:
-        // this keeps every closing socket from sending its own delete at once.
+        // Once the lease has expired, the eviction pass tries to delete the
+        // rows of the sockets this instance holds when it starts, with
+        // bounded concurrency. Rows it fails to delete or never reaches, such
+        // as those of a socket that closed between expiry and the pass, are
+        // left to later sends, which may queue them for pruning once peers
+        // judge this instance dead: this keeps every closing socket from
+        // sending its own delete at once.
         if !self.lease.holds() {
             return Ok(());
         }
