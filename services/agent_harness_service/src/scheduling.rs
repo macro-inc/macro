@@ -1333,7 +1333,12 @@ fn event_content(
             properties::PropertiesPgRepo::new(db.clone()),
             Some(properties::PermissionServiceImpl::new(db.clone(), access)),
             None::<NoTaskNotifications>,
-        ),
+        )
+        .with_agent_assignees(Arc::new(
+            bots::domain::assignee_agents::BotRepoAgentAssignees::new(
+                bots::outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
+        )),
         call::domain::service::CallRecordQueryServiceImpl::new(
             call::outbound::pg_call_repo::PgCallRepo::new(db.clone()),
         ),

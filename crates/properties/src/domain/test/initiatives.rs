@@ -179,6 +179,16 @@ async fn assignees_share_the_initiative_and_allow_assigning_the_owner() {
     let mut repo = MockPropertiesRepo::new();
     repo.expect_get_property_definition()
         .return_once(|_| Box::pin(async { Ok(Some(assignees_definition())) }));
+    // The agent was assigned before, so this write adds only people.
+    repo.expect_get_entity_property_value()
+        .return_once(|_, _, _| {
+            Box::pin(async {
+                Ok(Some(PropertyValue::EntityRef(vec![EntityReference::new(
+                    bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
+                    EntityType::User,
+                )])))
+            })
+        });
     repo.expect_upsert_entity_property()
         .return_once(move |id, kind, property_id, value| {
             assert_eq!(kind, EntityType::Initiative);

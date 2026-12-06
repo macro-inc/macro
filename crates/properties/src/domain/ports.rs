@@ -557,6 +557,29 @@ pub trait InitiativeAssigneeService: std::fmt::Debug + Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Result<(), super::error::PropertiesErr>> + Send + 'a>>;
 }
 
+/// An agent named in an Assignees write, as the person making the write sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssigneeAgent {
+    /// The agent's display name, for messages.
+    pub name: String,
+    /// Whether the person may assign it: a system agent that runs sessions,
+    /// or an active agent they own or share through their team.
+    pub assignable: bool,
+}
+
+/// Agent facts the bots domain owns, needed to accept an agent in Assignees.
+/// Hosts hold it as `Arc<dyn AgentAssignees>`, hence the boxed futures.
+pub trait AgentAssignees: std::fmt::Debug + Send + Sync + 'static {
+    /// The active agent `bot_id`, with whether `user` may assign it (always
+    /// false without a user), or `None` when there is no such active agent:
+    /// deleted, never existed, or a bot that runs no sessions.
+    fn agent<'a>(
+        &'a self,
+        user: Option<&'a MacroUserIdStr<'static>>,
+        bot_id: bot_id::BotId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<AssigneeAgent>, anyhow::Error>> + Send + 'a>>;
+}
+
 /// Whether a user's dates without a time are written and read as calendar
 /// days, held at 00:00 UTC of the day (`DateValue::is_stored_day`), the
 /// `enable-whole-day-dates` rollout. Hosts hold it as `Arc<dyn WholeDayDates>`,

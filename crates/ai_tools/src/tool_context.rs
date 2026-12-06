@@ -1439,6 +1439,11 @@ fn properties_service_with_events(
             )),
             Some(NoOpNotificationService),
         )
+        .with_agent_assignees(Arc::new(
+            bots::domain::assignee_agents::BotRepoAgentAssignees::new(
+                bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+            ),
+        ))
         .with_initiative_assignees(Arc::new(
             initiative::domain::assignees::InitiativeAssignees::new(
                 initiative::outbound::PgInitiativeRepo::new(pool),

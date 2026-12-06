@@ -1,6 +1,7 @@
 //! Service implementation for properties.
 
 mod activity_visibility;
+mod agent_assignees;
 mod helpers;
 mod options;
 mod start_and_due;
@@ -54,7 +55,8 @@ use super::model::{
     UpdatePropertyOptionOutcome, ViewReceipt,
 };
 use super::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentAssignees, InitiativeAssigneeService, NotificationService, PermissionService,
+    PropertiesRepo,
 };
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
@@ -137,6 +139,7 @@ where
     notification_service: Option<N>,
     event_broker: B,
     initiative_assignees: Option<Arc<dyn InitiativeAssigneeService>>,
+    agent_assignees: Option<Arc<dyn AgentAssignees>>,
 }
 
 impl<R, P, N> PropertiesServiceImpl<R, P, N>
@@ -157,6 +160,7 @@ where
             notification_service,
             event_broker: NoopMacroEventBroker,
             initiative_assignees: None,
+            agent_assignees: None,
         }
     }
 }
@@ -179,6 +183,7 @@ where
             notification_service: self.notification_service,
             event_broker,
             initiative_assignees: self.initiative_assignees,
+            agent_assignees: self.agent_assignees,
         }
     }
 
@@ -188,6 +193,13 @@ where
         initiative_assignees: Arc<dyn InitiativeAssigneeService>,
     ) -> Self {
         self.initiative_assignees = Some(initiative_assignees);
+        self
+    }
+
+    /// Supply the bots domain's agent facts, which an Assignees write that
+    /// adds an agent needs to check the writer may assign it.
+    pub fn with_agent_assignees(mut self, agent_assignees: Arc<dyn AgentAssignees>) -> Self {
+        self.agent_assignees = Some(agent_assignees);
         self
     }
 
@@ -955,6 +967,13 @@ where
                 value: property_value,
                 options: None,
             });
+        }
+
+        if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID
+            && matches!(entity_type, EntityType::Task | EntityType::Initiative)
+        {
+            self.check_agent_assignees(access, entity_type, property_value.as_ref())
+                .await?;
         }
 
         if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID
