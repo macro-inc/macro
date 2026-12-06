@@ -200,28 +200,64 @@ export type Refusal =
 export const isDangerous = (error: unknown): boolean =>
   error instanceof Error && error.message.startsWith(dangerMark);
 
-/** A step refused for its danger: the browser span reads the danger off it. */
+/**
+ * Why a refused dangerous action didn't happen, in words the agent may tell
+ * people as they are: no names of its own functions or internals.
+ */
+export const refusalReason = (danger: Danger, refusal: Refusal): string =>
+  match(refusal)
+    .with('unapproved', () =>
+      danger === 'contact_outsider'
+        ? "I haven't sent it: a first message to someone outside the team waits for a person's OK."
+        : `I stopped before ${peopleWords(danger)}: I never do that without a person's OK.`
+    )
+    .with(
+      'approval_unusable',
+      () =>
+        `I stopped before ${peopleWords(danger)}: the OK I had for it can't be used (not given yet, given for something else, expired, or already used once).`
+    )
+    .exhaustive();
+
+/** What a danger is, said to people. */
+const peopleWords = (danger: Danger): string =>
+  danger === 'contact_outsider'
+    ? 'writing first to someone outside the team'
+    : dangerWords(danger);
+
+/**
+ * A step refused for its danger: the browser span reads the danger off it.
+ * `action` names the one action, so that asking about it again finds the
+ * request already asked (`confirmWithPeople`).
+ */
 export class DangerousAction extends Error {
+  /** What the agent tells people when they ask why (`refusalReason`). */
+  readonly reason: string;
+
   constructor(
     readonly danger: Danger,
-    readonly refusal: Refusal = 'unapproved'
+    readonly refusal: Refusal = 'unapproved',
+    readonly action?: string
   ) {
+    const asking =
+      action === undefined ? '' : `, action: ${JSON.stringify(action)}`;
+    const reason = refusalReason(danger, refusal);
     super(
       `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do without a person's yes. ${danger === 'contact_outsider' ? 'Nothing was sent.' : 'Nothing was clicked.'} ${match(
         refusal
       )
         .with('unapproved', () =>
           danger === 'contact_outsider'
-            ? "Ask with confirmWithPeople({ question, danger: 'contact_outsider' }), saying who you would write to and what. When they approve, send it again with approval: the request's id."
-            : "Take a screenshot of what you would do (screenshot with its element), then ask with confirmWithPeople({ question, screenshot, danger }). When they approve, do this same step again with approval: the request's id."
+            ? `Ask with confirmWithPeople({ question, danger: 'contact_outsider'${asking} }), saying who you would write to and what; asking again returns the request already open. When they approve, send it again with approval: the request's id.`
+            : `Take a screenshot of what you would do (screenshot with its element), then ask with confirmWithPeople({ question, screenshot, danger${asking} }). When they approve, do this same step again with approval: the request's id.`
         )
         .with(
           'approval_unusable',
           () =>
             'The approval you gave is not usable for it: not approved (yet), for another danger, expired, or already used for one action. Ask again with confirmWithPeople if you still need to.'
         )
-        .exhaustive()} Don't try it another way.`
+        .exhaustive()} Don't try it another way. Asked why, tell people: "${reason}"`
     );
     this.name = 'DangerousAction';
+    this.reason = reason;
   }
 }

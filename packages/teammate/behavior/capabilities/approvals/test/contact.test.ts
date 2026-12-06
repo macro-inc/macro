@@ -18,12 +18,14 @@ const ports = (
     mailedMe: async () => new Set(['grace@example.org']),
     others: async (channelId) =>
       channelId === 'shared'
-        ? ['macro|ada@example.com', 'macro|grace@example.org', 'macro|bob@example.net']
+        ? [
+            'macro|ada@example.com',
+            'macro|grace@example.org',
+            'macro|bob@example.net',
+          ]
         : ['macro|ada@example.com'],
     posted: async (channelId) =>
-      channelId === 'shared'
-        ? new Set(['macro|grace@example.org'])
-        : new Set(),
+      channelId === 'shared' ? new Set(['macro|grace@example.org']) : new Set(),
     useApproval: async (approval) => {
       used.push(approval);
       return approved.has(approval);
@@ -50,17 +52,28 @@ test('outside the team and never wrote first: only those count', async () => {
 test('a first message to an outsider goes only with an approval it uses up', async () => {
   const contact = ports(new Set(['approved-1']));
 
-  await clearContact(contact, [], undefined);
+  await clearContact(contact, [], undefined, 'email: hello');
   await expect(
-    clearContact(contact, ['bob@example.net'], undefined)
-  ).rejects.toMatchObject({ danger: 'contact_outsider', refusal: 'unapproved' });
+    clearContact(contact, ['bob@example.net'], undefined, 'email: hello')
+  ).rejects.toMatchObject({
+    danger: 'contact_outsider',
+    refusal: 'unapproved',
+    action: 'email: hello',
+    reason:
+      "I haven't sent it: a first message to someone outside the team waits for a person's OK.",
+  });
   await expect(
-    clearContact(contact, ['bob@example.net'], 'other-1')
+    clearContact(contact, ['bob@example.net'], 'other-1', 'email: hello')
   ).rejects.toMatchObject({
     danger: 'contact_outsider',
     refusal: 'approval_unusable',
   });
-  await clearContact(contact, ['bob@example.net'], 'approved-1');
+  await clearContact(
+    contact,
+    ['bob@example.net'],
+    'approved-1',
+    'email: hello'
+  );
 
   expect(contact.used).toEqual(['other-1', 'approved-1']);
 });
