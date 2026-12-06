@@ -52,19 +52,16 @@
           };
         };
       };
-      # The stack attaches the durable disk with device name `durable`.
+      # The stack attaches the durable disk with device name `durable`. The
+      # pool takes the whole disk: ZFS writes its own partition table and,
+      # with autoexpand, grows into the disk when it is resized (runbook:
+      # docs/runbooks/firecracker-computers.md, "Grow a host's storage pool").
       durable = {
         type = "disk";
         device = "/dev/disk/by-id/google-durable";
         content = {
-          type = "gpt";
-          partitions.tank = {
-            size = "100%";
-            content = {
-              type = "zfs";
-              pool = "tank";
-            };
-          };
+          type = "zfs";
+          pool = "tank";
         };
       };
     };
@@ -72,7 +69,10 @@
     # tank/firecracker under it at boot.
     zpool.tank = {
       type = "zpool";
-      options.ashift = "12";
+      options = {
+        ashift = "12";
+        autoexpand = "on";
+      };
       rootFsOptions = {
         compression = "lz4";
         atime = "off";

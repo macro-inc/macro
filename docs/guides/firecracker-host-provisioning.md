@@ -15,7 +15,10 @@ each time ([Rules](../../CLAUDE.md)).
   empty; any other swap (or zram with a writeback device) fails the agent's
   swap check and makes it forbid VMs swap altogether, so the host image must
   not bring its own swap file or partition.
-- **One durable disk** holding the ZFS pool `tank`. Everything lives under
+- **One durable disk** holding the ZFS pool `tank`, the whole disk as its vdev
+  with `autoexpand=on` so it grows online when the disk is resized
+  ([runbook](../runbooks/firecracker-computers.md#grow-a-hosts-storage-pool)).
+  Everything lives under
   `tank/firecracker` (lz4, ARC capped at 8 GiB): each golden is a dataset
   (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every size in the host limits),
   snapshotted once built and again when a size is added; each computer is a
