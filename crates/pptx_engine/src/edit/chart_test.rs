@@ -1,7 +1,7 @@
 //! Chart outlines and chart edits: data, type, format, and new charts.
 
 use super::*;
-use crate::collab::{Entries, container};
+use crate::collab::{CollabChange, Entries, container};
 use crate::inspect::{ChartOutline, ShapeKindName, ShapeOutline};
 use crate::opc::{Package, Relationships};
 use crate::test_support::{deck, fonts};
@@ -2031,7 +2031,7 @@ fn chart_edits_undo_and_redo() {
 fn new_charts_travel_through_the_collaboration_maps() {
     let mut seeding = Presentation::open(deck(&[""])).unwrap();
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     // The peer that enabled collaboration adds a chart.
     let mut a = seeding;
     let r = apply(&mut a, vec![new_chart("line", None)]);
@@ -2040,19 +2040,25 @@ fn new_charts_travel_through_the_collaboration_maps() {
     let part_change = |prefix: &str| {
         changes
             .iter()
+            .filter_map(CollabChange::entry)
             .find(|c| c.container == container::PARTS && c.key.starts_with(prefix))
             .and_then(|c| c.value.clone())
             .unwrap_or_else(|| panic!("no {prefix} entry in {changes:#?}"))
     };
     assert!(part_change("/ppt/charts/chart").contains("<c:lineChart>"));
     assert!(part_change("/ppt/embeddings/Microsoft_Excel_Worksheet").starts_with("b64:"));
-    assert!(changes.iter().any(|c| c.container == container::TYPES
-        && c.value.as_deref() == Some(chart::CHART_CONTENT_TYPE)));
+    assert!(
+        changes
+            .iter()
+            .filter_map(CollabChange::entry)
+            .any(|c| c.container == container::TYPES
+                && c.value.as_deref() == Some(chart::CHART_CONTENT_TYPE))
+    );
     let expected = chart(&mut a, 0, shape);
 
     // A peer opening the merged maps sees the chart.
     let mut merged = entries.clone();
-    merged.apply(&changes);
+    merged.apply(&changes).unwrap();
     let mut b = Presentation::from_entries(merged, 3).unwrap();
     assert_eq!(chart(&mut b, 0, shape), expected);
     assert_integrity(&mut b);
@@ -2073,7 +2079,11 @@ fn new_charts_travel_through_the_collaboration_maps() {
         }],
     );
     let changes = a.collab_changes().unwrap();
-    let keys: Vec<&str> = changes.iter().map(|c| c.key.as_str()).collect();
+    let keys: Vec<&str> = changes
+        .iter()
+        .filter_map(CollabChange::entry)
+        .map(|c| c.key.as_str())
+        .collect();
     assert_eq!(changes.len(), 2, "{keys:?}");
     c.apply_collab_changes(&changes).unwrap();
     assert_eq!(chart(&mut c, 0, shape).categories, ["X"]);

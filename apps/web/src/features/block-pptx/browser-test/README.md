@@ -16,7 +16,10 @@ Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
-collaborative engine and undo history (no sync service). The editor renders
+collaborative engine and undo history (no sync service), `theme=<name>`
+(`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
+the fonts the deck names (and picked ones) from Google Fonts, as the app does
+(off by default so the regressions stay offline). The editor renders
 under a `<Suspense>`, as split-layout mounts the block in the app, so a
 resource read that would suspend the whole block shows up here too: read
 resources through `createSettledResource`. Test-only `window.pptxFixture`:
@@ -36,12 +39,20 @@ Run the browser regressions (the configuration starts or reuses the fixture):
 bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts
 ```
 
+`pptx-a11y.browser.e2e.ts` runs axe-core (injected into the page) over the
+editor, each ribbon tab, a selected shape, the panes, a menu, a dialog and
+the slide show in both themes; a violation fails it unless `KNOWN` lists it
+with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
+(Tab, F6, focus return) and the screen-reader names and announcements.
+
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, selecting text by click, double-click, triple-click,
 drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
-resizing, the handles' rotate and resize cursors, also on a rotated shape and
-while dragged (`pptx-cursors.browser.e2e.ts`), inserting text boxes, adding
+resizing, panning a zoomed stage with the middle button or Space and a drag
+(`pptx-pan.browser.e2e.ts`), the handles' rotate and resize cursors, also on a
+rotated shape and while dragged (`pptx-cursors.browser.e2e.ts`), inserting
+text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
 local changes, read-only viewing, and the loading skeleton
 (`pptx-loading.browser.e2e.ts`: it holds the slide and the first thumbnail
@@ -55,7 +66,8 @@ captions to icons, rightmost first, when a tab doesn't fit. The ribbon is
 PowerPoint's classic one: groups named underneath, large, small, stacked and
 split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
-(Ctrl+F1) opens the body over the slide.
+(Ctrl+F1) opens the body over the slide. The same file checks that View ▸
+Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. `/ai-tool-rows.html` mounts the
 chat rows of `RenderPresentation` and `EditPresentation` results; its test
 answers the deck render route with generated PNGs and checks the rows load

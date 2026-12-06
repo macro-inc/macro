@@ -438,7 +438,6 @@ export function HomeTab() {
             tooltip="Format Painter: click to paint once, double-click to keep painting (⇧⌘C / ⇧⌘V)"
             disabled={ro() || env.selection().length === 0}
             aria-pressed={env.formatPainter.active()}
-            variant={env.formatPainter.active() ? 'primary' : 'ghost'}
             data-testid="pptx-format-painter"
             onClick={() => {
               if (env.formatPainter.active()) env.formatPainter.cancel();

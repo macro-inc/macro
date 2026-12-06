@@ -169,7 +169,6 @@ import {
 import { paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
-import { createCommonFontSource } from '../primitives/create-common-font-source';
 import { createCropMode } from '../primitives/create-crop-mode';
 import { createDeckSetup } from '../primitives/create-deck-setup';
 import {
@@ -193,6 +192,7 @@ import {
 } from '../primitives/create-master-view';
 import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
+import { createPptxFontSource } from '../primitives/create-pptx-font-source';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createSlideEditor } from '../primitives/create-slide-editor';
@@ -202,6 +202,7 @@ import {
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
+import { createStagePan } from '../primitives/create-stage-pan';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -883,6 +884,15 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  const pan = createStagePan({
+    host: () => stageHost,
+    canHoldSpace: () => {
+      if (presenting() !== null || editor.editing()) return false;
+      // Only the stage itself: Space elsewhere keeps its page meaning.
+      const active = document.activeElement;
+      return active === stage || active === stageHost;
+    },
+  });
   /** While a handle is dragged, the pointer keeps that handle's cursor. */
   const handleDragCursor = () => {
     const drag = editor.drag();
@@ -2001,7 +2011,16 @@ export function PptxEditor() {
     };
   };
   const [recentFonts, setRecentFonts] = createSignal<string[]>([]);
-  const fontSource = createCommonFontSource(recentFonts);
+  const fontSource = createPptxFontSource({
+    fonts: engine.fonts,
+    google: context.googleFonts,
+    recentFamilies: recentFonts,
+    onFontsAdded: () => session.redraw(),
+  });
+  fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts');
+  session.onReplaced(() =>
+    fireAndForget(fontSource.loadDeckFonts(), 'pptx-fonts')
+  );
   const setFont = commands.setFont;
   commands.setFont = (font: string) => {
     if (!font.startsWith('+'))
@@ -2181,7 +2200,12 @@ export function PptxEditor() {
     view,
     present,
     find: (replace) => setFind({ replace }),
-    zoom,
+    // Fit's zoom is the drawn scale; a set zoom is read as set, since the
+    // stage measures 0 while Slide Sorter hides it.
+    zoomLevel: () => {
+      const z = zoom();
+      return z === 'fit' ? scale() / PX_PER_PT : z;
+    },
     setZoom,
     sorter,
     setSorter,
@@ -2820,7 +2844,9 @@ export function PptxEditor() {
             </Show>
             <div
               ref={stageHost}
+              data-testid="pptx-stage-host"
               class="relative min-h-0 min-w-0 flex-1 overflow-auto bg-inset"
+              style={{ cursor: pan.cursor() }}
               onWheel={(e) => {
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
@@ -2904,9 +2930,11 @@ export function PptxEditor() {
                             !!editor.editing() && !painter.active(),
                         }}
                         style={{
-                          cursor: painter.active()
-                            ? PAINT_CURSOR
-                            : (handleDragCursor() ?? guideCursor()),
+                          cursor:
+                            pan.cursor() ??
+                            (painter.active()
+                              ? PAINT_CURSOR
+                              : (handleDragCursor() ?? guideCursor())),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}
