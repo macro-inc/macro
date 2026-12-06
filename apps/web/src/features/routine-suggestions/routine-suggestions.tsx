@@ -74,7 +74,6 @@ import {
  */
 function useSuggestionItems() {
   const source = useRoutineSuggestions();
-  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   const catalog = useLoadedRoutineCatalog();
   const hasPaidAccess = useHasPaidAccess();
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
@@ -97,7 +96,6 @@ function useSuggestionItems() {
     return new WeakMap<RoutineSuggestion, SuggestionItem | null>();
   });
   const items = createMemo((): SuggestionItem[] | undefined => {
-    if (!suggestionsEnabled()) return [];
     const suggestions = source.suggestions();
     const entries = catalog();
     if (!suggestions || !entries) return undefined;
@@ -471,8 +469,10 @@ function RoutinesDiscoverPage(props: {
     () => ({ kind: 'routines' }),
     () => props.onLeave?.()
   );
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   const loaded = useDiscoverItems(list);
-  const all = () => (list.source.failed() ? list.templates() : loaded());
+  const all = () =>
+    !suggestionsEnabled() || list.source.failed() ? list.templates() : loaded();
   const [area, setArea] = createSignal<AreaFilter>('all');
   const areas = createMemo(() => {
     const present = new Set(all()?.flatMap((item) => item.surfaces));
@@ -535,7 +535,8 @@ export function useRoutinesDiscover(
 ): Accessor<RoutinesDiscover | undefined> {
   const enabled = useRoutineSuggestionsEnabled();
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
-  const source = useRoutineSuggestions();
+  // Touch has no unseen badge. Its Discover page subscribes when opened.
+  const source = useRoutineSuggestions(() => !isTouchDevice());
   const seen = createDiscoverSeen(useUserId());
   const picks = () =>
     (source.suggestions() ?? [])
