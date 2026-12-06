@@ -1,0 +1,36 @@
+id: tsx-suspense-needs-fallback
+language: tsx
+severity: error
+message: Give every `<Suspense>` a `fallback` — a `Skeleton` preset shaped like its content, or `fallback={null}` for an invisible backstop.
+note: |-
+  Rule FE-68 in .agents/rules/web/design-system.md. A boundary without a
+  fallback blanks its area while it suspends (phones go fully blank). Place
+  the boundary around the content that changes, never around chrome.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+rule:
+  any:
+    - kind: jsx_opening_element
+      has:
+        field: name
+        regex: ^Suspense$
+      not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^fallback$
+    - kind: jsx_self_closing_element
+      has:
+        field: name
+        regex: ^Suspense$
+      not:
+        has:
+          kind: jsx_attribute
+          has:
+            kind: property_identifier
+            regex: ^fallback$

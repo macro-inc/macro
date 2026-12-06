@@ -20,9 +20,7 @@ thread_local! {
 
 fn bundled_fonts() -> FontDb {
     let mut db = FontDb::new();
-    for data in crate::font::embedded::FONTS {
-        db.register(data.to_vec());
-    }
+    crate::font::embedded::register_bundled(&mut db);
     db
 }
 
@@ -299,6 +297,13 @@ impl PptxDocument {
         self.pres().media_bytes(part).map_err(js_err)
     }
 
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    #[wasm_bindgen(js_name = embeddedBytes)]
+    pub fn embedded_bytes(&mut self, part: &str) -> Result<Vec<u8>, JsError> {
+        self.pres().embedded_bytes(part).map_err(js_err)
+    }
+
     /// A slide's clickable areas as JSON (`LinkRegion[]`): linked text, then
     /// linked shapes.
     #[wasm_bindgen(js_name = linkRegions)]
@@ -353,15 +358,36 @@ impl PptxDocument {
         self.editor.can_redo()
     }
 
+    /// The id of the step undo would revert (absent when there is none).
+    #[wasm_bindgen(js_name = undoStep)]
+    pub fn undo_step(&self) -> Option<u32> {
+        self.editor.undo_step()
+    }
+
+    /// The id of the step redo would re-apply (absent when there is none).
+    #[wasm_bindgen(js_name = redoStep)]
+    pub fn redo_step(&self) -> Option<u32> {
+        self.editor.redo_step()
+    }
+
     /// Serializes the current state to `.pptx` bytes.
     pub fn save(&mut self) -> Result<Vec<u8>, JsError> {
         self.editor.save().map_err(js_err)
     }
 
-    /// Font families the document asked for that are not available (JSON array).
+    /// Font families the document asked for that are not available (JSON
+    /// array); families the document embeds are available.
     #[wasm_bindgen(js_name = missingFonts)]
     pub fn missing_fonts(&self) -> Result<String, JsError> {
-        FONTS.with(|f| to_json(&f.borrow().missing_families()))
+        FONTS.with(|f| to_json(&self.editor.presentation().missing_fonts(&f.borrow())))
+    }
+
+    /// The fonts the document embeds, with whether each is drawn (JSON
+    /// array of `{typeface, slot, part, status}`).
+    #[wasm_bindgen(js_name = embeddedFonts)]
+    pub fn embedded_fonts(&mut self) -> Result<String, JsError> {
+        let fonts = self.pres().embedded_fonts().map_err(js_err)?;
+        to_json(&*fonts)
     }
 
     /// Copies shapes of slide `index` (`ids`: JSON array of shape ids) as a

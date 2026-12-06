@@ -1,0 +1,105 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const CHARTS = 'generated/charts-basic.pptx';
+
+function outline(page: Page) {
+  return page.evaluate(async () => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('No presentation is open.');
+    return engine.outline();
+  });
+}
+
+async function firstChart(page: Page) {
+  const deck = await outline(page);
+  const shape = deck.slides[0].shapes.find((s) => s.kind === 'chart');
+  if (!shape?.chart) throw new Error('The first slide has no chart.');
+  return { deck, shape, chart: shape.chart };
+}
+
+/** Opens the first chart's data grid from its context menu. */
+async function openChartData(page: Page) {
+  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&autosave=0`);
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const { deck, shape } = await firstChart(page);
+  const box = await page.getByTestId('pptx-stage').boundingBox();
+  if (!box) throw new Error('The stage is not visible.');
+  const scale = box.width / deck.width;
+  await page.mouse.click(
+    box.x + (shape.x + shape.w / 2) * scale,
+    box.y + (shape.y + shape.h / 2) * scale,
+    { button: 'right' }
+  );
+  await page.getByRole('menuitem', { name: 'Edit data…' }).click();
+  await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
+  await expect(page.getByRole('grid')).toBeFocused();
+}
+
+/** Types into one cell of the data grid. */
+async function typeIn(page: Page, address: string, text: string) {
+  await page.locator(`[data-address="${address}"]`).click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+/** The cell after the end of a one-column or one-row range (`A2:A5` → `A6`). */
+function after(range: string, down: boolean) {
+  const end = range.split(':').at(-1) ?? range;
+  const [, letters, digits] = /^([A-Z]+)(\d+)$/.exec(end) ?? [];
+  if (!letters || !digits) throw new Error(`Bad range ${range}`);
+  return down
+    ? `${letters}${Number(digits) + 1}`
+    : `${String.fromCharCode(letters.charCodeAt(0) + 1)}${digits}`;
+}
+
+test('edits a chart through its workbook, live, in one undo step', async ({
+  page,
+}) => {
+  await openChartData(page);
+  const { chart: before } = await firstChart(page);
+  const ranges = before.data?.ranges;
+  if (!ranges?.categories) throw new Error('The chart reads no cells.');
+  const firstValue = ranges.series[0].values.split(':')[0];
+  // The chart redraws as each cell is committed: no Apply.
+  await typeIn(page, firstValue, '12.5');
+  await expect
+    .poll(async () => (await firstChart(page)).chart.series[0].values[0])
+    .toBe(12.5);
+
+  // A category typed just past the data extends every series.
+  const down = /^([A-Z]+)\d+:\1\d+$/.test(ranges.categories);
+  await typeIn(page, after(ranges.categories, down), 'Q5');
+  await expect
+    .poll(async () => (await firstChart(page)).chart.categories.length)
+    .toBe(before.categories.length + 1);
+  await expect
+    .poll(async () => (await firstChart(page)).chart.categories.at(-1))
+    .toBe('Q5');
+
+  // Closing ends the step: one undo puts the chart back.
+  await page.getByTestId('pptx-chart-data-close').click();
+  await expect(page.getByTestId('pptx-chart-data')).not.toBeAttached();
+  await page.getByTestId('pptx-stage').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.categories, chart.series[0].values];
+    })
+    .toEqual([before.categories, before.series[0].values]);
+});
+
+test('keeps the deck shortcuts out of the grid', async ({ page }) => {
+  await openChartData(page);
+  const { shape } = await firstChart(page);
+  // Delete clears the cell, not the selected chart.
+  await page.locator('[data-address="B2"]').click();
+  await page.keyboard.press('Delete');
+  await expect
+    .poll(async () =>
+      (await outline(page)).slides[0].shapes.some((s) => s.id === shape.id)
+    )
+    .toBe(true);
+  await expect(page.getByRole('grid')).toBeFocused();
+});
