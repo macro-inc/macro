@@ -726,7 +726,6 @@ it.each([
       __typename: 'GraphqlTaskDependencyState',
       id: 'search-first',
       isBlocked: true,
-      completionPolicyEnabled: false,
       openBlockerIds: ['blocker'],
       visibleBlockerIds: ['blocker'],
       properties: [

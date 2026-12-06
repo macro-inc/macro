@@ -2,7 +2,6 @@ fragment TaskDependencyStateFields on GraphqlTaskDependencyState {
   __typename
   id
   isBlocked
-  completionPolicyEnabled
   visibleBlockerIds
   openBlockerIds
   properties { ...SoupPropertyFields }
@@ -16,7 +15,7 @@ query TaskDependencies($input: SoupEntityInput!) {
       id
       displayName
       ... on GraphqlSoupDocument {
-        taskDependencies { ...TaskDependencyStateFields }
+        taskDependencies { ...TaskDependencyStateFields completionPolicyEnabled }
       }
     }
   }

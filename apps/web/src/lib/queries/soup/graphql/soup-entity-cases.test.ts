@@ -276,7 +276,6 @@ describe('document soup entities', () => {
         __typename: 'GraphqlTaskDependencyState',
         id: 'task-with-dependencies',
         isBlocked: true,
-        completionPolicyEnabled: false,
         visibleBlockerIds: ['visible-blocker'],
         openBlockerIds: ['open-blocker'],
         properties: [
@@ -324,7 +323,6 @@ describe('document soup entities', () => {
         __typename: 'GraphqlTaskDependencyState',
         id: task.id,
         isBlocked: false,
-        completionPolicyEnabled: false,
         visibleBlockerIds: [],
         openBlockerIds: [],
         properties: [],

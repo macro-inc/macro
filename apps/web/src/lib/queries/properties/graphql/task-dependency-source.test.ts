@@ -9,6 +9,9 @@ import {
   CombinedError,
   createClient,
   type Exchange,
+  fetchExchange,
+  getOperationName,
+  gql,
   type OperationResult,
 } from '@urql/core';
 import { createEffect, createRoot, createSignal } from 'solid-js';
@@ -332,74 +335,246 @@ it('tracks pending batch status without reading suspending data', async () => {
   expect(source.pending()).toBe(false);
 });
 
-it('refreshes active dependency documents only for the current account and stops after cleanup', async () => {
-  const id = '00000000-0000-4000-8000-000000000001';
-  const firstResponses = Promise.withResolvers<void>();
-  const initialReady = Promise.withResolvers<void>();
-  const refreshed = Promise.withResolvers<void>();
-  const freshData = Promise.withResolvers<void>();
-  const requests: { kind: string; policy: string | undefined }[] = [];
-  const exchange: Exchange = () => (operations) =>
-    pipe(
-      operations,
-      filter((operation) => operation.kind === 'query'),
-      mergeMap((operation) => {
-        const kind =
-          operation.variables && 'taskIds' in operation.variables
-            ? 'batch'
-            : 'primary';
-        requests.push({ kind, policy: operation.context.requestPolicy });
-        const isFresh = requests.length > 2;
-        if (requests.length === 2) initialReady.resolve();
-        if (requests.length === 4) refreshed.resolve();
-        const response = () => ({
-          operation,
-          stale: false,
-          hasNext: false,
-          data: {
-            user: {
-              id: 'viewer',
-              ...(kind === 'batch'
-                ? {
-                    taskDependencyStates: [
-                      {
-                        __typename: 'GraphqlTaskDependencyState',
-                        id,
-                        isBlocked: isFresh,
-                        completionPolicyEnabled: isFresh,
-                        openBlockerIds: [],
-                        visibleBlockerIds: [],
-                        properties: [],
-                      },
-                    ],
-                  }
-                : {
+it.each([
+  { total: 1001, batches: 3 },
+  { total: 2002, batches: 5 },
+])(
+  'refreshes only the active primary policy with $total related tasks',
+  async ({ total, batches }) => {
+    const ids = Array.from(
+      { length: total },
+      (_, index) =>
+        `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`
+    );
+    const firstResponses = Promise.withResolvers<void>();
+    const initialReady = Promise.withResolvers<void>();
+    const initialDataReady = Promise.withResolvers<void>();
+    const refreshed = Promise.withResolvers<void>();
+    const freshData = Promise.withResolvers<void>();
+    const accountResumed = Promise.withResolvers<void>();
+    const requests: {
+      kind: string;
+      policy: string | undefined;
+      rows: number;
+      account: string | undefined;
+    }[] = [];
+    const responses: { fresh: boolean; rows: number }[] = [];
+    const initialRequestCount = batches + 2;
+    const exchange: Exchange = () => (operations) =>
+      pipe(
+        operations,
+        filter((operation) => operation.kind === 'query'),
+        mergeMap((operation) => {
+          const name = getOperationName(operation.query);
+          let kind: 'primary' | 'batch' | 'unrelated' = 'unrelated';
+          if (name === 'TaskDependencies') kind = 'primary';
+          else if (name === 'TaskDependencyStates') kind = 'batch';
+          const variables = operation.variables?.taskIds;
+          const requestedIds = Array.isArray(variables)
+            ? variables.filter((id): id is string => typeof id === 'string')
+            : [];
+          const rows = kind === 'batch' ? requestedIds.length : 1;
+          requests.push({
+            kind,
+            policy: operation.context.requestPolicy,
+            rows,
+            account: currentQueryAccount()?.userId,
+          });
+          const isFresh = requests.length > initialRequestCount;
+          if (requests.length === initialRequestCount) initialReady.resolve();
+          if (isFresh) refreshed.resolve();
+          if (requests.length === initialRequestCount + 2)
+            accountResumed.resolve();
+          const response = () => {
+            responses.push({ fresh: isFresh, rows });
+            const result = { operation, stale: false, hasNext: false };
+            if (kind === 'batch') {
+              return {
+                ...result,
+                data: {
+                  user: {
+                    id: 'viewer',
+                    taskDependencyStates: requestedIds.map((id) => ({
+                      __typename: 'GraphqlTaskDependencyState',
+                      id,
+                      isBlocked: false,
+                      openBlockerIds: [],
+                      visibleBlockerIds: [],
+                      properties: [],
+                    })),
+                  },
+                },
+              };
+            }
+            if (kind === 'primary') {
+              return {
+                ...result,
+                data: {
+                  user: {
+                    id: 'viewer',
                     soupEntity: {
                       __typename: 'GraphqlSoupDocument',
-                      id,
+                      id: ids[0],
                       displayName: 'task',
                       taskDependencies: {
                         __typename: 'GraphqlTaskDependencyState',
-                        id,
-                        isBlocked: isFresh,
+                        id: ids[0],
+                        isBlocked: false,
                         completionPolicyEnabled: isFresh,
                         openBlockerIds: [],
                         visibleBlockerIds: [],
                         properties: [],
                       },
                     },
-                  }),
-            },
-          },
-        });
-        return fromPromise(
-          (isFresh ? Promise.resolve() : firstResponses.promise).then(response)
-        );
-      })
+                  },
+                },
+              };
+            }
+            return { ...result, data: { user: { id: 'viewer' } } };
+          };
+          return fromPromise(
+            (isFresh ? Promise.resolve() : firstResponses.promise).then(
+              response
+            )
+          );
+        })
+      );
+    fixture.client = createClient({
+      url: 'https://example.test/graphql',
+      exchanges: [exchange],
+    });
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-a',
+      authenticated: true,
+    });
+    onTestFinished(() =>
+      queryClient.removeQueries({ queryKey: authKeys.userInfo.queryKey })
     );
+    const account = currentQueryAccount();
+    const unrelated = fixture.client
+      .query(gql`query UnrelatedPolicyReader { user { id } }`, {})
+      .subscribe(() => undefined);
+    onTestFinished(() => unrelated.unsubscribe());
+    const dispose = createRoot((dispose) => {
+      const primary = createTaskDependencyQuery(() => ids[0]);
+      const batch = createTaskDependencyStatesSource(() => ids);
+      createEffect(() => {
+        const loaded = batch.states().size;
+        if (primary.data && loaded === total) initialDataReady.resolve();
+        if (
+          primary.data?.taskDependencies?.completionPolicyEnabled === true &&
+          loaded === total
+        )
+          freshData.resolve();
+      });
+      return dispose;
+    });
+    onTestFinished(dispose);
+    await initialReady.promise;
+    firstResponses.resolve();
+    await initialDataReady.promise;
+    expect(
+      requests
+        .filter((request) => request.kind === 'batch')
+        .map((request) => request.rows)
+    ).toEqual(
+      Array.from({ length: batches }, (_, index) =>
+        Math.min(500, total - index * 500)
+      )
+    );
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-b',
+      authenticated: true,
+    });
+    publishTaskPolicyChange(account);
+    expect(requests).toHaveLength(initialRequestCount);
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-a',
+      authenticated: true,
+    });
+    publishTaskPolicyChange(currentQueryAccount());
+    await refreshed.promise;
+    expect(requests.slice(initialRequestCount)).toEqual([
+      {
+        kind: 'primary',
+        policy: 'cache-and-network',
+        rows: 1,
+        account: 'account-a',
+      },
+    ]);
+    await freshData.promise;
+    expect(responses.filter((response) => response.fresh)).toEqual([
+      { fresh: true, rows: 1 },
+    ]);
+    publishTaskPolicyChange(currentQueryAccount());
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-b',
+      authenticated: true,
+    });
+    await accountResumed.promise;
+    expect(requests.slice(initialRequestCount + 1)).toEqual([
+      {
+        kind: 'primary',
+        policy: 'cache-and-network',
+        rows: 1,
+        account: 'account-b',
+      },
+    ]);
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-a',
+      authenticated: true,
+    });
+    dispose();
+    publishTaskPolicyChange(currentQueryAccount());
+    await Promise.resolve();
+    expect(requests).toHaveLength(initialRequestCount + 2);
+  }
+);
+
+it('rereads a pending shared primary policy through the network fallback', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const first = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<void>();
+  const reread = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
+  let sends = 0;
+  let firstSignal: AbortSignal | null | undefined;
   fixture.client = createClient({
     url: 'https://example.test/graphql',
-    exchanges: [exchange],
+    exchanges: [fetchExchange],
+    fetch: async (_input, init) => {
+      sends += 1;
+      if (sends === 1) {
+        firstSignal = init?.signal;
+        started.resolve();
+        return first.promise;
+      }
+      reread.resolve();
+      return new Response(
+        JSON.stringify({
+          data: {
+            user: {
+              id: 'viewer',
+              soupEntity: {
+                __typename: 'GraphqlSoupDocument',
+                id,
+                displayName: 'task',
+                taskDependencies: {
+                  __typename: 'GraphqlTaskDependencyState',
+                  id,
+                  isBlocked: true,
+                  completionPolicyEnabled: true,
+                  openBlockerIds: [],
+                  visibleBlockerIds: [],
+                  properties: [],
+                },
+              },
+            },
+          },
+        }),
+        { headers: { 'content-type': 'application/json' } }
+      );
+    },
   });
   queryClient.setQueryData(authKeys.userInfo.queryKey, {
     id: 'account-a',
@@ -408,41 +583,49 @@ it('refreshes active dependency documents only for the current account and stops
   onTestFinished(() =>
     queryClient.removeQueries({ queryKey: authKeys.userInfo.queryKey })
   );
-  const account = currentQueryAccount();
   const dispose = createRoot((dispose) => {
-    const primary = createTaskDependencyQuery(() => id);
-    const batch = createTaskDependencyStatesSource(() => [id]);
+    const firstReader = createTaskDependencyQuery(() => id);
+    const secondReader = createTaskDependencyQuery(() => id);
     createEffect(() => {
       if (
-        primary.data?.taskDependencies?.completionPolicyEnabled === true &&
-        batch.states().get(id)?.completionPolicyEnabled === true
+        firstReader.data?.taskDependencies?.completionPolicyEnabled === true &&
+        secondReader.data?.taskDependencies?.completionPolicyEnabled === true
       )
-        freshData.resolve();
+        ready.resolve();
     });
     return dispose;
   });
   onTestFinished(dispose);
-  await initialReady.promise;
-  expect(requests).toHaveLength(2);
-  queryClient.setQueryData(authKeys.userInfo.queryKey, {
-    id: 'account-b',
-    authenticated: true,
-  });
-  publishTaskPolicyChange(account);
-  expect(requests).toHaveLength(2);
-  queryClient.setQueryData(authKeys.userInfo.queryKey, {
-    id: 'account-a',
-    authenticated: true,
-  });
+  await started.promise;
   publishTaskPolicyChange(currentQueryAccount());
-  await refreshed.promise;
-  expect(requests.slice(2)).toEqual([
-    { kind: 'primary', policy: 'network-only' },
-    { kind: 'batch', policy: 'network-only' },
-  ]);
-  firstResponses.resolve();
-  await freshData.promise;
-  dispose();
-  publishTaskPolicyChange(currentQueryAccount());
-  expect(requests).toHaveLength(4);
+  await reread.promise;
+  await ready.promise;
+  expect(sends).toBe(2);
+  expect(firstSignal?.aborted).toBe(true);
+  first.resolve(
+    new Response(
+      JSON.stringify({
+        data: {
+          user: {
+            id: 'viewer',
+            soupEntity: {
+              __typename: 'GraphqlSoupDocument',
+              id,
+              displayName: 'task',
+              taskDependencies: {
+                __typename: 'GraphqlTaskDependencyState',
+                id,
+                isBlocked: true,
+                completionPolicyEnabled: false,
+                openBlockerIds: [],
+                visibleBlockerIds: [],
+                properties: [],
+              },
+            },
+          },
+        },
+      }),
+      { headers: { 'content-type': 'application/json' } }
+    )
+  );
 });
