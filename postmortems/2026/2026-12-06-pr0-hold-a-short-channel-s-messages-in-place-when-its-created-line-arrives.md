@@ -58,10 +58,10 @@ the fix and none after.
 
 `src/features/channel/browser-test/thread-list-growth.browser.e2e.ts` renders
 the real `ThreadList` and message `Root`, points at a message's toolbar, grows
-the first row, and requires the message not to move and the toolbar to stay
-clickable. It fails 5 of 5 runs against the old `ThreadList`. The channel
-browser suite runs by hand; THR-06 in the channels e2e suite covers the whole
-app on main.
+the first row, once keeping the list short and once making it taller than its
+pane, and requires the message not to move and the toolbar to stay clickable.
+Both cases fail against the old `ThreadList`. The channel browser suite runs
+by hand; THR-06 in the channels e2e suite covers the whole app on main.
 
 ## Prior art
 

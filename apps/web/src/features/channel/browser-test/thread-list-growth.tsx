@@ -18,7 +18,7 @@ applyTheme('Macro Dark');
 
 declare global {
   interface Window {
-    grow: () => void;
+    grow: (height: number) => void;
     reacted: string[];
   }
 }
@@ -63,16 +63,24 @@ function Toolbar(props: { id: string }) {
 }
 
 function Fixture() {
-  const [grown, setGrown] = createSignal(false);
-  window.grow = () => setGrown(true);
+  const [growth, setGrowth] = createSignal(0);
+  window.grow = setGrowth;
   window.reacted = [];
   return (
     <div style={{ height: '600px', width: '720px' }}>
-      <ThreadList keys={() => ['thread']}>
+      <ThreadList
+        keys={() => ['thread']}
+        initialPosition={{ type: 'latest' }}
+        followOnAppend
+      >
         {() => (
           <div data-channel-thread-row class="w-full">
-            <Show when={grown()}>
-              <div class="h-20 px-3 pt-4" data-created-line>
+            <Show when={growth() > 0}>
+              <div
+                class="px-3 pt-4"
+                style={{ height: `${growth()}px` }}
+                data-created-line
+              >
                 Channel created
               </div>
             </Show>
