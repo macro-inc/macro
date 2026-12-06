@@ -31,7 +31,8 @@ export interface EmailMessageBodyProps {
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */
 export function createEmailMessageBody(
   props: EmailMessageBodyProps,
-  renderingContext: EmailRenderingContextValue
+  renderingContext: EmailRenderingContextValue,
+  translatedHtml: Accessor<string | undefined> = () => undefined
 ) {
   const [showFullHTML, setShowFullHTML] = createSignal(false);
   const pixels = renderingContext.readReceiptPixels ?? [];
@@ -67,14 +68,20 @@ export function createEmailMessageBody(
   );
   const prepared = createMemo(() => {
     const images = renderingContext.images;
-    return prepareEmailBody(content(), {
-      showQuotedContent: showFullHTML(),
-      showFullContent: content().showFullContent,
-      images: images && {
-        ...images,
-        hiddenUrlPrefixes: content().hiddenPixels,
-      },
-    });
+    const translated = translatedHtml();
+    return prepareEmailBody(
+      translated
+        ? { ...content(), html: translated, replylessHtml: undefined }
+        : content(),
+      {
+        showQuotedContent: showFullHTML(),
+        showFullContent: content().showFullContent,
+        images: images && {
+          ...images,
+          hiddenUrlPrefixes: content().hiddenPixels,
+        },
+      }
+    );
   });
   const rendered = createMemo(() => {
     // Preserve the app's existing Markdown paths without starting hidden HTML
@@ -103,7 +110,6 @@ export function createEmailMessageBody(
     showFullHTML,
     setShowFullHTML,
     host: () => rendered()?.host,
-    translationRoot: () => rendered()?.host.shadowRoot ?? undefined,
     hasHiddenReplyStructure: () => prepared().hasHiddenContent,
   };
 }

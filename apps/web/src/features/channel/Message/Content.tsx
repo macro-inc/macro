@@ -1,5 +1,8 @@
 import { ScreenLinkChips } from '@app/features/agent-screen/screen-chip';
-import { ScopedTranslationMarkdown } from '@app/features/message-translation/message-translation';
+import {
+  type MessageTranslation,
+  TranslatedMessageBody,
+} from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
 
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
@@ -71,6 +74,7 @@ function pressKeepsExpandedComment(
 
 type ContentProps = {
   class?: string;
+  translation?: MessageTranslation;
 };
 
 export function Content(props: ContentProps) {
@@ -95,7 +99,8 @@ export function Content(props: ContentProps) {
 
   const body = () => (
     <>
-      <ScopedTranslationMarkdown
+      <TranslatedMessageBody
+        translation={props.translation}
         markdown={content()}
         theme={channelTheme}
         target="internal"

@@ -16,6 +16,8 @@ code, equations, and attachments come from the original message. The button stay
 accented with **Show original**; press it to restore the exact original. Editing,
 copying stored content, and replies still use the original. A malformed block
 stays original while valid blocks translate; a failed request restores the body.
+Each row shares one translation state between its action and body. Markdown is
+parsed only when Translate is pressed, without a hidden duplicate renderer.
 
 Verify a main timeline message, a thread parent, and a thread reply on desktop
 and at 390px with touch emulation. Check long text, mixed formatting, keyboard

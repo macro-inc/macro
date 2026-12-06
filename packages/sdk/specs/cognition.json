@@ -3756,7 +3756,7 @@
     "/translate/segments": {
       "post": {
         "tags": ["translation"],
-        "summary": "Translate segments to an app locale; response is a JSON string array in input order.",
+        "summary": "Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.",
         "operationId": "translate_message_segments",
         "requestBody": {
           "content": {
@@ -3770,13 +3770,13 @@
         },
         "responses": {
           "200": {
-            "description": "Translations in input order",
+            "description": "Translations or null in input order",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": ["string", "null"]
                   }
                 }
               }

@@ -1,3 +1,7 @@
+import {
+  createMessageTranslation,
+  type MessageTranslation,
+} from '@app/features/message-translation/message-translation';
 import { useMessageActionDrawer } from '@channel/Mobile/message-action-drawer-context';
 import { touchHandler } from '@core/directive/touchHandler';
 import type { MessageActions, MessageData } from '@core/messages/types';
@@ -7,6 +11,7 @@ import type { MessageParent } from '@service-storage/messages';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import type { MessageEditor } from '../Channel/create-message-editor';
 import { MessageEditorContent } from '../Channel/InlineMessageEditor';
+import { splitMessageContent } from './agent-session-link';
 import { useMessage } from './context';
 import type { ChannelMessageListMeta } from './list-meta';
 import { Message } from './Message';
@@ -51,6 +56,7 @@ function MessageContentSlot(props: {
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   class?: string;
+  translation: MessageTranslation;
 }) {
   const message = useMessage();
   const isEditing = () => isEditingMessage(props.messageEditor, message().id);
@@ -74,7 +80,7 @@ function MessageContentSlot(props: {
         )}
       </Match>
       <Match when={message().content.trim() !== ''}>
-        <Message.Content class={props.class} />
+        <Message.Content class={props.class} translation={props.translation} />
       </Match>
     </Switch>
   );
@@ -95,12 +101,16 @@ function MessageFooter(props: { messageEditor?: MessageEditor }) {
 function MessageActionsSlot(props: {
   messageEditor?: MessageEditor;
   showTimestamp?: boolean;
+  translation: MessageTranslation;
 }) {
   const message = useMessage();
 
   return (
     <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-      <Message.ActionMenu showTimestamp={props.showTimestamp} />
+      <Message.ActionMenu
+        showTimestamp={props.showTimestamp}
+        translation={props.translation}
+      />
     </Show>
   );
 }
@@ -129,6 +139,7 @@ function RegularMessageLayout(props: {
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
+  translation: MessageTranslation;
 }) {
   const message = useMessage();
   return (
@@ -145,7 +156,7 @@ function RegularMessageLayout(props: {
             <Message.AgentBadge />
             <Message.Timestamp class="shrink-0" />
             <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-              <Message.Translation />
+              <Message.Translation translation={props.translation} />
             </Show>
             <Message.EditedIndicator class="shrink-0" />
           </div>
@@ -161,6 +172,7 @@ function RegularMessageLayout(props: {
           parent={props.parent}
           inputMode={props.inputMode}
           messageEditor={props.messageEditor}
+          translation={props.translation}
         />
       </Message.Slot>
       <Message.Slot
@@ -169,7 +181,10 @@ function RegularMessageLayout(props: {
       >
         <MessageFooter messageEditor={props.messageEditor} />
       </Message.Slot>
-      <MessageActionsSlot messageEditor={props.messageEditor} />
+      <MessageActionsSlot
+        messageEditor={props.messageEditor}
+        translation={props.translation}
+      />
     </Message.Layout>
   );
 }
@@ -179,6 +194,7 @@ function GroupedMessageLayout(props: {
   parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
+  translation: MessageTranslation;
 }) {
   const message = useMessage();
   return (
@@ -194,10 +210,11 @@ function GroupedMessageLayout(props: {
             inputMode={props.inputMode}
             messageEditor={props.messageEditor}
             class="min-w-0 flex-1"
+            translation={props.translation}
           />
           <div class="flex items-center gap-2 shrink-0">
             <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-              <Message.Translation>
+              <Message.Translation translation={props.translation}>
                 <Message.Timestamp />
               </Message.Translation>
             </Show>
@@ -212,7 +229,11 @@ function GroupedMessageLayout(props: {
         <MessageFooter messageEditor={props.messageEditor} />
       </Message.Slot>
       {/* Grouped rows have no header timestamp; the hover toolbar carries it. */}
-      <MessageActionsSlot messageEditor={props.messageEditor} showTimestamp />
+      <MessageActionsSlot
+        messageEditor={props.messageEditor}
+        translation={props.translation}
+        showTimestamp
+      />
     </Message.Layout>
   );
 }
@@ -220,6 +241,16 @@ function GroupedMessageLayout(props: {
 export function ChannelMessage(props: ChannelMessageProps) {
   const drawerManager = useMessageActionDrawer();
   const isGrouped = () => props.listMeta?.isGroupedWithPrevious === true;
+  const translation = createMessageTranslation({
+    message: () => ({
+      ...props.message,
+      content: splitMessageContent(props.message).body,
+    }),
+    enabled: () =>
+      props.message.parent?.type === 'channel' &&
+      !props.message.deleted_at &&
+      !isEditingMessage(props.messageEditor, props.message.id),
+  });
 
   return (
     <MaybeSwipeToReplyRow message={props.message} actions={props.actions}>
@@ -255,6 +286,7 @@ export function ChannelMessage(props: ChannelMessageProps) {
               parent={props.parent}
               inputMode={props.inputMode}
               messageEditor={props.messageEditor}
+              translation={translation}
             />
           </Match>
           <Match when={true}>
@@ -264,6 +296,7 @@ export function ChannelMessage(props: ChannelMessageProps) {
               inputMode={props.inputMode}
               messageEditor={props.messageEditor}
               hideTriggeredBy={props.hideTriggeredBy}
+              translation={translation}
             />
           </Match>
         </Switch>

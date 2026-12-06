@@ -179,10 +179,10 @@ impl IntoResponse for TranslationFailure {
     }
 }
 
-/// Translate segments to an app locale; response is a JSON string array in input order.
+/// Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
 #[utoipa::path(post, path = "/translate/segments", operation_id = "translate_message_segments", tag = "translation", request_body = TranslateRequest,
     responses(
-        (status = 200, description = "Translations in input order", body = Vec<String>),
+        (status = 200, description = "Translations or null in input order", body = Vec<Option<String>>),
         (status = 400, body = TranslationErrorBody),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
@@ -201,7 +201,7 @@ pub async fn translate_handler<C, M, R, Auth>(
     >,
     State(state): State<TranslationRouterState<C, M, R, Auth>>,
     request: Result<Json<TranslateRequest>, JsonRejection>,
-) -> Result<Json<Vec<String>>, TranslationFailure>
+) -> Result<Json<Vec<Option<String>>>, TranslationFailure>
 where
     C: TranslationCache,
     M: TranslationModel,

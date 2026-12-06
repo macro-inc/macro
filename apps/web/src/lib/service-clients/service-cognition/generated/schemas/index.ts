@@ -420,6 +420,7 @@ export * from './trackImportEntityRequestMetadata';
 export * from './trackImportEntityResponse';
 export * from './trackImportOutcome';
 export * from './trackImportStatus';
+export * from './translateMessageSegments200Item';
 export * from './translateRequest';
 export * from './translationErrorBody';
 export * from './translationMessage';

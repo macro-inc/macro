@@ -79,6 +79,7 @@ import type {
   StructuredCompletionResponse,
   TrackImportEntityRequest,
   TrackImportEntityResponse,
+  TranslateMessageSegments200Item,
   TranslateRequest,
   TranslationErrorBody,
   UpdateConnectorRequest,
@@ -4285,10 +4286,10 @@ export const startManagedConnectorConnect = async (
 };
 
 /**
- * @summary Translate segments to an app locale; response is a JSON string array in input order.
+ * @summary Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
  */
 export type translateMessageSegmentsResponse200 = {
-  data: string[];
+  data: TranslateMessageSegments200Item[];
   status: 200;
 };
 

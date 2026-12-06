@@ -1,4 +1,3 @@
-import { ChannelMessageTranslation } from '@app/features/message-translation/message-translation';
 import type { MessageActions, MessageData } from '@core/messages/types';
 import { stickyGate } from '@core/util/debounce';
 import { cn } from '@ui';
@@ -116,13 +115,7 @@ export function Root(props: RootProps) {
       <MessageProvider value={() => local.message}>
         <MessageActionsProvider value={local.actions}>
           <MessageActionMenuVisibilityProvider value={actionMenuVisibility}>
-            <ChannelMessageTranslation
-              enabled={local.message.parent?.type === 'channel'}
-              messageId={local.message.id}
-              sourceLanguage={local.message.detected_language}
-            >
-              {props.children}
-            </ChannelMessageTranslation>
+            {props.children}
           </MessageActionMenuVisibilityProvider>
         </MessageActionsProvider>
       </MessageProvider>

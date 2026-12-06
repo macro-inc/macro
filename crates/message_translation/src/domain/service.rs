@@ -183,7 +183,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         &self,
         user: MacroUserIdStr<'static>,
         request: TranslateRequest,
-    ) -> Result<Vec<String>, TranslationError> {
+    ) -> Result<Vec<Option<String>>, TranslationError> {
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
         let characters = request
@@ -215,7 +215,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         let mut hits = 0_u64;
         let mut retries = 0_u8;
         let mut misses = Vec::new();
-        let mut results = request.blocks.clone();
+        let mut results = vec![None; request.blocks.len()];
         let mut failures = 0_usize;
         let mut seen = HashMap::new();
         let mut originals = Vec::with_capacity(request.blocks.len());
@@ -234,7 +234,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                 .map_err(|_| TranslationError::Cache)?
                 .and_then(|value| valid_result(block, &value))
             {
-                results[index] = value;
+                results[index] = Some(value);
                 hits += 1;
             } else {
                 misses.push((index, key));
@@ -303,7 +303,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                         .put(&key, &value)
                         .await
                         .map_err(|_| TranslationError::Cache)?;
-                    results[index] = value;
+                    results[index] = Some(value);
                 } else {
                     failures += 1;
                 }

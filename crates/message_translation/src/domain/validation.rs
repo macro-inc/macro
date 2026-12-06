@@ -289,6 +289,15 @@ pub fn valid_result(block: &str, text: &str) -> Option<String> {
         return None;
     }
     let mut output = format!("<p k=\"{}\">", input.key);
+    // Split paragraphs retain their separators even if the model trims them.
+    let source_text = input.runs.concat();
+    let output_text = root.text().collect::<String>();
+    if !output_text.starts_with(char::is_whitespace) {
+        escape_text(
+            &source_text[..source_text.len() - source_text.trim_start().len()],
+            &mut output,
+        );
+    }
     let mut seen = HashSet::new();
     seen.insert(input.key.clone());
     let mut prose = false;
@@ -312,6 +321,9 @@ pub fn valid_result(block: &str, text: &str) -> Option<String> {
     }
     if !prose || seen.len() != input.keys.len() {
         return None;
+    }
+    if !output_text.ends_with(char::is_whitespace) {
+        escape_text(&source_text[source_text.trim_end().len()..], &mut output);
     }
     output.push_str("</p>");
     Some(output)

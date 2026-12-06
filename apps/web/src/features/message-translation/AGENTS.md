@@ -4,29 +4,28 @@ Display-only channel/email translation; `enable-message-translation` defaults of
 
 ## Map
 
-- `core/blocks.ts` owns flat keyed block planning and the inert, allow-listed reply reader.
-- `core/segments.ts` batches compact JSON under one character budget.
-- `primitives/markdown-target.ts` copies a parsed state and imports cleaned blocks into a separate static editor; `StaticLexical` renders the copy.
-- `primitives/html-target.ts` replaces only email leaf children, using original inline clones and text nodes.
+- `core/translation-nodes.ts` is the node registry and exclusion policy.
+- `primitives/translation-editor.ts` builds Lexical HTML export/import overrides from that registry, parses Markdown on demand with the existing parser, and rebuilds a private state.
+- `primitives/create-message-translation.ts` owns the row's translation; pass it to the timestamp action and body through props, never a translation context or hidden renderer.
+- `primitives/html-target.ts` walks a detached sanitized email copy with one TreeWalker; it serializes translated leaves for the existing email renderer, never changes live shadow DOM.
+- `core/translation-html.ts` only cleans inert reply DOM; `queries/translate-segments.ts` owns the shared character budget and native Range splits.
 - `primitives/create-translation.ts` owns cancellation, batches, and restoration.
 
 ## Contract
 
 - Read stored `detected_language`; unknown/same-language messages have no action. Never detect in the browser or persist translated content.
-- Send message kind/id with every request; the server checks current access and stored text before cache/model work.
-- Send flat `<p k="bN">` blocks, never table/list/layout structure. Escape text; formatting has no attributes, links retain labels but no URLs, and keyed empty atoms retain original nodes.
-- Validate every block/inline key exactly once and preserve link ancestry. Read model output only through `DOMParser` and the span allow-list; never insert parsed model DOM or trust model attributes.
-- Keep each invalid block original while applying valid neighbours. Copy original Lexical atoms/links; email layout stays mounted and Show original restores saved children.
-- Use one client/server budget: 12,000 UTF-16 units in compact JSON for the blocks array, including escaping. At most three UTF-8 bytes per unit leaves room under the 256 KiB HTTP body limit.
-- Cut long blocks at the last space outside tags; balance formatting and never split a surrogate pair. Give split link copies distinct keys that map to the original link.
-- Cancel and restore on content, message, session, locale changes, and unmount.
-- Keep channel controls beside timestamps and each email control before Reply; invitation controls require the original-body disclosure.
+- Send message kind/id with every request; the server checks access and stored source before cache/model work.
+- Export via Lexical's `html.export`, then send flat keyed paragraphs, not list/table structure. Link labels translate without exposing destinations; empty keyed atoms preserve originals.
+- Validate keys and link ancestry only on the server. A null response block means keep original; the client only allow-lists formatting and keyed links/atoms before import.
+- Rebuild messages with `html.import` copies of original nodes and render one `StaticLexical` or `StaticMarkdown`, never both. Existing non-translation state capture remains available to AI consumers.
+- Rebuild email copies with original inline attributes and use normal `prepareEmailBody`/mounting. Show original renders the original input string.
+- Budget compact block-array JSON at 12,000 UTF-16 units on client and server. Split long paragraphs at spaces with native DOM ranges, preserving balanced tags and surrogate pairs.
+- Cancel and restore on content, message, session, locale changes and unmount. Keep controls beside timestamps or before each email's Reply; hide invitation controls with their body.
 
-## Exclusion rules
+## Add a node
 
-Add one `{id, match, mode}` entry to `core/lexical-exclusions.ts` or `core/email-exclusions.ts`; use a stable content-free id. `skip` leaves a subtree untouched; `atom` sends an empty key and restores the original. Nested exclusions remain opaque atoms when an enclosing inline run translates. Never put source text into ids or telemetry.
-Lexical rules cover mentions, code, equations, breaks, and decorators. Email reuses signature/quote detection, adds delimiters and Outlook reply headers, skips hidden subtrees, and makes code, breaks, resources and explicit exclusions atoms.
+Add one stable-id, type-keyed rule to `translationNodeRules` only to override defaults. Text/link/text blocks translate; unlisted inline nodes become atoms, unlisted block elements expose children, and block decorators skip. Email rules use the same `{id, match, mode}` shape and reuse renderer exclusions. Record per-rule skip/atom counts without content.
 
 ## Checks
 
-Run `bun run check` and the channel, email-message, LexicalMarkdown and i18n unit suites from `apps/web`. Extend existing test files only. Check exact restoration, invalid-block isolation, key movement, original URLs/atoms, exclusions, and balanced long-block batches. Record per-batch block/failure counts and per-rule skip/atom counts without content.
+Run web checks and affected channel, email-message, LexicalMarkdown, i18n and email-renderer tests. Extend existing tests only. Verify original restoration, null-block isolation, link/atom preservation, safe defaults, exclusions and long-block budgets. Skip browsers only when explicitly instructed.

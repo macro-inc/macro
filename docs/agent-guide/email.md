@@ -16,7 +16,9 @@ closing that disclosure restores the original body and removes its header action
 Press Translate: a spinner indicates work, and long emails fill in batch by
 batch. Prose and link labels translate; images, link destinations, and layout
 stay original. Signatures and quoted history are excluded even when expanded.
-The accented **Show original** button restores saved content. Replies, forwards,
+The accented **Show original** button renders the original input again.
+HTML translations pass through the normal email renderer; they never mutate the
+live shadow DOM. Replies, forwards,
 and stored email remain unchanged. An invalid block stays original while valid
 neighbours translate; a failed request restores the body and shows a toast.
 

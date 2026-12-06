@@ -1,9 +1,10 @@
 import {
   type HtmlTree,
+  isHidden,
   isQuoteContainer,
   isSignature,
 } from '@macro-inc/email-renderer';
-import type { ExclusionRule } from './blocks';
+import type { ExclusionRule } from './translation-html';
 
 const tree: HtmlTree<Node> = {
   children: (node) => node.childNodes,
@@ -43,28 +44,10 @@ function outlookHistory(node: Node): boolean {
   return false;
 }
 function hidden(node: Element): boolean {
-  if (
+  return (
     node.matches(
-      'script,style,svg,math,textarea,template,[hidden],[aria-hidden="true"]'
-    )
-  )
-    return true;
-  const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-  return (
-    style?.display === 'none' ||
-    style?.opacity === '0' ||
-    (Number.parseFloat(style?.maxHeight ?? '') === 0 &&
-      style?.overflow === 'hidden')
-  );
-}
-function visibleText(node: Text): boolean {
-  const parent = node.parentElement;
-  if (!parent) return true;
-  const style = node.ownerDocument.defaultView?.getComputedStyle(parent);
-  return (
-    style?.visibility !== 'hidden' &&
-    style?.visibility !== 'collapse' &&
-    Number.parseFloat(style?.fontSize ?? '') !== 0
+      'script,style,svg,math,textarea,template,[aria-hidden="true"]'
+    ) || isHidden(tree, node)
   );
 }
 
@@ -86,10 +69,7 @@ export const emailExclusionRules: ExclusionRule<Node>[] = [
   {
     id: 'hidden',
     mode: 'skip',
-    match: (node) =>
-      node instanceof Element
-        ? hidden(node)
-        : node instanceof Text && !visibleText(node),
+    match: (node) => node instanceof Element && hidden(node),
   },
   {
     id: 'code',

@@ -5,4 +5,9 @@ export type {
 } from './html';
 export { prepareEmailBody, sanitizeEmailHtml } from './html';
 export type { ImagePolicy } from './resource-policy';
-export { type HtmlTree, isQuoteContainer, isSignature } from './signature';
+export {
+  type HtmlTree,
+  isHidden,
+  isQuoteContainer,
+  isSignature,
+} from './signature';

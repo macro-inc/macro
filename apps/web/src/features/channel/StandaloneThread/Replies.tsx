@@ -1,7 +1,9 @@
+import { createMessageTranslation } from '@app/features/message-translation/message-translation';
 import { Telemetry } from '@macro-inc/observability';
 import { cn } from '@ui';
 import { createMemo, For, type ParentProps, Show } from 'solid-js';
 import { Message, type MessageActions, type MessageData } from '../Message';
+import { splitMessageContent } from '../Message/agent-session-link';
 import { Thread } from '../Thread';
 import { buildThreadReplyListMeta } from '../Thread/reply-list-meta';
 import { ThreadReplyRail } from '../Thread/ThreadReplyRail';
@@ -87,6 +89,15 @@ export function Replies(props: RepliesProps) {
               const meta = () => listMetaByReplyId()[reply.id];
               const replyActions = () =>
                 props.getMessageActions?.(replyMessage());
+              const translation = createMessageTranslation({
+                message: () => ({
+                  ...replyMessage(),
+                  content: splitMessageContent(replyMessage()).body,
+                }),
+                enabled: () =>
+                  replyMessage().parent?.type === 'channel' &&
+                  !replyMessage().deleted_at,
+              });
               return (
                 <div class="relative">
                   <ThreadReplyRail
@@ -137,7 +148,7 @@ export function Replies(props: RepliesProps) {
                             <Message.SenderName />
                             <Message.AgentBadge />
                             <Message.Timestamp class="shrink-0" />
-                            <Message.Translation />
+                            <Message.Translation translation={translation} />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
@@ -145,9 +156,12 @@ export function Replies(props: RepliesProps) {
                       </Show>
                       <Message.Slot placement="content">
                         <div class="flex items-start gap-3 min-w-0">
-                          <Message.Content class="min-w-0 flex-1" />
+                          <Message.Content
+                            class="min-w-0 flex-1"
+                            translation={translation}
+                          />
                           <Show when={meta()?.isGroupedWithPrevious}>
-                            <Message.Translation>
+                            <Message.Translation translation={translation}>
                               <Message.Timestamp />
                             </Message.Translation>
                           </Show>
@@ -162,7 +176,7 @@ export function Replies(props: RepliesProps) {
                       </Message.Slot>
                     </Message.Layout>
                     <Show when={replyActions()}>
-                      <Message.ActionMenu />
+                      <Message.ActionMenu translation={translation} />
                     </Show>
                     <Show when={props.onOpenMessage}>
                       {(onOpen) => (

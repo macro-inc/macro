@@ -1,142 +1,164 @@
-import {
-  countExclusion,
-  type ExclusionCounts,
-  type InlineSpan,
-  isFormatTag,
-  planBlocks,
-  readBlock,
-} from '../core/blocks';
 import { emailExclusionRules } from '../core/email-exclusions';
 import type { TranslationTarget } from '../core/translation';
+import {
+  cleanTranslationHtml,
+  countExclusion,
+  type ExclusionCounts,
+  type TranslationBlock,
+} from '../core/translation-html';
+import { translationBlocks } from '../queries/translate-segments';
 
-/** Keep layout containers in place; only each leaf's inline children can change. */
+const formats = new Set(['b', 'strong', 'i', 'em', 's', 'u']);
+
+/** Email has no Lexical state. Walk a detached copy, then render its serialized HTML normally. */
 export function htmlTranslationTarget(
-  root: ShadowRoot | HTMLElement
+  html: string,
+  onChange: (html: string | undefined) => void
 ): TranslationTarget {
+  const document = new DOMParser().parseFromString(html, 'text/html');
   const originals = new Map<string, Element>();
   const exclusions: ExclusionCounts = {};
+  const blocks: TranslationBlock[] = [];
   const groups: {
-    spans: InlineSpan[];
-    parent: Node;
     nodes: Node[];
-    current: Node[];
-    after: Node | null;
+    parts: { block: TranslationBlock; index?: number }[];
   }[] = [];
-  const encode = (node: Node): InlineSpan[] => {
-    if (node instanceof Text) return [{ type: 'text', text: node.data }];
-    if (!(node instanceof Element)) return [];
-    const rule = emailExclusionRules.find((rule) => rule.match(node));
-    if (rule) {
-      countExclusion(exclusions, rule.id, rule.mode);
+  const ruleFor = (node: Node) =>
+    emailExclusionRules.find((rule) => rule.match(node));
+  const inline = (node: Node): boolean =>
+    node instanceof Text ||
+    (node instanceof Element &&
+      (ruleFor(node)?.mode === 'atom' ||
+        ((node.tagName === 'A' ||
+          (formats.has(node.tagName.toLowerCase()) &&
+            !node.attributes.length)) &&
+          [...node.childNodes].every(inline))));
+  const parents = new Set<HTMLElement>();
+  const walker = document.createTreeWalker(
+    document.body,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        const rule = ruleFor(node);
+        if (rule && rule.mode !== 'translate') {
+          countExclusion(exclusions, rule.id, rule.mode);
+          return NodeFilter.FILTER_REJECT;
+        }
+        return node instanceof Text
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+      },
     }
-    if (rule || node.tagName === 'A') {
-      const key = `original${originals.size}`;
-      originals.set(key, node);
-      return [
-        {
-          type: 'key',
-          key,
-          atom: !!rule,
-          children: rule ? [] : [...node.childNodes].flatMap(encode),
-        },
-      ];
-    }
-    const children = [...node.childNodes].flatMap(encode);
-    const tag = node.tagName.toLowerCase();
-    return isFormatTag(tag) ? [{ type: 'format', tag, children }] : children;
-  };
-  const isInline = (node: Node): boolean => {
-    const rule = emailExclusionRules.find((rule) => rule.match(node));
-    if (rule) return rule.mode === 'atom';
-    if (node instanceof Text) return true;
-    if (!(node instanceof Element)) return false;
-    const plainFormat =
-      isFormatTag(node.tagName.toLowerCase()) && node.attributes.length === 0;
-    return (
-      (node.tagName === 'A' || plainFormat) &&
-      [...node.childNodes].every(isInline)
+  );
+  while (walker.nextNode()) {
+    let parent = walker.currentNode.parentElement;
+    while (parent && parent !== document.body && inline(parent))
+      parent = parent.parentElement;
+    if (parent) parents.add(parent);
+  }
+  const encode = (node: Node): Node => {
+    if (!(node instanceof Element))
+      return document.createTextNode(node.textContent ?? '');
+    const rule = ruleFor(node);
+    const element = document.createElement(
+      rule ? 'span' : node.tagName.toLowerCase()
     );
+    if (rule || node.tagName === 'A') {
+      const key = `${rule ? 'a' : 'l'}${originals.size}`;
+      originals.set(key, node);
+      element.setAttribute('k', key);
+      if (rule) element.setAttribute('translate', 'no');
+    }
+    if (!rule) element.append(...[...node.childNodes].map(encode));
+    return element;
   };
-  const visit = (parent: Node) => {
+  for (const parent of parents) {
     let nodes: Node[] = [];
     const flush = () => {
       if (!nodes.length) return;
-      const spans = nodes.flatMap(encode);
-      groups.push({
-        spans,
-        parent,
-        nodes,
-        current: nodes,
-        after: nodes[nodes.length - 1].nextSibling,
-      });
+      const content = document.createElement('p');
+      content.append(...nodes.map(encode));
+      if (/\p{L}/u.test(content.textContent ?? '')) {
+        const parts = translationBlocks(content, `b${groups.length}`).map(
+          (block) => ({
+            block,
+            index: /\p{L}/u.test(
+              cleanTranslationHtml(block.html).body.textContent ?? ''
+            )
+              ? blocks.push(block) - 1
+              : undefined,
+          })
+        );
+        groups.push({ nodes, parts });
+      }
       nodes = [];
     };
     for (const node of parent.childNodes) {
-      const rule = emailExclusionRules.find((rule) => rule.match(node));
-      if (rule?.mode === 'skip') {
-        flush();
-        countExclusion(exclusions, rule.id, rule.mode);
-        continue;
-      }
-      if (node instanceof Element && !rule && !isInline(node)) {
-        flush();
-        visit(node);
-        continue;
-      }
-      nodes.push(node);
+      if (ruleFor(node)?.mode !== 'skip' && inline(node)) nodes.push(node);
+      else flush();
     }
     flush();
-  };
-  visit(root);
-  const plan = planBlocks(groups.map(({ spans }) => spans));
-  const createNode = (span: InlineSpan): Node => {
-    if (span.type === 'text')
-      return root.ownerDocument.createTextNode(span.text);
-    if (span.type === 'key') {
-      const original = originals.get(plan.origins.get(span.key) ?? '');
-      if (!original) throw new Error('Missing original translation node');
-      if (span.atom) return original.cloneNode(true);
-      const copy = original.cloneNode(false);
-      for (const child of span.children) copy.appendChild(createNode(child));
-      return copy;
-    }
-    const node = root.ownerDocument.createElement(span.tag);
-    for (const child of span.children) node.appendChild(createNode(child));
-    return node;
-  };
-  const replace = (index: number, nodes: Node[]) => {
-    const group = groups[index];
-    if (group.after && group.after.parentNode !== group.parent) return;
-    for (const node of group.current)
-      if (node.parentNode === group.parent) group.parent.removeChild(node);
-    for (const node of nodes) group.parent.insertBefore(node, group.after);
-    group.current = nodes;
+  }
+  const rebuild = (node: Node): Node => {
+    if (!(node instanceof Element))
+      return document.createTextNode(node.textContent ?? '');
+    const key = node.getAttribute('k');
+    const original = key ? originals.get(key.slice(0, -6)) : undefined;
+    if (original && node.tagName === 'SPAN') return original.cloneNode(true);
+    const copy = original
+      ? original.cloneNode(false)
+      : document.createElement(node.tagName);
+    for (const child of node.childNodes) copy.appendChild(rebuild(child));
+    return copy;
   };
   return {
-    blocks: plan.blocks,
+    blocks,
     exclusions,
     apply(translations) {
-      const output = groups.map(() => [] as Node[]);
-      let failed = 0;
-      const changed = new Set<number>();
-      for (const { block, group, requestIndex } of plan.parts) {
-        const reply =
-          requestIndex === undefined ? undefined : translations[requestIndex];
-        let spans = reply === undefined ? undefined : readBlock(reply, block);
-        if (reply !== undefined && !spans) failed += 1;
-        if (reply !== undefined && spans) changed.add(group);
-        spans ??= readBlock(block.html, block) ?? [];
-        output[group].push(...spans.map(createNode));
+      const copy = document.cloneNode(true);
+      if (!(copy instanceof Document)) return 0;
+      // Resolve paths before sibling replacements change their indexes.
+      const path = (node: Node): number[] =>
+        node.parentNode
+          ? [
+              ...path(node.parentNode),
+              Array.from<Node>(node.parentNode.childNodes).indexOf(node),
+            ]
+          : [];
+      const copiedGroups = groups.map((group) =>
+        group.nodes.map((node) =>
+          path(node).reduce<Node>(
+            (parent, index) => parent.childNodes[index],
+            copy
+          )
+        )
+      );
+      for (const [groupIndex, group] of groups.entries()) {
+        if (
+          !group.parts.some(
+            ({ index }) => index !== undefined && translations[index] != null
+          )
+        )
+          continue;
+        const copied = copiedGroups[groupIndex];
+        const output = group.parts.flatMap(({ block, index }) =>
+          [
+            ...cleanTranslationHtml(
+              (index === undefined ? undefined : translations[index]) ??
+                block.html
+            ).body.childNodes,
+          ].map(rebuild)
+        );
+        const first = copied[0];
+        if (!first?.parentNode) continue;
+        for (const node of output) first.parentNode.insertBefore(node, first);
+        for (const node of copied) node.parentNode?.removeChild(node);
       }
-      for (const [index, nodes] of output.entries()) {
-        if (changed.has(index)) replace(index, nodes);
-        else replace(index, groups[index].nodes);
-      }
-      return failed;
+      onChange(copy.documentElement.outerHTML);
+      return translations.filter((translation) => translation === null).length;
     },
     restore() {
-      for (const [index, group] of groups.entries())
-        replace(index, group.nodes);
+      onChange(undefined);
     },
   };
 }

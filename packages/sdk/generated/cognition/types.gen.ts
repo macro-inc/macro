@@ -5213,9 +5213,9 @@ export type TranslateMessageSegmentsError = TranslateMessageSegmentsErrors[keyof
 
 export type TranslateMessageSegmentsResponses = {
     /**
-     * Translations in input order
+     * Translations or null in input order
      */
-    200: Array<string>;
+    200: Array<string | null>;
 };
 
 export type TranslateMessageSegmentsResponse = TranslateMessageSegmentsResponses[keyof TranslateMessageSegmentsResponses];

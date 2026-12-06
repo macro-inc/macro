@@ -1,18 +1,18 @@
 import type { MachineDef } from '@macro-inc/machine';
 
 export type TranslationState =
-  | { t: 'original'; translations?: readonly string[] }
+  | { t: 'original'; translations?: readonly (string | null)[] }
   | { t: 'loading' }
-  | { t: 'translated'; translations: readonly string[] };
+  | { t: 'translated'; translations: readonly (string | null)[] };
 
 export type TranslationEvent =
   | { t: 'toggle' }
-  | { t: 'completed'; translations: readonly string[] }
+  | { t: 'completed'; translations: readonly (string | null)[] }
   | { t: 'failed' };
 
 export type TranslationCommand =
   | { t: 'restore' }
-  | { t: 'apply-cached'; translations: readonly string[] };
+  | { t: 'apply-cached'; translations: readonly (string | null)[] };
 
 /** Requests belong to loading; ignored toggles never restart its scope. */
 export const translationMachine: MachineDef<

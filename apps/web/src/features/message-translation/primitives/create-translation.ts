@@ -3,7 +3,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { createSolidMachine } from '@macro-inc/machine/solid';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
-import { blockBatches } from '../core/segments';
 import type {
   TranslationError,
   TranslationMessage,
@@ -15,9 +14,13 @@ import {
   type TranslationState,
   translationMachine,
 } from '../core/translation-machine';
+import { blockBatches } from '../queries/translate-segments';
 
 type TranslationOptions = TranslationCapabilities & {
   target: Accessor<TranslationTarget | undefined>;
+  prepare?: () => TranslationTarget | undefined;
+  enabled?: Accessor<boolean>;
+  content?: Accessor<string>;
   surface: 'channel' | 'email';
   message: Accessor<TranslationMessage | undefined>;
   sourceLanguage: Accessor<string | null | undefined>;
@@ -27,7 +30,11 @@ export function createTranslation(options: TranslationOptions) {
   // The memo owns one content/account/locale lifetime. Disposing its machine
   // cancels loading before any late response can reach the replacement body.
   const session = createMemo(() => {
-    const target = options.target();
+    let target = options.target();
+    const enabled = options.enabled?.() ?? true;
+    const content = options.content?.();
+    const available = () =>
+      enabled && (target ? target.blocks.length > 0 : !!content?.trim());
     const language = options.language();
     const scope = options.scope();
     const message = options.message();
@@ -82,7 +89,7 @@ export function createTranslation(options: TranslationOptions) {
       def: translationMachine,
       scopes: {
         loading: (_state, dispatch) => {
-          if (!target || !message) {
+          if (!message) {
             dispatch({ t: 'failed' });
             return;
           }
@@ -92,14 +99,44 @@ export function createTranslation(options: TranslationOptions) {
           let settled = false;
           const fail = (error: TranslationError) => {
             settled = true;
-            target.restore();
+            target?.restore();
             operation.span.error('Translation request failed');
             operation.finish('error');
             dispatch({ t: 'failed' });
             options.onError(error);
           };
           const load = async () => {
-            const completed: string[] = [];
+            try {
+              target ??= options.prepare?.();
+            } catch {
+              fail({ kind: 'unavailable' });
+              return;
+            }
+            if (!target?.blocks.length) {
+              settled = true;
+              dispatch({ t: 'completed', translations: [] });
+              operation.finish('success');
+              return;
+            }
+            operation.span.setAttr(
+              'translation.block_count',
+              target.blocks.length
+            );
+            operation.span.setAttr(
+              'translation.character_count',
+              target.blocks.reduce((sum, block) => sum + block.html.length, 0)
+            );
+            for (const [id, counts] of Object.entries(target.exclusions)) {
+              operation.span.setAttr(
+                `translation.excluded.${id}.skip`,
+                counts.skip
+              );
+              operation.span.setAttr(
+                `translation.excluded.${id}.atom`,
+                counts.atom
+              );
+            }
+            const completed: (string | null)[] = [];
             let failedBlocks = 0;
             for (const batch of blockBatches(
               target.blocks.map((block) => block.html)
@@ -169,7 +206,7 @@ export function createTranslation(options: TranslationOptions) {
       visible: () =>
         !!scope &&
         !!message &&
-        !!target?.blocks.length &&
+        !!available() &&
         (machine.state().t !== 'original' || differentLanguage),
       pending: () => machine.matches('loading') !== undefined,
       translated: () => machine.matches('translated') !== undefined,
@@ -177,7 +214,7 @@ export function createTranslation(options: TranslationOptions) {
         if (
           !scope ||
           !message ||
-          !target?.blocks.length ||
+          !available() ||
           machine.state().t === 'loading'
         )
           return Promise.resolve();

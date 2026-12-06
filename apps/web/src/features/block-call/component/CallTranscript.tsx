@@ -1,7 +1,9 @@
+import { createMessageTranslation } from '@app/features/message-translation/message-translation';
 import { formatLocale, t } from '@app/lib/i18n';
 import { guestDisplayName, isCallGuestId } from '@channel/Call/call-identity';
 import { CallWaveform } from '@channel/Call/components/CallWaveform';
 import { Message } from '@channel/Message';
+import { splitMessageContent } from '@channel/Message/agent-session-link';
 import { SenderName } from '@channel/Message/SenderName';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -113,6 +115,15 @@ function TranscriptContent() {
               return <RecordingPaused gap={item.gap} />;
             }
             if (item.kind === 'chat') {
+              const translation = createMessageTranslation({
+                message: () => ({
+                  ...item.message,
+                  content: splitMessageContent(item.message).body,
+                }),
+                enabled: () =>
+                  item.message.parent?.type === 'channel' &&
+                  !item.message.deleted_at,
+              });
               return (
                 <Message.Root
                   message={item.message}
@@ -135,9 +146,9 @@ function TranscriptContent() {
                       >
                         {formatVideoTimestamp(item.seconds)}
                       </Button>
-                      <Message.Translation />
+                      <Message.Translation translation={translation} />
                     </div>
-                    <Message.Content />
+                    <Message.Content translation={translation} />
                     <Message.Attachments />
                   </div>
                 </Message.Root>

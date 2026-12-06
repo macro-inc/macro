@@ -12,7 +12,7 @@ There are two entry points:
   cleanup.
   It requires a browser, but no framework.
 
-The core entry point also exports `HtmlTree`, `isSignature`, and
+The core entry point also exports `HtmlTree`, `isSignature`, `isHidden`, and
 `isQuoteContainer` so display-only features can reuse the renderer's exclusions
 without duplicating provider markers.
 Pass `false` as `isQuoteContainer`'s third argument to keep ordinary unmarked blockquotes.
