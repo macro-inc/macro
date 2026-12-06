@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { createSearchParams } from '@app/lib/split-router';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -47,6 +48,7 @@ import { DocxCommentMargin, DocxDetachedComments } from './views/DocxComments';
 import { DocxEditorView } from './views/DocxEditorView';
 import { DocxHeader } from './views/docx-header';
 import { MobileDocxHeader } from './views/mobile/docx-header';
+import { wordDetailSearch, wordSearchHit } from './word-route';
 
 const DOWNLOAD_FAILURE_SUBTEXT = {
   unavailable: 'common.previewOriginalUnavailable',
@@ -69,6 +71,17 @@ function displayName(userId: string | undefined) {
 /** Production composition of the collaborative DOCX editor. */
 export default function DocxBlock(props: { share?: string }) {
   const documentId = useBlockId();
+  const [wordSearch] = createSearchParams(wordDetailSearch);
+  const searchHit = createMemo(
+    () => wordSearchHit(wordSearch, documentId),
+    undefined,
+    {
+      equals: (a, b) =>
+        a?.seek === b?.seek &&
+        a?.blockId === b?.blockId &&
+        a?.query === b?.query,
+    }
+  );
   const name = useBlockDocumentName('Document');
   const canEdit = useCanEdit();
   const canComment = useCanComment();
@@ -208,6 +221,7 @@ export default function DocxBlock(props: { share?: string }) {
                         displayName={displayName}
                         author={displayName(userId())}
                         documentId={documentId}
+                        searchHit={searchHit}
                         onSelection={session.setSelection}
                         commentRoots={doc ? rootThreads : undefined}
                         margin={(context) => (
