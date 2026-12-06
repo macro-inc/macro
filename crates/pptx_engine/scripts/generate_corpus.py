@@ -321,6 +321,28 @@ def deck_text_fonts() -> Deck:
     return d
 
 
+def deck_text_substitute_fonts() -> Deck:
+    d = Deck("text-fonts-substitutes", "Text: Georgia and Arial Narrow, drawn with their stand-ins",
+             "Georgia (drawn with Gelasio) and Arial Narrow (Liberation Sans condensed to Arial Narrow's widths) "
+             "in four styles, and paragraphs wrapping in fixed-width boxes, so line breaks show the widths.",
+             ["text", "fonts", "font-substitution"])
+    s = d.slide(title="Georgia and Arial Narrow: regular, bold, italic, bold italic")
+    paras = []
+    for face in ["Georgia", "Arial Narrow", "Arial"]:
+        paras.append(p(
+            r(f"{face}:  ", sz=11, b=True, fill="7F7F7F", latin="Arial"),
+            r("Quick fox 0123 ", sz=20, latin=face), r("Bold ", sz=20, b=True, latin=face),
+            r("Italic ", sz=20, i=True, latin=face), r("Bold Italic", sz=20, b=True, i=True, latin=face),
+            spc_aft=("pts", 10)))
+    s.textbox(0.4, 1.5, 9.2, 3.0, *paras)
+    text = ("The budget funds 1,240 positions across 18 departments, with capital spending of "
+            "$412 million over the five-year plan and reserves held at 16 percent of revenue.")
+    for k, face in enumerate(["Georgia", "Arial Narrow", "Arial"]):
+        s.textbox(0.4 + k * 3.1, 4.6, 2.9, 2.6, p(r(text, sz=14, latin=face)),
+                  line=ln(0.75, "BFBFBF", dash="dash"))
+    return d
+
+
 def deck_text_runs() -> Deck:
     d = Deck("text-run-formatting", "Text: colors, highlight, spacing, baseline, caps, mixed runs",
              "Run-level formatting: srgb/scheme/preset/system/HSL colors with lumMod/lumOff/tint/shade/alpha, "
@@ -2415,6 +2437,7 @@ def validate_xsd(path: Path, xsd_dir: Path) -> list[str]:
 
 DECKS = {
     "text-fonts-sizes": deck_text_fonts,
+    "text-fonts-substitutes": deck_text_substitute_fonts,
     "text-run-formatting": deck_text_runs,
     "text-paragraphs": deck_text_paragraphs,
     "text-bullets-numbering": deck_text_bullets,

@@ -52,7 +52,7 @@ export function FlyoutMenu(props: {
 }) {
   const [open, setOpen] = createSignal<string | null>(null);
   return (
-    <div class="flex w-44 flex-col" role="menu">
+    <div class="flex min-w-44 flex-col" role="menu">
       <For each={props.items}>
         {(item) => {
           const [flip, setFlip] = createSignal(false);
@@ -68,7 +68,7 @@ export function FlyoutMenu(props: {
                 aria-haspopup="true"
                 aria-expanded={open() === item.id}
                 data-testid={item.testId}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink text-xs hover:bg-ink/5"
+                class="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left text-ink text-xs outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
                 classList={{ 'bg-ink/5': open() === item.id }}
                 onClick={() => setOpen(item.id)}
                 onKeyDown={(e) => {
@@ -76,7 +76,7 @@ export function FlyoutMenu(props: {
                   if (e.key === 'ArrowLeft') setOpen(null);
                 }}
               >
-                <span class="flex size-4 shrink-0 items-center justify-center">
+                <span class="flex size-4 shrink-0 items-center justify-center text-ink-muted">
                   {item.icon}
                 </span>
                 <span class="flex-1">{item.label}</span>
@@ -90,7 +90,8 @@ export function FlyoutMenu(props: {
                       if (r.right > window.innerWidth - 8) setFlip(true);
                     })
                   }
-                  class="menu-surface absolute -top-2 z-10 w-max p-2 text-xs"
+                  data-flyout
+                  class="menu-surface absolute -top-1.5 z-10 w-max rounded-xl p-1.5 text-xs"
                   classList={{
                     'left-full ml-2': !flip(),
                     'right-full mr-2': flip(),
