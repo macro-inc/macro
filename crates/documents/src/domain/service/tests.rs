@@ -180,7 +180,7 @@ impl TaskPropertiesPort for TestTaskPropertiesPort {
         _entity_id: &str,
         _property_definition_id: uuid::Uuid,
         _value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
         Ok(())
     }
 
@@ -2980,6 +2980,9 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
     fail_on: Option<uuid::Uuid>,
+    /// A property whose value the properties service refuses, as it refuses
+    /// an agent the writer may not use.
+    refuse_on: Option<uuid::Uuid>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -3003,13 +3006,18 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
         _entity_id: &str,
         property_definition_id: uuid::Uuid,
         value: Option<SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
         self.writes
             .lock()
             .unwrap()
             .push((principal.clone(), property_definition_id, value));
         if self.fail_on == Some(property_definition_id) {
-            anyhow::bail!("property write failed");
+            return Err(anyhow::anyhow!("property write failed").into());
+        }
+        if self.refuse_on == Some(property_definition_id) {
+            return Err(crate::domain::ports::TaskPropertyWriteError::Refused(
+                REFUSED_AGENT.to_owned(),
+            ));
         }
         Ok(())
     }
@@ -4636,4 +4644,125 @@ async fn live_word_blocks_are_the_rooms_paragraphs_with_their_ids() {
             assert_eq!(blocks, None);
         }
     }
+}
+
+const REFUSED_AGENT: &str = "You can't use that agent";
+
+/// A new task's Agent the properties service refuses (an agent the creator
+/// may not use) refuses the task, with the service's reason, on the lenient
+/// path the app and SDK create through and on the strict one; nothing else is
+/// written first. Other refused values stay lenient there.
+#[tokio::test]
+async fn a_refused_agent_refuses_the_new_task() {
+    let agent = uuid::Uuid::parse_str(AGENT_PROPERTY_ID).unwrap();
+    let status = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap();
+    for strict in [false, true] {
+        let properties = RecordingTaskPropertiesPort {
+            refuse_on: Some(agent),
+            ..Default::default()
+        };
+        let service = DocumentServiceImpl::new(
+            make_mock_repo(),
+            test_cloudfront_config(),
+            sync_service_client::SyncServiceClient::new(
+                "test-sync-key".to_string(),
+                "http://sync-service.test".to_string(),
+            ),
+            TestUploadUrlPort,
+            properties.clone(),
+            TestConnectionService::default(),
+            TestEntityAccessManagementService::default(),
+            TestForeignEntityService::default(),
+            TestEventBroker::default(),
+        );
+        let principal = CreationPrincipal::User(test_user());
+        let request = CreateTaskRequest {
+            task_name: "Task".to_string(),
+            markdown: None,
+            project_id: None,
+            team_id: None,
+            property_values: Some(vec![
+                PropertyInput {
+                    property_id: STATUS_PROPERTY_ID.to_string(),
+                    value: SetPropertyValue::SelectOption {
+                        option_id: uuid::Uuid::now_v7(),
+                    },
+                },
+                PropertyInput {
+                    property_id: AGENT_PROPERTY_ID.to_string(),
+                    value: SetPropertyValue::EntityReference {
+                        reference: models_properties::EntityReference::new(
+                            "bot|0000000a-0000-4000-8000-00000000000a",
+                            models_properties::EntityType::User,
+                        ),
+                    },
+                },
+            ]),
+            pinned_property_definition_ids: None,
+            share_with_team: false,
+        };
+        let result = if strict {
+            crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+                &service, &principal, "task-1", &request,
+            )
+            .await
+        } else {
+            crate::domain::ports::DocumentService::handle_task_properties(
+                &service, &principal, "task-1", &request,
+            )
+            .await
+        };
+        assert!(
+            matches!(&result, Err(DocumentError::BadRequest(reason)) if reason == REFUSED_AGENT),
+            "strict: {strict}, {result:?}"
+        );
+        let writes = properties.writes.lock().unwrap();
+        assert_eq!(
+            writes.iter().map(|(_, id, _)| *id).collect::<Vec<_>>(),
+            [agent],
+            "the Agent is written first, and nothing after its refusal"
+        );
+    }
+
+    // A refused Status on the lenient path is still only logged.
+    let properties = RecordingTaskPropertiesPort {
+        refuse_on: Some(status),
+        ..Default::default()
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        properties,
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let request = CreateTaskRequest {
+        task_name: "Task".to_string(),
+        markdown: None,
+        project_id: None,
+        team_id: None,
+        property_values: Some(vec![PropertyInput {
+            property_id: STATUS_PROPERTY_ID.to_string(),
+            value: SetPropertyValue::SelectOption {
+                option_id: uuid::Uuid::now_v7(),
+            },
+        }]),
+        pinned_property_definition_ids: None,
+        share_with_team: false,
+    };
+    crate::domain::ports::DocumentService::handle_task_properties(
+        &service,
+        &CreationPrincipal::User(test_user()),
+        "task-1",
+        &request,
+    )
+    .await
+    .unwrap();
 }

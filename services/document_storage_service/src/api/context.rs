@@ -57,7 +57,8 @@ use connection::{
 };
 use connection_gateway_client::client::ConnectionGatewayClient;
 use documents_hex::domain::ports::{
-    TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt,
+    TaskPropertiesPort, TaskPropertyWriteError, credited_task_edit_receipt,
+    task_property_edit_receipt,
 };
 use documents_hex::domain::purge::DocumentPurger;
 use documents_hex::domain::service::DocumentServiceImpl;
@@ -448,17 +449,24 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         entity_id: &str,
         property_definition_id: uuid::Uuid,
         value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), TaskPropertyWriteError> {
         use properties::PropertiesService as _;
 
         let entity_access_receipt =
             task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
-                .await?;
+                .await
+                .map_err(anyhow::Error::from)?;
         self.properties
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
-            .map_err(Into::into)
+            .map_err(|error| match error {
+                // The caller hears why its value was refused.
+                properties::PropertiesErr::Validation(reason) => {
+                    TaskPropertyWriteError::Refused(reason)
+                }
+                error => TaskPropertyWriteError::Internal(error.into()),
+            })
     }
 
     async fn copy_task_properties(

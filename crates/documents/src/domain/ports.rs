@@ -409,6 +409,18 @@ pub trait PresignedUploadUrlPort: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
+/// Why a task property write failed.
+#[derive(Debug, thiserror::Error)]
+pub enum TaskPropertyWriteError {
+    /// The value was refused, such as an agent the writer may not use; the
+    /// message says why, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// The write could not be made.
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
+
 /// Port for attaching task system properties.
 pub trait TaskPropertiesPort: Send + Sync + 'static {
     /// Attach initial (null-valued) task properties to entities.
@@ -435,7 +447,7 @@ pub trait TaskPropertiesPort: Send + Sync + 'static {
         entity_id: &str,
         property_definition_id: uuid::Uuid,
         value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+    ) -> impl Future<Output = Result<(), TaskPropertyWriteError>> + Send;
 
     /// Copy all task property values from one task to another.
     fn copy_task_properties(
