@@ -1,7 +1,6 @@
 import { ProjectAttachment } from '@app/features/projects/project-attachment';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { EntityData } from '@entity';
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import {
   type ChannelAttachmentsData,
   flattenAttachments,
@@ -10,6 +9,7 @@ import {
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import type { ApiChannelAttachment } from '@service-storage/generated/schemas/apiChannelAttachment';
+import { Skeleton } from '@ui';
 import { createMemo, For, Show } from 'solid-js';
 import {
   AttachmentEntityList,
@@ -129,13 +129,11 @@ export function ChannelAttachmentEntitySection(props: { channelId: string }) {
         when={!attachmentsQuery.isPending && !soupPending()}
         fallback={
           <AttachmentSection label="Documents">
-            <div class="grid place-items-center py-3 text-ink-muted">
-              <Spinner
-                aria-hidden={false}
-                aria-label="Loading documents"
-                class="size-5 animate-spin"
-              />
-            </div>
+            <Skeleton.List
+              label="Loading documents"
+              variant="entity"
+              count={4}
+            />
           </AttachmentSection>
         }
       >

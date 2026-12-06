@@ -196,7 +196,7 @@ test('Morph by Words carries each word to its new place', async ({ page }) => {
   await page.getByTestId('pptx-tab-transitions').click();
   await page.getByTestId('pptx-transition-morph').click();
   await page.getByRole('button', { name: 'Effect options' }).click();
-  await page.getByRole('button', { name: 'Words' }).click();
+  await page.getByRole('menuitemradio', { name: 'Words' }).click();
   const duration = page.getByTestId('pptx-transition-duration');
   await duration.fill('4');
   await duration.press('Enter');

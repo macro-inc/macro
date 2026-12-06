@@ -24,7 +24,6 @@ import { openFilePicker } from '@core/util/upload';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import SignOutIcon from '@icon/system/regular/sign-out.svg?component-solid';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import IconUpload from '@icon/system/regular/upload-simple.svg?component-solid';
 import WarningIcon from '@icon/system/regular/warning.svg';
@@ -36,6 +35,7 @@ import {
 } from '@queries/auth/user-name-self';
 import { authServiceClient } from '@service-auth/client';
 import { Button, Dialog, Dropdown, HoldButton, Panel, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createEffect,
   createSignal,
@@ -622,7 +622,7 @@ export function Account() {
                 onConfirm={deleteAccountHandler}
               >
                 <Show when={isDeleting()} fallback="Hold to delete my account">
-                  <SpinnerIcon class="size-4 animate-spin" />
+                  <Spinner size="sm" decorative />
                   Deleting…
                 </Show>
               </HoldButton>
@@ -747,7 +747,7 @@ function NameInput(props: {
         >
           <Switch>
             <Match when={status() === 'saving'}>
-              <SpinnerIcon class="size-3.5 animate-spin text-ink-muted" />
+              <Spinner decorative class="size-3.5 text-ink-muted" />
             </Match>
             <Match when={status() === 'saved'}>
               <CheckIcon class="size-3.5 text-success" />

@@ -60,10 +60,19 @@ struct FaceData {
     bold: bool,
     italic: bool,
     metrics: FaceMetrics,
+    /// Horizontal scale of a synthetic condensed face (1 for real faces):
+    /// advances, kerning, and outlines are narrowed by it.
+    scale_x: f32,
     /// Embedded in the document a [`FontDb::with_document_faces`] database
     /// serves: preferred over any other face of its family.
     document: bool,
 }
+
+/// Arial Narrow's stand-in: Liberation Sans condensed to Arial Narrow's
+/// widths (its advances are Arial's times 0.82), as `(family, base, scale)`.
+/// Liberation Sans Narrow itself is GPLv2-only, so it is not bundled.
+pub const SYNTHETIC_CONDENSED: &[(&str, &str, f32)] =
+    &[("Liberation Sans Narrow", "Liberation Sans", 0.82)];
 
 /// The result of matching a requested font.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -486,6 +495,7 @@ impl FontDb {
                 metrics: read_metrics(&parsed),
                 data: Arc::clone(&face.data),
                 index: 0,
+                scale_x: 1.0,
                 document: true,
             };
             db.faces.push(entry);
@@ -499,9 +509,7 @@ impl FontDb {
         static DB: std::sync::OnceLock<FontDb> = std::sync::OnceLock::new();
         DB.get_or_init(|| {
             let mut db = FontDb::new();
-            for data in embedded::FONTS {
-                db.register(data.to_vec());
-            }
+            embedded::register_bundled(&mut db);
             db
         })
     }
@@ -529,6 +537,7 @@ impl FontDb {
                 metrics: read_metrics(&face),
                 data: Arc::clone(&data),
                 index,
+                scale_x: 1.0,
                 document: false,
             };
             let id = FaceId(self.faces.len() as u32);
@@ -536,6 +545,46 @@ impl FontDb {
             ids.push(id);
         }
         ids
+    }
+
+    /// Registers `family` as every face of `base` narrowed horizontally by
+    /// `scale_x` (vertical metrics unchanged). Returns the new face ids.
+    pub fn register_condensed(&mut self, family: &str, base: &str, scale_x: f32) -> Vec<FaceId> {
+        let base = base.to_lowercase();
+        let derived: Vec<FaceData> = self
+            .faces
+            .iter()
+            .filter(|f| f.family_lower == base && f.scale_x == 1.0)
+            .map(|f| FaceData {
+                data: Arc::clone(&f.data),
+                index: f.index,
+                family: family.to_owned(),
+                family_lower: family.to_lowercase(),
+                bold: f.bold,
+                italic: f.italic,
+                metrics: f.metrics,
+                scale_x: scale_x * f.scale_x,
+                document: false,
+            })
+            .collect();
+        derived
+            .into_iter()
+            .map(|f| {
+                let id = FaceId(self.faces.len() as u32);
+                self.faces.push(f);
+                id
+            })
+            .collect()
+    }
+
+    /// Registers the synthetic condensed faces ([`SYNTHETIC_CONDENSED`])
+    /// whose base faces are registered.
+    pub fn register_synthetic(&mut self) {
+        for (family, base, scale) in SYNTHETIC_CONDENSED {
+            if !self.has_family(family) {
+                self.register_condensed(family, base, *scale);
+            }
+        }
     }
 
     /// Number of registered faces.
@@ -668,6 +717,11 @@ impl FontDb {
         Some(f(&face))
     }
 
+    /// Horizontal scale of a face (below 1 for a synthetic condensed face).
+    fn scale_x(&self, id: FaceId) -> f32 {
+        self.faces.get(id.0 as usize).map_or(1.0, |f| f.scale_x)
+    }
+
     /// Glyph id for a character in a face.
     pub fn glyph(&self, id: FaceId, ch: char) -> Option<u16> {
         self.with_face(id, |f| glyph_index(f, ch))
@@ -677,8 +731,9 @@ impl FontDb {
 
     /// Maps characters to glyphs and advances (em units) in one face parse.
     pub fn shape_chars(&self, id: FaceId, chars: &[char]) -> Vec<(Option<u16>, f32)> {
+        let scale_x = self.scale_x(id);
         self.with_face(id, |f| {
-            let upem = units_per_em(f);
+            let upem = units_per_em(f) / scale_x;
             chars
                 .iter()
                 .map(|&c| {
@@ -695,8 +750,9 @@ impl FontDb {
 
     /// Advance of a glyph in em units.
     pub fn advance(&self, id: FaceId, glyph: u16) -> f32 {
+        let scale_x = self.scale_x(id);
         self.with_face(id, |f| {
-            glyph_advance(f, glyph).map_or(0.0, |a| f32::from(a) / units_per_em(f))
+            glyph_advance(f, glyph).map_or(0.0, |a| f32::from(a) * scale_x / units_per_em(f))
         })
         .unwrap_or(0.0)
     }
@@ -746,7 +802,8 @@ impl FontDb {
         }
         let v = self
             .with_face(id, |f| pair_kerning(f, left, right))
-            .unwrap_or(0.0);
+            .unwrap_or(0.0)
+            * self.scale_x(id);
         if let Ok(mut m) = self.kerning.lock() {
             if m.len() > 200_000 {
                 m.clear();
@@ -762,11 +819,13 @@ impl FontDb {
         if let Some(v) = self.outlines.lock().ok().and_then(|m| m.get(&key).cloned()) {
             return v;
         }
+        let scale_x = self.scale_x(id);
         let path = self
             .with_face(id, |f| {
                 let mut b = OutlineBuilder {
                     path: Path::new(),
                     scale: 1.0 / units_per_em(f),
+                    scale_x,
                     drawn: false,
                 };
                 let outline = f.outline_glyphs().get(GlyphId::new(u32::from(glyph)))?;
@@ -881,13 +940,15 @@ fn pair_value(pair: &PairPos<'_>, l: GlyphId, r: GlyphId) -> Option<i16> {
 struct OutlineBuilder {
     path: Path,
     scale: f32,
+    /// Extra horizontal scale (synthetic condensed faces).
+    scale_x: f32,
     /// Whether any contour was drawn.
     drawn: bool,
 }
 
 impl OutlineBuilder {
     fn pt(&self, x: f32, y: f32) -> Point {
-        Point::new(x * self.scale, -y * self.scale)
+        Point::new(x * self.scale * self.scale_x, -y * self.scale)
     }
 }
 
@@ -952,6 +1013,29 @@ pub mod embedded {
         include_bytes!("../fonts/NotoSansHebrew-Regular.ttf"),
         include_bytes!("../fonts/NotoSansHebrew-Bold.ttf"),
     ];
+
+    /// Font files bundled only in native builds: browsers fetch these on
+    /// demand instead, so the wasm module stays small.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub const NATIVE_FONTS: &[&[u8]] = &[
+        include_bytes!("../fonts/Gelasio-Regular.ttf"),
+        include_bytes!("../fonts/Gelasio-Bold.ttf"),
+        include_bytes!("../fonts/Gelasio-Italic.ttf"),
+        include_bytes!("../fonts/Gelasio-BoldItalic.ttf"),
+    ];
+
+    /// Registers the bundled fonts (native builds add [`NATIVE_FONTS`]) and
+    /// the synthetic faces derived from them.
+    pub fn register_bundled(db: &mut super::FontDb) {
+        for data in FONTS {
+            db.register(data.to_vec());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for data in NATIVE_FONTS {
+            db.register(data.to_vec());
+        }
+        db.register_synthetic();
+    }
 }
 
 /// Font files a browser host should offer, keyed by the family they provide.

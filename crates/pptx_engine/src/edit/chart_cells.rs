@@ -21,8 +21,8 @@ use super::ops::{
     ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesData,
     ChartSeriesRange,
 };
+use crate::chart::numfmt;
 use crate::error::{Error, Result};
-use crate::render::chart::numfmt;
 use crate::xml::{NodeId, Ns, XmlDoc};
 
 /// How far past the data a new series looks for a free row or column.
