@@ -55,7 +55,10 @@ export type DraftStorage = {
   holdReads: () => Promise<void>;
   /** Fails every read, as a browser whose storage broke underneath fails it. */
   failReads: () => Promise<void>;
-  /** Fails every write, as a browser whose storage broke underneath fails it. */
+  /**
+   * Fails every write, as a browser whose disk is full fails it: a
+   * transaction that writes aborts, one that only reads still commits.
+   */
   failWrites: () => Promise<void>;
   /** Lets reads and writes run again; the held ones finish. */
   release: () => Promise<void>;
@@ -73,17 +76,18 @@ const DRAFT_STORAGE = 'emailE2eDraftStorage';
  */
 export async function draftStorage(page: Page): Promise<DraftStorage> {
   await page.addInitScript((key) => {
+    const modeOf = (db: IDBDatabase) =>
+      db.name === 'macro-email-working-copies-v1'
+        ? sessionStorage.getItem(key)
+        : null;
     const original = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (
       this: IDBDatabase,
       ...args: Parameters<IDBDatabase['transaction']>
     ) {
-      const mode =
-        this.name === 'macro-email-working-copies-v1'
-          ? sessionStorage.getItem(key)
-          : null;
+      const mode = modeOf(this);
       const writing = args[1] === 'readwrite';
-      if (mode === (writing ? 'fail-writes' : 'fail-reads'))
+      if (mode === 'fail-reads' && !writing)
         throw new DOMException('refused by the test', 'UnknownError');
       const tx = original.apply(this, args);
       if (
@@ -102,6 +106,45 @@ export async function draftStorage(page: Page): Promise<DraftStorage> {
         wait();
       }
       return tx;
+    };
+
+    // A full disk refuses the write itself, not the transaction around it:
+    // the write's request fails and aborts its transaction with that error.
+    // Writing a key twice with `add` fails the same way, and the abort takes
+    // back the first write.
+    const store = IDBObjectStore.prototype;
+    const { put, add, delete: remove, clear } = store;
+    const refused = (target: IDBObjectStore) =>
+      modeOf(target.transaction.db) === 'fail-writes';
+    const refuse = (target: IDBObjectStore): IDBRequest => {
+      put.call(target, null, 'refused by the test');
+      return add.call(target, null, 'refused by the test');
+    };
+    store.put = function (this: IDBObjectStore, ...args) {
+      return refused(this) ? refuse(this) : put.apply(this, args);
+    };
+    store.add = function (this: IDBObjectStore, ...args) {
+      return refused(this) ? refuse(this) : add.apply(this, args);
+    };
+    store.delete = function (this: IDBObjectStore, ...args) {
+      return refused(this) ? refuse(this) : remove.apply(this, args);
+    };
+    store.clear = function (this: IDBObjectStore) {
+      return refused(this) ? refuse(this) : clear.apply(this);
+    };
+    const cursor = IDBCursor.prototype;
+    const { update, delete: removeAt } = cursor;
+    const sourceStore = (target: IDBCursor) =>
+      target.source instanceof IDBIndex
+        ? target.source.objectStore
+        : target.source;
+    cursor.update = function (this: IDBCursor, ...args) {
+      const at = sourceStore(this);
+      return refused(at) ? refuse(at) : update.apply(this, args);
+    };
+    cursor.delete = function (this: IDBCursor) {
+      const at = sourceStore(this);
+      return refused(at) ? refuse(at) : removeAt.apply(this);
     };
   }, DRAFT_STORAGE);
   const set = (mode: DraftStorageMode | null) =>

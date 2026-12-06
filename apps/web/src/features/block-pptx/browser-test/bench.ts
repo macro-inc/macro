@@ -12,7 +12,7 @@ export interface BenchOptions {
   stage: number;
   /** Thumbnail width in pixels (150 CSS pixels at 2×). */
   thumbnail: number;
-  /** Runs per deck; the median is reported. */
+  /** Runs per deck (a positive integer); the median is reported. */
   runs: number;
 }
 
@@ -24,8 +24,10 @@ export interface BenchTiming {
   outline: number;
   firstSlide: number;
   thumbnails: number;
-  edit: number;
+  /** `null` when the first slide has no text to edit. */
+  edit: number | null;
   save: number;
+  /** Open, outline and first slide, summed per run. */
   firstPaint: number;
 }
 
@@ -34,7 +36,19 @@ const median = (values: number[]): number => {
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 };
 
-async function pass(bytes: ArrayBuffer, options: BenchOptions) {
+/** One timed pass's milliseconds; `edit` is undefined without text to edit. */
+interface Pass {
+  slides: number;
+  open: number;
+  outline: number;
+  firstSlide: number;
+  thumbnails: number;
+  edit: number | undefined;
+  save: number;
+  firstPaint: number;
+}
+
+async function pass(bytes: ArrayBuffer, options: BenchOptions): Promise<Pass> {
   let t = performance.now();
   const engine = await openWorkerPresentation(bytes.slice(0));
   const open = performance.now() - t;
@@ -58,8 +72,9 @@ async function pass(bytes: ArrayBuffer, options: BenchOptions) {
         (s.kind === 'text' || s.kind === 'shape') &&
         (s.paragraphs?.[0]?.text ?? '') !== ''
     );
-    t = performance.now();
+    let edit: number | undefined;
     if (slide && shape) {
+      t = performance.now();
       await engine.apply(
         [
           {
@@ -74,14 +89,20 @@ async function pass(bytes: ArrayBuffer, options: BenchOptions) {
       );
       (await engine.render(0, options.stage)).close();
       (await engine.render(0, options.thumbnail)).close();
+      edit = performance.now() - t;
     }
-    const edit = performance.now() - t;
     t = performance.now();
     await engine.save();
     const save = performance.now() - t;
     return {
       slides: count,
-      steps: [open, outlineMs, firstSlide, thumbnails, edit, save],
+      open,
+      outline: outlineMs,
+      firstSlide,
+      thumbnails,
+      edit,
+      save,
+      firstPaint: open + outlineMs + firstSlide,
     };
   } finally {
     engine.close();
@@ -93,24 +114,25 @@ export async function benchDeck(
   url: string,
   options: BenchOptions
 ): Promise<BenchTiming> {
+  if (!Number.isInteger(options.runs) || options.runs < 1)
+    throw new Error(`runs must be a positive integer, not ${options.runs}`);
   const bytes = await (await fetch(url)).arrayBuffer();
-  const steps: number[][] = [[], [], [], [], [], []];
-  let slides = 0;
-  for (let run = 0; run < Math.max(1, options.runs); run++) {
-    const result = await pass(bytes, options);
-    slides = result.slides;
-    result.steps.forEach((ms, i) => steps[i]?.push(ms));
+  const passes: Pass[] = [];
+  for (let run = 0; run < options.runs; run++) {
+    passes.push(await pass(bytes, options));
   }
-  const [open, outline, firstSlide, thumbnails, edit, save] = steps.map(median);
+  const medianOf = (step: (p: Pass) => number | undefined) =>
+    median(passes.flatMap((p) => step(p) ?? []));
+  const edits = passes.flatMap((p) => p.edit ?? []);
   return {
     deck: url,
-    slides,
-    open: open ?? 0,
-    outline: outline ?? 0,
-    firstSlide: firstSlide ?? 0,
-    thumbnails: thumbnails ?? 0,
-    edit: edit ?? 0,
-    save: save ?? 0,
-    firstPaint: (open ?? 0) + (outline ?? 0) + (firstSlide ?? 0),
+    slides: passes[0]?.slides ?? 0,
+    open: medianOf((p) => p.open),
+    outline: medianOf((p) => p.outline),
+    firstSlide: medianOf((p) => p.firstSlide),
+    thumbnails: medianOf((p) => p.thumbnails),
+    edit: edits.length > 0 ? median(edits) : null,
+    save: medianOf((p) => p.save),
+    firstPaint: medianOf((p) => p.firstPaint),
   };
 }
