@@ -163,6 +163,14 @@ enum Mode {
     Recover,
 }
 
+/// Where a recovery runs: the daemon unit's `ExecStartPre`, or the daemon
+/// once its unit has started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    BeforeStart,
+    Serving,
+}
+
 /// The locks an owned transaction holds until it and its rollback end.
 struct Held<LandLock> {
     restart: Option<File>,
@@ -189,13 +197,27 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
         }
     }
 
-    /// Reconcile what an interrupted transaction left, before the daemon
-    /// (and on a fresh boot, the agent) starts. At boot, the selection a
-    /// changed image retired goes and a journaled transaction's selection
-    /// is restored for the agent's first start; any later time the agent is
-    /// restarted on the restored runtime. Another transaction holding the
-    /// lock is left alone.
+    /// Reconcile what an interrupted transaction left, once the daemon
+    /// serves (`guest serve`, before it dials): the agent is restarted on
+    /// the restored runtime. At boot [`Self::recover_before_start`] has
+    /// done it already, so this finds nothing.
     pub async fn recover(&self) {
+        self.recover_at(Stage::Serving).await;
+    }
+
+    /// The daemon unit's `ExecStartPre` (`guest recover-runtime`): at boot,
+    /// before the agent's first start, the selection a changed image
+    /// retired goes and a journaled transaction's selection is restored for
+    /// that start. Any later time (the daemon restarted) it leaves the
+    /// journal to [`Self::recover`]: restarting the agent here would wait
+    /// on the daemon's own start, which the agent's unit is ordered after,
+    /// until the restart's limit.
+    pub async fn recover_before_start(&self) {
+        self.recover_at(Stage::BeforeStart).await;
+    }
+
+    /// Another transaction holding the lock is left alone.
+    async fn recover_at(&self, stage: Stage) {
         let span = tracing::info_span!(
             "teammates.guest.runtime.recover",
             mode = tracing::field::Empty,
@@ -233,6 +255,10 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                 Mode::Recover
             };
             span.record("mode", tracing::field::debug(mode));
+            if mode == Mode::Recover && stage == Stage::BeforeStart {
+                span.record("outcome", "left for the daemon once it serves");
+                return;
+            }
 
             if mode == Mode::Boot {
                 match self.bundles.initialize_image(&self.paths.image_system) {
