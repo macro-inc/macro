@@ -16,4 +16,6 @@ export default {
   missingContact: 'Missing contact',
   missingDatabase: 'Missing database',
   missingCall: 'Missing call',
+  // The list of block commands that opens when you type / in the editor.
+  slashCommands: 'Commands',
 };

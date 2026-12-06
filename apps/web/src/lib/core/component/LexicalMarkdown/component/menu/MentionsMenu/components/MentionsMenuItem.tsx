@@ -14,6 +14,7 @@ import { cn } from '@ui';
 import { createEffect, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { MentionItem } from '../../../../utils/mentionsUtils';
+import { pointerMoved } from '../../pointerMoved';
 import { isBotMentionItem } from '../utils/botMention';
 import {
   getBlockNameFromEntity,
@@ -165,7 +166,9 @@ export function MentionsMenuItem(props: {
         props.itemAction(props.item);
         props.setOpen(false);
       }}
-      on:mousemove={() => props.setIndex(props.index)}
+      on:mousemove={(e) => {
+        if (pointerMoved(e)) props.setIndex(props.index);
+      }}
       aria-disabled={props.offline ? 'true' : undefined}
       data-mention-item={
         props.item.kind === 'entity' ? props.item.bucket : props.item.kind

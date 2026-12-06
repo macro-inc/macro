@@ -124,3 +124,11 @@ write the previous caret back. A tap on the padding must still focus the
 composer on desktop and tablet. Phones never re-focus the composer on a tap,
 so the phone run only checks that the tap lands. Other suites import
 `quick-tap.ts` for the same check (Universal Input's email body).
+
+## Slash menu
+
+`slash-menu.browser.e2e.ts` mounts a document editor and checks the slash
+menu with a hardware keyboard. A pointer resting where a later result appears
+must not take the selection: after the menu opens or filters, Enter runs the
+first result, and only a moving pointer selects a row. Run just this case by
+adding `slash-menu.browser.e2e.ts` to the command above.

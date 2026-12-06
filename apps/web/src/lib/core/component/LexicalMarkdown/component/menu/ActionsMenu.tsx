@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import clickOutside from '@core/directive/clickOutside';
 import { fuzzyFilter } from '@core/util/fuzzy';
@@ -28,6 +29,7 @@ import { availableActions } from '../../plugins/actions/available-actions';
 import type { Action, ActionContext } from '../../plugins/actions/types';
 import { hasPromptBlocks } from '../../plugins/code/prompt-blocks';
 import type { MenuOperations } from '../../shared/inlineMenu';
+import { pointerMoved } from './pointerMoved';
 import { useMenuKeyboardNavigation } from './useMenuKeyboardNavigation';
 
 false && clickOutside;
@@ -92,7 +94,11 @@ function ActionsMenuItem(props: {
         }
         props.setOpen(false);
       }}
-      on:mouseover={() => props.setIndex(props.index)}
+      on:mousemove={(e) => {
+        if (pointerMoved(e)) props.setIndex(props.index);
+      }}
+      role="option"
+      aria-selected={props.selected}
       class={cn('group flex items-center p-1.5 mx-1.5 rounded-md', {
         'bg-ink/5': props.selected,
       })}
@@ -343,6 +349,8 @@ export function ActionMenu(props: {
         >
           <Surface depth={2} hideBorder class="menu-surface rounded-xl py-1.5">
             <div
+              role="listbox"
+              aria-label={t('markdownEditor.slashCommands')}
               class="overflow-y-auto scrollbar-hidden"
               style={{
                 'max-height':

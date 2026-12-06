@@ -23,6 +23,7 @@ import {
   REMOVE_EMOJI_SEARCH_COMMAND,
 } from '../../plugins';
 import type { MenuOperations } from '../../shared/inlineMenu';
+import { pointerMoved } from './pointerMoved';
 import { useMenuKeyboardNavigation } from './useMenuKeyboardNavigation';
 
 false && clickOutside;
@@ -53,7 +54,9 @@ function EmojiItem(props: {
 }) {
   return (
     <div
-      on:mouseover={() => props.setIndex(props.index)}
+      on:mousemove={(e) => {
+        if (pointerMoved(e)) props.setIndex(props.index);
+      }}
       class={cn('group flex items-center px-1.5 py-1 rounded-md', {
         'bg-ink/5': props.selected,
       })}
