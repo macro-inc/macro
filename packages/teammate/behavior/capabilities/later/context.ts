@@ -9,6 +9,7 @@ import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 import { pool } from '../../events/handlers/later.ts';
+import { mentionLinks } from '../chat/links.ts';
 import type { Chat } from '../chat/macro.ts';
 import { answerOnce, type Receipts } from '../chat/receipts.ts';
 import type { Digest } from '../jobs/digest.ts';
@@ -131,16 +132,27 @@ export const laterContext = (
   const post = answeringPost(chat, receipts);
   // Each job's Macro task, as the agent itself (through the relay in a
   // script's process).
+  // (A Macro item the agent wrote as a link shows as a chip there too.)
   const tasks: JobTasks = {
-    create: async (name, markdown) =>
-      (await (await macro()).tasks.create({ name, markdown })).id,
+    create: async (name, markdown) => {
+      const client = await macro();
+      return (
+        await client.tasks.create({
+          name,
+          markdown: mentionLinks(markdown, client.webAppUrl),
+        })
+      ).id;
+    },
     setStatus: async (taskId, status) =>
       (await macro()).tasks.byId(taskId).setStatus(status),
     setPriority: async (taskId, priority) =>
       (await macro()).tasks.byId(taskId).setPriority(priority),
     priority: async (taskId) => (await macro()).tasks.byId(taskId).priority(),
     comment: async (taskId, text) => {
-      await (await macro()).tasks.byId(taskId).comment(text);
+      const client = await macro();
+      await client.tasks
+        .byId(taskId)
+        .comment(mentionLinks(text, client.webAppUrl));
     },
     startTimer: async (taskId) => {
       await (await macro()).tasks.byId(taskId).startTimer();

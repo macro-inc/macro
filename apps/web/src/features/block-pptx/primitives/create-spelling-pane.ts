@@ -55,6 +55,11 @@ export function createSpellingPane(options: SpellingPaneOptions) {
   const [complete, setComplete] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   let start = 0;
+  /**
+   * Whether the latest request to open the pane still stands, while the
+   * dictionary loads: a second F7 during the load replaces the first's.
+   */
+  let wanted: (() => boolean) | undefined;
   const ignoredOnce = new Set<string>();
 
   /** The order of a misspelling's text body on its slide. */
@@ -123,17 +128,31 @@ export function createSpellingPane(options: SpellingPaneOptions) {
     /**
      * Opens the pane and finds the first misspelling from the current slide.
      * `stillWanted` is asked once the dictionary has loaded: a pane opened
-     * meanwhile keeps the slot.
+     * meanwhile keeps the slot, unless F7 asked again after it.
      */
-    start: (stillWanted?: () => boolean) =>
-      step(async () => {
-        await spell.ready();
-        if (stillWanted && !stillWanted()) return;
+    start: (stillWanted: () => boolean = () => true) => {
+      const loading = wanted !== undefined;
+      // Another step is running: the request waits its turn no more than
+      // a button press does.
+      if (busy() && !loading) return Promise.resolve();
+      wanted = stillWanted;
+      // The load already under way consults this request when it ends.
+      if (loading) return Promise.resolve();
+      return step(async () => {
+        let latest: (() => boolean) | undefined;
+        try {
+          await spell.ready();
+        } finally {
+          latest = wanted;
+          wanted = undefined;
+        }
+        if (!latest?.()) return;
         start = session.slideIndex();
         ignoredOnce.clear();
         setOpen(true);
         await advance();
-      }),
+      });
+    },
     close: () => {
       setOpen(false);
       setCurrent(null);

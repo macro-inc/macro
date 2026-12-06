@@ -470,6 +470,21 @@ export type CreatedRoutine = {
 };
 
 /**
+ * One day's spend of one source, by the routine or the routines it created.
+ */
+export type DayUsage = UsageTotals & {
+    /**
+     * The day in the summary's time zone.
+     */
+    day: string;
+    /**
+     * False for the routines it created.
+     */
+    direct: boolean;
+    source: UsageSource;
+};
+
+/**
  * What AI drafted, or why it couldn't.
  */
 export type Draft = (DraftedRoutine & {
@@ -984,6 +999,27 @@ export type LeftName = {
      * The name as the words use it.
      */
     name: string;
+};
+
+/**
+ * One routine's spend in the routines list, the routines it created
+ * included.
+ */
+export type ListedRoutineUsage = UsageTotals & {
+    /**
+     * Whether the routine spent more, or has more sub-routines, than one
+     * list read covers: the totals are a lower bound.
+     */
+    partial: boolean;
+    routineId: string;
+};
+
+/**
+ * Spend on one model through one feature.
+ */
+export type ModelUsage = UsageTotals & {
+    feature: string;
+    model: string;
 };
 
 /**
@@ -1759,6 +1795,81 @@ export type RoutineTrigger = {
 export type RoutineTriggers = Array<RoutineTrigger>;
 
 /**
+ * A routine's spend over a window, the routines it created included.
+ */
+export type RoutineUsageSummary = {
+    days: Array<DayUsage>;
+    /**
+     * The window read, after clamping to the routine's life and, when
+     * `shortened`, to the part read in full.
+     */
+    from: string;
+    models: Array<ModelUsage>;
+    /**
+     * Whether the routine has more sub-routines than one read covers, so
+     * some of their Ask AI turns may be missing: the totals are a lower
+     * bound.
+     */
+    partial: boolean;
+    /**
+     * The routine and each routine it created that spent in the window,
+     * deleted ones included.
+     */
+    routines: Array<RoutineUsageTotal>;
+    /**
+     * The routine's own runs, heaviest first, at most [`MAX_SUMMARY_RUNS`].
+     */
+    runs: Array<RunTotal>;
+    /**
+     * Whether lighter runs past [`MAX_SUMMARY_RUNS`] were left out.
+     */
+    runsTruncated: boolean;
+    /**
+     * Whether the routine spent more in the window asked for than one read
+     * covers, so `from` starts later: at the local midnight from which
+     * every call was read.
+     */
+    shortened: boolean;
+    steps: Array<StepUsage>;
+    to: string;
+    /**
+     * Everything, the routines it created included.
+     */
+    total: UsageTotals;
+};
+
+/**
+ * One routine's spend: the routine itself or one of the routines it created.
+ */
+export type RoutineUsageTotal = UsageTotals & {
+    routineId: string;
+};
+
+/**
+ * What each of an owner's routines spent since a time, the routines each
+ * created included.
+ */
+export type RoutinesUsage = {
+    /**
+     * Each asked-for routine the caller owns that spent; others are left out.
+     */
+    routines: Array<ListedRoutineUsage>;
+    /**
+     * The time asked for, no earlier than [`LIST_WINDOW`] ago.
+     */
+    since: string;
+};
+
+/**
+ * The routines to read, at most 50 distinct ids, and since when: no
+ * earlier than 31 days ago.
+ */
+export type RoutinesUsageRequest = {
+    routines: Array<string>;
+    since: string;
+};
+
+/**
  * What the run page says about a run: what started it, when it counts as
  * happening, and since when.
  */
@@ -1835,6 +1946,62 @@ export type RunStart = {
  * A run's state without its data: how it is stored and served.
  */
 export type RunStateName = 'starting' | 'running' | 'waiting' | 'stopping' | 'cancelling' | 'finished' | 'failed' | 'cancelled';
+
+/**
+ * One of the routine's own runs in the window.
+ */
+export type RunTotal = UsageTotals & {
+    runId: string;
+};
+
+/**
+ * What one run spent.
+ */
+export type RunUsage = {
+    /**
+     * Chat in the run's conversation after it ended; not in `total`. A
+     * session is read in time order, so when it holds more than one read
+     * covers, this is what is cut: a lower bound.
+     */
+    followUp: UsageTotals;
+    /**
+     * Whether the run made more calls on one path than one read covers:
+     * its totals are then a lower bound.
+     */
+    partial: boolean;
+    /**
+     * `total` by source, feature, model and step, dearest first.
+     */
+    parts: Array<RunUsagePart>;
+    runId: string;
+    /**
+     * The run's own calls.
+     */
+    total: UsageTotals;
+};
+
+/**
+ * One run's calls of one source, feature, model and step.
+ */
+export type RunUsagePart = UsageTotals & {
+    /**
+     * The `ai_usage` feature the calls were recorded under.
+     */
+    feature: string;
+    model: string;
+    source: UsageSource;
+    /**
+     * The program step's index, for code calls.
+     */
+    step?: number | null;
+};
+
+/**
+ * The runs to read, at most 100 distinct ids; a repeated id is read once.
+ */
+export type RunUsageRequest = {
+    runs: Array<string>;
+};
 
 /**
  * Whether a routine's runs are listed in Home and the Agents list. Routines
@@ -2056,6 +2223,22 @@ export type StepTitle = {
      * Its title; empty when it has none.
      */
     title: string;
+};
+
+/**
+ * A routine's spend of one source at one step.
+ */
+export type StepUsage = UsageTotals & {
+    routineId: string;
+    /**
+     * Runs with at least one such call.
+     */
+    runs: number;
+    source: UsageSource;
+    /**
+     * The program step's index, for code calls.
+     */
+    step?: number | null;
 };
 
 /**
@@ -2553,6 +2736,39 @@ export type UnusableKnob = {
  * How an upgrade went.
  */
 export type UpgradeOutcome = 'running' | 'checked' | 'rewritten' | 'needs_update';
+
+/**
+ * Where a call's spend came from.
+ */
+export type UsageSource = 'ask_ai' | 'code' | 'condition' | 'sdk_upgrade';
+
+/**
+ * Spend and tokens summed over some calls.
+ */
+export type UsageTotals = {
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    calls: number;
+    /**
+     * Provider cost of every call, in micro-dollars.
+     */
+    costMicros: number;
+    /**
+     * The part that counts toward the plan's allowance.
+     */
+    countedCostMicros: number;
+    inputTokens: number;
+    outputTokens: number;
+    /**
+     * The part paid through an agent's own API key.
+     */
+    ownKeyCostMicros: number;
+    /**
+     * Calls recorded before their model had a price, priced at billing's
+     * fallback rate.
+     */
+    unpricedCalls: number;
+};
 
 /**
  * How a variable is filled when someone activates the template.
@@ -3059,6 +3275,30 @@ export type RetireRoutineSuggestionResponses = {
 
 export type RetireRoutineSuggestionResponse = RetireRoutineSuggestionResponses[keyof RetireRoutineSuggestionResponses];
 
+export type ListScheduledActionsUsageData = {
+    body: RoutinesUsageRequest;
+    path?: never;
+    query?: never;
+    url: '/scheduled-actions/usage';
+};
+
+export type ListScheduledActionsUsageErrors = {
+    400: string;
+    401: string;
+    500: string;
+};
+
+export type ListScheduledActionsUsageError = ListScheduledActionsUsageErrors[keyof ListScheduledActionsUsageErrors];
+
+export type ListScheduledActionsUsageResponses = {
+    /**
+     * Routines the caller doesn't own are left out
+     */
+    200: RoutinesUsage;
+};
+
+export type ListScheduledActionsUsageResponse = ListScheduledActionsUsageResponses[keyof ListScheduledActionsUsageResponses];
+
 export type DeleteScheduledActionData = {
     body?: never;
     path: {
@@ -3333,6 +3573,42 @@ export type ListScheduledActionHistoryResponses = {
 
 export type ListScheduledActionHistoryResponse = ListScheduledActionHistoryResponses[keyof ListScheduledActionHistoryResponses];
 
+export type GetScheduledActionRunUsageData = {
+    body: RunUsageRequest;
+    path: {
+        /**
+         * ID of the routine
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/runs/usage';
+};
+
+export type GetScheduledActionRunUsageErrors = {
+    400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
+    401: string;
+    /**
+     * No such routine
+     */
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionRunUsageError = GetScheduledActionRunUsageErrors[keyof GetScheduledActionRunUsageErrors];
+
+export type GetScheduledActionRunUsageResponses = {
+    /**
+     * Each distinct run asked for, in the order first asked
+     */
+    200: Array<RunUsage>;
+};
+
+export type GetScheduledActionRunUsageResponse = GetScheduledActionRunUsageResponses[keyof GetScheduledActionRunUsageResponses];
+
 export type StopScheduledActionRunData = {
     body?: never;
     path: {
@@ -3507,6 +3783,52 @@ export type ListScheduledActionUnusableItemsResponses = {
 };
 
 export type ListScheduledActionUnusableItemsResponse = ListScheduledActionUnusableItemsResponses[keyof ListScheduledActionUnusableItemsResponses];
+
+export type GetScheduledActionUsageData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the routine
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Start of the window; the routine's creation when absent.
+         */
+        from?: string;
+        /**
+         * End of the window, exclusive; now when absent.
+         */
+        to?: string;
+        /**
+         * IANA time zone the days are counted in; UTC when absent.
+         */
+        timeZone?: string;
+    };
+    url: '/scheduled-actions/{id}/usage';
+};
+
+export type GetScheduledActionUsageErrors = {
+    400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
+    401: string;
+    /**
+     * No such routine
+     */
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionUsageError = GetScheduledActionUsageErrors[keyof GetScheduledActionUsageErrors];
+
+export type GetScheduledActionUsageResponses = {
+    200: RoutineUsageSummary;
+};
+
+export type GetScheduledActionUsageResponse = GetScheduledActionUsageResponses[keyof GetScheduledActionUsageResponses];
 
 export type ListSuggestionsData = {
     body?: never;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listedInChat } from './teammate-dms';
+import { dmPartnerId, listedInChat } from './teammate-dms';
 
 const VIEWER = 'macro|me@example.com';
 const TEAMMATE = 'macro|ada@example.test';
@@ -56,5 +56,43 @@ describe('listedInChat', () => {
         { ...partners, viewerId: TEAMMATE }
       )
     ).toBe(true);
+  });
+});
+
+describe('dmPartnerId', () => {
+  it('names the other person in the viewer’s 1:1 DM', () => {
+    expect(
+      dmPartnerId(
+        { channelType: 'direct_message', participantIds: [VIEWER, TEAMMATE] },
+        VIEWER
+      )
+    ).toBe(TEAMMATE);
+  });
+
+  it('names no one in a two-person channel that is not a DM', () => {
+    expect(
+      dmPartnerId(
+        { channelType: 'private', participantIds: [VIEWER, TEAMMATE] },
+        VIEWER
+      )
+    ).toBeUndefined();
+  });
+
+  it('names no one without exactly the viewer and one other', () => {
+    expect(
+      dmPartnerId(
+        {
+          channelType: 'direct_message',
+          participantIds: [VIEWER, TEAMMATE, PERSON],
+        },
+        VIEWER
+      )
+    ).toBeUndefined();
+    expect(
+      dmPartnerId(
+        { channelType: 'direct_message', participantIds: [TEAMMATE, PERSON] },
+        VIEWER
+      )
+    ).toBeUndefined();
   });
 });

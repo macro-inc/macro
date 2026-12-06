@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { fill } from '../prompt/fill.ts';
 import sectionText from './settings.md' with { type: 'text' };
+import { MacroUserId } from './user-id.ts';
 
 /**
  * What makes this agent this agent and no other, apart from its secrets: who
  * it is in Macro, who owns it, and the name it commits under. It is a file in
  * the repository, `agent.json`, written when the agent is invited and its own to
  * change, e.g. when its owner gives it a name. The model and reasoning live
- * in `config/models.json`.
+ * in `config/models.json`; the owner's time zone is Macro's
+ * (`context/owner-time-zone.ts`), so an old `timeZone` key is ignored.
  *
  * A key it doesn't know is ignored and reported (`parseSettings`), never a
  * reason not to start: the template a new agent's `agent.json` is rendered
@@ -16,14 +18,12 @@ import sectionText from './settings.md' with { type: 'text' };
  */
 export const Settings = z.object({
   /** The owner's Macro id, e.g. `macro|you@example.com`. Only this id gives orders. */
-  owner: z.string().startsWith('macro|'),
+  owner: MacroUserId,
   /** The agent's own Macro id: the account its API key belongs to. */
-  me: z.string().startsWith('macro|'),
+  me: MacroUserId,
   /** The name and email the agent commits under. The name is also what it answers to on a call. */
   name: z.string().min(1),
   email: z.string().min(1),
-  /** The zone a wall-clock time means: the owner's day, not the machine's. An IANA zone. */
-  timeZone: z.string().min(1),
   /** The most one run may spend, in USD; 5 if unset (`behavior/agent/budget.ts`). */
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */

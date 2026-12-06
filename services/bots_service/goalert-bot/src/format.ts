@@ -4,7 +4,12 @@ import {
   type RichMessage,
   toBody,
 } from '../../../../packages/sdk/src/mentions';
-import type { AlertPayload, AlertStatusPayload } from './goalert';
+import type {
+  AlertBundlePayload,
+  AlertPayload,
+  AlertStatusPayload,
+} from './goalert';
+import type { UnacknowledgedAlerts } from './goalert-api';
 
 const MAX_DESCRIPTION_CHARS = 300;
 
@@ -229,14 +234,51 @@ export function statusPost(payload: AlertStatusPayload): RichMessage {
   return toBody(`${parts.join(' · ')}`);
 }
 
-export function alertBundlePost(payload: {
-  ServiceName: string;
-  Count: number;
-  GoAlertURL: string;
-}): RichMessage {
-  const page = isPage(payload.ServiceName);
-  const line = `${page ? '🚨 **PAGE**' : '🔔'} · ${payload.Count} alerts on ${payload.ServiceName} · ${markdownLinks([['Acknowledge', payload.GoAlertURL]])}`;
-  return page ? msg`${line} ${here}` : toBody(`${line}`);
+/** `14:05 UTC`: when a count or list was read. */
+function utcTime(at: Date): string {
+  return `${at.toISOString().slice(11, 16)} UTC`;
+}
+
+/**
+ * A paging service's bundle: GoAlert's count of its unacknowledged alerts,
+ * with `here`. GoAlert names no member, so a thread reply lists them.
+ */
+export function pageBundlePost(
+  payload: Pick<AlertBundlePayload, 'ServiceName' | 'Count' | 'GoAlertURL'>
+): RichMessage {
+  const line = `🚨 **PAGE** · **${payload.Count} unacknowledged alerts on ${payload.ServiceName}** · ${markdownLinks([['Acknowledge', payload.GoAlertURL]])}`;
+  return msg`${line} ${here}`;
+}
+
+/** The one message a non-paging service keeps, edited on each bundle. */
+export function notifySummaryPost(
+  payload: Pick<AlertBundlePayload, 'ServiceName' | 'Count' | 'GoAlertURL'>,
+  at: Date
+): RichMessage {
+  return toBody(
+    `🔔 · **${payload.Count} unacknowledged alerts on ${payload.ServiceName}** · as of ${utcTime(at)} · ${markdownLinks([['Open', payload.GoAlertURL]])}`
+  );
+}
+
+/** The thread reply naming a page bundle's alerts, newest first. */
+export function unacknowledgedReply(
+  found: UnacknowledgedAlerts,
+  serviceUrl: string,
+  at: Date
+): RichMessage {
+  const lines = [`Unacknowledged as of ${utcTime(at)}:`];
+  for (const alert of found.alerts) {
+    lines.push(
+      `- ${alertTitle(alert.summary)} · [#${alert.alertId}](${alert.url})`
+    );
+  }
+  if (found.alerts.length === 0) {
+    lines.push('None now: they were acknowledged or closed.');
+  }
+  if (found.more) {
+    lines.push(`More on ${markdownLinks([['the service', serviceUrl]])}`);
+  }
+  return toBody(lines.join('\n'));
 }
 
 export function alertStatusBundlePost(payload: {

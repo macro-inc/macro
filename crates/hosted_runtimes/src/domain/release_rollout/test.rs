@@ -21,6 +21,7 @@ fn attempt(n: u128, outcome: RuntimeUpdateOutcome, deferred: bool) -> RolloutAtt
         back_online_at: None,
         deferred,
         superseded: false,
+        before_image: false,
     }
 }
 
@@ -41,5 +42,54 @@ fn three_guest_refusals_in_a_row_exclude_a_computer() {
     assert_eq!(
         exclusion(&[&busy, &incompatible]),
         Some(Exclusion::Incompatible)
+    );
+}
+
+#[test]
+fn refusals_before_the_computers_current_image_do_not_count() {
+    let old = RolloutAttempt {
+        before_image: true,
+        ..attempt(1, RuntimeUpdateOutcome::Refused, false)
+    };
+    let refused = attempt(2, RuntimeUpdateOutcome::Refused, false);
+
+    // Three refusals by the old image's runtime: the new image gets its tries.
+    assert_eq!(exclusion(&[&old, &old, &old]), None);
+    assert_eq!(exclusion(&[&old, &old, &refused, &refused]), None);
+    assert_eq!(
+        exclusion(&[&old, &refused, &refused, &refused]),
+        Some(Exclusion::Refused)
+    );
+    // Nor do they back the new image off: it stands as never tried.
+    assert_eq!(
+        standing(false, &[&old, &old, &old], chrono::Utc::now()),
+        Standing::Unstarted
+    );
+}
+
+#[test]
+fn an_abandoned_update_is_neither_a_try_nor_applied() {
+    let refused = attempt(1, RuntimeUpdateOutcome::Refused, false);
+    let abandoned = RolloutAttempt {
+        finished_at: Some(chrono::Utc::now()),
+        ..attempt(2, RuntimeUpdateOutcome::Abandoned, false)
+    };
+
+    assert_eq!(Disposition::of(&abandoned), Some(Disposition::Deferred));
+    // It neither breaks a run of refusals nor counts as one.
+    assert_eq!(
+        exclusion(&[&refused, &abandoned, &refused, &refused]),
+        Some(Exclusion::Refused)
+    );
+    assert_eq!(exclusion(&[&abandoned, &abandoned, &abandoned]), None);
+    // The computer is not done: it is tried again after a backoff.
+    let now = chrono::Utc::now();
+    assert!(matches!(
+        standing(false, &[&abandoned], now),
+        Standing::Waiting(_)
+    ));
+    assert_eq!(
+        standing(false, &[&abandoned], now + Duration::minutes(6)),
+        Standing::Due
     );
 }
