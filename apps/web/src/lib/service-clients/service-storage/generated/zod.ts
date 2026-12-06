@@ -93123,6 +93123,25 @@ export const applyProjectTemplateResponse = zod
         'Whether the project exists; incomplete attempts retain this same identity.'
       ),
     projectId: zod.uuid().describe('Stable project ID.'),
+    skippedAgents: zod
+      .array(
+        zod
+          .object({
+            agent: zod.string().describe('The agent left off, `bot|<uuid>`.'),
+            taskId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "The starter task it was for; absent for the project's own agent."
+              ),
+          })
+          .describe(
+            "An agent the template names that the applier may not put to work (another\nperson's private agent, a team's they aren't in, a deleted one), left off\nso the rest of the project is still created."
+          )
+      )
+      .describe(
+        'Agents the template names that were left off because the applier may\nnot use them; the project and its tasks are created without them.'
+      ),
     state: zod
       .enum(['complete', 'partial_failure'])
       .describe('Result state for one application attempt.'),

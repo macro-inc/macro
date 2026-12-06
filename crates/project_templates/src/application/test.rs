@@ -317,11 +317,32 @@ fn agent_written(input: &CreateInitiativeRequest) -> Vec<String> {
         .collect()
 }
 
-async fn prepared(template: &ProjectTemplate, request: ApplyRequest) -> Snapshot {
-    Service::new(&Unused, &Unused, &Unused)
+/// The agents the applier may use; every other agent is someone else's.
+struct Usable(&'static [&'static str]);
+
+impl Agents for Usable {
+    type Err = UnusedPort;
+    async fn usable(&self, user: &str, agent: &BotIdStr<'static>) -> Result<bool, UnusedPort> {
+        assert_eq!(user, "macro|ana@example.com");
+        Ok(self.0.contains(&agent.as_ref()))
+    }
+}
+
+const EVERY_AGENT: Usable = Usable(&[PROJECT_AGENT, TASK_AGENT]);
+
+async fn prepared_with(
+    agents: &Usable,
+    template: &ProjectTemplate,
+    request: ApplyRequest,
+) -> Snapshot {
+    Service::new(&Unused, &Unused, &Unused, agents)
         .prepare("macro|ana@example.com", template, request, false)
         .await
         .unwrap()
+}
+
+async fn prepared(template: &ProjectTemplate, request: ApplyRequest) -> Snapshot {
+    prepared_with(&EVERY_AGENT, template, request).await
 }
 
 #[tokio::test]
@@ -407,4 +428,69 @@ fn a_plan_stored_before_agents_reads_without_one() {
 
 fn application_agent(id: &str) -> SetPropertyValue {
     agent_value(&agent(id))
+}
+
+#[tokio::test]
+async fn agents_the_applier_may_not_use_are_left_off_and_reported() {
+    let template = template(Some(agent(PROJECT_AGENT)));
+    let snapshot = prepared_with(
+        &Usable(&[]),
+        &template,
+        request(CreateInitiativeRequest::default(), Vec::new()),
+    )
+    .await;
+    assert!(agent_written(&snapshot.project.input).is_empty());
+    assert!(snapshot.tasks.iter().all(|task| task.agent.is_none()));
+    assert_eq!(
+        snapshot.skipped_agents,
+        [
+            SkippedAgent {
+                agent: PROJECT_AGENT.into(),
+                task_id: None,
+            },
+            SkippedAgent {
+                agent: TASK_AGENT.into(),
+                task_id: Some(snapshot.tasks[0].id),
+            },
+        ]
+    );
+
+    // Only the one the applier may not use is left off.
+    let snapshot = prepared_with(
+        &Usable(&[TASK_AGENT]),
+        &template,
+        request(CreateInitiativeRequest::default(), Vec::new()),
+    )
+    .await;
+    assert!(agent_written(&snapshot.project.input).is_empty());
+    assert_eq!(
+        snapshot.tasks[0].agent.as_ref().map(ToString::to_string),
+        Some(TASK_AGENT.to_owned())
+    );
+    assert_eq!(
+        snapshot.skipped_agents,
+        [SkippedAgent {
+            agent: PROJECT_AGENT.into(),
+            task_id: None,
+        }]
+    );
+}
+
+#[test]
+fn a_plan_stored_before_skipped_agents_reads_with_none() {
+    let stored = serde_json::json!({
+        "user": "macro|ana@example.com",
+        "request": request(CreateInitiativeRequest::default(), Vec::new()),
+        "project": {
+            "id": Uuid::nil(),
+            "input": CreateInitiativeRequest::default(),
+            "start": null,
+            "due": null,
+        },
+        "tasks": [],
+        "project_created": false,
+        "completed_tasks": [],
+    });
+    let read: Snapshot = serde_json::from_value(stored).unwrap();
+    assert!(read.skipped_agents.is_empty());
 }

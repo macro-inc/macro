@@ -55,6 +55,35 @@ impl TaskConfigurations for Configurations {
     }
 }
 
+/// The bots domain's answer to which agents the applier may put to work.
+struct ApplierAgents(
+    bots::outbound::agent_eligibility::BotRepoAgentEligibility<
+        bots::outbound::pg_bots_repo::PgBotsRepo,
+    >,
+);
+
+impl application::Agents for ApplierAgents {
+    type Err = std::io::Error;
+
+    async fn usable(
+        &self,
+        user: &str,
+        agent: &bot_id::BotIdStr<'static>,
+    ) -> Result<bool, Self::Err> {
+        use macro_user_id::cowlike::CowLike;
+        use properties::{AgentEligibility, AgentEligibilityVerdict};
+        let setter = macro_user_id::user_id::MacroUserIdStr::parse_from_str(user)
+            .map_err(|error| std::io::Error::other(error.to_string()))?
+            .into_owned();
+        let verdict = self
+            .0
+            .eligibility(Some(&setter), agent.bot_id())
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        Ok(verdict == AgentEligibilityVerdict::Eligible)
+    }
+}
+
 struct ProjectEntities<'a> {
     initiative: &'a InitiativeServiceType,
     documents: &'a DocumentsState,
@@ -263,7 +292,12 @@ pub async fn apply(
         zone,
     };
     let attribution = Attribution::from(principal);
-    let application = application::Service::new(repository, &configurations, &entities);
+    let agents = ApplierAgents(
+        bots::outbound::agent_eligibility::BotRepoAgentEligibility::new(
+            bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+        ),
+    );
+    let application = application::Service::new(repository, &configurations, &entities, &agents);
     match application
         .resume(user.as_ref(), request.clone(), &attribution)
         .await

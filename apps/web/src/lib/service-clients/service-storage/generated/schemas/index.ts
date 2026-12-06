@@ -3271,6 +3271,8 @@ export * from './shortIdResponse';
 export * from './simpleMention';
 export * from './skillDescriptionBody';
 export * from './skillDescriptionBodyDescription';
+export * from './skippedAgent';
+export * from './skippedAgentTaskId';
 export * from './skippedCell';
 export * from './skippedCellBy';
 export * from './skippedImportRecord';

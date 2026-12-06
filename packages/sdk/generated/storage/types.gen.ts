@@ -1696,6 +1696,11 @@ export type ApplyResponse = {
      */
     projectId: string;
     /**
+     * Agents the template names that were left off because the applier may
+     * not use them; the project and its tasks are created without them.
+     */
+    skippedAgents: Array<SkippedAgent>;
+    /**
      * Current state.
      */
     state: ApplyState;
@@ -24094,6 +24099,22 @@ export type SkillDescriptionBody = {
      * skill created before descriptions existed.
      */
     description?: string | null;
+};
+
+/**
+ * An agent the template names that the applier may not put to work (another
+ * person's private agent, a team's they aren't in, a deleted one), left off
+ * so the rest of the project is still created.
+ */
+export type SkippedAgent = {
+    /**
+     * The agent left off, `bot|<uuid>`.
+     */
+    agent: string;
+    /**
+     * The starter task it was for; absent for the project's own agent.
+     */
+    taskId?: string | null;
 };
 
 /**

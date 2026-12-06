@@ -4,7 +4,9 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { ApplyState } from './applyState';
+import type { SkippedAgent } from './skippedAgent';
 
 /**
  * Progress returned even when the entity port fails.
@@ -21,6 +23,9 @@ export interface ApplyResponse {
   projectCreated: boolean;
   /** Stable project ID. */
   projectId: string;
+  /** Agents the template names that were left off because the applier may
+not use them; the project and its tasks are created without them. */
+  skippedAgents: SkippedAgent[];
   /** Current state. */
   state: ApplyState;
   /** Admitted revision to retain across retries, even after the template changes or is deleted. */
