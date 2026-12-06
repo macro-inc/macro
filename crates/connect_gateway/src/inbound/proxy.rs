@@ -1,4 +1,6 @@
-use std::time::Instant;
+//! The gateway's handler: the HTTP mechanics around [`GatewayService::proxy`].
+
+use std::{sync::Arc, time::Instant};
 
 use axum::{
     Json,
@@ -9,52 +11,32 @@ use axum::{
 };
 use bytes::Bytes;
 use connect_client::wire::McpErrorResponse;
-use connect_registry::{Connector, Status};
 use futures::StreamExt as _;
 use uuid::Uuid;
 
 use connect_core::domain::Error;
 
-use super::GatewayState;
+use super::ApiConnectors;
+use crate::{
+    domain::{
+        ForwardBody, GatewayService, McpMethod, McpRequest, ProxyError, RETRY_BODY_LIMIT, Route,
+        negotiation::{LATEST_WITH_INITIALIZE, negotiable_initialize},
+    },
+    outbound::{ForwardedRequest, VendorAnswer, VendorMcp},
+};
 
 mod headers;
 
-/// The largest request body the gateway keeps to send again after a refresh.
-pub const RETRY_BODY_LIMIT: usize = 1024 * 1024;
-
-/// The newest protocol version that still opens with `initialize`.
-const LATEST_WITH_INITIALIZE: &str = "2025-11-25";
-/// The first version without it: there the lifecycle is `server/discover`
-/// and per-request metadata.
-const FIRST_WITHOUT_INITIALIZE: &str = "2026-07-28";
 const PROTOCOL_VERSION: HeaderName = HeaderName::from_static("mcp-protocol-version");
 
-/// An `initialize` that asks for a version without the handshake, asked for
-/// [`LATEST_WITH_INITIALIZE`] instead. `None` for every other body. The only
-/// change the gateway makes to what a client says: everything else, body and
-/// headers, passes as sent but for [`headers`]' deny lists.
-///
-/// rmcp 3.9's default client sends exactly this, and a vendor that knows
-/// 2026-07-28 refuses it instead of negotiating down (dev, 2026-11-12: Google
-/// "Method not supported", Datadog "unsupported protocol version", Zendesk
-/// 400 on the header, GitHub ends the session). The spec's answer to a
-/// version a server can't open with is the newest one it can, so the gateway
-/// asks the vendor for that; the vendor's answer tells the client where the
-/// session is.
-fn negotiable_initialize(body: &[u8]) -> Option<Bytes> {
-    let mut value = serde_json::from_slice::<serde_json::Value>(body).ok()?;
-    if value.get("method")?.as_str()? != "initialize" {
-        return None;
-    }
-    let version = value.get_mut("params")?.get_mut("protocolVersion")?;
-    // Versions are dates, so they order as text.
-    if version.as_str()? < FIRST_WITHOUT_INITIALIZE {
-        return None;
-    }
-    *version = LATEST_WITH_INITIALIZE.into();
-    serde_json::to_vec(&value).ok().map(Bytes::from)
+/// The handler's state: the gateway's service, and Connect's own servers.
+#[derive(Clone)]
+pub(super) struct ProxyState {
+    pub(super) gateway: Arc<GatewayService<VendorMcp>>,
+    pub(super) api_connectors: Arc<dyn ApiConnectors>,
 }
 
+/// The gateway's own error answer: `{error, app_id}` with `status`.
 pub fn error(status: StatusCode, code: &'static str, app_id: &str) -> Response {
     (
         status,
@@ -66,6 +48,8 @@ pub fn error(status: StatusCode, code: &'static str, app_id: &str) -> Response {
         .into_response()
 }
 
+/// A connections error as the gateway answers it: 404 `not_found`, 409
+/// `needs_reauth`, 502 `oauth_failed`, else 500 `internal_error`.
 pub fn domain_error(error_value: Error, app_id: &str) -> Response {
     match error_value {
         Error::NotFound => error(StatusCode::NOT_FOUND, "not_found", app_id),
@@ -76,7 +60,9 @@ pub fn domain_error(error_value: Error, app_id: &str) -> Response {
     }
 }
 
-async fn request_body(body: Body) -> Result<(reqwest::Body, Option<Bytes>), axum::Error> {
+/// The body as the policy takes it: whole up to [`RETRY_BODY_LIMIT`], else
+/// what was read so far and the rest as one stream.
+async fn request_body(body: Body) -> Result<ForwardBody<reqwest::Body>, axum::Error> {
     let mut stream = body.into_data_stream();
     let mut prefix = Vec::new();
     while let Some(chunk) = stream.next().await {
@@ -89,12 +75,21 @@ async fn request_body(body: Body) -> Result<(reqwest::Body, Option<Bytes>), axum
                     yield next;
                 }
             };
-            return Ok((reqwest::Body::wrap_stream(body), None));
+            return Ok(ForwardBody::Streaming(reqwest::Body::wrap_stream(body)));
         }
         prefix.extend_from_slice(&chunk);
     }
-    let bytes = Bytes::from(prefix);
-    Ok((reqwest::Body::from(bytes.clone()), Some(bytes)))
+    Ok(ForwardBody::Replayable(Bytes::from(prefix)))
+}
+
+/// The route takes POST, GET and DELETE; axum routes HEAD with GET, and it
+/// goes to the vendor as HEAD, like a GET to the policy.
+fn mcp_method(method: &Method) -> McpMethod {
+    match *method {
+        Method::POST => McpMethod::Post,
+        Method::DELETE => McpMethod::Delete,
+        _ => McpMethod::Get,
+    }
 }
 
 #[utoipa::path(
@@ -114,35 +109,36 @@ async fn request_body(body: Body) -> Result<(reqwest::Body, Option<Bytes>), axum
 #[tracing::instrument(
     name = "connect.mcp.proxy",
     skip_all,
-    fields(customer_id = %customer_id, app_id = %connect_core::domain::models::log_app_id(&app_id), method, vendor_status, refresh_retry, bytes, time_to_first_byte_ms)
+    fields(customer_id = %customer_id, app_id = %connect_core::domain::models::log_app_id(&app_id), route, method, vendor_status, refresh_retry, bytes, time_to_first_byte_ms)
 )]
 pub async fn proxy(
-    State(state): State<GatewayState>,
+    State(state): State<ProxyState>,
     Extension(customer_id): Extension<Uuid>,
     Path((user_id, app_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    if state.apps.iter().any(|app| {
-        app.id.as_str() == app_id && app.status == Status::Live && app.connector == Connector::Api
-    }) {
+    let span = tracing::Span::current();
+    let route = state.gateway.route(&app_id);
+    span.record("route", <&str>::from(route));
+    if route == Route::ApiConnector {
         return state
             .api_connectors
             .serve(customer_id, &user_id, &app_id, request)
             .await;
     }
-    let mcp_url = match state.grants.mcp_url(customer_id, &user_id, &app_id).await {
+    let mcp_url = match state.gateway.mcp_url(customer_id, &user_id, &app_id).await {
         Ok(url) => url,
         Err(error_value) => return domain_error(error_value, &app_id),
     };
-    let span = tracing::Span::current();
-    let (parts, body) = request.into_parts();
-    let (mut outbound_body, mut replay) = match request_body(body).await {
+    let (mut parts, body) = request.into_parts();
+    let method = mcp_method(&parts.method);
+    let mut body = match request_body(body).await {
         Ok(body) => body,
         Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_body", &app_id),
     };
-    let mut parts = parts;
-    if parts.method == Method::POST
-        && let Some(bytes) = replay.as_deref().and_then(negotiable_initialize)
+    if method == McpMethod::Post
+        && let ForwardBody::Replayable(bytes) = &body
+        && let Some(negotiated) = negotiable_initialize(bytes)
     {
         if parts.headers.contains_key(&PROTOCOL_VERSION) {
             parts.headers.insert(
@@ -150,122 +146,31 @@ pub async fn proxy(
                 header::HeaderValue::from_static(LATEST_WITH_INITIALIZE),
             );
         }
-        outbound_body = reqwest::Body::from(bytes.clone());
-        replay = Some(bytes);
+        body = ForwardBody::Replayable(negotiated);
     }
-    // The tool a `tools/call` names, for the connect funnel's first tool call.
-    let mut tool_call = None;
-    if parts.method == Method::POST
-        && let Some(bytes) = &replay
-        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes)
-        && let Some(method) = value.get("method").and_then(serde_json::Value::as_str)
-    {
-        span.record("method", method);
-        if method == "tools/call" {
-            tool_call = Some(
-                value["params"]["name"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            );
-        }
-    }
-    let grant = match state.grants.mcp_grant(customer_id, &user_id, &app_id).await {
-        Ok(grant) => grant,
-        Err(error_value) => return domain_error(error_value, &app_id),
+    let mut headers = HeaderMap::new();
+    headers::forward_request(&parts.headers, &mut headers);
+    let request = McpRequest {
+        method,
+        forwarded: ForwardedRequest {
+            method: parts.method,
+            headers,
+        },
+        body,
     };
-    let mut token = grant;
-    let mut retried = false;
-    let mut outbound_body = Some(outbound_body);
-    loop {
-        let mut headers = HeaderMap::new();
-        headers::forward_request(&parts.headers, &mut headers);
-        let Some(body) = outbound_body.take() else {
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", &app_id);
-        };
-        let started = Instant::now();
-        let response = state
-            .mcp_http
-            .send(
-                parts.method.clone(),
-                &mcp_url,
-                headers,
-                &token.access_token,
-                body,
-            )
-            .await;
-        let response = match response {
-            Ok(response) => response,
-            Err(_) => {
-                span.record("refresh_retry", "vendor_error");
-                return error(StatusCode::BAD_GATEWAY, "vendor_error", &app_id);
-            }
-        };
-        span.record("vendor_status", response.status().as_u16());
-        // Ending a session is not worth a token: a vendor that refuses DELETE
-        // with 401 (Coda does) would otherwise cost a refresh, and a 502, for
-        // every session a client closes. Its answer goes back as it is.
-        let ending_session = parts.method == Method::DELETE;
-        if response.status() == StatusCode::UNAUTHORIZED && !ending_session {
-            match state
-                .grants
-                .recover_vendor_unauthorized(
-                    customer_id,
-                    &user_id,
-                    &app_id,
-                    &token.access_token,
-                    replay.is_some(),
-                    retried,
-                )
-                .await
-            {
-                Ok(Some(grant)) => {
-                    retried = true;
-                    token = grant;
-                    if let Some(bytes) = &replay {
-                        outbound_body = Some(reqwest::Body::from(bytes.clone()));
-                    }
-                    continue;
-                }
-                Ok(None) => {}
-                Err(error_value) => {
-                    span.record(
-                        "refresh_retry",
-                        if retried {
-                            "second_401"
-                        } else {
-                            "refresh_failed"
-                        },
-                    );
-                    return domain_error(error_value, &app_id);
-                }
-            }
+    match state
+        .gateway
+        .proxy(customer_id, &user_id, &app_id, &mcp_url, request)
+        .await
+    {
+        Ok(VendorAnswer { response, sent_at }) => stream_response(response, span, sent_at, &app_id),
+        Err(ProxyError::Domain(error_value)) => domain_error(error_value, &app_id),
+        Err(ProxyError::VendorUnreachable) => {
+            error(StatusCode::BAD_GATEWAY, "vendor_error", &app_id)
         }
-        span.record(
-            "refresh_retry",
-            if retried {
-                "success"
-            } else if ending_session {
-                "none"
-            } else if response.status() == StatusCode::UNAUTHORIZED {
-                "body_too_large"
-            } else {
-                "none"
-            },
-        );
-        if let Some(tool) = &tool_call {
-            state
-                .grants
-                .record_tool_call(
-                    customer_id,
-                    &user_id,
-                    &app_id,
-                    tool,
-                    response.status().is_success(),
-                )
-                .await;
+        Err(ProxyError::NothingToReplay) => {
+            error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", &app_id)
         }
-        return stream_response(response, span, started, &app_id);
     }
 }
 
@@ -295,7 +200,11 @@ fn stream_response(
                     yield Ok::<Bytes, reqwest::Error>(bytes);
                 }
                 Err(error_value) => {
-                    tracing::warn!(parent: &span, error = ?error_value, "MCP response stream failed");
+                    tracing::warn!(
+                        parent: &span,
+                        error_kind = crate::outbound::error_kind(&error_value),
+                        "MCP response stream failed"
+                    );
                     yield Err(error_value);
                     break;
                 }

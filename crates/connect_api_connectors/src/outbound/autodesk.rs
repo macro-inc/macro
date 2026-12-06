@@ -11,46 +11,29 @@ use futures::StreamExt as _;
 use reqwest::{StatusCode, header};
 use url::Url;
 
-use super::google_drive::{Download, with_path};
-use connect_core::outbound::{vendor, vendor::retry_transient};
+use tracing::field::Empty;
+
+use super::rest::{Outcome, aps_transport_error, finished, send, with_path};
+use crate::domain::{
+    models::{ApsAnswer, ApsError, Download},
+    ports::Aps,
+};
+use connect_core::outbound::vendor::retry_transient;
 
 const BASE_URL: &str = "https://developer.api.autodesk.com";
+const SERVICE: &str = "Autodesk Platform Services";
 
-/// An APS answer: its status, its Retry-After, and its body, unread.
-#[derive(Debug)]
-pub struct ApsAnswer {
-    pub status: u16,
-    pub retry_after: Option<String>,
-    pub body: Vec<u8>,
-}
-
-/// An APS call that didn't succeed.
-#[derive(Debug)]
-pub enum ApsError {
-    /// APS answered with something other than a 2xx.
-    Refused(ApsAnswer),
-    /// Nothing came back, or the body broke off. `transient` unless the
-    /// request couldn't even be built.
-    Unreachable { transient: bool },
-}
-
-impl ApsError {
-    /// Sent again: no answer, or APS failing. A rate limit isn't, since its
-    /// Retry-After outlasts any retry here; nor is a refusal.
-    fn is_transient(&self) -> bool {
+impl Outcome for ApsError {
+    fn outcome(&self) -> &'static str {
         match self {
-            Self::Refused(answer) => answer.status >= 500,
-            Self::Unreachable { transient } => *transient,
-        }
-    }
-
-    fn of_transport(error: &reqwest::Error) -> Self {
-        Self::Unreachable {
-            transient: vendor::of_transport(error).is_transient(),
+            Self::Refused(ApsAnswer { status: 401, .. }) => "unauthorized",
+            Self::Refused(_) => "refused",
+            Self::Unreachable { .. } => "unreachable",
         }
     }
 }
 
+/// The `autodesk` connector's client: one per process.
 #[derive(Clone)]
 pub struct AutodeskApi {
     http: reqwest::Client,
@@ -58,6 +41,7 @@ pub struct AutodeskApi {
 }
 
 impl AutodeskApi {
+    /// APS's own host.
     pub fn new() -> Result<Self, reqwest::Error> {
         Self::with_base_url(Url::parse(BASE_URL).expect("static URL"))
     }
@@ -75,41 +59,17 @@ impl AutodeskApi {
         Ok(Self { http, base_url })
     }
 
-    /// The origin calls go to: a signed URL elsewhere must be HTTPS.
-    pub fn base_url(&self) -> &Url {
-        &self.base_url
-    }
-
-    /// A GET of `segments` (each percent-encoded on its own, so an id can't
-    /// walk to another path), sent again while APS fails. A 2xx's body.
-    pub async fn get(
-        &self,
-        token: &str,
-        segments: &[&str],
-        query: &[(&str, &str)],
-    ) -> Result<ApsAnswer, ApsError> {
-        retry_transient(
-            || self.get_once(token, segments, query),
-            ApsError::is_transient,
-        )
-        .await
-        .0
-    }
-
     async fn get_once(
         &self,
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
     ) -> Result<ApsAnswer, ApsError> {
-        let url = with_path(&self.base_url, &[], segments, query);
-        let response = self
-            .http
-            .get(url)
-            .bearer_auth(token)
-            .send()
+        let url = with_path(&self.base_url, &[], segments, query, SERVICE)
+            .map_err(|_| ApsError::Unreachable { transient: false })?;
+        let response = send(self.http.get(url).bearer_auth(token))
             .await
-            .map_err(|error| ApsError::of_transport(&error))?;
+            .map_err(|error| aps_transport_error(&error))?;
         let status = response.status();
         let retry_after = (status == StatusCode::TOO_MANY_REQUESTS)
             .then(|| response.headers().get(header::RETRY_AFTER))
@@ -119,7 +79,7 @@ impl AutodeskApi {
         let body = response
             .bytes()
             .await
-            .map_err(|error| ApsError::of_transport(&error))?
+            .map_err(|error| aps_transport_error(&error))?
             .to_vec();
         let answer = ApsAnswer {
             status: status.as_u16(),
@@ -133,20 +93,9 @@ impl AutodeskApi {
         }
     }
 
-    /// Reads up to `limit` bytes from a signed OSS URL. The URL carries its
-    /// own signature: no Authorization header goes with it.
-    pub async fn fetch_signed(&self, url: Url, limit: usize) -> Result<Download, ApsError> {
-        retry_transient(
-            || self.fetch_signed_once(url.clone(), limit),
-            ApsError::is_transient,
-        )
-        .await
-        .0
-    }
-
     async fn fetch_signed_once(&self, url: Url, limit: usize) -> Result<Download, ApsError> {
-        let transport = |error: reqwest::Error| ApsError::of_transport(&error);
-        let response = self.http.get(url).send().await.map_err(transport)?;
+        let transport = |error: reqwest::Error| aps_transport_error(&error);
+        let response = send(self.http.get(url)).await.map_err(transport)?;
         let status = response.status();
         if !status.is_success() {
             return Err(ApsError::Refused(ApsAnswer {
@@ -173,5 +122,43 @@ impl AutodeskApi {
             bytes,
             truncated: false,
         })
+    }
+}
+
+#[async_trait::async_trait]
+impl Aps for AutodeskApi {
+    fn base_url(&self) -> &Url {
+        &self.base_url
+    }
+
+    /// A GET of `segments` (each percent-encoded on its own, so an id can't
+    /// walk to another path), sent again while APS fails. A 2xx's body.
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = SERVICE, method = "GET", attempts = Empty, outcome = Empty))]
+    async fn get(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<ApsAnswer, ApsError> {
+        finished(
+            retry_transient(
+                || self.get_once(token, segments, query),
+                ApsError::is_transient,
+            )
+            .await,
+        )
+    }
+
+    /// Reads up to `limit` bytes from a signed OSS URL. The URL carries its
+    /// own signature: no Authorization header goes with it.
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = SERVICE, method = "GET", attempts = Empty, outcome = Empty))]
+    async fn fetch_signed(&self, url: Url, limit: usize) -> Result<Download, ApsError> {
+        finished(
+            retry_transient(
+                || self.fetch_signed_once(url.clone(), limit),
+                ApsError::is_transient,
+            )
+            .await,
+        )
     }
 }

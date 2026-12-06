@@ -5,6 +5,4 @@ mod axum_router;
 mod proxy;
 
 pub use axum_router::{ApiConnectors, GatewayApi, GatewayState, gateway_router};
-#[cfg(feature = "test-support")]
-pub use proxy::RETRY_BODY_LIMIT;
 pub use proxy::{domain_error, error};

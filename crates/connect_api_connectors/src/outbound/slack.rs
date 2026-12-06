@@ -9,7 +9,13 @@ use reqwest::{StatusCode, header};
 use serde_json::Value;
 use url::Url;
 
-use super::google_drive::DriveError;
+use tracing::field::Empty;
+
+use super::rest::{Outcome, finished, once, send, transport_error};
+use crate::domain::{
+    models::{PublishError, RestError},
+    ports::{SlackPublisher, SlackWeb},
+};
 use connect_core::outbound::{
     vendor,
     vendor::{VendorFailure, retry_transient},
@@ -46,16 +52,7 @@ const READ_METHODS: &[&str] = &[
     "users.lookupByEmail",
 ];
 
-/// Why a Home wasn't published. Never carries the token.
-#[derive(Debug, thiserror::Error)]
-pub enum PublishError {
-    /// The bot's token is dead: forget it.
-    #[error("Slack says the bot token is dead")]
-    BotGone,
-    #[error("{0}")]
-    Failed(String),
-}
-
+/// The `slack` connector's client, and the Homes' publisher.
 #[derive(Clone)]
 pub struct SlackApi {
     http: reqwest::Client,
@@ -63,6 +60,7 @@ pub struct SlackApi {
 }
 
 impl SlackApi {
+    /// Slack's own host.
     pub fn new() -> Result<Self, reqwest::Error> {
         Self::with_base_url(Url::parse("https://slack.com").expect("static URL"))
     }
@@ -77,82 +75,27 @@ impl SlackApi {
         Ok(Self { http, base_url })
     }
 
-    /// Calls `method` with `fields` as its form body and returns Slack's
-    /// answer, `ok` and all.
-    pub async fn call(
-        &self,
-        token: &str,
-        method: &str,
-        fields: &[(&str, String)],
-    ) -> Result<Value, DriveError> {
-        let (status, body) = self.send(token, method, fields).await?;
-        if body["ok"].as_bool() == Some(true) {
-            return Ok(body);
-        }
-        let error = body["error"].as_str().unwrap_or("unknown_error");
-        if TOKEN_ERRORS.contains(&error) {
-            return Err(DriveError::Unauthorized);
-        }
-        let message = match body["needed"].as_str() {
-            Some(needed) => format!("{error} (needs scope {needed}; reconnect Slack)"),
-            None => error.to_owned(),
-        };
-        Err(DriveError::Api {
-            service: SERVICE,
-            status: status.as_u16(),
-            message,
-        })
-    }
-
-    /// Publishes `view` as the App Home of Slack user `user_id`, with the
-    /// workspace's bot token.
-    /// <https://docs.slack.dev/reference/methods/views.publish>
-    pub async fn publish_home(
-        &self,
-        bot_token: &str,
-        user_id: &str,
-        view: &Value,
-    ) -> Result<(), PublishError> {
-        let fields = [("user_id", user_id.to_owned()), ("view", view.to_string())];
-        let (status, body) = match self.send(bot_token, "views.publish", &fields).await {
-            Ok(answer) => answer,
-            Err(error) => return Err(PublishError::Failed(drive_error_text(&error))),
-        };
-        if body["ok"].as_bool() == Some(true) {
-            return Ok(());
-        }
-        let error = body["error"].as_str().unwrap_or("unknown_error");
-        if BOT_GONE_ERRORS.contains(&error) {
-            return Err(PublishError::BotGone);
-        }
-        Err(PublishError::Failed(format!(
-            "{SERVICE} returned {}: {error}",
-            status.as_u16()
-        )))
-    }
-
     /// Posts one method call and returns the status and JSON body, with 401,
-    /// 429 and Slack failing already turned into errors. A read is sent again
-    /// while Slack fails, but not when it rate limits: its `Retry-After` is
-    /// tens of seconds, past any retry here.
+    /// 429 and Slack failing already turned into errors, and the attempts it
+    /// took. A read is sent again while Slack fails, but not when it rate
+    /// limits: its `Retry-After` is tens of seconds, past any retry here.
     async fn send(
         &self,
         token: &str,
         method: &str,
         fields: &[(&str, String)],
-    ) -> Result<(StatusCode, Value), DriveError> {
+    ) -> (Result<(StatusCode, Value), RestError>, u32) {
         if !READ_METHODS.contains(&method) {
-            return self.send_once(token, method, fields).await;
+            return once(self.send_once(token, method, fields).await);
         }
         retry_transient(
             || self.send_once(token, method, fields),
             |error| {
                 error.failure().is_transient()
-                    && !matches!(error, DriveError::Api { status: 429, .. })
+                    && !matches!(error, RestError::Api { status: 429, .. })
             },
         )
         .await
-        .0
     }
 
     async fn send_once(
@@ -160,22 +103,17 @@ impl SlackApi {
         token: &str,
         method: &str,
         fields: &[(&str, String)],
-    ) -> Result<(StatusCode, Value), DriveError> {
+    ) -> Result<(StatusCode, Value), RestError> {
         let mut url = self.base_url.clone();
         url.path_segments_mut()
-            .map_err(|()| DriveError::Transport {
+            .map_err(|()| RestError::Transport {
                 service: SERVICE,
                 failure: VendorFailure::Final,
             })?
             .pop_if_empty()
             .extend(["api", method]);
-        let transport = |error: reqwest::Error| DriveError::transport(SERVICE, &error);
-        let response = self
-            .http
-            .post(url)
-            .bearer_auth(token)
-            .form(fields)
-            .send()
+        let transport = |error: reqwest::Error| transport_error(SERVICE, &error);
+        let response = send(self.http.post(url).bearer_auth(token).form(fields))
             .await
             .map_err(transport)?;
         let status = response.status();
@@ -186,18 +124,18 @@ impl SlackApi {
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or("60")
                 .to_owned();
-            return Err(DriveError::Api {
+            return Err(RestError::Api {
                 service: SERVICE,
                 status: status.as_u16(),
                 message: format!("rate limited by Slack; try again in {wait} seconds"),
             });
         }
         if status == StatusCode::UNAUTHORIZED {
-            return Err(DriveError::Unauthorized);
+            return Err(RestError::Unauthorized);
         }
         if vendor::of_response(&response) == Some(VendorFailure::Transient) {
             let body: Value = response.json().await.unwrap_or(Value::Null);
-            return Err(DriveError::Api {
+            return Err(RestError::Api {
                 service: SERVICE,
                 status: status.as_u16(),
                 message: body["error"].as_str().unwrap_or("no message").to_owned(),
@@ -208,14 +146,99 @@ impl SlackApi {
     }
 }
 
-fn drive_error_text(error: &DriveError) -> String {
+#[async_trait::async_trait]
+impl SlackPublisher for SlackApi {
+    /// Publishes `view` as the App Home of Slack user `user_id`, with the
+    /// workspace's bot token.
+    /// <https://docs.slack.dev/reference/methods/views.publish>
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = SERVICE, method = "views.publish", attempts = Empty, outcome = Empty))]
+    async fn publish_home(
+        &self,
+        bot_token: &str,
+        user_id: &str,
+        view: &Value,
+    ) -> Result<(), PublishError> {
+        let fields = [("user_id", user_id.to_owned()), ("view", view.to_string())];
+        let (sent, attempts) = self.send(bot_token, "views.publish", &fields).await;
+        finished((
+            sent.map_err(|error| PublishError::Failed(rest_error_text(&error)))
+                .and_then(|(status, body)| published(status, &body)),
+            attempts,
+        ))
+    }
+}
+
+#[async_trait::async_trait]
+impl SlackWeb for SlackApi {
+    /// Calls `method` with `fields` as its form body and returns Slack's
+    /// answer, `ok` and all.
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = SERVICE, method = method, attempts = Empty, outcome = Empty))]
+    async fn call(
+        &self,
+        token: &str,
+        method: &str,
+        fields: &[(&str, String)],
+    ) -> Result<Value, RestError> {
+        let (sent, attempts) = self.send(token, method, fields).await;
+        finished((
+            sent.and_then(|(status, body)| answer(status, body)),
+            attempts,
+        ))
+    }
+}
+
+/// A method's answer: the body when `ok`, else Slack's refusal.
+fn answer(status: StatusCode, body: Value) -> Result<Value, RestError> {
+    if body["ok"].as_bool() == Some(true) {
+        return Ok(body);
+    }
+    let error = body["error"].as_str().unwrap_or("unknown_error");
+    if TOKEN_ERRORS.contains(&error) {
+        return Err(RestError::Unauthorized);
+    }
+    let message = match body["needed"].as_str() {
+        Some(needed) => format!("{error} (needs scope {needed}; reconnect Slack)"),
+        None => error.to_owned(),
+    };
+    Err(RestError::Api {
+        service: SERVICE,
+        status: status.as_u16(),
+        message,
+    })
+}
+
+/// `views.publish`'s answer.
+fn published(status: StatusCode, body: &Value) -> Result<(), PublishError> {
+    if body["ok"].as_bool() == Some(true) {
+        return Ok(());
+    }
+    let error = body["error"].as_str().unwrap_or("unknown_error");
+    if BOT_GONE_ERRORS.contains(&error) {
+        return Err(PublishError::BotGone);
+    }
+    Err(PublishError::Failed(format!(
+        "{SERVICE} returned {}: {error}",
+        status.as_u16()
+    )))
+}
+
+impl Outcome for PublishError {
+    fn outcome(&self) -> &'static str {
+        match self {
+            Self::BotGone => "bot_gone",
+            Self::Failed(_) => "error",
+        }
+    }
+}
+
+fn rest_error_text(error: &RestError) -> String {
     match error {
-        DriveError::Unauthorized => format!("{SERVICE} returned 401"),
-        DriveError::Api {
+        RestError::Unauthorized => format!("{SERVICE} returned 401"),
+        RestError::Api {
             service,
             status,
             message,
         } => format!("{service} returned {status}: {message}"),
-        DriveError::Transport { service, .. } => format!("Couldn't reach the {service}"),
+        RestError::Transport { service, .. } => format!("Couldn't reach the {service}"),
     }
 }
