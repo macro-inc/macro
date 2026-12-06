@@ -1,0 +1,91 @@
+crates/connect_admin/src/inbound/admin/test.rs
+  s_74d075f7708eb7::t_7fd5e4a978ee91 1-95
+crates/connect_admin/src/domain.rs
+  s_74d075f7708eb7::t_47d8c884c42c09 1-7
+crates/connect_admin/src/domain/totp/test.rs
+  s_74d075f7708eb7::t_a96639bc01a9ee 1-53
+crates/connect_admin/src/test_support.rs
+  s_74d075f7708eb7::t_4ed3c0e2e3faf7 1-4
+crates/connect_admin/src/inbound/admin.rs
+  s_74d075f7708eb7::t_9cdaa9ddb1c9f4 43,45-46,48,51,57-58,201,205,792
+  s_74d075f7708eb7::t_cf02a157fef732 35
+  s_74d075f7708eb7::t_47d8c884c42c09 1-34,36-42,44,47,49-50,52-56,59-200,202-204,206-787,797-800
+  s_74d075f7708eb7::t_4ed3c0e2e3faf7 788-791,793-796
+crates/connect_admin/src/inbound.rs
+  s_74d075f7708eb7::t_47d8c884c42c09 1-6
+  s_74d075f7708eb7::t_9cdaa9ddb1c9f4 7
+  s_74d075f7708eb7::t_cf02a157fef732 8-9
+services/connect_service/Cargo.toml
+  s_74d075f7708eb7::t_032e263a32930d 24,58
+services/connect_service/src/admin_test.rs
+  s_74d075f7708eb7::t_4cd95f0edef257 1154
+  s_74d075f7708eb7::t_d5cf292ad985a6 32,34-35,38
+  s_74d075f7708eb7::t_cf02a157fef732 20-28
+  s_74d075f7708eb7::t_7fd5e4a978ee91 1-17,45-54,57-60,62-66,68-1153,1155-1361
+  s_74d075f7708eb7::t_032e263a32930d 18-19,29-31,33,36-37,39-44,55-56,61,67
+crates/connect_admin/src/inbound/admin/projections.rs
+  s_74d075f7708eb7::t_47d8c884c42c09 1-317
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_cf02a157fef732 18,573-576,834-835
+  s_74d075f7708eb7::t_032e263a32930d 73,190,200,390,544,556,697,836,841,886
+  s_74d075f7708eb7::t_eb4346883aefe7 887
+services/connect_service/src/card_test.rs
+  s_74d075f7708eb7::t_cf02a157fef732 31
+  s_74d075f7708eb7::t_032e263a32930d 125
+crates/connect_admin/src/domain/totp.rs
+  s_74d075f7708eb7::t_a96639bc01a9ee 1-133
+services/connect_service/src/outbound/admin_store.rs
+  s_74d075f7708eb7::t_cf02a157fef732 9
+crates/connect_admin/Cargo.toml
+  s_74d075f7708eb7::t_9cdaa9ddb1c9f4 1-16,18,20-27,29-41,43,45-46
+  s_74d075f7708eb7::t_424b61b2d3f437 28
+  s_74d075f7708eb7::t_a44fd68eabe29a 17,19,42,44
+Cargo.toml
+  s_74d075f7708eb7::t_9cdaa9ddb1c9f4 76
+services/connect_service/src/outbound/ses.rs
+  s_74d075f7708eb7::t_032e263a32930d 11
+crates/connect_integration/Cargo.toml
+  s_74d075f7708eb7::t_032e263a32930d 9
+services/connect_service/src/funnel_test.rs
+  s_74d075f7708eb7::t_032e263a32930d 37,237
+services/connect_service/src/signup_test.rs
+  s_74d075f7708eb7::t_032e263a32930d 231
+  s_74d075f7708eb7::t_cf02a157fef732 34
+crates/connect_admin/src/domain/operator.rs
+  s_74d075f7708eb7::t_7fd5e4a978ee91 1-99
+services/connect_service/src/test_support.rs
+  s_74d075f7708eb7::t_032e263a32930d 13,21
+  s_74d075f7708eb7::t_cf02a157fef732 14-16
+crates/connect_admin/src/lib.rs
+  s_74d075f7708eb7::t_47d8c884c42c09 1-9
+services/connect_service/src/accounts_test.rs
+  s_74d075f7708eb7::t_cf02a157fef732 37,995-998
+  s_74d075f7708eb7::t_032e263a32930d 148,366,988,992,1000,1002,1015
+crates/connect_admin/src/inbound/operator_auth.rs
+  s_74d075f7708eb7::t_7fd5e4a978ee91 1-41
+crates/connect_integration/src/billing.rs
+  s_74d075f7708eb7::t_cf02a157fef732 15-16
+  s_74d075f7708eb7::t_032e263a32930d 84,364
+crates/connect_admin/src/domain/ports.rs
+  s_74d075f7708eb7::t_47d8c884c42c09 1-57
+.github/workspace-dep-closures.json
+  s_74d075f7708eb7::t_9c67c87c16cc4f 5323-5332,5345-5346,5348,5351,5366
+Cargo.lock
+  s_74d075f7708eb7::t_6f54c404d8b2ae 5529-5556,5602,5663
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6490da1538173c7cca6a967cd060427c1907fb66",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
