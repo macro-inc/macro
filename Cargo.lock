@@ -372,7 +372,6 @@ dependencies = [
  "ai_billing_core",
  "anyhow",
  "async-trait",
- "cursor_api_key",
  "macro_db_migrator",
  "macro_kms",
  "macro_user_id",
@@ -380,7 +379,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -11393,7 +11391,6 @@ dependencies = [
  "strum_macros 0.27.2",
  "system_properties_core",
  "system_properties_outbound",
- "teammate_events_core",
  "teammate_events_outbound",
  "thiserror 2.0.18",
  "tokio",
@@ -27694,7 +27691,6 @@ dependencies = [
  "uuid",
  "wiremock",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
