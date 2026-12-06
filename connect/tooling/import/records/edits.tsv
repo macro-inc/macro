@@ -1,0 +1,39 @@
+# Plain edits to imported text: scope glob<TAB>from<TAB>to. Scope globs match
+# macro-connect paths (AGENTS.md for the generated agent-rules.md); `\n` is a
+# newline. Applied after nopay.tsv and redact.tsv, before the email and path
+# rewrites. A row that matches nothing in its scope aborts the import.
+.agents/skills/connect-add-app/SKILL.md	**Commit** on a feature branch with the probed URLs in the commit body.	**Commit** on a feature branch per the `git` skill, with the probed URLs in the commit body.
+.agents/skills/connect-live-check/SKILL.md	Run the check before consenting.	Run the check before consenting, from the repository root in `nix develop` (the first build there is long).
+.agents/skills/connect-pm/SKILL.md	Then `git log --since=<STATUS date> -- connect/`\n   and the open pull requests touching `connect/` (`gh pr list --search`).	Then `git log --since=<STATUS date> -- connect crates/connect_* services/connect_service infra/stacks/macro-connect .agents/skills/connect-*`\n   and the open pull requests on them (`gh pr list --search 'connect in:title'`).
+AGENTS.md	\nCommits: small, logical, Conventional Commit titles (`feat(connect-api): …`),\nWhy/What bodies. Never `git stash`.\n	
+docs/plan.md	`connect/.agents/skills/`	`.agents/skills/connect-*`
+docs/building.md	[`../tooling/builder-brief.md`](../tooling/builder-brief.md)	[`connect/tasks/builder-brief.md`](../tooling/builder-brief.md)
+docs/autodesk/local-e2e.md	(`CLAUDE.md` "Rules for agents")	(`connect/docs/agent-rules.md`)
+docs/roadmap.md	touches `registry/` or `services/`.	touches `registry/` or `services/connect_api/`.
+tooling/dispatch.sh	See docs/building.md.	See connect/docs/building.md.
+tooling/dispatch.sh	# Usage: tooling/dispatch.sh tasks/T001-slug.md [base-ref]	# Usage: connect/tasks/dispatch.sh connect/tasks/T001-slug.md [base-ref]
+tooling/dispatch.sh	"$root/tooling/builder-brief.md"	"$root/connect/tasks/builder-brief.md"
+docs/testing.md	Tests need PostgreSQL 17 in `DATABASE_URL` and `CONNECT_DATABASE_URL`\n(`docker compose up db` gives one). The commands are CI's, in\n[`CLAUDE.md`](../CLAUDE.md#checks).\n\n```sh\ncargo nextest run --workspace --all-features            # everything a PR runs\ncargo nextest run -p connect_api vendor_mock_test       # mock-vendor integration\ncargo nextest run -p connect_api fuzz_test              # fuzz and differential fuzz\ncargo nextest run -p connect_integration                # the live check's own unit tests\n```	`just connect-test` runs every `connect_*` package under nextest on a\nthrowaway PostgreSQL 17, or on the server `CONNECT_DATABASE_URL` names, if\nset; its arguments go to nextest. PR CI doesn't run Connect's tests: run\nthem, and `just connect-local check`, before pushing. On `main`, Main Tests\nruns the packages and `.github/workflows/connect_tests.yml` the mock stack.\n\n```sh\njust connect-test                                     # every Connect package\njust connect-test vendor_mock_test                    # mock-vendor integration\njust connect-test fuzz_test                           # fuzz and differential fuzz\njust connect-test -E 'package(connect_integration)'   # the live check's own unit tests\n```
+docs/testing.md	| Unit | every PR |	| Unit | `main` (Main Tests) |
+docs/testing.md	| Mock-vendor integration | every PR |	| Mock-vendor integration | `main` (Main Tests) |
+docs/testing.md	| Local stack | every PR |	| Local stack | `main` (Connect tests) |
+docs/testing.md	| Fuzz and differential fuzz | every PR, briefly |	| Fuzz and differential fuzz | `main` (Main Tests), briefly |
+docs/testing.md	tooling/local.sh up [app ...]     # keep the stack running for browser use\ntooling/local.sh check [app ...]  # start, check, and stop the stack	just connect-local up [app ...]     # keep the stack running for browser use\njust connect-local check [app ...]  # start, check, and stop the stack
+docs/testing.md	CONNECT_FUZZ_SEED=<seed> CONNECT_FUZZ_ITERS=<iters> \\\n  cargo nextest run -p connect_api fuzz_test	CONNECT_FUZZ_SEED=<seed> CONNECT_FUZZ_ITERS=<iters> just connect-test fuzz_test
+docs/testing.md	signs up with an email alone (`CONNECT_SIGNUP_PROBE_INBOX`,\nConnect's read-only test inbox at AgentMail, unless `--email` says otherwise;	signs up with an email alone (the address in `CONNECT_SIGNUP_PROBE_INBOX`,\nConnect's read-only test inbox at AgentMail, unless `--email` says otherwise;\nwithout that variable `--email` and `--inbox` are required;
+docs/autodesk/local-e2e.md	`services/connect_api/src/mcp/api_connector/autodesk.rs:409`	`crates/connect_api_connectors/src/domain/autodesk.rs`
+docs/autodesk/local-e2e.md	`services/connect_api/src/main.rs:172`	`crates/connect_server/src/config.rs`
+docs/autodesk/local-e2e.md	`services/connect_api/src/main.rs:1971`	`crates/connect_server/src/run.rs`
+docs/autodesk/local-e2e.md	`services/connect_api/src/main.rs:351`	`crates/connect_server/src/config.rs`
+docs/autodesk/local-e2e.md	`services/connect_api/src/domain/oauth.rs:3142`	`crates/connect_core/src/domain/models.rs`
+docs/autodesk/local-e2e.md	`services/connect_api/src/domain/oauth.rs:1040`	`crates/connect_connections/src/domain/oauth/urls.rs`
+docs/autodesk/local-e2e.md	cargo run -p connect_api 	cargo run -p connect_service 
+docs/runbooks/bootstrap.md	From the repository root, start PostgreSQL 17 and the API, then create a\ncustomer with a localhost redirect origin:\n\n```sh\ndocker compose -f docker-compose.yml up -d --build db api && docker compose -f docker-compose.yml run --rm api create-customer local --redirect-origin http://localhost:3000\n```\n\nThe CLI prints the customer key once. Store it locally; do not put it in a\nrepository file. Check `curl http://localhost:8080/health` and\n`curl http://localhost:8080/v1/catalog`. The Compose wrapping key and database\npassword are fixed development values; do not use this stack for real grants.\nStop it with `docker compose -f docker-compose.yml down`.\nIf port 8080 is in use, set `CONNECT_PORT` for both Compose commands and use\nthat port in the health and catalog URLs.	From the repository root, in `nix develop`, start PostgreSQL 17, the mock\nvendors and the API:\n\n```sh\njust connect-local up\n```\n\nIt prints Connect's base URL and a local-only customer key whose redirect\norigin is `http://localhost:3000` ([testing](../testing.md#local-stack)).\nCheck `/health` and `/v1/catalog` on it. The wrapping key and database\npassword are fixed development values; do not use this stack for real grants.\nCtrl-C stops it. Ports are picked free unless `CONNECT_PORT` is set.
+docs/testing.md	Small by default so PRs stay\n  fast;	Small by default so Main Tests stays\n  fast;
+docs/testing.md	so it runs on every PR.	so Main Tests runs it.
+docs/testing.md	A PR skips them;	Main Tests skips them;
+docs/testing.md	belongs back in the PR\nsuite:	belongs back in the regular\nsuite:
+docs/testing.md	(`site::test::dump_pages`	(`pages_test::dump_pages`
+docs/testing.md	covers those against mocks on every PR.	covers those against mocks in Main Tests.
+docs/autodesk/local-e2e.md	(`main.rs:277-294`)	(`crates/connect_server/src/config.rs`)
+docs/autodesk/local-e2e.md	(`main.rs:346-369`)	(`crates/connect_server/src/config.rs`)

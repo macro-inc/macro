@@ -18,6 +18,7 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 | `apps/web/` | Web & Tauri app ([web guide](apps/web/AGENTS.md)). Other apps/packages live under `apps/`, `packages/`. |
 | `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries; MacroDB migrations in `crates/macro_db_client/migrations/`. |
 | `packages/{muppet,teammate,starter-agent}/` | Hosted agent teammate runtime (`docs/design/agent-teammates.md`). |
+| `connect/` | Macro Connect's records, docs, runbooks and tooling ([guide](connect/AGENTS.md)); its code is `crates/connect_*` and `services/connect_service`. |
 | `infra/`, `tooling/` | Pulumi/local infra and dev scripts / imported `just` recipes. |
 | `checks/`, `rules/ast-grep/` | Python repo checks and ast-grep code rules run by `just check` and CI. |
 | `.agents/{rules,skills,agents,templates}/` | Path-scoped rules, task skills, subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`), and doc templates. |

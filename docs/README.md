@@ -11,6 +11,9 @@
 
 Docs that belong to one app, service, or crate live next to its code.
 
+Macro Connect, the OAuth gateway to vendors' MCP servers: its
+[guide](../connect/AGENTS.md) and [cutover runbook](../connect/docs/runbooks/monorepo-cutover.md).
+
 External chats: [architecture](architecture/external-chats.md), its WhatsApp
 provider ([linked devices](architecture/whatsapp-linked-devices.md)) and the
 [External view walkthrough](agent-guide/external.md).
