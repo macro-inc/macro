@@ -31,14 +31,7 @@ import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
-import {
-  Button,
-  ComposerSurface,
-  cn,
-  Dropdown,
-  Skeleton,
-  Tooltip,
-} from '@ui';
+import { Button, ComposerSurface, cn, Dropdown, Skeleton, Tooltip } from '@ui';
 import {
   type Accessor,
   createMemo,
