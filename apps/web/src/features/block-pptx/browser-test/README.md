@@ -16,9 +16,12 @@ Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`
 (`PPTX_BROWSER_PORT` picks another port, for the server and the tests). The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
-demand). The editor renders under a `<Suspense>`, as split-layout mounts the
-block in the app, so a resource read that would suspend the whole block shows
-up here too: read resources through `createSettledResource`. Test-only `window.pptxFixture`:
+demand), `collab` to open the deck over a local Loro document with the app's
+collaborative engine and undo history (no sync service), `theme=<name>`
+(`Macro Light`, `Macro Dark`) to draw in a theme. The editor renders
+under a `<Suspense>`, as split-layout mounts the block in the app, so a
+resource read that would suspend the whole block shows up here too: read
+resources through `createSettledResource`. Test-only `window.pptxFixture`:
 
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);
@@ -36,6 +39,12 @@ or reuses the fixture. Arguments pass through to Playwright:
 ```sh
 just test-pptx-browser            # or: just test-pptx-browser pptx-ribbon --headed
 ```
+
+`pptx-a11y.browser.e2e.ts` runs axe-core (injected into the page) over the
+editor, each ribbon tab, a selected shape, the panes, a menu, a dialog and
+the slide show in both themes; a violation fails it unless `KNOWN` lists it
+with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
+(Tab, F6, focus return) and the screen-reader names and announcements.
 
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
@@ -56,7 +65,8 @@ captions to icons, rightmost first, when a tab doesn't fit. The ribbon is
 PowerPoint's classic one: groups named underneath, large, small, stacked and
 split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
-(Ctrl+F1) opens the body over the slide.
+(Ctrl+F1) opens the body over the slide. The same file checks that View ▸
+Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. The
 real-world decks (`corpus/wild/`) are in Git LFS: run `git lfs pull` if they
 open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`

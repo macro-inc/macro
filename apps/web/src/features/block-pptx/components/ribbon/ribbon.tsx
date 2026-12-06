@@ -41,6 +41,7 @@ import {
   RibbonLayoutContext,
   type RibbonLevel,
 } from './controls';
+import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './metrics';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
 
@@ -85,7 +86,8 @@ export interface RibbonEnv {
   /** Starts the slide show; `presenter` opens Presenter View. */
   present: (fromCurrent: boolean, presenter?: boolean) => void;
   find: (replace: boolean) => void;
-  zoom: () => number | 'fit';
+  /** The zoom the slide is drawn at, Fit included (1 = 100%). */
+  zoomLevel: () => number;
   setZoom: (zoom: number | 'fit') => void;
   /** The Animations tab and pane. */
   animation: {
@@ -319,7 +321,10 @@ export function Ribbon(props: {
         onPointerDown={holdFocus}
         onMouseDown={holdFocus}
       >
-        <div class="flex h-8 items-center gap-1 px-2">
+        <div
+          class="flex items-center gap-1 px-2"
+          style={{ height: `${RIBBON_TAB_ROW_HEIGHT}px` }}
+        >
           <div class="flex shrink-0 items-center">{props.start}</div>
           <div
             ref={setTablist}
@@ -377,7 +382,8 @@ export function Ribbon(props: {
           aria-label={current()?.label}
           data-testid="pptx-ribbon-row"
           hidden={tabsOnly() && !peek()}
-          class="flex h-[6.25rem] items-stretch overflow-x-auto overflow-y-hidden py-1 pr-8 pl-1.5 [scrollbar-width:thin]"
+          style={{ height: `${RIBBON_ROW_HEIGHT}px` }}
+          class="flex items-stretch overflow-x-auto overflow-y-hidden py-1 pr-8 pl-1.5 [scrollbar-width:thin]"
           classList={{
             'absolute inset-x-0 top-full z-20 border-edge-muted border-b bg-panel shadow-lg':
               tabsOnly() && peek(),

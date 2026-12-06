@@ -113,10 +113,10 @@ export function SlideShow(props: {
     if (e.key === 's' || e.key === 'S') setNotes((v) => !v);
   };
 
-  // ---- touch: a swipe turns the slide; a tap on the left third goes back,
-  // as PowerPoint and Google Slides do on phones and tablets.
+  // ---- touch: a swipe turns the slide and a tap shows or hides the
+  // controls, as Google Slides and PowerPoint do on phones and tablets.
   let press: { x: number; y: number } | null = null;
-  /** The click that follows a touch already handled as a swipe or a tap back. */
+  /** The click that follows a touch already handled as a swipe or a tap. */
   let swallowClick = false;
   const onTouchPointerDown = (e: PointerEvent) => {
     if (e.pointerType !== 'touch' || !e.isPrimary) return;
@@ -135,9 +135,11 @@ export function SlideShow(props: {
       show.go(dx < 0 ? 1 : -1);
       return;
     }
-    if (Math.hypot(dx, dy) < 10 && e.clientX < window.innerWidth * 0.3) {
+    // A tap on a link or a clip still follows or plays it.
+    if (Math.hypot(dx, dy) < 10 && !regionAtEvent(e) && !mediaAtEvent(e)) {
       swallowClick = true;
-      show.go(-1);
+      if (chrome()) hideChrome();
+      else showChrome();
     }
   };
 
@@ -145,6 +147,10 @@ export function SlideShow(props: {
     setChrome(true);
     clearTimeout(chromeTimer);
     chromeTimer = setTimeout(() => setChrome(false), 2500);
+  };
+  const hideChrome = () => {
+    clearTimeout(chromeTimer);
+    setChrome(false);
   };
 
   onMount(() => {
@@ -180,7 +186,8 @@ export function SlideShow(props: {
       style={{ cursor: hover() || overMedia() ? 'pointer' : undefined }}
       onKeyDown={onKeyDown}
       onPointerMove={(e) => {
-        showChrome();
+        // A finger shows the controls by a tap, not by moving.
+        if (e.pointerType !== 'touch') showChrome();
         const region = regionAtEvent(e);
         setHover(region ? { region, x: e.clientX, y: e.clientY } : undefined);
         setOverMedia(!region && !!mediaAtEvent(e));
@@ -288,6 +295,9 @@ export function SlideShow(props: {
               };
         })()}
         data-testid="pptx-slideshow-controls"
+        data-shown={chrome() || undefined}
+        // Using the controls keeps them up.
+        onPointerDown={showChrome}
       >
         <button
           type="button"

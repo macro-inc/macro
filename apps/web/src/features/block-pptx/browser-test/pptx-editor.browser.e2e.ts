@@ -113,6 +113,9 @@ test('moves a shape by dragging and resizes it with a handle', async ({
   const from = await center(page, SUBTITLE);
   await page.mouse.click(from.x, from.y);
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  // A press right after the click would be a double-click's second press,
+  // which starts editing the text (a drag from it selects words).
+  await page.waitForTimeout(600);
   const to = await screen(
     page,
     SUBTITLE.x + SUBTITLE.w / 2 + 48,
