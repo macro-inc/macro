@@ -410,7 +410,13 @@ impl PresentationService {
                 .and_then(|rendered| rendered);
                 match rendered {
                     Ok((slide_count, images)) => self
-                        .store(&document_id, &owner, slide_count, images.images, images.omitted)
+                        .store(
+                            &document_id,
+                            &owner,
+                            slide_count,
+                            images.images,
+                            images.omitted,
+                        )
                         .await
                         .inspect_err(|error| preview_failed("storing", error))
                         .ok(),
@@ -687,8 +693,6 @@ fn slide_list(slides: &[u32]) -> String {
         .collect::<Vec<_>>()
         .join("-")
 }
-
-
 
 /// The engine's bundled, metric-compatible fonts (for text fitting).
 fn embedded_fonts() -> &'static FontDb {
