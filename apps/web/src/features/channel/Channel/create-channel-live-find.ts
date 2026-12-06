@@ -63,11 +63,6 @@ const SEARCH_DEBOUNCE_MS = 250;
  */
 const STEP_PAGE_THRESHOLD = 5;
 const REPLY_PREFETCH_LOOKAHEAD = 2;
-/**
- * How long a held key rests on a match outside the loaded window before its
- * window loads; a further repeat within it moves on instead.
- */
-const REVEAL_SETTLE_MS = 150;
 /** How long found pages are kept fresh, so reopening find reuses them. */
 const SEARCH_STALE_MS = 5 * 60 * 1000;
 /** How long a step waits for its match to render before it stops showing it. */
@@ -269,17 +264,8 @@ export function createChannelLiveFindWith(
   let loadingAround: string | undefined;
   let atKnownEnd = () => false;
   let pendingStep = false;
-  // A held key's step: its window loads once the key rests on a match, so
-  // stepping through matches outside the loaded window doesn't load a window
-  // per match passed.
-  let stepIsHeld = false;
-  let holding = false;
-  let settleTimer: ReturnType<typeof setTimeout> | undefined;
-  const stopSettling = () => {
-    clearTimeout(settleTimer);
-    settleTimer = undefined;
-  };
-  onCleanup(stopSettling);
+  /** Whether a page of matches is being read. */
+  let pageInFlight = () => false;
 
   // A step to a match that isn't rendered yet loads its window or thread;
   // the bar shows it until the match renders, and closing it stops it.
@@ -287,25 +273,38 @@ export function createChannelLiveFindWith(
   let stopWaiting: (() => void) | undefined;
   const waitForRender = (messageId: string) => {
     const selector = `[data-message-id="${messageId}"]`;
-    // The list can be replaced while a window loads, so each check reads
-    // the list on screen now.
-    const rendered = () => !!options.root()?.querySelector(selector);
-    if (!options.root() || rendered()) {
+    // Rendered and scrolled into the list's view. The list can be replaced
+    // while a window loads, so each check reads the list on screen now.
+    const shown = () => {
+      const root = options.root();
+      const element = root?.querySelector(selector);
+      if (!root || !element) return false;
+      const rect = element.getBoundingClientRect();
+      // Without layout (no size to measure), rendered is all there is.
+      if (rect.width === 0 && rect.height === 0) return true;
+      const view = root.getBoundingClientRect();
+      return rect.bottom > view.top && rect.top < view.bottom;
+    };
+    if (!options.root() || shown()) {
       setRevealing(false);
       return;
     }
     setRevealing(true);
-    const observer = new MutationObserver(() => {
-      if (rendered()) done();
-    });
+    // Rows render into the list, and the list scrolls to the match.
+    const check = () => {
+      if (shown()) done();
+    };
+    const observer = new MutationObserver(check);
     const timer = setTimeout(done, REVEAL_TIMEOUT_MS);
     function done() {
       observer.disconnect();
+      document.removeEventListener('scroll', check, true);
       clearTimeout(timer);
       stopWaiting = undefined;
       setRevealing(false);
     }
     observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('scroll', check, true);
     stopWaiting = done;
   };
   onCleanup(() => stopWaiting?.());
@@ -539,6 +538,7 @@ export function createChannelLiveFindWith(
       loadedOnly = () => matches().loadedOnly;
       hitIds = createMemo(() => results().map((hit) => hit.messageId));
       const legsFetching = () => legs.some((leg) => leg.isFetching());
+      pageInFlight = legsFetching;
       // Still to hear from the search for the typed text.
       const serverPending = () =>
         findQuery().kind === 'waiting' ||
@@ -621,8 +621,7 @@ export function createChannelLiveFindWith(
               if (threadId) capabilities.prefetchThread(threadId);
             }
             const nextHit = rs[index];
-            // A held key warms nothing: it is passing these matches by.
-            if (!nextHit || aroundInFlight || holding) return;
+            if (!nextHit || aroundInFlight) return;
             const aroundId = nextHit.threadId ?? nextHit.messageId;
             if (!options.isMessageLoaded(aroundId))
               fireAndForget(warmAround(aroundId), 'channel-find');
@@ -665,68 +664,47 @@ export function createChannelLiveFindWith(
         navigate: (hit) => {
           const aroundId = hit.threadId ?? hit.messageId;
           const loaded = options.isMessageLoaded(aroundId);
+          const interaction = beginInteraction('find.reveal', {
+            attributes: {
+              'view.kind': 'channel',
+              'channel.id': options.channelId(),
+              'match.kind': hit.threadId ? 'reply' : 'message',
+              'match.loaded': loaded,
+            },
+          });
           const reveal = ++revealToken;
           stopWaiting?.();
-          stopSettling();
-          // Only the latest step's window loads: one a step moved past stops.
+          // A press while a match loads moves on: the window it moved past
+          // stops loading.
           if (loadingAround && loadingAround !== aroundId)
             capabilities.cancelAround(loadingAround);
-          loadingAround = undefined;
-          const interaction = () =>
-            beginInteraction('find.reveal', {
-              attributes: {
-                'view.kind': 'channel',
-                'channel.id': options.channelId(),
-                'match.kind': hit.threadId ? 'reply' : 'message',
-                'match.loaded': loaded,
-              },
-            });
-          holding = stepIsHeld;
           if (loaded) {
-            setRevealing(false);
-            const span = interaction();
+            loadingAround = undefined;
             try {
               goTo(hit);
             } finally {
-              span.end();
+              interaction.end();
             }
-            if (holding)
-              settleTimer = setTimeout(() => {
-                holding = false;
-              }, REVEAL_SETTLE_MS);
             return;
           }
           // A match outside the loaded window: its window loads first, with
           // the bar showing it, so the channel moves once, to a window that
           // is ready, and Escape can stop it before anything moves.
           setRevealing(true);
-          const load = () => {
-            const span = interaction();
-            loadingAround = aroundId;
-            fireAndForget(
-              (async () => {
-                try {
-                  await capabilities.prefetchAround(aroundId);
-                } finally {
-                  span.end();
-                }
-                if (reveal !== revealToken || !controller.isOpen()) return;
-                loadingAround = undefined;
-                goTo(hit);
-              })(),
-              'channel-find'
-            );
-          };
-          // A held key loads only the match it rests on.
-          if (!holding) {
-            load();
-            return;
-          }
-          settleTimer = setTimeout(() => {
-            settleTimer = undefined;
-            holding = false;
-            load();
-          }, REVEAL_SETTLE_MS);
+          loadingAround = aroundId;
+          fireAndForget(
+            (async () => {
+              try {
+                await capabilities.prefetchAround(aroundId);
+              } finally {
+                interaction.end();
+              }
+              if (reveal !== revealToken || !controller.isOpen()) return;
+              loadingAround = undefined;
+              goTo(hit);
+            })(),
+            'channel-find'
+          );
         },
       };
     },
@@ -751,35 +729,29 @@ export function createChannelLiveFindWith(
     if (controller.activeIndex() === 0) retryFailedNames();
     step();
   };
-  /** Runs a step, noting whether a held key's repeat asked for it. */
-  const held = (step: FindBarStep | undefined, run: () => void) => {
-    stepIsHeld = !!step?.repeat;
-    try {
-      run();
-    } finally {
-      stepIsHeld = false;
-    }
-  };
-  // Older matches page in on the steps toward them (the bar's next). A held
-  // key repeats faster than pages and windows load: it moves through the
-  // matches known, loading only the window of the match it rests on, and at
-  // the end of them a repeat only asks for the next page, so it never runs
-  // ahead: it carries on from where the page lands, and nothing moves once
-  // it is let go. A press at the end waits for the page, once.
+  // The active match never gets ahead of what's on screen. A step moves to
+  // the next match and reveals it; a held key's repeat that arrives while a
+  // match is still being revealed (its window loading, its row rendering or
+  // scrolling into view) or while a page is being read is dropped, never
+  // queued. So a held key moves as fast as the channel can show matches,
+  // and nothing moves once it is let go.
+  const busy = () => revealing() || pageInFlight();
+  // Older matches page in on the steps toward them (the bar's next). At the
+  // end of the known matches a repeat only asks for the next page; a press
+  // there waits for it, once, and moves one match when it lands.
   function stepOlder(step?: FindBarStep) {
+    if (step?.repeat && busy()) return;
     if (atKnownEnd()) {
       if (!step?.repeat) pendingStep = true;
       afterStep();
       return;
     }
-    held(step, stepFromStart(controller.next));
+    stepFromStart(controller.next)();
     afterStep();
   }
   /** Stops what a step started: its page, its window load, its spinner. */
   function stopFinding() {
     pendingStep = false;
-    stopSettling();
-    holding = false;
     revealToken += 1;
     if (loadingAround) capabilities.cancelAround(loadingAround);
     else if (revealing()) options.cancelReveal?.();
@@ -802,8 +774,6 @@ export function createChannelLiveFindWith(
       // New text is a new find: a step on the old text goes nowhere.
       pendingStep = false;
       revealToken += 1;
-      stopSettling();
-      holding = false;
       if (loadingAround) capabilities.cancelAround(loadingAround);
       loadingAround = undefined;
       stopWaiting?.();
@@ -813,8 +783,9 @@ export function createChannelLiveFindWith(
     open,
     next: stepOlder,
     previous: (step?: FindBarStep) => {
+      if (step?.repeat && busy()) return;
       pendingStep = false;
-      held(step, stepFromStart(controller.previous));
+      stepFromStart(controller.previous)();
     },
     submit: stepOlder,
   };

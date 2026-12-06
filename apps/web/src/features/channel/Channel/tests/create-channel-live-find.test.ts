@@ -429,12 +429,12 @@ describe('channel find as you type', () => {
     find.open();
     find.setQuery('budget');
     await harness.settle();
+    // The step reads page 2: the repeats while it's read are dropped.
     find.next();
-    find.next({ repeat: true });
     for (let i = 0; i < 4; i++) find.next({ repeat: true });
-    expect(find.activeIndex()).toBe(2);
+    expect(find.activeIndex()).toBe(1);
     await harness.settle();
-    expect(find.activeIndex()).toBe(2);
+    expect(find.activeIndex()).toBe(1);
     harness.dispose();
   });
 
@@ -498,38 +498,67 @@ describe('a step to a match outside the loaded window', () => {
     harness.dispose();
   });
 
-  it('loads only the window of the match a held key rests on, stopping the one it moved past', async () => {
+  it('drops a held key’s repeats until its match is on screen, so the match it names is always the one shown', async () => {
     vi.useFakeTimers();
     const finishes: (() => void)[] = [];
     const prefetchAround = vi.fn(
       (_aroundId: string) =>
         new Promise<void>((resolve) => finishes.push(resolve))
     );
-    const cancelAround = vi.fn();
     const harness = mount(client, timelineKey, {}, [], {
       loaded: false,
       prefetchAround,
-      cancelAround,
     });
     const { find } = harness;
     find.open();
     find.setQuery('budget');
-    // A press loads its match's window at once.
     find.next();
-    expect(prefetchAround).toHaveBeenCalledWith(id(11));
-    const loadsBefore = prefetchAround.mock.calls.length;
-    // The held key moves on through the matches, loading none of them.
-    find.next({ repeat: true });
-    expect(find.activeIndex()).toBe(2);
-    expect(cancelAround).toHaveBeenCalledWith(id(11));
-    expect(prefetchAround).toHaveBeenCalledTimes(loadsBefore);
-    // Let go: the match it rests on loads, and the channel moves there once.
-    await vi.advanceTimersByTimeAsync(200);
-    expect(prefetchAround).toHaveBeenLastCalledWith(id(10));
+    expect(find.activeIndex()).toBe(1);
+    expect(find.isRevealing?.()).toBe(true);
+    // Repeats while its window loads go nowhere, and ask for nothing.
+    const asked = prefetchAround.mock.calls.length;
+    for (let i = 0; i < 5; i++) find.next({ repeat: true });
+    for (let i = 0; i < 5; i++) find.previous({ repeat: true });
+    expect(find.activeIndex()).toBe(1);
+    expect(prefetchAround).toHaveBeenCalledTimes(asked);
+    // The window lands and the match renders: it's shown, and the held key
+    // carries on from it, one match.
     for (const finish of finishes) finish();
     await vi.advanceTimersByTimeAsync(0);
-    expect(harness.goToMessage).toHaveBeenCalledTimes(1);
-    expect(harness.goToMessage).toHaveBeenLastCalledWith(id(10));
+    expect(harness.goToMessage).toHaveBeenLastCalledWith(id(11), id(12));
+    // Still rendering: a repeat now goes nowhere either.
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(1);
+    harness.root.innerHTML = `<div data-message-id="${id(12)}"></div>`;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(find.isRevealing?.()).toBe(false);
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(2);
+    // The next match is far too: it loads, and the key waits for it again.
+    expect(prefetchAround).toHaveBeenLastCalledWith(id(10));
+    expect(find.isRevealing?.()).toBe(true);
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(2);
+    harness.dispose();
+    vi.useRealTimers();
+  });
+
+  it('drops a held key’s repeats while a page is read', async () => {
+    vi.useFakeTimers();
+    const harness = mount(client, timelineKey, {
+      words: { budget: [hit(12, 11), hit(10), hit(9), hit(8)] },
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    await harness.settle();
+    // The first step is near the end of the two known: it reads page 2.
+    find.next();
+    expect(harness.pageRequests.length).toBeGreaterThan(0);
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(1);
+    await harness.settle();
+    find.next({ repeat: true });
     expect(find.activeIndex()).toBe(2);
     harness.dispose();
     vi.useRealTimers();

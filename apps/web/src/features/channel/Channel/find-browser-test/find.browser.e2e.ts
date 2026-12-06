@@ -818,55 +818,84 @@ test('S15 what rows render, such as their times, is found in loaded messages', a
   expect(shown.note).toBeTruthy();
 });
 
-test('S16 holding Enter never runs ahead of the pages and windows it waits for', async ({
+test('S16 a held Enter never names a match the channel isn’t showing', async ({
   page,
 }) => {
-  // Pages slower than a held key's repeats, so it reaches the end and waits.
-  const log = await openChannel(page, { search: 1500 });
+  // Window loads (300 ms) and pages (1.5 s) slower than a held key repeats.
+  const log = await openChannel(page, { search: 1500, timeline: 300 });
   await openFind(page);
   await typeTerm(page, 'alpha');
-  await expect.poll(() => countText(page), { timeout: 10_000 }).toMatch(/\+$/);
-  const samples: { t: number; at: number; pages: number }[] = [];
+  await expect
+    .poll(() => countText(page), { timeout: 10_000 })
+    .toMatch(/\+$/);
+  /** The count, whether a match is still being revealed, and where the
+   * active match is drawn: in the list's view or not. */
+  const sample = () =>
+    page.evaluate(() => {
+      const count = document.querySelector('[data-find-count]');
+      const at = Number((count?.textContent ?? '').split(' of ')[0]) || 0;
+      const revealing = !!count?.querySelector('[aria-hidden]');
+      const list = document.querySelector('[data-channel-message-list]');
+      const active = [...(CSS.highlights.get('find-match-active') ?? [])];
+      const row = active[0]?.startContainer.parentElement?.closest(
+        '[data-message-id]'
+      );
+      let inView = false;
+      if (row && list) {
+        const r = row.getBoundingClientRect();
+        const v = list.getBoundingClientRect();
+        inView =
+          r.bottom > Math.max(v.top, 0) &&
+          r.top < Math.min(v.bottom, window.innerHeight);
+      }
+      return { at, revealing, inView };
+    });
+  const samples: Awaited<ReturnType<typeof sample>>[] = [];
   const holdStart = log.length;
   const started = Date.now();
   await page.keyboard.down('Enter');
   while (Date.now() - started < 8000) {
     // A held key: Playwright sends each further press as a repeat.
-    await page.keyboard.down('Enter');
     await page.waitForTimeout(25);
-    samples.push({
-      t: Date.now() - started,
-      at: Number((await countText(page)).split(' of ')[0]),
-      pages: searches(log).filter((s) => s.finishedAt).length,
-    });
+    await page.keyboard.down('Enter');
+    samples.push(await sample());
   }
   await page.keyboard.up('Enter');
-  const atRelease = Number((await countText(page)).split(' of ')[0]);
-  const windowsWhileHeld = timelines(log, holdStart).length;
+  const atRelease = (await sample()).at;
   await page.waitForTimeout(3000);
-  const afterRelease = Number((await countText(page)).split(' of ')[0]);
+  const after = await sample();
+  // The last match shown with no reveal in flight, as the key went.
+  let lastShown = 0;
+  let aheadOfShown = 0;
+  let notInView = 0;
   let maxJump = 0;
-  let jumpAtPage = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const jump = samples[i].at - samples[i - 1].at;
-    maxJump = Math.max(maxJump, jump);
-    if (samples[i].pages > samples[i - 1].pages)
-      jumpAtPage = Math.max(jumpAtPage, jump);
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (i > 0) maxJump = Math.max(maxJump, s.at - samples[i - 1].at);
+    if (!s.revealing) {
+      if (!s.inView) notInView++;
+      lastShown = s.at;
+    }
+    // While one is revealed the count names it, one past the last shown.
+    if (s.at > lastShown + (s.revealing ? 1 : 0)) aheadOfShown++;
   }
   record('S16', {
     heldMs: 8000,
     repeatsSent: samples.length,
     reached: atRelease,
-    pagesRead: searches(log).length,
-    windowsLoadedWhileHeld: windowsWhileHeld,
-    windowsAfterRelease: timelines(log, holdStart).length - windowsWhileHeld,
+    revealingSamples: samples.filter((s) => s.revealing).length,
+    shownSamplesNotInView: notInView,
+    samplesAheadOfShown: aheadOfShown,
     maxJumpBetweenRepeats: maxJump,
-    maxJumpAtAPageArrival: jumpAtPage,
-    movedAfterRelease: afterRelease - atRelease,
+    movedAfterRelease: after.at - atRelease,
+    shownAfterRelease: after.inView && !after.revealing,
+    pagesRead: searches(log).length,
+    windowsLoadedWhileHeld: timelines(log, holdStart).length,
   });
-  expect(afterRelease).toBe(atRelease);
-  // One step a page brings, plus at most the repeat that follows it.
-  expect(jumpAtPage).toBeLessThanOrEqual(2);
-  expect(maxJump).toBeLessThanOrEqual(2);
-  expect(atRelease).toBeGreaterThan(50);
+  expect(notInView).toBe(0);
+  expect(aheadOfShown).toBe(0);
+  expect(maxJump).toBeLessThanOrEqual(1);
+  expect(after.at).toBe(atRelease);
+  expect(after.inView).toBe(true);
+  expect(atRelease).toBeGreaterThan(5);
 });
