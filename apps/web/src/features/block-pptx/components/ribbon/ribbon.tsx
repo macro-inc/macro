@@ -23,6 +23,7 @@ import {
   untrack,
   useContext,
 } from 'solid-js';
+import type { PptxFontSource } from '../../core/font-source';
 import type { Swatch } from '../../core/palette';
 import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
@@ -95,8 +96,10 @@ export interface RibbonEnv {
   notesVisible: () => boolean;
   toggleNotes: () => void;
   download: () => void;
-  /** Fonts picked recently, most recent first. */
-  recentFonts: () => string[];
+  /** The fonts the font picker lists, beside the theme's. */
+  fontSource: PptxFontSource;
+  /** Gives the keyboard back to the text being edited, or else the slide. */
+  refocus: () => void;
   /** Extra tabs (tables, charts) contributed by the view. */
   extraTabs?: () => RibbonTab[];
   /** Header & Footer, slide size, and sections (dialogs and section view state). */
