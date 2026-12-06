@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14263
 title: "fix(web): keep the Vitest module cache warm across lockfile changes"
 date: 2026-12-06
 area: "web"
@@ -15,7 +15,7 @@ source: written
 
 # fix(web): keep the Vitest module cache warm across lockfile changes
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged _not yet_.
+[#14263](https://github.com/macro-inc/macro/pull/14263), merged _not yet_.
 
 ## Symptom
 
