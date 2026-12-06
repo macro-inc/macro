@@ -13,7 +13,7 @@ source: written
 
 # fix(pptx): show the slide show's controls again with a tap on touch
 
-[#14083](https://github.com/macro-inc/macro/pull/14083), merged 2026-12-05.
+[#14083](https://github.com/macro-inc/macro/pull/14083), merged 2026-12-06.
 
 ## Symptom
 
