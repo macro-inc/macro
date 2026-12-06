@@ -8,6 +8,7 @@ import {
   useDatabaseDetailQuery,
   useDatabasesQuery,
 } from '@queries/storage/databases';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { AppAnswerDisplay } from './answer-display';
 import { QueryDatabasePicker } from './components/query-database-picker';
@@ -60,7 +61,8 @@ export function ChooseQuestionSource(props: {
           name: databaseId()
             ? (availableDatabases().find(
                 (entry) => entry.database.id === databaseId()
-              )?.database.name ?? 'Database unavailable')
+              )?.database.name ??
+              (databases.isPending ? '' : 'Database unavailable'))
             : 'Automatic',
           tables: [],
         };
@@ -81,7 +83,9 @@ export function ChooseQuestionSource(props: {
             }))}
             value={databaseId()}
             resolvedName={
-              resolvedSchema().databaseId ? resolvedSchema().name : undefined
+              resolvedSchema().databaseId
+                ? resolvedSchema().name || undefined
+                : undefined
             }
             loading={databases.isPending}
             onChange={setDatabaseId}
@@ -97,11 +101,6 @@ export function ChooseQuestionSource(props: {
           This database could not be opened. Choose Automatic or another source.
         </p>
       </Show>
-      <Show when={databaseId() && detail.isPending}>
-        <p role="status" class="px-4 pb-3 text-sm text-ink-muted">
-          Loading database…
-        </p>
-      </Show>
     </AppAnswerDisplay>
   );
 }
@@ -109,7 +108,13 @@ export function ChooseQuestionSource(props: {
 function SavedQuestionSql(props: { queryId: string }) {
   const definition = useDatabaseQueryDefinition(() => props.queryId);
   return (
-    <Switch fallback="Loading SQL…">
+    <Switch
+      fallback={
+        <Skeleton.Root label="Loading SQL">
+          <Skeleton.Text lines={3} size="xs" widths={['3/4', '1/2', '2/3']} />
+        </Skeleton.Root>
+      }
+    >
       <Match when={definition.isSuccess && definition.data}>
         {(saved) => saved().definition.query}
       </Match>
@@ -172,9 +177,13 @@ function EditSavedQuestion(props: {
   return (
     <Switch
       fallback={
-        <p role="status" class="p-4 text-sm text-ink-muted">
-          Loading question…
-        </p>
+        <Skeleton.Root label="Loading question" class="flex flex-col gap-3 p-4">
+          <Skeleton.Box radius="lg" class="h-20 w-full" />
+          <span class="flex justify-between">
+            <Skeleton.Box radius="md" class="h-7 w-28" />
+            <Skeleton.Box radius="md" class="h-7 w-16" />
+          </span>
+        </Skeleton.Root>
       }
     >
       <Match when={definition.isSuccess && definition.data}>

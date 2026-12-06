@@ -18,6 +18,7 @@ import type { CanvasData } from '../definition';
 import { CanvasHeader } from '../views/canvas-header';
 import { MobileCanvasHeader } from '../views/mobile/canvas-header';
 import { CanvasDocument, type CanvasDocumentMethods } from './CanvasDocument';
+import { CanvasSkeleton } from './CanvasSkeleton';
 import { useDecksOffered } from './use-decks-offered';
 
 export type BlockCanvasProps = {
@@ -42,7 +43,7 @@ export default function BlockCanvas(props: BlockCanvasProps) {
   };
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<CanvasSkeleton />}>
       <SidePanel.Root defaultOpen={false} floating>
         <CanvasDocument
           documentId={documentId}

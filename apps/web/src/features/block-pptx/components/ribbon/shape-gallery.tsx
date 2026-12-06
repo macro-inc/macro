@@ -4,7 +4,8 @@
  */
 
 import type { PresetPath } from '@core/pptx-engine/types';
-import { createResource, For, Show } from 'solid-js';
+import { For, Show } from 'solid-js';
+import { createSettledResource } from '../../primitives/create-settled-resource';
 
 export const SHAPE_CATEGORIES: { label: string; presets: string[] }[] = [
   { label: 'Lines', presets: ['line', 'arrow'] },
@@ -234,14 +235,15 @@ export function ShapeGallery(props: {
   /** Categories to show (all by default). */
   categories?: string[];
 }) {
-  const [paths] = createResource(
+  const [paths] = createSettledResource(
     () => props.load,
     (load) =>
       load(
         SHAPE_CATEGORIES.flatMap((c) => c.presets),
         W,
         H
-      ).catch(() => ({}) as Record<string, PresetPath[]>)
+      ),
+    'pptx-shape-gallery'
   );
   const categories = () =>
     props.categories

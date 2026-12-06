@@ -6,6 +6,7 @@ import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
+import { Skeleton } from '@ui';
 import {
   ctrlJKMenuNavigation,
   wrapIndex,
@@ -202,9 +203,11 @@ export function CanvasAssetPicker(props: {
           </VList>
         </div>
         <Show when={loading()}>
-          <p role="status" class="px-3 py-2 text-xs text-ink-muted">
-            Loading files…
-          </p>
+          <Skeleton.List
+            label="Loading files"
+            count={items().length ? 2 : 6}
+            class="px-1"
+          />
         </Show>
         <Show when={!items().length && !loading() && !source.hasMore()}>
           <p role="status" class="px-3 py-3 text-xs text-ink-muted">
