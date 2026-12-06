@@ -85,6 +85,27 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
   );
 }
 
+function expectStyledRoundTrip(specs: TextSpec[]) {
+  const editor = createEditorFromText(specs);
+  for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+    const markdown = exportMarkdown(editor, transformers);
+    const restored = importMarkdown(markdown, ALL_TRANSFORMERS);
+    expect(readTextSpecs(restored), markdown).toEqual(readTextSpecs(editor));
+    expect(
+      restored.read(() =>
+        $getRoot()
+          .getAllTextNodes()
+          .map((node) => node.getStyle())
+      ),
+      markdown
+    ).toEqual(
+      specs.map(({ style }) =>
+        transformers === INTERNAL_TRANSFORMERS ? (style ?? '') : ''
+      )
+    );
+  }
+}
+
 function readNonWhitespaceTextSpecs(
   editor: ReturnType<typeof createHeadlessEditor>
 ) {
@@ -443,6 +464,46 @@ describe('text color and highlight Markdown', () => {
           ).toEqual(readTextSpecs(editor));
         }
       }
+    }
+  );
+
+  it.each([
+    { highlight: true, style: '', emphasis: 'bold', word: 'prefix' },
+    {
+      highlight: true,
+      style:
+        'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+      emphasis: 'italic',
+      word: 'x&#32;y',
+    },
+    {
+      highlight: false,
+      style: 'color: var(--md-text-purple);',
+      emphasis: 'strikethrough',
+      word: 'suffix',
+    },
+  ] as const)(
+    'preserves whitespace at a shared $emphasis code boundary ($style)',
+    ({ highlight, style, emphasis, word }) => {
+      const formats: TextFormatType[] = highlight
+        ? [emphasis, 'highlight']
+        : [emphasis];
+      const marked: TextSpec = {
+        formats: ['code', emphasis],
+        style: 'color: var(--md-text-green);',
+        text: 'foo',
+      };
+      const code: TextSpec = { formats: ['code'], text: 'bar' };
+      expectStyledRoundTrip([
+        { formats, style, text: `${word} ` },
+        marked,
+        code,
+      ]);
+      expectStyledRoundTrip([
+        code,
+        marked,
+        { formats, style, text: ` ${word}` },
+      ]);
     }
   );
 

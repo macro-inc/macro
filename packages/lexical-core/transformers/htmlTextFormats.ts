@@ -393,22 +393,43 @@ function markdownFormatNode(node: TextNode, markedCode: boolean): TextNode {
   });
 }
 
-function textAtMarkedCodeBoundary(
+function exportAtMarkedCodeBoundary(
   node: TextNode,
-  formatNode: TextNode
+  formatNode: TextNode,
+  serialize: (text: string) => string
 ): string {
   const text = node.getTextContent();
-  if (node === formatNode) return text;
+  if (node === formatNode) return serialize(text);
 
   // Whitespace that previously sat inside shared emphasis must stay inside
   // the new delimiters when the native formatter splits that emphasis.
   const leading = node.getPreviousSibling() !== formatNode.getPreviousSibling();
   const trailing = node.getNextSibling() !== formatNode.getNextSibling();
-  return text.replace(/^[ \t]+|[ \t]+$/g, (space, index: number) =>
-    (index === 0 ? leading : trailing)
-      ? space.replace(/./g, (character) => `&#${character.charCodeAt(0)};`)
-      : space
+  const spaces = new Map<string, string>();
+  const markedText = text.replace(
+    /^[ \t]+|[ \t]+$/g,
+    (space, index: number) => {
+      if (
+        !(index === 0 && leading) &&
+        !(index + space.length === text.length && trailing)
+      ) {
+        return space;
+      }
+      // Keep generated entities out of the literal-entity escape pass.
+      let marker = `\uFDD1${index}\uFDD2`;
+      while (text.includes(marker)) marker += '\uFDD2';
+      spaces.set(
+        marker,
+        space.replace(/./g, (character) => `&#${character.charCodeAt(0)};`)
+      );
+      return marker;
+    }
   );
+  let markdown = serialize(markedText);
+  for (const [marker, entity] of spaces) {
+    markdown = markdown.replace(marker, entity);
+  }
+  return markdown;
 }
 
 function wrapInlineCode(
@@ -487,14 +508,13 @@ function exportWithHtmlTags(
     return null;
   }
 
-  const markdown = exportFormat(
-    formatNode,
-    textAtMarkedCodeBoundary(node, formatNode)
-  );
-  if (tags.length === 0 && node.hasFormat('highlight')) {
-    return markdown.replace(ENTITY_AMPERSAND, '&#38;');
-  }
-  return wrapInsideMarkdownTags(markdown, tags);
+  return exportAtMarkedCodeBoundary(node, formatNode, (text) => {
+    const markdown = exportFormat(formatNode, text);
+    if (tags.length === 0 && node.hasFormat('highlight')) {
+      return markdown.replace(ENTITY_AMPERSAND, '&#38;');
+    }
+    return wrapInsideMarkdownTags(markdown, tags);
+  });
 }
 
 /**
