@@ -130,6 +130,7 @@ fn data(name: &str, values: &[Option<f64>]) -> ChartSeriesData {
     ChartSeriesData {
         name: name.into(),
         values: values.to_vec(),
+        ..Default::default()
     }
 }
 
@@ -237,26 +238,22 @@ fn combo_and_specialized_charts_are_not_editable() {
     assert_eq!(bridge.series[1].color.as_deref(), Some("#70AD47"));
     assert_eq!(bridge.series[3].values[6], Some(33.4));
 
-    // Data and type edits refuse the combination chart.
+    // Type edits refuse the combination chart; its data is edited through
+    // its cells (`set_chart_data_adds_a_series_to_a_combinations_line`).
     let slide = slide_id(&pres, 3);
     let shape = charts(&mut pres, 3)[0].0;
-    for op in [
-        EditOp::SetChartType {
-            slide,
-            shape,
-            kind: "line".into(),
-            grouping: None,
-        },
-        EditOp::SetChartData {
-            slide,
-            shape,
-            categories: strings(&["A"]),
-            series: vec![data("S", &[Some(1.0)])],
-        },
-    ] {
-        let err = pres.apply(&[op], fonts()).unwrap_err();
-        assert!(matches!(err, Error::InvalidEdit(_)), "{err}");
-    }
+    let err = pres
+        .apply(
+            &[EditOp::SetChartType {
+                slide,
+                shape,
+                kind: "line".into(),
+                grouping: None,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidEdit(_)), "{err}");
 
     let mut advanced = corpus("charts-advanced.pptx");
     let mut kinds = Vec::new();
@@ -1563,6 +1560,169 @@ fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
     assert_integrity(&mut pres);
 }
 
+// ---- setChartData for every chart type -------------------------------------
+
+/// The data a chart shows, as an editor sends it back unchanged, with x
+/// values and sizes.
+fn shown_xy(c: &ChartOutline) -> (Vec<String>, Vec<ChartSeriesData>) {
+    let count = c.series.iter().map(|s| s.values.len()).max().unwrap_or(0);
+    let categories = if c.categories.len() == count {
+        c.categories.clone()
+    } else {
+        (1..=count).map(|i| i.to_string()).collect()
+    };
+    let series = c
+        .series
+        .iter()
+        .map(|s| ChartSeriesData {
+            name: s.name.clone(),
+            values: s.values.clone(),
+            x: s.x.clone(),
+            sizes: s.sizes.clone(),
+            plot: None,
+        })
+        .collect();
+    (categories, series)
+}
+
+#[test]
+fn set_chart_data_edits_scatter_x_and_y_values() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (categories, mut series) = shown_xy(&scatter);
+    series[0].values[0] = Some(9.5);
+    if let Some(x) = series[0].x.as_mut() {
+        x[1] = Some(1.5);
+    }
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories: categories.clone(),
+            series: series.clone(),
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    assert_eq!(c.series[0].values[0], Some(9.5));
+    assert_eq!(c.series[0].x.as_ref().unwrap()[1], Some(1.5));
+
+    // A new series copies the last one's layout, with its own x values.
+    let (categories, mut series) = shown_xy(&c);
+    let n = series[0].values.len();
+    series.push(ChartSeriesData {
+        name: "Forecast".into(),
+        values: vec![Some(3.0); n],
+        x: Some((1..=n).map(|v| Some(v as f64 * 2.0)).collect()),
+        ..Default::default()
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    let last = c.series.last().unwrap();
+    assert_eq!(last.name, "Forecast");
+    assert_eq!(last.values, vec![Some(3.0); n]);
+    assert_eq!(last.x.as_ref().unwrap()[1], Some(4.0));
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_adds_bubbles_with_sizes() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let (categories, mut series) = shown_xy(&bubble);
+    let n = series[0].values.len();
+    series[0].sizes = Some(vec![Some(5.0); n]);
+    series.push(ChartSeriesData {
+        name: "New".into(),
+        values: vec![Some(1.0); n],
+        ..Default::default()
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    assert_eq!(c.series[0].sizes.as_ref().unwrap(), &vec![Some(5.0); n]);
+    let last = c.series.last().unwrap();
+    assert_eq!(last.name, "New");
+    assert_eq!(
+        last.sizes.as_ref().unwrap(),
+        &vec![Some(1.0); n],
+        "1 when none is given"
+    );
+    assert!(last.x.is_some());
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_data_adds_a_series_to_a_combinations_line() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, slide, shape, combo) = find_chart(&mut pres, |c| c.plots.len() == 2);
+    let (categories, mut series) = shown_xy(&combo);
+    let n = categories.len();
+    series.push(ChartSeriesData {
+        name: "Target margin".into(),
+        values: vec![Some(0.2); n],
+        plot: Some(1),
+        ..Default::default()
+    });
+    series.push(ChartSeriesData {
+        name: "Costs".into(),
+        values: vec![Some(50.0); n],
+        plot: Some(0),
+        ..Default::default()
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    let plot_of = |name: &str| c.series.iter().find(|s| s.name == name).map(|s| s.plot);
+    assert_eq!(plot_of("Target margin"), Some(1));
+    assert_eq!(plot_of("Costs"), Some(0));
+    assert_eq!(c.plots.len(), 2);
+
+    // A plot index the chart doesn't have is refused.
+    let (categories, mut series) = shown_xy(&c);
+    series.push(ChartSeriesData {
+        name: "Nowhere".into(),
+        values: vec![Some(1.0); n],
+        plot: Some(7),
+        ..Default::default()
+    });
+    let err = pres
+        .apply(
+            &[EditOp::SetChartData {
+                slide,
+                shape,
+                categories,
+                series,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("plot 7"), "{err}");
+    assert_integrity(&mut pres);
+}
+
 // ---- setChartType ------------------------------------------------------------
 
 #[test]
@@ -2645,4 +2805,119 @@ fn growing_a_headerless_table_leaves_its_first_row_alone() {
     };
     assert_eq!(a1(&before), a1(&sheet), "{sheet}");
     assert!(!sheet.contains(">Category<"), "{sheet}");
+}
+
+#[test]
+fn a_shared_formulas_master_takes_a_new_result() {
+    let (mut pres, shape, _, book) = rows_chart();
+    edit_sheet_xml(&mut pres, &book, |xml| {
+        xml.replace(
+            "<f>6.288-C2</f>",
+            "<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f>",
+        )
+        .replace("<f>7.356-D2</f>", "<f t=\"shared\" si=\"0\"/>")
+    });
+    // C2 changed, so C3 (the master) recalculated: same expression.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![
+                cell("C2", ChartCellValue::Number { value: 1.0 }),
+                cell(
+                    "C3",
+                    ChartCellValue::Formula {
+                        formula: "6.288-C2".into(),
+                        result: ChartCellResult::Number { value: 5.288 },
+                    },
+                ),
+            ],
+            ranges: None,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f><v>5.288</v>"),
+        "{sheet}"
+    );
+    assert_eq!(chart(&mut pres, 0, shape).series[1].values[1], Some(5.288));
+}
+
+#[test]
+fn chart_edits_refuse_roles_a_series_cannot_have() {
+    let (mut pres, shape, _, _) = rows_chart();
+    let mut with_x = range(Some("A2"), "B2:E2");
+    with_x.x = Some("B4:E4".into());
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![],
+            ranges: Some(ChartDataRanges {
+                categories: Some("B1:E1".into()),
+                series: vec![with_x],
+            }),
+        }],
+    );
+    assert!(err.contains("only scatter and bubble"), "{err}");
+
+    // Series of a scatter chart that share x cells write them once.
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let part = chart_part_of(&mut pres, i, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        xml.replace("Sheet1!$A$9:$A$13", "Sheet1!$A$2:$A$6")
+    });
+    let mut pres = assert_integrity(&mut pres);
+    let slide = slide_id(&pres, i);
+    let scatter = chart(&mut pres, i, shape);
+    let (categories, mut series) = shown_xy(&scatter);
+    if let Some(x) = series[0].x.as_mut() {
+        x[0] = Some(100.0);
+    }
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    assert!(err.contains("share x values"), "{err}");
+}
+
+#[test]
+fn a_charts_own_data_takes_no_plots_x_values_or_sizes() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let mut out = String::new();
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<c:val>") {
+            let end = start + rest[start..].find("</c:val>").unwrap() + "</c:val>".len();
+            out.push_str(&rest[..start]);
+            out.push_str("<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt></c:numLit></c:val>");
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    });
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series[1].plot = Some(7);
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    assert!(err.contains("series 1 has a plot"), "{err}");
 }

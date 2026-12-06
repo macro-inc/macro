@@ -69,6 +69,10 @@ pub mod word_document;
 #[cfg(feature = "ai_tools")]
 pub mod presentation;
 
+/// Rendered images of documents, kept as the caller's files.
+#[cfg(feature = "ai_tools")]
+pub mod rendered_images;
+
 /// Reading Figma designs with the native engine.
 #[cfg(feature = "ai_tools")]
 pub mod design;

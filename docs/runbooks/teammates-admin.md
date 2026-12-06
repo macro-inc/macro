@@ -114,9 +114,10 @@ computer 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8 of team 019a2655-62e5-7e3d-9c94-77
 ### runtime and channels
 
 `runtime desired`, `set-desired <version|newest>`, `update` (one computer, to
-try a build), `status <update id>` and `abandon <update id> --reason
+try a build), `status <update id>`, `abandon <update id> --reason
 <recreate|other>` (end an update its guest never started, so it stops holding
-its computer). `channels` manages release channels:
+its computer) and `clear-hold <update id>` (clear the hold of one that ended
+`needs_operator`, once its computer is settled by hand). `channels` manages release channels:
 `list`, `show`, `create`, `edit`, `set-candidate`, `set-target`, `promote`,
 `pause`, `resume` and `pin`. Both are covered in the
 [rollout runbook](firecracker-computers-rollout.md).

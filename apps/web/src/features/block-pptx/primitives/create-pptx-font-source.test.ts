@@ -13,14 +13,16 @@ const catalog = async () =>
     ['Lobster', 'd', '4', '', ''],
     ['Gelasio', 'r', '47', '47', 'wght:400-700'],
     ['Roboto', 's', '123456789', '123456789', 'wght:100-900'],
+    ['Noto Sans JP', 's', '123456789', '', 'wght:100-900'],
   ]);
 
 /** An engine whose fonts are exactly the ones registered with it. */
-function fakeEngine(deck: string[]) {
+function fakeEngine(deck: string[], text = 'Revenue') {
   const registered: string[] = [];
   const embedded: string[] = [];
   const fonts: PresentationFonts = {
     families: async () => deck,
+    characters: async () => text,
     resolve: async (families) =>
       families.map((family): FontResolution => {
         if (embedded.includes(family)) return { family, kind: 'embedded' };
@@ -75,8 +77,8 @@ function fakeGoogle(): GoogleFontSource & {
   };
 }
 
-function setup(deck: string[]) {
-  const engine = fakeEngine(deck);
+function setup(deck: string[], text?: string) {
+  const engine = fakeEngine(deck, text);
   const google = fakeGoogle();
   let redraws = 0;
   const source = createRoot(() => {
@@ -126,8 +128,26 @@ describe('the presentation font source', () => {
     await source.loadDeckFonts();
     const all = source.search('').map((e) => e.family);
     expect(all.slice(0, 2)).toEqual(['Arial', 'Arial Black']);
-    expect(all.slice(-4)).toEqual(['Carlito', 'Lobster', 'Gelasio', 'Roboto']);
+    expect(all.slice(-5)).toEqual([
+      'Carlito',
+      'Lobster',
+      'Gelasio',
+      'Roboto',
+      'Noto Sans JP',
+    ]);
     expect(source.search('lob').map((e) => e.family)).toEqual(['Lobster']);
+  });
+
+  it("loads a font for the deck's Japanese text, which no bundled face draws", async () => {
+    const { source, engine } = setup(['Calibri'], '売上高は Revenue');
+    await source.loadDeckFonts();
+    expect(engine.registered).toContain('Noto Sans JP');
+    // Its family isn't one the deck names.
+    expect(
+      source
+        .inDeck()()
+        .map((e) => e.family)
+    ).toEqual(['Calibri']);
   });
 
   it("previews a row's name in the face the deck draws it with", async () => {
