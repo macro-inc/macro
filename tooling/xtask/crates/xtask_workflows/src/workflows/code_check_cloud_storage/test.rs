@@ -316,10 +316,9 @@ fn deno_runs_when_only_the_integration_tests_are_selected() {
     );
     // The Deno run follows its setup whenever the setup succeeded.
     let run = serde_json::to_value(test_execution_runtime()).unwrap();
-    let run = run["if"].as_str().unwrap();
-    assert!(
-        run.contains("steps.deno_setup.outcome == 'success'"),
-        "{run}"
+    assert_eq!(
+        run["if"].as_str().unwrap(),
+        "!cancelled() && steps.deno_setup.outcome == 'success'"
     );
 }
 
