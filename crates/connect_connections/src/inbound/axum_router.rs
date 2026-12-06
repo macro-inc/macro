@@ -16,9 +16,13 @@ use connect_core::domain::routes::{CONNECT_SESSIONS_ROUTE, TOKEN_ROUTE};
 /// What the connections routes need.
 #[derive(Clone)]
 pub struct ConnectionsState {
+    /// The registry's apps.
     pub apps: &'static [App],
+    /// A customer's connections and users.
     pub connections: Arc<ConnectionsService>,
+    /// The OAuth flow.
     pub oauth: Arc<OAuthService>,
+    /// Customer accounts, to count active users.
     pub customers: Arc<dyn Customers>,
 }
 
@@ -115,6 +119,7 @@ mod api {
         customer_clients::list_clients,
         customer_clients::delete_client
     ))]
+    /// The connections routes' part of `/openapi.json`.
     pub struct ConnectionsApi;
 }
 

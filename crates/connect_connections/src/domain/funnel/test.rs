@@ -76,3 +76,26 @@ fn the_report_counts_each_step_once_per_attempt_and_says_where_each_stopped() {
     );
     assert_eq!(report.attempts[2].workspace_id.as_deref(), Some("T-a"));
 }
+
+#[test]
+fn a_window_defaults_to_the_last_30_days_and_spans_at_most_366() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+    assert_eq!(
+        window(None, None, now).unwrap(),
+        (now - Duration::days(30), now)
+    );
+    let to = Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap();
+    assert_eq!(
+        window(None, Some(to), now).unwrap(),
+        (to - Duration::days(30), to)
+    );
+    let from = to - Duration::days(366);
+    assert_eq!(window(Some(from), Some(to), now).unwrap(), (from, to));
+    for (from, to) in [
+        (to - Duration::days(367), to),
+        (to, to),
+        (to + Duration::days(1), to),
+    ] {
+        assert!(window(Some(from), Some(to), now).is_err(), "{from} {to}");
+    }
+}

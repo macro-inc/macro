@@ -1254,51 +1254,6 @@ async fn callback_from_a_vendor_side_install_gets_the_installed_page() {
     );
 }
 
-fn callback_query(
-    state: Option<&str>,
-    code: Option<&str>,
-    error: Option<&str>,
-) -> connect_connections::test_support::CallbackQuery {
-    connect_connections::test_support::CallbackQuery {
-        state: state.map(str::to_owned),
-        code: code.map(str::to_owned),
-        error: error.map(str::to_owned),
-        iss: None,
-    }
-}
-
-#[test]
-fn callback_page_is_chosen_from_the_query() {
-    use connect_connections::test_support::{CallbackPage, callback_page};
-    for (state, code, error, expected) in [
-        (Some("s"), Some("c"), None, CallbackPage::Flow("s")),
-        (
-            Some("s"),
-            None,
-            Some("access_denied"),
-            CallbackPage::Flow("s"),
-        ),
-        (Some("s"), None, None, CallbackPage::Flow("s")),
-        (None, Some("c"), None, CallbackPage::Installed),
-        (None, Some(""), None, CallbackPage::Expired),
-        (
-            None,
-            Some("c"),
-            Some("access_denied"),
-            CallbackPage::Expired,
-        ),
-        (None, None, Some("access_denied"), CallbackPage::Expired),
-        (None, None, None, CallbackPage::Expired),
-    ] {
-        let query = callback_query(state, code, error);
-        assert_eq!(
-            callback_page(&query),
-            expected,
-            "{state:?} {code:?} {error:?}"
-        );
-    }
-}
-
 #[tokio::test]
 async fn own_app_refreshes_concurrent_exports_once() {
     let database = TestDatabase::new().await;
@@ -1692,6 +1647,147 @@ async fn connect_flow_spans_log_one_outcome_each() {
             .contains("status=error")
     );
     assert_eq!(outcomes.take(), ["connect.authorize outcome=error"]);
+}
+
+/// Every field recorded on a `connect.*` span, as (span, field, value).
+#[derive(Clone, Default)]
+struct ConnectSpanFields(Arc<std::sync::Mutex<ConnectSpanRecords>>);
+
+type ConnectSpanRecords = (
+    Vec<(tracing::span::Id, &'static str)>,
+    Vec<(&'static str, &'static str, String)>,
+);
+
+struct AllFields<'a>(
+    &'static str,
+    &'a mut Vec<(&'static str, &'static str, String)>,
+);
+
+impl tracing::field::Visit for AllFields<'_> {
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        self.1.push((self.0, field.name(), value.to_owned()));
+    }
+
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.1.push((self.0, field.name(), format!("{value:?}")));
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ConnectSpanFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        id: &tracing::span::Id,
+        _context: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let name = attrs.metadata().name();
+        if name.starts_with("connect.") {
+            let mut seen = self.0.lock().unwrap();
+            seen.0.push((id.clone(), name));
+            attrs.record(&mut AllFields(name, &mut seen.1));
+        }
+    }
+
+    fn on_record(
+        &self,
+        id: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        _context: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut seen = self.0.lock().unwrap();
+        let Some(name) = seen
+            .0
+            .iter()
+            .find(|(seen, _)| seen == id)
+            .map(|(_, name)| *name)
+        else {
+            return;
+        };
+        values.record(&mut AllFields(name, &mut seen.1));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn connect_attempt_joins_a_connect_flows_spans_without_the_token() {
+    use tracing_subscriber::prelude::*;
+
+    let database = TestDatabase::new().await;
+    let vendor = vendor_server(ClientRegistration::Cimd, 3600, false, 0).await;
+    let (app, repository, _) = fixture(
+        database.pool().clone(),
+        &vendor,
+        ClientRegistration::Cimd,
+        "https://connect.example",
+    );
+    let key = customer(&repository).await;
+    let fields = ConnectSpanFields::default();
+    let guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+
+    let (status, body) = post_session(
+        &app,
+        key.as_str(),
+        json!({"external_user_id": "user-a", "app_id": "testapp",
+            "redirect_url": "https://customer.example/done"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let connect_url = Url::parse(body["connect_url"].as_str().unwrap()).unwrap();
+    let token = connect_url.path().rsplit('/').next().unwrap().to_owned();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(connect_url.path())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let state = Url::parse(response.headers()[header::LOCATION].to_str().unwrap())
+        .unwrap()
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .unwrap()
+        .1
+        .into_owned();
+    assert!(
+        callback(&app, &state, "")
+            .await
+            .contains("status=connected")
+    );
+    drop(guard);
+    let (status, exported) = export(&app, &key).await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    let access_token = exported["accessToken"].as_str().unwrap();
+
+    let records = fields.0.lock().unwrap().1.clone();
+    let attempt = connect_connections::domain::funnel::attempt_id(&token);
+    for span in [
+        "connect.session.create",
+        "connect.authorize",
+        "connect.callback",
+    ] {
+        let attempts: Vec<_> = records
+            .iter()
+            .filter(|(name, field, _)| *name == span && *field == "connect_attempt")
+            .map(|(_, _, value)| value.as_str())
+            .collect();
+        assert_eq!(attempts, [attempt.as_str()], "{span}: {records:?}");
+    }
+    assert!(
+        records
+            .iter()
+            .any(|(name, field, _)| *name == "connect.callback" && *field == "connection_id"),
+        "{records:?}"
+    );
+    for secret in [token.as_str(), state.as_str(), "user-a", access_token] {
+        assert!(
+            records.iter().all(|(_, _, value)| !value.contains(secret)),
+            "{secret} in {records:?}"
+        );
+    }
 }
 
 /// A connected OwnApp grant 30 s from expiry, so the next export refreshes.

@@ -23,7 +23,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
+use connect_core::domain::Error;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
@@ -31,15 +32,22 @@ use uuid::Uuid;
 /// A step of the funnel, in the order an attempt reaches them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FunnelStep {
+    /// The customer created the connect session.
     Started,
+    /// Connect sent the user to the vendor's consent.
     SentToVendor,
+    /// The vendor's callback came back, with a code or an error.
     Returned,
+    /// The grant was stored: the connection exists.
     Installed,
+    /// The connect ended in a failure, with why as the detail.
     Failed,
+    /// The connection's first tool call, with the tool as the detail.
     FirstToolCall,
 }
 
 impl FunnelStep {
+    /// Every step, in funnel order.
     pub const ALL: [Self; 6] = [
         Self::Started,
         Self::SentToVendor,
@@ -49,6 +57,7 @@ impl FunnelStep {
         Self::FirstToolCall,
     ];
 
+    /// The step as stored and reported.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Started => "started",
@@ -63,13 +72,21 @@ impl FunnelStep {
 
 /// One step one attempt reached, to record.
 pub struct FunnelEvent<'a> {
+    /// The attempt: [`attempt_id`] of its session's token.
     pub attempt: &'a str,
+    /// The customer that started it.
     pub customer_id: Uuid,
+    /// The customer's `external_user_id` for the user.
     pub user_id: &'a str,
+    /// The app being connected.
     pub app_id: &'a str,
+    /// The step reached.
     pub step: FunnelStep,
+    /// What the step says more: an error, a reason, a tool.
     pub detail: Option<&'a str>,
+    /// The vendor's workspace, once an install names one.
     pub workspace_id: Option<&'a str>,
+    /// The connection, once there is one.
     pub connection_id: Option<Uuid>,
 }
 
@@ -86,19 +103,32 @@ pub fn attempt_id(session_token: &str) -> String {
 /// still there and active now.
 #[derive(Clone, Debug)]
 pub struct FunnelRow {
+    /// The attempt: [`attempt_id`] of its session's token.
     pub attempt: String,
+    /// The customer that started it.
     pub customer_id: Uuid,
+    /// The customer's id for the user.
     pub external_user_id: String,
+    /// The step, as [`FunnelStep::as_str`] spells it.
     pub step: String,
+    /// What the step says more: an error, a reason, a tool.
     pub detail: Option<String>,
+    /// The vendor's workspace, once an install named one.
     pub workspace_id: Option<String>,
+    /// The connection, once there was one.
     pub connection_id: Option<Uuid>,
+    /// When the step was reached.
     pub at: DateTime<Utc>,
+    /// The attempt's connection still exists and is active.
     pub connected_now: bool,
 }
 
 /// The funnel for one app over a window: how many attempts reached each
 /// step, and each attempt's steps.
+#[expect(
+    missing_docs,
+    reason = "a doc comment on a ToSchema type becomes a schema description, and /openapi.json stays byte for byte"
+)]
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct FunnelReport {
     pub app_id: String,
@@ -112,6 +142,10 @@ pub struct FunnelReport {
     pub attempts: Vec<FunnelAttempt>,
 }
 
+#[expect(
+    missing_docs,
+    reason = "a doc comment on a ToSchema type becomes a schema description, and /openapi.json stays byte for byte"
+)]
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct StepCount {
     pub step: String,
@@ -123,6 +157,10 @@ pub struct StepCount {
     pub details: BTreeMap<String, usize>,
 }
 
+#[expect(
+    missing_docs,
+    reason = "a doc comment on a ToSchema type becomes a schema description, and /openapi.json stays byte for byte"
+)]
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct FunnelAttempt {
     pub attempt: String,
@@ -140,11 +178,38 @@ pub struct FunnelAttempt {
     pub steps: Vec<AttemptStep>,
 }
 
+#[expect(
+    missing_docs,
+    reason = "a doc comment on a ToSchema type becomes a schema description, and /openapi.json stays byte for byte"
+)]
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AttemptStep {
     pub step: String,
     pub at: DateTime<Utc>,
     pub detail: Option<String>,
+}
+
+/// The app a funnel read covers when none is asked for.
+pub const DEFAULT_APP: &str = "slack";
+/// The window when none is asked for: the last 30 days.
+pub const DEFAULT_WINDOW: Duration = Duration::days(30);
+/// The longest window one read covers.
+pub const MAX_WINDOW: Duration = Duration::days(366);
+
+/// A read's window from its bounds: `to` defaults to `now`, `from` to
+/// [`DEFAULT_WINDOW`] before `to`. `invalid_window` unless `from` is before
+/// `to` and they are at most [`MAX_WINDOW`] apart.
+pub fn window(
+    from: Option<DateTime<Utc>>,
+    to: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<(DateTime<Utc>, DateTime<Utc>), Error> {
+    let to = to.unwrap_or(now);
+    let from = from.unwrap_or(to - DEFAULT_WINDOW);
+    if from >= to || to - from > MAX_WINDOW {
+        return Err(Error::InvalidRequest("invalid_window"));
+    }
+    Ok((from, to))
 }
 
 /// Rows of whole attempts, in the order they were recorded, into the report.
