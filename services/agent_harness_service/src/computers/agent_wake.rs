@@ -5,7 +5,7 @@
 //! - `POST /internal/computers/agents/{user_id}/wake` `{"cause": "mail_received"}`:
 //!   internal callers only (the internal API key). Answers 202
 //!   `{"outcome": "awake" | "woken" | "waiting" | "not_a_computer"}` without
-//!   waiting for the computer's macrod; the teammate catches up on what it
+//!   waiting for the computer's guest daemon; the teammate catches up on what it
 //!   missed once its event streams reopen.
 //!
 //! Wakes of one teammate while one is in flight share it, so a burst of

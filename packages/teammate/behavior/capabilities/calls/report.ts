@@ -4,6 +4,7 @@
  * capability prints it.
  */
 import { type Disk, parseLines } from '../../context/disk.ts';
+import { emailOf } from '../../context/user-id.ts';
 import { CallEvent } from './types.ts';
 
 const minute = 60_000;
@@ -12,9 +13,7 @@ const clock = (ms: number): string =>
   `${String(Math.floor(ms / minute)).padStart(2, '0')}:${((ms % minute) / 1000).toFixed(1).padStart(4, '0')}`;
 
 const short = (who: unknown): string =>
-  String(who ?? '')
-    .replace(/^macro\|/, '')
-    .replace(/@.*/, '');
+  emailOf(String(who ?? '')).replace(/@.*/, '');
 
 const line = (event: CallEvent): string | null => {
   switch (event.type) {

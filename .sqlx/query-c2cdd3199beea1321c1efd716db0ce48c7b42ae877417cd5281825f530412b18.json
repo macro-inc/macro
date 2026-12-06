@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT event.id AS event_id,event.kind,request.id,request.team_id,request.agent_user_id,request.channel_id,request.danger,request.purpose,request.screenshot_file_id,request.screenshot_width,request.screenshot_height,request.addressed_to,request.status,request.answered_by,request.answered_at,request.created_at,request.expires_at,request.used_at\n            FROM agent_approval_request_events event\n            JOIN agent_approval_requests request ON request.id=event.request_id\n            WHERE event.delivered_at IS NULL AND event.retry_after<=now()\n            ORDER BY event.retry_after,event.id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "danger",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "purpose",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "screenshot_file_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "screenshot_width",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "screenshot_height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "addressed_to",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 12,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "answered_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "answered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "used_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c2cdd3199beea1321c1efd716db0ce48c7b42ae877417cd5281825f530412b18"
+}

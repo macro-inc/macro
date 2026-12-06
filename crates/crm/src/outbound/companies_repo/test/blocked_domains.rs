@@ -271,15 +271,19 @@ async fn privacy_names_the_archived_company_behind_a_team_domain(
         std::collections::BTreeMap::from([("archived.example.com".to_owned(), archived)])
     );
 
-    // Restoring leaves email sync off, so the domain stays listed but can now
-    // be removed like any other.
+    // Restoring removes the archive-induced exclusion. Explicit blocks remain.
     repo.set_company_hidden(&team_id, &archived, false).await?;
     let privacy = EmailPrivacyRepository::email_privacy(&repo, team_id, OWNER).await?;
     assert!(privacy.archived_team_domains.is_empty());
     assert!(
-        privacy
+        !privacy
             .team_domains
             .contains(&"archived.example.com".to_owned())
+    );
+    assert!(
+        privacy
+            .team_domains
+            .contains(&"blocked.example.com".to_owned())
     );
     Ok(())
 }

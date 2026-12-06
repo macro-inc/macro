@@ -89,7 +89,7 @@ fn completed_setup_ignores_later_restarts() {
 }
 
 #[test]
-fn timelines_round_trip_and_older_states_still_decode() {
+fn timelines_round_trip_and_billed_states_still_decode() {
     let mut timeline = SetupTimeline::started(at(0));
     timeline.advance(&Phase::Booting, false, false, at(9));
     let json = serde_json::to_value(&timeline).unwrap();
@@ -104,8 +104,8 @@ fn timelines_round_trip_and_older_states_still_decode() {
         "power": "on",
         "billing": { "billing": "active", "subscription_item": "si_untimed" },
         "billing_changed_at": "2026-11-04T12:00:00Z",
-        "macrod_connected": true,
-        "macrod_misses": 0,
+        "daemon_connected": true,
+        "daemon_misses": 0,
         "recent_crashes": [],
         "power_on_requested": false
     });

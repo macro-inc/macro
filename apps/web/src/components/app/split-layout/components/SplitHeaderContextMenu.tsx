@@ -1,6 +1,6 @@
-import { LIST_VIEW_ID } from '@app/constants/list-views';
 import { t } from '@app/lib/i18n';
 import { type PaneId, useSplitRouter } from '@app/lib/split-router';
+import { defaultPageContent } from '@components/app/sidebar-next/default-page';
 import {
   ContextMenuContent,
   CopyMenuItem,
@@ -61,10 +61,7 @@ export function SplitHeaderContextMenu(props: ParentProps) {
   const canSplitToward = (side: SplitPlacement['side']) =>
     layout.manager.canSplit(panel.handle.id, side);
 
-  const newSplitContent = () => ({
-    type: 'component' as const,
-    id: LIST_VIEW_ID.home,
-  });
+  const newSplitContent = defaultPageContent;
 
   const duplicateContent = (): SplitContent => ({ ...panel.handle.content() });
 
