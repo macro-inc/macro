@@ -428,18 +428,21 @@ function markdownFormatNode(
   });
 }
 
-function exportAtMarkedCodeBoundary(
+function exportWithBoundaryWhitespace(
   node: TextNode,
   formatNode: TextNode,
+  mixedHighlight: boolean,
   serialize: (text: string) => string
 ): string {
   const text = node.getTextContent();
-  if (node === formatNode) return serialize(text);
+  if (node === formatNode && !mixedHighlight) return serialize(text);
 
-  // Whitespace that previously sat inside shared emphasis must stay inside
-  // the new delimiters when the native formatter splits that emphasis.
-  const leading = node.getPreviousSibling() !== formatNode.getPreviousSibling();
-  const trailing = node.getNextSibling() !== formatNode.getNextSibling();
+  // Keep whitespace inside the new emphasis delimiters and highlight tags.
+  const leading =
+    mixedHighlight ||
+    node.getPreviousSibling() !== formatNode.getPreviousSibling();
+  const trailing =
+    mixedHighlight || node.getNextSibling() !== formatNode.getNextSibling();
   const spaces = new Map<string, string>();
   const markedText = text.replace(
     /^[ \t]+|[ \t]+$/g,
@@ -534,7 +537,8 @@ function exportWithHtmlTags(
   external: boolean,
   exportFormat: ExportTextFormat
 ) {
-  const markedHighlight = !external && hasMixedHighlightRun(node);
+  const mixedHighlight = hasMixedHighlightRun(node);
+  const markedHighlight = !external && mixedHighlight;
   const tags = getHtmlTags(node, external, markedHighlight);
   if (node.hasFormat('code') && isStyledCodeRun(node)) {
     return exportStyledInlineCode(
@@ -554,13 +558,18 @@ function exportWithHtmlTags(
     return null;
   }
 
-  return exportAtMarkedCodeBoundary(node, formatNode, (text) => {
-    const markdown = exportFormat(formatNode, text);
-    if (tags.length === 0 && node.hasFormat('highlight')) {
-      return markdown.replace(ENTITY_AMPERSAND, '&#38;');
+  return exportWithBoundaryWhitespace(
+    node,
+    formatNode,
+    mixedHighlight,
+    (text) => {
+      const markdown = exportFormat(formatNode, text);
+      if (tags.length === 0 && node.hasFormat('highlight')) {
+        return markdown.replace(ENTITY_AMPERSAND, '&#38;');
+      }
+      return wrapInsideMarkdownTags(markdown, tags);
     }
-    return wrapInsideMarkdownTags(markdown, tags);
-  });
+  );
 }
 
 /**

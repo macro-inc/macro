@@ -491,6 +491,7 @@ describe('text color and highlight Markdown', () => {
   ] as const)(
     'preserves whitespace at a shared $emphasis code boundary ($style)',
     ({ highlight, style, emphasis, word }) => {
+      expect.hasAssertions();
       const formats: TextFormatType[] = highlight
         ? [emphasis, 'highlight']
         : [emphasis];
@@ -520,6 +521,7 @@ describe('text color and highlight Markdown', () => {
   ] as const)(
     'preserves a highlight across code and plain text (%s, %s)',
     (style, emphasis) => {
+      expect.hasAssertions();
       expectStyledRoundTrip([
         { formats: ['code', emphasis], text: 'a' },
         { formats: ['code', 'highlight'], style, text: 'b' },
@@ -544,6 +546,11 @@ describe('text color and highlight Markdown', () => {
         { formats: [emphasis, 'highlight'], style, text: 'pre' },
         { formats: ['code', 'highlight', 'underline'], text: ' x=y ' },
         { formats: ['highlight'], style, text: 'end' },
+      ]);
+      expectStyledRoundTrip([
+        { formats: ['highlight'], style, text: ' ' },
+        { formats: ['code', 'highlight'], text: 'foo' },
+        { formats: ['highlight'], style, text: ' x&#32;y ' },
       ]);
     }
   );
