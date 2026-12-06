@@ -1222,7 +1222,9 @@ impl<
 
         // An empty selected field still belongs to the task. Persist its assignment
         // so every authorized viewer reads the definition through this entity,
-        // rather than depending on the creator's personal definition list.
+        // rather than depending on the creator's personal definition list. It is
+        // only attached where absent: a value written since (joining the Project
+        // above can fill the Agent with the project's) is kept, not cleared.
         for definition_id in request.pinned_property_definition_ids.iter().flatten() {
             let property_uuid = match uuid::Uuid::parse_str(definition_id) {
                 Ok(id) => id,
@@ -1234,7 +1236,7 @@ impl<
             }
             let result = self
                 .task_properties_service
-                .set_entity_property(principal, document_id, property_uuid, None)
+                .attach_entity_property(principal, document_id, property_uuid)
                 .await;
             if strict {
                 result.map_err(|error| match error {

@@ -449,6 +449,17 @@ pub trait TaskPropertiesPort: Send + Sync + 'static {
         value: Option<models_properties::api::requests::SetPropertyValue>,
     ) -> impl Future<Output = Result<(), TaskPropertyWriteError>> + Send;
 
+    /// Attach a property to an entity without a value, as the principal that
+    /// created it, only where the entity does not have it yet: a value
+    /// another writer stored first (a project's agent the task inherited) is
+    /// kept, and nothing reads as cleared.
+    fn attach_entity_property(
+        &self,
+        principal: &CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<(), TaskPropertyWriteError>> + Send;
+
     /// Copy all task property values from one task to another.
     fn copy_task_properties(
         &self,
