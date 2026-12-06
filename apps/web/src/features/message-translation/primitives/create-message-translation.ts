@@ -1,10 +1,4 @@
-import {
-  type Accessor,
-  createMemo,
-  createSignal,
-  getOwner,
-  runWithOwner,
-} from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { createTranslation } from './create-translation';
 import { createTranslationCapabilities } from './translation-capabilities';
 import { prepareMessageTranslation } from './translation-editor';
@@ -21,7 +15,6 @@ export function createMessageTranslation(options: {
   enabled: Accessor<boolean>;
   surface?: 'channel' | 'email';
 }) {
-  const owner = getOwner();
   const [translatedState, setTranslatedState] = createSignal<string>();
   const content = createMemo(() => options.message().content);
   const translation = createMemo(() => {
@@ -30,7 +23,6 @@ export function createMessageTranslation(options: {
     return createTranslation({
       ...capabilities,
       surface: options.surface ?? 'channel',
-      target: () => undefined,
       content,
       enabled,
       message: () => ({
@@ -38,10 +30,7 @@ export function createMessageTranslation(options: {
         id: options.message().id,
       }),
       sourceLanguage: () => options.message().detected_language,
-      prepare: () =>
-        runWithOwner(owner, () =>
-          prepareMessageTranslation(content(), setTranslatedState)
-        ),
+      prepare: () => prepareMessageTranslation(content(), setTranslatedState),
     });
   });
   return {

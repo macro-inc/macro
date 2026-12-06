@@ -4,11 +4,17 @@ import {
   $isTextNode,
   type LexicalNode,
 } from 'lexical';
-import type { ExclusionRule } from './translation-html';
 
-type NodeRule = ExclusionRule<LexicalNode> & { types: readonly string[] };
+/** `translate` text is sent; an `atom` is kept as an opaque placeholder; `skip` is never sent. */
+export type TranslationMode = 'translate' | 'atom' | 'skip';
+export type TranslationRule = { id: string; mode: TranslationMode };
 
-/** One registry owns both HTML export behavior and exclusion telemetry. */
+type NodeRule = TranslationRule & {
+  types: readonly string[];
+  match?: (node: LexicalNode) => boolean;
+};
+
+/** Overrides of the safe defaults below; rule ids name exclusion counts in telemetry. */
 export const translationNodeRules: readonly NodeRule[] = [
   {
     id: 'inline-code',
@@ -16,48 +22,29 @@ export const translationNodeRules: readonly NodeRule[] = [
     mode: 'atom',
     match: (node) => $isTextNode(node) && node.hasFormat('code'),
   },
-  { id: 'text', types: ['text'], mode: 'translate', match: () => true },
-  {
-    id: 'link',
-    types: ['link', 'autolink'],
-    mode: 'translate',
-    match: () => true,
-  },
-  {
-    id: 'text-block',
-    types: ['paragraph', 'heading', 'listitem', 'quote', 'tablecell'],
-    mode: 'translate',
-    match: () => true,
-  },
-  {
-    id: 'code-block',
-    types: ['code', 'custom-code'],
-    mode: 'skip',
-    match: () => true,
-  },
-  { id: 'line-break', types: ['linebreak'], mode: 'atom', match: () => true },
-  { id: 'equation', types: ['equation'], mode: 'atom', match: () => true },
-  {
-    id: 'mention',
-    types: [],
-    mode: 'atom',
-    match: (node) => node.getType().includes('mention'),
-  },
+  { id: 'text', types: ['text', 'unlinked-text'], mode: 'translate' },
+  { id: 'link', types: ['link', 'autolink'], mode: 'translate' },
+  { id: 'line-break', types: ['linebreak'], mode: 'atom' },
+  { id: 'code-block', types: ['code', 'custom-code'], mode: 'skip' },
 ];
 
-export function translationNodeRule(node: LexicalNode) {
+/** Unlisted element blocks are containers, block decorators skip, and anything inline is an atom. */
+export function translationRule(node: LexicalNode): TranslationRule {
   const rule = translationNodeRules.find(
     (rule) =>
-      (!rule.types.length || rule.types.includes(node.getType())) &&
-      rule.match(node)
+      rule.types.includes(node.getType()) && (rule.match?.(node) ?? true)
   );
   if (rule) return rule;
-  if ($isDecoratorNode(node))
-    return {
-      id: 'block-decorator',
-      mode: node.isInline() ? 'atom' : 'skip',
-    } as const;
-  if ($isElementNode(node) && !node.isInline())
-    return { id: 'container', mode: 'container' } as const;
-  return { id: 'inline', mode: 'atom' } as const;
+  if (node.isInline()) return { id: 'inline', mode: 'atom' };
+  if ($isDecoratorNode(node)) return { id: 'block-decorator', mode: 'skip' };
+  return { id: 'block', mode: 'translate' };
+}
+
+/** A translation unit: a block whose children are all inline, such as a paragraph or list item. */
+export function isLeafBlock(node: LexicalNode): boolean {
+  return (
+    $isElementNode(node) &&
+    !node.isInline() &&
+    node.getChildren().every((child) => child.isInline())
+  );
 }

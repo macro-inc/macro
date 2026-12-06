@@ -14,7 +14,6 @@ export function createEmailTranslation(options: {
   return createTranslation({
     ...capabilities,
     surface: 'email',
-    target: () => undefined,
     content: options.html,
     enabled: () => enabled() && options.enabled(),
     message: () => {

@@ -7,138 +7,98 @@ import {
   $copyNode,
   $getNodeByKey,
   $isElementNode,
-  $isTextNode,
   createEditor,
+  type DOMExportOutput,
   type DOMExportOutputMap,
+  isHTMLElement,
+  type LexicalEditor,
   type LexicalNode,
 } from 'lexical';
+import { fromPromise } from 'neverthrow';
 import type { TranslationTarget } from '../core/translation';
 import {
-  cleanTranslationHtml,
   countExclusion,
   type ExclusionCounts,
-  type TranslationBlock,
+  hasLetters,
+  normalizedHtml,
+  normalizedReply,
 } from '../core/translation-html';
-import { translationNodeRule } from '../core/translation-nodes';
-import { translationBlocks } from '../queries/translate-segments';
+import { isLeafBlock, translationRule } from '../core/translation-nodes';
 
-function copyNode(source: LexicalNode): LexicalNode {
-  const copy = $copyNode(source);
-  if ($isElementNode(source) && $isElementNode(copy))
-    copy.append(...source.getChildren().map(copyNode));
-  return copy;
+function keyedElement(tag: 'span' | 'a', node: LexicalNode) {
+  const element = document.createElement(tag);
+  element.setAttribute('k', node.getKey());
+  return element;
 }
 
-/** All traversal and text conversion belongs to Lexical's HTML exporter/importer. */
-export function createTranslationEditor(exclusions: ExclusionCounts) {
-  const exports: DOMExportOutputMap = new Map();
-  for (const nodeClass of StaticRenderNodeTypes) {
-    exports.set(nodeClass, (editor, node) => {
-      const rule = translationNodeRule(node);
-      if (rule.mode === 'skip' || rule.mode === 'atom') {
-        countExclusion(exclusions, rule.id, rule.mode);
-        if (rule.mode === 'skip') {
-          const element = document.createElement('span');
-          element.setAttribute('data-translation-container', '');
-          return { element, $getChildNodes: () => [] };
-        }
-        const element = document.createElement('span');
-        element.setAttribute('k', `a${node.getKey()}`);
-        element.setAttribute('translate', 'no');
-        return { element, $getChildNodes: () => [] };
-      }
-      if ($isTextNode(node)) {
-        let element: HTMLElement | Text = document.createTextNode(
-          node.getTextContent()
-        );
-        const formats = [
-          ['bold', 'b'],
-          ['italic', 'i'],
-          ['strikethrough', 's'],
-          ['underline', 'u'],
-        ] as const;
-        for (const [format, tag] of formats) {
-          if (!node.hasFormat(format)) continue;
-          const wrapper = document.createElement(tag);
-          wrapper.append(element);
-          element = wrapper;
-        }
-        return { element };
-      }
-      if ($isLinkNode(node)) {
-        const element = document.createElement('a');
-        element.setAttribute('k', `l${node.getKey()}`);
-        return { element };
-      }
-      if ($isElementNode(node) && node.isInline())
-        return { element: document.createDocumentFragment() };
-      const normal = node.exportDOM(editor).element;
-      const element = document.createElement(
-        normal instanceof HTMLElement ? normal.tagName : 'div'
-      );
-      // Containers retain their descendants, but only their own inline run is sent.
-      element.setAttribute('data-translation-container', '');
-      if ($isElementNode(node)) {
-        element.setAttribute('data-translation-block', node.getKey());
-        element.setAttribute('k', `b${node.getKey()}`);
-      }
-      return { element };
-    });
-  }
+/** Key the nodes the reply must refer back to; everything else uses Lexical's own export. */
+function exportForTranslation(exclusions: ExclusionCounts) {
+  return (editor: LexicalEditor, node: LexicalNode): DOMExportOutput => {
+    const rule = translationRule(node);
+    if (rule.mode !== 'translate')
+      countExclusion(exclusions, rule.id, rule.mode);
+    if (rule.mode === 'skip') return { element: null };
+    if (rule.mode === 'atom')
+      return { element: keyedElement('span', node), $getChildNodes: () => [] };
+    if ($isLinkNode(node)) return { element: keyedElement('a', node) };
+
+    const output = node.exportDOM(editor);
+    if (isLeafBlock(node) && isHTMLElement(output.element))
+      output.element.dataset.block = node.getKey();
+    return output;
+  };
+}
+
+/** Placeholders become their original node again; links keep their original URL. */
+function $importKeyed(element: HTMLElement) {
+  const original = $getNodeByKey(element.getAttribute('k') ?? '');
+  if (!original || element.localName === 'span') return { node: original };
+  return { node: $copyNode(original) };
+}
+
+function createTranslationEditor(exclusions: ExclusionCounts) {
+  const exportForNode = exportForTranslation(exclusions);
+  const exports: DOMExportOutputMap = new Map(
+    StaticRenderNodeTypes.map((nodeClass) => [nodeClass, exportForNode])
+  );
+  const keyedImport = () => ({
+    priority: 4 as const,
+    conversion: $importKeyed,
+  });
   return createEditor({
     namespace: 'message-translation',
     nodes: StaticRenderNodeTypes,
     onError: (error) => {
       throw error;
     },
-    html: {
-      export: exports,
-      import: {
-        span: (element) => {
-          const key = element.getAttribute('k');
-          if (!key) return null;
-          return {
-            priority: 4,
-            conversion: () => {
-              const original = $getNodeByKey(key.slice(1, -6));
-              return original ? { node: copyNode(original) } : null;
-            },
-          };
-        },
-        a: (element) => {
-          const key = element.getAttribute('k');
-          if (!key) return null;
-          return {
-            priority: 4,
-            conversion: () => {
-              const original = $getNodeByKey(key.slice(1, -6));
-              return original ? { node: $copyNode(original) } : null;
-            },
-          };
-        },
-      },
-    },
+    html: { export: exports, import: { span: keyedImport, a: keyedImport } },
   });
 }
 
-/** Resolve display citations through the same utility as StaticMarkdown. */
+/** Lexical collapses imported whitespace unless the text sits in a pre-wrap ancestor. */
+function replyDocument(html: string) {
+  const doc = document.implementation.createHTMLDocument('');
+  doc.body.style.whiteSpace = 'pre-wrap';
+  doc.body.append(...normalizedReply(html, doc));
+  return doc;
+}
+
+/** Parse once on Translate with StaticMarkdown's Markdown conversion and citation resolution. */
 export async function prepareMessageTranslation(
   markdown: string,
   onChange: (state: string | undefined) => void,
   resolveCitations: typeof replaceCitations = replaceCitations
 ): Promise<TranslationTarget> {
-  let resolved = markdown;
-  if (markdown.includes('[[')) {
-    try {
-      resolved = await resolveCitations(markdown);
-    } catch {
-      // StaticMarkdown keeps its initial parse when citation resolution fails.
-      resolved = markdown;
-    }
-  }
-  return messageTranslationTarget(resolved, onChange);
+  if (!markdown.includes('[['))
+    return messageTranslationTarget(markdown, onChange);
+  // StaticMarkdown keeps its initial parse when citation resolution fails.
+  const resolved = await fromPromise(
+    resolveCitations(markdown),
+    () => markdown
+  );
+  return messageTranslationTarget(resolved.unwrapOr(markdown), onChange);
 }
-/** Parse once on Translate, using the same Markdown conversion as StaticMarkdown. */
+
 export function messageTranslationTarget(
   markdown: string,
   onChange: (state: string | undefined) => void
@@ -147,105 +107,39 @@ export function messageTranslationTarget(
   const editor = createTranslationEditor(exclusions);
   setEditorStateFromMarkdown(editor, markdown, 'internal');
   const original = editor.getEditorState();
-  const blocks: TranslationBlock[] = [];
-  const groups: {
-    nodes: string[];
-    parts: { block: TranslationBlock; index?: number }[];
-  }[] = [];
-  editor.read(() => {
-    const dom = new DOMParser().parseFromString(
-      $generateHtmlFromNodes(editor),
-      'text/html'
-    );
-    for (const element of dom.querySelectorAll<HTMLElement>(
-      '[data-translation-block]'
-    )) {
-      const owner = $getNodeByKey(
-        element.getAttribute('data-translation-block') ?? ''
-      );
-      if (!$isElementNode(owner)) continue;
-      const runs: string[][] = [[]];
-      for (const node of owner.getChildren()) {
-        const mode = translationNodeRule(node).mode;
-        if (
-          mode === 'skip' ||
-          ($isElementNode(node) && !node.isInline() && mode !== 'atom')
-        )
-          runs.push([]);
-        else runs[runs.length - 1].push(node.getKey());
-      }
-      const contents: HTMLElement[] = [document.createElement('p')];
-      for (const child of element.childNodes) {
-        if (
-          child instanceof Element &&
-          child.hasAttribute('data-translation-container')
-        )
-          contents.push(document.createElement('p'));
-        else contents[contents.length - 1].append(child.cloneNode(true));
-      }
-      for (const [run, content] of contents.entries()) {
-        if (!runs[run]?.length || !/\p{L}/u.test(content.textContent ?? ''))
-          continue;
-        const parts = translationBlocks(content, `b${groups.length}`).map(
-          (block) => ({
-            block,
-            index: /\p{L}/u.test(
-              new DOMParser().parseFromString(block.html, 'text/html').body
-                .textContent ?? ''
-            )
-              ? blocks.push(block) - 1
-              : undefined,
-          })
-        );
-        groups.push({ nodes: runs[run], parts });
-      }
-    }
-  });
-  const target: TranslationTarget = {
-    blocks,
+
+  const html = editor.read(() => $generateHtmlFromNodes(editor));
+  const exported = new DOMParser().parseFromString(html, 'text/html');
+  const leaves = [...exported.querySelectorAll<HTMLElement>('[data-block]')]
+    .filter((leaf) => hasLetters(leaf.textContent))
+    .map((leaf) => ({
+      key: leaf.dataset.block ?? '',
+      html: normalizedHtml(leaf),
+    }));
+
+  return {
+    blocks: leaves.map((leaf) => leaf.html),
     exclusions,
     apply(translations) {
       editor.setEditorState(original.clone());
       editor.update(
         () => {
-          for (const group of groups) {
-            if (
-              !group.parts.some(
-                ({ index }) =>
-                  index !== undefined && translations[index] != null
-              )
-            )
-              continue;
-            const output: LexicalNode[] = [];
-            for (const { block, index } of group.parts) {
-              const reply =
-                index === undefined ? undefined : translations[index];
-              const imported = $generateNodesFromDOM(
-                editor,
-                cleanTranslationHtml(reply ?? block.html)
-              );
-              for (const node of imported)
-                output.push(
-                  ...($isElementNode(node) && !node.isInline()
-                    ? node.getChildren()
-                    : [node])
-                );
-            }
-            const first = $getNodeByKey(group.nodes[0]);
-            if (!first) continue;
-            for (const node of output) first.insertBefore(node);
-            for (const key of group.nodes) $getNodeByKey(key)?.remove();
+          for (const [index, translation] of translations.entries()) {
+            const block = $getNodeByKey(leaves[index].key);
+            if (translation === null || !$isElementNode(block)) continue;
+            const nodes = $generateNodesFromDOM(
+              editor,
+              replyDocument(translation)
+            );
+            block.clear().append(...nodes);
           }
         },
         { discrete: true }
       );
       onChange(JSON.stringify(editor.getEditorState().toJSON()));
-      return translations.filter((translation) => translation === null).length;
     },
     restore() {
       onChange(undefined);
     },
   };
-
-  return target;
 }

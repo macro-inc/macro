@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 
-import type { TranslationTarget } from '@app/features/message-translation/core/translation';
-import { cleanTranslationHtml } from '@app/features/message-translation/core/translation-html';
+import {
+  isDifferentLanguage,
+  type TranslationTarget,
+} from '@app/features/message-translation/core/translation';
+import { normalizedHtml } from '@app/features/message-translation/core/translation-html';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { htmlTranslationTarget } from '@app/features/message-translation/primitives/html-target';
 import {
   messageTranslationTarget,
   prepareMessageTranslation,
 } from '@app/features/message-translation/primitives/translation-editor';
-import {
-  blockBatches,
-  translationBlocks,
-} from '@app/features/message-translation/queries/translate-segments';
+import { blockBatches } from '@app/features/message-translation/queries/translate-segments';
 import { ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
@@ -126,217 +126,121 @@ describe('splitMarkdownSections', () => {
 });
 
 describe('keyed translation blocks', () => {
-  it('cleans markup without duplicating the server key validator', () => {
-    const clean = cleanTranslationHtml(
-      '<p k="b0"><b style="color:red">Hello</b><a k="link" href="https://invalid.test">world</a><custom>!</custom></p>'
+  function emailTarget(html: string) {
+    const output: { html?: string } = {};
+    const target = htmlTranslationTarget(html, (value) => {
+      output.html = value;
+    });
+    const rendered = () =>
+      new DOMParser().parseFromString(output.html ?? html, 'text/html').body;
+    return { target, output, rendered };
+  }
+
+  it('normalizes to text, b/i/s/u and keyed placeholders and links only', () => {
+    const parsed = new DOMParser().parseFromString(
+      '<p class="x"><strong style="color:red"><b>Hello</b></strong> <a k="7" href="https://invalid.test" onclick="x()">wo<em>rld</em></a><span k="3" translate="no">kept?</span><span>plain</span><del>old</del><script>bad()</script><custom>!</custom></p>',
+      'text/html'
     );
-    expect(clean.body.innerHTML).toBe('<b>Hello</b><a k="link">world</a>!');
+    expect(normalizedHtml(parsed.body)).toBe(
+      '<b>Hello</b> <a k="7">wo<i>rld</i></a><span k="3"></span>plain<s>old</s>!'
+    );
   });
 
-  it('uses DOM ranges to split balanced markup without splitting surrogate pairs', () => {
-    const content = document.createElement('p');
-    const text = `${'a'.repeat(11950)}𐐀${'b'.repeat(100)}`;
-    const bold = document.createElement('strong');
-    bold.textContent = text;
-    content.append(bold);
-    const blocks = translationBlocks(content, 'b0');
-    expect(blocks).toHaveLength(2);
-    expect(
-      blocks
-        .map((block) => cleanTranslationHtml(block.html).body.textContent)
-        .join('')
-    ).toBe(text);
-    for (const block of blocks) {
-      expect(JSON.stringify([block.html]).length).toBeLessThanOrEqual(12_000);
-      expect(block.html).not.toContain('\uFFFD');
-    }
-  });
-
-  it('budgets JSON escaping and permits more than 64 small blocks', () => {
-    const blocks = Array.from(
-      { length: 100 },
-      (_, index) => `<p k="b${index}">Bonjour</p>`
-    );
+  it('fills batches to the JSON budget and sends an oversized block alone', () => {
+    const blocks = Array.from({ length: 100 }, () => 'Bonjour');
     expect(blockBatches(blocks)).toEqual([blocks]);
-    const large = `<p k="b0">${'"\\\u0000𐐀'.repeat(800)}</p>`;
-    const batches = blockBatches([large, large]);
-    expect(batches).toHaveLength(2);
-    expect(
-      batches.every((batch) => JSON.stringify(batch).length <= 12_000)
-    ).toBe(true);
+    const large = '"\\\u0000𐐀'.repeat(4000);
+    expect(blockBatches(['a', large, 'b'])).toEqual([['a'], [large], ['b']]);
     expect(blockBatches([])).toEqual([]);
   });
 
-  it('counts escaped text and balanced tags when splitting a long block', () => {
-    const content = document.createElement('p');
-    const bold = document.createElement('b');
-    const text = '&<Bonjour '.repeat(1800);
-    bold.textContent = text;
-    content.append(bold);
-    const blocks = translationBlocks(content, 'b0');
-    expect(blocks.length).toBeGreaterThan(1);
-    for (const block of blocks)
-      expect(JSON.stringify([block.html]).length).toBeLessThanOrEqual(12_000);
-    expect(
-      blocks
-        .map((block) => cleanTranslationHtml(block.html).body.textContent)
-        .join('')
-    ).toBe(text);
+  it('compares language and script, and never offers unknown languages', () => {
+    expect(isDifferentLanguage('fr', 'en')).toBe(true);
+    expect(isDifferentLanguage('en-GB', 'en')).toBe(false);
+    expect(isDifferentLanguage('zh-Hant', 'zh-Hans')).toBe(true);
+    expect(isDifferentLanguage(null, 'en')).toBe(false);
+    expect(isDifferentLanguage('not a tag', 'en')).toBe(false);
   });
 
-  it('retains attributed inline wrappers and skips only reply-history blockquotes', () => {
-    const root = document.createElement('div');
-    root.innerHTML =
-      '<p><span style="color:red">Bonjour</span><b class="original">Merci</b></p><blockquote>Encore</blockquote><blockquote type="cite">Quoted</blockquote><div id="divRplyFwdMsg">Header</div><p>History</p>';
-    const before = root.innerHTML;
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.blocks).toHaveLength(3);
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'History'
+  it('keeps email layout, attributed wrappers, link destinations and exclusions', () => {
+    const { target, rendered } = emailTarget(
+      '<table><tbody><tr><td><p>Bonjour <a href="https://example.com">monde</a><br>suite <span style="color:red">rouge</span></p><p>Merci</p><div class="gmail_signature">Signature</div><div class="gmail_quote">Quoted</div></td></tr></tbody></table>'
     );
-    target.apply(
-      target.blocks.map((block) =>
-        block.html
-          .replace('Bonjour', 'Hello')
-          .replace('Merci', 'Thanks')
-          .replace('Encore', 'Again')
-      )
-    );
-    expect(root.querySelector('span')?.getAttribute('style')).toBe('color:red');
-    expect(root.querySelector('b')?.getAttribute('class')).toBe('original');
-    expect(root.querySelector('span')?.textContent).toBe('Hello');
-    expect(root.querySelector('b')?.textContent).toBe('Thanks');
-    expect(root.querySelector('blockquote')?.textContent).toBe('Again');
-    expect(root.querySelector('blockquote[type="cite"]')?.textContent).toBe(
-      'Quoted'
-    );
-    target.restore();
-    expect(root.innerHTML).toBe(before);
-  });
-
-  it('keeps email layout, original link destinations and excluded content intact', () => {
-    const root = document.createElement('div');
-    root.innerHTML =
-      '<table><tbody><tr><td><p>Bonjour <a href="https://example.com">monde</a><br>suite</p><p>Merci</p><div class="gmail_signature">Signature</div><div class="gmail_quote">Quoted</div></td></tr></tbody></table>';
-    document.body.append(root);
-    const before = root.innerHTML;
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.blocks).toHaveLength(2);
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'https://example.com'
-    );
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'Signature'
-    );
+    expect(target.blocks).toEqual([
+      'Bonjour <a k="0">monde</a><span k="1"></span>suite <a k="2">rouge</a>',
+      'Merci',
+    ]);
     expect(target.exclusions['email-signature'].skip).toBe(1);
     expect(target.exclusions['quoted-history'].skip).toBe(1);
-    const replies = target.blocks.map((block) =>
-      block.html
-        .replace('Bonjour', 'Hello')
-        .replace('monde', 'world')
-        .replace('Merci', 'Thanks')
-    );
-    expect(target.apply(replies)).toBe(0);
-    expect(root.querySelector('table')).not.toBeNull();
-    expect(root.querySelector('a')?.getAttribute('href')).toBe(
+    target.apply([
+      'Hello <a k="0">world</a><span k="1"></span>next <a k="2">red</a>',
+      'Thanks',
+    ]);
+    const body = rendered();
+    expect(body.querySelector('table')).not.toBeNull();
+    expect(body.querySelector('a')?.getAttribute('href')).toBe(
       'https://example.com'
     );
-    expect(root.querySelector('a')?.textContent).toBe('world');
-    expect(root.querySelector('br')).not.toBeNull();
-    target.restore();
-    expect(root.innerHTML).toBe(before);
-    root.remove();
+    expect(body.querySelector('a')?.textContent).toBe('world');
+    expect(body.querySelector('span[style]')?.textContent).toBe('red');
+    expect(body.querySelector('br')).not.toBeNull();
+    expect(body.textContent).toBe('Hello worldnext redThanksSignatureQuoted');
   });
 
-  it('keeps a failed email block original while applying a valid neighbour', () => {
-    const root = document.createElement('div');
-    root.innerHTML = '<p>Bonjour</p><p>Merci</p>';
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.apply([null, '<p k="b1">Thanks</p>'])).toBe(1);
-    expect(root.textContent).toBe('BonjourThanks');
-    target.restore();
-    expect(root.textContent).toBe('BonjourMerci');
+  it('wraps loose email text beside blocks and keeps a failed block original', () => {
+    const { target, rendered } = emailTarget(
+      '<div dir="ltr">Bonjour,<div><br></div><div>Merci</div></div>'
+    );
+    expect(target.blocks).toEqual(['Bonjour,', 'Merci']);
+    target.apply(['Hello,', null]);
+    expect(rendered().textContent).toBe('Hello,Merci');
+    target.apply(['Hello,', 'Thanks']);
+    expect(rendered().textContent).toBe('Hello,Thanks');
   });
 
-  it('rebuilds a separate Lexical state with original links and inline code', () => {
+  it('leaves Outlook history, signature delimiters and empty anchors original', () => {
+    const outlook = emailTarget(
+      '<p>Bonjour</p><div id="divRplyFwdMsg">Header</div><p>History</p>'
+    );
+    expect(outlook.target.blocks).toEqual(['Bonjour']);
+
+    const signature = emailTarget('<div>Bonjour<br>-- <br>Signature</div>');
+    expect(signature.target.blocks).toEqual(['Bonjour<span k="0"></span>']);
+    signature.target.apply(['Hello<span k="0"></span>']);
+    expect(signature.rendered().textContent).toBe('Hello-- Signature');
+
+    const anchor = emailTarget(
+      '<p><a id="section" href="#section"></a>Bonjour</p>'
+    );
+    anchor.target.apply([anchor.target.blocks[0].replace('Bonjour', 'Hello')]);
+    expect(anchor.rendered().querySelector('a')?.id).toBe('section');
+    expect(anchor.rendered().textContent).toBe('Hello');
+  });
+
+  it('rebuilds a separate Lexical state with original links, code and spacing', () => {
     let state: string | undefined;
     const target = messageTranslationTarget(
-      'Bonjour [monde](https://example.com) `x < y`',
+      'Bonjour [monde](https://example.com) `x < y` fin',
       (value) => {
         state = value;
       }
     );
     expect(target.exclusions['inline-code'].atom).toBe(1);
-    expect(
-      target.apply(
-        target.blocks.map((block) =>
-          block.html.replace('Bonjour', 'Hello').replace('monde', 'world')
-        )
-      )
-    ).toBe(0);
-    expect(state).toContain('Hello');
+    expect(target.blocks).toHaveLength(1);
+    expect(target.blocks[0]).not.toContain('example.com');
+    expect(target.blocks[0]).not.toContain('x &lt; y');
+    target.apply([
+      target.blocks[0].replace('Bonjour', 'Hello').replace('monde', 'world'),
+    ]);
+    const root = JSON.parse(state ?? '{}').root;
+    const text = (node: { text?: string; children?: object[] }): string =>
+      (node.text ?? '') + (node.children ?? []).map(text).join('');
+    expect(text(root)).toBe('Hello world x < y fin');
     expect(state).toContain('https://example.com');
-    expect(state).toContain('x < y');
     target.restore();
     expect(state).toBeUndefined();
   });
-  it('leaves raw text after Outlook headers outside the request', () => {
-    const root = document.createElement('div');
-    root.innerHTML =
-      '<p>Bonjour</p><div id="divRplyFwdMsg">Header</div>Quoted text';
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.blocks).toHaveLength(1);
-    expect(target.blocks[0].html).not.toContain('Quoted');
-    target.apply([target.blocks[0].html.replace('Bonjour', 'Hello')]);
-    expect(root.textContent).toBe('HelloHeaderQuoted text');
-  });
 
-  it('retains an empty named link beside translated text', () => {
-    const root = document.createElement('div');
-    root.innerHTML = '<p><a id="section" href="#section"></a>Bonjour</p>';
-    const before = root.innerHTML;
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.blocks[0].html).toContain('<a k=');
-    expect(
-      target.apply([target.blocks[0].html.replace('Bonjour', 'Hello')])
-    ).toBe(0);
-    expect(root.querySelector('a')?.getAttribute('id')).toBe('section');
-    target.restore();
-    expect(root.innerHTML).toBe(before);
-  });
-  it('leaves text after a signature delimiter between breaks untranslated', () => {
-    const root = document.createElement('div');
-    root.innerHTML = '<div>Bonjour<br>-- <br>Signature</div>';
-    const original = root.innerHTML;
-    const inputHtml = root.innerHTML;
-    const target = htmlTranslationTarget(inputHtml, (html) => {
-      root.innerHTML = html ?? inputHtml;
-    });
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'Signature'
-    );
-    target.apply(
-      target.blocks.map((block) => block.html.replace('Bonjour', 'Hello'))
-    );
-    expect(root.textContent).toBe('Hello-- Signature');
-    target.restore();
-    expect(root.innerHTML).toBe(original);
-  });
   it('retains list, heading, table and code structure while replacing their text', () => {
     let state: string | undefined;
     const target = messageTranslationTarget(
@@ -345,33 +249,30 @@ describe('keyed translation blocks', () => {
         state = value;
       }
     );
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'const original'
-    );
-    target.apply(target.blocks.map((block) => block.html));
-    const original = JSON.parse(state!);
+    expect(target.blocks.join('')).not.toContain('const original');
+    expect(target.exclusions['code-block'].skip).toBe(1);
+    target.apply(target.blocks);
+    const original = JSON.parse(state ?? '{}');
     target.apply(
       target.blocks.map((block) =>
-        block.html
+        block
           .replaceAll('Bonjour', 'Hello')
           .replaceAll('Merci', 'Thanks')
           .replaceAll('Encore', 'Again')
           .replaceAll('Salut', 'Hi')
       )
     );
-    const translated = JSON.parse(state!);
+    const translated = JSON.parse(state ?? '{}');
     const types = (node: {
       type: string;
       children?: { type: string }[];
     }): string[] => [node.type, ...(node.children ?? []).flatMap(types)];
     expect(types(translated.root)).toEqual(types(original.root));
-    expect(state).toContain('Hello');
-    expect(state).toContain('Thanks');
-    expect(state).toContain('Again');
-    expect(state).toContain('const original = true;');
+    for (const word of ['Hello', 'Thanks', 'Again', 'Hi', 'const original'])
+      expect(state).toContain(word);
   });
 
-  it('leaves a null-marked message block exactly original without discarding its neighbour', () => {
+  it('leaves a null message block original without discarding its neighbour', () => {
     let state: string | undefined;
     const target = messageTranslationTarget(
       'Bonjour\n\nMerci **beaucoup**',
@@ -379,72 +280,64 @@ describe('keyed translation blocks', () => {
         state = value;
       }
     );
-    expect(target.blocks).toHaveLength(2);
-    target.apply([null, target.blocks[1].html.replace('Merci', 'Thanks')]);
+    expect(target.blocks).toEqual([
+      expect.stringContaining('Bonjour'),
+      expect.stringContaining('<b>beaucoup</b>'),
+    ]);
+    target.apply([null, target.blocks[1].replace('Merci', 'Thanks')]);
     expect(state).toContain('Bonjour');
     expect(state).toContain('Thanks');
     expect(state).toContain('beaucoup');
   });
-  it('splits atom-only prefixes without sending them or losing their nodes', () => {
-    const html = `<p>${'<br>'.repeat(600)}Bonjour</p>`;
-    let result: string | undefined;
-    const target = htmlTranslationTarget(html, (value) => {
-      result = value;
-    });
-    expect(target.blocks).toHaveLength(1);
-    expect(
-      JSON.stringify(target.blocks.map((block) => block.html)).length
-    ).toBeLessThanOrEqual(12_000);
-    target.apply(
-      target.blocks.map((block) => block.html.replace('Bonjour', 'Hello'))
-    );
-    const document = new DOMParser().parseFromString(result!, 'text/html');
-    expect(document.querySelectorAll('br')).toHaveLength(600);
-    expect(document.body.textContent).toBe('Hello');
-  });
 
-  it('makes split link keys unique and retains their original destination', () => {
-    let result: string | undefined;
-    const target = messageTranslationTarget(
-      `[${'Bonjour '.repeat(2500)}](https://example.com)`,
+  it('keeps resolved citations as original atoms', async () => {
+    let state: string | undefined;
+    const source =
+      'Bonjour [[document-mention;00000000-0000-4000-8000-000000000001]] monde';
+    const resolved =
+      'Bonjour <m-document-mention>{"documentId":"00000000-0000-4000-8000-000000000001","blockName":"md","documentName":"Cited document","blockParams":{}}</m-document-mention> monde';
+    const target = await prepareMessageTranslation(
+      source,
       (value) => {
-        result = value;
+        state = value;
+      },
+      async (input) => {
+        expect(input).toBe(source);
+        return resolved;
       }
     );
-    expect(target.blocks.length).toBeGreaterThan(1);
-    const keys = target.blocks.flatMap((block) =>
-      [
-        ...new DOMParser()
-          .parseFromString(block.html, 'text/html')
-          .querySelectorAll('[k]'),
-      ].map((element) => element.getAttribute('k'))
+    expect(target.exclusions.inline.atom).toBe(1);
+    expect(target.blocks.join('')).not.toContain('Cited document');
+    target.apply(
+      target.blocks.map((block) => block.replace('Bonjour', 'Hello'))
     );
-    expect(new Set(keys).size).toBe(keys.length);
-    target.apply(target.blocks.map((block) => block.html));
-    expect(result).toContain('https://example.com');
-    expect((result?.match(/Bonjour/g) ?? []).length).toBe(2500);
+    expect(state).toContain('Hello');
+    expect(state).toContain('Cited document');
+    expect(state).not.toContain('[[document-mention;');
   });
+
+  const translationOptions = {
+    language: () => 'en',
+    scope: () => 'test',
+    enabled: () => true,
+    sourceLanguage: () => 'fr',
+    surface: 'channel' as const,
+    message: () => ({ type: 'channel' as const, id: 'id' }),
+  };
 
   it('lazily discovers an excluded-only message without a request or error', async () => {
     let prepared = 0;
     let requests = 0;
     let errors = 0;
+    const markdown = '```js\nconst value = 1;\n```';
     const { translation, dispose } = createRoot((dispose) => ({
       dispose,
       translation: createTranslation({
-        language: () => 'en',
-        scope: () => 'test',
-        content: () => '```js\nconst value = 1;\n```',
-        sourceLanguage: () => 'fr',
-        surface: 'channel',
-        message: () => ({ type: 'channel', id: 'id' }),
-        target: () => undefined,
+        ...translationOptions,
+        content: () => markdown,
         prepare: () => {
           prepared++;
-          return messageTranslationTarget(
-            '```js\nconst value = 1;\n```',
-            () => {}
-          );
+          return messageTranslationTarget(markdown, () => {});
         },
         translate: async () => {
           requests++;
@@ -463,37 +356,6 @@ describe('keyed translation blocks', () => {
     expect(translation.visible()).toBe(false);
     dispose();
   });
-  it('keeps resolved citations as original atoms instead of translating citation tokens', async () => {
-    let state: string | undefined;
-    const source =
-      'Bonjour [[document-mention;00000000-0000-4000-8000-000000000001]] monde';
-    const resolved =
-      'Bonjour <m-document-mention>{"documentId":"00000000-0000-4000-8000-000000000001","blockName":"md","documentName":"Cited document","blockParams":{}}</m-document-mention> monde';
-    const target = await prepareMessageTranslation(
-      source,
-      (value) => {
-        state = value;
-      },
-      async (input) => {
-        expect(input).toBe(source);
-        return resolved;
-      }
-    );
-    expect(target.exclusions.mention.atom).toBe(1);
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'document-mention'
-    );
-    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
-      'Cited document'
-    );
-    target.apply(
-      target.blocks.map((block) => block.html.replace('Bonjour', 'Hello'))
-    );
-    expect(state).toContain('Hello');
-    expect(state).toContain('00000000-0000-4000-8000-000000000001');
-    expect(state).toContain('Cited document');
-    expect(state).not.toContain('[[document-mention;');
-  });
 
   it('ignores a target prepared for a replaced message', async () => {
     let resolve!: (target: TranslationTarget) => void;
@@ -508,13 +370,8 @@ describe('keyed translation blocks', () => {
         dispose,
         setContent,
         translation: createTranslation({
-          language: () => 'en',
-          scope: () => 'test',
+          ...translationOptions,
           content,
-          sourceLanguage: () => 'fr',
-          surface: 'channel',
-          message: () => ({ type: 'channel', id: 'id' }),
-          target: () => undefined,
           prepare: () => prepared,
           translate: async () => {
             requests++;
@@ -531,11 +388,10 @@ describe('keyed translation blocks', () => {
     setContent('Replacement');
     expect(translation.pending()).toBe(false);
     resolve({
-      blocks: [{ key: 'b0', html: '<p k="b0">Bonjour</p>' }],
+      blocks: ['Bonjour'],
       exclusions: {},
       apply: () => {
         changes++;
-        return 0;
       },
       restore: () => {
         changes++;

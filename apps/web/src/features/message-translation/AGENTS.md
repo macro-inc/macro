@@ -4,28 +4,25 @@ Display-only channel/email translation; `enable-message-translation` defaults of
 
 ## Map
 
-- `core/translation-nodes.ts` is the node registry and exclusion policy.
-- `primitives/translation-editor.ts` builds registry HTML overrides, resolves citations and parses on demand with shared Markdown utilities, then rebuilds a private state.
-- `primitives/create-message-translation.ts` owns the row's translation; pass it to the timestamp action and body through props, never a translation context or hidden renderer.
-- `primitives/html-target.ts` walks a detached sanitized email copy with one TreeWalker; it serializes translated leaves for the existing email renderer, never changes live shadow DOM.
-- `core/translation-html.ts` only cleans inert reply DOM; `queries/translate-segments.ts` owns the shared character budget and native Range splits.
-- `primitives/create-translation.ts` owns cancellation, batches, and restoration.
+- `core/translation-nodes.ts`: the Lexical node registry (`translate | atom | skip`), also the exclusion list counted per rule id. `core/email-exclusions.ts` holds the email rules in the same `{id, match, mode}` shape, reusing `@macro-inc/email-renderer` detectors.
+- `core/translation-html.ts`: `normalize`, the one wire format (text, b/i/s/u, empty `span[k]`, `a[k]`) for outgoing exports, model replies and email. It builds fresh nodes and never inserts parsed DOM.
+- `primitives/translation-editor.ts`: parse Markdown and citations as StaticMarkdown does, export once with `html.export` overrides that key leaf blocks (`data-block`), links and atoms by Lexical node key, and rebuild a private state with `html.import` overrides that map keys back to original nodes.
+- `primitives/html-target.ts`: the same shape on a detached copy of sanitized email HTML; the translated copy goes to the existing email renderer, never live shadow DOM.
+- `primitives/create-translation.ts`: availability, cancellation, batches, apply and telemetry; `create-message-translation.ts` owns a row's translation, passed to the timestamp action and body through props.
 
 ## Contract
 
-- Read stored `detected_language`; unknown/same-language messages have no action. Never detect in the browser or persist translated content.
-- Send message kind/id with every request; the server checks access and stored source before cache/model work.
-- Export via Lexical's `html.export`, then send flat keyed paragraphs, not list/table structure. Link labels translate without exposing destinations; empty keyed atoms preserve originals.
-- Validate keys and link ancestry only on the server. A null response block means keep original; the client only allow-lists formatting and keyed links/atoms before import.
-- Rebuild messages with `html.import` copies of original nodes and render one `StaticLexical` or `StaticMarkdown`, never both. Existing non-translation state capture remains available to AI consumers.
-- Rebuild email copies with original inline attributes and use normal `prepareEmailBody`/mounting. Show original renders the original input string.
-- Budget compact block-array JSON at 12,000 UTF-16 units on client and server. Split long paragraphs at spaces with native DOM ranges, preserving balanced tags and surrogate pairs.
+- A unit is a leaf text block: a block whose children are all inline. Email also wraps loose inline runs beside blocks in a neutral span. Blocks without letters are not sent.
+- Read stored `detected_language`; show the action only when `isDifferentLanguage` (language or script) holds. Never detect in the browser or persist translated content.
+- Send message kind/id with every request; the server checks access and stored source and validates replies (keys exactly once, link contents kept). A null block keeps its original; the client only normalizes.
+- Render one `StaticLexical` or `StaticMarkdown`, never both; Show original renders the original Markdown or email string.
+- Budget: batches fill to 12,000 UTF-16 units of compact block-array JSON (`MAX_BATCH_CHARACTERS`, client and server); a larger block goes alone and the server accepts it.
 - Cancel and restore on content, message, session, locale changes and unmount. Keep controls beside timestamps or before each email's Reply; hide invitation controls with their body.
 
-## Add a node
+## Add a node or rule
 
-Add one stable-id, type-keyed rule to `translationNodeRules` only to override defaults. Text/link/text blocks translate; unlisted inline nodes become atoms, unlisted block elements expose children, and block decorators skip. Email rules use the same `{id, match, mode}` shape and reuse renderer exclusions. Record per-rule skip/atom counts without content.
+New Lexical nodes need nothing: unlisted inline nodes become atoms, block decorators skip, and element blocks are containers (leaf blocks when all children are inline). Add a type-keyed rule to `translationNodeRules` only to translate an inline node's text (as for links), make text an atom (inline code), or skip an element block (code). Add email rules to `emailExclusionRules`; the first match wins.
 
 ## Checks
 
-Run web checks and affected channel, email-message, LexicalMarkdown, i18n and email-renderer tests. Extend existing tests only. Verify original restoration, null-block isolation, link/atom preservation, safe defaults, exclusions and long-block budgets. Skip browsers only when explicitly instructed.
+Run web checks and the translation tests in `LexicalMarkdown/utils/markdown-sections.test.ts`; extend them only. Verify original restoration, null-block isolation, link/atom preservation, safe defaults and exclusions.

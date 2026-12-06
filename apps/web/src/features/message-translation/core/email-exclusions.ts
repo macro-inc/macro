@@ -4,7 +4,12 @@ import {
   isQuoteContainer,
   isSignature,
 } from '@macro-inc/email-renderer';
-import type { ExclusionRule } from './translation-html';
+
+type EmailRule = {
+  id: string;
+  mode: 'skip' | 'atom';
+  match: (node: Node) => boolean;
+};
 
 const tree: HtmlTree<Node> = {
   children: (node) => node.childNodes,
@@ -51,7 +56,8 @@ function hidden(node: Element): boolean {
   );
 }
 
-export const emailExclusionRules: ExclusionRule<Node>[] = [
+/** The email counterpart of `translationNodeRules`: the first match wins. */
+export const emailExclusionRules: readonly EmailRule[] = [
   {
     id: 'email-signature',
     mode: 'skip',

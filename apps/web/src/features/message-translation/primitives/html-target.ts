@@ -1,161 +1,139 @@
 import { emailExclusionRules } from '../core/email-exclusions';
 import type { TranslationTarget } from '../core/translation';
 import {
-  cleanTranslationHtml,
   countExclusion,
   type ExclusionCounts,
-  type TranslationBlock,
+  hasLetters,
+  isFormatTag,
+  normalizedHtml,
+  normalizedReply,
 } from '../core/translation-html';
-import { translationBlocks } from '../queries/translate-segments';
 
-const formats = new Set(['b', 'strong', 'i', 'em', 's', 'u']);
+const INLINE_TAGS = new Set(
+  'a abbr b bdi bdo big cite del dfn em font i ins mark q s small span strike strong sub sup time u var'.split(
+    ' '
+  )
+);
 
-/** Email has no Lexical state. Walk a detached copy, then render its serialized HTML normally. */
+function ruleFor(node: Node) {
+  return emailExclusionRules.find((rule) => rule.match(node));
+}
+
+function isInline(node: Node): boolean {
+  if (!(node instanceof Element)) return true;
+  const rule = ruleFor(node);
+  if (rule) return rule.mode === 'atom';
+  return (
+    INLINE_TAGS.has(node.localName) && [...node.childNodes].every(isInline)
+  );
+}
+
+/**
+ * Email has no Lexical state: mark leaf text elements on a detached copy of the
+ * sanitized HTML, then hand the rebuilt copy to the existing email renderer.
+ */
 export function htmlTranslationTarget(
   html: string,
   onChange: (html: string | undefined) => void
 ): TranslationTarget {
-  const document = new DOMParser().parseFromString(html, 'text/html');
-  const originals = new Map<string, Element>();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
   const exclusions: ExclusionCounts = {};
-  const blocks: TranslationBlock[] = [];
-  const groups: {
-    nodes: Node[];
-    parts: { block: TranslationBlock; index?: number }[];
-  }[] = [];
-  const ruleFor = (node: Node) =>
-    emailExclusionRules.find((rule) => rule.match(node));
-  const inline = (node: Node): boolean =>
-    node instanceof Text ||
-    (node instanceof Element &&
-      (ruleFor(node)?.mode === 'atom' ||
-        ((node.tagName === 'A' ||
-          (formats.has(node.tagName.toLowerCase()) &&
-            !node.attributes.length)) &&
-          [...node.childNodes].every(inline))));
-  const parents = new Set<HTMLElement>();
-  const walker = document.createTreeWalker(
-    document.body,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {
-      acceptNode(node) {
-        const rule = ruleFor(node);
-        if (rule && rule.mode !== 'translate') {
-          countExclusion(exclusions, rule.id, rule.mode);
-          return NodeFilter.FILTER_REJECT;
-        }
-        return node instanceof Text
-          ? NodeFilter.FILTER_ACCEPT
-          : NodeFilter.FILTER_SKIP;
-      },
-    }
-  );
-  while (walker.nextNode()) {
-    let parent = walker.currentNode.parentElement;
-    while (parent && parent !== document.body && inline(parent))
-      parent = parent.parentElement;
-    if (parent) parents.add(parent);
-  }
-  const encode = (node: Node): Node => {
-    if (!(node instanceof Element))
-      return document.createTextNode(node.textContent ?? '');
-    const rule = ruleFor(node);
-    const element = document.createElement(
-      rule ? 'span' : node.tagName.toLowerCase()
-    );
-    if (rule || node.tagName === 'A') {
-      const key = `${rule ? 'a' : 'l'}${originals.size}`;
-      originals.set(key, node);
-      element.setAttribute('k', key);
-      if (rule) element.setAttribute('translate', 'no');
-    }
-    if (!rule) element.append(...[...node.childNodes].map(encode));
+  const originals = new Map<string, Node>();
+  const leaves: Element[] = [];
+  const blocks: string[] = [];
+
+  const keyed = (tag: 'span' | 'a', original: Node) => {
+    const key = String(originals.size);
+    originals.set(key, original);
+    const element = doc.createElement(tag);
+    element.setAttribute('k', key);
     return element;
   };
-  for (const parent of parents) {
-    let nodes: Node[] = [];
+
+  // Atoms become placeholders and attributed wrappers keyed links, so the
+  // rebuild restores their original element; bare b/i/s/u stay movable.
+  const wire = (node: Node): Node[] => {
+    if (!(node instanceof Element)) return [node.cloneNode()];
+    const rule = ruleFor(node);
+    if (rule) {
+      countExclusion(exclusions, rule.id, 'atom');
+      return [keyed('span', node)];
+    }
+    const plainFormat = isFormatTag(node.localName) && !node.attributes.length;
+    const element = plainFormat
+      ? doc.createElement(node.localName)
+      : keyed('a', node);
+    element.append(...[...node.childNodes].flatMap(wire));
+    return [element];
+  };
+
+  const addLeaf = (leaf: Element) => {
+    const content = doc.createElement('div');
+    content.append(...[...leaf.childNodes].flatMap(wire));
+    if (!hasLetters(content.textContent)) return;
+    leaves.push(leaf);
+    blocks.push(normalizedHtml(content));
+  };
+
+  // Mail clients put loose text beside blocks (Gmail's first line), so each
+  // run of inline children in a mixed container gets a neutral span as its leaf.
+  const collect = (container: Element) => {
+    const children = [...container.childNodes];
+    if (children.every(isInline)) {
+      addLeaf(container);
+      return;
+    }
+    let run: Node[] = [];
     const flush = () => {
-      if (!nodes.length) return;
-      const content = document.createElement('p');
-      content.append(...nodes.map(encode));
-      if (/\p{L}/u.test(content.textContent ?? '')) {
-        const parts = translationBlocks(content, `b${groups.length}`).map(
-          (block) => ({
-            block,
-            index: /\p{L}/u.test(
-              cleanTranslationHtml(block.html).body.textContent ?? ''
-            )
-              ? blocks.push(block) - 1
-              : undefined,
-          })
-        );
-        groups.push({ nodes, parts });
+      if (run.some((node) => hasLetters(node.textContent))) {
+        const wrapper = doc.createElement('span');
+        container.insertBefore(wrapper, run[0]);
+        wrapper.append(...run);
+        addLeaf(wrapper);
       }
-      nodes = [];
+      run = [];
     };
-    for (const node of parent.childNodes) {
-      if (ruleFor(node)?.mode !== 'skip' && inline(node)) nodes.push(node);
-      else flush();
+    for (const child of children) {
+      const rule = ruleFor(child);
+      if (rule?.mode === 'skip') {
+        countExclusion(exclusions, rule.id, 'skip');
+        flush();
+      } else if (isInline(child)) run.push(child);
+      else {
+        flush();
+        if (child instanceof Element) collect(child);
+      }
     }
     flush();
-  }
+  };
+  collect(doc.body);
+
+  // A keyed link is a shallow clone of its original wrapper; unknown keys keep only their text.
+  const linkOrFormat = (tag: string, original: Node | undefined): Node => {
+    if (tag !== 'a') return doc.createElement(tag);
+    return original?.cloneNode(false) ?? doc.createDocumentFragment();
+  };
   const rebuild = (node: Node): Node => {
     if (!(node instanceof Element))
-      return document.createTextNode(node.textContent ?? '');
-    const key = node.getAttribute('k');
-    const original = key ? originals.get(key.slice(0, -6)) : undefined;
-    if (original && node.tagName === 'SPAN') return original.cloneNode(true);
-    const copy = original
-      ? original.cloneNode(false)
-      : document.createElement(node.tagName);
+      return doc.createTextNode(node.textContent ?? '');
+    const original = originals.get(node.getAttribute('k') ?? '');
+    if (node.localName === 'span')
+      return original?.cloneNode(true) ?? doc.createTextNode('');
+    const copy = linkOrFormat(node.localName, original);
     for (const child of node.childNodes) copy.appendChild(rebuild(child));
     return copy;
   };
+
   return {
     blocks,
     exclusions,
     apply(translations) {
-      const copy = document.cloneNode(true);
-      if (!(copy instanceof Document)) return 0;
-      // Resolve paths before sibling replacements change their indexes.
-      const path = (node: Node): number[] =>
-        node.parentNode
-          ? [
-              ...path(node.parentNode),
-              Array.from<Node>(node.parentNode.childNodes).indexOf(node),
-            ]
-          : [];
-      const copiedGroups = groups.map((group) =>
-        group.nodes.map((node) =>
-          path(node).reduce<Node>(
-            (parent, index) => parent.childNodes[index],
-            copy
-          )
-        )
-      );
-      for (const [groupIndex, group] of groups.entries()) {
-        if (
-          !group.parts.some(
-            ({ index }) => index !== undefined && translations[index] != null
-          )
-        )
-          continue;
-        const copied = copiedGroups[groupIndex];
-        const output = group.parts.flatMap(({ block, index }) =>
-          [
-            ...cleanTranslationHtml(
-              (index === undefined ? undefined : translations[index]) ??
-                block.html
-            ).body.childNodes,
-          ].map(rebuild)
-        );
-        const first = copied[0];
-        if (!first?.parentNode) continue;
-        for (const node of output) first.parentNode.insertBefore(node, first);
-        for (const node of copied) node.parentNode?.removeChild(node);
+      for (const [index, translation] of translations.entries()) {
+        if (translation === null) continue;
+        const nodes = normalizedReply(translation, doc).map(rebuild);
+        leaves[index].replaceChildren(...nodes);
       }
-      onChange(copy.documentElement.outerHTML);
-      return translations.filter((translation) => translation === null).length;
+      onChange(doc.documentElement.outerHTML);
     },
     restore() {
       onChange(undefined);
