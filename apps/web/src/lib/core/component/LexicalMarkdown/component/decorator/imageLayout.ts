@@ -104,6 +104,30 @@ export const CROP_HANDLES: CropHandle[] = [
   'w',
 ];
 
+/** Decimal places a saved crop keeps. */
+const CROP_PRECISION = 10_000;
+
+/**
+ * The crop to save: rounded so drags and key steps don't store float noise,
+ * and none when it covers the whole image.
+ */
+export function settledCrop(crop: ImageCrop): ImageCrop | undefined {
+  const round = (value: number) =>
+    Math.round(value * CROP_PRECISION) / CROP_PRECISION;
+  const rounded = {
+    x: round(crop.x),
+    y: round(crop.y),
+    width: round(crop.width),
+    height: round(crop.height),
+  };
+  const isFull =
+    rounded.x === 0 &&
+    rounded.y === 0 &&
+    rounded.width === 1 &&
+    rounded.height === 1;
+  return isFull ? undefined : rounded;
+}
+
 /** Moves the whole crop by a fraction of the image, kept inside it. */
 export function moveCrop(crop: ImageCrop, dx: number, dy: number): ImageCrop {
   return {

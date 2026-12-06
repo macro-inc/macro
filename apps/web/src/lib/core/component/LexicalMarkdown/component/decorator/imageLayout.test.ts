@@ -10,6 +10,7 @@ import {
   moveCrop,
   presetScale,
   resizeCrop,
+  settledCrop,
 } from './imageLayout';
 
 describe('imagePlacement', () => {
@@ -119,5 +120,17 @@ describe('resizeCrop', () => {
     const crop = resizeCrop(FULL_CROP, 'se', -2, -2);
     expect(crop.width).toBeCloseTo(MIN_CROP_SIZE);
     expect(crop.height).toBeCloseTo(MIN_CROP_SIZE);
+  });
+});
+
+describe('settledCrop', () => {
+  it('rounds away float noise from key steps', () => {
+    expect(
+      settledCrop({ x: 0, y: 0.1, width: 0.7999999999999998, height: 0.9 })
+    ).toEqual({ x: 0, y: 0.1, width: 0.8, height: 0.9 });
+  });
+
+  it('drops a crop that covers the whole image', () => {
+    expect(settledCrop({ ...FULL_CROP, width: 0.99999 })).toBeUndefined();
   });
 });
