@@ -295,9 +295,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Expecting mail only lets automated mail from a domain wake the
         // caller, for at most an hour; nothing is sent.
         "email.expectAgentMailboxMail",
-        // A snapshot of the caller's own mail posts nothing: the channel's
-        // members read it only through a card a message posts, a send the
-        // scope refuses.
+        // Snapshotting the caller's own mail posts and notifies nobody: it
+        // returns the snapshot's id to the caller, and only members of the
+        // channel can read it by that id.
         "email.createAgentMailSnapshot",
         "email.recoverDraftTransfer",
         "email.addDraftAttachment",
