@@ -5,12 +5,14 @@ mod test;
 
 use crate::domain::{ProjectTemplate, ProjectTemplateConfiguration, StarterAssignee};
 use activity::Attribution;
+use bot_id::BotIdStr;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use entity_templates::dates::{TemplateDates, resolve_date};
 use initiative::domain::models::CreateInitiativeRequest;
+use models_properties::EntityType;
 use models_properties::api::SetPropertyValue;
-use models_properties::shared::DateValue;
+use models_properties::shared::{DateValue, EntityReference};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use system_properties::SystemPropertyKey;
@@ -61,6 +63,9 @@ pub struct PreparedTask {
     pub configuration: TaskTemplateConfiguration,
     /// Assignee selection to resolve against the project lead during entity creation.
     pub assignee: StarterAssignee,
+    /// The task's own agent, kept over the project's.
+    #[serde(default)]
+    pub agent: Option<BotIdStr<'static>>,
     /// Start calendar date.
     pub start: Option<NaiveDate>,
     /// Due calendar date.
@@ -464,6 +469,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
                         .unwrap_or(StarterAssignee::Unassigned),
                     other => other.clone(),
                 },
+                agent: starter.agent.clone(),
                 start: task_start,
                 due: task_due,
                 calendar_days,
@@ -485,15 +491,32 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
     }
 }
 
+/// The Agent property value naming `agent`.
+pub fn agent_value(agent: &BotIdStr<'static>) -> SetPropertyValue {
+    SetPropertyValue::EntityReference {
+        reference: EntityReference {
+            entity_id: agent.to_string(),
+            entity_type: EntityType::User,
+            specific_message_id: None,
+        },
+    }
+}
+
+/// The project's first assigned person; agents are never a lead.
 fn project_lead(input: &CreateInitiativeRequest) -> Option<String> {
+    let person =
+        |reference: &&EntityReference| BotIdStr::parse_from_str(&reference.entity_id).is_err();
     input
         .property_values
         .iter()
         .find(|value| value.property_definition_id == SystemPropertyKey::ASSIGNEES_UUID)
         .and_then(|value| match &value.value {
-            SetPropertyValue::EntityReference { reference } => Some(reference.entity_id.clone()),
+            SetPropertyValue::EntityReference { reference } => Some(reference)
+                .filter(person)
+                .map(|reference| reference.entity_id.clone()),
             SetPropertyValue::MultiEntityReference { references } => references
-                .first()
+                .iter()
+                .find(person)
                 .map(|reference| reference.entity_id.clone()),
             _ => None,
         })

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::PropertyDefault;
 use entity_templates::dates::TemplateDate;
 use initiative::domain::models::InitialPropertyValue;
 
@@ -172,6 +173,7 @@ fn a_task_planned_before_the_rollout_keeps_local_midnight() {
             description_markdown: String::new(),
         },
         assignee: StarterAssignee::Unassigned,
+        agent: None,
         start: None,
         due: Some(day("2026-12-11")),
         calendar_days: true,
@@ -180,4 +182,229 @@ fn a_task_planned_before_the_rollout_keeps_local_midnight() {
     stored.as_object_mut().unwrap().remove("calendar_days");
     let read: PreparedTask = serde_json::from_value(stored).unwrap();
     assert!(!read.calendar_days);
+}
+
+/// Ports `prepare` never reaches, beside a task-template lookup that finds
+/// nothing, so starters keep their inline fields.
+struct Unused;
+
+#[derive(Debug, thiserror::Error)]
+#[error("unused port")]
+struct UnusedPort;
+
+impl Repository for Unused {
+    type Err = UnusedPort;
+    type Lease = ();
+    async fn acquire(&self, _: Uuid) -> Result<(), UnusedPort> {
+        Err(UnusedPort)
+    }
+    async fn find(&self, _: Uuid) -> Result<Option<Snapshot>, UnusedPort> {
+        Err(UnusedPort)
+    }
+    async fn admit(&self, _: Snapshot) -> Result<Snapshot, UnusedPort> {
+        Err(UnusedPort)
+    }
+    async fn record_project(&self, _: Uuid) -> Result<(), UnusedPort> {
+        Err(UnusedPort)
+    }
+    async fn record_tasks(&self, _: Uuid, _: &[Uuid]) -> Result<(), UnusedPort> {
+        Err(UnusedPort)
+    }
+}
+
+impl TaskConfigurations for Unused {
+    type Err = UnusedPort;
+    async fn resolve(
+        &self,
+        _: &str,
+        _: Uuid,
+    ) -> Result<Option<TaskTemplateConfiguration>, UnusedPort> {
+        Ok(None)
+    }
+}
+
+impl Entities for Unused {
+    type Err = UnusedPort;
+    async fn create_project(&self, _: &PreparedProject, _: &Attribution) -> Result<(), UnusedPort> {
+        Err(UnusedPort)
+    }
+    async fn create_tasks(
+        &self,
+        _: &[PreparedTask],
+        _: &Attribution,
+    ) -> Result<Vec<Uuid>, UnusedPort> {
+        Err(UnusedPort)
+    }
+}
+
+const PROJECT_AGENT: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a001";
+const TASK_AGENT: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a002";
+const AGENT: Uuid = SystemPropertyKey::AGENT_UUID;
+
+fn agent(id: &str) -> BotIdStr<'static> {
+    BotIdStr::try_from(id.to_owned()).unwrap()
+}
+
+fn starter(title: &str, agent: Option<BotIdStr<'static>>) -> crate::domain::StarterTask {
+    crate::domain::StarterTask {
+        task_template_id: None,
+        configuration: TaskTemplateConfiguration {
+            title: Some(title.into()),
+            share_with_team: None,
+            dates: None,
+            property_ids: Vec::new(),
+            defaults: Vec::new(),
+            description_markdown: String::new(),
+        },
+        assignee: StarterAssignee::Lead,
+        agent,
+    }
+}
+
+fn template(agent: Option<BotIdStr<'static>>) -> ProjectTemplate {
+    ProjectTemplate {
+        id: Uuid::nil(),
+        user_id: Some("macro|ana@example.com".into()),
+        team_id: None,
+        creator_id: None,
+        name: "Launch".into(),
+        configuration: ProjectTemplateConfiguration {
+            title: Some("Launch".into()),
+            share_with_team: None,
+            dates: None,
+            property_ids: vec![AGENT],
+            // The project's agent is an ordinary project default.
+            defaults: agent
+                .map(|agent| PropertyDefault {
+                    property_id: AGENT,
+                    value: agent_value(&agent),
+                })
+                .into_iter()
+                .collect(),
+            description_markdown: String::new(),
+            starter_tasks: vec![
+                starter("Own agent", Some(self::agent(TASK_AGENT))),
+                starter("Project's agent", None),
+            ],
+        },
+        revision: 1,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+        can_manage: true,
+    }
+}
+
+fn request(project: CreateInitiativeRequest, cleared: Vec<Uuid>) -> ApplyRequest {
+    ApplyRequest {
+        creation_id: Uuid::nil(),
+        template_id: Uuid::nil(),
+        revision: 1,
+        project,
+        time_zone: "UTC".into(),
+        cleared_property_ids: cleared,
+    }
+}
+
+fn agent_written(input: &CreateInitiativeRequest) -> Vec<String> {
+    input
+        .property_values
+        .iter()
+        .filter(|value| value.property_definition_id == AGENT)
+        .filter_map(|value| match &value.value {
+            SetPropertyValue::EntityReference { reference } => Some(reference.entity_id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn prepared(template: &ProjectTemplate, request: ApplyRequest) -> Snapshot {
+    Service::new(&Unused, &Unused, &Unused)
+        .prepare("macro|ana@example.com", template, request, false)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_template_gives_the_project_its_agent_and_each_starter_its_own() {
+    let snapshot = prepared(
+        &template(Some(agent(PROJECT_AGENT))),
+        request(CreateInitiativeRequest::default(), Vec::new()),
+    )
+    .await;
+    assert_eq!(agent_written(&snapshot.project.input), vec![PROJECT_AGENT]);
+    let agents: Vec<_> = snapshot
+        .tasks
+        .iter()
+        .map(|task| task.agent.as_ref().map(ToString::to_string))
+        .collect();
+    // The second starter takes the project's agent by joining the project.
+    assert_eq!(agents, vec![Some(TASK_AGENT.to_owned()), None]);
+}
+
+#[tokio::test]
+async fn the_draft_overrides_or_clears_the_templates_project_agent() {
+    let template = template(Some(agent(PROJECT_AGENT)));
+    let chosen = CreateInitiativeRequest {
+        property_values: vec![InitialPropertyValue {
+            property_definition_id: AGENT,
+            value: application_agent(TASK_AGENT),
+        }],
+        ..Default::default()
+    };
+    let snapshot = prepared(&template, request(chosen, Vec::new())).await;
+    assert_eq!(agent_written(&snapshot.project.input), vec![TASK_AGENT]);
+
+    let snapshot = prepared(
+        &template,
+        request(CreateInitiativeRequest::default(), vec![AGENT]),
+    )
+    .await;
+    assert!(agent_written(&snapshot.project.input).is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_is_never_a_starters_lead() {
+    let lead = CreateInitiativeRequest {
+        property_values: vec![InitialPropertyValue {
+            property_definition_id: SystemPropertyKey::ASSIGNEES_UUID,
+            value: SetPropertyValue::MultiEntityReference {
+                references: [PROJECT_AGENT, "macro|ana@example.com"]
+                    .map(|id| EntityReference {
+                        entity_id: id.into(),
+                        entity_type: EntityType::User,
+                        specific_message_id: None,
+                    })
+                    .into(),
+            },
+        }],
+        ..Default::default()
+    };
+    let snapshot = prepared(&template(None), request(lead, Vec::new())).await;
+    assert!(snapshot.tasks.iter().all(|task| matches!(
+        &task.assignee,
+        StarterAssignee::Person { user_id } if user_id == "macro|ana@example.com"
+    )));
+    assert!(agent_written(&snapshot.project.input).is_empty());
+}
+
+#[test]
+fn a_plan_stored_before_agents_reads_without_one() {
+    let mut stored = serde_json::to_value(PreparedTask {
+        id: Uuid::nil(),
+        project_id: Uuid::nil(),
+        configuration: starter("Kickoff", None).configuration,
+        assignee: StarterAssignee::Unassigned,
+        agent: None,
+        start: None,
+        due: None,
+        calendar_days: false,
+    })
+    .unwrap();
+    stored.as_object_mut().unwrap().remove("agent");
+    let read: PreparedTask = serde_json::from_value(stored).unwrap();
+    assert!(read.agent.is_none());
+}
+
+fn application_agent(id: &str) -> SetPropertyValue {
+    agent_value(&agent(id))
 }

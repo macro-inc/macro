@@ -426,8 +426,13 @@ describe('composeAgentContextPrompt with a trigger', () => {
           start: '2026-10-06T00:00:00Z',
           due: '2026-10-10T00:00:00Z',
           assignees: [
-            { id: 'bot|00000000-0000-0000-0000-00000000c5c5', name: 'Cursor' },
+            {
+              id: 'macro|teo@example.com',
+              name: 'Teo',
+              email: 'teo@example.com',
+            },
           ],
+          agent: { id: 'bot|00000000-0000-0000-0000-00000000c5c5', name: 'Cursor' },
           project: { id: 'p-a1', name: 'Calendar polish' },
         },
         assigned_by: {
@@ -448,8 +453,9 @@ describe('composeAgentContextPrompt with a trigger', () => {
         '  <task id="task-1" title="Fix calendar popover scroll" status="Todo" priority="High" start="2026-10-06T00:00:00Z" due="2026-10-10T00:00:00Z">',
         '    <project id="p-a1" name="Calendar polish"/>',
         '    <assignees>',
-        '      <assignee name="Cursor" id="bot|00000000-0000-0000-0000-00000000c5c5"/>',
+        '      <assignee name="Teo" email="teo@example.com" id="macro|teo@example.com"/>',
         '    </assignees>',
+        '    <agent name="Cursor" id="bot|00000000-0000-0000-0000-00000000c5c5"/>',
         '    <description>The popover scrolls the page behind it. Ask Teo for repro steps.</description>',
         '  </task>',
         '</trigger>',

@@ -34,6 +34,9 @@ pub struct InitiativePropertySnapshot {
     pub priority: Option<Uuid>,
     /// Assigned user ids, independent of sharing membership.
     pub assignees: Vec<String>,
+    /// The project's agent (`bot|<uuid>`): tasks created in or moved into
+    /// the project get it when their own Agent is empty.
+    pub agent: Option<String>,
     /// Start timestamp, or unset.
     pub start_date: Option<DateTime<Utc>>,
     /// Due timestamp, or unset.
@@ -73,6 +76,8 @@ pub struct InitiativePageRequest {
     pub priority: Option<Uuid>,
     /// Required assignee user id.
     pub assignee: Option<String>,
+    /// Required project agent (`bot|<uuid>`).
+    pub agent: Option<String>,
     /// Inclusive due-date lower bound.
     pub due_after: Option<DateTime<Utc>>,
     /// Inclusive due-date upper bound.

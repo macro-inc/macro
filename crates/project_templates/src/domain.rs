@@ -1,5 +1,6 @@
 //! Project-template content, authorization, and persistence ports.
 
+use bot_id::BotIdStr;
 use chrono::{DateTime, Utc};
 use entity_templates::MAX_NAME_CHARACTERS;
 pub use entity_templates::configuration::PropertyDefault;
@@ -68,6 +69,11 @@ pub struct StarterTask {
     pub configuration: TaskTemplateConfiguration,
     /// Assignee choice for the newly created task.
     pub assignee: StarterAssignee,
+    /// The task's own agent (`bot|<uuid>`), set before it joins the project
+    /// so it is kept over the project's agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub agent: Option<BotIdStr<'static>>,
 }
 
 impl ProjectTemplateConfiguration {

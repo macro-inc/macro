@@ -586,3 +586,50 @@ async fn renamed_name_cursor_anchor_requires_restarting_in_both_directions() {
         ));
     }
 }
+
+#[tokio::test]
+async fn collection_filters_on_the_project_agent() {
+    const AGENT: &str = "bot|01928f3e-6a2b-7c3d-8e4f-00000000a001";
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_list_accessible().returning(|_| {
+        Box::pin(async {
+            Ok(InitiativeList {
+                initiatives: vec![summary(2, "Beta"), summary(1, "Alpha")],
+            })
+        })
+    });
+    let svc = service_with_resources(
+        repo,
+        FakeResources {
+            values: HashMap::from([(
+                summary(1, "").id.to_string(),
+                InitiativePropertySnapshot {
+                    agent: Some(AGENT.into()),
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        },
+    );
+    let page = svc
+        .page(
+            &user(OWNER),
+            InitiativePageRequest {
+                agent: Some(AGENT.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let names: Vec<_> = page
+        .initiatives
+        .iter()
+        .map(|row| {
+            (
+                row.initiative.name.as_str(),
+                row.properties.agent.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(names, [("Alpha", Some(AGENT))]);
+}
