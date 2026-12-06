@@ -807,6 +807,7 @@ jobs:
       - observability-aws
       - observability-image
       - observability-cluster
+      - macro-box-vm
       - macrod-update
     if: '!cancelled() && needs.start.result != ''skipped'''
     name: CI gate

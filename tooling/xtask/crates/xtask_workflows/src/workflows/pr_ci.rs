@@ -228,8 +228,7 @@ const CALLS: &[Call] = &[
         name: "Macro box VM tests",
         workflow: || CallTestMacroBoxVm::new().job(),
         paths: Some(test_macro_box_vm::PATHS),
-        // Not gating until its first runs on main's code are measured green.
-        gating: false,
+        gating: true,
     },
     Call {
         id: "macrod-update",
