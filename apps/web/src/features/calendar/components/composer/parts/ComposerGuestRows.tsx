@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction, usePending } from '@app/observability/flow';
 import { UserIcon } from '@core/component/UserIcon';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CheckIcon from '@icon/system/regular/check.svg';
 import QuestionIcon from '@icon/system/regular/question-mark.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
@@ -119,7 +118,7 @@ export function ComposerGuestRows(props: {
                       RESPONSE_LABELS[response() ?? 'needs_action']
                     )}
                     classList={{
-                      'not-touch:group-hover/guest:invisible not-touch:group-focus-within/guest:invisible':
+                      'touch:invisible not-touch:group-hover/guest:invisible not-touch:group-focus-within/guest:invisible':
                         removable(),
                     }}
                   >
@@ -137,11 +136,11 @@ export function ComposerGuestRows(props: {
                     </Show>
                   </span>
                 </Show>
-                <Show when={removable() && !isTouchDevice()}>
+                <Show when={removable()}>
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    class="absolute inset-0 opacity-0 group-hover/guest:opacity-100 focus-visible:opacity-100"
+                    class="absolute inset-0 opacity-0 touch:opacity-100 not-touch:group-hover/guest:opacity-100 focus-visible:opacity-100"
                     aria-label={t('calendar.removeGuest', { name: name() })}
                     onClick={() => {
                       const interaction = beginInteraction(
