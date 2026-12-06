@@ -43249,6 +43249,184 @@
           }
         }
       },
+      "ChartCellEdit": {
+        "type": "object",
+        "description": "One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.",
+        "required": ["cell", "value"],
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The cell on the chart's data sheet (`B2`)."
+          },
+          "value": {
+            "$ref": "#/components/schemas/ChartCellValue",
+            "description": "What it holds."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartCellResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No result.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`TRUE` or `FALSE`.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["bool"]
+              },
+              "value": {
+                "type": "boolean",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An error such as `#DIV/0!`.",
+            "required": ["code", "type"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The error as Excel writes it."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["error"]
+              }
+            }
+          }
+        ],
+        "description": "A formula's calculated result in a [`ChartCellValue::Formula`]."
+      },
+      "ChartCellValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nothing (the cell keeps its style).",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas).",
+            "required": ["formula", "result", "type"],
+            "properties": {
+              "formula": {
+                "type": "string",
+                "description": "The formula without its leading `=` (`SUM(B2:B3)`)."
+              },
+              "result": {
+                "$ref": "#/components/schemas/ChartCellResult",
+                "description": "Its calculated result."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["formula"]
+              }
+            }
+          }
+        ],
+        "description": "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+      },
+      "ChartDataRanges": {
+        "type": "object",
+        "description": "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`).",
+        "required": ["series"],
+        "properties": {
+          "categories": {
+            "type": ["string", "null"],
+            "description": "The category labels: one row or column (absent when the chart has none)."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesRange"
+            },
+            "description": "The series in plot order."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChartSeriesColor": {
         "type": "object",
         "description": "A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).",
@@ -43283,6 +43461,22 @@
               "format": "double"
             },
             "description": "One value per category (`null` for a blank)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartSeriesRange": {
+        "type": "object",
+        "description": "Where one series' name and values live.",
+        "required": ["values"],
+        "properties": {
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name's cell (absent for a name the chart holds itself)."
+          },
+          "values": {
+            "type": "string",
+            "description": "The values: one row or column, as long as the categories."
           }
         },
         "additionalProperties": false
@@ -50347,6 +50541,47 @@
                   "$ref": "#/components/schemas/ChartSeriesData"
                 },
                 "description": "Series in plot order (one value per category)."
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline.",
+            "required": ["slide", "shape", "cells", "op"],
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChartCellEdit"
+                },
+                "description": "Cells to write on the chart's data sheet."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setChartCells"]
+              },
+              "ranges": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChartDataRanges",
+                    "description": "Where the chart's data lives after the edit (kept when omitted)."
+                  }
+                ]
               },
               "shape": {
                 "type": "integer",

@@ -571,7 +571,7 @@ fn layout_edits_undo_and_redo() {
 fn collaborators_receive_new_and_edited_layouts() {
     let mut seeding = kitchen_sink();
     seeding.enable_collab(1);
-    let entries = crate::collab::Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = crate::collab::Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     let mut a = Presentation::from_entries(entries.clone(), 2).unwrap();
     let mut b = Presentation::from_entries(entries, 3).unwrap();
     let blank = layout(&mut a, "Blank");

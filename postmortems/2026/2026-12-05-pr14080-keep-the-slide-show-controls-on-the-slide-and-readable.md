@@ -1,7 +1,7 @@
 ---
 pr: 14080
 title: "fix(pptx): keep the slide show controls on the slide and readable"
-date: YYYY-MM-DD
+date: 2026-12-05
 area: "pptx"
 crates:
   - "web"
@@ -13,7 +13,7 @@ source: written
 
 # fix(pptx): keep the slide show controls on the slide and readable
 
-[#14080](https://github.com/macro-inc/macro/pull/14080), merged YYYY-MM-DD.
+[#14080](https://github.com/macro-inc/macro/pull/14080), merged 2026-12-06.
 
 ## Symptom
 

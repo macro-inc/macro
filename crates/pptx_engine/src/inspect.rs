@@ -207,6 +207,23 @@ pub struct ChartOutline {
     /// Combo charts, scatter/bubble/stock/surface/radar, and charts without
     /// data caches are false.
     pub editable: bool,
+    /// Where an editable chart's data lives in its embedded workbook, when
+    /// its formulas name one sheet's rows or columns: what `setChartCells`
+    /// edits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<ChartDataSource>,
+}
+
+/// Where a chart's data lives in its embedded workbook.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartDataSource {
+    /// The workbook's part (its bytes come from `embeddedBytes`).
+    pub workbook: String,
+    /// The data sheet's name.
+    pub sheet: String,
+    /// The cells the chart reads.
+    pub ranges: crate::edit::ChartDataRanges,
 }
 
 /// One series of a chart.
@@ -637,6 +654,7 @@ fn chart_outlines(pres: &mut Presentation, ctx: &SlideContext, shapes: &[Shape],
                 };
                 if let Some(mut outline) = chart::chart_outline(pres, ctx, &part) {
                     outline.editable = crate::edit::chart::is_editable(&part.doc);
+                    outline.data = crate::edit::chart::data_source(pres, name, &part.doc);
                     out.insert(name.clone(), outline);
                 }
             }
