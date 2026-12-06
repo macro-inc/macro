@@ -57,10 +57,10 @@ async function touch(cdp: CDPSession, paths: [Point, Point][], steps = 10) {
   });
 }
 
-/** A slide point no shape's box covers (slide 1). */
-async function emptyPoint(page: Page) {
+/** A slide point no shape's box covers on the slide at `index`. */
+async function emptyPoint(page: Page, index = 0) {
   const deck = await outline(page);
-  const shapes = deck.slides[0].shapes;
+  const shapes = deck.slides[index].shapes;
   for (let y = 40; y < deck.height - 20; y += 20)
     for (let x = 40; x < deck.width - 40; x += 20)
       if (
@@ -73,7 +73,7 @@ async function emptyPoint(page: Page) {
         )
       )
         return screen(page, x, y);
-  throw new Error('Slide 1 has no empty point.');
+  throw new Error(`Slide ${index + 1} has no empty point.`);
 }
 
 const title = async (page: Page) =>
@@ -192,7 +192,7 @@ test('pinching and swiping on the slide keep the selection; a long press opens t
   await expect(page.getByRole('menu')).toHaveCount(0);
 
   // A held finger outside the shapes opens the slide's menu.
-  const held = await emptyPoint(page);
+  const held = await emptyPoint(page, 1);
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
     touchPoints: [{ x: held.x, y: held.y }],

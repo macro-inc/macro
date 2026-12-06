@@ -880,17 +880,21 @@ export function PptxEditor() {
     setBorderGuide(null);
     editor.cancelDrag();
   };
-  /** Zooms by `factor` keeping the client point (x, y) where it is. */
+  /**
+   * Zooms by `factor` keeping the slide point under the client point (x, y)
+   * where it is. It reads the slide's own place before and after, so the
+   * canvas margins and the centering at fit don't shift it.
+   */
   const zoomAt = (factor: number, x: number, y: number) => {
-    const host = stageHost;
-    const rect = host.getBoundingClientRect();
     const before = scale();
-    const offsetX = host.scrollLeft + x - rect.left;
-    const offsetY = host.scrollTop + y - rect.top;
+    if (before <= 0) return;
+    const from = stage.getBoundingClientRect();
+    const slideX = (x - from.left) / before;
+    const slideY = (y - from.top) / before;
     zoomBy(factor);
-    const k = before > 0 ? scale() / before : 1;
-    host.scrollLeft = offsetX * k - (x - rect.left);
-    host.scrollTop = offsetY * k - (y - rect.top);
+    const to = stage.getBoundingClientRect();
+    stageHost.scrollLeft += to.left + slideX * scale() - x;
+    stageHost.scrollTop += to.top + slideY * scale() - y;
   };
   const pan = createStagePan({
     host: () => stageHost,
@@ -907,6 +911,8 @@ export function PptxEditor() {
         (target instanceof Element &&
           !!target.closest('[data-stage-canvas]') &&
           !target.closest('[data-stage-panel]')),
+      stage: () => stage,
+      holdCanvas: () => setMenuTarget({ kind: 'canvas' }),
       onContent: (e) => {
         // A handle (or its finger target) is the stage's.
         if (e.target instanceof SVGElement && e.target.closest('svg'))
