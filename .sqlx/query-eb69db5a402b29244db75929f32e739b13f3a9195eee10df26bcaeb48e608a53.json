@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM imap_message_locations l\n            USING jsonb_to_recordset($2::jsonb) AS d (folder_id text, uid_validity bigint, uid bigint)\n            WHERE l.link_id = $1\n                AND l.folder_id = d.folder_id\n                AND l.uid_validity = d.uid_validity\n                AND l.uid = d.uid\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb69db5a402b29244db75929f32e739b13f3a9195eee10df26bcaeb48e608a53"
+}

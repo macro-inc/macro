@@ -39,3 +39,7 @@ crate's financial usage and never recomputes cost.
   attributes, never funds. `count_usage` says only whether a call counts
   against an allowance (enforcement on, billable feature, not the system user,
   no bot's own key), never what it cost.
+- `UsageContext::with_routine` records the routine, run and step a call was
+  made for. Code's calls are stamped by `for_requests` from the credential, so
+  a handler that records in a spawned task spawns it in
+  `agent_correlation::context::capture`.

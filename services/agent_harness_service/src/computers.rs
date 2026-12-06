@@ -1,5 +1,6 @@
 //! Macro computers' control plane in this process: the fleet operator and
-//! its loops, and macrod presence → lifecycle events.
+//! its loops, and presence → lifecycle events (macrod on a person's computer,
+//! the guest daemon on an agent's).
 //!
 //! Purchases and the team routes live in authentication_service; both share
 //! the `hosted_runtime*` tables.
@@ -20,7 +21,9 @@ use harness_id::HarnessId;
 use harnesses::domain::models::CreateHostedPairing;
 use harnesses::domain::ports::{HarnessError, HarnessService};
 use harnesses::domain::service::HarnessServiceImpl;
-use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
+use hosted_runtimes::domain::enrollment::{
+    Deployment, DeploymentEnvironment, DeploymentSource, DeploymentUnavailable,
+};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
@@ -41,17 +44,16 @@ use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::config::{ComputerFleetConfig, Config};
+use crate::config::{ComputerFleetConfig, Config, Environment};
 
 pub(crate) mod agent_enrollment;
-pub(crate) mod agent_redelivery;
 pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
+pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
-pub(crate) mod moves;
 pub mod next_wake;
 mod presence;
 pub mod screen;
@@ -102,6 +104,21 @@ pub fn harness_service(pool: &PgPool) -> PgHarnessService {
     )
 }
 
+/// A computer's live harness, the one its enrollment pairs (by
+/// `computer_id`, the source `hosted_runtime.harness_id` is recorded from):
+/// what its screen's routes and links name.
+pub(crate) fn harness_of(pool: &PgPool) -> guest::HarnessOf {
+    let harnesses = Arc::new(harness_service(pool));
+    Arc::new(move |computer_id| {
+        let harnesses = Arc::clone(&harnesses);
+        Box::pin(async move {
+            HarnessService::computer_harness(&*harnesses, computer_id)
+                .await
+                .map_err(|error| rootcause::Report::new(error).into_dynamic())
+        })
+    })
+}
+
 /// The notification ingress the operator's setup notices go through.
 pub type SetupNotifications =
     notification::domain::service::SqsNotificationIngress<notification::outbound::queue::SqsQueue>;
@@ -138,6 +155,62 @@ pub(crate) async fn release_rollout(config: &Config, pool: &PgPool) -> anyhow::R
         catalog,
         SystemClock,
     ))
+}
+
+/// The desired runtime (`runtime_admin::desired_bundle`), which a guest with
+/// no runtime installs, reading `TEAMMATE_RUNTIME_BUCKET` in the process's AWS
+/// region, and the operator that records its install.
+pub(crate) async fn desired_runtime(
+    config: &Config,
+    pool: &PgPool,
+    operator: Arc<Operator>,
+) -> guest::DesiredRuntime {
+    let catalog = Arc::new(S3RuntimeReleaseCatalog::from_client(
+        macro_aws_config::s3_client().await,
+        config.teammate_runtime_bucket.clone(),
+    ));
+    let channels = Arc::new(PgReleaseChannels::new(operator_pool(pool)));
+    guest::DesiredRuntime {
+        bundle: Arc::new(move || {
+            let catalog = Arc::clone(&catalog);
+            let channels = Arc::clone(&channels);
+            Box::pin(async move {
+                hosted_runtimes::domain::runtime_admin::desired_bundle(&*channels, &*catalog)
+                    .await
+                    .map_err(|error| rootcause::Report::new(error).into_dynamic())
+            })
+        }),
+        installed: Arc::new(move |computer_id, installed| {
+            let operator = Arc::clone(&operator);
+            Box::pin(async move {
+                operator
+                    .record_first_runtime(computer_id, &installed)
+                    .await
+                    .map_err(|error| rootcause::Report::new(error).into_dynamic())
+            })
+        }),
+    }
+}
+
+/// An agent computer's presence is its guest daemon's socket.
+impl guest::GuestPresenceEvents for Operator {
+    fn connected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        Box::pin(async move {
+            self.guest_connected(computer_id)
+                .await
+                .inspect_err(|error| tracing::error!(%computer_id, error = ?error, "guest connect event failed"))
+                .ok();
+        })
+    }
+
+    fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        Box::pin(async move {
+            self.guest_disconnected(computer_id)
+                .await
+                .inspect_err(|error| tracing::error!(%computer_id, error = ?error, "guest disconnect event failed"))
+                .ok();
+        })
+    }
 }
 
 /// How long a screen waits for its hibernated computer to wake before it
@@ -243,7 +316,8 @@ impl screen::tunnel::GuestExec for Operator {
                 tracing::Span::current().record("computer.guest.image", image.as_str());
             }
             let process = fleet.exec(computer, argv).await.map_err(|error| {
-                if error.is_missing() {
+                // Gone, or hibernated or paused since the caller looked.
+                if error.is_missing() || error.is_not_running() {
                     TunnelError::ComputerOff
                 } else {
                     TunnelError::Unreachable(error.to_string())
@@ -265,10 +339,9 @@ pub(crate) async fn operator(
     config: &Config,
     fleet_config: Option<ComputerFleetConfig>,
     pool: &PgPool,
-    harnesses: Arc<dyn HostedHarnessService>,
-    default_agents: Arc<dyn DefaultAgents>,
+    harnesses: HostedHarnesses,
     notifications: Arc<SetupNotifications>,
-    runtime_bus: redis::Client,
+    guest_commands: hosted_runtimes::domain::guest::command::SharedGuestCommands,
 ) -> anyhow::Result<Option<Arc<Operator>>> {
     let Some(fleet_config) = fleet_config else {
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
@@ -300,7 +373,8 @@ pub(crate) async fn operator(
                 }
                 .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
             }),
-        ),
+        )
+        .with_guest_commands(guest_commands),
         ComputerFleetConfig::Docker(settings) => HostFleets::new(
             Some(ConfiguredFleet::Docker(
                 DockerFleet::new(
@@ -326,26 +400,26 @@ pub(crate) async fn operator(
             )),
             // A local stack drives no Firecracker hosts.
             None,
-        ),
+        )
+        .with_guest_commands(guest_commands),
     };
 
     // Fail startup on unresolvable addresses rather than at the first purchase.
-    ServiceDeployment.deployment()?;
+    let deployment = ServiceDeployment {
+        environment: config.environment,
+    };
+    deployment.deployment()?;
 
     let operator = ComputerOperator::start(
         PgComputerRepo::new(operator_pool(pool)),
         fleet,
-        HostedHarnesses {
-            service: harnesses,
-            default_agents,
-            runtime_bus,
-        },
+        harnesses,
         team_agents::outbound::setup_notices::IngressSetupNotices::new(
             notifications,
             PgTeamAgentsRepo::new(pool.clone()),
         ),
         SystemClock,
-        Arc::new(ServiceDeployment),
+        Arc::new(deployment),
     )
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
@@ -378,24 +452,31 @@ fn operator_pool(pool: &PgPool) -> PgPool {
 
 /// The deployment a computer joins: this service's own typed addresses,
 /// which local stacks override per fleet (`OVERRIDE_*`), resolved for each
-/// enrollment.
-pub struct ServiceDeployment;
+/// enrollment, in the service's configured environment.
+pub struct ServiceDeployment {
+    pub environment: Environment,
+}
 
 impl DeploymentSource for ServiceDeployment {
     fn deployment(&self) -> Result<Deployment, DeploymentUnavailable> {
-        resolve_deployment().map_err(|error| {
+        resolve_deployment(self.environment).map_err(|error| {
             tracing::error!(error = ?error, "could not resolve the computer deployment");
             DeploymentUnavailable
         })
     }
 }
 
-fn resolve_deployment() -> anyhow::Result<Deployment> {
+fn resolve_deployment(environment: Environment) -> anyhow::Result<Deployment> {
     use macro_service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
         TeammateRuntimeBucketUrl, TelemetryIntakeUrl,
     };
     Ok(Deployment {
+        environment: match environment {
+            Environment::Production => DeploymentEnvironment::Production,
+            Environment::Develop => DeploymentEnvironment::Develop,
+            Environment::Local => DeploymentEnvironment::Local,
+        },
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
         document_storage_url: DocumentStorageServiceUrl::new()?.parse_url()?,
         app_url: AppServiceUrl::new()?.parse_url()?,
@@ -614,7 +695,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::ClaudeStatus => shutdown
                     .run_until_cancelled(async {
-                        let computers = operator.awake_computers().await?;
+                        let computers = operator.awake_person_computers().await?;
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
                         Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
                     })
@@ -739,8 +820,22 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
 pub struct HostedHarnesses {
     service: Arc<dyn HostedHarnessService>,
     default_agents: Arc<dyn DefaultAgents>,
-    /// Where agent hand-offs go to the replica holding macrod's socket.
+    /// Where agent hand-offs go to the replica holding the guest's socket.
     runtime_bus: redis::Client,
+}
+
+impl HostedHarnesses {
+    pub fn new(
+        service: Arc<dyn HostedHarnessService>,
+        default_agents: Arc<dyn DefaultAgents>,
+        runtime_bus: redis::Client,
+    ) -> Self {
+        Self {
+            service,
+            default_agents,
+            runtime_bus,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -801,13 +896,12 @@ impl Harnesses for HostedHarnesses {
     #[tracing::instrument(skip(self), err)]
     async fn deliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
     ) -> Result<(), Self::Err> {
         crate::runtime_commands::publish_deliver_agent(
             &self.runtime_bus,
-            &crate::runtime_commands::DeliverAgent::new(harness_id, computer_id, generation),
+            &crate::runtime_commands::DeliverAgent::new(computer_id, generation),
         )
         .await?;
         Ok(())
@@ -816,17 +910,13 @@ impl Harnesses for HostedHarnesses {
     #[tracing::instrument(skip(self), err)]
     async fn redeliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
     ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, Self::Err> {
-        Ok(crate::runtime_commands::request_redelivery(
-            &self.runtime_bus,
-            harness_id,
-            computer_id,
-            generation,
+        Ok(
+            crate::runtime_commands::request_redelivery(&self.runtime_bus, computer_id, generation)
+                .await?,
         )
-        .await?)
     }
 
     async fn create_default_agent(
@@ -908,7 +998,7 @@ impl<Inner: HarnessPresence> HarnessPresence for ComputerPresence<Inner> {
             }
             if let Some(operator) = &self.operator
                 && let Ok(MacrodConnected::AgentBound) = operator
-                    .macrod_connected(harness, accepts.apply_agent)
+                    .macrod_connected(harness)
                     .await
                     .inspect_err(|error| tracing::error!(%harness, error = ?error, "computer connect event failed"))
             {

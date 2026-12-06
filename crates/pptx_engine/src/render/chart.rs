@@ -15,7 +15,7 @@ mod dlabel;
 mod legend;
 mod look;
 mod model;
-mod numfmt;
+pub(crate) mod numfmt;
 mod parse;
 mod pie;
 mod plot;

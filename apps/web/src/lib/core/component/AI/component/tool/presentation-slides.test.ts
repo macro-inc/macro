@@ -16,4 +16,8 @@ describe('shownSlides', () => {
       ])
     ).toBe('Slides 1, 3, 4, 6, 7');
   });
+
+  it('says when no slide was shown', () => {
+    expect(shownSlides([])).toBe('No slides shown');
+  });
 });
