@@ -24,6 +24,15 @@ export function MenuContent(props: {
   );
 }
 
+/**
+ * An empty icon slot. Rows without an icon of their own keep their labels in
+ * line with their neighbours', as PowerPoint's menus do (an unticked toggle,
+ * a layout that is not the current one).
+ */
+export function NoIcon(props: { class?: string }) {
+  return <span aria-hidden="true" class={props.class} />;
+}
+
 /** A submenu row and the menu it opens. */
 export function MenuSub(props: {
   text: string;

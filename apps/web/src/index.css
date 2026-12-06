@@ -43,6 +43,11 @@
   --sidebar-action-inset: calc(var(--sidebar-item-inset) + var(--sidebar-control-overhang));
   --sidebar-header-action-inset: calc(var(--sidebar-gutter) + var(--sidebar-action-inset));
 
+  /* Skeleton timing: hidden for the delay, then fades in; one sweep period. */
+  --skeleton-duration: 1.4s;
+  --skeleton-delay: 150ms;
+  --skeleton-fade: 150ms;
+
   /* mobile safe areas */
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tauri-inset-bottom, 0px));
   --safe-right: max(env(safe-area-inset-right, 0px), var(--tauri-inset-right, 0px));
@@ -263,6 +268,7 @@ body.tauri-ios {
 
   --color-ink-extra-muted: var(--color-ink-subtle);
   --color-skeleton: color-mix(in oklch, var(--color-ink) 10%, transparent);
+  --color-skeleton-sweep: color-mix(in oklch, var(--color-ink) 16%, transparent);
   --color-list-hover: var(--color-hover);
   --color-list-highlighted: var(--color-hover);
   --color-selected: color-mix(in oklch, var(--color-accent) 8%, transparent);
@@ -533,6 +539,7 @@ body.tauri-ios {
      default covers first paint, before the mode attribute is written. */
   --color-avatar-edge: oklch(0 0 0 / 0.4);
   --color-skeleton: color-mix(in oklch, var(--color-ink) 10%, transparent);
+  --color-skeleton-sweep: color-mix(in oklch, var(--color-ink) 16%, transparent);
   --color-list-hover: var(--color-hover);
   --color-list-highlighted: var(--color-active);
   --color-list-selected: var(--color-selected);
@@ -1391,36 +1398,51 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
   }
 }
 
-@keyframes skeleton-shimmer {
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-/* Components layer, so placement utilities such as `absolute` still win. */
-@layer components {
-  .skeleton-shimmer {
-    position: relative;
-    overflow: hidden;
-  }
-}
-
-.skeleton-shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
+/* The only skeleton fill. The fixed attachment phase-syncs every bar on
+   screen into one sweep; iOS Safari ignores `fixed` and sweeps per element. */
+@utility skeleton {
   background: linear-gradient(
-    90deg,
-    transparent,
-    oklch(from var(--color-ink) l c h / 0.08),
-    transparent
-  );
-  animation: skeleton-shimmer 1.4s infinite;
+      90deg,
+      var(--color-skeleton) 40%,
+      var(--color-skeleton-sweep) 50%,
+      var(--color-skeleton) 60%
+    )
+    0 0 / 200vw 100% fixed;
+  animation: skeleton-sweep var(--skeleton-duration) linear infinite;
+}
+
+@keyframes skeleton-sweep {
+  from { background-position: 100vw 0; }
+  to   { background-position: -100vw 0; }
+}
+
+/* `Skeleton.Root`: layout from the first frame, invisible for the delay, then
+   a fade. Loads faster than the delay never show a skeleton. */
+@utility skeleton-reveal {
+  animation: skeleton-reveal var(--skeleton-fade) var(--skeleton-delay) both;
+}
+
+@keyframes skeleton-reveal {
+  from { visibility: hidden; opacity: 0; }
+  to   { visibility: visible; opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-shimmer::after {
+  .skeleton {
+    animation: none;
+    background: var(--color-skeleton);
+  }
+
+  .skeleton-reveal {
+    animation-duration: 0s;
+  }
+
+  .animate-spin,
+  .animate-pulse,
+  .animate-typing-dot,
+  .animate-indeterminate-bar,
+  .animate-todo-pulse,
+  .animate-update-glow {
     animation: none;
   }
 }
