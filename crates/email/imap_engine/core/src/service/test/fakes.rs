@@ -1,44 +1,44 @@
 use super::*;
 
 #[derive(Default)]
-pub(crate) struct RenewalControl {
-    pub(crate) blocked: std::sync::Mutex<Option<Arc<tokio::sync::Semaphore>>>,
+pub struct RenewalControl {
+    pub blocked: std::sync::Mutex<Option<Arc<tokio::sync::Semaphore>>>,
     pub failures: std::sync::atomic::AtomicU32,
-    pub(crate) calls: std::sync::atomic::AtomicU32,
-    pub(crate) attempted: tokio::sync::Notify,
+    pub calls: std::sync::atomic::AtomicU32,
+    pub attempted: tokio::sync::Notify,
 }
 
 pub struct MemoryRepository {
-    pub(crate) fingerprint_calls: std::sync::Mutex<Vec<usize>>,
-    pub(crate) fingerprint_failure: std::sync::atomic::AtomicBool,
-    pub(crate) renewal: RenewalControl,
+    pub fingerprint_calls: std::sync::Mutex<Vec<usize>>,
+    pub fingerprint_failure: std::sync::atomic::AtomicBool,
+    pub renewal: RenewalControl,
     pub revision: std::sync::atomic::AtomicI64,
-    pub(crate) scoped_acquire_errors: std::sync::atomic::AtomicU32,
-    pub(crate) owner_claims: std::sync::atomic::AtomicU32,
-    pub(crate) owner_gate: std::sync::Mutex<Option<Arc<tokio::sync::Semaphore>>>,
-    pub(crate) owner_errors: std::sync::atomic::AtomicU32,
-    pub(crate) releases: std::sync::atomic::AtomicU32,
-    pub(crate) acquire_gate: Option<Arc<tokio::sync::Semaphore>>,
+    pub scoped_acquire_errors: std::sync::atomic::AtomicU32,
+    pub owner_claims: std::sync::atomic::AtomicU32,
+    pub owner_gate: std::sync::Mutex<Option<Arc<tokio::sync::Semaphore>>>,
+    pub owner_errors: std::sync::atomic::AtomicU32,
+    pub releases: std::sync::atomic::AtomicU32,
+    pub acquire_gate: Option<Arc<tokio::sync::Semaphore>>,
     /// Saves that carry an accepted submission's Sent projection fail.
-    pub(crate) fail_projected_saves: std::sync::atomic::AtomicBool,
-    pub(crate) command_leases: Option<std::sync::Mutex<std::collections::HashSet<Uuid>>>,
-    pub(crate) owner_available: std::sync::atomic::AtomicBool,
+    pub fail_projected_saves: std::sync::atomic::AtomicBool,
+    pub command_leases: Option<std::sync::Mutex<std::collections::HashSet<Uuid>>>,
+    pub owner_available: std::sync::atomic::AtomicBool,
     pub state: std::sync::Mutex<AccountState>,
     pub saved_unknown: std::sync::atomic::AtomicBool,
     /// Unreadable locations by (folder, UIDVALIDITY, UID).
-    pub(crate) unreadable: std::sync::Mutex<BTreeMap<(FolderId, u32, u32), UnreadableReason>>,
+    pub unreadable: std::sync::Mutex<BTreeMap<(FolderId, u32, u32), UnreadableReason>>,
     /// Rows returned by the largest single range read.
-    pub(crate) largest_range: std::sync::atomic::AtomicUsize,
+    pub largest_range: std::sync::atomic::AtomicUsize,
     /// Locations whose flags a reply left stale, by (folder, UIDVALIDITY, UID).
-    pub(crate) stale: std::sync::Mutex<BTreeSet<(FolderId, u32, u32)>>,
+    pub stale: std::sync::Mutex<BTreeSet<(FolderId, u32, u32)>>,
     /// Health saves that a concurrent preference write fences.
-    pub(crate) fenced_health_saves: std::sync::atomic::AtomicU32,
+    pub fenced_health_saves: std::sync::atomic::AtomicU32,
     /// Verification admissions, as (attempt scopes, failure scopes).
-    pub(crate) admissions: std::sync::Mutex<Vec<VerificationScopes>>,
+    pub admissions: std::sync::Mutex<Vec<VerificationScopes>>,
     /// Failure scopes counted for rejected logins.
-    pub(crate) verification_failures: std::sync::Mutex<Vec<Vec<(String, i32)>>>,
+    pub verification_failures: std::sync::Mutex<Vec<Vec<(String, i32)>>>,
 }
-pub(crate) type VerificationScopes = (Vec<(String, i32)>, Vec<(String, i32)>);
+pub type VerificationScopes = (Vec<(String, i32)>, Vec<(String, i32)>);
 impl Default for MemoryRepository {
     fn default() -> Self {
         Self {
@@ -353,25 +353,25 @@ impl CredentialCipher for TestCipher {
         })
     }
 }
-pub(crate) struct OrganizationWorkControl {
-    pub(crate) reads: std::sync::atomic::AtomicU32,
-    pub(crate) writes: std::sync::atomic::AtomicU32,
-    pub(crate) seen: AtomicBool,
-    pub(crate) busy_after_write: AtomicBool,
+pub struct OrganizationWorkControl {
+    pub reads: std::sync::atomic::AtomicU32,
+    pub writes: std::sync::atomic::AtomicU32,
+    pub seen: AtomicBool,
+    pub busy_after_write: AtomicBool,
 }
 
-pub(crate) struct IdleWorkControl {
-    pub(crate) entries: std::sync::atomic::AtomicU32,
+pub struct IdleWorkControl {
+    pub entries: std::sync::atomic::AtomicU32,
     pub started: tokio::sync::Notify,
     pub released: tokio::sync::Semaphore,
-    pub(crate) outcome: WaitOutcome,
+    pub outcome: WaitOutcome,
 }
 
 pub struct ProviderWorkControl {
-    pub(crate) idle: Option<Arc<IdleWorkControl>>,
+    pub idle: Option<Arc<IdleWorkControl>>,
     pub failures: BTreeMap<u32, Error>,
-    pub(crate) organization: Option<Arc<OrganizationWorkControl>>,
-    pub(crate) source: Option<Vec<u8>>,
+    pub organization: Option<Arc<OrganizationWorkControl>>,
+    pub source: Option<Vec<u8>>,
     pub started: tokio::sync::mpsc::UnboundedSender<Uuid>,
     pub released: tokio::sync::Semaphore,
 }
@@ -393,18 +393,18 @@ impl ProviderWorkControl {
 pub struct UncertainTransport {
     pub repository: Arc<MemoryRepository>,
     pub submissions: std::sync::atomic::AtomicU32,
-    pub(crate) deadline: AtomicBool,
-    pub(crate) submission_deadline: std::sync::Mutex<Option<tokio::time::Instant>>,
-    pub(crate) refusal: Option<SubmissionRefusal>,
-    pub(crate) sent_found: std::sync::Mutex<std::collections::BTreeSet<String>>,
-    pub(crate) provider_work: Option<Arc<ProviderWorkControl>>,
-    pub(crate) submit_control: Option<Arc<ProviderWorkControl>>,
+    pub deadline: AtomicBool,
+    pub submission_deadline: std::sync::Mutex<Option<tokio::time::Instant>>,
+    pub refusal: Option<SubmissionRefusal>,
+    pub sent_found: std::sync::Mutex<std::collections::BTreeSet<String>>,
+    pub provider_work: Option<Arc<ProviderWorkControl>>,
+    pub submit_control: Option<Arc<ProviderWorkControl>>,
     /// Terminating dots the transport sent, after the fence allowed them.
-    pub(crate) terminators: std::sync::atomic::AtomicU32,
+    pub terminators: std::sync::atomic::AtomicU32,
     /// Answer the terminator with 250.
-    pub(crate) accept: AtomicBool,
+    pub accept: AtomicBool,
     /// Holds the submission after its body, before the terminator fence.
-    pub(crate) body_control: Option<Arc<ProviderWorkControl>>,
+    pub body_control: Option<Arc<ProviderWorkControl>>,
     /// What an APPEND-capable Sent reconciliation does.
     pub append: std::sync::Mutex<AppendScript>,
 }
@@ -679,7 +679,7 @@ impl MailTransport for UncertainTransport {
 #[derive(Default)]
 pub struct RecordingNotifier(
     pub std::sync::Mutex<Vec<Notification>>,
-    pub(crate) std::sync::atomic::AtomicU32,
+    pub std::sync::atomic::AtomicU32,
 );
 #[async_trait::async_trait]
 impl Notifier for RecordingNotifier {
@@ -697,7 +697,7 @@ impl Notifier for RecordingNotifier {
 }
 
 impl MemoryRepository {
-    pub(crate) fn largest_range_read(&self) -> usize {
+    pub fn largest_range_read(&self) -> usize {
         self.largest_range.load(Ordering::Acquire)
     }
     fn live(&self, key: &FolderKey) -> Vec<crate::sync_core::StoredRow> {
@@ -1420,7 +1420,7 @@ impl FolderIndex for MemoryRepository {
 }
 
 /// A server with no folders, for tests about admission and leases rather than mail.
-pub(crate) struct EmptyReader;
+pub struct EmptyReader;
 #[async_trait::async_trait]
 impl FolderReader for EmptyReader {
     fn caps(&self) -> crate::sync_core::ServerCaps {

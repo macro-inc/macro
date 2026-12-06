@@ -42,16 +42,16 @@ const TRANSFER_RESERVE: usize = 16 * 1024 * 1024;
 pub struct SyncLimits {
     /// UID windows (or CHANGEDSINCE chunks, header batches and repair batches) one
     /// folder may spend per pass.
-    pub(crate) folder_window_budget: u32,
+    pub folder_window_budget: u32,
     /// Exact-UID FETCH attempts (header batches, their halves, presence and flag
     /// refetches) one folder may issue per pass.
-    pub(crate) exact_attempt_budget: u32,
+    pub exact_attempt_budget: u32,
     /// All Mail rows one Gmail feed backfill batch projects.
-    pub(crate) backfill_batch: u32,
+    pub backfill_batch: u32,
     /// Backfill batches per pass across all feeds.
-    pub(crate) backfill_batches_per_pass: u32,
+    pub backfill_batches_per_pass: u32,
     /// Wall-clock work one pass may do; every read's absolute deadline.
-    pub(crate) pass_work_budget: std::time::Duration,
+    pub pass_work_budget: std::time::Duration,
 }
 impl Default for SyncLimits {
     fn default() -> Self {
