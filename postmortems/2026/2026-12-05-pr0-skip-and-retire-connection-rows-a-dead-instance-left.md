@@ -83,10 +83,11 @@ entry that still exists: one refused because its entry was deleted exits the
 same way at once. So peers counting the entry's absence never judge a
 running instance dead while it serves. A task suspended for longer than the
 dead threshold is the exception: it serves until its first heartbeat round
-after it resumes, or on, if neither of its clocks counted half the pause.
-Every registry call, and the background orphan and exit-sweep deletes, has a
-timeout; closing a socket and retiring a malformed row on read do not. Relay
-failures log once per send.
+after it resumes, or on, if both its clocks show under half the threshold
+since its last heartbeat and that round renews it. Every registry call, and
+the background orphan and exit-sweep deletes, has a timeout; closing a
+socket and retiring a malformed row on read do not. Relay failures log once
+per send.
 
 ## How it was found
 
