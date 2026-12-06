@@ -4,7 +4,7 @@ How Macro computers work: hosted VMs a team gets, each running macrod so it
 shows up in Settings → Runtimes like a paired machine. Computers are free for
 teams on a paid plan: nothing charges or bills a computer, and it stays until
 the team releases it or removes the agent teammate it was bought for. The code lives in
-`crates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
+`crates/ai/teammates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
 Their isolation and threat model is in
@@ -233,17 +233,20 @@ attempt, so a busy database never fails a computer or abandons an effect.
   An agent teammate's computer also wakes for what the teammate must hear
   about: a message that mentions it, a direct message to it, or a reply in a
   thread it posted in (the harness's `agent-teammate-wake` consumer of
-  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
-  internal `POST /internal/computers/agents/{user_id}/wake`
-  (`computer_wake_client`); and its own schedules, which the pass wakes
-  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
-  it missed once its streams reopen, and a one-off reminder that came due
-  while it slept fires late instead of being dropped.
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail; and its own
+  schedules, which the pass wakes within `SCHEDULE_LEAD` of `next_wake_at`.
+  The teammate catches up on what it missed once its streams reopen, and a
+  one-off reminder that came due while it slept fires late instead of being
+  dropped.
   These sources are moving, one per change, to one per-agent event log
-  (`crates/teammate_events`, nothing emits into it yet): a producer emits a
+  (`crates/ai/teammates/teammate_events`; mail is on it): a producer emits a
   `TeammateEvent` in the transaction that changes its own state, and a kind
   that wakes asks for the wake in that same transaction (`hosted_runtimes`'
-  `AgentWakeRequests`). The computer pulls the log by cursor with `GET
+  `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
+  records it, and the teammate catches its mailbox up for each one. DMs and
+  mentions still wake through the consumer above, and the internal
+  `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
+  stays until they move. The computer pulls the log by cursor with `GET
   /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
   the log's commit `LISTEN`) and acks it with `POST
   /computers/agents/me/events/ack`. A wake request keeps its first asker's
@@ -429,7 +432,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   to the agent's inviter by the agent's name, but only when it failed: macrod
   connecting doesn't start the agent, so "<name> is ready" is sent by the auth
   service when the agent first reports online (`POST /team_agents/me/online`,
-  `crates/team_agents/AGENTS.md`), under the same notification id.
+  `crates/ai/teammates/team_agents/AGENTS.md`), under the same notification id.
 - **Failed first start**: the first start lasts until setup completes and,
   for an agent teammate's computer, until the agent reports online
   (`awaiting_agent`; the report applies `AgentOnline`, and an
@@ -465,7 +468,7 @@ through its `AgentEnrollmentSource` (team_agents' `issue_enrollment`, which
 rotates the agent's key) and sends it as `agent.deliver`, after
 `runtime.install` of the desired runtime when the guest has none.
 Each connection hands it over again until the agent reports online.
-After that, only an operator's redelivery (`hosted_runtimes::domain::agent_redelivery`,
+After that, only an operator's redelivery (`hosted_runtimes_core::agent_redelivery`,
 `teammates_admin computers redeliver`) hands a running agent its environment
 again, issued with team_agents' `redeliver_enrollment`, which keeps the
 agent's previous key until it reports online with the new one.
@@ -554,7 +557,7 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   `generation` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
 - `Enrollment.traceparent` carries the setup context to macrod; see
-  `crates/coding_agent_worker/AGENTS.md`.
+  `crates/ai/teammates/macrod/AGENTS.md`.
 - Fleet work and agents work emit one span per claimed effect, with errors
   marked even when retry scheduling succeeds.
 - Metrics: `computer.setup.phase.duration` (seconds, by `phase`),

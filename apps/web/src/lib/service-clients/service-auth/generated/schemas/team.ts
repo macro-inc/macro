@@ -26,9 +26,13 @@ field does not indicate whether any mailbox contributes emails. */
 billed out-of-band; membership changes skip all Stripe subscription
 bookkeeping (no seat counts, no subscription backfill, no paying check). */
   enterprise: boolean;
+  /** The team identifier. */
   id: string;
   language?: TeamLanguage;
+  /** The team display name. */
   name: string;
+  /** The team owner. */
   owner_id: string;
+  /** The team slug. */
   slug: string;
 }

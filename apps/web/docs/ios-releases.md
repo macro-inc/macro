@@ -221,11 +221,11 @@ Two things:
   `desktop-release.json`, `.helix/`, and Markdown docs. Desktop, macOS,
   Linux, and Windows-only paths are excluded too.
 - **A bump of the client cache wasm package version** in
-  `crates/client/cache-wasm/Cargo.toml`. The app compiles the cache crates
-  (`crates/client/cache-core`, `cache-turso` and what they pull in)
+  `crates/local_cache/cache_wasm/Cargo.toml`. The app compiles the cache crates
+  (`crates/local_cache/cache_core`, `cache-turso` and what they pull in)
   natively through the GraphQL cache plugin, so a cache change ships to
   iOS only through the App Store. Rather than treating every edit under
-  `crates/client` as native, the gate uses the version the team already
+  the cache crates as native, the gate uses the version the team already
   bumps when a cache change must ship: a PR that moves it (compared with
   the base branch on the merge ref) is a native PR, and the version is part
   of the provenance hash, so a build only satisfies the gate for the

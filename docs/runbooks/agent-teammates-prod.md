@@ -329,15 +329,11 @@ created from; an image upgrade stages it`.
 
 The harness's image upgrade pass runs in every environment, and an upgrade
 may name no computers: it stages the image and builds its goldens on every
-admitting host, so a new production fleet can get its first golden. Today
-the **Firecracker image rollout** workflow and the `image-upgrade` CLI are
-still dev only; this section needs the change that moves image rollouts onto
-the `teammates-<env>` GitHub environments and the images commands, deployed
-to production. That change must cover:
-
-- the workflow's `environment` choice, its input check, and its roll-out
-  job, which reads the `macro-db-dev` secret and passes `--environment dev`;
-- the `image-upgrade` CLI's `Environment`, which accepts only `dev`.
+admitting host, so a new production fleet can get its first golden. The
+**Firecracker image rollout** workflow takes `prod` (dispatched from `main`
+by a repository admin or maintainer): it reads the `prd` operator key from
+Doppler and rolls out through the images commands. The `image-upgrade` CLI's `Environment` still
+accepts only `dev`.
 
 1. Choose an image already proven on dev. Read its version and source commit
    from a successful dev run:
@@ -359,19 +355,17 @@ to production. That change must cover:
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
-   with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty means every agent computer, and with none
-   it only stages the image), `batch_size`,
-   `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
+   with `environment=prod`, `image_version` and `source_sha` from step 1
+   (only a repository admin or maintainer may). The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
-   if it fails; it then publishes (or reuses) the files and records the
-   upgrade. The harness stages the image on every admitting host and builds
-   its goldens for every shape new computers are created in before the
-   upgrade rolls.
-4. Once `teammates_admin --env prod images releases` shows the version
-   staged, make it both families' desired image (`teammates_admin --env prod
-   images set-desired agent <version>`, then `regular`). New computers boot
-   it; no redeploy.
+   if it fails; it then publishes (or reuses) the files, runs `teammates_admin
+   --env prod images publish`, waits until every admitting host has staged the image and
+   built its goldens (`images wait-staged`), and makes it both families'
+   desired image (`images set-desired agent`, then `regular`).
+4. New computers boot it; existing ones converge onto it. No redeploy. To set
+   a family's image by hand instead, `teammates_admin --env prod images
+   set-desired <family> <version>`, once `teammates_admin --env prod images
+   releases` shows it staged.
 
 **Verify:** harness logs show `image and its goldens ready on every host` for
 the upgrade; no `a golden of an image new computers are created from failed

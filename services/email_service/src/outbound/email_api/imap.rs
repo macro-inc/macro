@@ -1,13 +1,13 @@
 //! Link-scoped gateway over the in-process IMAP engine.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use email::domain::mailbox::{
+use email_api_client_core::models::*;
+use email_core::mailbox::{
     MailboxGateway, MailboxKey,
     credentials::{CredentialHealth, MailboxCredentialHealthRepository},
     projection::MailboxAttachmentAccess,
 };
-use email_api_client::domain::models::*;
-use imap_engine::domain::{inbound::ImapEngine, models};
+use imap_engine_core::{inbound_ports::ImapEngine, models};
 use std::sync::Arc;
 
 mod drafts;
@@ -25,7 +25,7 @@ pub struct ImapMailboxGateway {
     pub engine: Arc<dyn ImapEngine>,
     /// Admission class of every call this gateway makes.
     pub class: models::OperationClass,
-    pub health: email::outbound::mailbox_pg::PgMailboxSync,
+    pub health: email_outbound::mailbox_pg::PgMailboxSync,
 }
 
 /// Inbox credentials whose `$` tags stay, so their server is read only once.
@@ -78,10 +78,8 @@ impl ImapMailboxGateway {
 pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
     models::Binding {
         link_id: mailbox.link_id,
-        sync_generation: imap_engine::domain::models::SyncGeneration::new(mailbox.sync_generation),
-        grant_generation: imap_engine::domain::models::GrantGeneration::new(
-            mailbox.grant_generation,
-        ),
+        sync_generation: imap_engine_core::models::SyncGeneration::new(mailbox.sync_generation),
+        grant_generation: imap_engine_core::models::GrantGeneration::new(mailbox.grant_generation),
     }
 }
 
@@ -135,7 +133,7 @@ impl ImapMailboxGateway {
         &self,
         mailbox: MailboxKey,
         limit: u16,
-    ) -> Result<Vec<models_email::service::message::Message>, EmailApiError> {
+    ) -> Result<Vec<email_types::service::message::Message>, EmailApiError> {
         let result = self
             .engine
             .recent_inbox(binding(mailbox), self.class, u32::from(limit))
@@ -271,7 +269,7 @@ impl MailboxGateway for ImapMailboxGateway {
     }
 }
 
-impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGateway {
+impl email_core::mailbox::commands::MailboxCommandGateway for ImapMailboxGateway {
     async fn organization(
         &self,
         mailbox: MailboxKey,
@@ -334,13 +332,13 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
 impl MailboxAttachmentAccess for ImapMailboxGateway {
     async fn download(
         &self,
-        provider: models_email::service::link::UserProvider,
+        provider: email_types::service::link::UserProvider,
         mailbox: MailboxKey,
         message_id: &str,
         attachment_id: &str,
-    ) -> Result<Vec<u8>, email::domain::mailbox::MailboxError> {
-        if provider != models_email::service::link::UserProvider::Imap {
-            return Err(email::domain::mailbox::MailboxError::Stale);
+    ) -> Result<Vec<u8>, email_core::mailbox::MailboxError> {
+        if provider != email_types::service::link::UserProvider::Imap {
+            return Err(email_core::mailbox::MailboxError::Stale);
         }
         let id = self::message_id(message_id)?;
         let part = attachment_id
