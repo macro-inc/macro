@@ -9,7 +9,7 @@
 import type {
   BodyOutline,
   FillKind,
-  FillSpec,
+  ParagraphStyle,
   ShapeOutline,
   TextDirection,
 } from '@core/pptx-engine/types';
@@ -21,6 +21,7 @@ import Sparkle from '@icon/system/regular/sparkle.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import { Button, Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
+import { type FillPatch, mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
@@ -54,6 +55,16 @@ export type PaneSection =
 
 type FillChoice = 'none' | 'solid' | 'gradient';
 
+type ParagraphAlign = ParagraphStyle['align'];
+
+const ALIGN_OPTIONS: { value: ParagraphAlign; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Centered' },
+  { value: 'right', label: 'Right' },
+  { value: 'justify', label: 'Justified' },
+  { value: 'distributed', label: 'Distributed' },
+];
+
 /** The value every selected shape shares, else `undefined`. */
 function shared<T>(shapes: ShapeOutline[], read: (s: ShapeOutline) => T) {
   const first = shapes[0];
@@ -68,35 +79,36 @@ function fillChoice(kind: FillKind | undefined): FillChoice | undefined {
 }
 
 /**
- * No / solid / gradient fill, with its color, transparency or stops. The
- * choice and the color follow the outline, so undo and other people's edits
- * show; transparency and the gradient's end color, which the outline does
- * not report, start from what was last set here.
+ * No / solid / gradient fill, with its color, transparency or stops, as the
+ * outline reports them, so undo and other people's edits show. Each edit
+ * sends only the setting it changes; the caller merges it into each
+ * target's own fill (`mergeFill`). A setting the selection does not share
+ * shows blank.
  */
 function FillControls(props: {
   colors: PaneColors;
   kind: FillKind | undefined;
-  /** `#RRGGBB` of the effective fill. */
+  /** `#RRGGBB` of the effective fill, if every target shares it. */
   color: string | undefined;
-  apply: (fill: FillSpec | null) => void;
+  /** Percent, if every target shares it. */
+  transparency: number | undefined;
+  /** A gradient's first and last stop and angle, where every target shares them. */
+  gradient: { start?: string; end?: string; angle?: number };
+  /** Applies one edit; edits sharing `group` (one slider drag) are one undo step. */
+  apply: (patch: FillPatch | null, group?: string) => unknown;
+  /** Lets commands wait for a transparency drag's queued values. */
+  registerPending?: (flush: () => Promise<unknown>) => () => void;
   /** Offers "Follow the layout's background" (the slide background). */
   allowReset?: boolean;
   /** The slide shows its layout's background. */
   inherited?: boolean;
   disabled?: boolean;
 }) {
-  const color = () => props.color ?? 'accent1';
-  const [transparency, setTransparency] = createSignal(0);
-  const [end, setEnd] = createSignal('bg1');
-  const [angle, setAngle] = createSignal(90);
-  const solid = (value = color()) =>
-    props.apply({
-      kind: 'solid',
-      color: value,
-      ...(transparency() > 0 ? { alpha: 1 - transparency() / 100 } : {}),
-    });
-  const gradient = (start = color()) =>
-    props.apply({ kind: 'gradient', colors: [start, end()], angle: angle() });
+  const send = async (patch: FillPatch | null, group?: string) => {
+    await props.apply(patch, group);
+  };
+  const run = (patch: FillPatch | null) =>
+    fireAndForget(send(patch), 'pptx-editor');
   return (
     <>
       <PaneChoice<FillChoice>
@@ -108,11 +120,7 @@ function FillControls(props: {
           { value: 'solid', label: 'Solid' },
           { value: 'gradient', label: 'Gradient' },
         ]}
-        onChange={(k) => {
-          if (k === 'none') props.apply({ kind: 'none' });
-          else if (k === 'solid') solid();
-          else gradient();
-        }}
+        onChange={(kind) => run({ kind })}
       />
       <Show when={props.kind === 'picture' || props.kind === 'pattern'}>
         <p class="text-ink-muted text-xs">
@@ -126,63 +134,61 @@ function FillControls(props: {
           disabled={props.disabled || props.inherited}
           testId="pptx-background-reset"
           onChange={(checked) => {
-            if (checked) props.apply(null);
+            if (checked) run(null);
           }}
         />
       </Show>
       <Show when={props.kind === 'solid'}>
         <PaneColor
           label="Color"
-          value={color()}
+          value={props.color}
           colors={props.colors}
           disabled={props.disabled}
           testId="pptx-pane-fill-color"
-          onPick={(v) => solid(v)}
+          onPick={(color) => run({ kind: 'solid', color })}
         />
         <PaneSlider
           label="Transparency"
-          value={transparency()}
+          value={props.transparency}
           min={0}
           max={100}
           unit="%"
-          onRelease
           disabled={props.disabled}
           testId="pptx-pane-fill-transparency"
-          onApply={(v) => {
-            setTransparency(v);
-            solid();
-          }}
+          registerPending={props.registerPending}
+          onApply={(v, group) =>
+            send({ kind: 'solid', alpha: v > 0 ? 1 - v / 100 : null }, group)
+          }
         />
       </Show>
       <Show when={props.kind === 'gradient'}>
         <PaneColor
           label="Start color"
-          value={color()}
+          value={props.gradient.start}
           colors={props.colors}
           disabled={props.disabled}
-          onPick={(v) => gradient(v)}
+          onPick={(color) =>
+            run({ kind: 'gradient', stop: { at: 'start', color } })
+          }
         />
         <PaneColor
           label="End color"
-          value={end()}
+          value={props.gradient.end}
           colors={props.colors}
           disabled={props.disabled}
-          onPick={(v) => {
-            setEnd(v);
-            gradient();
-          }}
+          onPick={(color) =>
+            run({ kind: 'gradient', stop: { at: 'end', color } })
+          }
         />
         <PaneNumber
           label="Angle"
           unit="°"
-          value={angle()}
+          value={props.gradient.angle}
           min={0}
           max={359}
           disabled={props.disabled}
-          onCommit={(v) => {
-            setAngle(v);
-            gradient();
-          }}
+          testId="pptx-pane-fill-angle"
+          onCommit={(angle) => run({ kind: 'gradient', angle })}
         />
       </Show>
     </>
@@ -254,13 +260,14 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.[key]);
   const inset = (index: number) =>
     shared(shapes(), (s) => s.body?.insets[index]);
-  /** Every margin the selection shares (a margin edit sets all four). */
-  const insets = () => {
-    const all = [0, 1, 2, 3].map(inset);
-    return all.every((v) => v !== undefined)
-      ? (all as [number, number, number, number])
-      : undefined;
-  };
+  /** Sets one margin, keeping each shape's other three. */
+  const setInset = (index: number, value: number) =>
+    c.bodyEach((shape) => {
+      if (!shape.body) return undefined;
+      const insets = [...shape.body.insets] as [number, number, number, number];
+      insets[index] = value;
+      return { insets };
+    });
   /** The selected shapes' ids, to start the Effects sections afresh per selection. */
   const selectionKey = () =>
     shapes().length > 0
@@ -318,10 +325,28 @@ export function FormatPane(props: {
             colors={colors()}
             kind={shared(shapes(), (s) => s.fillKind)}
             color={shared(shapes(), (s) => s.fill)}
-            disabled={ro()}
-            apply={(fill) => {
-              if (fill) fireAndForget(c.setFill(fill), 'pptx-editor');
+            transparency={shared(shapes(), (s) => transparencyOf(s.fillAlpha))}
+            gradient={{
+              start: shared(shapes(), (s) => s.fillGradient?.colors[0]),
+              end: shared(shapes(), (s) => s.fillGradient?.colors.at(-1)),
+              angle: shared(shapes(), (s) => s.fillGradient?.angle),
             }}
+            disabled={ro()}
+            registerPending={c.registerPending}
+            apply={(patch, group) =>
+              patch
+                ? c.setFillEach(
+                    (s) =>
+                      mergeFill(patch, {
+                        kind: s.fillKind,
+                        color: s.fill ?? s.fillGradient?.colors[0],
+                        alpha: s.fillAlpha,
+                        gradient: s.fillGradient,
+                      }),
+                    group
+                  )
+                : null
+            }
           />
         </PaneGroup>
         <PaneGroup title="Line" testId="pptx-pane-line">
@@ -559,14 +584,10 @@ export function FormatPane(props: {
                 value={inset(index)}
                 min={0}
                 max={500}
-                disabled={ro() || !insets()}
-                onCommit={(v) => {
-                  const current = insets();
-                  if (!current) return;
-                  const next = [...current] as [number, number, number, number];
-                  next[index] = v;
-                  fireAndForget(c.body({ insets: next }), 'pptx-editor');
-                }}
+                disabled={ro()}
+                onCommit={(v) =>
+                  fireAndForget(setInset(index, v), 'pptx-editor')
+                }
               />
             )}
           </For>
@@ -589,22 +610,14 @@ export function FormatPane(props: {
           />
         </PaneGroup>
         <PaneGroup title="Paragraph">
-          <PaneSelect
+          <PaneSelect<ParagraphAlign>
             label="Alignment"
-            value={c.format().align}
-            disabled={ro()}
-            options={[
-              { value: 'left', label: 'Left' },
-              { value: 'center', label: 'Centered' },
-              { value: 'right', label: 'Right' },
-              { value: 'justify', label: 'Justified' },
-            ]}
-            onChange={(a) =>
-              fireAndForget(
-                c.align(a as 'left' | 'center' | 'right' | 'justify'),
-                'pptx-editor'
-              )
+            value={
+              ALIGN_OPTIONS.find((o) => o.value === c.format().align)?.value
             }
+            disabled={ro()}
+            options={ALIGN_OPTIONS}
+            onChange={(a) => fireAndForget(c.align(a), 'pptx-editor')}
           />
           <PaneNumber
             label="Before text"
@@ -670,10 +683,23 @@ export function FormatPane(props: {
               colors={colors()}
               kind={background()?.kind}
               color={background()?.color}
+              transparency={transparencyOf(background()?.alpha)}
+              gradient={{
+                start: background()?.gradient?.colors[0],
+                end: background()?.gradient?.colors.at(-1),
+                angle: background()?.gradient?.angle,
+              }}
               inherited={background()?.own === false}
               allowReset
               disabled={ro()}
-              apply={(fill) => c.setBackground(fill)}
+              registerPending={c.registerPending}
+              apply={(patch, group) =>
+                c.setBackground(
+                  patch && mergeFill(patch, background() ?? {}),
+                  false,
+                  group
+                )
+              }
             />
           </PaneGroup>
         </Show>

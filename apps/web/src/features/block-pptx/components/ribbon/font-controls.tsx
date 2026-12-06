@@ -1,89 +1,86 @@
 /**
- * Font family and size pickers: type a value or choose from the list, the
- * way PowerPoint's font boxes work.
+ * Home ▸ Font's size box: PowerPoint lets you type any size (10.5, 13), so
+ * it keeps a number field, framed as a select with its list of standard
+ * sizes. The arrow keys step through those sizes.
  */
 
-import CaretDown from '@icon/system/regular/caret-down.svg';
+import { fireAndForget } from '@core/util/fireAndForget';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
 import { Popover } from '@kobalte/core/popover';
+import { Dropdown, selectTriggerClasses } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
+import { FONT_SIZES, stepFontSize } from '../../core/formatting';
 
-/** Fonts every deck can use; the engine substitutes metric-compatible faces. */
-export const COMMON_FONTS = [
-  'Arial',
-  'Arial Black',
-  'Arial Narrow',
-  'Book Antiqua',
-  'Calibri',
-  'Calibri Light',
-  'Cambria',
-  'Candara',
-  'Century Gothic',
-  'Consolas',
-  'Constantia',
-  'Corbel',
-  'Courier New',
-  'Franklin Gothic Book',
-  'Garamond',
-  'Georgia',
-  'Gill Sans MT',
-  'Helvetica',
-  'Lucida Console',
-  'Palatino Linotype',
-  'Segoe UI',
-  'Tahoma',
-  'Times New Roman',
-  'Trebuchet MS',
-  'Verdana',
-];
+const LIST_ID = 'pptx-font-size-list';
 
-export const FONT_SIZES = [
-  8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60,
-  66, 72, 80, 88, 96,
-];
-
-function Combo(props: {
-  label: string;
-  value: string;
-  width: string;
+/** Font size box: type any size or pick a standard one. */
+export function FontSizePicker(props: {
+  value?: number;
   disabled?: boolean;
-  testId?: string;
-  /** Commits typed text; returns false to restore the shown value. */
-  onCommit: (text: string) => void;
-  list: (close: () => void, filter: string) => import('solid-js').JSX.Element;
+  /**
+   * Applies a size; settles once applied. It hands the keyboard back to the
+   * text unless `keepFocus` (an arrow step, so the next arrow steps again).
+   */
+  onPick: (size: number, keepFocus: boolean) => Promise<unknown>;
 }) {
   const [open, setOpen] = createSignal(false);
-  const [filter, setFilter] = createSignal('');
+  // The size the arrows asked for last, until it is applied: fast steps go
+  // on from it, not from a selection the engine hasn't caught up with yet.
+  const [pending, setPending] = createSignal<number>();
   let input!: HTMLInputElement;
+  const shown = createMemo(() => {
+    const size = pending() ?? props.value;
+    return size === undefined ? '' : String(Math.round(size * 10) / 10);
+  });
   const commit = () => {
     const text = input.value.trim();
-    if (text && text !== props.value) props.onCommit(text);
-    else input.value = props.value;
+    const n = Number.parseFloat(text);
+    if (text !== shown() && Number.isFinite(n) && n >= 1 && n <= 4000)
+      fireAndForget(
+        props.onPick(Math.round(n * 2) / 2, false),
+        'pptx-font-size'
+      );
+    else input.value = shown();
+  };
+  const pick = (size: number) => {
+    setOpen(false);
+    input.value = String(size);
+    fireAndForget(props.onPick(size, false), 'pptx-font-size');
+  };
+  const step = async (direction: 1 | -1) => {
+    const from =
+      pending() ??
+      (Number.parseFloat(input.value) || props.value || FONT_SIZES[0]);
+    const next = stepFontSize(from, direction);
+    setPending(next);
+    input.value = String(next);
+    input.select();
+    await props.onPick(next, true);
+    if (pending() === next) setPending(undefined);
   };
   return (
     <Popover
       open={open()}
       onOpenChange={setOpen}
       placement="bottom-start"
-      gutter={2}
+      gutter={4}
     >
       <Popover.Anchor
-        class="flex h-7 items-center rounded-md border border-edge-muted bg-input focus-within:border-accent"
+        class={selectTriggerClasses(
+          'h-7 w-[4.25rem] gap-0 rounded-md px-0 text-ink text-xs focus-within:ring-2 focus-within:ring-edge-muted'
+        )}
         classList={{ 'opacity-50': props.disabled }}
       >
         <input
           ref={input}
-          data-testid={props.testId}
-          aria-label={props.label}
-          title={props.label}
+          data-testid="pptx-font-size"
+          aria-label="Font size"
+          inputMode="decimal"
           disabled={props.disabled}
-          class="min-w-0 bg-transparent px-1.5 text-ink text-xs outline-none"
-          style={{ width: props.width }}
-          value={props.value}
+          class="h-full min-w-0 flex-1 bg-transparent pl-2 text-ink tabular-nums outline-none"
+          value={shown()}
           onFocus={(e) => e.currentTarget.select()}
-          onInput={(e) => {
-            setFilter(e.currentTarget.value);
-            setOpen(true);
-          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Enter') {
@@ -91,21 +88,20 @@ function Combo(props: {
               setOpen(false);
               commit();
             } else if (e.key === 'Escape') {
-              input.value = props.value;
+              input.value = shown();
               setOpen(false);
-            } else if (e.key === 'ArrowDown') {
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
-              setFilter('');
-              setOpen(true);
+              fireAndForget(
+                step(e.key === 'ArrowUp' ? 1 : -1),
+                'pptx-font-size'
+              );
             }
           }}
           onBlur={(e) => {
-            // A click into the list commits through the list instead.
+            // A click into the list picks through the list instead.
             const next = e.relatedTarget as Node | null;
-            if (
-              next &&
-              document.getElementById(`${props.label}-list`)?.contains(next)
-            )
+            if (next && document.getElementById(LIST_ID)?.contains(next))
               return;
             commit();
           }}
@@ -113,140 +109,53 @@ function Combo(props: {
         <button
           type="button"
           tabIndex={-1}
-          aria-label={`${props.label} list`}
+          aria-label="Font sizes"
           disabled={props.disabled}
-          class="flex h-full items-center px-0.5 text-ink-muted hover:text-ink"
+          class="flex h-full items-center pr-1.5 pl-0.5 text-ink-extra-muted hover:text-ink"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setFilter('');
-            setOpen((o) => !o);
-          }}
+          onClick={() => setOpen((o) => !o)}
         >
-          <CaretDown class="size-2.5" />
+          <CaretDownIcon class="size-3" />
         </button>
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
-          id={`${props.label}-list`}
-          class="menu-surface z-action-menu max-h-80 overflow-y-auto p-1 outline-none"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          id={LIST_ID}
+          as={Dropdown.ContentFrame}
+          role="listbox"
+          aria-label="Font sizes"
+          class="max-h-80 w-24 overflow-y-auto p-1.5 outline-none"
+          onOpenAutoFocus={(e) => {
+            // The keyboard stays in the size field; the list shows the
+            // current size.
+            e.preventDefault();
+            const list = e.currentTarget;
+            if (list instanceof HTMLElement)
+              list
+                .querySelector('[aria-selected="true"]')
+                ?.scrollIntoView({ block: 'center' });
+          }}
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
-          {props.list(() => setOpen(false), filter())}
+          <For each={FONT_SIZES}>
+            {(size) => (
+              <Dropdown.ItemFrame
+                role="option"
+                aria-selected={size === props.value}
+                data-testid="pptx-font-size-option"
+                class="tabular-nums"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(size)}
+              >
+                <span class="flex-1 text-ink">{size}</span>
+                <Show when={size === props.value}>
+                  <CheckIcon class="size-3.5 shrink-0 text-accent" />
+                </Show>
+              </Dropdown.ItemFrame>
+            )}
+          </For>
         </Popover.Content>
       </Popover.Portal>
     </Popover>
-  );
-}
-
-/** Font family box. `themeFonts` are the deck's heading and body fonts. */
-export function FontPicker(props: {
-  value?: string;
-  themeFonts?: { major: string; minor: string };
-  recent?: string[];
-  disabled?: boolean;
-  onPick: (font: string) => void;
-}) {
-  const shown = () => {
-    const v = props.value ?? '';
-    if (v === '+mj-lt') return props.themeFonts?.major ?? 'Headings';
-    if (v === '+mn-lt') return props.themeFonts?.minor ?? 'Body';
-    return v;
-  };
-  const item = (font: string, label: string, close: () => void) => (
-    <button
-      type="button"
-      class="flex w-full items-center justify-between gap-4 rounded-md px-2 py-1 text-left text-sm hover:bg-ink/5"
-      classList={{ 'bg-accent-bg text-accent': font === props.value }}
-      style={{ 'font-family': `"${label}", sans-serif` }}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        close();
-        props.onPick(font);
-      }}
-    >
-      <span>{label}</span>
-    </button>
-  );
-  return (
-    <Combo
-      label="Font"
-      testId="pptx-font-family"
-      value={shown()}
-      width="7.5rem"
-      disabled={props.disabled}
-      onCommit={props.onPick}
-      list={(close, filter) => {
-        const match = (f: string) =>
-          !filter || f.toLowerCase().includes(filter.toLowerCase());
-        const common = COMMON_FONTS.filter(match);
-        return (
-          <div class="w-60">
-            <Show when={props.themeFonts && !filter}>
-              <div class="px-2 pt-1 pb-0.5 text-ink-muted text-xs">
-                Theme fonts
-              </div>
-              {item('+mj-lt', props.themeFonts!.major, close)}
-              {item('+mn-lt', props.themeFonts!.minor, close)}
-            </Show>
-            <Show when={(props.recent ?? []).filter(match).length > 0}>
-              <div class="px-2 pt-1 pb-0.5 text-ink-muted text-xs">
-                Recently used
-              </div>
-              <For each={(props.recent ?? []).filter(match)}>
-                {(f) => item(f, f, close)}
-              </For>
-            </Show>
-            <div class="px-2 pt-1 pb-0.5 text-ink-muted text-xs">All fonts</div>
-            <For each={common}>{(f) => item(f, f, close)}</For>
-          </div>
-        );
-      }}
-    />
-  );
-}
-
-/** Font size box: type any size or pick a standard one. */
-export function FontSizePicker(props: {
-  value?: number;
-  disabled?: boolean;
-  onPick: (size: number) => void;
-}) {
-  const shown = createMemo(() =>
-    props.value === undefined ? '' : String(Math.round(props.value * 10) / 10)
-  );
-  return (
-    <Combo
-      label="Font size"
-      testId="pptx-font-size"
-      value={shown()}
-      width="2.25rem"
-      disabled={props.disabled}
-      onCommit={(text) => {
-        const n = Number.parseFloat(text);
-        if (Number.isFinite(n) && n >= 1 && n <= 4000)
-          props.onPick(Math.round(n * 2) / 2);
-      }}
-      list={(close) => (
-        <div class="w-16">
-          <For each={FONT_SIZES}>
-            {(size) => (
-              <button
-                type="button"
-                class="w-full rounded-md px-2 py-0.5 text-left text-sm tabular-nums hover:bg-ink/5"
-                classList={{ 'bg-accent-bg text-accent': size === props.value }}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  close();
-                  props.onPick(size);
-                }}
-              >
-                {size}
-              </button>
-            )}
-          </For>
-        </div>
-      )}
-    />
   );
 }

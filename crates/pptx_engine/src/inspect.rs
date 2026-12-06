@@ -58,7 +58,7 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
-pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+pub use format::{BackgroundOutline, BodyOutline, GradientOutline, LineOutline};
 
 mod format;
 
@@ -214,8 +214,16 @@ pub struct ChartOutline {
 pub struct ChartSeriesOutline {
     /// Series name.
     pub name: String,
-    /// Values per category (`null` for blanks).
+    /// Values per category (`null` for blanks), exactly as cached.
     pub values: Vec<Option<f64>>,
+    /// Excel number format of the values (`c:numCache/c:formatCode`), when
+    /// the series has one other than an empty code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format_code: Option<String>,
+    /// Number formats single points override `formatCode` with
+    /// (`c:pt/@formatCode`), per value; empty when no point has one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_format_codes: Vec<Option<String>>,
     /// Series fill/line color as `#RRGGBB` when explicit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -278,6 +286,12 @@ pub struct ShapeOutline {
     /// `pattern`, `picture`, `group`), inherited or not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_kind: Option<&'static str>,
+    /// Opacity of a translucent solid fill (`setFill`'s `alpha`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<f32>,
+    /// Stops and direction of a gradient fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient: Option<GradientOutline>,
     /// The effective outline, inherited or not (shapes, pictures, connectors).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<LineOutline>,
@@ -686,7 +700,7 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
         ShapeKind::Frame(Graphic::Chart(_)) => (ShapeKindName::Chart, None),
         ShapeKind::Frame(Graphic::Diagram(_)) => (ShapeKindName::Diagram, None),
         ShapeKind::Frame(Graphic::Ole { .. }) => (ShapeKindName::Object, None),
-        ShapeKind::Frame(Graphic::Unknown) => (ShapeKindName::Other, None),
+        ShapeKind::Frame(Graphic::Fallback(_) | Graphic::Unknown) => (ShapeKindName::Other, None),
         ShapeKind::Shape => {
             let text_box = doc
                 .path(s.node, Ns::P, &["nvSpPr", "cNvSpPr"])
@@ -768,6 +782,8 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
         )
         .then(|| format::fill_kind(&s.fill)),
+        fill_alpha: format::fill_alpha(&s.fill),
+        fill_gradient: format::gradient_outline(&s.fill),
         line: matches!(
             kind,
             ShapeKindName::Shape
@@ -810,6 +826,8 @@ impl Presentation {
         index: usize,
         fonts: &FontDb,
     ) -> Result<SlideOutline> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let page = self.page(index)?;
         let ctx = self.page_context(index)?;
         let walk = WalkCtx {
@@ -970,6 +988,8 @@ impl Presentation {
         cell: Option<CellRef>,
         fonts: &FontDb,
     ) -> Result<Option<TextLayoutInfo>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         if let Some(cell) = cell {
             return self.cell_text_layout(index, shape, cell, fonts);
         }

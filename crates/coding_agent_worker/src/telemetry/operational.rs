@@ -600,7 +600,7 @@ impl Delivery {
         let response = self
             .client
             .post(&self.assertion_url)
-            .header("x-macro-harness-token", token)
+            .header(crate::config::HARNESS_TOKEN_HEADER, token)
             .send()
             .await
             .map_err(|_| DeliveryOutcome::Retry)?;

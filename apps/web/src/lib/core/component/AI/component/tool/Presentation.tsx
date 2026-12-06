@@ -1,23 +1,19 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import { announcePresentationChanged } from '@core/pptx-engine/changes';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { createSignal, type JSX, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import {
+  editPresentationSummary,
+  readPresentationSummary,
+} from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
 
-/** Slide count from the first line of a ReadPresentation description. */
-export function describedSlideCount(content: string): number | undefined {
-  const match = /^Presentation: (\d+) slides?/.exec(content);
-  return match ? Number(match[1]) : undefined;
-}
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
-
 function PresentationToolRow(props: {
-  verb: string;
+  /** What the agent did, translated ("Read presentation"). */
+  action: string;
   documentId: string;
   summary?: string;
   details?: string;
@@ -41,8 +37,7 @@ function PresentationToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          {props.verb} <span class="text-ink">presentation</span>{' '}
-          <span class="text-ink-placeholder">·</span>{' '}
+          {props.action} <span class="text-ink-placeholder">·</span>{' '}
           <Suspense>
             <ItemPreview
               class="inline-flex align-middle ring-0"
@@ -70,13 +65,11 @@ export const readPresentationHandler = createToolRenderer({
     const content = () => ctx.response?.data.content;
     const summary = () => {
       const text = content();
-      if (text === undefined) return undefined;
-      const count = describedSlideCount(text);
-      return count === undefined ? 'Read' : plural(count, 'slide');
+      return text === undefined ? undefined : readPresentationSummary(text);
     };
     return (
       <PresentationToolRow
-        verb="Read"
+        action={t('aiToolRows.readPresentation')}
         documentId={ctx.tool.data.documentId}
         summary={summary()}
         details={content()}
@@ -95,14 +88,17 @@ export const editPresentationHandler = createToolRenderer({
   render: (ctx) => {
     const copy = () => !!ctx.tool.data.saveAs;
     const changes = () => ctx.tool.data.operations?.length ?? 0;
-    const summary = () => {
-      if (!ctx.response) return undefined;
-      if (copy() && changes() === 0) return 'Copied';
-      return `${plural(changes(), 'change')} saved`;
+    const summary = () =>
+      ctx.response ? editPresentationSummary(copy(), changes()) : undefined;
+    const action = () => {
+      if (!copy()) return t('aiToolRows.editPresentation');
+      return ctx.response
+        ? t('aiToolRows.createdPresentation')
+        : t('aiToolRows.createPresentation');
     };
     return (
       <PresentationToolRow
-        verb={copy() ? (ctx.response ? 'Created' : 'Create') : 'Edit'}
+        action={action()}
         documentId={ctx.response?.data.documentId ?? ctx.tool.data.documentId}
         summary={summary()}
         details={ctx.response?.data.changedSlides || undefined}
