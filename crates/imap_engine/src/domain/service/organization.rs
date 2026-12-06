@@ -294,7 +294,7 @@ fn apply_facts(message: &mut Message, facts: &RemoteMessage) -> Result<(), Error
     message.tags = message
         .flags
         .iter()
-        .filter(|f| !f.starts_with('\\'))
+        .filter(|f| is_user_keyword(f))
         .cloned()
         .collect();
     message.version = sync::remote_organization_version(message.folder_id.as_str(), facts)?;
@@ -353,7 +353,14 @@ fn remote_action(
                         .collect(),
                 }
             } else {
-                RemoteAction::Keywords(tags.clone())
+                // A `$` keyword is never a person's tag: dropping it keeps a tag
+                // list that still carries one from blocking the edit.
+                RemoteAction::Keywords(
+                    tags.iter()
+                        .filter(|tag| is_user_keyword(tag))
+                        .cloned()
+                        .collect(),
+                )
             }
         }
         MessageAction::MoveToFolder(_) | MessageAction::Archive => {

@@ -215,7 +215,7 @@ pub struct Message {
     pub folder_id: FolderId,
     /// Standard IMAP flags.
     pub flags: Vec<String>,
-    /// User keywords.
+    /// User keywords (see [`is_user_keyword`]).
     pub tags: Vec<String>,
     /// Optimistic organization version.
     pub version: String,
@@ -1130,4 +1130,13 @@ impl AccountState {
             ..Self::default()
         }
     }
+}
+
+/// A flag a person set as a tag. `\\` system flags and `$` keywords are the
+/// server's or another client's (RFC 5788 `$Forwarded`, `$Junk`, `$MDNSent`,
+/// Apple `$MailFlagBit0`, Fastmail `$X-ME-*`, `$HasAttachment`, Thunderbird
+/// `$label1`): never shown as tags, never removed by a tag edit. Gmail labels
+/// are not keywords and keep their own rules.
+pub fn is_user_keyword(flag: &str) -> bool {
+    !flag.starts_with('\\') && !flag.starts_with('$')
 }

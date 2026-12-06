@@ -228,6 +228,30 @@ async fn a_condstore_flag_change_is_one_changedsince_fetch() {
 }
 
 #[tokio::test]
+async fn dollar_keywords_are_the_servers_flags_not_tags() {
+    let rig = Rig::new(inbox(CONDSTORE, 1));
+    rig.pass().await;
+    rig.server.with(|s| {
+        s.set_flags(
+            "INBOX",
+            1,
+            &[
+                "\\Seen",
+                "$HasAttachment",
+                "$X-ME-Annot-2",
+                "$IsTrusted",
+                "hello",
+            ],
+        )
+    });
+    rig.pass().await;
+    let id = rig.id_at("inbox", 1).unwrap();
+    let message = &rig.state().messages[&id];
+    assert_eq!(message.tags, ["hello"]);
+    assert!(message.flags.iter().any(|flag| flag == "$HasAttachment"));
+}
+
+#[tokio::test]
 async fn a_flag_change_without_condstore_waits_for_the_full_scan_timer() {
     let rig = Rig::new(inbox(PLAIN, 2));
     rig.pass().await;

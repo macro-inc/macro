@@ -555,20 +555,33 @@ fn fetched_uid(
     response_for(fetched, uid, |message| message.uid)
 }
 
-/// Keywords to add and remove so the message carries exactly `wanted`.
+/// Keywords to add and remove so the message carries exactly `wanted` user
+/// keywords. System flags and `$` keywords are never added or removed.
 fn keyword_changes(current: &[String], wanted: Vec<String>) -> (Vec<String>, Vec<String>) {
     let current = current
         .iter()
-        .filter(|flag| !flag.starts_with('\\'))
+        .filter(|flag| is_user_keyword(flag))
         .cloned()
         .collect::<std::collections::BTreeSet<_>>();
     let wanted = wanted
         .into_iter()
+        .filter(|flag| is_user_keyword(flag))
         .collect::<std::collections::BTreeSet<_>>();
     (
         wanted.difference(&current).cloned().collect(),
         current.difference(&wanted).cloned().collect(),
     )
+}
+
+/// The full flag list that gives the message exactly `wanted` user keywords,
+/// keeping its system flags and `$` keywords.
+fn keyword_replacement(current: Vec<String>, wanted: Vec<String>) -> Vec<String> {
+    let mut flags = current
+        .into_iter()
+        .filter(|flag| !is_user_keyword(flag) && flag != "\\Recent")
+        .collect::<Vec<_>>();
+    flags.extend(wanted.into_iter().filter(|flag| is_user_keyword(flag)));
+    flags
 }
 
 fn response_for<Response>(
@@ -694,11 +707,7 @@ impl ProtocolTransport {
                     }
                 } else {
                     // UNCHANGEDSINCE refuses the replacement if anything changed.
-                    let mut flags = current
-                        .into_iter()
-                        .filter(|f| f.starts_with('\\') && f != "\\Recent")
-                        .collect::<Vec<_>>();
-                    flags.extend(keywords);
+                    let flags = keyword_replacement(current, keywords);
                     identity::store(
                         &mut session,
                         uid,
