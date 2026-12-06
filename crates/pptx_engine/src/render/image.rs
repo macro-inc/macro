@@ -490,13 +490,75 @@ pub fn with_border(r: &Raster) -> Raster {
 
 /// A picture ready to draw: `effects` applied and, when `bordered`, a
 /// transparent pixel around it (see [`with_border`]).
-pub fn prepare(r: &Raster, effects: &[BlipEffect], bordered: bool) -> Raster {
+pub fn prepare(r: &Raster, effects: &[BlipEffect], bordered: bool, halvings: u32) -> Raster {
+    if halvings > 0 {
+        let mut small = halve(r);
+        for _ in 1..halvings {
+            if small.width == 1 && small.height == 1 {
+                break;
+            }
+            small = halve(&small);
+        }
+        return prepare(&small, effects, bordered, 0);
+    }
     if effects.is_empty() {
         return if bordered { with_border(r) } else { r.clone() };
     }
     let mut out = r.clone();
     apply_effects(&mut out, effects);
     if bordered { with_border(&out) } else { out }
+}
+
+/// Half the size (rounded up), each pixel the mean of the 2×2 it covers
+/// (premultiplied, so transparency averages correctly).
+pub fn halve(r: &Raster) -> Raster {
+    let (w, h) = (r.width.div_ceil(2), r.height.div_ceil(2));
+    let (sw, sh) = (r.width as usize, r.height as usize);
+    let (ow, oh) = (w as usize, h as usize);
+    let mut out = vec![0u8; ow * oh * 4];
+    // Whole 2×2 blocks: four pixels each.
+    let (full_w, full_h) = (sw / 2, sh / 2);
+    for y in 0..full_h {
+        let top = &r.pixels[2 * y * sw * 4..(2 * y + 1) * sw * 4];
+        let bottom = &r.pixels[(2 * y + 1) * sw * 4..(2 * y + 2) * sw * 4];
+        let row = &mut out[y * ow * 4..(y * ow + full_w) * 4];
+        for (x, o) in row.chunks_exact_mut(4).enumerate() {
+            let i = x * 8;
+            for c in 0..4 {
+                let sum = u32::from(top[i + c])
+                    + u32::from(top[i + 4 + c])
+                    + u32::from(bottom[i + c])
+                    + u32::from(bottom[i + 4 + c]);
+                o[c] = ((sum + 2) / 4) as u8;
+            }
+        }
+    }
+    // An odd last column or row averages the pixels it has.
+    let partial = (full_w..ow)
+        .flat_map(|x| (0..oh).map(move |y| (x, y)))
+        .chain((full_h..oh).flat_map(|y| (0..full_w).map(move |x| (x, y))));
+    for (x, y) in partial {
+        let mut sum = [0u32; 4];
+        let mut n = 0u32;
+        for sy in (y * 2)..(y * 2 + 2).min(sh) {
+            for sx in (x * 2)..(x * 2 + 2).min(sw) {
+                let i = (sy * sw + sx) * 4;
+                for (s, v) in sum.iter_mut().zip(&r.pixels[i..i + 4]) {
+                    *s += u32::from(*v);
+                }
+                n += 1;
+            }
+        }
+        let o = (y * ow + x) * 4;
+        for (d, s) in out[o..o + 4].iter_mut().zip(sum) {
+            *d = ((s + n / 2) / n) as u8;
+        }
+    }
+    Raster {
+        width: w,
+        height: h,
+        pixels: out,
+    }
 }
 
 /// Applies picture effects in order (on premultiplied pixels).
