@@ -113,6 +113,7 @@ mod sdk_check;
 pub mod semantic_diff;
 mod steps;
 mod teammate_runtime_release;
+mod test_macro_box_vm;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
@@ -208,6 +209,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "channels_e2e",
         file_name: "channels_e2e.yml",
         render_yaml: || render_gh_workflow(channels_e2e::channels_e2e)(),
+    },
+    WorkflowFile {
+        slug: "test_macro_box_vm",
+        file_name: "test_macro_box_vm.yml",
+        render_yaml: || render_gh_workflow(test_macro_box_vm::test_macro_box_vm)(),
     },
     WorkflowFile {
         slug: "test_macrod_update",

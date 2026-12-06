@@ -3,6 +3,7 @@ import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import PenNibIcon from '@icon/system/regular/pen-nib.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Component,
   createSignal,
@@ -46,7 +47,9 @@ function DesignDocumentToolRow(props: {
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
           {props.action} <span class="text-ink-placeholder">·</span>{' '}
-          <Suspense>
+          <Suspense
+            fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+          >
             <ItemPreview
               class="inline-flex align-middle ring-0"
               id={props.documentId}

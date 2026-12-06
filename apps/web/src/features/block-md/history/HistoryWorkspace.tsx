@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { getSaveState } from '@core/component/LexicalMarkdown/utils';
 import { ParamsProvider } from '@core/component/ParamsProvider';
 import {
@@ -5,7 +6,7 @@ import {
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { isMobile } from '@core/mobile/isMobile';
-import { Scroll } from '@ui';
+import { Scroll, Skeleton } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import { useMarkdownName } from '../component/MarkdownNameProvider';
 import { useMarkdownDocument } from '../context/markdown-document-context';
@@ -76,13 +77,13 @@ export function HistoryWorkspace(props: ParentProps) {
               <Show
                 when={!history.loading.sessions()}
                 fallback={
-                  <div role="status" class="p-4 text-xs text-ink-muted">
-                    <div
-                      aria-hidden="true"
-                      class="mb-3 h-20 rounded-md bg-skeleton skeleton-shimmer"
-                    />
-                    Loading history…
-                  </div>
+                  <Skeleton.Root
+                    label={t('documentLoading.history')}
+                    class="p-4"
+                  >
+                    <Skeleton.Box class="mb-3 h-20 w-full" />
+                    <Skeleton.List variant="entity" count={4} />
+                  </Skeleton.Root>
                 }
               >
                 <Show

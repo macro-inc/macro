@@ -1,8 +1,8 @@
+import { RouteSkeleton } from '@app/components/view-shell/RouteSkeleton';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { isRecord, type PaneId, useSplitRouter } from '@app/lib/split-router';
 import { useIsAuthenticated } from '@core/auth';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import {
   type Component,
   type JSX,
@@ -30,7 +30,7 @@ export function withAuth<P extends object>(
   return (props) => {
     const authenticated = useIsAuthenticated();
     return (
-      <Switch fallback={<LoadingBlock />}>
+      <Switch fallback={<RouteSkeleton />}>
         <Match when={authenticated()}>
           <View {...props} />
         </Match>

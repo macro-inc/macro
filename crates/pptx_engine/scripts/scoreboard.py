@@ -4,13 +4,15 @@
 Usage:
     python3 crates/pptx_engine/scripts/scoreboard.py SCOREBOARD.md \
         --scores REPORT_DIR/scores.json --score-exit N \
-        --roundtrip-log ROUNDTRIP.log --roundtrip-exit N
+        --roundtrip-log ROUNDTRIP.log --roundtrip-exit N [--bench BENCH.json]
 
 Reads the per-slide SSIM from `pptx_corpus score --out`'s scores.json and the
 summary line (`N decks, M failed`) of `pptx_corpus roundtrip`, and appends a
 row: date, commit, slides scored, mean and median SSIM, slides below 0.7 and
-0.8, the score result, and the round-trip result. Writes the table header when
-the file is new. Prints the row.
+0.8, the score result, the round-trip result and, with `--bench` (the JSON of
+`pptx_corpus bench --out`), metric M4: the corpus totals of first paint, the
+thumbnail strip, and a text edit, in milliseconds. Writes the table header
+when the file is new, and brings an older header up to date. Prints the row.
 """
 
 from __future__ import annotations
@@ -25,9 +27,31 @@ import sys
 from pathlib import Path
 
 HEADER = (
-    "| date (UTC) | commit | scored | mean SSIM | median SSIM | < 0.7 | < 0.8 | score | roundtrip |\n"
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    "| date (UTC) | commit | scored | mean SSIM | median SSIM | < 0.7 | < 0.8 | score | roundtrip "
+    "| M4 ms: paint / thumbs / edit |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
 )
+
+
+def bench_summary(path: Path | None) -> str:
+    """M4: corpus totals of first paint, thumbnail strip and edit (ms), or `-`."""
+    if path is None or not path.is_file():
+        return "-"
+    totals = json.loads(path.read_text()).get("totals", {})
+    keys = ("first_paint", "thumbnails", "edit")
+    if not all(k in totals for k in keys):
+        return "-"
+    return " / ".join(f"{totals[k]:.0f}" for k in keys)
+
+
+def ensure_header(board: Path) -> None:
+    """Writes the header to a new board, or replaces an older one."""
+    if not board.exists() or board.stat().st_size == 0:
+        board.write_text(HEADER)
+        return
+    lines = board.read_text().splitlines(keepends=True)
+    if lines[:2] != HEADER.splitlines(keepends=True):
+        board.write_text(HEADER + "".join(lines[2:]))
 
 
 def commit() -> str:
@@ -61,6 +85,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--score-exit", type=int, required=True)
     ap.add_argument("--roundtrip-log", required=True)
     ap.add_argument("--roundtrip-exit", type=int, required=True)
+    ap.add_argument("--bench", type=Path, help="JSON from `pptx_corpus bench --out`")
     args = ap.parse_args(argv)
 
     scores_path = Path(args.scores)
@@ -83,13 +108,13 @@ def main(argv: list[str]) -> int:
         *stats,
         score,
         roundtrip_summary(Path(args.roundtrip_log), args.roundtrip_exit),
+        bench_summary(args.bench),
     )
     row = "| " + " | ".join(cells) + " |\n"
 
     board = Path(args.scoreboard)
     board.parent.mkdir(parents=True, exist_ok=True)
-    if not board.exists() or board.stat().st_size == 0:
-        board.write_text(HEADER)
+    ensure_header(board)
     with board.open("a") as f:
         f.write(row)
     print(row, end="")
