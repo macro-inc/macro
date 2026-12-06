@@ -11,6 +11,7 @@ import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useAuthor, useUserId } from '@core/context/user';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { watchPresentationChanges } from '@core/pptx-engine/changes';
@@ -166,6 +167,7 @@ function PresentationHost(props: {
         : undefined,
     collaboration: props.collaboration,
     currentUser: () => ({ name: author() }),
+    googleFonts: createGoogleFontSource(),
     ribbonTabsOnly: ribbonTabsOnlyStorage(userId()),
   });
 
