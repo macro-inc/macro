@@ -32,7 +32,8 @@ pub struct DecodedTrigger {
     pub posted: Option<TriggerInput>,
     /// Newly assigned agents, from a task assignment property update.
     pub assignment: Option<TaskAssignment>,
-    /// A task joining a project, which inherits the project's agents.
+    /// A task joining a project, which inherits the project's agent when it has
+    /// none of its own.
     pub project_task: Option<ProjectTaskAdded>,
 }
 
