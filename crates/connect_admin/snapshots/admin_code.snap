@@ -1,0 +1,20 @@
+---
+source: crates/connect_admin/src/inbound/admin/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin sign in | Macro Connect</title>
+<link rel="stylesheet" href="/admin/style.css?v=17efd9d1b023">
+<h1>Macro Connect admin</h1>
+<p>If that address is allowed, a code is on its way.</p>
+<form method="post" action="/admin/verify">
+<input type="hidden" name="email" value="&quot;&gt;&lt;script&gt;x&lt;/script&gt;@a.example &amp; b">
+<label>Emailed code <input name="code" autocomplete="one-time-code" required></label>
+<label>Authenticator code <input name="totp" inputmode="numeric" autocomplete="off" required></label>
+<button>Sign in</button>
+</form>
+<p><a href="/admin">Start over</a></p>
+</html>

@@ -1,0 +1,66 @@
+---
+source: crates/connect_admin/src/inbound/admin/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin | Macro Connect</title>
+<link rel="stylesheet" href="/admin/style.css?v=17efd9d1b023">
+<header>
+<h1>Macro Connect admin</h1>
+<form method="post" action="/admin/logout">Signed in as connect@macro.com <button>Log out</button></form>
+</header>
+<div class="stats">
+<div class="stat">Customers <b>2</b></div>
+<div class="stat">Users <b>3</b></div>
+<div class="stat">Connections <b>4</b></div>
+<div class="stat">Needs re-auth <b>1</b></div>
+</div>
+<div class="split">
+<section>
+<h2>Connectors</h2>
+<table class="counts">
+<tr><th>Connector</th><th>Active</th><th>Needs re-auth</th></tr>
+<tr><td><a class="app" href="/admin?app=notion&amp;status=active&amp;user=a%26b#connections"><img class="icon" src="/v1/catalog/notion/icon.svg?v=b12e0d83ce23" alt="" width="20" height="20">Notion</a></td><td>2</td><td>0</td></tr>
+<tr><td><a class="app" href="/admin?app=notion%3Aapi&amp;status=active&amp;user=a%26b#connections"><img class="icon" src="/v1/catalog/notion/icon.svg?v=b12e0d83ce23" alt="" width="20" height="20">Notion API</a></td><td>0</td><td>1</td></tr>
+<tr><td><a class="app" href="/admin?app=plain&amp;status=active&amp;user=a%26b#connections"><span class="icon" aria-hidden="true">P</span>Plain &amp; &lt;Co&gt;</a></td><td>1</td><td>0</td></tr>
+<tr><td><a class="app" href="/admin?app=%3Ci%3Egone%3C%2Fi%3E&amp;status=active&amp;user=a%26b#connections"><span class="icon" aria-hidden="true">&lt;</span>&lt;i&gt;gone&lt;/i&gt;</a></td><td>1</td><td>0</td></tr>
+</table>
+</section>
+<section>
+<h2>Customers</h2>
+<table class="counts">
+<tr><th>Name</th><th>Users</th><th>Connections</th></tr>
+<tr><td>Acme &lt;b&gt; &amp; Co</td><td>2</td><td>3</td></tr>
+<tr><td>Quiet</td><td>1</td><td>1</td></tr>
+</table>
+</section>
+</div>
+<h2 id="month">Customers, 2026-12</h2>
+<div class="scroll">
+<table class="counts month">
+<tr><th>Name</th><th>Status</th><th>Active keys</th><th>Active users</th><th>Requests</th></tr>
+<tr><td>Acme &lt;b&gt; &amp; Co</td><td><span class="status warn">Suspended</span></td><td>1</td><td>2</td><td>42</td></tr>
+<tr><td>Quiet</td><td><span class="status">Active</span></td><td>0</td><td>0</td><td>0</td></tr>
+</table>
+</div>
+<h2 id="connections">Connections</h2>
+<form class="filters" method="get" action="/admin#connections">
+<input name="user" type="search" placeholder="Username" aria-label="Username" value="a&amp;b">
+<select name="app" aria-label="Connector"><option value="">All connectors</option><option value="&lt;i&gt;gone&lt;/i&gt;">&lt;i&gt;gone&lt;/i&gt;</option><option value="notion" selected>Notion</option><option value="notion:api">Notion API</option><option value="plain">Plain &amp; &lt;Co&gt;</option></select>
+<select name="status" aria-label="Status"><option value="">All statuses</option><option value="active" selected>Active</option><option value="needs_reauth">Needs re-auth</option></select>
+<button>Filter</button><a href="/admin#connections">Clear</a>
+</form>
+<div class="scroll">
+<table>
+<tr><th>Customer</th><th>User</th><th>Connector</th><th>Status</th><th>Connected at</th><th>Token expiry</th></tr>
+<tr><td>Acme &lt;b&gt; &amp; Co</td><td>a&amp;b "x"</td><td><span class="app"><img class="icon" src="/v1/catalog/notion/icon.svg?v=b12e0d83ce23" alt="" width="20" height="20">Notion</span></td><td><span class="status">Active</span></td><td>2026-11-01 09:30 UTC</td><td>2026-12-01 00:00 UTC</td></tr>
+<tr><td>Acme &lt;b&gt; &amp; Co</td><td>two</td><td><span class="app"><img class="icon" src="/v1/catalog/notion/icon.svg?v=b12e0d83ce23" alt="" width="20" height="20">Notion API</span></td><td><span class="status warn">Needs re-auth (invalid_grant)</span></td><td>2026-11-01 09:30 UTC</td><td>-</td></tr>
+<tr><td>Quiet</td><td>three</td><td><span class="app"><span class="icon" aria-hidden="true">P</span>Plain &amp; &lt;Co&gt;</span></td><td><span class="status">Active</span></td><td>2026-11-01 09:30 UTC</td><td>2026-12-01 00:00 UTC</td></tr>
+<tr><td>Quiet</td><td>four</td><td><span class="app"><span class="icon" aria-hidden="true">&lt;</span>&lt;i&gt;gone&lt;/i&gt;</span></td><td><span class="status warn">Suspended</span></td><td>2026-11-01 09:30 UTC</td><td>-</td></tr>
+</table>
+</div>
+<p><a href="/admin?app=notion&amp;status=active&amp;user=a%26b&amp;page=3#connections">More</a></p>
+</html>

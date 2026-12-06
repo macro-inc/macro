@@ -28,6 +28,7 @@ fn asset(content_type: &'static str, body: impl IntoResponse + 'static) -> impl 
 /// the catalog, which is fixed for the life of the process.
 #[derive(Clone)]
 pub struct SiteState {
+    /// Whether this deployment takes signups.
     pub signup_open: bool,
     /// The deployment's public URL, without a trailing slash.
     pub public_base: String,

@@ -2,6 +2,8 @@
 //! the homepage, policies and catalog page, and the security headers every
 //! response carries.
 
+#![deny(missing_docs)]
+
 pub mod inbound;
 pub mod render;
 #[cfg(any(test, feature = "test-support"))]

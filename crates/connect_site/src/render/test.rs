@@ -202,3 +202,59 @@ fn every_font_the_stylesheet_names_is_served() {
         );
     }
 }
+
+/// Pins a rendered page under `snapshots/<name>.snap`, named so that moving a
+/// test or a module doesn't rename its snapshot.
+pub(crate) fn assert_page(name: &str, page: &str) {
+    let mut settings = insta::Settings::clone_current();
+    settings.set_snapshot_path(concat!(env!("CARGO_MANIFEST_DIR"), "/snapshots"));
+    settings.set_prepend_module_to_snapshot(false);
+    settings.bind(|| insta::assert_snapshot!(name, page));
+}
+
+#[test]
+fn layout_pages_are_pinned() {
+    let base = "https://connect.example";
+    assert_page("home_open", &home(true, base, 12));
+    assert_page("home_closed", &home(false, base, 12));
+    assert_page("llms_open", &llms(true, base));
+    assert_page("llms_closed", &llms(false, base));
+    assert_page(
+        "page",
+        &page("A & B <page>", "<p>Body & <b>bold</b></p>", true),
+    );
+    assert_page(
+        "page_with_copy",
+        &page_with_copy("Copy", r#"<pre id="x">a</pre>"#, false),
+    );
+    assert_page("prose", &prose("Terms", "<p>Read these.</p>", false));
+    assert_page("bare", &bare("Connect <Slack>", "<h1>Connect Slack</h1>"));
+    assert_page(
+        "onward",
+        &onward("https://vendor.example/authorize?a=1&b=\"x\"<y>"),
+    );
+    assert_page(
+        "connected",
+        &connected(Some("connected"), Some("Notion & <co>"), None),
+    );
+    assert_page(
+        "connected_failed",
+        &connected(Some("error"), None, Some("access_denied<&>")),
+    );
+    assert_page("connected_nothing", &connected(None, None, None));
+}
+
+/// Snapshots compare without trailing newlines; the layouts must still end in
+/// one (askama drops a template file's last newline).
+#[test]
+fn layouts_end_in_one_newline() {
+    for page in [
+        page("Title", "<p>Body</p>", true),
+        bare("Title", "<p>Body</p>"),
+        onward("https://vendor.example/authorize"),
+    ] {
+        assert!(page.ends_with("</html>\n"), "{page:?}");
+        assert!(!page.ends_with("\n\n"), "{page:?}");
+    }
+    assert!(head("Title", "").ends_with("<body>\n"));
+}

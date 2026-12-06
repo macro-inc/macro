@@ -1,10 +1,10 @@
 //! Delivers Connect's mail through Amazon SES: `/admin` sign-in codes, and
-//! the links self-serve customers prove their billing email with.
+//! the links self-serve customers prove their account email with.
 
 use async_trait::async_trait;
 use aws_sdk_sesv2::{
     Client,
-    error::DisplayErrorContext,
+    error::{ProvideErrorMetadata as _, SdkError},
     types::{Body, Content, Destination, EmailContent, Message},
 };
 
@@ -41,17 +41,48 @@ fn verification_body(link: &str) -> String {
     )
 }
 
+/// The longest SES error code kept; real ones are short identifiers.
+const MAX_ERROR_CODE_LEN: usize = 64;
+
 fn content(data: impl Into<String>) -> Result<Content, MailError> {
     Content::builder()
         .data(data)
         .charset("UTF-8")
         .build()
-        .map_err(|error| MailError(error.to_string()))
+        .map_err(|_| {
+            tracing::warn!(ses.error_code = "content", "SES message could not be built");
+            MailError("content".to_owned())
+        })
+}
+
+/// What kind of failure `error` is, and nothing else: SES's error code
+/// (`MessageRejected`, `AccountSendingPausedException`, ...) for an answer,
+/// or the stage that failed. SES's message is left out, because a refusal's
+/// message can quote the recipient's address.
+fn error_kind<E: aws_sdk_sesv2::error::ProvideErrorMetadata, R>(error: &SdkError<E, R>) -> String {
+    let kind = match error {
+        SdkError::ConstructionFailure(_) => "construction",
+        SdkError::TimeoutError(_) => "timeout",
+        SdkError::DispatchFailure(_) => "dispatch",
+        SdkError::ResponseError(_) => "response",
+        SdkError::ServiceError(_) => error
+            .code()
+            .filter(|code| {
+                !code.is_empty()
+                    && code.len() <= MAX_ERROR_CODE_LEN
+                    && code
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.'))
+            })
+            .unwrap_or("service"),
+        _ => "unknown",
+    };
+    kind.to_owned()
 }
 
 impl SesMailer {
-    /// Sends a plain-text message. A refusal's error is SES's, which doesn't
-    /// echo the message body.
+    /// Sends a plain-text message. A failure is named by its kind only
+    /// (`error_kind`), in the error and in this adapter's one log line.
     async fn send(&self, to: &str, subject: &str, text: String) -> Result<(), MailError> {
         let message = Message::builder()
             .subject(content(subject)?)
@@ -64,7 +95,11 @@ impl SesMailer {
             .content(EmailContent::builder().simple(message).build())
             .send()
             .await
-            .map_err(|error| MailError(DisplayErrorContext(&error).to_string()))?;
+            .map_err(|error| {
+                let kind = error_kind(&error);
+                tracing::warn!(ses.error_code = %kind, "SES refused a message");
+                MailError(kind)
+            })?;
         Ok(())
     }
 }
