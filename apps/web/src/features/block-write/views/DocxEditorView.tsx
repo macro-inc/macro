@@ -11,6 +11,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -33,6 +34,7 @@ import {
 } from '../primitives/create-docx-editor';
 import { createDocxFind } from '../primitives/create-docx-find';
 import type { DocxPeer, DocxSelection } from '../queries/docx-session';
+import type { WordSearchHit } from '../word-route';
 import { DocxCollaboratorCarets } from './DocxCollaborators';
 import {
   DocxPages,
@@ -78,6 +80,8 @@ export type DocxEditorViewProps = {
   actions?: (download: () => void) => JSX.Element;
   onDownload: (bytes: Uint8Array) => void;
   onError?: (error: unknown) => void;
+  /** A search hit to open at; each new value moves to it. */
+  searchHit?: Accessor<WordSearchHit | undefined>;
   /** The mounted editor, for actions outside its toolbar (file menu Download). */
   onReady?: (editor: DocxEditor) => void;
 };
@@ -165,6 +169,29 @@ export function DocxEditorView(props: DocxEditorViewProps) {
     run: (ops) => editor.run(ops),
     reveal: (match) => reveal(match.rects[0]),
   });
+
+  async function openAtHit(hit: WordSearchHit) {
+    const at = { block: hit.blockId, offset: 0 };
+    editor.run([{ op: 'select', anchor: at, focus: at }]);
+    if (!hit.query) return;
+    // The find starts from the selection, so it runs once the move landed,
+    // unless a newer hit came in meanwhile.
+    await editor.idle();
+    if (props.searchHit?.()?.seek !== hit.seek) return;
+    find.seek(hit.query);
+  }
+
+  // A search hit opens the document at its paragraph: the caret goes to the
+  // paragraph and the find bar makes the hit's match current from there on.
+  createEffect(
+    on(
+      () => [props.searchHit?.(), editor.ready()] as const,
+      ([hit, ready]) => {
+        if (!ready || !hit) return;
+        fireAndForget(openAtHit(hit), 'docx-search-hit');
+      }
+    )
+  );
 
   const closeFind = () => {
     find.close();

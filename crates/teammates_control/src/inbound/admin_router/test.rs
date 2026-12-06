@@ -24,7 +24,7 @@ use crate::domain::areas::agents::{
     ExpectedAgent, RemovalReason,
 };
 use crate::domain::areas::computers::{
-    ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
+    ComputerCommand, ComputerCommandKind, ComputerOutcome, ComputerSearch, Teammate, WakeFound,
 };
 use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
@@ -283,6 +283,9 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
 fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
     let agent = "macro|agent@agents.example.com".to_owned();
     match kind {
+        ComputerCommandKind::List => ComputerCommand::List {
+            search: ComputerSearch::default(),
+        },
         ComputerCommandKind::Show => ComputerCommand::Show {
             computer: computer(),
         },
