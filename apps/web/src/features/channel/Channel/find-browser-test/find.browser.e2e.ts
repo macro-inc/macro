@@ -292,7 +292,10 @@ async function step(page: Page, key: string) {
       await new Promise(requestAnimationFrame);
       const count = document.querySelector('[data-find-count]');
       const moved = (count?.textContent ?? '') !== previous;
-      const loading = !!count?.querySelector('[aria-hidden="true"]');
+      // The spinner keeps its room, hidden, when nothing loads.
+      const loading = !!count?.querySelector(
+        ':scope > :not(.invisible) [aria-hidden="true"]'
+      );
       const active = CSS.highlights.get('find-match-active')?.size ?? 0;
       const elapsed = performance.now() - probe.lastKey;
       if (moved && !loading && active > 0)
@@ -557,7 +560,9 @@ test('S8 a single match six months back: one page, one window, Escape stops it',
   await slowPage.keyboard.press('Enter');
   // The bar shows the window loading; the channel has not moved.
   await expect(
-    slowPage.locator('[data-find-count] > [aria-hidden="true"]')
+    slowPage
+      .locator('[data-find-count] > :not(.invisible) [aria-hidden="true"]')
+      .first()
   ).toBeVisible({ timeout: 2000 });
   await slowPage.keyboard.press('Escape');
   await slowPage.waitForTimeout(3500);
@@ -833,7 +838,9 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
     page.evaluate(() => {
       const count = document.querySelector('[data-find-count]');
       const at = Number((count?.textContent ?? '').split(' of ')[0]) || 0;
-      const revealing = !!count?.querySelector('[aria-hidden]');
+      const revealing = !!count?.querySelector(
+        ':scope > :not(.invisible) [aria-hidden]'
+      );
       const list = document.querySelector('[data-channel-message-list]');
       const active = [...(CSS.highlights.get('find-match-active') ?? [])];
       const row =
@@ -849,6 +856,16 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
       return { at, revealing, inView };
     });
   const samples: Awaited<ReturnType<typeof sample>>[] = [];
+  // Every change of the count, as it happens: the steps between samples.
+  await page.evaluate(() => {
+    const count = document.querySelector('[data-find-count]');
+    const seen: number[] = [];
+    (window as unknown as { countSeen: number[] }).countSeen = seen;
+    if (count)
+      new MutationObserver(() =>
+        seen.push(Number((count.textContent ?? '').split(' of ')[0]) || 0)
+      ).observe(count, { childList: true, subtree: true, characterData: true });
+  });
   const holdStart = log.length;
   const started = Date.now();
   await page.keyboard.down('Enter');
@@ -866,10 +883,15 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
   let lastShown = 0;
   let aheadOfShown = 0;
   let notInView = 0;
+  const seen = await page.evaluate(
+    () => (window as unknown as { countSeen: number[] }).countSeen
+  );
   let maxJump = 0;
+  for (let i = 1; i < seen.length; i++)
+    if (seen[i] !== seen[i - 1])
+      maxJump = Math.max(maxJump, seen[i] - seen[i - 1]);
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
-    if (i > 0) maxJump = Math.max(maxJump, s.at - samples[i - 1].at);
     if (!s.revealing) {
       if (!s.inView) notInView++;
       lastShown = s.at;
@@ -884,7 +906,7 @@ test('S16 a held Enter never names a match the channel isn’t showing', async (
     revealingSamples: samples.filter((s) => s.revealing).length,
     shownSamplesNotInView: notInView,
     samplesAheadOfShown: aheadOfShown,
-    maxJumpBetweenRepeats: maxJump,
+    maxJumpBetweenCountChanges: maxJump,
     movedAfterRelease: after.at - atRelease,
     shownAfterRelease: after.inView && !after.revealing,
     pagesRead: searches(log).length,
@@ -929,9 +951,9 @@ test('S17 holding Enter scrolls steadily through a dense term at realistic laten
         t: performance.now(),
         text,
         at: Number(text.split(' of ')[0]) || 0,
-        revealing:
-          !!count?.querySelector('[aria-hidden]') &&
-          !count?.querySelector('.invisible [aria-hidden]'),
+        revealing: !!count?.querySelector(
+          ':scope > :not(.invisible) [aria-hidden]'
+        ),
         row: row?.getAttribute('data-find-row') ?? null,
         top: rect ? Math.round(rect.top) : null,
         inView:

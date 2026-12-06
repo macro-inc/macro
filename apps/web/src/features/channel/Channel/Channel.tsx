@@ -247,6 +247,11 @@ function channelReplyTargetStorage(
   return replyTargetStorage(channelId, hasReplyDraft);
 }
 
+/** How long a match find scrolled to is kept in view as rows settle. */
+const KEEP_MATCH_IN_VIEW_MS = 1500;
+/** How much of that match must show for it to count as in view. */
+const KEEP_VISIBLE_PX = 24;
+
 export function Channel(props: ChannelProps) {
   // Read once: a channel doesn't change between being a panel and not.
   const callPanel = props.callPanel;
@@ -746,7 +751,10 @@ export function Channel(props: ChannelProps) {
     selection.clear();
   };
 
+  /** Releases the match find is keeping in view, when it keeps one. */
+  let releaseKept: (() => void) | undefined;
   const goToMessage: ChannelHandle['goToMessage'] = (messageId, replyId) => {
+    releaseKept?.();
     cancelLatestNavigation();
     if (replyId) {
       clearSelection();
@@ -801,13 +809,66 @@ export function Channel(props: ChannelProps) {
   const findInView = useFeatureFlag(findInViewChannels);
   const findInViewEnabled = () => !!findInView().enabled;
   const [messageListEl, setMessageListEl] = createSignal<HTMLElement>();
+  // A match find has scrolled to stays in view while rows around it finish
+  // rendering (a link preview or image above it growing), until the next
+  // match, the reader's own scroll, or a moment later.
+  onCleanup(() => releaseKept?.());
+  const keepInView = (
+    messageId: string,
+    rowOf: (id: string) => HTMLElement | null | undefined
+  ) => {
+    releaseKept?.();
+    const list = messageListEl();
+    const container = threadListContainerEl();
+    if (!list || !container) return;
+    // The list's box is the area its messages scroll in.
+    // Checked as rows change, before the browser paints them, so a shift
+    // is corrected in the same frame instead of showing for one.
+    // Only a row pushed out of view moves back (a tall row never fits),
+    // at most once a frame.
+    let moved = false;
+    const check = () => {
+      const row = rowOf(messageId);
+      if (!row || moved) return;
+      const rect = row.getBoundingClientRect();
+      const view = list.getBoundingClientRect();
+      const visible =
+        rect.bottom > view.top + KEEP_VISIBLE_PX &&
+        rect.top < view.bottom - KEEP_VISIBLE_PX;
+      if (visible) return;
+      moved = true;
+      requestAnimationFrame(() => {
+        moved = false;
+      });
+      threadListNavigation()?.scrollToElement(row);
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(list, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+    const release = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      container.removeEventListener('wheel', release);
+      container.removeEventListener('touchstart', release);
+      if (releaseKept === release) releaseKept = undefined;
+    };
+    const timer = setTimeout(release, KEEP_MATCH_IN_VIEW_MS);
+    container.addEventListener('wheel', release, { passive: true });
+    container.addEventListener('touchstart', release, { passive: true });
+    releaseKept = release;
+  };
   const liveFind = createChannelLiveFind({
     channelId: () => props.channelId,
     viewerId: userId,
     members: participants.users,
     loadedMessages: messages,
     goToMessage,
-    isMessageLoaded: (id) => messageIndex.keys.includes(id),
+    // A lookup, not a scan: a held key asks for every match ahead.
+    isMessageLoaded: (id) => messageIndex.byId.has(id),
     root: messageListEl,
     focusMessageList: () => focusMessageList(),
     // Back to the window on screen, which the step had not left yet.
@@ -818,6 +879,8 @@ export function Channel(props: ChannelProps) {
     // fast as rows render. A reply shown under its thread's root is scrolled
     // to the same way; one that isn't opens its thread.
     showMessage: (messageId, rootId) => {
+      // The match before stops holding the view: this one moves it now.
+      releaseKept?.();
       const navigation = threadListNavigation();
       if (!navigation) return false;
       const rowOf = (id: string) =>
@@ -826,20 +889,31 @@ export function Channel(props: ChannelProps) {
         );
       const anchor = rootId ?? messageId;
       const rendered = rowOf(messageId);
-      if (!rendered && !messageIndex.keys.includes(anchor)) return false;
+      if (!rendered && !messageIndex.byId.has(anchor)) return false;
       cancelLatestNavigation();
       if (rootId) clearSelection();
       else selectMessage(messageId);
       // A row already rendered is centred by its own height, in one move.
-      if (rendered) return navigation.scrollToElement(rendered);
+      if (rendered) {
+        if (!navigation.scrollToElement(rendered)) return false;
+        keepInView(messageId, rowOf);
+        return true;
+      }
       if (!navigation.scrollToMessage(anchor, { align: 'center' }))
         return false;
       // Otherwise the first scroll goes by estimated row heights; once the
       // row has rendered, centre it by its own.
       requestAnimationFrame(() => {
         const row = rowOf(messageId);
-        if (row) navigation.scrollToElement(row);
-        else if (rootId) goToMessage(rootId, messageId);
+        if (row) {
+          navigation.scrollToElement(row);
+          keepInView(messageId, rowOf);
+          return;
+        }
+        // Estimates far off the real heights left it unrendered: the
+        // target navigation positions it however long its rows take.
+        if (rootId) goToMessage(rootId, messageId);
+        else goToMessage(messageId);
       });
       return true;
     },

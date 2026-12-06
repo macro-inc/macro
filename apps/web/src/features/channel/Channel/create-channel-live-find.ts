@@ -71,6 +71,12 @@ const REPLY_PREFETCH_LOOKAHEAD = 2;
  */
 const CONTIGUOUS_MESSAGES = 300;
 const CONTIGUOUS_PAGES = 4;
+/**
+ * The timeline grows toward matches up to about this many messages; past
+ * it, the next match loads a window of its own, which starts small again,
+ * so a long hold keeps what is loaded, and each step's work, bounded.
+ */
+const CONTIGUOUS_LOADED_LIMIT = 3000;
 /** How many matches ahead of the active one a step keeps ready. */
 const MATCH_LOOKAHEAD = 6;
 
@@ -257,6 +263,9 @@ export function createChannelLiveFindWith(
     root: options.root,
     enabled: () => options.readsRenderedText?.() ?? true,
   });
+  // Rows read while a key steps through matches refine what only the
+  // rendered rows show once it rests, not on every row that mounts.
+  const renderedVersion = debouncedDependent(rendered.version, 300);
   // A message's text is read once per content.
   const plainText = new Map<string, { content: string; text: string }>();
   // A message's candidate is built once per content and rendered text: the
@@ -337,7 +346,8 @@ export function createChannelLiveFindWith(
     const loaded = untrack(options.loadedMessages);
     const oldest = loaded[0]?.id;
     const newest = loaded.at(-1)?.id;
-    if (!oldest || !newest) return undefined;
+    if (!oldest || !newest || loaded.length >= CONTIGUOUS_LOADED_LIMIT)
+      return undefined;
     let direction: TimelineDirection | undefined;
     if (id < oldest) direction = 'older';
     else if (id > newest) direction = 'newer';
@@ -393,6 +403,7 @@ export function createChannelLiveFindWith(
       const rect = element.getBoundingClientRect();
       // Without layout (no size to measure), rendered is all there is.
       if (rect.width === 0 && rect.height === 0) return true;
+      // The root is the box the messages scroll in.
       const view = root.getBoundingClientRect();
       return rect.bottom > view.top && rect.top < view.bottom;
     };
@@ -550,7 +561,7 @@ export function createChannelLiveFindWith(
       const candidates = createMemo<ChannelFindCandidate[]>(() => {
         if (!typedRequest()) return [];
         capabilities.repliesVersion();
-        rendered.version();
+        renderedVersion();
         const list: ChannelFindCandidate[] = [];
         for (const message of options.loadedMessages()) {
           if (message.deleted_at) continue;
