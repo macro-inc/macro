@@ -8,10 +8,11 @@ tables here.
 
 ## Gotchas
 
+- Translation: `crates/ai/primitives/message_translation`.
 - Never add a `mod` to `src/main.rs`: it only installs mimalloc and calls
   `run()`, so tests and the library keep the system allocator.
 - Two managed bots, two runtimes: `@coder` (`HARNESS_BOT_ID`) in a Daytona
-  sandbox, `@macro` (`INMEM_BOT_ID`) in-process. Check which a bug is about.
+  sandbox, `@macro` (`INMEM_BOT_ID`) in-process. Check which a bug hits.
 - Public MCP calls act as the `ToolCaller` that `mcp_auth_proxy` attached;
   never read a bot id or client name from the request. Spans carry opaque ids
   and tool name/outcome only, never the Macro user id (an email) or arguments.
