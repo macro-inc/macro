@@ -86,6 +86,11 @@ export type UseTasksDataSourceOptions = {
   networkPaused?: Accessor<boolean>;
   board?: Accessor<boolean>;
   calendar?: Accessor<DateBucketBoundaries>;
+  /**
+   * The zone the list compares whole days in, sent with its Soup input and
+   * mirrored by its local sort; none while whole days are off.
+   */
+  wholeDayZone?: Accessor<string | undefined>;
 };
 
 export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;
@@ -183,6 +188,7 @@ export function useTasksDataSource(
 ): TasksDataSource {
   const notificationSource = useGlobalNotificationSource();
   const calendar = options.calendar ?? createDateBucketBoundariesSignal();
+  const timeZone = () => options.wholeDayZone?.();
   const dueDate = () => taskDueDatePredicate(state.dueDate, calendar());
   const startDate = () => taskStartDatePredicate(state.startDate, calendar());
   const attachNotifications = (entity: TaskEntityWithProperties) =>
@@ -217,6 +223,7 @@ export function useTasksDataSource(
       dueDate: dueDate(),
       startDate: startDate(),
       calendar: calendar(),
+      timeZone: timeZone(),
       searching: !!state.search.trim(),
     }) satisfies BuildTaskQueryOptions;
   const queryInput = () => buildTaskSoupInput(queryOptionsFor());
@@ -286,7 +293,8 @@ export function useTasksDataSource(
     return sortTasks(
       transformEntities(query.data?.entities ?? []),
       state.sort,
-      propertyDefinitions()
+      propertyDefinitions(),
+      timeZone()
     );
   }, []);
 
@@ -413,7 +421,8 @@ export function useTasksDataSource(
         const entities = sortTasks(
           deduplicateSoupEntities([...initialTasks, ...continuationTasks]),
           state.sort,
-          propertyDefinitions()
+          propertyDefinitions(),
+          timeZone()
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,

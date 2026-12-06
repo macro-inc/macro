@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/scheduling/browser-test/index.html';
 const screenshots = process.env.SCHEDULING_SCREENSHOT_DIR;
@@ -19,7 +19,7 @@ async function details(page: Page) {
     .first()
     .click();
   await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+  await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
   await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
   await page.getByLabel('Name').fill('Grace Hopper');
   await page.getByLabel('Email address').fill('grace@example.com');
@@ -104,6 +104,145 @@ test('a booking left unanswered stops resending until the visitor tries again', 
   await expect(
     page.getByRole('heading', { name: 'You’re booked' })
   ).toBeVisible();
+});
+
+test('the keyboard lands on the confirmation once a booking is made', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a tap on Confirm booking lands on the confirmation', async ({
+    page,
+  }) => {
+    // The fixture's frame does not scroll, so the phone gets a tall window.
+    await page.setViewportSize({ width: 390, height: 1600 });
+    await details(page);
+    await page.getByRole('button', { name: 'Confirm booking' }).tap();
+    await expect(
+      page.getByRole('heading', { name: 'You’re booked' })
+    ).toBeFocused();
+  });
+});
+
+test('a refused booking gives the keyboard back to the details, under its alert', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Refuse the booking' }).click();
+  const email = page.getByLabel('Email address');
+  await email.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(/Check your details/);
+  await expect(email).toBeFocused();
+
+  const book = page.getByRole('button', { name: 'Confirm booking' });
+  await book.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(book).toBeFocused();
+  await capture(page, 'refused-focus-desktop');
+});
+
+// The fixture's frame does not scroll, so the phone gets a tall window.
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  { name: 'phone', width: 390, height: 1600 },
+]) {
+  test(`a time taken first goes back to the times, keeping the details (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await details(page);
+    await page
+      .getByRole('button', { name: 'Take the next chosen time' })
+      .click();
+    await page.getByLabel('Email address').press('Enter');
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText(
+      'That time is no longer available. Choose another time.'
+    );
+    await expect(alert).toBeFocused();
+    await expect(alert).toBeInViewport();
+    await expect(
+      page.getByRole('heading', { name: 'Available times' })
+    ).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(
+      0
+    );
+    await capture(page, `time-taken-${viewport.name}`);
+
+    await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByLabel('Name')).toHaveValue('Grace Hopper');
+    await expect(page.getByLabel('Email address')).toHaveValue(
+      'grace@example.com'
+    );
+    await confirm(page);
+    await expect(
+      page.getByRole('heading', { name: 'You’re booked' })
+    ).toBeVisible();
+  });
+}
+
+test('the keyboard waits on the finishing status, then on Try again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  const lose = page.getByRole('button', {
+    name: /Simulate lost booking response|Losing \d+ booking answers/,
+  });
+  for (let i = 0; i < 7; i++) await lose.click();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByLabel('Email address').press('Enter');
+
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Finishing your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(1000 + 2000 + 4000 + 8000);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Still finishing your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(15000 + 15000);
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
+test('an answer that comes late leaves the keyboard where the visitor took it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page
+    .getByRole('button', { name: 'Simulate lost booking response' })
+    .click();
+  await confirm(page);
+  const status = page
+    .getByRole('status')
+    .filter({ hasText: 'Finishing your booking' });
+  await expect(status).toBeFocused();
+  const elsewhere = page.getByRole('button', { name: 'Mobile width' });
+  await elsewhere.focus();
+  await page.clock.runFor(1000);
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeVisible();
+  await expect(elsewhere).toBeFocused();
 });
 
 test('the finishing state fits a phone', async ({ page }) => {
@@ -202,7 +341,7 @@ for (const viewport of [
       .first()
       .click();
     await page.getByRole('button', { name: 'Next month' }).click();
-    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
 
     await expect(page.getByRole('alert')).toHaveText(
       'Availability could not be loaded. Please retry or contact the host.'
@@ -242,18 +381,219 @@ test('Try again reloads the times of the day that failed', async ({ page }) => {
     .first()
     .click();
   await page.getByRole('button', { name: 'Next month' }).click();
-  const day = page.getByRole('button', { name: /\b15, \d{4}$/ });
+  const day = page.getByRole('gridcell', { name: /\b15, \d{4}$/ });
   await day.click();
   const retry = page.getByRole('button', { name: 'Try again' });
   await retry.click();
   await expect(failTimes).toHaveText('Fail loading times');
   await expect(page.getByRole('alert')).toBeVisible();
   await retry.click();
-  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect(day).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
   await expect(
     page.getByText('Your selected time').locator('..')
   ).toContainText(/\b15, \d{4} at 3:00\sPM/);
+});
+
+/**
+ * The fixture's public page for its 30 minute meeting, on Thursday,
+ * December 3, 2026 (UTC), so the keyboard's days are known.
+ */
+async function openBookingPage(page: Page) {
+  await page.clock.install({ time: new Date('2026-12-03T12:00:00Z') });
+  await page.goto(fixture);
+  await page.getByRole('button', { name: 'Public booking page' }).click();
+  await page
+    .getByRole('button', { name: /30 minute meeting/ })
+    .first()
+    .click();
+}
+
+const focusedDay = (page: Page) => page.locator('[role="gridcell"]:focus');
+const tabStops = (page: Page) =>
+  page.locator('[role="gridcell"][tabindex="0"]');
+const anyTime = (page: Page) =>
+  page.getByRole('button', { name: /^\d{1,2}:\d{2}\s?[AP]M$/ }).first();
+
+test.describe('in a browser west of UTC', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  for (const viewport of [
+    { name: 'desktop', width: 1280, height: 820 },
+    // The fixture's frame does not scroll, so the phone gets a tall window.
+    { name: 'phone', width: 390, height: 1600 },
+  ]) {
+    test(`the month is one Tab stop that the arrow keys move through (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openBookingPage(page);
+      const next = page.getByRole('button', { name: 'Next month' });
+      await next.click();
+      await next.focus();
+      // A new month keeps the focused day of the month, as the app's date pickers do.
+      await page.keyboard.press('Tab');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Sunday, January 3, 2027'
+      );
+      await expect(tabStops(page)).toHaveCount(1);
+      await page.keyboard.press('Tab');
+      await expect(focusedDay(page)).toHaveCount(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Sunday, January 3, 2027'
+      );
+
+      await page.keyboard.press('ArrowRight');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Monday, January 4, 2027'
+      );
+      await page.keyboard.press('ArrowDown');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Monday, January 11, 2027'
+      );
+      await page.keyboard.press('PageDown');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Thursday, February 11, 2027'
+      );
+      await expect(page.getByText('February 2027')).toBeVisible();
+      await page.keyboard.press('PageUp');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Monday, January 11, 2027'
+      );
+      await page.keyboard.press('End');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Saturday, January 16, 2027'
+      );
+      await page.keyboard.press('Home');
+      await expect(focusedDay(page)).toHaveAccessibleName(
+        'Sunday, January 10, 2027'
+      );
+      await capture(page, `month-keyboard-${viewport.name}`);
+
+      await page.keyboard.press('Enter');
+      await expect(focusedDay(page)).toHaveAttribute('aria-selected', 'true');
+      await expect(anyTime(page)).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Refresh' })).toBeFocused();
+    });
+  }
+
+  test('the keyboard cannot move before today', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await openBookingPage(page);
+    const today = 'Thursday, December 3, 2026';
+    await page.getByRole('button', { name: 'Next month' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(focusedDay(page)).toHaveAccessibleName(today);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('PageUp');
+    await expect(focusedDay(page)).toHaveAccessibleName(today);
+  });
+
+  test('a new time zone brings the month and its Tab stop to its today', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await openBookingPage(page);
+    const next = page.getByRole('button', { name: 'Next month' });
+    await next.click();
+    // Already Friday there.
+    await page.getByRole('button', { name: 'Timezone' }).click();
+    await page.getByLabel('Search timezones').fill('Kiritimati');
+    await page
+      .getByRole('option', { name: /Kiritimati/ })
+      .first()
+      .click();
+    await expect(page.getByText('December 2026')).toBeVisible();
+    await expect(
+      page.getByRole('gridcell', { name: 'Thursday, December 3, 2026' })
+    ).toBeDisabled();
+    await next.focus();
+    await page.keyboard.press('Tab');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Friday, December 4, 2026'
+    );
+  });
+
+  test('a month without the focused date keeps its Tab stop on its last day', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await openBookingPage(page);
+    const next = page.getByRole('button', { name: 'Next month' });
+    await next.focus();
+    await page.keyboard.press('Tab');
+    for (let week = 0; week < 4; week++) await page.keyboard.press('ArrowDown');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Thursday, December 31, 2026'
+    );
+    await next.click();
+    await next.click();
+    await expect(page.getByText('February 2027')).toBeVisible();
+    await expect(tabStops(page)).toHaveCount(1);
+    await expect(tabStops(page)).toHaveAccessibleName(
+      'Sunday, February 28, 2027'
+    );
+    await next.focus();
+    await page.keyboard.press('Tab');
+    await expect(focusedDay(page)).toHaveAccessibleName(
+      'Sunday, February 28, 2027'
+    );
+  });
+
+  test('the keyboard follows a time to the details and back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await openBookingPage(page);
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+    const time = anyTime(page);
+    await time.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('heading', { name: 'Your details' })
+    ).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    const back = page.getByRole('button', { name: /Choose another time/ });
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(time).toBeFocused();
+    await expect(
+      page.getByRole('gridcell', { name: /\b15, \d{4}$/ })
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+test('a time shows the same keyboard ring as a day', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openBookingPage(page);
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+  await page.getByRole('button', { name: 'Refresh' }).focus();
+  await page.keyboard.press('Tab');
+  const time = page.locator('[data-starts-at]:focus');
+  await expect(time).toHaveCount(1);
+  const ring = (locator: Locator) =>
+    locator.evaluate((element) =>
+      getComputedStyle(element)
+        .boxShadow.split(/,(?![^(]*\))/)
+        .map((shadow) => shadow.trim())
+        .find((shadow) => shadow.endsWith('0px 0px 0px 2px'))
+    );
+  const timeRing = await ring(time);
+  expect(timeRing).toBeTruthy();
+  await capture(page, 'time-focus-ring-desktop');
+
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const day = focusedDay(page);
+  await expect(day).toHaveCount(1);
+  expect(await ring(day)).toBe(timeRing);
 });
 
 test('a booking page link that names no page says it is unavailable', async ({
@@ -297,6 +637,138 @@ test('a cancellation whose answer was lost follows the booking', async ({
     page.getByText('Keep this private link', { exact: false })
   ).toHaveCount(0);
   await capture(page, 'cancelled');
+});
+
+test('the keyboard stays on the receipt through Cancel and Keep booking', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  const cancel = page.getByRole('button', { name: 'Cancel booking' });
+  await cancel.press('Enter');
+  await page.getByRole('button', { name: 'Keep booking' }).press('Enter');
+  await expect(cancel).toBeFocused();
+
+  await cancel.press('Enter');
+  await page
+    .getByRole('button', { name: 'Confirm cancellation' })
+    .press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeFocused();
+});
+
+test('the keyboard waits on the heading while a cancel finishes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByRole('button', { name: 'Lose the cancel answer' }).click();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByLabel('Email address').press('Enter');
+  await page.getByRole('button', { name: 'Cancel booking' }).press('Enter');
+  await page
+    .getByRole('button', { name: 'Confirm cancellation' })
+    .press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Cancelling your booking' })
+  ).toBeFocused();
+  await page.clock.runFor(2000);
+  await expect(
+    page.getByRole('heading', { name: 'Booking cancelled' })
+  ).toBeFocused();
+});
+
+test('the keyboard stays on the receipt through a new time', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  const reschedule = page.getByRole('button', { name: 'Reschedule' });
+  await reschedule.press('Enter');
+  await page.getByRole('button', { name: 'Keep current time' }).press('Enter');
+  await expect(reschedule).toBeFocused();
+
+  await reschedule.press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Time Time / })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm new time' }).press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
+});
+
+test('a refused cancel or new time gives the keyboard back to its button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await page
+    .getByRole('button', { name: 'Refuse cancels and new times' })
+    .click();
+
+  await page.getByRole('button', { name: 'Cancel booking' }).press('Enter');
+  const confirmCancel = page.getByRole('button', {
+    name: 'Confirm cancellation',
+  });
+  await confirmCancel.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(confirmCancel).toBeFocused();
+
+  await page.getByRole('button', { name: 'Keep booking' }).press('Enter');
+  await page.getByRole('button', { name: 'Reschedule' }).press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Time Time / })).toBeVisible();
+  const confirmTime = page.getByRole('button', { name: 'Confirm new time' });
+  await confirmTime.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(confirmTime).toBeFocused();
+});
+
+test('a new time taken first is read again for another to be chosen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await details(page);
+  await page.getByLabel('Email address').press('Enter');
+  await page.getByRole('button', { name: 'Take the next chosen time' }).click();
+
+  await page.getByRole('button', { name: 'Reschedule' }).press('Enter');
+  await page.getByRole('button', { name: 'Date', exact: true }).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const time = page.getByRole('button', { name: /^Time Time/ });
+  await expect(time).toHaveText(/\d:00\sPM/);
+  const taken = (await time.textContent())?.trim() ?? '';
+  const confirmTime = page.getByRole('button', { name: 'Confirm new time' });
+  await confirmTime.press('Enter');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'That time is no longer available. Choose another time.'
+  );
+  await expect(alert).toBeFocused();
+  await expect(time).toHaveText('');
+  await expect(confirmTime).toBeDisabled();
+  await capture(page, 'reschedule-time-taken');
+  await time.press('Enter');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('option', { name: taken })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(time).toHaveText(/\d:00\sPM/);
+  await expect(alert).toHaveCount(0);
+
+  await confirmTime.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'You’re booked' })
+  ).toBeFocused();
 });
 
 test('a receipt link that names no booking says it is not valid', async ({
@@ -378,6 +850,76 @@ test('a person without a calendar sees the same prompt on Availability and Booki
   ).toBeVisible();
 });
 
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  { name: 'phone', width: 390, height: 844, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a person without a calendar gets no search over the prompt (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture}?calendar=none`);
+      const prompt = page.getByRole('heading', {
+        name: 'Connect your calendar',
+      });
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search booking links')).toHaveCount(0);
+      await capture(page, `connect-calendar-no-search-${viewport.name}`);
+
+      await page
+        .getByRole(viewport.touch ? 'group' : 'navigation', {
+          name: viewport.touch ? 'Scheduling views' : 'Booking tabs',
+        })
+        .getByRole('button', { name: 'Availability' })
+        .click();
+      await expect(prompt).toBeVisible();
+      await expect(page.getByLabel('Search schedules')).toHaveCount(0);
+      await capture(
+        page,
+        `connect-calendar-availability-no-search-${viewport.name}`
+      );
+    });
+  });
+}
+
+test('a search typed for a team neither hides the personal prompt nor gets the search shortcut', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?calendar=none`);
+  const prompt = page.getByRole('heading', { name: 'Connect your calendar' });
+  await expect(prompt).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Search shortcut' });
+  const status = page.getByRole('status');
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  const owners = page.getByRole('navigation', {
+    name: 'Booking calendar owner',
+  });
+  await owners.getByRole('button', { name: 'Design team' }).click();
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut focused the search');
+  await page.keyboard.type('zzz');
+  await expect(page.getByText('No matching event types')).toBeVisible();
+
+  await owners.getByRole('button', { name: 'Personal' }).click();
+  await expect(prompt).toBeVisible();
+  await expect(page.getByText('No matching event types')).toHaveCount(0);
+  await shortcut.click();
+  await expect(status).toHaveText('Search shortcut found no search');
+
+  await page
+    .getByRole('navigation', { name: 'Booking tabs' })
+    .getByRole('button', { name: 'Bookings' })
+    .click();
+  await shortcut.click();
+  await expect(page.getByLabel('Search bookings')).toBeFocused();
+});
+
 test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' });
 
@@ -396,7 +938,7 @@ test.describe('a German browser', () => {
       page.getByRole('heading', { name: 'Datum & Uhrzeit wählen' })
     ).toBeVisible();
     await page.getByRole('button', { name: 'Nächster Monat' }).click();
-    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /, 15\. \S+ \d{4}$/ }).click();
     await page.getByRole('button', { name: /^14:00$/ }).click();
     await page.getByLabel('Name').fill('Grace Hopper');
     await page.getByLabel('E-Mail-Adresse').fill('grace@example.com');
@@ -425,7 +967,7 @@ test.describe('a German browser', () => {
       .first()
       .click();
     await page.getByRole('button', { name: 'Nächster Monat' }).click();
-    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /, 15\. \S+ \d{4}$/ }).click();
     await expect(page.getByRole('alert')).toHaveText(
       'Verfügbarkeit konnte nicht geladen werden. Versuchen Sie es erneut oder kontaktieren Sie den Gastgeber.'
     );
@@ -446,9 +988,85 @@ test.describe('a browser in a language Macro does not offer', () => {
       .first()
       .click();
     await page.getByRole('button', { name: 'Next month' }).click();
-    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
     await expect(
       page.getByRole('button', { name: /^2:00\sPM$/ })
     ).toBeVisible();
   });
 });
+
+/** A phone gets the app's 44 px touch targets; desktop keeps compact controls. */
+async function expectTapSize(controls: Locator[], touch: boolean) {
+  for (const control of controls) {
+    await expect(control.first()).toBeVisible();
+    for (const one of await control.all()) {
+      const height = (await one.boundingBox())?.height ?? 0;
+      if (touch) expect(height, `${control}`).toBeGreaterThanOrEqual(44);
+      else expect(height, `${control}`).toBeLessThan(44);
+    }
+  }
+}
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820, touch: false },
+  // The fixture's frame does not scroll, so the phone gets a tall window.
+  // The narrowest common phone: the days have the least room there.
+  { name: 'phone', width: 360, height: 1600, touch: true },
+]) {
+  test.describe(viewport.name, () => {
+    test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });
+
+    test(`a booking page's times, fields and buttons fit a finger only on a phone (${viewport.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.clock.install();
+      await page.goto(fixture);
+      await page.getByRole('button', { name: 'Public booking page' }).click();
+      await page
+        .getByRole('button', { name: /30 minute meeting/ })
+        .first()
+        .click();
+      await page.getByRole('button', { name: 'Next month' }).click();
+      await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+      const zone = page.getByRole('button', { name: 'Timezone', exact: true });
+      await expectTapSize(
+        [
+          zone,
+          page.getByRole('button', { name: 'Previous month' }),
+          page.getByRole('button', { name: 'Next month' }),
+          page.getByRole('button', { name: 'Refresh' }),
+          page.getByRole('button', { name: /^\d{1,2}:\d{2}\s[AP]M$/ }),
+        ],
+        viewport.touch
+      );
+      // On desktop the days are wide already; on a phone they are the month's
+      // columns, so the whole square is checked.
+      if (viewport.touch) {
+        const days = page.locator(
+          '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+        );
+        await expect(days.first()).toBeVisible();
+        for (const day of await days.all()) {
+          const box = await day.boundingBox();
+          expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+          expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+        }
+      }
+      await capture(page, `tap-size-times-${viewport.name}`);
+
+      await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+      await expectTapSize(
+        [
+          zone,
+          page.getByRole('button', { name: /Choose another time/ }),
+          page.getByLabel('Name'),
+          page.getByLabel('Email address'),
+          page.getByRole('button', { name: 'Confirm booking' }),
+        ],
+        viewport.touch
+      );
+      await capture(page, `tap-size-details-${viewport.name}`);
+    });
+  });
+}

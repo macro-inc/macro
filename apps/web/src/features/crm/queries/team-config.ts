@@ -67,7 +67,6 @@ export function useTeamCrmConfig(deps: CrmQueryDependencies) {
         moveClosedDeals: data.move_closed_deals_role,
         deleteRecords: data.delete_records_role,
       },
-      legacyStageIds: data.legacy_stage_ids ?? undefined,
       teamViews: parseTeamViews(data.team_views),
       defaultTeamViewId: data.default_team_view_id ?? undefined,
       excludePersonalEmails: data.exclude_personal_emails,

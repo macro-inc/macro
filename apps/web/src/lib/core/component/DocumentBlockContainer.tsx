@@ -23,7 +23,7 @@ import Gone from './AccessErrorViews/Gone';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
-import { LoadingPanel } from './LoadingSpinner';
+import { FileDisplayFailedPanel } from './FileDisplayFailedPanel';
 import { PreviewPendingPanel } from './PreviewPendingPanel';
 import { PreviewUnavailable } from './PreviewUnavailable';
 
@@ -36,7 +36,12 @@ export function DocumentBlockContainer(
   props: FlowProps<{
     usesCenterBar?: boolean;
     title?: string;
-    loadingFallback?: JSX.Element;
+    /** The block's content skeleton, composed to its loaded layout. */
+    loadingFallback: JSX.Element;
+    /** What a file the viewer couldn't read is called, e.g. "PDF". */
+    fileLabel?: string;
+    /** Whether that file offers its stored upload for download. */
+    offersDownload?: boolean;
   }>
 ) {
   const documentId = useBlockId();
@@ -51,6 +56,8 @@ export function DocumentBlockContainer(
   const [local, others] = splitProps(props, [
     'usesCenterBar',
     'loadingFallback',
+    'fileLabel',
+    'offersDownload',
   ]);
 
   const isLoading = () => !hasBlockData() && !blockError();
@@ -77,9 +84,7 @@ export function DocumentBlockContainer(
             <Match when={isLoading() && nativeNetworkStatus() === 'offline'}>
               <LoadErrorPanel title="Unable to load this document" />
             </Match>
-            <Match when={isLoading()}>
-              {local.loadingFallback ?? <LoadingPanel />}
-            </Match>
+            <Match when={isLoading()}>{local.loadingFallback}</Match>
             <Match when={blockError() === 'UNAUTHORIZED'}>
               <Show when={isDocument} fallback={<Unauthorized />}>
                 <DocumentAccessDenied
@@ -110,9 +115,23 @@ export function DocumentBlockContainer(
                 documentId={documentId}
                 entityKind={entityKind}
               >
-                <Suspense>
+                <Suspense fallback={null}>
                   <PreviewFailedPanel documentId={documentId} />
                 </Suspense>
+              </PreviewUnavailable>
+            </Match>
+            <Match when={blockError() === 'UNREADABLE'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <FileDisplayFailedPanel
+                  label={local.fileLabel ?? 'file'}
+                  downloadDocumentId={
+                    local.offersDownload ? documentId : undefined
+                  }
+                  onRetry={retryLoad}
+                />
               </PreviewUnavailable>
             </Match>
           </Switch>

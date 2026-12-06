@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -155,6 +164,17 @@ export const enableDesktopTabs = defineFlag({
 export const enableAgentTeammates = defineFlag({
   key: 'enable-agent-teammates',
   env: 'ENABLE_AGENT_TEAMMATES',
+  default: DEV_MODE_ENV || undefined,
+});
+
+/**
+ * The teammate sidebar's People pane: who an agent teammate knows, read from
+ * its computer through the harness for its owner. The harness checks the
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
+ */
+export const enableTeammatePeople = defineFlag({
+  key: 'enable-teammate-people',
+  env: 'ENABLE_TEAMMATE_PEOPLE',
   default: DEV_MODE_ENV || undefined,
 });
 
@@ -544,6 +564,18 @@ export const enableTimeTracking = defineFlag({
 });
 
 /**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
  * The Attio CRM import: its row in the CRM import dialog and its import
  * action. Off everywhere, dev included, until the REST reader is proved
  * against a real Attio workspace; PostHog decides. The rollout gates the
@@ -584,6 +616,15 @@ export const enableEmailWideSearch = defineFlag({
 export const enableEmailFocus = defineFlag({
   key: 'enable-email-focus',
   env: 'ENABLE_EMAIL_FOCUS',
+  default: onInDev,
+});
+
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
   default: onInDev,
 });
 
@@ -695,6 +736,16 @@ export function isCalendarSearchUiEnabled(): boolean {
 export const enableCalendarTeamOoo = defineFlag({
   key: 'enable-calendar-team-ooo',
   env: 'ENABLE_CALENDAR_TEAM_OOO',
+  default: onInDev,
+});
+
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
   default: onInDev,
 });
 
@@ -1015,6 +1066,30 @@ export const enablePptxEditor = defineFlag({
 });
 
 /**
+ * New shared presentations share slide text as rich text (collaborative
+ * format 2), so people typing in one text box merge character by character.
+ * Every version of the app since this flag reads format 2; nothing writes
+ * it while this is off. Off everywhere, dev included, until the reading
+ * versions are deployed and older tabs have aged out (format-1-only tabs
+ * refuse format-2 presentations rather than misread them).
+ */
+export const officeCrdtPptxText = defineFlag({
+  key: 'office-crdt-pptx-text',
+  env: 'OFFICE_CRDT_PPTX_TEXT',
+});
+
+/**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
+});
+
+/**
  * The in-browser Photoshop editor (`block-psd`). Off shows uploaded `.psd`
  * and `.psb` files for download only, and hides creating them. On in dev;
  * deployed environments follow PostHog.
@@ -1044,6 +1119,18 @@ export const enableFigViewer = defineFlag({
 export const enableAiEditor = defineFlag({
   key: 'enable-ai-editor',
   env: 'ENABLE_AI_EDITOR',
+  default: onInDev,
+});
+
+/**
+ * Slides (`block-canvas`): New deck in the create menus, a canvas's Slides
+ * view, and importing Claude decks. Off keeps a canvas on its board, as
+ * before, and refuses deck imports; Claude design canvases still import. On
+ * in dev; deployed environments follow PostHog.
+ */
+export const enableSlides = defineFlag({
+  key: 'enable-slides',
+  env: 'ENABLE_SLIDES',
   default: onInDev,
 });
 
@@ -1112,4 +1199,28 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
+});
+
+/**
+ * The third-party integrations outage notice, on Agents and at the top of
+ * Settings → Integrations, while our main connector provider (Pipedream) is
+ * down. Off by default everywhere, dev
+ * included, so PostHog alone turns it on and off without a deploy. Override
+ * locally with VITE_PIPEDREAM_OUTAGE_BANNER=true.
+ */
+export const pipedreamOutageBanner = defineFlag({
+  key: 'pipedream-outage-banner',
+  env: 'PIPEDREAM_OUTAGE_BANNER',
 });

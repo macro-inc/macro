@@ -47,8 +47,15 @@ import {
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
 import { stayOnline } from './behavior/capabilities/chat/presence.ts';
-import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
-import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
+import { armRestartIfPending } from './behavior/capabilities/heartbeat/live.ts';
+import {
+  gitCommand,
+  gitTrustOf,
+} from './behavior/capabilities/heartbeat/repository.ts';
+import {
+  answersHealth,
+  markHealthy,
+} from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
 import { resetSteer } from './behavior/capabilities/steer/context.ts';
@@ -84,8 +91,6 @@ const loadedAt = Date.now();
 
 const usage = 'usage: bin/agent <run|list|describe|exec|function> [input]';
 const presenceLog = 'presence';
-/** How long a boot may take to hear Macro before it counts as failed. */
-const listeningDeadlineMs = 3 * 60_000;
 const openState = 1;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -263,9 +268,11 @@ const run = async (): Promise<void> => {
             log: (entry) => void base.log.event(presenceLog, entry),
           });
           // The standing schedules exist before anything fires; ones the agent changed are left alone.
-          await phase('agent.start.schedules', () =>
-            ensureSchedules(assistant.decorations.schedules)
-          );
+          await phase('agent.start.schedules', async () => {
+            await ensureSchedules(assistant.decorations.schedules);
+            // A restart still pending gets its check back, removed or paused.
+            await armRestartIfPending(assistant.decorations);
+          });
           // A new agent's first wake is to ask its owner who it is.
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
@@ -283,16 +290,31 @@ const run = async (): Promise<void> => {
           );
           // Built, credentials read, presence open, sources started and chat
           // hearing Macro: a healthy boot, so the launcher's rollback starts
-          // from this HEAD. One that can't hear in time exits, as a failed boot.
-          await phase('agent.start.healthy', async () => {
-            await markHealthy({
-              git: (args) =>
-                base.shell.run(gitCommand('git', base.config.root, args)),
+          // from this HEAD. One that can't hear in time while Macro answers
+          // exits, as a failed boot; while Macro is down it waits.
+          await phase('agent.start.healthy', async (span) => {
+            const { macroDownChecks } = await markHealthy({
+              git: (args) => {
+                const { argv, env } = gitCommand(
+                  'git',
+                  base.config.root,
+                  args,
+                  gitTrustOf(base)
+                );
+                return base.shell.run(argv, { env });
+              },
               disk: base.disk,
               file: files.lastGood,
               listening: assistant.decorations.chat.listening,
-              deadline: () => Bun.sleep(listeningDeadlineMs),
+              macroAnswers: answersHealth(
+                [hosts.auth, hosts.connection].filter(
+                  (host): host is string => host !== undefined
+                )
+              ),
+              sleep: (milliseconds) => Bun.sleep(milliseconds),
+              now: () => Date.now(),
             });
+            span.setAttr('agent.start.macro_down_checks', macroDownChecks);
             await reportRuntimeReady();
           });
           // Warmed by now if presence opened; if not, from here.
@@ -430,15 +452,24 @@ switch (command) {
       break;
     }
     const text = (await input(rest[0])).trim();
-    const executed = await execute(
-      assistant.decorations,
-      scripts.load
-    )(
-      calling(
-        scripts.script,
-        { file: owner.file, name: command },
-        text === '' ? undefined : JSON.parse(text)
-      )
+    // Under the wake whose shell ran it (`TRACEPARENT`), so its spans join
+    // that wake's trace.
+    const executed = await underParent(process.env, () =>
+      trace('agent.cli.call', async (span) => {
+        span.set('agent.cli.function', command);
+        const called = await execute(
+          assistant.decorations,
+          scripts.load
+        )(
+          calling(
+            scripts.script,
+            { file: owner.file, name: command },
+            text === '' ? undefined : JSON.parse(text)
+          )
+        );
+        span.set('agent.script_outcome', called.kind);
+        return called;
+      })
     );
     await flushBeforeExit();
     if (executed.kind === 'failed')

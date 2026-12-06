@@ -17,6 +17,7 @@ import { CallProvider } from '@channel/Call/CallContext';
 import { CallStartedNotifier } from '@channel/Call/CallStartedNotifier';
 import { FullScreenCallPrompt } from '@channel/Call/FullScreenCallPrompt';
 import { CallKitSync } from '@channel/Call/use-callkit';
+import { RecordingConsentHost } from '@channel/Call/views/RecordingConsentHost';
 import { dismissBootShell } from '@components/app/boot-shell';
 import { RootFrame } from '@components/app/Layout';
 import { useSessionWebsockets } from '@core/auth/session-websockets';
@@ -261,6 +262,9 @@ export function Root() {
                               children: ROUTES,
                             }}
                           </IsomorphicRouter>
+                          {/* Outside the router, inside the meeting
+                              sessions its Disconnect leaves through. */}
+                          <RecordingConsentHost />
                         </MeetingSessionProvider>
                         <ToastRegion />
                       </QuickAccessProvider>

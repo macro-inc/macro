@@ -21,8 +21,6 @@ type RecordingConsentState = {
   recordings: CallRecording[];
   /** Calls this participant agreed to be recorded in, this app session. */
   consentedCallIds: string[];
-  /** Calls this participant chose to stay muted in, this app session. */
-  declinedCallIds: string[];
   /** The call whose recording notice is showing. */
   noticeCallId: string | null;
   /** Media to publish on consent, for the call awaiting it. */
@@ -33,14 +31,14 @@ type RecordingConsentState = {
  * A call's owner can ask everyone else to agree to be recorded before they
  * publish anything; the join answer says whether this participant is asked.
  * In such a call nothing is published until they agree, once per call:
- * `CallContext` asks here before publishing anything and shows the notice
- * when this says no. Every other call publishes as it always did.
+ * `CallContext` asks here before publishing anything, and the notice, which
+ * only Join or Disconnect answers, stays open until they do. Every other call
+ * publishes as it always did.
  */
 export function createRecordingConsent() {
   const [state, setState] = createStore<RecordingConsentState>({
     recordings: [],
     consentedCallIds: [],
-    declinedCallIds: [],
     noticeCallId: null,
     pending: null,
   });
@@ -85,23 +83,13 @@ export function createRecordingConsent() {
     /**
      * Joining a call without consent: publish nothing, remember the
      * participant's own media defaults for consent, and show the notice.
-     * Reconnecting to a call they chose to stay muted in keeps them listening
-     * without asking again; turning something on still asks.
      */
-    joined(callId: string, media: ConsentedMedia, recovery = false) {
-      if (recovery && state.declinedCallIds.includes(callId)) {
-        if (state.pending?.callId !== callId)
-          setState('pending', {
-            callId,
-            media: { microphone: false, camera: false },
-          });
-        return;
-      }
+    joined(callId: string, media: ConsentedMedia) {
       setState({ pending: { callId, media }, noticeCallId: callId });
     },
 
     /**
-     * Any attempt to publish before consent shows the notice again; agreeing
+     * Any attempt to publish before consent keeps the notice up; joining
      * then also turns on what the participant just tried to turn on.
      */
     attempted(callId: string, device?: keyof ConsentedMedia) {
@@ -177,28 +165,6 @@ export function createRecordingConsent() {
         pending: null,
       }));
       return media;
-    },
-
-    /**
-     * Listen-only: close the notice and keep everything off. The join-time
-     * defaults are dropped, so a later consent turns on only what the
-     * participant then tries to turn on.
-     */
-    decline() {
-      setState((current) => {
-        const callId = current.noticeCallId ?? current.pending?.callId;
-        return {
-          noticeCallId: null,
-          declinedCallIds:
-            !callId || current.declinedCallIds.includes(callId)
-              ? current.declinedCallIds
-              : [...current.declinedCallIds, callId],
-          pending: current.pending && {
-            callId: current.pending.callId,
-            media: { microphone: false, camera: false },
-          },
-        };
-      });
     },
   };
 }

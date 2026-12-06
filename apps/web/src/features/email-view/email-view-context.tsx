@@ -186,6 +186,8 @@ export type EmailViewContext = {
   searchOpen: Accessor<boolean>;
   /** Tells the view whether its search is open, for as long as the field is mounted. */
   registerSearchField: (field: EmailSearchField) => void;
+  /** Closes the mounted search field. */
+  closeSearchField: () => void;
   /** Focus, Signal and Noise show as tabs: in the Inbox, never in a search. */
   showsInboxTabs: Accessor<boolean>;
   setInboxIds: (ids: string[] | undefined) => void;
@@ -1122,6 +1124,7 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     searchHasText,
     searchOpen,
     registerSearchField,
+    closeSearchField: () => searchField()?.close(),
     showsInboxTabs,
     setInboxIds,
     setAliasFilter,

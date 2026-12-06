@@ -14,7 +14,7 @@
 //! as easily as email code can, and in the daily sweep ([`SWEEP`]), which
 //! also runs the scenarios kept for known bugs, as a run by hand with
 //! `known_bugs` does. It is not part of `PR CI`: a pull request branch is run
-//! by hand (`workflow_dispatch`, `crates/email_e2e/AGENTS.md`).
+//! by hand (`workflow_dispatch`, `crates/testing/email_e2e/AGENTS.md`).
 //! A failure on `main` is a red run on the commit it tested; nothing is
 //! reverted or blocked by it. Its last job tells the Macro Alerts channel
 //! when the pushes or the sweep turn red, and when they pass again
@@ -75,6 +75,7 @@ const MAIN_PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("flake.lock"),
     xtask_paths::repo_glob!(".config/nextest.toml"),
     xtask_paths::repo_glob!(".github/workflows/email_e2e.yml"),
+    xtask_paths::repo_glob!("docker/imap-lab/**"),
 ];
 
 /// How many jobs the scenarios without search are divided over.
@@ -262,6 +263,9 @@ fn scenarios() -> Job {
             format!("slice:{}/{PARTITIONS}", partition()),
         ))
         .map(prepare)
+        .add_step(
+            Step::new("start the real IMAP and SMTP lab").run("bash docker/imap-lab/start.sh"),
+        )
         .add_step(run_scenarios())
         .map(|job| keep_results(job, &format!("email-e2e-results-{}", partition())))
         .map(|job| finish(job, &format!("email-e2e-logs-{}", partition())))

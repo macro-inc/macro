@@ -3,7 +3,9 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { failedContentReason } from '@core/util/preview-pending';
 import { sleep } from '@core/util/sleep';
 import { type Span, Telemetry } from '@macro-inc/observability';
+import { queryReadyGate } from '@queries/gate';
 import { waitForDocumentPresignedUrlReady } from '@queries/storage/document-location';
+import { useWordDownloadUnavailableQuery } from '@queries/storage/word-download';
 import { EmptyStatePanel } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import { onCleanup, Show, untrack } from 'solid-js';
@@ -106,7 +108,9 @@ function watchUntilReady(options: {
 
 /**
  * A file whose preview is still being prepared. A Word document's original
- * file downloads from its stored parts meanwhile.
+ * file downloads from its stored parts meanwhile. One uploaded before
+ * unreadable uploads were kept may have neither parts nor its original file
+ * a day on, and then never will: the panel says so instead.
  */
 export function PreviewPendingPanel(props: {
   documentId: string;
@@ -115,6 +119,12 @@ export function PreviewPendingPanel(props: {
   const { wordDocument, download } = createWordDocumentDownload(
     () => props.documentId
   );
+  const unavailable = useWordDownloadUnavailableQuery(
+    () => (wordDocument() ? props.documentId : ''),
+    () => wordDocument()?.createdAt
+  );
+  const downloadUnavailable = () =>
+    queryReadyGate(unavailable) && unavailable.data;
   const retried = watchUntilReady({
     documentId: untrack(() => props.documentId),
     downloading: () =>
@@ -127,24 +137,35 @@ export function PreviewPendingPanel(props: {
   };
 
   return (
-    <EmptyStatePanel
-      centered
-      title={t('common.previewNotReady')}
-      primaryActionContent={
-        <Show when={wordDocument()}>
-          <FileDownloadButton download={download} />
-        </Show>
+    <Show
+      when={!downloadUnavailable()}
+      fallback={
+        <EmptyStatePanel
+          centered
+          title={t('common.previewFailed')}
+          description={t('common.previewOriginalUnavailable')}
+        />
       }
-      primaryAction={
-        wordDocument()
-          ? undefined
-          : { label: t('common.tryAgain'), onClick: retry }
-      }
-      secondaryAction={
-        wordDocument()
-          ? { label: t('common.tryAgain'), onClick: retry }
-          : undefined
-      }
-    />
+    >
+      <EmptyStatePanel
+        centered
+        title={t('common.previewNotReady')}
+        primaryActionContent={
+          <Show when={wordDocument()}>
+            <FileDownloadButton download={download} />
+          </Show>
+        }
+        primaryAction={
+          wordDocument()
+            ? undefined
+            : { label: t('common.tryAgain'), onClick: retry }
+        }
+        secondaryAction={
+          wordDocument()
+            ? { label: t('common.tryAgain'), onClick: retry }
+            : undefined
+        }
+      />
+    </Show>
   );
 }

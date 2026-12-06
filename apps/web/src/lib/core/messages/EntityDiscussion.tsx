@@ -9,24 +9,14 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import type { MessageParent } from '@service-storage/messages';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { COMMENT_LINK_PARAM } from './comment-link';
 import {
   EntityConversation,
   EntityConversationComposer,
   type EntityConversationProps,
 } from './EntityConversation';
-import {
-  scrollToRenderedTarget,
-  USER_SCROLL_EVENTS,
-} from './scroll-to-rendered-target';
+import { followMessageLink } from './follow-message-link';
 
 function MobileMessageComposer(props: {
   parent: MessageParent;
@@ -105,42 +95,22 @@ export function EntityDiscussion(props: {
     const key = scrollRequest()?.key;
     return key !== undefined && key === clearedKey();
   };
-  let scrolledKey: string | undefined;
-  createEffect(
-    on(
-      [scrollRequest, () => props.scrollReady !== false],
-      ([request, ready]) => {
-        // A composed sheet owns its own scroll root outside this inline container.
-        if (renderDiscussion()) return;
-        if (!request || !container || request.key === scrolledKey) return;
-        const onSettled = () => {
-          scrolledKey = request.key;
-        };
-        if (!ready) {
-          // A reader can take over even before the editor is ready to scroll;
-          // otherwise the scroll waits for it, however long the host takes.
-          const stopWaiting = () => {
-            for (const type of USER_SCROLL_EVENTS)
-              window.removeEventListener(type, settleWaiting, true);
-          };
-          const settleWaiting = () => {
-            onSettled();
-            stopWaiting();
-          };
-          for (const type of USER_SCROLL_EVENTS)
-            window.addEventListener(type, settleWaiting, {
-              capture: true,
-              passive: true,
-            });
-          onCleanup(stopWaiting);
-          return;
-        }
-        onCleanup(
-          scrollToRenderedTarget(container, request.commentId, { onSettled })
-        );
-      }
-    )
-  );
+  followMessageLink({
+    container: () => container,
+    // The link opens with the URL, before a host resolves which message it
+    // names (a document first finds whether the comment is anchored).
+    link: () => {
+      const link = params.commentId();
+      return link ? `${commentNavigationCount()}:${link}` : undefined;
+    },
+    request: () => {
+      const request = scrollRequest();
+      return request && { messageId: request.commentId, key: request.key };
+    },
+    ready: () => props.scrollReady !== false,
+    // A composed sheet owns its own scroll root outside this inline container.
+    enabled: () => !renderDiscussion(),
+  });
   return (
     <>
       <div ref={container} class="contents">

@@ -42,6 +42,8 @@ export type CaptchaPorts = {
   readonly driving: BrowserPorts['driving'];
   /** Marks the browser busy while the solver drives it. */
   readonly busy: BrowserPorts['busy'];
+  /** Which network the browser runs on, for the solve's span. */
+  readonly exit: BrowserPorts['exit'];
   readonly fetch: (request: Request) => Promise<Response>;
   /** The model-driven fallback (`fallback.ts`); none leaves every check the plain solve can't clear to a person. */
   readonly fallback?: FallbackPorts;
@@ -76,6 +78,7 @@ const captchaPorts = (
       withTargetPage(browser.config.endpoint, targetId, use),
     driving: browser.driving,
     busy: browser.busy,
+    exit: browser.exit,
     fetch: (request) => fetch(request),
     ...(sideRun === undefined ? {} : { fallback: { run: sideRun } }),
     workLog: workLogPorts(base),

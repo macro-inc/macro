@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@core/context/user', () => ({
   useIsAuthenticated: () => () => mocks.authenticated(),
+  useUserId: () => () => undefined,
 }));
 vi.mock('@channel/queries/prefetch-channel-target', () => ({
   prefetchChannelTarget: mocks.prefetchTarget,
@@ -111,6 +112,9 @@ vi.mock('@app/lib/split-router', () => ({
       </Show>
     ),
   },
+}));
+vi.mock('./channels-view-skeleton', () => ({
+  ChannelsViewSkeleton: () => null,
 }));
 vi.mock('@app/features/tours/ViewTour', () => ({ ViewTour: () => null }));
 vi.mock('@app/components/view-shell', () => ({

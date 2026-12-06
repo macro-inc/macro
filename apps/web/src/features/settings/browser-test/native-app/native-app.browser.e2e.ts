@@ -65,3 +65,25 @@ test('the desktop app restarts into a downloaded app update', async ({
   await page.getByRole('button', { name: 'Restart to update' }).click();
   expect(await commands(page)).toContain('restart_native_update');
 });
+
+test('the desktop app says a failed update check will retry, and nothing when up to date', async ({
+  page,
+}) => {
+  await page.goto('/?platform=desktop&native=Error');
+  await expect(
+    page.getByText(
+      'Could not download the app update. Will retry automatically.'
+    )
+  ).toBeVisible();
+  await snap(page, 'desktop-error');
+
+  // A feed with no build for this platform leaves the host idle.
+  await page.goto('/?platform=desktop');
+  await expect(
+    page.getByText('Macro checks for app updates automatically.')
+  ).toBeVisible();
+  await expect(page.getByText('Could not download the app update')).toHaveCount(
+    0
+  );
+  await snap(page, 'desktop-idle');
+});

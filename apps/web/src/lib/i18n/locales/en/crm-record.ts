@@ -13,6 +13,8 @@ export default {
   shareSendsContact:
     'Sharing sends this person as an attachment to a channel or person. It doesn’t change who can open them.',
   recentEmails: 'Recent emails',
+  emailsArchivedContact: 'Hidden while this person is archived.',
+  emailsArchivedCompany: 'Hidden while this company is archived.',
   viewAll: 'View all',
   noContactsToEmail: 'Add a person to email the team',
   noEmailAddress: 'Add an email address first',

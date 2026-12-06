@@ -33,6 +33,19 @@ export type SideCall = {
   readonly timeoutMs: number;
   /** What it decides, for the ledger and the span, e.g. `people.ask`. */
   readonly purpose: string;
+  /**
+   * What the answer decided, for the span: a label from the caller's own
+   * fixed set (`join`, `stay_out`, `unreadable`) and, when the answer gives
+   * one, a probability. Never the answer's words, which can quote what
+   * people or pages wrote.
+   */
+  readonly outcome?: (answer: string) => SideOutcome;
+};
+
+/** What a side call decided, as its span records it. */
+export type SideOutcome = {
+  readonly label: string;
+  readonly probability?: number;
 };
 
 /** Asks one question; its answer's text, or throws. */
@@ -62,7 +75,7 @@ export const sideCalls = ({
   readonly now: () => number;
 }): Side => {
   let made: Promise<ModelRuntime> | undefined;
-  return ({ prompt, system, role, timeoutMs, purpose }) => {
+  return ({ prompt, system, role, timeoutMs, purpose, outcome }) => {
     const { model, thinking } = roles[role];
     return trace(`chat ${modelName(model)}`, async (span) => {
       span.set('gen_ai.operation.name', 'chat');
@@ -112,7 +125,14 @@ export const sideCalls = ({
           `the model call ended with ${answer.stopReason}: ${answer.errorMessage ?? ''}`
         );
       }
-      return text(answer);
+      const answered = text(answer);
+      if (outcome !== undefined) {
+        const decided = outcome(answered);
+        span.set('agent.side.outcome', decided.label);
+        if (decided.probability !== undefined)
+          span.set('agent.side.outcome_probability', decided.probability);
+      }
+      return answered;
     });
   };
 };

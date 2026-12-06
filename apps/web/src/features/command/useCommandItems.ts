@@ -14,6 +14,7 @@ import { activeScope, hotkeyScopeTree } from '@core/hotkey/state';
 import type { HotkeyCommand, ValidHotkey } from '@core/hotkey/types';
 import type { TimestampedItem } from '@core/util/freshSort';
 import { mergeSortedArrays } from '@core/util/list';
+import { startsWordsOf } from '@core/util/name-match-score';
 import type { CrmContactEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
 import { channelNameQuery } from './core/channel-name-query';
@@ -121,6 +122,10 @@ const SEARCHABLE_CATEGORIES: ReadonlySet<CategoryFilter> = new Set([
   'tasks',
   'chats',
 ]);
+
+/** Scripts written without spaces between words (Chinese, Japanese, Thai). */
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 function makeSearchItem(query: string, category: CategoryFilter): SearchItem {
   return {
@@ -438,7 +443,17 @@ export function useCommandItems(
       !CommandState.isEntityActionMode()
     ) {
       const trimmedQuery = q.trim();
-      const topCommands = ranked.filter(isCommandItem).slice(0, 3);
+      // Only commands whose label or keywords have a word starting with the
+      // query lead; one matching inside a word ("out" in "Go to Routines")
+      // keeps its ranked place. Scripts without spaces have no such words.
+      const anyMatch = UNSPACED_SCRIPT.test(trimmedQuery);
+      const topCommands = ranked
+        .filter(
+          (item) =>
+            isCommandItem(item) &&
+            (anyMatch || startsWordsOf(item.searchText, trimmedQuery))
+        )
+        .slice(0, 3);
 
       if (!trimmedQuery || topCommands.length > 0) {
         const topCommandIds = new Set(topCommands.map((item) => item.id));

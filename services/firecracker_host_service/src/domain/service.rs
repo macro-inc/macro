@@ -411,6 +411,7 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
                 identity: Identity {
                     id: record.computer_id,
                     role: record.role,
+                    image: record.image.clone(),
                     time_unix_ms: Utc::now().timestamp_millis(),
                     network: Network {
                         address: GUEST_ADDRESS.to_owned(),

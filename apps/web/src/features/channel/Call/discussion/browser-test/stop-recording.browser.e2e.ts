@@ -35,7 +35,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function open(page: Page, query: string) {
-  await page.goto(`${PATH}?count=3&chat=off&work=off&${query}`);
+  // `CALL_OVERLAY_THEME=light` takes the screenshots in the light theme.
+  const theme = process.env.CALL_OVERLAY_THEME ?? 'dark';
+  await page.goto(`${PATH}?count=3&chat=off&work=off&theme=${theme}&${query}`);
   // By element, not role: an open consent notice hides `main` from the tree.
   await page.locator('main').waitFor({ state: 'attached', timeout: 60_000 });
   // The fixture's own Refresh discussion button sits over the pill.
@@ -52,11 +54,16 @@ async function shot(page: Page, name: string, project: string) {
   await page.screenshot({ path: `${SHOTS}/stop-${name}-${project}.png` });
 }
 
-const pill = (page: Page) => page.locator('[data-call-recording-indicator]');
-/** The owner's pill, a button that asks to stop the recording. */
+/**
+ * The recording pill: the control bar's first button on desktop and tablet,
+ * the chip at the top of the call on phones. Each page has only one.
+ */
+const pill = (page: Page) =>
+  page.locator('[data-call-recording-pill], [data-call-recording-indicator]');
+/** The owner's phone pill, a button that asks to stop the recording. */
 const pillButton = (page: Page) =>
   page.getByRole('button', { name: 'Recording, stop recording' });
-/** The owner's stopped pill, a button that resumes the recording. */
+/** The owner's stopped phone pill, a button that resumes the recording. */
 const resumePill = (page: Page) =>
   page.getByRole('button', { name: 'Recording stopped, resume recording' });
 /** The separate Stop recording button the pill replaced, never shown. */
@@ -65,10 +72,44 @@ const stopButton = (page: Page) =>
 const moreButton = (page: Page) =>
   page.getByRole('button', { name: 'More', exact: true });
 
-/** Opens the owner's Stop recording from the pill: a click, or a tap on phones. */
-async function requestStopFromPill(page: Page, phone: boolean) {
-  if (phone) await pillButton(page).tap();
-  else await pillButton(page).click();
+/** Opens the owner's Stop recording from the pill: its menu, or a tap on phones. */
+async function requestStopFromPill(
+  page: Page,
+  phone: boolean,
+  project?: string
+) {
+  if (phone) {
+    await pillButton(page).tap();
+    return;
+  }
+  await pill(page).click();
+  const item = page.getByRole('menuitem', { name: 'Stop recording' });
+  await expect(item).toBeVisible();
+  if (project) await shot(page, 'pill-menu', project);
+  await item.click();
+}
+
+/** The owner may stop it from the pill: the phone's pill is the action, the bar's opens a menu. */
+async function expectStopInPill(page: Page, phone: boolean) {
+  if (phone) await expect(pillButton(page)).toBeVisible();
+  else await expect(pill(page)).toHaveRole('button');
+}
+
+/** The owner may resume it from the stopped pill. */
+async function expectResumeInPill(page: Page, phone: boolean) {
+  if (phone) {
+    await expect(resumePill(page)).toBeVisible();
+    return;
+  }
+  await expect(pill(page)).toHaveRole('button');
+  await pill(page).click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Resume recording' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'Stop recording' })
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
 }
 
 async function expectConfirm(page: Page) {
@@ -87,7 +128,7 @@ test('the owner can stop recording from the pill, which then offers to resume', 
   const phone = project === 'phone';
   await open(page, 'recording=owner');
   await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
-  await expect(pillButton(page)).toBeVisible();
+  await expectStopInPill(page, phone);
   // The pill is the action; there is no separate Stop recording button.
   await expect(stopButton(page)).toHaveCount(0);
   if (phone) {
@@ -96,12 +137,17 @@ test('the owner can stop recording from the pill, which then offers to resume', 
     await expect(moreButton(page)).toHaveCount(0);
     await shot(page, 'pill', project);
   } else {
-    await pillButton(page).hover();
-    await expect(page.getByRole('tooltip')).toContainText('Stop recording');
-    await shot(page, 'pill-hover', project);
+    // The bar's pill replaces the chip at the top of the call.
+    await expect(page.locator('[data-call-recording-indicator]')).toHaveCount(
+      0
+    );
+    await expect(
+      page.locator('[data-call-controls-row] [data-call-recording-pill]')
+    ).toBeVisible();
+    await shot(page, 'pill', project);
   }
 
-  await requestStopFromPill(page, phone);
+  await requestStopFromPill(page, phone, project);
   const dialog = await expectConfirm(page);
   await shot(page, 'confirm-from-pill', project);
   await dialog.getByRole('button', { name: 'Stop recording' }).click();
@@ -110,10 +156,10 @@ test('the owner can stop recording from the pill, which then offers to resume', 
   await expect(pill(page)).toHaveText('Recording stopped');
   // Stopped, the owner's pill stays, offering to resume it.
   await expect(pillButton(page)).toHaveCount(0);
-  await expect(resumePill(page)).toBeVisible();
   await shot(page, 'pill-after', project);
   await page.waitForTimeout(5_000);
-  await expect(resumePill(page)).toBeVisible();
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expectResumeInPill(page, phone);
   await expect(stopButton(page)).toHaveCount(0);
 });
 
@@ -153,7 +199,7 @@ test('stop recording can be cancelled', async ({ page }, testInfo) => {
     .click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(pill(page)).toHaveText('Recording');
-  await expect(pillButton(page)).toBeVisible();
+  await expectStopInPill(page, phone);
 });
 
 test('a stop recording that fails keeps recording and says so', async ({
@@ -171,10 +217,63 @@ test('a stop recording that fails keeps recording and says so', async ({
     page.getByText('The recording couldn’t be stopped. Try again.')
   ).toBeVisible();
   await expect(pill(page)).toHaveText('Recording');
-  await expect(pillButton(page)).toBeVisible();
+  await expectStopInPill(page, phone);
 });
 
-test('other participants see the pill but no stop recording, and lose the pill when it stops', async ({
+test('stop recording: the confirm closes at once and the pill says stopped while the server answers', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await open(page, 'recording=owner&recordingLatency=3000');
+  await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+  await requestStopFromPill(page, phone);
+  const dialog = await expectConfirm(page);
+  const confirmedAt = Date.now();
+  await dialog.getByRole('button', { name: 'Stop recording' }).click();
+
+  // No waiting in the dialog: it closes and the pill flips straight away,
+  // waiting on the server with a spinner and no action.
+  await expect(dialog).toBeHidden({ timeout: 1_000 });
+  await expect(pill(page)).toHaveText('Recording stopped', { timeout: 1_000 });
+  expect(Date.now() - confirmedAt).toBeLessThan(2_000);
+  await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(pill(page)).toBeDisabled();
+  await shot(page, 'pending', project);
+
+  // The server answers: the owner may resume it.
+  await expect(phone ? resumePill(page) : pill(page)).toBeEnabled({
+    timeout: 10_000,
+  });
+  await expect(pill(page)).not.toHaveAttribute('aria-busy', 'true');
+  await shot(page, 'flipped', project);
+});
+
+test('stop recording: a stop the server refuses goes back to Recording and says so', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await open(page, 'recording=owner&recordingStop=fail&recordingLatency=1500');
+  await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+  await requestStopFromPill(page, phone);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Stop recording' })
+    .click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 1_000 });
+  await expect(pill(page)).toHaveText('Recording stopped', { timeout: 1_000 });
+
+  await expect(
+    page.getByText('The recording couldn’t be stopped. Try again.')
+  ).toBeVisible({ timeout: 10_000 });
+  // Back as it was, without a Recording resumed notice.
+  await expect(pill(page)).toHaveText('Recording');
+  await expect(phone ? pillButton(page) : pill(page)).toBeEnabled();
+  await shot(page, 'rolled-back', project);
+});
+
+test('other participants see the pill but no stop recording, and it says Recording stopped while stopped', async ({
   page,
 }, testInfo) => {
   const project = testInfo.project.name;
@@ -207,7 +306,13 @@ test('other participants see the pill but no stop recording, and lose the pill w
     window.dispatchEvent(new Event('fixture-recording-stopped'))
   );
   await expect(pill(page)).toHaveText('Recording stopped');
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
+  await expect(pill(page)).toHaveRole('status');
+  await expect(pill(page)).toHaveAccessibleName(
+    'Nothing is being recorded or transcribed right now'
+  );
+  // It stays, so the call's state is always readable.
+  await page.waitForTimeout(5_000);
+  await expect(pill(page)).toHaveText('Recording stopped');
 });
 
 test('an unrecorded call shows no recording pill', async ({ page }) => {
@@ -218,14 +323,15 @@ test('an unrecorded call shows no recording pill', async ({ page }) => {
   await expect(pill(page)).toHaveCount(0);
 });
 
-test('a call joined after its recording stopped shows no recording pill', async ({
+test('a call joined after its recording stopped says Recording stopped', async ({
   page,
 }) => {
-  await open(page, 'recording=stopped');
+  await open(page, 'recording=participant&stopped=true');
   await expect(page.locator('[data-call-participant-stage]')).toBeVisible({
     timeout: 30_000,
   });
-  await expect(pill(page)).toHaveCount(0);
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expect(pill(page)).toHaveRole('status');
 });
 
 test('stop recording lifts the consent ask for a participant', async ({
@@ -246,5 +352,4 @@ test('stop recording lifts the consent ask for a participant', async ({
   await expect(notice).toBeHidden();
   await expect(pill(page)).toHaveText('Recording stopped');
   await shot(page, 'consent-after', testInfo.project.name);
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
 });

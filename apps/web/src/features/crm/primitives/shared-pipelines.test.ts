@@ -27,6 +27,10 @@ type Setup = {
   pipelineId?: string;
   pipelines?: Pipeline[];
   loading?: boolean;
+  /** The list has been read; false for a query that is disabled or cleared. */
+  ready?: boolean;
+  /** The list's last read failed. */
+  error?: boolean;
   lastOpened?: string;
   known?: boolean;
   refresh?: () => Promise<void>;
@@ -37,12 +41,26 @@ function customers(setup: Setup) {
   const [denied, setDenied] = createSignal(setup.denied ?? true);
   const [tab, setTab] = createSignal(setup.tab ?? 'active');
   const [pipelineId, setPipelineId] = createSignal(setup.pipelineId);
-  const [pipelines, setPipelines] = createSignal(setup.pipelines ?? []);
   const [loading, setLoading] = createSignal(setup.loading ?? false);
+  const [error, setError] = createSignal(setup.error ?? false);
+  let reads = 0;
+  const [list, setList] = createSignal<{
+    pipelines: Pipeline[];
+    readAt?: number;
+  }>({
+    pipelines: setup.pipelines ?? [],
+    readAt: (setup.ready ?? !setup.loading) ? reads++ : undefined,
+  });
+  /** A read from the server: a new list with a new read time. */
+  const read = (pipelines: Pipeline[]) =>
+    setList({ pipelines, readAt: reads++ });
+  /** The query cache drops the list, as an access change does. */
+  const clear = () => setList({ pipelines: [] });
   const [known, setKnown] = createSignal(setup.known ?? true);
   const [lastOpened, setLastOpened] = createSignal(setup.lastOpened);
   const remembered: string[] = [];
   const landed: string[] = [];
+  const forgotten = { count: 0 };
   const refreshes = { count: 0 };
   return createRoot((dispose) => {
     onTestFinished(dispose);
@@ -51,8 +69,10 @@ function customers(setup: Setup) {
       onDefaultTab: () => tab() === 'active',
       pipelineId,
       source: {
-        pipelines,
+        pipelines: () => list().pipelines,
         loading,
+        error,
+        readAt: () => list().readAt,
         refresh: () => {
           refreshes.count += 1;
           return setup.refresh?.() ?? Promise.resolve();
@@ -65,6 +85,10 @@ function customers(setup: Setup) {
           remembered.push(id);
           setLastOpened(id);
         },
+        forget: () => {
+          forgotten.count += 1;
+          setLastOpened(undefined);
+        },
       },
       land: (id) => {
         landed.push(id);
@@ -76,12 +100,16 @@ function customers(setup: Setup) {
       navigation,
       landed,
       remembered,
+      forgotten,
+      lastOpened,
       refreshes,
       tab,
       setDenied,
       setTab,
-      setPipelines,
+      read,
+      clear,
       setLoading,
+      setError,
       setKnown,
     };
   });
@@ -111,7 +139,7 @@ it('shows the access-denied screen only once a denied member is known to have no
   const arriving = customers({ loading: true });
   expect(arriving.landed).toEqual([]);
   batch(() => {
-    arriving.setPipelines([pipeline('sales')]);
+    arriving.read([pipeline('sales')]);
     arriving.setLoading(false);
   });
   expect(arriving.landed).toEqual(['sales']);
@@ -129,15 +157,137 @@ it('waits for the signed-in person before choosing the pipeline to land on', () 
   expect(view.landed).toEqual(['renewals']);
 });
 
-it('lands when access is revoked on the default tab, never on a tab the URL names', () => {
-  const revoked = customers({ denied: false, pipelines: [pipeline('sales')] });
-  expect(revoked.landed).toEqual([]);
-  revoked.setDenied(true);
-  expect(revoked.landed).toEqual(['sales']);
-
+it('never lands on a tab the URL names', () => {
   const people = customers({ tab: 'people', pipelines: [pipeline('sales')] });
   expect(people.landed).toEqual([]);
   expect(people.navigation.landing()).toBe(false);
+});
+
+it('lands after access is revoked with Customers open only on a list read after the revoke', async () => {
+  const reading = Promise.withResolvers<void>();
+  const view = customers({
+    denied: false,
+    pipelines: [pipeline('team'), pipeline('shared')],
+    refresh: () => reading.promise,
+  });
+  view.setDenied(true);
+  expect(view.refreshes.count).toBe(1);
+  expect(view.navigation.landing()).toBe(true);
+  // The access change cancels the re-read: the refresh settles on the old list.
+  reading.resolve();
+  await reading.promise;
+  expect(view.landed).toEqual([]);
+  expect(view.navigation.landing()).toBe(true);
+  view.clear();
+  expect(view.landed).toEqual([]);
+  view.read([pipeline('shared')]);
+  expect(view.landed).toEqual(['shared']);
+  expect(view.remembered).toEqual(['shared']);
+});
+
+it('shows the access-denied screen, not a cached pipeline, when the read after a revoke fails', () => {
+  const view = customers({
+    denied: false,
+    pipelines: [pipeline('team'), pipeline('shared')],
+  });
+  view.setDenied(true);
+  view.setError(true);
+  expect(view.landed).toEqual([]);
+  expect(view.navigation.landing()).toBe(false);
+  batch(() => {
+    view.setError(false);
+    view.read([pipeline('shared')]);
+  });
+  expect(view.landed).toEqual(['shared']);
+});
+
+it('forgets a remembered pipeline once a list read after the revoke lacks it and the route has read it again', async () => {
+  const lookup = Promise.withResolvers<void>();
+  const view = customers({
+    denied: false,
+    tab: 'pipeline',
+    pipelineId: 'team',
+    pipelines: [pipeline('team'), pipeline('shared')],
+    refresh: () => lookup.promise,
+  });
+  expect(view.remembered).toEqual(['team']);
+  view.setDenied(true);
+  view.clear();
+  view.read([pipeline('shared')]);
+  expect(view.navigation.lookingUp()).toBe(true);
+  expect(view.forgotten.count).toBe(0);
+  lookup.resolve();
+  await lookup.promise;
+  expect(view.lastOpened()).toBeUndefined();
+  expect(view.remembered).toEqual(['team']);
+});
+
+it('remembers nothing from the list held when access was revoked', () => {
+  const view = customers({
+    denied: false,
+    tab: 'pipeline',
+    pipelineId: 'team',
+    pipelines: [pipeline('team'), pipeline('shared')],
+    known: false,
+  });
+  view.setDenied(true);
+  view.setKnown(true);
+  expect(view.remembered).toEqual([]);
+  view.read([pipeline('shared')]);
+  expect(view.remembered).toEqual([]);
+});
+
+it('keeps a linked pipeline remembered until a list read after its lookup lacks it', async () => {
+  const lookup = Promise.withResolvers<void>();
+  const view = customers({
+    tab: 'pipeline',
+    pipelineId: 'renewals',
+    pipelines: [pipeline('sales')],
+    lastOpened: 'renewals',
+    refresh: () => lookup.promise,
+  });
+  expect(view.navigation.lookingUp()).toBe(true);
+  // A cancelled or failed lookup settles without reading the list.
+  lookup.resolve();
+  await lookup.promise;
+  expect(view.forgotten.count).toBe(0);
+  view.read([pipeline('sales')]);
+  expect(view.lastOpened()).toBeUndefined();
+});
+
+it('keeps the remembered pipeline while the list cannot be read', () => {
+  const view = customers({
+    tab: 'people',
+    pipelines: [pipeline('sales')],
+    lastOpened: 'renewals',
+    error: true,
+  });
+  expect(view.forgotten.count).toBe(0);
+  expect(view.lastOpened()).toBe('renewals');
+});
+
+it('keeps the remembered pipeline while the list is not ready', async () => {
+  const cold = customers({ ready: false, lastOpened: 'renewals' });
+  expect(cold.forgotten.count).toBe(0);
+  cold.read([pipeline('sales'), pipeline('renewals')]);
+  expect(cold.landed).toEqual(['renewals']);
+
+  const reading = Promise.withResolvers<void>();
+  const people = customers({
+    denied: false,
+    tab: 'people',
+    pipelines: [pipeline('sales'), pipeline('renewals')],
+    lastOpened: 'renewals',
+    refresh: () => reading.promise,
+  });
+  people.setDenied(true);
+  // The access change cancels the re-read, then clears the list and reads it.
+  reading.resolve();
+  await reading.promise;
+  people.clear();
+  expect(people.forgotten.count).toBe(0);
+  people.read([pipeline('sales'), pipeline('renewals')]);
+  expect(people.lastOpened()).toBe('renewals');
 });
 
 it('remembers the pipeline shown, including one opened before the person is known', () => {
@@ -174,6 +324,6 @@ it('reads the list again, once, before calling a linked pipeline unavailable', a
   reading.resolve();
   await reading.promise;
   expect(view.navigation.lookingUp()).toBe(false);
-  view.setPipelines([pipeline('sales')]);
+  view.read([pipeline('sales')]);
   expect(view.refreshes.count).toBe(1);
 });

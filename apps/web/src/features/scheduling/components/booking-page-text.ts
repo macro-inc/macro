@@ -49,14 +49,19 @@ export function formatGuestMonth(month: Date): string {
   });
 }
 
-/** Sunday-first one-letter weekday names, for a month grid's heading row. */
-export function guestWeekdayInitials(): string[] {
-  const format = new Intl.DateTimeFormat(formatLocale(), {
+/** Sunday-first weekdays for a month grid's heading row: one letter, and the full name. */
+export function guestWeekdays(): { initial: string; name: string }[] {
+  const initial = new Intl.DateTimeFormat(formatLocale(), {
     timeZone: 'UTC',
     weekday: 'narrow',
   });
+  const name = new Intl.DateTimeFormat(formatLocale(), {
+    timeZone: 'UTC',
+    weekday: 'long',
+  });
   // 2023-01-01 was a Sunday.
-  return Array.from({ length: 7 }, (_, day) =>
-    format.format(new Date(Date.UTC(2023, 0, 1 + day)))
-  );
+  return Array.from({ length: 7 }, (_, day) => {
+    const date = new Date(Date.UTC(2023, 0, 1 + day));
+    return { initial: initial.format(date), name: name.format(date) };
+  });
 }

@@ -2,49 +2,53 @@ mod reference_reconciliation;
 
 use std::collections::HashSet;
 
-use channels::domain::historical::{HistoricalChannel, HistoricalChannelKind};
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
-use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
-use import::{domain::ports::CanonicalImportRepo, outbound::pg_import_repo::PgImportRepo};
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
-use slack_integration::{
-    domain::{
-        importer::targets::{ImportTargets, TargetPlan},
-        models::*,
-        ports::{ExecutionRepo, HistoricalSink, ImportAuthorizer, ImportLedger, ImportRepo},
-    },
-    outbound::{
-        import_ledger::CanonicalImportLedger,
-        pg_slack_import_repo::{PgSlackImportRepo, channel_updates},
-    },
-};
 use sqlx::{Executor, PgPool};
 use uuid::Uuid;
+use {
+    channels_core::historical::HistoricalChannel, channels_core::historical::HistoricalChannelKind,
+};
+use {import_core::ports::CanonicalImportRepo, import_outbound::pg_import_repo::PgImportRepo};
+use {
+    slack_integration_core::importer::targets::ImportTargets,
+    slack_integration_core::importer::targets::TargetPlan, slack_integration_core::models::*,
+    slack_integration_core::ports::ExecutionRepo, slack_integration_core::ports::HistoricalSink,
+    slack_integration_core::ports::ImportAuthorizer, slack_integration_core::ports::ImportLedger,
+    slack_integration_core::ports::ImportRepo,
+    slack_integration_outbound::import_ledger::CanonicalImportLedger,
+    slack_integration_outbound::pg_slack_import_repo::PgSlackImportRepo,
+    slack_integration_outbound::pg_slack_import_repo::channel_updates,
+};
 
 use super::{
     authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink, target_key, target_kind,
 };
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn code_tags_never_create_mentions_and_reference_reads_recheck_access(pool: PgPool) {
     check_read_access_and_mentions(pool, ConversationKind::PrivateChannel).await;
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn dm_reference_disclosure_is_revoked_without_removing_import_provenance(pool: PgPool) {
     check_read_access_and_mentions(pool, ConversationKind::DirectMessage).await;
 }
 
 async fn check_read_access_and_mentions(pool: PgPool, kind: ConversationKind) {
-    use slack_integration::domain::{
-        ports::ReferenceLookup,
-        slack::{mrkdwn::MrkdwnConverter, references::resolve::*, users::UserDirectory},
+    use {
+        slack_integration_core::ports::ReferenceLookup,
+        slack_integration_core::slack::mrkdwn::MrkdwnConverter,
+        slack_integration_core::slack::references::resolve::*,
+        slack_integration_core::slack::users::UserDirectory,
     };
     let team = team(&pool).await;
     let context = claim(&pool, team, kind, 2).await;
     let target = target(&pool, &context).await;
     let directory = UserDirectory::new(
-        serde_json::from_value::<Vec<slack_integration::domain::slack::users::ExportUser>>(
+        serde_json::from_value::<Vec<slack_integration_core::slack::users::ExportUser>>(
             serde_json::json!([
                 {"id": "U1", "profile": {"email": "other@example.com"}}
             ]),
@@ -134,12 +138,13 @@ async fn check_read_access_and_mentions(pool: PgPool, kind: ConversationKind) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn prior_archived_unselected_channels_resolve_but_selected_absent_targets_wait(pool: PgPool) {
-    use slack_integration::domain::slack::{
-        mrkdwn::MrkdwnConverter,
-        references::{ResolvedTarget, resolve::*},
-        users::UserDirectory,
+    use {
+        slack_integration_core::slack::mrkdwn::MrkdwnConverter,
+        slack_integration_core::slack::references::ResolvedTarget,
+        slack_integration_core::slack::references::resolve::*,
+        slack_integration_core::slack::users::UserDirectory,
     };
     let team = team(&pool).await;
     let first =
@@ -403,7 +408,7 @@ async fn counts(pool: &PgPool) -> (i64, i64, i64, i64) {
     (row.messages, row.reactions, row.mappings, row.search)
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn imported_channel_updates_survive_replay_and_stale_acknowledgment(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
@@ -454,7 +459,7 @@ async fn imported_channel_updates_survive_replay_and_stale_acknowledgment(pool: 
     assert_eq!(settled[0].channel_id, plan.channel_id);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn failures_after_each_insert_roll_back_every_batch_effect(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
@@ -509,7 +514,7 @@ async fn failures_after_each_insert_roll_back_every_batch_effect(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn overlapping_jobs_remap_speculative_parents_without_duplicate_reactions(pool: PgPool) {
     let team = team(&pool).await;
     let first = claim(&pool, team, ConversationKind::PublicChannel, 2).await;
@@ -548,7 +553,7 @@ async fn overlapping_jobs_remap_speculative_parents_without_duplicate_reactions(
     assert_eq!(replay, a);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn stale_lease_and_cancellation_keep_committed_search_work(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 2).await;
@@ -604,7 +609,7 @@ async fn stale_lease_and_cancellation_keep_committed_search_work(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn reclaimed_generation_and_admin_revocation_block_writes(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 2).await;
@@ -651,7 +656,7 @@ async fn reclaimed_generation_and_admin_revocation_block_writes(pool: PgPool) {
     assert_eq!(counts(&pool).await, before);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn new_dm_has_exact_pair_and_no_importing_admin(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::DirectMessage, 0).await;
@@ -678,7 +683,7 @@ async fn new_dm_has_exact_pair_and_no_importing_admin(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn stable_reservation_recovers_creation_and_preserves_existing_state(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PrivateChannel, 0).await;
@@ -732,7 +737,7 @@ async fn stable_reservation_recovers_creation_and_preserves_existing_state(pool:
     assert_eq!(progress.conversations[0].warnings.len(), 1);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn private_reuse_requires_management_or_compatible_prior_provenance(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PrivateChannel, 1).await;
@@ -792,12 +797,10 @@ async fn private_reuse_requires_management_or_compatible_prior_provenance(pool: 
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn unrelated_dm_pair_is_not_granted_provenance_and_pair_races_fail_closed(pool: PgPool) {
-    use channels::{
-        domain::{dm::DmPair, historical::DmCreation},
-        outbound::pg_channels_repo::historical::ensure_dm_in,
-    };
+    use channels_outbound::pg_channels_repo::historical::ensure_dm_in;
+    use {channels_core::dm::DmPair, channels_core::historical::DmCreation};
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::DirectMessage, 0).await;
     let mut plan = plan(&pool, &context).await;
@@ -842,11 +845,11 @@ async fn unrelated_dm_pair_is_not_granted_provenance_and_pair_races_fail_closed(
 /// the app, but discovery keeps the stored roster: the removed bot's row still
 /// makes it a group to the importer, so the import reserves its own DM, as it
 /// did before, instead of meeting a bot row it cannot authorize.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn discovery_skips_a_live_dm_a_bot_was_removed_from(pool: PgPool) {
-    use channels::{
-        domain::{dm::DmPair, historical::DmCreation},
-        outbound::pg_channels_repo::historical::ensure_dm_in,
+    use {
+        channels_core::dm::DmPair, channels_core::historical::DmCreation,
+        channels_outbound::pg_channels_repo::historical::ensure_dm_in,
     };
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::DirectMessage, 0).await;

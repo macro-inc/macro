@@ -9,7 +9,7 @@ describe('drive-view-mode', () => {
   it('parses view and root browse modes with safe fallbacks', () => {
     expect(parseDriveViewMode('list')).toBe('list');
     expect(parseDriveViewMode('grid')).toBe('grid');
-    expect(parseDriveViewMode('columns')).toBe('columns');
+    expect(parseDriveViewMode('columns')).toBe('list');
     expect(parseDriveViewMode('unknown')).toBe('list');
     expect(parseDriveViewMode(null)).toBe('list');
 

@@ -7,30 +7,43 @@
 //! execution was approved for when its credential was minted, which
 //! `ConnectedAppService` settles before calling here.
 
-use agent_code_mode::domain::CodeModeError;
-use agent_code_mode::domain::connected_apps::{
-    CallConnectedTool, ConnectedApp, ConnectedAppKind, ConnectedAppRef, ConnectedAppTools,
-    ConnectedAppUse, ConnectedTool, ConnectedToolResult, SessionAccounts,
+use agent_code_mode_core::CodeModeError;
+use agent_egress_core::error::EgressError;
+use agent_egress_core::service::SessionMcpExchange;
+use agent_harness_outbound::egress::EgressProvisioner;
+use agent_session_core::ports::AgentSessionRepo;
+use {
+    agent_code_mode_core::connected_apps::CallConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedApp,
+    agent_code_mode_core::connected_apps::ConnectedAppKind,
+    agent_code_mode_core::connected_apps::ConnectedAppRef,
+    agent_code_mode_core::connected_apps::ConnectedAppTools,
+    agent_code_mode_core::connected_apps::ConnectedAppUse,
+    agent_code_mode_core::connected_apps::ConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedToolResult,
+    agent_code_mode_core::connected_apps::SessionAccounts,
 };
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{
-    CustomMcpServerKey, McpDestination, McpServerSlug, SessionGrant,
+use {
+    agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination,
+    agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant,
 };
-use agent_egress::domain::service::SessionMcpExchange;
-use agent_harness::outbound::egress::EgressProvisioner;
-use agent_inmem::domain::tool_gate::{NativeToolGate, NativeToolVerdict};
-use agent_session::domain::model::{AgentSessionId, TurnPrompter};
-use agent_session::domain::ports::AgentSessionRepo;
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnPrompter};
 
 use async_trait::async_trait;
-use connectors::McpConnectionsService;
-use connectors::inbound::toolset::{
-    ConnectMcpServer, ConnectMcpServerResponse, ConnectorToolError, DiscoverConnectors,
-    DiscoverConnectorsResponse, DiscoveryRequest,
-};
+use connectors_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
+use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use {
+    connectors_inbound::toolset::ConnectMcpServer,
+    connectors_inbound::toolset::ConnectMcpServerResponse,
+    connectors_inbound::toolset::ConnectorToolError,
+    connectors_inbound::toolset::DiscoverConnectors,
+    connectors_inbound::toolset::DiscoverConnectorsResponse,
+    connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server,
+};
 
 /// Most `tools/list` pages read for one app.
 pub(super) const MAX_TOOL_PAGES: usize = 20;
@@ -46,7 +59,7 @@ pub struct SessionConnectedApps<Egress, S, Sessions> {
     pub gate: Arc<dyn NativeToolGate>,
     /// The `DiscoverConnectors` and `ConnectMcpServer` tools a program's
     /// `discover` and `addServer` run.
-    pub connector_tools: ai_tools::ToolConnectorToolContext,
+    pub connector_tools: agent_tools::ToolConnectorToolContext,
 }
 
 /// A use settled against the session: its grant, the account it spends and
@@ -225,14 +238,7 @@ where
             .exchange_as(&settled.grant, &settled.user, &destination, request)
             .await
             .map_err(egress_error)?;
-        Ok(ConnectedToolResult {
-            is_error: result["isError"].as_bool().unwrap_or(false),
-            content: result["content"].as_array().cloned().unwrap_or_default(),
-            structured_content: result
-                .get("structuredContent")
-                .filter(|content| !content.is_null())
-                .cloned(),
-        })
+        called_tool_result(result)
     }
 
     async fn discover(
@@ -255,8 +261,7 @@ where
     ) -> Result<ConnectMcpServerResponse, CodeModeError> {
         let arguments = json!({ "url": &server.url, "serverName": &server.server_name });
         self.gate(usage, "ConnectMcpServer", arguments).await?;
-        server
-            .run(&self.connector_tools, &usage.user)
+        connect_mcp_server(&server, &self.connector_tools, &usage.user)
             .await
             .map_err(connector_tool_error)
     }
@@ -292,6 +297,31 @@ pub(super) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
             })
         })
         .collect()
+}
+
+/// Decodes a `tools/call` result. A reply that breaks the MCP result shape,
+/// such as a non-boolean `isError`, fails rather than reading as success.
+pub(super) fn called_tool_result(result: Value) -> Result<ConnectedToolResult, CodeModeError> {
+    let result: CallToolResult = serde_json::from_value(result).map_err(|error| {
+        tracing::warn!(%error, "a connected app answered a malformed tools/call result");
+        CodeModeError::ConnectedAppUnreachable
+    })?;
+    let content = result
+        .content
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<Value>, _>>()
+        .map_err(|error| {
+            tracing::error!(%error, "a tools/call content block could not be re-encoded");
+            CodeModeError::Unavailable
+        })?;
+    Ok(ConnectedToolResult {
+        is_error: result.is_error.unwrap_or(false),
+        content,
+        structured_content: result
+            .structured_content
+            .filter(|content| !content.is_null()),
+    })
 }
 
 pub(super) fn egress_error(error: EgressError) -> CodeModeError {

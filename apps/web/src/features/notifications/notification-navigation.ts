@@ -10,6 +10,7 @@ import {
   getChannelParams,
   navigateToChannelMessage,
 } from '@block-channel/utils/link';
+import { markdownCommentRoute } from '@block-md/markdown-route';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import type {
@@ -137,12 +138,22 @@ function openSplitIfNotOpen(
     existing.activate();
     options.onApplied?.();
   } else {
-    const content = contentReference(type, id);
-    openContent(
-      layoutManager,
-      options.state ? { ...content, state: options.state } : content,
-      options
-    );
+    let content = contentReference(type, id);
+    if (options.state) content = { ...content, state: options.state };
+    // A touch page takes a markdown document's comment from its route; it has
+    // no handle to send the comment to yet.
+    const commentRoute = isTouchDevice()
+      ? markdownCommentRoute({ type, id, params: options.params })
+      : undefined;
+    if (commentRoute) {
+      openContent(
+        layoutManager,
+        { ...content, entryMetadata: { search: commentRoute } },
+        options
+      );
+      return;
+    }
+    openContent(layoutManager, content, options);
   }
   if (options.params && type !== 'component') {
     goToLocationInSplit(layoutManager, type, id, options.params).catch(

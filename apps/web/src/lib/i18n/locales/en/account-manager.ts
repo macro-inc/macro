@@ -63,6 +63,5 @@ export default {
   revokeTitle: 'Revoke account manager',
   revokeConfirm:
     '{{name}} will lose access to your account immediately. Anything it already created stays.',
-  revoked: 'Access revoked',
   revokeFailed: 'Couldn’t revoke access',
 };

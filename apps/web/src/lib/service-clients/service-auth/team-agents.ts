@@ -9,9 +9,6 @@ import type {
   CreateTeamAgent,
   TeamAgent,
   TeamAgentCosts,
-  TeamAgentMail,
-  TeamAgentMailbox,
-  TeamAgentMailPage,
   TeamAgents,
   UpdateTeamAgent,
 } from './generated/schemas';
@@ -25,14 +22,12 @@ export type {
   CreateTeamAgent,
   TeamAgent,
   TeamAgentActivity,
+  TeamAgentActivityPush,
   TeamAgentCostDay,
   TeamAgentCosts,
-  TeamAgentMail,
-  TeamAgentMailbox,
-  TeamAgentMailPage,
-  TeamAgentMailSummary,
   TeamAgentStatus,
   TeamAgents,
+  TeamAgentTasksChangedPush,
   UpdateTeamAgent,
 } from './generated/schemas';
 
@@ -116,8 +111,6 @@ async function updateError(
 
 const voiceUrl = (agentUserId: string) =>
   `${base}/${encodeURIComponent(agentUserId)}/voice`;
-const mailboxUrl = (agentUserId: string) =>
-  `${base}/${encodeURIComponent(agentUserId)}/mailbox`;
 
 /** The caller's current team's agent teammates. Writes need team admin. */
 export const teamAgentsClient = {
@@ -169,25 +162,6 @@ export const teamAgentsClient = {
       body: JSON.stringify(voice),
       errorResponseHandler: setVoiceError,
     }),
-  /**
-   * The agent's mailbox address, read-only, for its team's owner and admins;
-   * `address` is null until the agent first uses mail.
-   */
-  mailbox: (agentUserId: string) =>
-    fetchWithToken<TeamAgentMailbox>(mailboxUrl(agentUserId)),
-  /** A page of the agent's mail, newest first. */
-  mail: (agentUserId: string, cursor?: string) => {
-    const query = new URLSearchParams({ limit: '20' });
-    if (cursor) query.set('cursor', cursor);
-    return fetchWithToken<TeamAgentMailPage>(
-      `${mailboxUrl(agentUserId)}/messages?${query}`
-    );
-  },
-  /** One message of the agent's mail, its body included. */
-  mailMessage: (agentUserId: string, messageId: string) =>
-    fetchWithToken<TeamAgentMail>(
-      `${mailboxUrl(agentUserId)}/messages/${encodeURIComponent(messageId)}`
-    ),
   /** What the agent cost in `month` (`YYYY-MM`, UTC), day by day. */
   costs: (agentUserId: string, month: string) =>
     fetchWithToken<TeamAgentCosts>(

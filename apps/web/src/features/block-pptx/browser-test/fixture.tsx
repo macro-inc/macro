@@ -3,26 +3,51 @@
  * no authentication, routes, or document storage. Saving keeps the bytes in
  * memory; `window.pptxFixture` exposes them to tests, and `externalEdit`
  * stands in for an edit saved elsewhere (an AI tool call) by applying
- * operations to the stored copy with a second engine instance.
+ * operations to the stored copy with a second engine instance. With
+ * `?collab`, the deck opens over shared maps on a local Loro document, as the
+ * app opens it (its undo history included), without a sync service.
  */
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { createGoogleFontSource } from '@core/fonts/google-source';
+import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   CollabEntries,
+  CollabFormat,
+  DeckOutline,
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
-import { createSignal, For, Show } from 'solid-js';
+import { Dialog } from '@ui/components/Dialog';
+import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
+import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import {
+  DesktopEditorLayout,
+  EditorLayoutContext,
+} from '../components/editor-layout';
+import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
   type PresentationEngine,
   type PresentationPeer,
 } from '../context/pptx-editor-context';
-import { openWorkerPresentation } from '../queries/presentation-engine';
+import { PPTX_TEXT } from '../core/collab-entries';
+import { createPanesAsSheets } from '../primitives/create-panes-as-sheets';
+import {
+  buildPresentationSeed,
+  openCollaborativePresentation,
+  openWorkerPresentation,
+} from '../queries/presentation-engine';
+import { PhoneEditorLayout } from '../views/mobile/editor-layout';
+import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
+import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
 
 declare const __PPTX_CORPUS_URL__: string;
@@ -42,30 +67,109 @@ const DECKS: Record<string, string> = {
 
 declare global {
   interface Window {
+    /** Engine timings through the worker (`pptx-perf.browser.bench.ts`). */
+    pptxBench: (path: string, options: BenchOptions) => Promise<BenchTiming>;
     pptxFixture: {
       /** Bytes of the last save, or null. */
       saved: () => Uint8Array | null;
       saves: () => number;
+      /** Every slide render the editor asked for, finished, in order. */
+      renders: () => RenderRecord[];
       engine: () => PresentationEngine | undefined;
       errors: () => string[];
       notices: () => string[];
-      /** Applies `ops` to the stored copy as another client would, then announces it. */
-      externalEdit: (ops: EditOp[]) => Promise<EditResult>;
+      /**
+       * Applies `ops` to the stored copy as another client would, then
+       * announces it (unless `announce` is false); in collaboration mode it
+       * stores a version and tells nobody, as an agent's edit does.
+       */
+      externalEdit: (
+        ops: EditOp[],
+        options?: { announce?: boolean }
+      ) => Promise<EditResult>;
+      /** The stored copy's outline (single-user mode). */
+      storedOutline: () => Promise<DeckOutline>;
+      /** `?collab`: each shared text's plain text, by key. */
+      sharedTexts?: () => Record<string, string>;
+      /**
+       * `?collab`: another peer inserts `text` at `at` of a shared text
+       * (UTF-16 units; `end`: before its last paragraph end), and the
+       * change arrives in the editor's document.
+       */
+      remoteInsert?: (key: string, at: number | 'end', text: string) => void;
+      /**
+       * Opens a dialog that plays the shared desktop open animation (the
+       * editor's own dialogs open without one), as the app's animated
+       * dialogs do.
+       */
+      openAnimatedDialog?: () => void;
       /** Collaboration mode: the shared document and presence. */
       collab?: {
         status: () => string;
         peers: () => PresentationPeer[];
         ready: () => boolean;
         entries: () => CollabEntries;
+        /** The latest stored version's outline (with a `files` store). */
+        storedOutline: () => Promise<DeckOutline>;
       };
     };
   }
 }
 
+/**
+ * The app's collaborative engine over a document no one else shares, in the
+ * layout `format` names.
+ */
+async function openLocalCollab(bytes: ArrayBuffer, format: CollabFormat) {
+  const doc = new LoroDoc();
+  // One stored version, the one opened.
+  const stored = { bytes: bytes.slice(0), version: 1 };
+  doc.import(await buildPresentationSeed(stored, () => new LoroDoc(), format));
+  const engine = await openCollaborativePresentation(doc, {
+    stored,
+    fetchVersion: async () => bytes.slice(0),
+  });
+  return { engine, doc };
+}
+
+/** A shared text's rich text, or an error naming what's missing. */
+function sharedText(doc: LoroDoc, key: string): LoroText {
+  const map = doc.getMap(PPTX_TEXT).get(key);
+  const text = map instanceof LoroMap ? map.get('t') : undefined;
+  if (!(text instanceof LoroText)) throw new Error(`No shared text ${key}.`);
+  return text;
+}
+
+/** A slide render: which slide, how wide, and when it finished (ms). */
+interface RenderRecord {
+  index: number;
+  width: number;
+  done: number;
+}
+
+/** `engine` with each finished `render` appended to `log`. */
+function logRenders(
+  engine: PresentationEngine,
+  log: RenderRecord[]
+): PresentationEngine {
+  return {
+    ...engine,
+    render: async (index, width) => {
+      const bitmap = await engine.render(index, width);
+      log.push({ index, width, done: performance.now() });
+      return bitmap;
+    },
+  };
+}
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
+  const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
+  const collab = params.has('collab');
+  // `?collab=2`: the shared texts layout (format 2).
+  const collabFormat: CollabFormat = params.get('collab') === '2' ? 2 : 1;
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [error, setError] = createSignal<string>();
   const [name, setName] = createSignal('Presentation.pptx');
@@ -73,11 +177,17 @@ function Fixture() {
   const [saves, setSaves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
-  /** The "server" copy: what was opened, then each save. */
+  const [animatedDialog, setAnimatedDialog] = createSignal(false);
+  const renders: RenderRecord[] = [];
+  /** The "server" copy: what was opened, then each save, and its version. */
   let stored: Uint8Array = new Uint8Array();
+  let version = 1;
   const watchers = new Set<() => void>();
 
-  async function externalEdit(ops: EditOp[]): Promise<EditResult> {
+  async function externalEdit(
+    ops: EditOp[],
+    { announce = true }: { announce?: boolean } = {}
+  ): Promise<EditResult> {
     const other = await openWorkerPresentation(
       stored.slice().buffer as ArrayBuffer
     );
@@ -85,12 +195,15 @@ function Fixture() {
       const { result } = await other.apply(ops);
       if (!result) throw new Error('The edit was refused.');
       stored = await other.save();
-      for (const watcher of watchers) watcher();
+      version++;
+      if (announce) for (const watcher of watchers) watcher();
       return result;
     } finally {
       other.close();
     }
   }
+
+  window.pptxBench = (path, options) => benchDeck(CORPUS + path, options);
 
   window.pptxFixture = {
     saved,
@@ -99,6 +212,18 @@ function Fixture() {
     errors,
     notices,
     externalEdit,
+    storedOutline: async () => {
+      const copy = await openWorkerPresentation(
+        stored.slice().buffer as ArrayBuffer
+      );
+      try {
+        return await copy.outline();
+      } finally {
+        copy.close();
+      }
+    },
+    renders: () => renders,
+    openAnimatedDialog: () => setAnimatedDialog(true),
   };
 
   const showError = (e: unknown) =>
@@ -110,8 +235,31 @@ function Fixture() {
     setError(undefined);
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
+    version = 1;
     try {
-      setEngine(await openWorkerPresentation(bytes));
+      if (!collab) {
+        setEngine(logRenders(await openWorkerPresentation(bytes), renders));
+        return;
+      }
+      const { engine: opened, doc } = await openLocalCollab(
+        bytes,
+        collabFormat
+      );
+      window.pptxFixture.sharedTexts = () =>
+        Object.fromEntries(
+          doc
+            .getMap(PPTX_TEXT)
+            .keys()
+            .map((key) => [key, sharedText(doc, key).toString()])
+        );
+      window.pptxFixture.remoteInsert = (key, at, text) => {
+        const peer = doc.fork();
+        const shared = sharedText(peer, key);
+        shared.insert(at === 'end' ? shared.length - 1 : at, text);
+        peer.commit();
+        doc.import(peer.export({ mode: 'update', from: doc.oplogVersion() }));
+      };
+      setEngine(logRenders(opened, renders));
     } catch (e) {
       showError(e);
     }
@@ -125,17 +273,22 @@ function Fixture() {
     );
   }
 
+  // `?bench` opens nothing: an editor's renders would share the bench's worker.
   const initial = params.get('deck') ?? DECKS['Kitchen sink (financial)'];
-  openCorpus(initial).catch(showError);
+  if (!params.has('bench')) openCorpus(initial).catch(showError);
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
-    persist: async (bytes) => {
+    persist: async (bytes, expectedVersion) => {
       await new Promise((r) => setTimeout(r, 150));
+      if (expectedVersion !== version) return { conflict: version };
       stored = bytes.slice();
+      version++;
       setSaved(bytes);
       setSaves((n) => n + 1);
+      return { saved: version };
     },
+    storedVersion: version,
     canEdit: () => !readonly,
     fileName: name,
     download: (bytes, fileName) => {
@@ -148,13 +301,21 @@ function Fixture() {
     },
     notifyError: (message) => setErrors((list) => [...list, message]),
     notifyInfo: (message) => setNotices((list) => [...list, message]),
+    notifyWarning: (message) => setNotices((list) => [...list, message]),
     watchStoredFile: (onChange) => {
       watchers.add(onChange);
       return () => watchers.delete(onChange);
     },
-    fetchLatest: async () => stored.slice().buffer as ArrayBuffer,
+    fetchLatest: async () => ({
+      bytes: stored.slice().buffer as ArrayBuffer,
+      version,
+    }),
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
+    // Downloads from Google Fonts only when asked, so regressions stay offline.
+    googleFonts: params.has('googleFonts')
+      ? createGoogleFontSource()
+      : undefined,
   });
 
   return (
@@ -209,30 +370,86 @@ function Fixture() {
         <Show when={error()}>
           <div class="p-6 text-failure">{error()}</div>
         </Show>
-        <Show when={engine()} keyed>
+        <Show
+          when={engine()}
+          keyed
+          fallback={
+            <Show when={!error()}>
+              <PptxSkeleton />
+            </Show>
+          }
+        >
           {(e) => (
-            <PptxEditorProvider context={context(e)}>
-              <PptxEditor />
-            </PptxEditorProvider>
+            <PaneFrameContext.Provider
+              value={() =>
+                params.has('phone') || panesAsSheets()
+                  ? SheetPaneFrame
+                  : SidePaneFrame
+              }
+            >
+              <EditorLayoutContext.Provider
+                value={
+                  params.has('phone') ? PhoneEditorLayout : DesktopEditorLayout
+                }
+              >
+                <PptxEditorProvider context={context(e)}>
+                  <PptxEditor />
+                </PptxEditorProvider>
+              </EditorLayoutContext.Provider>
+            </PaneFrameContext.Provider>
           )}
         </Show>
       </main>
+      <Dialog
+        open={animatedDialog()}
+        onOpenChange={setAnimatedDialog}
+        animate
+        aria-label="Animated dialog"
+      >
+        <button type="button">Close me</button>
+      </Dialog>
+    </div>
+  );
+}
+
+/**
+ * The app's hotkey root and global scope, as `Root` and `Layout` mount them;
+ * like the app's, the root stays off on touch devices.
+ */
+function HotkeyHost(props: { children: JSX.Element }) {
+  useHotKeyRoot();
+  return (
+    <div class="contents" ref={(el) => attachGlobalDOMScope(el)}>
+      {props.children}
     </div>
   );
 }
 
 const params = new URLSearchParams(location.search);
+// As the app's boot does, so `touch:` styles apply under touch emulation.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
+// The app mounts blocks under split-layout's Suspense; a resource the
+// editor reads while it loads would replace the whole block with nothing.
 render(
-  () =>
-    params.has('socket') ? (
-      <CollabFixture
-        params={params}
-        deckUrl={
-          CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
-        }
-      />
-    ) : (
-      <Fixture />
-    ),
+  () => (
+    <HotkeyHost>
+      <Suspense>
+        {params.has('socket') ? (
+          <CollabFixture
+            params={params}
+            deckUrl={
+              CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
+            }
+          />
+        ) : (
+          <Fixture />
+        )}
+      </Suspense>
+    </HotkeyHost>
+  ),
   document.getElementById('root')!
 );

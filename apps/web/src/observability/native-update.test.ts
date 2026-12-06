@@ -177,6 +177,18 @@ it('keeps up-to-date checks free of version targets and failures', () => {
   });
 });
 
+it('reports a feed without this platform as a check, not a failure', () => {
+  reportNativeUpdate(report({ kind: 'platform_missing' }));
+  const [check] = telemetry.spans;
+  expect(telemetry.spans).toHaveLength(1);
+  expect(check?.name).toBe('native.update.check');
+  expect(check?.error).not.toHaveBeenCalled();
+  expect(telemetry.track).toHaveBeenCalledWith(
+    NATIVE_UPDATE_EVENT,
+    expect.objectContaining({ native_update_outcome: 'platform_missing' })
+  );
+});
+
 it('reports an update this OS cannot run as a check with its minimum', () => {
   reportNativeUpdate(
     report({

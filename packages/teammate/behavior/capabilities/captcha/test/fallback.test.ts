@@ -171,6 +171,11 @@ const solveWithFallback = async (
     runtime: async () => runtime,
     agentDirectory: join(directory, 'pi'),
     skills: [],
+    time: {
+      now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+      ownerZone: async () => undefined,
+      askOwner: false,
+    },
   });
   const spent: object[] = [];
   const run = sideRuns({
@@ -227,6 +232,7 @@ const solveWithFallback = async (
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
+          ownerPollMs: 50,
           fallback: {
             role: 'vision',
             timeoutMs: 60_000,
@@ -258,6 +264,7 @@ const solveWithFallback = async (
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
         busy: unmarked,
+        exit: async () => 'residential',
         askTakeOver: async () => undefined,
         tries: fileTries({
           disk: memoryDisk(),

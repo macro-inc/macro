@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use agent_harness::testing::helpers::containers::ContainerMock;
+use agent_harness_core::testing::helpers::containers::ContainerMock;
 use uuid::Uuid;
 
 use super::*;
@@ -61,9 +61,9 @@ impl RuntimeConnections for Offline {
         &self,
         _bot: BotId,
         _session: &SessionId,
-    ) -> Option<agent_runtime_protocol::domain::credential::PresentedCredential> {
+    ) -> Option<agent_runtime_protocol_core::credential::PresentedCredential> {
         self.harness
-            .map(|_| agent_runtime_protocol::domain::credential::PresentedCredential::new("held"))
+            .map(|_| agent_runtime_protocol_core::credential::PresentedCredential::new("held"))
     }
 
     async fn sessions_on_harness(
@@ -158,7 +158,7 @@ async fn the_running_agents_credential_is_asked_of_the_runtime_without_waking_an
     assert_eq!(
         presented
             .as_ref()
-            .map(agent_runtime_protocol::domain::credential::PresentedCredential::expose),
+            .map(agent_runtime_protocol_core::credential::PresentedCredential::expose),
         Some("held")
     );
     assert!(waker.asked.lock().unwrap().is_empty());

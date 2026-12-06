@@ -4,7 +4,7 @@ How Macro computers work: hosted VMs a team gets, each running macrod so it
 shows up in Settings → Runtimes like a paired machine. Computers are free for
 teams on a paid plan: nothing charges or bills a computer, and it stays until
 the team releases it or removes the agent teammate it was bought for. The code lives in
-`crates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
+`crates/ai/teammates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
 Their isolation and threat model is in
@@ -23,19 +23,19 @@ Their isolation and threat model is in
   `hosted_runtime.state` (`state.phase.phase`). The host is a column and a
   `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
-  host): it paged, and `OperatorRetry` (the harness's
-  `POST /internal/computers/{id}/retry`) restarts it; one that gave up only because its agent
+  host): it paged, and `OperatorRetry` (the control plane's
+  `computers retry`) restarts it; one that gave up only because its agent
   never reported online, with macrod still connected, is `Running` again at once,
   with the agent handed over anew on that connection. A give-up stops
   nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
-  macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
+  its daemon connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
-  with its failure cleared. `Create`, `SetupExhausted`, `AgentUnsupported`
+  with its failure cleared. `Create`, `SetupExhausted`
   and `HostLost` wait for a retry. A give-up leaves
-  `macrod_connected` as observed.
+  `daemon_connected` as observed.
 - The team sees `ComputerStatusKind::Unhealthy` for a computer past its
-  first connection that is `Running` with macrod missing at one or more
-  `MACROD_GRACE` checks (`macrod_misses >= 1`, so a reconnect flap stays
+  first connection that is `Running` with its daemon missing at one or more
+  `DAEMON_GRACE` checks (`daemon_misses >= 1`, so a reconnect flap stays
   Ready; never while hibernated), `Crashed` with a restart scheduled, or
   `Booting` again after a crash inside `CRASH_WINDOW` or with a missed check
   (a retry boot, or a power-on or move with no recent crash, reads
@@ -98,7 +98,7 @@ require Docker memory for Docker, and the client certificate and key every
 Firecracker host agent trusts for Firecracker (each host's endpoint and pinned
 certificate are on its `hosted_runtime_host` row).
 See [the required variable list](../development/running-locally.md#macro-computers).
-Keep the lifecycle timings (`MACROD_GRACE`, `RESERVATION_TTL`, leases, polling)
+Keep the lifecycle timings (`DAEMON_GRACE`, `RESERVATION_TTL`, leases, polling)
 as named policy constants. Every backoff goes through
 `lifecycle::backoff(Backoff, attempt)` on tokio-retry's `ExponentialBackoff`
 (`CAPACITY_BACKOFF`, `RESTART_BACKOFF`, `AGENT_UNDO_BACKOFF`, the operator's
@@ -233,12 +233,26 @@ attempt, so a busy database never fails a computer or abandons an effect.
   An agent teammate's computer also wakes for what the teammate must hear
   about: a message that mentions it, a direct message to it, or a reply in a
   thread it posted in (the harness's `agent-teammate-wake` consumer of
-  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
-  internal `POST /internal/computers/agents/{user_id}/wake`
-  (`computer_wake_client`); and its own schedules, which the pass wakes
-  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
-  it missed once its streams reopen, and a one-off reminder that came due
-  while it slept fires late instead of being dropped.
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail; and its own
+  schedules, which the pass wakes within `SCHEDULE_LEAD` of `next_wake_at`.
+  The teammate catches up on what it missed once its streams reopen, and a
+  one-off reminder that came due while it slept fires late instead of being
+  dropped.
+  These sources are moving, one per change, to one per-agent event log
+  (`crates/ai/teammates/teammate_events`; mail is on it): a producer emits a
+  `TeammateEvent` in the transaction that changes its own state, and a kind
+  that wakes asks for the wake in that same transaction (`hosted_runtimes`'
+  `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
+  records it, and the teammate catches its mailbox up for each one. DMs and
+  mentions still wake through the consumer above, and the internal
+  `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
+  stays until they move. The computer pulls the log by cursor with `GET
+  /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
+  the log's commit `LISTEN`) and acks it with `POST
+  /computers/agents/me/events/ack`. A wake request keeps its first asker's
+  cause and traceparent (`wake_requested_cause`, `_traceparent`), and the
+  pass's `computer.overcommit.wake` span records the cause and joins that
+  trace.
   Wakes are admitted like starts and run through a per-host queue
   `max_concurrent_starts` wide; refused ones stay requested and the pass
   retries them, longest waiting first. The host agent does the rest on its
@@ -352,21 +366,23 @@ attempt, so a busy database never fails a computer or abandons an effect.
   `image_upgrade::new_computer_shapes` (the computer spec's) and, for an
   upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
   it, and stages on every admitting Firecracker host; the goldens pass
-  (`operator::goldens`, every 60 s) keeps the configured images' goldens
+  (`operator::goldens`, every 60 s) keeps the goldens of the images new computers boot
   ready on every admitting Firecracker host. Placement does not yet look at
   goldens.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
-  `macro-box:<tag>` on Docker); `COMPUTERS_IMAGE` names the one new computers
-  get, `COMPUTERS_AGENT_IMAGE` the agent-mode build of the same guest
-  (`macro-box-agent/<version>`, `macro-box-agent:<tag>`) for agent teammates'
-  computers. Both are required; there is no fallback to the regular image.
-  Fleets hold them as `image::GuestImages` and pick with
-  `GuestImages::for_enrollment`: the agent image when the enrollment carries
-  an agent, so a recreated agent computer stays on it. An existing guest
+  `macro-box:<tag>` on Docker), in two families: regular computers and agent
+  teammates' (`macro-box-agent/<version>`). On Firecracker, each family's
+  desired image (`desired_image`, set through the control plane's `images`
+  area once its release is staged) is what a new computer of the family
+  boots, and the image convergence pass upgrades running ones onto it
+  (`hosted_runtimes::domain::image_admin`). A local Docker fleet boots its
+  configured `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` tags. Both reach
+  the operator as `image::NewComputerImages`, which picks by the computer's
+  role, so a recreated agent computer stays an agent one; a family without
+  a desired image fails the create rather than fall back. An existing guest
   keeps the image it records. `hosted_runtime.image` records the image each computer was created
   from (`Fleet::create` returns it, stamped as `user.macro.image` /
-  `macro.image` on the guest). Updating running computers to a new image is
-  not built yet; it will be a fleet-wide rollout, not a per-computer API.
+  `macro.image` on the guest).
 - **Enrollment**: `Enrollment { computer_id, generation, pairing_id, device_secret, name, deployment, traceparent }`
   is the one-time `user.macro.enrollment` JSON or Docker file. `deployment`
   (agent harness, document storage, app and egress URLs) comes from the
@@ -416,14 +432,12 @@ attempt, so a busy database never fails a computer or abandons an effect.
   to the agent's inviter by the agent's name, but only when it failed: macrod
   connecting doesn't start the agent, so "<name> is ready" is sent by the auth
   service when the agent first reports online (`POST /team_agents/me/online`,
-  `crates/team_agents/AGENTS.md`), under the same notification id.
+  `crates/ai/teammates/team_agents/AGENTS.md`), under the same notification id.
 - **Failed first start**: the first start lasts until setup completes and,
   for an agent teammate's computer, until the agent reports online
   (`awaiting_agent`; the report applies `AgentOnline`, and an
-  `AgentStartDue` timer `AGENT_START_DEADLINE` (3 min) after macrod connects
-  fails it with `Failure::AgentNotStarted`; a macrod that dials without the
-  `apply-agent` in its `x-macro-runtime-accepts` dial header fails it at once
-  with `Failure::AgentUnsupported`). A lost host is no strike: a
+  `AgentStartDue` timer `AGENT_START_DEADLINE` (3 min) after its guest daemon
+  connects fails it with `Failure::AgentNotStarted`). A lost host is no strike: a
   host outage must not release every computer setting up on it. The first
   give-up in it waits for a team retry on the same computer,
   unless the agent then reports online after all, which recovers it. The second
@@ -443,15 +457,21 @@ linked to an agent account (`hosted_runtime.agent_user_id`, one computer per
 agent); `ComputerAgents` reads the link. hosted_runtimes knows nothing else about
 the agent: its enrollment names only `role: agent` (`ComputerRole`, which
 picks the guest image and what the guest grants its user) and carries no
-credential. When macrod connects while the agent hasn't reported online, the
-lifecycle queues `Effect::DeliverAgent` (and the `AgentStartDue` deadline);
-the operator publishes `{harness, computer, generation}` (plus trace context)
-on the runtime bus via `Harnesses::deliver_agent`, and only the replica
-holding macrod's socket issues the agent's environment through its
-`AgentEnrollmentSource` (team_agents' `issue_enrollment`, which rotates the
-agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`,
-with the setup `traceparent` the agent's start joins.
-Each macrod connection hands it over again until the agent reports online.
+credential. It runs no macrod: its presence is the teammate guest daemon's
+socket (`GuestConnected`, `GuestDisconnected`; `docs/design/teammates-control-plane.md`,
+"The teammate guest daemon"). When the daemon connects while the agent hasn't
+reported online, the lifecycle queues `Effect::DeliverAgent` (and the
+`AgentStartDue` deadline); the operator publishes `{computer, generation}`
+(plus trace context) on the runtime bus via `Harnesses::deliver_agent`, and
+only the replica holding the daemon's socket issues the agent's environment
+through its `AgentEnrollmentSource` (team_agents' `issue_enrollment`, which
+rotates the agent's key) and sends it as `agent.deliver`, after
+`runtime.install` of the desired runtime when the guest has none.
+Each connection hands it over again until the agent reports online.
+After that, only an operator's redelivery (`hosted_runtimes_core::agent_redelivery`,
+`teammates_admin computers redeliver`) hands a running agent its environment
+again, issued with team_agents' `redeliver_enrollment`, which keeps the
+agent's previous key until it reports online with the new one.
 team_agents reads an agent computer's roster state with
 `ComputerService::status_for_roster` (answered on a detached fleet too) and
 releases it with `request_release` when the agent is removed: normal release
@@ -537,7 +557,7 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   `generation` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
 - `Enrollment.traceparent` carries the setup context to macrod; see
-  `crates/coding_agent_worker/AGENTS.md`.
+  `crates/ai/teammates/macrod/AGENTS.md`.
 - Fleet work and agents work emit one span per claimed effect, with errors
   marked even when retry scheduling succeeds.
 - Metrics: `computer.setup.phase.duration` (seconds, by `phase`),

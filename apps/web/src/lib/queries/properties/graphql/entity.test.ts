@@ -1,8 +1,11 @@
+import { enableWholeDayDates } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { buildDueDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import { cacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import type { MutationSettlement } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import type { TraceContext } from '@macro-inc/observability';
 import type { Property } from '@property/types';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -26,7 +29,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
-import { filter, makeSubject, mergeMap, pipe } from 'wonka';
+import { filter, fromValue, makeSubject, mergeMap, pipe } from 'wonka';
 
 const graphqlClientState = vi.hoisted(() => ({
   current: undefined as Client | undefined,
@@ -314,6 +317,77 @@ describe('GraphQL entity property mutations', () => {
       },
       {}
     );
+  });
+
+  it('sends a whole-day date as its UTC day with the writer zone only while whole days are on', async () => {
+    const systemTimeZone = process.env.TZ;
+    const flagOverride = enableWholeDayDates.override;
+    process.env.TZ = 'America/Los_Angeles';
+    const sent: { value: unknown; timeZone?: string }[] = [];
+    const exchange: Exchange = () => (operations) =>
+      pipe(
+        operations,
+        filter((operation) => operation.kind === 'mutation'),
+        mergeMap((operation) => {
+          const input = operation.variables?.input;
+          sent.push({ value: input?.value, timeZone: input?.timeZone });
+          return fromValue<OperationResult>({
+            operation,
+            data: { setEntityProperty: { id: 'assignment-1' } },
+            stale: false,
+            hasNext: false,
+          });
+        })
+      );
+    graphqlClientState.current = createClient({
+      url: 'http://test.invalid/graphql',
+      exchanges: [exchange],
+    });
+    let save!: ReturnType<typeof createGraphqlBulkSaveEntityPropertiesMutation>;
+    createRoot((rootDispose) => {
+      dispose = rootDispose;
+      save = createGraphqlBulkSaveEntityPropertiesMutation();
+    });
+    const saveDueDate = (value: Date) =>
+      save.mutateAsync({
+        properties: [
+          {
+            entityType: 'DOCUMENT',
+            entityId: 'task-1',
+            property: {
+              id: 'due-date',
+              displayName: 'Due date',
+              valueType: 'DATE',
+              isMultiSelect: false,
+              isMetadata: false,
+              isSystem: true,
+              owner: { scope: 'user', user_id: 'macro|viewer@example.com' },
+              createdAt: new Date(0),
+              updatedAt: new Date(0),
+            },
+            apiValues: { valueType: 'DATE', value },
+          },
+        ],
+      });
+
+    try {
+      const endOfDecember5 = new Date(2026, 11, 5, 23, 59, 59, 999);
+      enableWholeDayDates.override = false;
+      await saveDueDate(endOfDecember5);
+      enableWholeDayDates.override = true;
+      await saveDueDate(endOfDecember5);
+
+      expect(sent).toEqual([
+        { value: { date: '2026-12-06T07:59:59.999Z' } },
+        {
+          value: { date: '2026-12-05T00:00:00.000Z' },
+          timeZone: 'America/Los_Angeles',
+        },
+      ]);
+    } finally {
+      process.env.TZ = systemTimeZone;
+      enableWholeDayDates.override = flagOverride;
+    }
   });
 
   it('holds a save of a property until an add of it has been answered', async () => {
@@ -822,6 +896,52 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
 
     expect(mutation).not.toHaveBeenCalled();
     expect(onAccepted).not.toHaveBeenCalled();
+  });
+
+  it('preserves the caller trace through asynchronous optimistic property preparation', async () => {
+    const parents: Array<TraceContext | undefined> = [];
+    const trace: TraceContext = { run: (work) => work() };
+    const exchange: Exchange = () => (operations$) =>
+      pipe(
+        operations$,
+        filter((operation) => operation.kind === 'mutation'),
+        mergeMap((operation) => {
+          parents.push(operation.context[TRACE_PARENT_CONTEXT_KEY]);
+          return fromValue({
+            operation,
+            data: { setEntityProperty: { id: 'assignment' } },
+            stale: false,
+            hasNext: false,
+          });
+        })
+      );
+    graphqlClientState.current = createClient({
+      url: 'https://example.test/graphql',
+      exchanges: [exchange],
+    });
+    const save = createRoot((rootDispose) => {
+      dispose = rootDispose;
+      return createGraphqlBulkSaveEntityPropertiesMutation();
+    });
+    await save.mutateAsync(
+      {
+        properties: [
+          {
+            entityId: 'task-1',
+            entityType: 'TASK',
+            property: buildDueDateDefaultProperty(),
+            apiValues: {
+              valueType: 'DATE',
+              value: new Date('2030-01-03T19:30:00Z'),
+              hasTime: true,
+            },
+          },
+        ],
+      },
+      { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } }
+    );
+    expect(parents).toEqual([trace]);
+    expect(save.isPending).toBe(false);
   });
 
   it('installs every bulk layer before the first HTTP result, while retaining enqueue order', async () => {
@@ -1549,3 +1669,5 @@ it('sends a date with its time of day as dateWithTime and a whole day as date', 
     })
   ).toEqual({ date: '2026-11-26T05:00:00.000Z' });
 });
+
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';

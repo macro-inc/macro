@@ -204,14 +204,14 @@ inbox.
 
 A stack whose environment names no real Google OAuth client (`--no-doppler`
 without Google keys in `--env-file`) starts the Gmail emulator
-(`crates/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
+(`crates/testing/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
 and `google_gmail` identity providers and the services' Google URLs
 (`OVERRIDE_GMAIL_API_URL`, `OVERRIDE_GOOGLE_OAUTH_TOKEN_URL` and the rest, in
 `xtask_local`'s `google_emulator.rs`) point at it. Nothing talks to Google.
 
 - **Continue with Google** opens the emulator's page in place of Google's. Pick
   one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/gmail_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/gmail_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account and connects that user's mailbox.
 - **Connect another account** in Email, and the email steps of onboarding, open
   the same page; pick another seeded user to add their mailbox.
@@ -243,7 +243,7 @@ With real Google keys the emulator does not start and Google is used as before.
 
 A stack whose environment names no real Microsoft OAuth client
 (`MICROSOFT_CLIENT_ID` absent from Doppler and `--env-file`) starts the Outlook
-emulator (`crates/outlook_emulator`) as the `outlook_emulator` service.
+emulator (`crates/testing/outlook_emulator`) as the `outlook_emulator` service.
 FusionAuth's `microsoft` identity provider and the services' Microsoft URLs
 (`OVERRIDE_MICROSOFT_GRAPH_URL`, `OVERRIDE_MICROSOFT_LOGIN_URL`,
 `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`, with the emulator's OAuth client and the
@@ -254,7 +254,7 @@ The authentication service runs without a PostHog key there, so
 
 - **Continue with Microsoft** opens the emulator's page in place of Microsoft's.
   Pick one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/outlook_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/outlook_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account.
 - **Connect Outlook**, in onboarding and in Email, opens the same page; pick a
   seeded user to connect their mailbox. Sign-in and the mailbox are separate
@@ -291,7 +291,7 @@ no `microsoft` identity provider for a real client.
 A stack whose environment names no real Gemini key
 (`GOOGLE_GENERATIVE_AI_API_KEY` absent from Doppler, `--env-file` and the
 environment the stack is started from) starts
-the model emulator (`crates/model_emulator`) as the `model_emulator` service,
+the model emulator (`crates/testing/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
 client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
 the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
@@ -313,7 +313,7 @@ With a real Gemini key in the environment the emulator does not start.
 
 A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
 absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
-(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+(`crates/testing/capsolver_emulator`) as the `capsolver_emulator` service, and
 `OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
 (`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
 
@@ -326,6 +326,13 @@ absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
   lists what the harness sent. See the crate's `AGENTS.md`.
 
 With a real CapSolver key in the environment the emulator does not start.
+
+### IMAP and SMTP mailboxes
+
+To connect a real IMAP mailbox and send through authenticated local SMTP,
+start a named local instance with the IMAP lab env file. Its Dovecot, rollout
+flags and Mailpit belong only to that instance. See the
+[mail lab instructions](../../docker/imap-lab/README.md).
 
 ### Recover an existing instance without resetting data
 
@@ -706,7 +713,7 @@ missing values fail startup with the variable name. With no attached fleet, omit
 `COMPUTERS_FLEET` and every `COMPUTERS_*` setting. Local orchestration emits none when
 computers are off. Each enrollment carries a typed deployment (agent harness,
 document storage, app and egress URLs) that the harness resolves through
-`macro_service_urls` when it issues the enrollment; xtask sets the harness's
+`service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
 Harness config required for a fleet:
@@ -800,6 +807,38 @@ Check the generated wiring without starting anything:
 cargo x validate-local-compose --instance computers --computers docker
 ```
 
+#### Teammate runtime
+
+Agent teammates' runtime (`packages/teammate`, `packages/muppet`,
+`packages/observability` and their packages) reaches local computers the way
+it reaches dev and prod ones: as a release the harness's release rollout
+installs on running teammates. Beside the image build, `run_local --computers
+docker` builds `.#macro-agent-runtime`'s two halves, `base` (the packages and
+the built SDK) and `sources` (the TypeScript, lockfile and template), lays
+`sources` over a kept copy of `base` in
+`infra/local/generated/<instance>/computers/teammate-runtime/tree`, as the
+derivation itself does, and packs it with the release workflows'
+`agent_runtime_pack.sh`. Once LocalStack
+is up it publishes that bundle to the `local-teammate-runtime` bucket in the
+release bucket's layout (`agent-runtime-bundles/<source>/runtime.tar.zst`,
+`manifest.json`, `contracts/<major>.json`, `releases/<version>.json`) and,
+when the stack has no default release channel, creates one (`local`) that
+follows the newest release of the teammate package's major. The harness's
+30-second rollout pass then updates running teammates; a new computer
+installs the default channel's target before its agent first starts.
+
+- A local release's `sourceSha` is the first 40 hex digits of the bundle's
+  SHA-256, not a commit, so a dirty worktree has one and identical bytes get
+  the same one.
+- Its version follows the release workflow: an archive identical to the
+  newest release of `packages/teammate`'s major.minor is that release again,
+  so a rerun publishes nothing; any other is the next patch, so the newest
+  publish is the newest release.
+- A TypeScript-only change rebuilds only `sources` (a few MB) and replaces
+  its paths in the tree; `base` is copied again only when
+  `packages/teammate/bun.lock` or the SDK changes. Packing (tar and zstd of
+  about 300 MB) is most of the rest.
+
 ## Port Conflicts (macOS)
 
 The default instance binds a fixed set of host ports. macOS reserves some of them
@@ -889,6 +928,11 @@ just stack update --services contacts_service  # rebuild and reload only these; 
 just stack update --binaries-dir <dir>  # remount a prebuilt set; volumes stay
 just stack down               # remove containers, volumes, and state
 ```
+
+Native Rust service containers use the Nix store library directories from the
+shell that builds or starts the stack. This lets binaries linked against shared
+libraries such as OpenSSL use the same libraries through the read-only store
+mount. A prebuilt Nix bundle uses its own recorded closure.
 
 The `run_local` start flags also apply to `stack up`. This includes `--instance`, `--no-doppler`, `--no-build`, and `--binaries-dir`. Every flow records the same state, so `stack update` works on a `run_local` instance. With no recorded stack it bootstraps through `stack up` only if the instance has no volumes; otherwise it refuses, unless you pass `--wipe-if-unrecorded`.
 

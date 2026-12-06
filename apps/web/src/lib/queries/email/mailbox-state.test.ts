@@ -29,6 +29,7 @@ import {
   type Operation,
   type OperationContext,
 } from '@urql/core';
+import { createSignal } from 'solid-js';
 import {
   afterEach,
   beforeAll,
@@ -42,9 +43,12 @@ import {
 import {
   emailTrashRestorePoint,
   setEmailMailboxFolderStates,
+  showEmailUndo,
 } from './mailbox-state';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
+  emailRestoresKeptInInbox,
   emailTrashHoldsOf,
   holdEmailTrash,
   pendingEmailTrashKeys,
@@ -60,6 +64,8 @@ const mocks = vi.hoisted(() => ({
   contexts: [] as Partial<OperationContext>[],
   /** Queues a write answered 'queued-later'. */
   enqueues: [] as (() => void)[],
+  /** Holds the server's answer to a write the cache queued and sent. */
+  answered: undefined as Promise<void> | undefined,
   /** Runs as each write is sent, before it is answered. */
   onSend: undefined as ((value: boolean) => void) | undefined,
   /** Reads every active list the cache cannot keep current again. */
@@ -67,9 +73,13 @@ const mocks = vi.hoisted(() => ({
   settled: new Set<(settlement: MutationSettlement) => void>(),
   generations: new Set<(change: { queue: string }) => void>(),
   acknowledged: new Set<(answer: EmailTrashAcknowledgement) => void>(),
-  host: { disabled: false } as { disabled: boolean },
+  host: { disabled: false } as { disabled: boolean; paused?: boolean },
   /** The records mounted Mail lists render, by key. */
   shown: new Map<string, object>(),
+  /** The cache generation this page holds. */
+  epoch: 'epoch-1',
+  /** Whether the page knows the cache owner's generation. */
+  confirmed: true,
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
@@ -103,11 +113,14 @@ vi.mock('@service-storage/email-mailbox-effects-exchange', () => ({
 }));
 
 vi.mock('@app/lib/urql-solid/authorization', () => ({
-  crmSnapshotAuthorization: () => ({ epoch: 'epoch-1', paused: false }),
+  crmSnapshotAuthorization: () => ({ epoch: mocks.epoch, paused: false }),
 }));
 
 vi.mock('@graphql-cache/session-generation', () => ({
-  cacheSessionGeneration: { isCurrent: () => true },
+  cacheSessionGeneration: {
+    isCurrent: () => true,
+    confirmed: () => mocks.confirmed,
+  },
 }));
 
 vi.mock('@graphql-cache/exchange/record-selection', () => ({
@@ -140,7 +153,12 @@ beforeAll(() =>
   })
 );
 afterEach(() => {
+  // End the restores a test left unanswered: their holds would reach the
+  // next test.
+  for (const listener of [...mocks.generations]) listener({ queue: 'reset' });
   mocks.shown.clear();
+  mocks.epoch = 'epoch-1';
+  mocks.confirmed = true;
   exporter.reset();
 });
 
@@ -186,9 +204,11 @@ function mutation(
   // the options the cache predicts them with.
   const enqueue = () => {
     (
-      context.optimisticMutation as { onEnqueued?: () => void } | undefined
-    )?.onEnqueued?.();
-    notifyOptimisticMutationEnqueued(operation);
+      context.optimisticMutation as
+        | { onEnqueued?: (enqueued: { transactionId?: string }) => void }
+        | undefined
+    )?.onEnqueued?.({ transactionId: 'queued' });
+    notifyOptimisticMutationEnqueued(operation, 'queued');
   };
   const queuedLater =
     answer === 'queued-later'
@@ -210,6 +230,7 @@ function mutation(
   return {
     toPromise: async () => {
       await queuedLater;
+      if (answer === 'answer') await mocks.answered;
       return answer === 'queued' || answer === 'queued-later'
         ? withOptimisticMutationDisposition(
             { operation, data: {}, stale: false, hasNext: false },
@@ -452,6 +473,32 @@ describe('setEmailMailboxFolderStates', () => {
     ).toEqual([32, 8]);
   });
 
+  it('queues every batch of a large Trash before the server answers the first', async () => {
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    let answer = () => {};
+    mocks.answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const ids = Array.from({ length: 70 }, (_, index) => `thread-${index}`);
+    onTestFinished(() => {
+      mocks.answered = undefined;
+      emailTrashHoldsOf(ids)(ids);
+    });
+    const lastQueued = Promise.withResolvers<void>();
+
+    const trashed = setEmailMailboxFolderStates(ids, 'TRASHED', true, {
+      restorePoint: emailTrashRestorePoint(),
+      onDispatched: lastQueued.resolve,
+    });
+    await lastQueued.promise;
+    expect(mocks.events).toEqual(['send true', 'send true', 'send true']);
+
+    answer();
+    const outcomes = await trashed;
+    expect(outcomes).toHaveLength(70);
+    expect(outcomes.every(({ status }) => status === 'fulfilled')).toBe(true);
+  });
+
   it('reads, batch by batch, only the threads no Mail list shows', async () => {
     mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
     const ids = Array.from({ length: 40 }, (_, index) => `shown-${index}`);
@@ -507,9 +554,11 @@ describe('setEmailMailboxFolderStates', () => {
   it('reports a restore the queue admitted when the server refuses it later', async () => {
     mocks.answers.false = 'queued';
     const onRestoreRefused = vi.fn();
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
     const restore = () =>
       setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false, {
         onRestoreRefused,
+        onQueuedRestore,
       });
     const uuid = (call: number) =>
       (mocks.contexts[call].optimisticMutation as { uuid: string }).uuid;
@@ -519,13 +568,19 @@ describe('setEmailMailboxFolderStates', () => {
       { status: 'fulfilled', value: undefined },
       { status: 'fulfilled', value: undefined },
     ]);
+    const observed = vi.fn();
+    const firstReplay = onQueuedRestore.mock.calls[0][0].then(observed);
+    await Promise.resolve();
+    expect(observed).not.toHaveBeenCalled();
     settle({
       mutationUuid: uuid(0),
       transactionId: 'queued',
       status: 'permanently-failed',
       error: 'refused',
     });
-    await vi.waitFor(() => expect(onRestoreRefused).toHaveBeenCalledTimes(1));
+    await firstReplay;
+    expect(observed).toHaveBeenCalledWith(false);
+    expect(onRestoreRefused).toHaveBeenCalledTimes(1);
 
     // The answer accepts one thread of two.
     await restore();
@@ -536,7 +591,8 @@ describe('setEmailMailboxFolderStates', () => {
       transactionId: 'queued',
       status: 'committed',
     });
-    await vi.waitFor(() => expect(onRestoreRefused).toHaveBeenCalledTimes(2));
+    await expect(onQueuedRestore.mock.calls[1][0]).resolves.toBe(false);
+    expect(onRestoreRefused).toHaveBeenCalledTimes(2);
 
     await restore();
     settle({
@@ -544,9 +600,52 @@ describe('setEmailMailboxFolderStates', () => {
       transactionId: 'queued',
       status: 'committed',
     });
-    await Promise.resolve();
+    await expect(onQueuedRestore.mock.calls[2][0]).resolves.toBe(true);
     expect(onRestoreRefused).toHaveBeenCalledTimes(2);
     expect(mocks.settled.size).toBe(0);
+  });
+
+  it('keeps waiting through a cache pause and ends the wait on retirement', async () => {
+    const [cache, setCache] = createSignal<'active' | 'paused' | 'retired'>(
+      'active'
+    );
+    mocks.host = {
+      get disabled() {
+        return cache() !== 'active';
+      },
+      get paused() {
+        return cache() === 'paused';
+      },
+    };
+    mocks.answers.false = 'queued';
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
+    const restore = () =>
+      setEmailMailboxFolderStates(['one'], 'TRASHED', false, {
+        onQueuedRestore,
+      });
+
+    await restore();
+    const first = onQueuedRestore.mock.calls[0][0];
+    const observed = vi.fn();
+    const observation = first.then(observed);
+    setCache('paused');
+    await Promise.resolve();
+    expect(observed).not.toHaveBeenCalled();
+    setCache('active');
+    settle({
+      mutationUuid: (mocks.contexts[0].optimisticMutation as { uuid: string })
+        .uuid,
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    await observation;
+    expect(observed).toHaveBeenCalledWith(true);
+
+    await restore();
+    const listenersBeforeRetirement = mocks.acknowledged.size;
+    setCache('retired');
+    await expect(onQueuedRestore.mock.calls[1][0]).resolves.toBe(false);
+    expect(mocks.acknowledged.size).toBeLessThan(listenersBeforeRetirement);
   });
 });
 
@@ -593,6 +692,7 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     await trashThenUndo();
     expect(held('one')).toBe(false);
     expect(held('two')).toBe(true);
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
 
     settle({
       mutationUuid: uuid(1),
@@ -600,6 +700,7 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
       status: 'committed',
     });
     expect(held('two')).toBe(false);
+    expect(emailRestoresKeptInInbox()).toEqual(new Set());
   });
 
   it('keeps hiding the thread it predicts until that prediction is in the queue', async () => {
@@ -621,6 +722,171 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     expect(held('one')).toBe(false);
     await undone;
     expect(held('two')).toBe(true);
+  });
+
+  it('shows at Undo a thread a list showed from the cache whose Trash the cache has not queued, and holds it for the restore', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    mocks.shown.set('GraphqlSoupEmailThread:early', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      id: 'early',
+    });
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
+      restorePoint,
+    });
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+    expect(held('early')).toBe(true);
+
+    const stopShowing = showEmailUndo(restorePoint, ['early']);
+    // The cache's lists still have it: nothing hides it any longer.
+    expect(held('early')).toBe(false);
+    expect(restoredEmailKeys().has('GraphqlSoupEmailThread:early')).toBe(true);
+    mocks.enqueues[0]();
+    await trashed;
+    stopShowing();
+    expect(restoredEmailKeys().has('GraphqlSoupEmailThread:early')).toBe(false);
+  });
+
+  it('keeps hiding at Undo a thread no list showed from the cache, though its Trash is not queued yet', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    // The cache holds it, so its restore can predict it back.
+    mocks.readRecordsByKeys.mockResolvedValue({
+      records: [
+        { recordKey: 'early', record: { ...BEFORE_TRASH, id: 'early' } },
+      ],
+    });
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
+      restorePoint,
+    });
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+
+    const stopShowing = showEmailUndo(restorePoint, ['early']);
+    // A server page may list it, but the Trash's prediction would take it
+    // away again once queued: the restore shows it.
+    expect(held('early')).toBe(true);
+    mocks.enqueues[0]();
+    await trashed;
+    stopShowing();
+    emailTrashHoldsOf(['early'])(['early']);
+  });
+
+  // The cache's queue drops a prediction stamped with any generation but the
+  // owner's: one read under a generation the page no longer holds, as when
+  // the owner's generation was confirmed after the Trash began, or before
+  // the page knows the owner's, which confirming it may still change.
+  const unpredictable = [
+    {
+      when: 'under a cache generation the page no longer holds',
+      stale: () => {
+        mocks.epoch = 'epoch-2';
+      },
+    },
+    {
+      when: "before the cache owner's generation is confirmed",
+      stale: () => {
+        mocks.confirmed = false;
+      },
+    },
+  ];
+
+  it.each(unpredictable)(
+    'keeps hiding at Undo a thread a list showed $when',
+    async ({ stale }) => {
+      mocks.enqueues.length = 0;
+      mocks.answers.true = 'queued-later';
+      mocks.shown.set('GraphqlSoupEmailThread:early', {
+        ...BEFORE_TRASH,
+        cacheProjection: null,
+        id: 'early',
+      });
+      const restorePoint = emailTrashRestorePoint();
+      const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
+        restorePoint,
+      });
+      await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+      stale();
+
+      const stopShowing = showEmailUndo(restorePoint, ['early']);
+      // Its restore cannot predict it back: the Trash's prediction would take
+      // it out of the cache's lists once queued.
+      expect(held('early')).toBe(true);
+      mocks.enqueues[0]();
+      await trashed;
+      stopShowing();
+      emailTrashHoldsOf(['early'])(['early']);
+    }
+  );
+
+  it.each(unpredictable)(
+    'predicts nothing back from a restore point read $when',
+    async ({ stale }) => {
+      const restorePoint = emailTrashRestorePoint();
+      await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', true, {
+        restorePoint,
+      });
+      stale();
+      await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false, {
+        restorePoint,
+      });
+      expect(sentPrediction(1)).toBeUndefined();
+      expect(held('one') && held('two')).toBe(true);
+
+      settle({
+        mutationUuid: uuid(1),
+        transactionId: 'queued',
+        status: 'committed',
+      });
+      expect(held('one') || held('two')).toBe(false);
+    }
+  );
+
+  it('counts a thread as in the inbox until its restore is answered when its Trash is queued after the Undo', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    // A Mail list showed 'one' from the cache, in the inbox; nothing says
+    // where 'two' goes back to.
+    mocks.shown.set('GraphqlSoupEmailThread:one', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      id: 'one',
+    });
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(
+      ['one', 'two'],
+      'TRASHED',
+      true,
+      { restorePoint }
+    );
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+
+    const stopShowing = showEmailUndo(restorePoint, ['one', 'two']);
+    // The Undo shows 'one' again at once.
+    expect(held('one')).toBe(false);
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
+    // The Trash is queued now, and its prediction says the thread left.
+    mocks.enqueues[0]();
+    await trashed;
+    expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
+    stopShowing();
+    expect(emailRestoresKeptInInbox()).toEqual(new Set());
+  });
+
+  it('keeps hiding at Undo a thread whose Trash the cache queued', async () => {
+    mocks.answers.true = 'queued';
+    const restorePoint = emailTrashRestorePoint();
+    await setEmailMailboxFolderStates(['queued'], 'TRASHED', true, {
+      restorePoint,
+    });
+    const stopShowing = showEmailUndo(restorePoint, ['queued']);
+    // Its Trash's prediction is in the cache: the restore's shows it.
+    expect(held('queued')).toBe(true);
+    stopShowing();
+    emailTrashHoldsOf(['queued'])(['queued']);
   });
 
   it('shows the threads of a large Undo it predicts once its last batch is in the queue', async () => {
@@ -836,7 +1102,7 @@ describe('a restore keeps its threads in Mail lists', () => {
     mocks.answers.false = 'queued';
     mocks.host = { disabled: false };
     // A Trash of the threads ends restore holds an earlier test left.
-    holdEmailTrash('reset', ['one', 'two']).release();
+    holdEmailTrash(emailFolderWrite('reset'), ['one', 'two']).release();
     mocks.settled.clear();
     mocks.generations.clear();
     mocks.acknowledged.clear();
@@ -891,7 +1157,7 @@ describe('a restore keeps its threads in Mail lists', () => {
     vi.advanceTimersByTime(1);
     expect(restored('one') || restored('two')).toBe(false);
     expect(recheck.mock.calls).toEqual([
-      ['one', deletion('one'), expect.any(Number)],
+      ['one', deletion('one'), expect.any(Number), 'deletion'],
     ]);
   });
 
@@ -924,7 +1190,7 @@ describe('a restore keeps its threads in Mail lists', () => {
     ],
     [
       'a newer Trash takes the thread',
-      () => holdEmailTrash('newer', ['one']).release(),
+      () => holdEmailTrash(emailFolderWrite('newer'), ['one']).release(),
     ],
   ])('ends at once when %s', async (_case, end) => {
     await setEmailMailboxFolderStates(['one'], 'TRASHED', false);
@@ -949,7 +1215,7 @@ describe('a restore keeps its threads in Mail lists', () => {
       status: 'committed',
     });
     expect(recheck.mock.calls).toEqual([
-      ['one', deletion('one'), expect.any(Number)],
+      ['one', deletion('one'), expect.any(Number), 'deletion'],
     ]);
     // One that lands after the answer is read again at once.
     expect(
@@ -957,8 +1223,8 @@ describe('a restore keeps its threads in Mail lists', () => {
         .soupUpdates
     ).toEqual([]);
     expect(recheck.mock.calls).toEqual([
-      ['one', deletion('one'), expect.any(Number)],
-      ['one', deletion('one'), expect.any(Number)],
+      ['one', deletion('one'), expect.any(Number), 'deletion'],
+      ['one', deletion('one'), expect.any(Number), 'deletion'],
     ]);
   });
 
@@ -973,7 +1239,7 @@ describe('a restore keeps its threads in Mail lists', () => {
       error: 'refused',
     });
     expect(recheck.mock.calls).toEqual([
-      ['one', deletion('one'), expect.any(Number)],
+      ['one', deletion('one'), expect.any(Number), 'deletion'],
     ]);
     // The hold is over: a later deletion goes to the cache.
     const later = frame(deletion('one'));

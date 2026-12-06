@@ -129,7 +129,28 @@ const policies = {
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
     'authoritative: the server clock decides the length, and a long timer needs a choice',
+  SetPasswordItemFavorite: "custom: the viewer's own star on the item",
+  MovePasswordItem: "custom: the item's folder, version-checked",
+  SharePasswordItem: 'custom: sharing counts predicted from the grants sent',
+  DeletePasswordItem: 'custom: item deletion and its vault list link',
+  ClearPasswordItemCredentialUse: "custom: the item's agent pin cleared",
+  CreatePasswordFolder:
+    'custom: client-minted folder id and the vault folder list link',
+  RenamePasswordFolder: "custom: the folder's name",
+  MovePasswordFolder: "custom: the folder's parent",
+  DeletePasswordFolder:
+    'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
+  PlanTime: 'custom: client-minted session id in the planned session lists',
+  UpdatePlannedSession:
+    "custom: the session's new span in the planned session lists",
+  DeletePlannedSession: 'custom: the session leaves the planned session lists',
+  LogPlannedSession:
+    "custom: an entry under the session's id, its logged look, and Time logged on the task",
 } satisfies Record<
   string,
   | 'resolver'
@@ -146,11 +167,17 @@ const declinedByResolver = {
 } satisfies Partial<Record<keyof typeof policies, Record<string, unknown>>>;
 
 const mutations = Object.values(
-  import.meta.glob('../service-clients/service-storage/graphql/*.graphql', {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  })
+  import.meta.glob(
+    [
+      '../service-clients/service-storage/graphql/*.graphql',
+      '../../features/passwords/graphql/*.graphql',
+    ],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }
+  )
 ).flatMap((source) =>
   parse(String(source)).definitions.filter(
     (definition): definition is OperationDefinitionNode =>

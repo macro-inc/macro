@@ -126,6 +126,34 @@ describe('createDriveShareProvenanceSource', () => {
     view.dispose();
   });
 
+  it('reports an error only while a failed row is on screen', async () => {
+    const view = setup(databases(2));
+    await settle();
+    // An errored answer settles only db-0, which carries an edge.
+    requests[0]?.resolve({
+      data: page(['db-0'], ['db-0']),
+      error: new Error('partial'),
+    });
+    await settle();
+    expect(view.source.hasError()).toBe(true);
+
+    // The failed row, db-1, leaves the list.
+    view.setEntities(databases(1));
+    expect(view.source.hasError()).toBe(false);
+
+    // It comes back and is read again, this time whole.
+    view.setEntities(databases(2));
+    await settle();
+    expect(view.source.isLoading()).toBe(true);
+    expect(view.source.hasError()).toBe(false);
+    requests[1]?.resolve({ data: page(['db-1'], []) });
+    await settle();
+    expect(requests[1]?.ids).toEqual(['db-1']);
+    expect(view.source.hasError()).toBe(false);
+    expect(view.source.isLoading()).toBe(false);
+    view.dispose();
+  });
+
   it('reads every row again on refresh', async () => {
     const view = setup(databases(2));
     await settle();

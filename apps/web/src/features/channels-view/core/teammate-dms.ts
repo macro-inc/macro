@@ -10,6 +10,32 @@ export type ChatDmPartners = {
 };
 
 /**
+ * The other participant of a one-to-one conversation: exactly two
+ * participants, the viewer one of them.
+ */
+export function oneToOnePartnerId(
+  participantIds: readonly string[],
+  viewerId: string | undefined
+): string | undefined {
+  if (!viewerId || participantIds.length !== 2) return undefined;
+  if (!participantIds.includes(viewerId)) return undefined;
+  return participantIds.find((userId) => userId !== viewerId);
+}
+
+/**
+ * The other participant of the viewer's 1:1 DM; undefined for any other
+ * conversation. A DM with an agent teammate is one whose partner is one of
+ * the team's agent teammates: every view decides it from this.
+ */
+export function dmPartnerId(
+  channel: Pick<ChannelEntity, 'channelType' | 'participantIds'>,
+  viewerId: string | undefined
+): string | undefined {
+  if (channel.channelType !== 'direct_message') return undefined;
+  return oneToOnePartnerId(channel.participantIds ?? [], viewerId);
+}
+
+/**
  * Whether Chat lists a conversation: not a DM with one of the team's agent
  * teammates (the Agents view lists those), nor with a removed one (listed
  * nowhere).
@@ -18,10 +44,9 @@ export function listedInChat(
   channel: Pick<ChannelEntity, 'channelType' | 'participantIds'>,
   partners: ChatDmPartners
 ): boolean {
-  if (channel.channelType !== 'direct_message') return true;
-  return !(channel.participantIds ?? []).some(
-    (userId) =>
-      userId !== partners.viewerId &&
-      (partners.teammateIds.has(userId) || partners.isRemovedAgent(userId))
+  const partner = dmPartnerId(channel, partners.viewerId);
+  if (!partner) return true;
+  return !(
+    partners.teammateIds.has(partner) || partners.isRemovedAgent(partner)
   );
 }

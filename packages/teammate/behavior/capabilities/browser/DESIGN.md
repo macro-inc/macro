@@ -36,7 +36,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   saved, dialogs), and an open dialog, which holds every other step until `answerDialog` (unless
   someone else answered it: the browser says so, and a page that runs a probe has none open).
   Titles and a prompt's default are wrapped as untrusted too. `type` replaces a field's value like
-  `fill`, key by key.
+  `fill`, key by key, the agent's `typingKeyDelayMs` setting apart (read at each `type`, so "type
+  faster" holds from the next field; the step's span records it as `browser.key_delay_ms`).
 - **Downloads** are the browser's own (`Browser.setDownloadBehavior`): Playwright doesn't take
   them over in a browser it attached to. Each lands in the run state's `downloads/`.
 - **One driver at a time.** Every step first checks `driver.ts`: while the owner has taken over
@@ -90,7 +91,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   snapshot (masked before it is cut or written to `snapshots/`), text, titles, URLs, a dialog, the
   events and what `withPage` returns. Only the words are masked, never the page, so a ref still
   acts on the real element. The `browser.step` and `browser.with_page` spans count them
-  (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
+  (`browser.secrets_masked`). A screenshot blacks out secret fields (`shot.ts`) but not secret
+  words: an image of a token is a known gap. A whole-screen capture masks the secret fields of
+  every frame of every open tab, since the display may show any of them, and refuses when one
+  can't be masked; other programs' windows on the display are not masked.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
@@ -100,7 +104,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
   `browser.save_to_vault` span has the field and the item's id, never the value.
-- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
+- **Spans** carry the step's kind, the host, the network the browser runs on (`browser.exit`:
+  `residential` or `direct`, from the image's snapshot, `exit.ts`; absent off a computer), who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and
   `browser.*` attributes shared with the desktop server's `desktop.action` spans
@@ -108,7 +113,14 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   carry tokens, or who took over.
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
-  the call. Passwords are pasted, never shown.
+  the call. Passwords are pasted, never shown, and the share refuses or stops on a page its policy
+  blocks (mail, passwords, billing, login and key pages, private hosts).
+- **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
+  (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
+  returns title, URL and snippet per result; its `browser.search_web` span has the result count,
+  never the query. `invalid` (browse.ts) refuses `open` of Google's, Bing's and DuckDuckGo's own
+  search pages (`searchEnginePage`), which show a browser on a shared or datacenter address a
+  reCAPTCHA within seconds; Google's other hosts open.
 - **Two speeds.** The wake's model plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
   viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text
@@ -119,7 +131,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
   candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options; a long
   option label is cut so its question stays within Jev's 500 characters), all in
-  one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
+  one `POST /decisions/batch` (cognition, `jev_classifier_core::batch_decisions`: requests of 32 in
   parallel under one 8 s deadline, admitted and metered per request) through
   `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
   A pick at 0.6 or more is taken whatever its lead (Jev answers each question on its own, so
@@ -136,9 +148,14 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   the code off it locally, never through a model (`codeIn`: the code-shaped token a label such as
   "code" or "verification" comes shortly before, or the only one; 4 to 8 digits, or two dashed
   groups of capitals and digits such as `TVA-DEW`), and types it key by key, for codes split over
-  one box per character. A code once entered is never given again, so a second code field waits
+  one box per character: `typingKeyDelayMs` apart, but never under 40 ms, since each key moves focus. A code once entered is never given again, so a second code field waits
   for its own email; one a stale step didn't type is offered again. A password field hands back
-  (`secret_field`) for `pasteInto`. A code is never repeated in `steps`, to Jev, or in the final
+  (`secret_field`) for `pasteInto`, and so does DONE while a password field in view is still
+  empty (the decision model has called a sign-up done after the name and email). `pasteInto`
+  checks the field grew (read again 300 ms later, for pages that set it in their own paste
+  handler; a field gone by then took it) and fails `nothing_pasted:` when it didn't: a clipboard
+  past its one paste or 20 seconds pastes nothing, silently, and some pages refuse pastes into a
+  confirmation field. A code is never repeated in `steps`, to Jev, or in the final
   `page`, whose snapshot shows a placeholder for it. The mailbox is opened as the subgoal starts,
   but only an email or code field waits on it: if it can't be read, that field hands back
   (`no_mailbox`) and other work isn't held up.
@@ -154,8 +171,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
-  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the SDK's decision request carries the step's trace.
+  `browser.fast_step` per cycle (operation, target ref and role, probabilities and margins,
+  decide/text/act ms, outcome, and why a decision went unanswered); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

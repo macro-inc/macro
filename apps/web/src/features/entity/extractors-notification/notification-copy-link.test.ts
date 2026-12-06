@@ -45,7 +45,10 @@ import {
 } from '@app/routes/routes';
 import type { UnifiedNotification } from '@notifications';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { copyNotificationLink } from './notification-copy-link';
+import {
+  copyNotificationLink,
+  hasNotificationLink,
+} from './notification-copy-link';
 
 const routes = createRoutesManifest({
   definitions: [
@@ -126,8 +129,81 @@ it('does not expose a legacy generic reminder URL', async () => {
     },
   } as UnifiedNotification;
 
+  expect(hasNotificationLink(notification)).toBe(false);
   expect(await copyNotificationLink(notification)).toBe(false);
 
   expect(mocks.writeText).not.toHaveBeenCalled();
   expect(mocks.success).not.toHaveBeenCalled();
+});
+
+it('has a link for a reminded email thread and a calendar event', () => {
+  const emailReminder = {
+    entity_id: 'thread-1',
+    entity_type: 'email_thread',
+    notification_metadata: {
+      tag: 'reminder',
+      content: { description: 'Review', reminderId: 'reminder-1' },
+    },
+  } as UnifiedNotification;
+  const eventReminder = {
+    entity_id: 'event-1',
+    entity_type: 'calendar_event',
+    notification_metadata: {
+      tag: 'calendar_event_reminder',
+      content: { eventId: 'event-1', title: 'Standup' },
+    },
+  } as UnifiedNotification;
+
+  expect(hasNotificationLink(emailReminder)).toBe(true);
+  expect(hasNotificationLink(eventReminder)).toBe(true);
+});
+
+it('has no link for a runtime or a team, which have no page', async () => {
+  const runtimeRemoved = {
+    entity_id: 'runtime-1',
+    entity_type: 'harness',
+    notification_metadata: {
+      tag: 'runtime_access_removed',
+      content: {
+        runtimeName: 'Render box',
+        agents: [{ botId: 'bot-1', name: 'Scout' }],
+      },
+    },
+  } as UnifiedNotification;
+  const emailSharingChanged = {
+    entity_id: 'team-1',
+    entity_type: 'team',
+    notification_metadata: {
+      tag: 'crm_email_sharing_changed',
+      content: { teamId: 'team-1', reason: 'companies_merged' },
+    },
+  } as UnifiedNotification;
+
+  expect(hasNotificationLink(runtimeRemoved)).toBe(false);
+  expect(hasNotificationLink(emailSharingChanged)).toBe(false);
+  expect(await copyNotificationLink(runtimeRemoved)).toBe(false);
+  expect(mocks.writeText).not.toHaveBeenCalled();
+});
+
+it('links a password request to Passwords', async () => {
+  const request = {
+    entity_id: 'team-1',
+    entity_type: 'team',
+    notification_metadata: {
+      tag: 'password_access_requested',
+      content: {
+        requestId: 'request-1',
+        teamId: 'team-1',
+        itemId: 'item-1',
+        itemName: 'Shared login',
+      },
+    },
+  } as UnifiedNotification;
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(hasNotificationLink(request)).toBe(true);
+  expect(await copyNotificationLink(request)).toBe(true);
+  expect(mocks.writeText).toHaveBeenCalledWith(
+    'https://macro.com/app/passwords'
+  );
 });

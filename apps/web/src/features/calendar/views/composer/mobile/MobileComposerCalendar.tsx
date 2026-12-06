@@ -18,7 +18,7 @@ export function MobileComposerCalendar() {
     ),
   ];
   return (
-    <Show when={!model.calendarFirstSync()}>
+    <Show when={model.showsCalendarChoice()}>
       <PhoneMenu
         menu="calendar"
         title={t('calendar.composerCalendar')}

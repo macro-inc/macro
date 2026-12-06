@@ -22,6 +22,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux';
+import { OwnerTimeZoneUnavailable } from '../../../context/owner-time-zone.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
@@ -30,7 +31,12 @@ import { outOfCredits } from '../../billing.ts';
 import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
-import { spannedWakes } from '../../wake.ts';
+import {
+  cancelledWake,
+  spannedWakes,
+  type WakeStops,
+  wakeStops,
+} from '../../wake.ts';
 import { currentWake } from '../../wakes.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
@@ -103,6 +109,10 @@ const rig = async ({
   skills = [],
   job,
   notes = async () => undefined,
+  now = () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+  ownerZone = async () => undefined,
+  stops,
+  calledOff,
 }: {
   readonly budgetUsd?: number;
   readonly maxTurns?: number;
@@ -116,6 +126,13 @@ const rig = async ({
   readonly job?: string;
   /** The wake's notes (the steer area's), asked after each tool call. */
   readonly notes?: (wakeId: string) => Promise<string | undefined>;
+  /** The clock and the owner's zone every session's `<current_time>` reads. */
+  readonly now?: () => Temporal.Instant;
+  readonly ownerZone?: () => Promise<string | undefined>;
+  /** Where each wake registers its stop. */
+  readonly stops?: WakeStops;
+  /** Whether a wake's job was called off already. */
+  readonly calledOff?: (wake: { readonly request: string }) => Promise<boolean>;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -139,6 +156,7 @@ const rig = async ({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
     skills,
+    time: { now, ownerZone, askOwner: true },
   });
   const sentHeaders: Record<string, string | null>[] = [];
   const told: string[] = [];
@@ -211,6 +229,8 @@ const rig = async ({
     },
     trace,
     notes,
+    ...(stops === undefined ? {} : { stops }),
+    ...(calledOff === undefined ? {} : { calledOff }),
     running: {
       started: async ({ event }, id) => {
         lifecycle.push(`started ${event.name} ${id}`);
@@ -877,10 +897,52 @@ test('a wake stops at its time limit, and the command it was running is killed',
   (await timeout.promise)();
   expect(await woke).toEqual({
     kind: 'failed',
+    reason: 'timed_out',
     error: 'timed out after 60000ms',
   });
   expect(() => process.kill(pid, 0)).toThrow();
   expect(existsSync(join(root, 'marker'))).toBe(false);
+});
+
+test('a wake called off stops its session and the command it was running, and ends with the cancelled error nothing reads as a fault', async () => {
+  const stops = wakeStops();
+  const { agent, faux, recorded, spans } = await rig({ stops });
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall('bash', {
+        command: 'echo $$ > pid; sleep 30; touch marker',
+      }),
+      { stopReason: 'toolUse' }
+    ),
+    fauxAssistantMessage('never'),
+  ]);
+  const woke = agent.wake(wake());
+  const pid = Number(await written(join(root, 'pid')));
+  expect(stops.stop(wakeId)).toBe(true);
+  expect(await woke).toEqual(cancelledWake);
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'cancelled' });
+  expect(() => process.kill(pid, 0)).toThrow();
+  expect(existsSync(join(root, 'marker'))).toBe(false);
+  // Its stop goes with it.
+  expect(stops.stop(wakeId)).toBe(false);
+  const wakeSpan = spans.find(({ name }) => name === 'agent.wake');
+  expect(wakeSpan?.failed).toBeUndefined();
+});
+
+test('a wake whose job was called off before its stop was registered never asks the model', async () => {
+  const asked: string[] = [];
+  const { agent, faux } = await rig({
+    stops: wakeStops(),
+    calledOff: async ({ request }) => {
+      asked.push(request);
+      return true;
+    },
+  });
+  faux.setResponses([fauxAssistantMessage('never')]);
+  expect(await agent.wake(wake())).toEqual(cancelledWake);
+  expect(asked).toEqual(['say hello']);
+  expect(faux.state.callCount).toBe(0);
 });
 
 test("a provider error fails the wake, and its prompt leaves the session's context", async () => {
@@ -1026,4 +1088,72 @@ test('a job cut off mid-tool goes on in its session: the dangling call gets a re
     .filter((entry) => entry.type === 'label')
     .map(({ label }) => label);
   expect(labels).toEqual(['run-1', 'run-2']);
+});
+
+test("every prompt's system prompt says the time, and a session under way is sent only the new time", async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f9';
+  let now = Temporal.Instant.from('2026-12-03T17:04:00Z');
+  let zone: string | undefined;
+  const { agent, faux } = await rig({
+    job,
+    now: () => now,
+    ownerZone: async () => zone,
+  });
+  // Each model call's system messages, as their sections.
+  const seen: unknown[][] = [];
+  const answer = (context: { readonly messages: readonly object[] }) => {
+    seen.push(
+      context.messages
+        .filter((message) => Reflect.get(message, 'role') === 'system')
+        .map((message) => Reflect.get(message, 'sections'))
+    );
+    return fauxAssistantMessage('done');
+  };
+  faux.setResponses([answer, answer]);
+  await agent.wake(wake());
+  // The owner set their zone in Macro between the job's two runs.
+  now = Temporal.Instant.from('2026-12-03T18:30:00Z');
+  zone = 'America/New_York';
+  await agent.wake(wake());
+  const first = expect.objectContaining({
+    preamble: systemPrompt,
+    // Pi tags each section with its name, so the model reads <current_time>.
+    current_time: expect.stringContaining(
+      "<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC. Macro doesn't know your owner's time zone"
+    ),
+  });
+  expect(seen).toEqual([
+    [first],
+    [
+      first,
+      {
+        current_time: expect.stringContaining(
+          "<current_time>\nIt is Thursday, December 3, 2026 at 6:30 PM UTC. Your owner's time zone is America/New_York, where it is Thursday, December 3, 2026 at 1:30 PM EST."
+        ),
+      },
+    ],
+  ]);
+});
+
+test("a zone that can't be read leaves the time in UTC alone in the prompt, never asking the owner", async () => {
+  const { agent, faux } = await rig({
+    ownerZone: async () => {
+      throw new OwnerTimeZoneUnavailable();
+    },
+  });
+  let time: unknown;
+  faux.setResponses([
+    (context) => {
+      const system = context.messages.find(
+        (message) => message.role === 'system'
+      );
+      time =
+        system?.role === 'system' ? system.sections?.current_time : undefined;
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(time).toBe(
+    '<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC.\n</current_time>'
+  );
 });

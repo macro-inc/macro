@@ -9,6 +9,7 @@ const MainCallOverlay = lazy(async () => ({
   default: (await import('virtual:baseline-call-overlay')).CallOverlay,
 }));
 
+import { MeetingCopyButton } from '@app/features/meetings/components/meeting-copy-button';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -125,7 +126,10 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
-                              <RecordingConsentHost call={useCallContext()} />
+                              <RecordingConsentHost />
+                              <Show when={!useCallContext().isInCall()}>
+                                <p class="p-4 text-ink">You left the call</p>
+                              </Show>
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}
@@ -186,7 +190,20 @@ function Fixture() {
                                             : CallOverlay
                                         }
                                         onLeave={() => undefined}
-                                        showTeamSharing={false}
+                                        showTeamSharing={params.has('sharing')}
+                                        footerLeading={
+                                          params.has('footer') ? (
+                                            <MeetingCopyButton
+                                              url="https://example.com/meeting"
+                                              onCopy={async () => undefined}
+                                            />
+                                          ) : undefined
+                                        }
+                                        sharingChannelName={
+                                          params.get('sharing') === 'private'
+                                            ? undefined
+                                            : 'Engineers'
+                                        }
                                         showChat={params.get('chat') !== 'off'}
                                         discussion={{
                                           label: () => undefined,

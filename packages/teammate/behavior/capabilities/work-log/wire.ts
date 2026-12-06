@@ -12,6 +12,7 @@ import {
 import type { Log } from '../../context/log.ts';
 import type { Challenge } from '../captcha/detect.ts';
 import type { SolveCaptchaResult } from '../captcha/index.ts';
+import type { NoteTask } from './context.ts';
 
 /** The relay's path to the route. */
 export const workLogRoute = 'brain/teammate/work-log';
@@ -21,7 +22,7 @@ export const workLogStream = 'work-log';
 
 /**
  * The entity types a row may link, as Macro names them (`EntityType` in
- * `crates/model-entity`, snake_case): the ones a teammate makes or changes.
+ * `crates/types/models/entity_kind`, snake_case): the ones a teammate makes or changes.
  */
 export type EntityType =
   | 'document'
@@ -31,7 +32,7 @@ export type EntityType =
   | 'project'
   | 'call';
 
-/** An entity a row touched (`EntityLink` in `crates/teammate_work_log`). */
+/** An entity a row touched (`EntityLink` in `crates/ai/teammates/teammate_work_log`). */
 export type Entity = {
   readonly entityType: EntityType;
   readonly entityId: string;
@@ -39,11 +40,11 @@ export type Entity = {
 
 /**
  * The most JSON bytes a row's detail may take (`MAX_DETAIL_BYTES` in
- * `crates/teammate_work_log`); the harness refuses more.
+ * `crates/ai/teammates/teammate_work_log`); the harness refuses more.
  */
 export const maxDetailBytes = 2048;
 
-/** A landing's tests (`TestsRun` in `crates/teammate_work_log`). */
+/** A landing's tests (`TestsRun` in `crates/ai/teammates/teammate_work_log`). */
 export type TestsRun = {
   readonly sha: string;
   readonly outcome: 'passed' | 'failed' | 'untested';
@@ -95,7 +96,12 @@ export const WriteAnswer = z.object({ written: z.boolean() });
 export type Written =
   | { readonly outcome: 'written' }
   | { readonly outcome: 'replayed' }
-  | { readonly outcome: 'refused'; readonly status: number }
+  /** Refused: the harness's status and its reason (which link it can't see). */
+  | {
+      readonly outcome: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+    }
   | { readonly outcome: 'unreachable'; readonly error: string }
   | { readonly outcome: 'malformed' };
 
@@ -104,16 +110,20 @@ export type WorkLogWire = HarnessPorts & { readonly log: Pick<Log, 'event'> };
 
 /**
  * Write `row` in the wake `wakeId` names, when one does. A failure is logged
- * (`work-log` stream) and answered as a value.
+ * (`work-log` stream) and answered as a value. `taskSource` says where a
+ * note's task came from (`NoteTask` in `context.ts`), for the span and log.
  */
 export const writeWorkLog = (
   ports: WorkLogWire,
   row: WorkLogRow,
-  wakeId: string | undefined
+  wakeId: string | undefined,
+  taskSource?: NoteTask['source']
 ): Promise<Written> =>
   ports.trace('agent.work_log.write', async (span) => {
     span.set('agent.work_log.kind', row.kind);
     span.set('agent.work_log.id', row.id);
+    if (taskSource !== undefined)
+      span.set('agent.work_log.task_source', taskSource);
     const answer = await askHarness(ports, workLogRoute, WriteAnswer, {
       body: row,
       wakeId,
@@ -125,6 +135,7 @@ export const writeWorkLog = (
       await ports.log.event(workLogStream, {
         work_log_write: row.kind,
         id: row.id,
+        ...(taskSource === undefined ? {} : { task_source: taskSource }),
         ...failed,
       });
       return answer;

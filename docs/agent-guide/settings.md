@@ -89,9 +89,9 @@ same rows. Outlook appears only once `/link/email/providers` offers it to the
 account (the `enable-outlook` flag); Integrations keeps an Outlook row with
 Manage alone for an account that already has an Outlook inbox. Its **Email settings**
 gear opens the dedicated page, and Email links to Notifications and Calendar.
-Outlook is in beta: the Connect email chooser's Outlook option, each Outlook
-inbox row, **Connect an Outlook account**, and the Integrations Outlook row
-carry a **Beta** badge (`OutlookBetaBadge`).
+Outlook and IMAP / SMTP are in beta: their Connect email chooser options, each
+Outlook or IMAP inbox row, **Connect an Outlook account**, the IMAP connect row,
+and their Integrations rows carry a **Beta** badge (`BetaBadge`).
 With a composer open, save a changed signature or reply-signature preference and
 verify its preview updates. Once the account refresh completes, reopen a composer
 offline and confirm it uses the saved settings.
@@ -153,6 +153,18 @@ regression, which also covers the sample (`?view=settings` in the fixture), is
 and saves immediately on this device, on desktop and phone. Turned off,
 opening a thread leaves it unread until **Mark as read** is chosen; see
 [reading a thread](email.md).
+
+### Email draft reply
+
+With `enable-email-draft-reply`, **Settings → Email → Behavior** adds Draft
+reply's rows under **Mark as read when opened**, saved on the server for the
+person (all their inboxes) and immediately. **Draft reply model** (paid plans
+only) picks **Free model**, the default and never billed, or a model on the
+plan, billed to the AI allowance. **Draft replies to Focus emails ahead of
+time** (off by default) shows only with `enable-email-focus`; while it is on,
+**Ahead-of-time draft model** (paid plans) picks those drafts' model the same
+way. A failed save puts the old value back and shows **Failed to update draft
+settings.** See [Draft reply](email.md).
 
 ### Notification permission prompt
 
@@ -218,7 +230,7 @@ puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
 a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice, Stay muted, the Recording pill, and
+a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
 no notice or pill when the call doesn't ask or isn't recorded):
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
 (`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
@@ -261,7 +273,7 @@ stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)); an agent account joins on an included seat, never billed, and Billing's seat summary leaves it out. Each email says what joining gives: **Pro is included** when joining
 grants a Pro seat (an enterprise team, or one with a subscription), otherwise
 **Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
 [mobile](media/team-invite-email/mobile.png).
@@ -280,7 +292,7 @@ onboarding's surface, and sign-in holds that surface while the session
 resolves and it leaves, so the whole path from the invite to the workspace
 stays on one surface in light and dark. Returning from sign-in, the page
 waits until the location shows the invite before it reads `id` or `link`.
-Finishing onboarding after joining opens Home, never the invite again: the
+Finishing onboarding after joining opens the default page, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
@@ -367,7 +379,7 @@ without adding another. A team that can't load shows "Couldn't load your
 team." with **Try again**.
 
 An empty DM with an agent teammate that is not running yet shows its setup
-in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+in the middle (`useTeamAgentDm` `Setup`) instead of the banner above the composer:
 **Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
 **Load agent brain**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
@@ -499,7 +511,7 @@ Settings card, and the page scrolls vertically.
 ### Navigation
 
 On phones, **More views → Settings** opens an inset glass sheet over the current
-page. The main page has a profile shortcut and the same grouped Team, Blocks, Personal, Workspace,
+page. The main page has a profile shortcut and the same grouped Personal, Team, Blocks, Workspace,
 and Developer sections as desktop, plus enabled admin settings. Search finds
 individual settings; selecting a result opens its page and reveals the section. Tap a row to open that settings
 page inside the sheet; **Back to settings** returns to the grouped list at its
@@ -507,7 +519,8 @@ previous scroll position. `API Keys` is desktop-only and has no row here; `Accou
 access can be revoked from a phone.
 **Close settings** at the top right, Escape, an
 outside tap, or a downward swipe dismisses the sheet. A tap that dismisses a
-menu opened inside the sheet leaves the sheet itself open. Opening Settings again
+menu opened inside the sheet leaves the sheet itself open. Tapping controls in a
+dialog opened from Settings also keeps the current settings page behind it. Opening Settings again
 starts at the main page; explicit links (for example Account) open their
 section directly. Existing settings URLs open the requested section in the sheet
 and restore the underlying app route. The header stays visible while forms
@@ -589,6 +602,7 @@ seconds (pointer, or Space/Enter); releasing early cancels.
 
 Left nav (feature and platform gates still apply):
 
+- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Usage, Billing, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Team · <team name>** (just **Team** without a team): General (name, slug,
   GitHub autolink, default link sharing, Delete Team), Members (member list,
   roles and seat plans, **Invite**, pending invites, auto-join and
@@ -599,7 +613,6 @@ Left nav (feature and platform gates still apply):
   Integrations; `/app/settings/team-connections` opens Integrations.
 - **Blocks**: Email, Calendar, Agents, CRM. On touch devices, where the Agents
   sidebar can be collapsed, **Routines** (`/app/settings/routines`) follows Agents.
-- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Usage, Billing, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Workspace**: Tags, Integrations (email, accounts, team Slack export, AI apps and agent tools).
 - **Developer**: Machines, MCP server, API Keys, Account Managers, Bots.
 
@@ -740,8 +753,9 @@ Existing settings URLs remain valid; `connections` still opens Integrations,
 `Usage` appears directly above Billing, including for Free accounts. The
 usage-limit dialog's
 **Monthly limit** meter displays a percentage using the backend's current-period
-usage and allowance. The info button explains AI agent chat and AI document
-editing. **Usage Credits** shows the dollar balance and `Add more`, which opens
+usage and allowance. Clicking the info button explains AI agent chat and AI document
+editing; hovering it shows no tooltip. The ordinary close buttons in the usage
+explanation, credit purchase, and Auto-Reload dialogs also have no hover hints. **Usage Credits** shows the dollar balance and `Add more`, which opens
 **Need more usage?** with `$25` / `$50` / `$100` / `Other`. **Buy $25 in
 credits** charges the card on file right away (no Stripe Checkout redirect),
 shows an `Added $25 in credits.` toast, and reports a declined card inline;
@@ -940,10 +954,12 @@ scheduled plans show no retry notice). CRM (for owners and admins while
 `enable-crm-member-access-changes` is on, **Who can use CRM** first: each person's
 CRM access switch, the same setting as their ⋯ in Members; individual email contribution, gated selective sharing rules with JSON,
 count preview and history subpages, and team/personal domain exclusions;
-a `Stages` section independent of email contribution for the company Stage options that new pipelines
-also start with, with `Customize`, inline rename, reorder by drag handle or arrow
-keys (up/down buttons on touch), delete, `Add stage`, and `Reset to defaults`,
-editable by the role set as `edit_stages_role`)
+a `Default stages for new pipelines` section independent of email contribution, read from
+`GET /crm/stages`, with `Customize`, inline rename, reorder by drag handle or arrow
+keys (up/down buttons on touch), delete (confirmed with `Delete`), `Add stage`, and
+`Reset to defaults` (confirmed with `Reset`; closing either confirmation returns focus to its button, or after a
+confirmed change to the next stage's delete, `Reset to defaults` or `Customize`),
+editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
 `Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
@@ -986,6 +1002,19 @@ width, so the name keeps room in a split: below an 860px list Category hides;
 below 640px Status hides too and its dot moves beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
+
+While the PostHog flag `pipedream-outage-banner` is on (off by default
+everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
+opens with a warning notice above the search, `role="status"`, that cannot be
+dismissed: "We're experiencing an outage with our third party integrations".
+The same notice tops the Agents workspace's main pane (new conversation, agent
+roster, routines), every agent session (in Agents, a split, or a Home preview)
+and Home's new-chat pane, each with a **Dismiss** button; dismissing any of them
+hides all of them, in every open tab. The dismissal is kept in
+localStorage (`macro:integrations-outage:dismissed`) under the outage id: the
+flag's payload when it is a non-empty string, else the flag key. It is cleared
+once the flag loads off or with another id, so the next outage shows again.
+Turning the flag off in PostHog removes both without a deploy.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that

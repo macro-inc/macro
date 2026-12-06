@@ -65,10 +65,11 @@ step.
 | Due dates failing | under 5% of asks, hourly; the rules wait for 2 failures | `email_focus.due_date` spans, and the agent harness's `universal_input/thread-due-date` errors and latency. A failed ask stores the thread without a date. |
 | Mail waiting to be classified (p95) | under 2 minutes | `email_focus.queue` spans' `event_age_ms`, the falling-behind check below, and classifier latency. |
 | Sweep duration | under 30 minutes | The "focus sweep finished" log (`inboxes`, `inboxes_read_in_full`, `candidates`, `stopped_early`) and the `sweep` span; the stale-thread read below. The first sweep after a start reads every inbox in full and is the slowest; later sweeps read about a twenty-fourth of them in full. |
-| Sweep failures | none | The "focus sweep failed" error log, and "focus sweep left out an inbox" for an inbox whose threads could not be read (the sweep goes on to the others; `inboxes_failed` on "focus sweep finished"). |
+| Sweep failures | 0 failed sweeps and 0 left-out inboxes in 2 hours | The "focus sweep failed" error log, and "focus sweep left out an inbox" for an inbox whose threads could not be read (the sweep goes on to the others; `inboxes_failed` on "focus sweep finished"). |
 | New inbox backfill time (p95) | under 15 minutes | `email_focus.backfill` spans: `candidates` per pass, and the classifier. Only inboxes that joined the rollout while the worker ran are timed; the inboxes its first look finds after a start are not. |
 | Stale-thread read (p95) | under 500 ms | MacroDB CPU and load on the Prod alerts dashboard; the read's plan for a large inbox; in database monitoring, the read's time and `shared_blks_read` per call by query signature. Most reads take only mail from the last day; each inbox's daily full read is the slow tail. Compare hours with one sweep: a start's extra sweep adds fast reads that lower the hour's p95. |
-| Worker restarts | at most 3 in 30 minutes | ECS stopped-task reasons for `email-focus-worker`, and the worker's last logs. A start counts only once the worker is up; a worker that fails earlier (configuration, database) shows only in ECS. No data for 30 minutes means the worker isn't publishing, and the rule fires. A worker whose Kafka consumer held no partition for 5 minutes stops itself ("email focus consumer lost its group") so ECS replaces it; repeated, look at the brokers and the `email-focus` group. |
+| Worker restarts | at most 3 in 30 minutes | ECS stopped-task reasons for `email-focus-worker`, and the worker's last logs. A start counts only once the worker is up; a worker that fails earlier (configuration, database) shows only in ECS. A worker whose Kafka consumer held no partition for 5 minutes stops itself ("email focus consumer lost its group") so ECS replaces it; repeated, look at the brokers and the `email-focus` group. |
+| Worker publishing | a sample in the last 30 minutes | No Email Focus metrics for 30 minutes: the worker is down, stuck or can't reach CloudWatch. ECS tasks and stopped-task reasons for `email-focus-worker`, then the worker's last logs for its metrics publisher. |
 | Falling behind on new mail | the lowest lag sample in 10 minutes at most 1,000 events; warning above 1,000, critical above 10,000 or with no lag reported | [Falling behind on new mail](#falling-behind-on-new-mail). |
 | Focus tab opened empty | under 5% of opens | PostHog, from the web app's Focus tab events. |
 
@@ -127,7 +128,7 @@ it runs again; silence it.
 
 Lower the `enable-email-focus` rollout percentage in PostHog; the same flag
 shows the tab. The worker evaluates the flag locally from definitions it
-fetches from PostHog every 5 minutes (`feature_flags::outbound::posthog_local`),
+fetches from PostHog every 5 minutes (`feature_flags_outbound::posthog_local`),
 so it keeps classifying a removed user's new mail, in their own inboxes and
 those linked to them, for about 5 minutes,
 as long as its polls succeed: a failed poll keeps the last definitions, for up
@@ -141,3 +142,16 @@ condition it can't evaluate locally (a cohort, variants, an unknown field),
 every user reads as unknown and nothing is classified: the backfill's
 `EnrollmentUnknown` count rises and the worker logs the reason
 (`feature_flags.definitions_poll` spans, "can't be evaluated locally").
+
+## Drafts written ahead of time
+
+When the worker classifies new incoming mail as a Focus thread waiting on the
+owner's reply, it also asks the email service to draft a reply ahead of time
+(`outbound/ahead_drafts.rs`, span `email_focus.draft_ahead`), off the
+classification path. It asks only for owners with `enable-email-draft-reply`,
+which it evaluates locally from its own definitions poll, so that flag can
+never stop Focus's reads; the email service then checks the owner's switch,
+the daily cap and any draft in the thread. Four requests run at once and up to
+64 wait; past that the worker drops one with a warning, and nothing retries.
+Stopping it: lower `enable-email-draft-reply`, or turn the owner's switch off
+in Settings → Email.

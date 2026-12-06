@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { type IUser, idToEmail, recipientEntityMapper } from '@core/user';
 import XIcon from '@icon/system/regular/x.svg';
@@ -104,7 +105,8 @@ export function EventGuestPicker(props: {
     <PropertyEntitySelector
       config={{
         isMultiSelect: true,
-        placeholder: 'Add guests...',
+        placeholder: t('calendar.guestSearchPlaceholder'),
+        emptyMessage: t('calendar.noGuestMatches'),
         specificEntityType: 'USER',
         additionalUsers: users,
         excludedIds,
@@ -163,7 +165,7 @@ export function AddOnlyGuestsEditor(props: {
       <div class="flex min-h-0 flex-col overflow-y-auto p-1.5">
         <Show when={props.added.length > 0}>
           <ul
-            aria-label={props.addedLabel ?? 'New guests'}
+            aria-label={props.addedLabel ?? t('calendar.detailsNewGuests')}
             class="flex flex-col"
           >
             <For each={props.added}>
@@ -172,8 +174,12 @@ export function AddOnlyGuestsEditor(props: {
                   <EventGuestRow guest={guest}>
                     {props.addedControls?.(guest)}
                     <Button
-                      aria-label={`Remove ${guestDisplayName(guest)}`}
-                      tooltip={`Remove ${guestDisplayName(guest)}`}
+                      aria-label={t('calendar.detailsRemoveGuest', {
+                        name: guestDisplayName(guest),
+                      })}
+                      tooltip={t('calendar.detailsRemoveGuest', {
+                        name: guestDisplayName(guest),
+                      })}
                       variant="ghost"
                       size="icon-sm"
                       class="shrink-0 text-ink-muted"
@@ -192,8 +198,13 @@ export function AddOnlyGuestsEditor(props: {
           </ul>
         </Show>
         <Show when={props.current.length > 0}>
-          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">Invited</p>
-          <ul aria-label="Invited guests" class="flex flex-col">
+          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">
+            {t('calendar.detailsInvited')}
+          </p>
+          <ul
+            aria-label={t('calendar.detailsInvitedGuests')}
+            class="flex flex-col"
+          >
             <For each={props.current}>
               {(guest) => (
                 <li>

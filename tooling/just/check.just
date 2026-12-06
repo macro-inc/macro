@@ -26,11 +26,13 @@ check *ARGS:
     # A file moved without edits (R100) is not a change: renaming a directory
     # must not surface the legacy findings of every file in it.
     changed_since() { git diff -M --name-status "$1" | awk -F'\t' '$1 != "R100" { print $NF }'; }
-    changed=$({ [ -n "$base" ] && changed_since "$base"; \
+    touched=$({ [ -n "$base" ] && changed_since "$base"; \
                 changed_since HEAD; \
-                git ls-files --others --exclude-standard; } | sort -u \
-              | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done)
-    if [ -z "$changed" ]; then echo "no changed files — nothing to check"; exit 0; fi
+                git ls-files --others --exclude-standard; } | sort -u)
+    # Deleted paths still count as a change (the repository rules can catch a
+    # stale reference), but the per-file tools only see files that exist.
+    if [ -z "$touched" ]; then echo "no changed files — nothing to check"; exit 0; fi
+    changed=$(while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done <<<"$touched")
 
     rs=$(grep -E '^(crates|services|tooling)/.*\.rs$' <<<"$changed" || true)
     manifests=$(grep -E '(^|/)Cargo\.toml$' <<<"$changed" || true)

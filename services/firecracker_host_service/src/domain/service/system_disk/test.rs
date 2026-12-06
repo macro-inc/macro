@@ -55,6 +55,11 @@ async fn a_running_computer_cold_boots_a_clone_of_the_new_golden_and_keeps_its_o
     // Restored from the golden at create, then a cold boot: never the new
     // golden's memory over this computer's `/home`.
     assert_eq!(launches(&host), [BootSource::Golden, BootSource::ColdBoot]);
+    // Each boot's MMDS identity names the image it runs, for its spans.
+    assert_eq!(
+        *host.machines.launched_images.lock().unwrap(),
+        [image(CREATED), image(NEXT)]
+    );
     let record = host.store.0.lock().unwrap()[&computer_id()].clone();
     assert_eq!(record.system_disk, SystemDisk(1));
     assert_eq!(
@@ -128,6 +133,11 @@ async fn going_back_to_the_previous_image_boots_the_previous_disk_itself() {
             BootSource::ColdBoot,
             BootSource::ColdBoot
         ]
+    );
+    // The boot on the previous disk names the previous image again.
+    assert_eq!(
+        *host.machines.launched_images.lock().unwrap(),
+        [image(CREATED), image(NEXT), image(CREATED)]
     );
 }
 

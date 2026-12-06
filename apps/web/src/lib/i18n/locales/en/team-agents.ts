@@ -30,6 +30,8 @@ export default {
     "Couldn't set up the agent's workspace, so no computer was set up. Try again.",
   failed: "Couldn't invite the agent. Try again.",
   statusProvisioning: 'Setting up',
+  /** The status line of an agent in a listening session, hearing its computer's sound. */
+  activityListening: 'Listening · {{line}}',
   statusStarting: 'Starting',
   statusRunning: 'Running',
   statusPaused: 'Paused',

@@ -17,6 +17,11 @@ export type CaptchaConfig = {
    * `timeout`: under the driver lease's staleness (`browser/driver.ts`).
    */
   readonly deadlineMs: number;
+  /**
+   * How often a running solve looks for the owner taking over the screen:
+   * once they do, it stops waiting on the solver and the check is theirs.
+   */
+  readonly ownerPollMs: number;
   /** The fallback's model and caps (`fallback.ts`). */
   readonly fallback: FallbackConfig;
   /**
@@ -35,6 +40,7 @@ export const captchaConfig = ({
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
+  ownerPollMs: 1_000,
   // The vision role reads screenshots; a teammate's `config/models.json` may
   // change its model, whose price comes from the model catalog. At $1 in and
   // $5 out per million tokens (input at its dearest, a long-lived cache write

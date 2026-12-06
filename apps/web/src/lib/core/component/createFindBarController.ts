@@ -1,4 +1,11 @@
-import { type Accessor, createEffect, createSignal, on } from 'solid-js';
+import { getNearestEditorFromDOMNode } from 'lexical';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 
 type FindBarSourceContext = {
   isOpen: Accessor<boolean>;
@@ -17,6 +24,9 @@ type FindBarSource<T> = {
   /** When false, `next()` stops at the last result. Defaults to true. */
   wrapNext?: Accessor<boolean>;
 };
+
+/** The find bar, whose own controls are never where the focus returns to. */
+const FIND_BAR_SELECTOR = '[data-find-bar]';
 
 /** The find bar's text field: an input, or an editor that acts as one. */
 export type FindBarField = Pick<
@@ -50,7 +60,87 @@ type FindBarControllerOptions = {
    * that must complete before downstream results-driven effects run.
    */
   onBeforeSubmit?: () => void;
+  /**
+   * Takes focus when the bar closes with nowhere to give it back to: nothing
+   * had it when the bar opened, as when a menu opens it, or that is gone or
+   * hidden.
+   */
+  fallbackFocus?: () => void;
 };
+
+type FindBarFocusOptions = Pick<FindBarControllerOptions, 'fallbackFocus'> & {
+  isOpen: Accessor<boolean>;
+  inputEl: Accessor<FindBarField | undefined>;
+};
+
+export type FindBarFocus = {
+  /** Keeps what has the focus now, as the bar opens. */
+  remember: () => void;
+  /** Gives the focus back, as the bar closes. */
+  giveBack: () => void;
+};
+
+/**
+ * Where a find bar gives the focus back to when it closes, for a bar that
+ * keeps its own open state; `createFindBarController` uses it too.
+ */
+export function createFindBarFocus(options: FindBarFocusOptions): FindBarFocus {
+  const { isOpen, inputEl } = options;
+
+  // The bar unmounts with the focus in it, so closing gives the focus back to
+  // what had it when the bar opened, or to where the person last came back
+  // into the field from. An editor takes it back through
+  // its own focus, which keeps its caret where it was: the browser's alone
+  // puts the caret at the editor's start.
+  let focusOrigin: HTMLElement | undefined;
+  const readFocusOrigin = (element: EventTarget | null) =>
+    element instanceof HTMLElement &&
+    element !== document.body &&
+    !element.closest(FIND_BAR_SELECTOR)
+      ? element
+      : undefined;
+  const returnFocus = () => {
+    const origin = focusOrigin;
+    focusOrigin = undefined;
+    if (origin?.isConnected) {
+      origin.focus({ preventScroll: true });
+      if (origin.isContentEditable)
+        getNearestEditorFromDOMNode(origin)?.focus();
+    }
+    if (!origin || document.activeElement !== origin) options.fallbackFocus?.();
+  };
+  createEffect(() => {
+    if (!isOpen()) return;
+    // Only coming back into the field moves the return target. The field's
+    // first focus can come from a control that took the focus after the bar
+    // opened, as a modal menu's button does when the menu closes.
+    let leftField = false;
+    const inField = (node: EventTarget | null) =>
+      node instanceof Node && !!inputEl()?.contains(node);
+    const onFocusOut = (event: FocusEvent) => {
+      if (inField(event.target) && !inField(event.relatedTarget))
+        leftField = true;
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!leftField || !inField(event.target)) return;
+      leftField = false;
+      focusOrigin = readFocusOrigin(event.relatedTarget) ?? focusOrigin;
+    };
+    document.addEventListener('focusout', onFocusOut, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    onCleanup(() => {
+      document.removeEventListener('focusout', onFocusOut, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+    });
+  });
+
+  return {
+    remember: () => {
+      focusOrigin = readFocusOrigin(document.activeElement);
+    },
+    giveBack: returnFocus,
+  };
+}
 
 export function createFindBarController<T>(
   makeSource: (ctx: FindBarSourceContext) => FindBarSource<T>,
@@ -61,6 +151,11 @@ export function createFindBarController<T>(
   const [submittedQuery, setSubmittedQuery] = createSignal('');
   const [activeIndex, setActiveIndex] = createSignal(0);
   const [inputEl, setInputEl] = createSignal<FindBarField>();
+  const focus = createFindBarFocus({
+    isOpen,
+    inputEl,
+    fallbackFocus: options.fallbackFocus,
+  });
 
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
@@ -109,12 +204,14 @@ export function createFindBarController<T>(
 
   const open = () => {
     if (!isOpen()) {
+      focus.remember();
       setIsOpen(true);
       return;
     }
     const el = inputEl();
     if (el && el.contains(document.activeElement)) {
       setIsOpen(false);
+      focus.giveBack();
       return;
     }
     el?.focus();
@@ -125,6 +222,7 @@ export function createFindBarController<T>(
     setIsOpen(false);
     setSubmittedQuery('');
     setActiveIndex(0);
+    focus.giveBack();
   };
 
   return {

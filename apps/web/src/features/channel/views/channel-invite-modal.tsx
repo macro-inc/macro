@@ -3,6 +3,7 @@ import { getDestinationFromOptions } from '@core/util/destination';
 import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, Dialog, Panel, RadioGroup } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type ComponentProps, createMemo, createSignal, Show } from 'solid-js';
 import { createChannelInvites } from '../primitives/create-channel-invites';
 
@@ -96,13 +97,20 @@ export function ChannelInviteModal(props: {
                     Add all members of {props.team?.name ?? 'your team'}
                   </RadioGroup.ItemLabel>
                   <RadioGroup.ItemDescription class="text-sm text-ink-muted">
-                    {props.teamLoading
-                      ? 'Loading your team…'
-                      : props.teamError
-                        ? 'Could not load your team. Reopen this dialog to try again.'
-                        : !props.team
-                          ? 'You need to belong to a team to use this option.'
-                          : 'Add current teammates who are not already in this channel.'}
+                    {props.teamLoading ? (
+                      <Skeleton.Root
+                        label="Loading your team"
+                        class="inline-flex"
+                      >
+                        <Skeleton.Line size="sm" width={160} />
+                      </Skeleton.Root>
+                    ) : props.teamError ? (
+                      'Could not load your team. Reopen this dialog to try again.'
+                    ) : !props.team ? (
+                      'You need to belong to a team to use this option.'
+                    ) : (
+                      'Add current teammates who are not already in this channel.'
+                    )}
                   </RadioGroup.ItemDescription>
                 </div>
               </RadioGroup.Item>

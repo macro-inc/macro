@@ -22,7 +22,6 @@ import {
   ValidNestingCombinations,
 } from './block';
 import type { BlockMethodsFor } from './blockMethodRegistry';
-import { LoadingBlock } from './component/LoadingBlock';
 import { blocks as BLOCK_REGISTRY } from './constant/allBlocks';
 import { BlockEffectRunner } from './internal/BlockEffectRunner';
 import { BlockLoader } from './internal/BlockLoader';
@@ -229,9 +228,7 @@ function createBlockElement({
           id={id}
           handle={ownedHandle}
         />
-        <Suspense
-          fallback={<Dynamic component={definition.loading ?? LoadingBlock} />}
-        >
+        <Suspense fallback={<Dynamic component={definition.loading} />}>
           <Dynamic component={definition.component} {...opts?.params} />
         </Suspense>
         <BlockEffectRunner />
@@ -326,6 +323,11 @@ export type BlockOrchestrator = {
   isBlockMounted: (type: BlockName, id: string) => boolean;
   /** Get a publicly accessible handle to a block instance in the current scope */
   getBlockHandle: GetBlockHandleFn;
+  /**
+   * Whether the current scope has a handle for the block now, without waiting
+   * for one to register as `getBlockHandle` does.
+   */
+  hasBlockHandle: (blockId: string, blockType: BlockName) => boolean;
   /**
    * Sets the scope that new managed blocks belong to and that handle lookups
    * read, so surfaces shown one at a time (desktop tabs) can each mount the
@@ -555,6 +557,8 @@ export function createBlockOrchestrator(): BlockOrchestrator {
       instances.get(inScope(currentScope(), keyOf(type, id)))?.isMounted() ??
       false,
     getBlockHandle,
+    hasBlockHandle: (blockId, blockType) =>
+      unwrap(blocks)[inScope(currentScope(), blockId)]?.type === blockType,
     setBlockScope(scope) {
       blockScope = scope;
     },
