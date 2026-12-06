@@ -1052,10 +1052,16 @@ export function PptxEditor() {
     setTableRange(null);
     // The second press of a double-click on text starts editing with the
     // word selected while still down, so a drag from it selects by words
-    // instead of moving the shape.
+    // instead of moving the shape. A finger's tap then drag moves the shape,
+    // as on phones and tablets.
     const slide = session.currentSlide();
     const hit =
-      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+      clicks === 2 &&
+      e.pointerType !== 'touch' &&
+      !e.shiftKey &&
+      !toggle &&
+      !readonly() &&
+      !editor.editing()
         ? slide && hitTest(slide.shapes, at)
         : undefined;
     if (
