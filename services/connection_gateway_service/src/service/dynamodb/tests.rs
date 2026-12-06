@@ -387,27 +387,27 @@ fn registering_creates_the_entry_and_a_renewal_writes_only_into_one_that_exists(
 /// What DynamoDB answers a write whose condition fails.
 const CONDITION_FAILED: &str = r#"{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}"#;
 
-/// A registry whose DynamoDB answers every request with `status` and
-/// `body`, as the service's JSON protocol does, without retries.
-async fn registry_answered_with(status: u16, body: &'static str) -> DynamoDbGatewayRegistry {
-    let status = axum::http::StatusCode::from_u16(status).unwrap();
-    let app = axum::Router::new().fallback(move || async move {
-        (
-            status,
-            [(
-                axum::http::header::CONTENT_TYPE,
-                "application/x-amz-json-1.0",
-            )],
-            body,
+/// Records a heartbeat through a registry whose DynamoDB answers every
+/// request with `status` and `body`, as the service's JSON protocol does,
+/// without retries.
+///
+/// These adapter tests run in real time, as the workspace's other SDK tests
+/// against `wiremock` do: the SDK and the double talk over a real socket,
+/// and a paused clock would advance to the SDK's own timers while a reply
+/// is on its way.
+async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(status)
+                .set_body_raw(body, "application/x-amz-json-1.0"),
         )
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await });
+        .mount(&server)
+        .await;
     let config = aws_sdk_dynamodb::Config::builder()
         .behavior_version(aws_sdk_dynamodb::config::BehaviorVersion::latest())
         .region(aws_sdk_dynamodb::config::Region::new("us-east-1"))
-        .endpoint_url(format!("http://{address}"))
+        .endpoint_url(server.uri())
         .credentials_provider(aws_sdk_dynamodb::config::Credentials::new(
             "test", "test", None, None, "test",
         ))
@@ -417,13 +417,8 @@ async fn registry_answered_with(status: u16, body: &'static str) -> DynamoDbGate
         client: aws_sdk_dynamodb::Client::from_conf(config),
         table_name: "connections".to_owned(),
     }
-}
-
-async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
-    registry_answered_with(status, body)
-        .await
-        .record_heartbeat(&GatewayId::from("gateway-a"), 1000, 4000)
-        .await
+    .record_heartbeat(&GatewayId::from("gateway-a"), 1000, 4000)
+    .await
 }
 
 #[tokio::test]
