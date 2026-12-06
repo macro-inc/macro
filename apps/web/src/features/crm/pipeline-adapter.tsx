@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/preferences/use-preference';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { getPermissions } from '@core/component/SharePermissions';
@@ -56,6 +55,7 @@ import type { DatabaseRecordsActions } from '../database/views/database-records-
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
+import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
@@ -370,14 +370,14 @@ function PipelineToolbar(props: {
       }}
       actions={
         <>
-          <Show when={props.canEdit && !tracked()}>
-            <Button
-              variant="secondary"
-              onClick={() => fireAndForget(props.actions.createRecord(), 'crm')}
-            >
-              <PlusIcon class="size-4" />
-              {t('crm.addEntry')}
-            </Button>
+          <Show when={!tracked()}>
+            <PipelineAddEntry
+              canEdit={props.canEdit}
+              canAccess={crmAccessAllowed()}
+              onCreate={() =>
+                fireAndForget(props.actions.createRecord(), 'crm')
+              }
+            />
           </Show>
           <Show when={props.canEdit && tracked()}>
             <Button
