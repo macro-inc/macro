@@ -6,23 +6,27 @@ import {
   CRM_SUBVIEW_FLOAT_PRIORITY,
   CrmMobileCreatePill,
 } from '../../components/crm-mobile-create-pill';
-import { genericPipelineAddEntryMode } from '../../core/mobile-create';
+import {
+  type CrmAccessState,
+  genericPipelineAddEntryMode,
+} from '../../core/mobile-create';
 
 /**
  * Touch generic pipeline entry creation: moves `Add entry` into the floating
- * `+ Entry` pill for members with CRM access (suppressing empty when
- * read-only), and keeps the toolbar button for denied members on a shared
- * pipeline so the app-wide `+ New` pill stays untouched.
+ * `+ Entry` pill for members with allowed CRM access (suppressing empty when
+ * read-only or while access is pending/errored), and keeps the toolbar button
+ * for denied members on a shared pipeline so the app-wide `+ New` pill stays
+ * untouched.
  */
 export function MobilePipelineAddEntry(props: {
   canEdit: boolean;
-  canAccess: boolean;
+  accessState: CrmAccessState;
   onCreate: () => void;
 }) {
   const mode = () =>
     genericPipelineAddEntryMode({
       touch: true,
-      canAccess: props.canAccess,
+      accessState: props.accessState,
       canEdit: props.canEdit,
     });
   return (

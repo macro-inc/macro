@@ -8,7 +8,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
+import {
+  crmAccessAllowed,
+  crmAccessState,
+} from '@service-storage/crm-access-authority';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { useQueryClient } from '@tanstack/solid-query';
 import { Button } from '@ui';
@@ -373,7 +376,7 @@ function PipelineToolbar(props: {
           <Show when={!tracked()}>
             <PipelineAddEntry
               canEdit={props.canEdit}
-              canAccess={crmAccessAllowed()}
+              accessState={crmAccessState()}
               onCreate={() =>
                 fireAndForget(props.actions.createRecord(), 'crm')
               }

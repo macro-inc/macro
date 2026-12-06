@@ -143,51 +143,77 @@ describe('crmWorkspaceMobileCreate', () => {
 
 describe('genericPipelineAddEntryMode', () => {
   it('uses the toolbar on desktop when editable and renders nothing when read-only', () => {
-    expect(
-      genericPipelineAddEntryMode({
-        touch: false,
-        canAccess: true,
-        canEdit: true,
-      })
-    ).toBe('toolbar');
-    expect(
-      genericPipelineAddEntryMode({
-        touch: false,
-        canAccess: true,
-        canEdit: false,
-      })
-    ).toBe('none');
+    for (const accessState of [
+      'allowed',
+      'pending',
+      'error',
+      'denied',
+    ] as const) {
+      expect(
+        genericPipelineAddEntryMode({
+          touch: false,
+          accessState,
+          canEdit: true,
+        })
+      ).toBe('toolbar');
+      expect(
+        genericPipelineAddEntryMode({
+          touch: false,
+          accessState,
+          canEdit: false,
+        })
+      ).toBe('none');
+    }
   });
 
-  it('uses the floating Entry pill on touch with CRM access, and suppresses when read-only', () => {
+  it('uses the floating Entry pill on touch with allowed CRM access, and suppresses when read-only', () => {
     expect(
       genericPipelineAddEntryMode({
         touch: true,
-        canAccess: true,
+        accessState: 'allowed',
         canEdit: true,
       })
     ).toBe('floating');
     expect(
       genericPipelineAddEntryMode({
         touch: true,
-        canAccess: true,
+        accessState: 'allowed',
         canEdit: false,
       })
     ).toBe('suppress');
+  });
+
+  it('suppresses the floating pill on touch while CRM access is pending or errored', () => {
+    for (const accessState of ['pending', 'error'] as const) {
+      expect(
+        genericPipelineAddEntryMode({
+          touch: true,
+          accessState,
+          canEdit: true,
+        })
+      ).toBe('suppress');
+      expect(
+        genericPipelineAddEntryMode({
+          touch: true,
+          accessState,
+          canEdit: false,
+        })
+      ).toBe('suppress');
+    }
   });
 
   it('leaves the app-wide floating slot alone for denied members on touch and keeps editable toolbar action', () => {
     expect(
       genericPipelineAddEntryMode({
         touch: true,
-        canAccess: false,
+        accessState: 'denied',
         canEdit: true,
       })
     ).toBe('toolbar');
     expect(
       genericPipelineAddEntryMode({
         touch: true,
-        canAccess: false,
+        accessState: 'denied',
         canEdit: false,
       })
     ).toBe('none');

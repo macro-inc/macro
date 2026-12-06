@@ -49,19 +49,22 @@ export type GenericPipelineAddEntryMode =
 /**
  * Where a generic pipeline puts its `Add entry` action:
  * - Desktop keeps it in the toolbar (when editable).
- * - Touch with CRM access moves it to the floating `+ Entry` pill (or
+ * - Touch with allowed CRM access moves it to the floating `+ Entry` pill (or
  *   suppresses the app-wide `+ Company` fallback when read-only).
- * - Touch without CRM access (a denied member on a shared generic pipeline)
+ * - Touch while CRM access is pending or errored suppresses the floating slot
+ *   to match the workspace suppressor until access resolves.
+ * - Touch with denied CRM access (a denied member on a shared generic pipeline)
  *   leaves the app-wide `+ New` pill alone and keeps `Add entry` in the
  *   toolbar when editable.
  */
 export function genericPipelineAddEntryMode(state: {
   touch: boolean;
-  canAccess: boolean;
+  accessState: CrmAccessState;
   canEdit: boolean;
 }): GenericPipelineAddEntryMode {
-  if (!state.touch || !state.canAccess) {
+  if (!state.touch || state.accessState === 'denied') {
     return state.canEdit ? 'toolbar' : 'none';
   }
+  if (state.accessState !== 'allowed') return 'suppress';
   return state.canEdit ? 'floating' : 'suppress';
 }

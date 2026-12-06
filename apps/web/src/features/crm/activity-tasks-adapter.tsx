@@ -115,8 +115,8 @@ function ActivityTasksBody(props: {
         <ListHeader title={props.title ?? t('crm.salesTasks')}>
           <TasksControls />
           <ViewCreateButton
-            aria-label="New task"
-            tooltip="New task"
+            aria-label={t('mobile.newTask')}
+            tooltip={t('mobile.newTask')}
             onClick={() => props.onCreateTask()}
           />
           <ListHeaderSearch

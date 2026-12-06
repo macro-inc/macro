@@ -31,6 +31,7 @@ test.describe('phone (390x844 touch)', () => {
 
   test.beforeEach(async ({ page }) => {
     await openFixture(page);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(390);
   });
 
   test('matches the floating create pill to every CRM tab and suppresses it when unavailable', async ({
@@ -85,6 +86,13 @@ test.describe('phone (390x844 touch)', () => {
     await expect(
       page.getByTestId('pipeline-toolbar').getByRole('button')
     ).toHaveCount(0);
+    // Pending/error access states suppress the floating Entry pill too.
+    await page.getByRole('button', { name: 'Access pending' }).click();
+    await expectAccessoryEmpty(page);
+    await page.getByRole('button', { name: 'Access error' }).click();
+    await expectAccessoryEmpty(page);
+    await page.getByRole('button', { name: 'Access allowed' }).click();
+    await expect(entryPill).toHaveText('Entry');
     await entryPill.click();
 
     // Generic pipeline (read-only) -> accessory empty and collapsed; + Company does not bleed through
@@ -178,6 +186,7 @@ test.describe('wide touch tablet (1024x768 touch)', () => {
 
   test.beforeEach(async ({ page }) => {
     await openFixture(page);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(1024);
   });
 
   test('keeps the list pill beside Overview while Settings and RecordSection override it', async ({

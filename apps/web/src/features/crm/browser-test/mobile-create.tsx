@@ -262,7 +262,7 @@ function Fixture() {
                       <div data-testid="pipeline-toolbar" class="p-2">
                         <PipelineAddEntry
                           canEdit={current().canEdit}
-                          canAccess={crmAllowedOptimistic()}
+                          accessState={accessState()}
                           onCreate={() => record(`entry:${current().id}`)}
                         />
                       </div>
