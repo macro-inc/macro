@@ -1,0 +1,29 @@
+body{font:14px/1.5 system-ui,sans-serif;max-width:72rem;margin:2rem auto;padding:0 1.25rem;color:#111}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+h2{font-size:1rem;margin:0 0 .5rem}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;color:#555}
+.stats{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.25rem 0 2rem}
+.stat{border:1px solid #e5e5e5;border-radius:8px;padding:.5rem 1rem;min-width:7rem;color:#555}
+.stat b{display:block;font-size:1.5rem;font-weight:600;color:#111}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:2rem;align-items:start;margin-bottom:2rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid #eee;padding:.4rem .5rem;text-align:left}
+th{font-size:.8125rem;font-weight:500;color:#555}
+.counts td+td,.counts th+th{text-align:right;font-variant-numeric:tabular-nums}
+.month{margin-bottom:2rem}
+.month td:nth-child(2),.month th:nth-child(2){text-align:left}
+.icon{display:inline-block;width:20px;height:20px;margin-right:.5rem;border-radius:4px;vertical-align:middle;object-fit:contain}
+span.icon{background:#eee;color:#555;font-size:12px;line-height:20px;text-align:center}
+.app{color:inherit;text-decoration:none;white-space:nowrap}
+a.app:hover{text-decoration:underline}
+.status{padding:.1rem .5rem;border-radius:999px;font-size:.8125rem;white-space:nowrap;background:#e8f4ea;color:#1d6b2a}
+.status.warn{background:#fdf1dc;color:#8a5a00}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.75rem}
+input,select,button{font:inherit;padding:.25rem .5rem;border:1px solid #ccc;border-radius:6px;background:#fff}
+button{cursor:pointer}
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem 2rem;margin:1.25rem 0}
+.inputs label{color:#555}
+.inputs output{float:right;color:#111;font-weight:600;font-variant-numeric:tabular-nums}
+.inputs input{display:block;box-sizing:border-box;width:100%;margin-top:.25rem}
+.inputs input[type=range]{padding:0;border:0}

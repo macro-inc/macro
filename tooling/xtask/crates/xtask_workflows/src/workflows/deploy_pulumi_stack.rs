@@ -95,6 +95,12 @@ fn check_artifact_config() -> Step<Run> {
               echo "::error::Deploy openbao with deploy-openbao.yml; openbao-ci is applied by hand (its AGENTS.md)."
               exit 1
             fi
+            # Connect deploys from its own repository until cutover; a deploy
+            # here would make two deployers of one stack.
+            if [[ "$STACK" == macro-connect ]]; then
+              echo "::error::macro-connect deploys from its own repository until cutover (connect/docs/runbooks/monorepo-cutover.md); deploying it here would make two deployers of one stack."
+              exit 1
+            fi
             ships_code=$(jq -r --arg stack_path "infra/stacks/$STACK/**" '
               [.services[] | select(.stack_path == $stack_path) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
               | add // 0

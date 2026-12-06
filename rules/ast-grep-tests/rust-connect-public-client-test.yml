@@ -1,0 +1,17 @@
+id: rust-connect-public-client
+valid:
+  - |
+    use connect_client::{ConnectClient, wire};
+  - |
+    use connect_client::wire::CatalogEntry;
+  - |
+    use connection_gateway_client::Client;
+  - |
+    use connectors::Service;
+invalid:
+  - |
+    use connect_registry::App;
+  - |
+    pub use connect_admin::domain::totp::Totp;
+  - |
+    use ::connect_vendor_mock::MockVendor;

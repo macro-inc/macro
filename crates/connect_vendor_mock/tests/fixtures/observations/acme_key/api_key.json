@@ -1,0 +1,12 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "check_url": "https://api.acme-key.example/v1/records?limit=1",
+  "refused": {
+    "status": 401,
+    "body": {"code": "INVALID_KEY", "message": "Invalid key"}
+  },
+  "accepted": {
+    "status": 200,
+    "body": {"records": [{"id": "mock-record-1"}], "next": null}
+  }
+}

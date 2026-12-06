@@ -1,0 +1,9 @@
+<h1>Macro Connect admin</h1>
+<p>{{ message|text }}</p>
+<form method="post" action="/admin/verify">
+<input type="hidden" name="email" value="{{ email|attr }}">
+<label>Emailed code <input name="code" autocomplete="one-time-code" required></label>
+<label>Authenticator code <input name="totp" inputmode="numeric" autocomplete="off" required></label>
+<button>Sign in</button>
+</form>
+<p><a href="/admin">Start over</a></p>

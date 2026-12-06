@@ -1,0 +1,12 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "facts": {
+    "vendor": "Acme (form)",
+    "refresh_token": "none",
+    "token_response_quirks": [
+      "default form-encoded; Accept: application/json gives JSON",
+      "scope comma-separated",
+      "errors such as bad_verification_code come back with 200"
+    ]
+  }
+}

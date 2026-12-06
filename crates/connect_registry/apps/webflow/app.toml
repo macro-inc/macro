@@ -1,0 +1,16 @@
+id = "webflow"
+name = "Webflow"
+description = "Manage sites, pages, and CMS collections."
+access = ["mcp"]
+mcp_url = "https://mcp.webflow.com/mcp"
+client_registration = "dcr"
+scopes = []
+revocation_url = "https://mcp.webflow.com/oauth/token"
+revocation = "rfc7009"
+# workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only
+revokes = "token"
+# Live on dev 2026-11-18: two users of one throwaway customer consented the same Webflow user to the same DCR client; the first token then got 401 at mcp.webflow.com, and Macro dev's older connection on another client kept working
+consent_revokes = "client_grants"
+pipedream_app_slugs = ["webflow"]
+status = "live"
+probed = 2026-11-10

@@ -1,0 +1,19 @@
+# Role mailboxes in the imported records, written `local at domain` so the
+# file itself passes the PII scanner. The import writes each one that way in
+# the records. Unknown addresses abort the import: classify them here (a role)
+# or as a redact.tsv row (a person). An address excepted in
+# tooling/pii/exceptions (only humans add those) stays literal.
+support at float.com  # Float: support
+support at asana.com  # Asana: support
+integrate at box.com  # Box: integrations review
+mcp-review at theaicompany.org  # OpenAI: app reviewer sign-in mailbox
+openai-review at tm.openai.com  # OpenAI: app review sender
+dpt2tickets at dialpad.com  # Dialpad: ticket robot
+support at discord.com  # Discord: support
+support at figma.com  # Figma: support
+workspace-dpp-mod at google.com  # Google: Workspace developer preview program
+platform at leadconnectorhq.com  # HighLevel: platform team
+support at netlify.com  # Netlify: support
+info at raindrop.io  # Raindrop: general mailbox
+support at zendesk.com  # Zendesk: support robot
+tod-probe at agentmail.to  # Connect: its own read-only test inbox

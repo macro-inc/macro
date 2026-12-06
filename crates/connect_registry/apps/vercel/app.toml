@@ -1,0 +1,14 @@
+id = "vercel"
+name = "Vercel"
+description = "Search Vercel docs, list teams, projects, and deployments, and read build logs."
+access = ["mcp"]
+mcp_url = "https://mcp.vercel.com"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://api.vercel.com/login/oauth/token/revoke"
+revocation = "rfc7009"
+# Vercel: revoking the token revokes its refresh token, one session each (vercel.com/docs/sign-in-with-vercel/authorization-server-api)
+revokes = "token"
+pipedream_app_slugs = ["vercel_token_auth"]
+status = "live"
+probed = 2026-11-03

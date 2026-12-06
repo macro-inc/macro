@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH used AS ( UPDATE email_verifications SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING customer_id, email ) UPDATE customers c SET email_verified_at = coalesce(c.email_verified_at, now()) FROM used WHERE c.id = used.customer_id AND lower(c.billing_email) = lower(used.email) RETURNING c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "00622fb6345dd5baad23c1e17eb04ae8a09ed1a0961de77b919680fca94fa96c"
+}

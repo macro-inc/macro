@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO funnel_events (attempt, customer_id, external_user_id, app_id, step, detail, workspace_id, connection_id) SELECT installed.attempt, c.customer_id, c.external_user_id, c.app_id, 'first_tool_call', $4, installed.workspace_id, c.id FROM connections c JOIN LATERAL ( SELECT attempt, workspace_id FROM funnel_events e WHERE e.connection_id = c.id AND e.step = 'installed' ORDER BY e.at DESC, e.id DESC LIMIT 1 ) installed ON true WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id = $3 ON CONFLICT (attempt) WHERE step = 'first_tool_call' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7d6fa1205038b79b81f5bf3da8aae17c12cc8e2a45d4cac09a6044c0c258cb9"
+}

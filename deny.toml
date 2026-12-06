@@ -235,6 +235,12 @@ deny = [
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
+    "connect_accounts",          # Log-capture span tests only (dev-dependency)
+    "connect_admin",             # Log-capture span tests only (dev-dependency)
+    "connect_api_connectors",    # Log-capture span tests only (dev-dependency)
+    "connect_connections",       # Log-capture span tests only (dev-dependency)
+    "connect_gateway",           # Log-capture span tests only (dev-dependency)
+    "connect_server",            # Gateway and OAuth span tests only (dev-dependency)
     "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
     "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup

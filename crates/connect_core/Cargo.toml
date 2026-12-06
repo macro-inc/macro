@@ -1,0 +1,30 @@
+[package]
+name = "connect_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["inbound", "outbound"]
+inbound = ["dep:axum", "dep:connect_client"]
+outbound = ["dep:reqwest"]
+# Short retry pauses, for tests that run the whole app in another crate.
+test-support = []
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true, optional = true }
+chrono = { workspace = true }
+connect_client = { path = "../connect_client", optional = true }
+reqwest = { workspace = true, optional = true }
+rootcause = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+url = { workspace = true }
+uuid = { workspace = true }
+zeroize = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

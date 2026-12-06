@@ -1,0 +1,73 @@
+# Jira: Atlassian's MCP at mcp.atlassian.com, OAuth at auth.atlassian.com.
+app = "jira"
+sources = [
+  "crates/connect_vendor_mock/observations/jira/metadata.json",
+  "crates/connect_vendor_mock/observations/jira/token_error.json",
+  "crates/connect_vendor_mock/observations/jira/docs.json",
+  "https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/",
+  "https://developer.atlassian.com/cloud/jira/platform/rate-limiting/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/jira/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_post", "client_secret_basic", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# The docs give no value. Observed on dev 2026-11-11: a token Connect exported
+# for the test account's grant had exp - iat = 3600, and the scheduled live
+# check saw Connect refresh it.
+access_token_lifetime_seconds = 3600
+# Needs the offline_access scope.
+refresh = "rotating"
+# A 10 minute reuse interval: the same refresh token can be exchanged again
+# within it; after that the used token is disabled.
+rotation_grace_seconds = 600
+# 90 days of inactivity, restarted by each new refresh token.
+refresh_token_lifetime_seconds = 7776000
+# A token response carries scope; its separator is undocumented, so RFC
+# 6749's space.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded: a refresh from an unknown client with an unknown token is 403
+# unauthorized_client; that answer is about the client, not the grant.
+unknown_client_refresh = "unauthorized_client"
+
+[token.errors.unauthorized_client]
+status = 403
+body = { error = "unauthorized_client", error_description = "refresh_token is invalid" }
+
+# Atlassian's docs, for a dead refresh token of a known client.
+[token.errors.invalid_grant]
+status = 403
+body = { error = "invalid_grant", error_description = "Unknown or invalid refresh token." }
+
+[scopes]
+granted = "as_requested"
+
+# Jira's API limit for OAuth apps: a global pool of 65,000 points an hour,
+# reset at the top of the UTC hour. The mock counts a request as one point.
+[api.rate_limit]
+requests = 65000
+window_seconds = 3600
+status = 429
+# body: undocumented.
+
+# X-RateLimit-Reset (ISO 8601), X-RateLimit-NearLimit and Beta-Retry-After are
+# documented too; a header value here cannot express the first, and the
+# others' values are not recorded.
+[api.rate_limit.headers]
+Retry-After = "{seconds}"
+X-RateLimit-Limit = "65000"
+X-RateLimit-Remaining = "0"
+RateLimit-Reason = "jira-quota-global-based"
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

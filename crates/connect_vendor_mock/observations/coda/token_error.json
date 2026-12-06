@@ -1,0 +1,11 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "timestamp": 1794432334832,
+    "status": 404,
+    "error": "Not Found",
+    "message": "Invalid client"
+  }
+}

@@ -22,13 +22,22 @@ fn entry(id: &str, pipedream_app_slugs: &[&str], access: &[&str]) -> wire::Catal
         name: id.to_owned(),
         description: String::new(),
         access: access.iter().map(|access| (*access).to_owned()).collect(),
+        connector: wire::Connector::VendorMcp,
+        status: wire::CatalogStatus::Live,
+        client_registration: wire::ClientRegistration::Dcr,
+        customer_app: false,
         oauth_client: None,
+        scopes: Vec::new(),
+        api_scopes: Vec::new(),
+        api_auth: None,
+        probed: chrono::NaiveDate::from_ymd_opt(2026, 11, 21).unwrap(),
         mcp_url: format!("https://mcp.{id}.example/mcp"),
         icon_url: None,
         pipedream_app_slugs: pipedream_app_slugs
             .iter()
             .map(|slug| (*slug).to_owned())
             .collect(),
+        org_setup: None,
     }
 }
 
@@ -40,6 +49,8 @@ fn status(app_id: &str, status: wire::ConnectionStatus) -> wire::Connection {
         created_at: chrono::DateTime::parse_from_rfc3339("2026-11-21T10:00:00Z")
             .unwrap()
             .into(),
+        reauth_reason: None,
+        access: Vec::new(),
     }
 }
 

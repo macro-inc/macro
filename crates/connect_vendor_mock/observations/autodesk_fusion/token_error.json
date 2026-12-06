@@ -1,0 +1,10 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 403,
+  "content_type": "application/json",
+  "body": {
+    "developerMessage": "The client_id specified does not have access to the api product",
+    "moreInfo": "https://aps.autodesk.com/en/docs/oauth/v2/developers_guide/error_handling/",
+    "errorCode": "AUTH-001"
+  }
+}

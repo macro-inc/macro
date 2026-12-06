@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Webflow (mcp.webflow.com)",
+  "access_token_lifetime_seconds": null,
+  "refresh_token": "unknown",
+  "refresh_token_lifetime": "unknown",
+  "rotation_reuse_grace": "unknown",
+  "token_response_quirks": ["MCP doc: 'Token-based authentication with automatic refresh' with no lifetimes or mechanism", "Data API OAuth (api.webflow.com/oauth/access_token, not MCP): code valid 15 minutes and single-use; no response example or refresh token documented"],
+  "token_error_shape": {"http_status": null, "body_example": {"error": "invalid_grant"}},
+  "scope_quirks": ["Data API scopes are scope:action, space-separated", "MCP: OAuth authorizes specific sites; MCP Bridge App installs on authorized sites during authorization; server enforces the user's Webflow roles"],
+  "dcr_quirks": ["MCP docs do not describe DCR or CIMD"],
+  "rate_limits": {"status": 429, "headers": ["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After (typically 60s)"], "body_example": {"message": "Too Many Requests", "code": "too_many_requests", "externalReference": null, "details": []}, "notes": "Data API limit by site plan: 60/min Starter/Basic, 120/min CMS/eCommerce/Business, custom Enterprise. MCP-specific limits not documented."},
+  "expired_token_response": {"http_status": null, "www_authenticate": "unknown", "body_example": null},
+  "revocation": "Data API: POST https://webflow.com/oauth/revoke_authorization (client_id, client_secret, access_token) -> 200 {\"did_revoke\": true}; errors invalid_client, invalid_token, invalid_request. Not stated for MCP tokens.",
+  "sources": ["https://developers.webflow.com/mcp/reference/how-it-works", "https://developers.webflow.com/data/reference/oauth-app", "https://developers.webflow.com/data/reference/rate-limits"]
+}}

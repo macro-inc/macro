@@ -262,6 +262,27 @@ Run the fix on its branch by hand, as above, before merging it. The next push
 or sweep that passes records the workflow passing; nothing is posted to Macro
 Alerts (the connectors channel still gets a recovery post).
 
+## Connect suites
+
+Macro Connect's Rust tests (every `connect_*` package) run in `Main Tests` like
+any crate's, at most sixteen at a time (nextest group `connect-db`: each test
+creates its own database). Two workflows cover the rest, and neither posts
+anywhere: a failure is a red run.
+
+- `connect_tests.yml`: the mock-vendor stack with every live app, the store
+  crate's query data, and the bun tools' tests. It runs on pushes to `main` that change what
+  the stack builds from, a path list rendered from
+  `.github/workspace-dep-closures.json` (run `cargo x workflows` after
+  `just hakari` changes it), and by hand once merged
+  (`gh workflow run connect_tests.yml --ref <branch>`).
+- `connect_nightly.yml`: every Connect test at 20,000 fuzz iterations at
+  06:00 UTC, then each `connect bug:` test must still fail; by hand with
+  `-f seed=<n> -f iters=<n>`. A failed run's log prints the replay command.
+
+Locally, from the repository root in `nix develop`: `just connect-test`,
+`just connect-local check`, `just connect-known-bugs`
+([connect/tooling](../../connect/tooling/AGENTS.md)).
+
 ## RustSec advisories
 
 `cargo deny` reads the live RustSec advisory database. On a PR it fails only

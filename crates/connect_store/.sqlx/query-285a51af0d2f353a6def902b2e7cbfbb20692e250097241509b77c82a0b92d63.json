@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO customer_api_keys (id, customer_id, key_hash, prefix) VALUES ($1, $1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "285a51af0d2f353a6def902b2e7cbfbb20692e250097241509b77c82a0b92d63"
+}

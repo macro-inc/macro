@@ -1,0 +1,52 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-14 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Meta (Ads MCP server over Facebook Login for Business)",
+    "access_token_lifetime_seconds": null,
+    "access_token_lifetime": "Default user tokens are short-lived, 'expiring in hours'; a long-lived token 'generally lasts about 60 days'. Tokens from the server-side code flow are long-lived: the doc's sample response has expires_in 5183944. Which one the ads MCP code exchange issues is not documented.",
+    "refresh_token": "none",
+    "refresh_token_lifetime": "No refresh tokens documented. A long-lived token is obtained with grant_type=fb_exchange_token, the app secret and a still-valid user token; an expired token cannot be exchanged.",
+    "rotation_reuse_grace": "not applicable",
+    "token_response_quirks": [
+      "JSON body with access_token, token_type, expires_in (sample response on the long-lived token page)"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": {
+          "message": "...",
+          "type": "OAuthException",
+          "code": 100,
+          "fbtrace_id": "..."
+        }
+      },
+      "notes": "Shape from the recorded token_error.json; Graph errors nest under error with type and code."
+    },
+    "scope_quirks": [
+      "Minimum for the ads MCP server: ads_mcp_management plus ads_read or ads_management; catalog_management, business_management, pages_show_list, instagram_basic unlock more tools",
+      "Until App Review, only people with a role on the app can grant these"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [
+        "X-Business-Use-Case-Usage",
+        "X-Ad-Account-Usage"
+      ],
+      "body_example": "unknown",
+      "notes": "Graph Marketing API limits, not documented for the MCP server itself: development_access tier by default; Ads Management Standard 300 + 40 x active ads calls/hour, Advanced 100000 + 40 x active ads. Throttle error codes 80000 (Insights), 80004 (Ads Management), subcode 2446079. HTTP status not stated."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": "unknown"
+    },
+    "revocation": "unknown (not read)",
+    "sources": [
+      "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+      "https://developers.facebook.com/docs/graph-api/overview/rate-limiting",
+      "https://developers.facebook.com/docs/marketing-api/ads-mcp-server/get-started",
+      "https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow"
+    ],
+    "token_request": "Manual login flow: GET graph.facebook.com/v27.0/oauth/access_token with client_id, redirect_uri, client_secret, code as parameters. PKCE and HTTP Basic are not mentioned."
+  }
+}

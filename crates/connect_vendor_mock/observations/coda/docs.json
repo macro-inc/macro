@@ -1,0 +1,56 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Coda (Superhuman Docs)",
+    "access_token_lifetime_seconds": 300,
+    "refresh_token": "issued when scope offline_access is requested, though AS metadata lists neither offline_access nor the refresh_token grant (observed 2026-11-12, connect@ consent on a fresh DCR client)",
+    "refresh_token_lifetime": "refresh_token_expires_in 15552000 (180 days), observed 2026-11-12",
+    "rotation_reuse_grace": "rotates on every refresh (observed 2026-11-12); grace for the old token untested",
+    "token_response_quirks": [
+      "authorization server is id.superhuman.com (token https://id.superhuman.com/tokens/v4/api/oauth2/token); no public docs describe its token response",
+      "AS metadata grant_types_supported lists only authorization_code (no refresh_token), yet a Superhuman staff reply on connect.superhuman.com suggests 'approving the OAuth flow once manually and storing the refresh token'; whether refresh tokens are issued is unconfirmed",
+      "token_endpoint_auth_methods_supported: client_secret_post only"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "AS scopes_supported: admin-settings:mcp:all, grammarly.capi.all, admin-settings:mcp:read, admin-settings:mcp:write, docs:session:open, supernotes:mcp:read, mcp:all",
+      "MCP access is bounded by the user's existing doc permissions and seat; staff say more granular agent scopes are on the roadmap",
+      "feature page: admins choose who can use the MCP, the connection method (OAuth or personal access token), and read-only or write access"
+    ],
+    "dcr_quirks": [
+      "AS metadata advertises registration_endpoint https://id.superhuman.com/tokens/v4/api/oauth2/register; PKCE S256",
+      "registration response's grant_types is [\"authorization_code\"] even when refresh_token is asked; refresh still works (observed 2026-11-12)"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [],
+      "body_example": {
+        "statusCode": 429,
+        "statusMessage": "Too Many Requests",
+        "message": "Too Many Requests"
+      },
+      "notes": "MCP: 'rate limits do apply, they are high' (no numbers); free plan read-only, 30 requests/week (60/month). Coda REST API (API token, per user across docs): read 100 per 6 s, write 10 per 6 s, doc content writes 5 per 10 s, list docs 4 per 6 s, analytics 100 per 6 s; no rate-limit headers documented. Body is the REST API's TooManyRequestsError schema example, not documented for the MCP server"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "statusCode": 401,
+        "statusMessage": "Unauthorized",
+        "message": "Unauthorized"
+      },
+      "notes": "REST API UnauthorizedError: 'The API token is invalid or has expired.' Documented for API tokens on the REST API, not for MCP OAuth tokens"
+    },
+    "revocation": "unknown (no revocation endpoint in AS metadata or docs)",
+    "sources": [
+      "https://docs.superhuman.com/developers/apis/v1",
+      "https://superhuman.com/docs/features/docs-mcp",
+      "https://connect.superhuman.com/t/superhuman-docs-mcp-is-now-available-in-public-beta/60331",
+      "https://connect.superhuman.com/t/superhuman-docs-mcp-server-headless-auth-for-server-side-agents/60859",
+      "https://id.superhuman.com/.well-known/oauth-authorization-server"
+    ]
+  }
+}

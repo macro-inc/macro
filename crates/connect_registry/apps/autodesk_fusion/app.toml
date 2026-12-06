@@ -1,0 +1,17 @@
+id = "autodesk_fusion"
+name = "Autodesk Fusion"
+description = "Read Fusion hubs, projects, folders, items, bills of materials, and manufacturing data."
+access = ["mcp"]
+mcp_url = "https://developer.api.autodesk.com/fusion/mcp"
+client_registration = "cimd"
+# The resource lists mcp:read and mcp:write; the authorization server also
+# offers offline_access, asked for so the grant gets a refresh token.
+scopes = ["mcp:read", "offline_access"]
+revocation_url = "https://developer.api.autodesk.com/mcpauth/v1/revoke"
+revocation = "rfc7009"
+# Undocumented: the authorization server's metadata names this RFC 7009
+# endpoint and nothing more. Assumed to end the token sent and its chain only.
+revokes = "token"
+pipedream_app_slugs = []
+status = "pending"
+probed = 2026-12-02

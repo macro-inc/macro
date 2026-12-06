@@ -1,0 +1,43 @@
+<header>
+<h1>Macro Connect admin</h1>
+<form method="post" action="/admin/logout">Signed in as {{ email|text }} <button>Log out</button></form>
+</header>
+<div class="stats">
+<div class="stat">Customers <b>{{ totals.customers }}</b></div>
+<div class="stat">Users <b>{{ totals.users }}</b></div>
+<div class="stat">Connections <b>{{ totals.connections }}</b></div>
+<div class="stat">Needs re-auth <b>{{ totals.needs_reauth }}</b></div>
+</div>
+<div class="split">
+<section>
+<h2>Connectors</h2>
+<table class="counts">
+<tr><th>Connector</th><th>Active</th><th>Needs re-auth</th></tr>
+{{ app_rows|safe }}</table>
+</section>
+<section>
+<h2>Customers</h2>
+<table class="counts">
+<tr><th>Name</th><th>Users</th><th>Connections</th></tr>
+{{ customer_rows|safe }}</table>
+</section>
+</div>
+<h2 id="month">Customers, {{ month }}</h2>
+<div class="scroll">
+<table class="counts month">
+<tr><th>Name</th><th>Status</th><th>Active keys</th><th>Active users</th><th>Requests</th></tr>
+{{ month_rows|safe }}</table>
+</div>
+<h2 id="connections">Connections</h2>
+<form class="filters" method="get" action="/admin#connections">
+<input name="user" type="search" placeholder="Username" aria-label="Username" value="{{ user|attr }}">
+<select name="app" aria-label="Connector"><option value="">All connectors</option>{{ app_options|safe }}</select>
+<select name="status" aria-label="Status"><option value="">All statuses</option>{{ status_options|safe }}</select>
+<button>Filter</button>{{ clear_link|safe }}
+</form>
+<div class="scroll">
+<table>
+<tr><th>Customer</th><th>User</th><th>Connector</th><th>Status</th><th>Connected at</th><th>Token expiry</th></tr>
+{{ user_rows|safe }}</table>
+</div>
+{{ more_link|safe }}

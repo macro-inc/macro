@@ -1,0 +1,8 @@
+{
+  "request": "refresh_token grant, unknown client and token, at HighLevel's MCP token endpoint (services.leadconnectorhq.com/mcp/token, recorded 2026-11-12). The API connector's /oauth/token on the same host is not recorded yet",
+  "status": 400,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "error": "invalid_grant"
+  }
+}

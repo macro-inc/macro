@@ -1,0 +1,14 @@
+id = "pipedrive"
+name = "Pipedrive"
+description = "Search and update deals, contacts, and activities."
+access = ["mcp"]
+mcp_url = "https://mcp.pipedrive.ai/mcp"
+client_registration = "own_app"
+scopes = []
+revocation_url = "https://oauth.pipedrive.com/oauth/revoke"
+revocation = "rfc7009"
+# Pipedrive: revoking the refresh token removes "all OAuth data" and uninstalls the app for the user (pipedrive.readme.io/docs/app-uninstallation)
+revokes = "grant"
+pipedream_app_slugs = ["pipedrive"]
+status = "live"
+probed = 2026-11-04

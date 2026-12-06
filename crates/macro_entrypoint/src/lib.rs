@@ -102,6 +102,8 @@ pub struct MacroEntrypoint {
     local: LocalOptions,
     /// Dependency targets whose instrumentation can include credentials or application payloads.
     suppressed_targets: &'static [&'static str],
+    /// Whether OTLP metrics are exported (see [`MacroEntrypoint::without_metrics`]).
+    export_metrics: bool,
 }
 
 impl Default for MacroEntrypoint {
@@ -112,6 +114,7 @@ impl Default for MacroEntrypoint {
             env: Environment::new_or_prod(),
             local: Default::default(),
             suppressed_targets: &[],
+            export_metrics: true,
         }
     }
 }
@@ -193,6 +196,13 @@ impl MacroEntrypoint {
         self
     }
 
+    /// Export no OTLP metrics, for a service with no collector beside it.
+    /// Spans are still exported unless `OTEL_TRACES_SAMPLER=always_off`.
+    pub fn without_metrics(mut self) -> Self {
+        self.export_metrics = false;
+        self
+    }
+
     /// create a new instance of [Self] from an input [Environment]
     pub fn new(env: Environment) -> Self {
         Self {
@@ -204,6 +214,7 @@ impl MacroEntrypoint {
     /// consume self, initialize this binary, and return a proof that it was initialized [InitializedEntrypoint]
     pub fn init(self) -> InitializedEntrypoint {
         let _ = dotenvy::dotenv();
+        let export_metrics = self.export_metrics;
         std::panic::set_hook(Box::new(tracing_panic::panic_hook));
         install_rootcause_hooks();
 
@@ -219,7 +230,8 @@ impl MacroEntrypoint {
                 let tracer_provider =
                     export_otel.then(|| init_opentelemetry("local".to_string(), None));
                 let logger_provider = export_otel.then(|| init_otel_logs("local".to_string()));
-                let meter_provider = export_otel.then(|| init_otel_metrics("local".to_string()));
+                let meter_provider =
+                    (export_otel && export_metrics).then(|| init_otel_metrics("local".to_string()));
 
                 if let Some(provider) = tracer_provider.as_ref() {
                     let otel_filter = otel_env_filter();
@@ -296,7 +308,7 @@ impl MacroEntrypoint {
                     .unwrap_or_else(|_| "unknown".to_string());
                 // Set only in ECS tasks that run the Alloy sidecar.
                 let grafana_endpoint = GrafanaOtlpEndpoint::new();
-                let meter_provider = init_otel_metrics(env.clone());
+                let meter_provider = export_metrics.then(|| init_otel_metrics(env.clone()));
                 let tracer_provider = init_opentelemetry(env, grafana_endpoint.as_deref());
 
                 let tracer = tracer_provider.tracer(service_name());
@@ -337,7 +349,7 @@ impl MacroEntrypoint {
                 InitializedEntrypoint {
                     tracer_provider: Some(tracer_provider),
                     logger_provider: None,
-                    meter_provider: Some(meter_provider),
+                    meter_provider,
                 }
             }
         }
@@ -538,6 +550,7 @@ impl LocalOptionsBuilder {
             env: self.prev.env,
             local: self.next,
             suppressed_targets: self.prev.suppressed_targets,
+            export_metrics: self.prev.export_metrics,
         }
     }
 }

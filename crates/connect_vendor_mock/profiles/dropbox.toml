@@ -1,0 +1,57 @@
+# Dropbox: MCP at mcp.dropbox.com, OAuth at www.dropbox.com and api.dropboxapi.com.
+app = "dropbox"
+sources = [
+  "crates/connect_vendor_mock/observations/dropbox/metadata.json",
+  "crates/connect_vendor_mock/observations/dropbox/token_error.json",
+  "crates/connect_vendor_mock/observations/dropbox/docs.json",
+  "https://docs.dropboxapi.com/dropbox-api/docs/oauth",
+  "https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization.md",
+  "https://docs.dropboxapi.com/dropbox-api/docs/error-handling",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/dropbox/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic", "none", "private_key_jwt"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 14400
+# Issued only with token_access_type=offline, which the registry sets. A
+# refresh answers access_token, expires_in and token_type alone.
+refresh = "static"
+# refresh_token_lifetime_seconds: none; valid until revoked.
+# The code exchange carries scope; its separator is undocumented, so RFC
+# 6749's space.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded: 400, not 401, and the description inside the error string.
+[token.errors.invalid_client]
+status = 400
+body = { error = "invalid_client: Invalid client_id" }
+
+# The docs give RFC 6749 codes without an example: the RFC shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+# token_type is lowercase. account_id and uid are documented on the code
+# exchange; these are synthetic.
+[token.extra_fields]
+token_type = "bearer"
+account_id = "dbid:mock-account-0001"
+uid = "mock-uid-0001"
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: undocumented numbers. A limited request gets 429 and may
+# carry Retry-After in seconds.
+
+# 401 is documented; its WWW-Authenticate and body are undocumented.
+[api.expired_token]
+status = 401

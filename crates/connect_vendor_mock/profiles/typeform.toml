@@ -1,0 +1,60 @@
+# Typeform: MCP and OAuth at api.typeform.com, consent at admin.typeform.com.
+app = "typeform"
+sources = [
+  "crates/connect_vendor_mock/observations/typeform/metadata.json",
+  "crates/connect_vendor_mock/observations/typeform/token_error.json",
+  "crates/connect_vendor_mock/observations/typeform/docs.json",
+  "https://www.typeform.com/developers/mcp/core-concepts/",
+  "https://www.typeform.com/developers/mcp/build-a-connector/",
+  "https://www.typeform.com/developers/get-started/applications/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/typeform/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic", "none", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# 7 days.
+access_token_lifetime_seconds = 604800
+# A refresh invalidates the old refresh token.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented.
+# refresh_token_lifetime_seconds: undocumented.
+# No refresh token unless offline_access was requested, as the registry does.
+refresh_requires_scope = "offline_access"
+# The documented token response is token_type, access_token, expires_in and
+# refresh_token: no scope.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered as a bad request, not as invalid_client (token_error.json).
+unknown_client_refresh = "bad_request"
+
+# Recorded: Typeform's own error shape, with no OAuth error code. Whether it
+# refuses the client or the token is not clear from it.
+[token.errors.bad_request]
+status = 400
+body = { code = "bad_request", description = "Bad Request: bad request when calling authapi to get a refresh token: {\"code\":\"INVALID_AUTHORIZATION\",\"description\":\"Invalid authorization\"}\n", help = "https://developers.typeform.com/get-started/authentication/" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The user grants every scope asked for, or none.
+granted = "as_requested"
+
+# api.rate_limit: the Create and Responses APIs allow 2 requests a second per
+# account; the limited response, its status included, is undocumented.
+
+# From the docs, which describe the challenge without its values; they are
+# the ones in the recorded challenge.
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer resource_metadata="https://api.typeform.com/.well-known/oauth-protected-resource", scope="accounts:read automations:read automations:write contacts:read contacts:write forms:read forms:write pages:read pages:write responses:read responses:write insights:read packages:read subscriptions:read webhooks:read webhooks:write workspaces:read workspaces:write"'

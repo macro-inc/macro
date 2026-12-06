@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT salt, code_hash FROM admin_login_codes WHERE email = $1 AND consumed_at IS NULL AND expires_at > now() AND attempts < $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "salt",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 1,
+        "name": "code_hash",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "08f5969bb0f5dc685f4d07e342a0dbd8b1514e5bdbfe3faafa0174cd86a45af7"
+}

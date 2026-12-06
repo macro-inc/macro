@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT connections.customer_id, customers.name AS customer_name, connections.external_user_id FROM slack_homes JOIN connections ON connections.id = slack_homes.connection_id JOIN customers ON customers.id = connections.customer_id WHERE slack_homes.disconnect_link_hash = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "external_user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f36771695086445bfb5b2e223c6d153277022c0f36059d8d8f8bb4c8d3f8bc10"
+}

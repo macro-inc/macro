@@ -1,0 +1,14 @@
+id = "stripe"
+name = "Stripe"
+description = "Look up customers, payments, and subscriptions, and search Stripe docs."
+access = ["mcp"]
+mcp_url = "https://mcp.stripe.com"
+client_registration = "dcr"
+scopes = []
+revocation_url = "https://access.stripe.com/mcp/oauth2/revoke"
+revocation = "rfc7009"
+# Stripe: endpoint undocumented; its dashboard revokes each OAuth session on its own; per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["stripe"]
+status = "live"
+probed = 2026-10-31

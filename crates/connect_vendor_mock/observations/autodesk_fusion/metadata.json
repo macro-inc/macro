@@ -1,0 +1,69 @@
+{
+  "mcp_url": "https://developer.api.autodesk.com/fusion/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer resource_metadata=\"https://developer.api.autodesk.com/.well-known/oauth-protected-resource/fusion/mcp\"",
+  "protected_resource": {
+    "resource": "https://developer.api.autodesk.com/fusion/mcp",
+    "authorization_servers": [
+      "https://developer.api.autodesk.com/mcpauth"
+    ],
+    "scopes_supported": [
+      "mcp:read",
+      "mcp:write"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://developer.api.autodesk.com/mcpauth",
+    "authorization_endpoint": "https://developer.api.autodesk.com/mcpauth/v1/authorize",
+    "token_endpoint": "https://developer.api.autodesk.com/mcpauth/v1/token",
+    "jwks_uri": "https://developer.api.autodesk.com/mcpauth/v1/keys",
+    "revocation_endpoint": "https://developer.api.autodesk.com/mcpauth/v1/revoke",
+    "introspection_endpoint": "https://developer.api.autodesk.com/mcpauth/v1/introspect",
+    "userinfo_endpoint": "https://developer.api.autodesk.com/mcpauth/v1/userinfo",
+    "scopes_supported": [
+      "mcp:read",
+      "mcp:write",
+      "offline_access",
+      "openid",
+      "email"
+    ],
+    "response_types_supported": [
+      "code"
+    ],
+    "response_modes_supported": [
+      "form_post",
+      "query"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "client_credentials",
+      "refresh_token"
+    ],
+    "subject_types_supported": [
+      "public"
+    ],
+    "id_token_signing_alg_values_supported": [
+      "RS256"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none",
+      "client_secret_basic",
+      "client_secret_post"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "client_id_metadata_document_supported": true,
+    "authorization_response_iss_parameter_supported": true,
+    "entity_profiles_supported": {
+      "subject": [
+        "user",
+        "ai_agent",
+        "service"
+      ]
+    }
+  }
+}

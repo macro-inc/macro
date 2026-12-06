@@ -1,0 +1,14 @@
+id = "google_search_console"
+name = "Google Search Console"
+description = "List sites and query search clicks, impressions, CTR, and position."
+access = ["mcp"]
+mcp_url = "https://searchconsole.googleapis.com/mcp"
+client_registration = "own_app"
+scopes = ["openid", "https://www.googleapis.com/auth/webmasters.readonly"]
+authorize_params = { access_type = "offline", prompt = "consent" }
+revocation_url = "https://oauth2.googleapis.com/revoke"
+# Google: "Revocation removes all OAuth 2.0 scopes previously granted to a project ... for all clients registered under that project" (developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+revokes = "grant"
+pipedream_app_slugs = ["google_search_console"]
+status = "live"
+probed = 2026-11-03

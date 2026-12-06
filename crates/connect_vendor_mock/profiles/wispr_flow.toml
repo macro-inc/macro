@@ -1,0 +1,50 @@
+# Wispr Flow: MCP at api.wisprflow.ai/connect/mcp, OAuth at mcp-auth.wisprflow.com
+# (the same authorization-server family as Granola's).
+app = "wispr_flow"
+sources = [
+  "crates/connect_vendor_mock/observations/wispr_flow/metadata.json",
+  "crates/connect_vendor_mock/observations/wispr_flow/token_error.json",
+  "crates/connect_vendor_mock/observations/wispr_flow/docs.json",
+  "https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/wispr_flow/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_post", "client_secret_basic", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# Observed 2026-12-04 (probe client): expires_in 86400.
+access_token_lifetime_seconds = 86400
+# Observed 2026-12-04: a refresh returned a new refresh token. The old token's
+# grace is untested, so none is claimed.
+refresh = "rotating"
+# refresh_token_lifetime_seconds: undocumented.
+# Observed 2026-12-04: the code exchange omitted scope; a refresh answered
+# "offline_access openid". The first answer is what Connect reads.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Application not found." }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: undocumented.
+
+# 401 is what the metadata observation records for a request without a valid
+# token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

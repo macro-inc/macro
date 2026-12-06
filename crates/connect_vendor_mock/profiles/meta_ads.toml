@@ -1,0 +1,61 @@
+# Meta Ads: Meta's own MCP at mcp.facebook.com/ads, Facebook Login for Business
+# through Macro's Meta app (own_app).
+app = "meta_ads"
+sources = [
+  "crates/connect_vendor_mock/observations/meta_ads/metadata.json",
+  "crates/connect_vendor_mock/observations/meta_ads/token_error.json",
+  "crates/connect_vendor_mock/observations/meta_ads/docs.json",
+  "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+  "https://developers.facebook.com/docs/graph-api/overview/rate-limiting",
+  "https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/meta_ads/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+# metadata.json: token_endpoint_auth_methods_supported is ["none"] (PKCE).
+token_endpoint_auth_methods = ["none"]
+# Macro's app is confidential: the manual login flow doc sends the app secret
+# as a client_secret parameter of the token request. Basic is not documented.
+confidential_client_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented for this exchange (hours for a
+# short-lived token, about 60 days for a long-lived one; docs.json).
+# metadata.json grants authorization_code only; token_error.json: the refresh
+# grant is unsupported.
+refresh = "none"
+# The response's scope is not documented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# token_error.json: Meta judged the grant type before the client.
+unknown_client_refresh = "unsupported_grant_type"
+
+# Recorded: a refresh_token grant is refused as unsupported, 400, Graph's
+# nested error shape.
+[token.errors.unsupported_grant_type]
+status = 400
+body = { error = { message = "Unsupported grant_type: 'refresh_token'. Supported types: authorization_code, client_credentials", type = "OAuthException", code = 100, fbtrace_id = "Ap9hlv9Uw6sqAwFj2tiyVyd" } }
+
+# Not recorded: a bad code's answer. RFC 6749 shape.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[token.extra_fields]
+token_type = "bearer"
+
+[scopes]
+granted = "user_may_narrow"
+
+# rate_limit: undocumented for the MCP server (Graph's Marketing API tiers are
+# in docs.json).
+
+# The docs are silent. 401 is what metadata.json records for a request without
+# a valid token.
+[api.expired_token]
+status = 401

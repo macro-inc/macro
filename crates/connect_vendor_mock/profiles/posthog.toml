@@ -1,0 +1,59 @@
+# PostHog: MCP at mcp.posthog.com, OAuth at oauth.posthog.com.
+app = "posthog"
+sources = [
+  "crates/connect_vendor_mock/observations/posthog/metadata.json",
+  "crates/connect_vendor_mock/observations/posthog/token_error.json",
+  "crates/connect_vendor_mock/observations/posthog/docs.json",
+  "https://posthog.com/docs/api/oauth.md",
+  "https://posthog.com/docs/model-context-protocol/faq.md",
+  "https://posthog.com/docs/model-context-protocol",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/posthog/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_post", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented; the docs call access tokens
+# (pha_) short-lived without a number.
+# Refresh tokens (phr_) are documented; whether they rotate is not, so no
+# rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented; "long-lived".
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# openid, profile and email are dropped when resource scopes are present.
+granted = "as_requested"
+
+# The MCP server's limit: 480 requests a minute (and 4800 an hour) per
+# credential; every request counts, initialize and tools/list included.
+[api.rate_limit]
+requests = 480
+window_seconds = 60
+status = 429
+headers = { Retry-After = "{seconds}" }
+# body: undocumented.
+
+# From the docs, which elide the resource_metadata URL; it is the one in the
+# recorded challenge.
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer resource_metadata="https://mcp.posthog.com/.well-known/oauth-protected-resource/mcp"'

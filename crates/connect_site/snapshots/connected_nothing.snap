@@ -1,0 +1,15 @@
+---
+source: crates/connect_site/src/render/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Macro Connect</title><meta name="description" content="First-party access to your users' tools: each vendor's own MCP server, over the vendor's own OAuth."><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)"><link rel="stylesheet" href="/assets/site.css?v=3d79f839c8c9"></head>
+<body>
+<header class="top"><div class="wrap"><span class="mark">Macro Connect</span></div></header>
+<main><div class="wrap"><div class="card wide">
+<span class="label dim">Macro Connect</span><h1>Nothing to see here</h1><p>This is where a connect link ends. Start one from the product you want to connect.</p>
+</div></div></main>
+<footer class="foot"><div class="wrap"><span>Macro Connect</span><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+</body>
+</html>

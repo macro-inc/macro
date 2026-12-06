@@ -77,6 +77,10 @@ check	code_check_conventions.yml	checks	Repository checks
 check	code_check_infra.yml	biome-check	Biome Check
 check	code_check_infra.yml	check	check
 check	code_check_transcription.yml	test	Test
+check	connect_nightly.yml	fuzz	Connect fuzz and known bugs
+check	connect_tests.yml	mock-stack	Connect mock stack
+check	connect_tests.yml	query-data	Connect query data
+check	connect_tests.yml	tooling	Connect tooling tests
 check	connectors_e2e.yml	suite	Connectors end-to-end
 check	connectors_e2e.yml	email-e2e-alert	Tell the connectors channel
 check	deploy-analytics-proxy-dev.yml	deploy	deploy

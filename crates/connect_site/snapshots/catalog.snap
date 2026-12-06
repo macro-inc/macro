@@ -1,0 +1,28 @@
+---
+source: crates/connect_site/src/render/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Catalog | Macro Connect</title><meta name="description" content="First-party access to your users' tools: each vendor's own MCP server, over the vendor's own OAuth."><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)"><link rel="stylesheet" href="/assets/site.css?v=3d79f839c8c9"></head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/">Macro Connect</a><nav><a href="/catalog">Catalog</a><a href="/#agents">Agents</a><a href="/openapi.json">API</a><a class="btn small" href="/signup">Get a key</a></nav></div></header>
+<main>
+<div class="wrap page catalog"><span class="label">Catalog</span>
+<h1>Every tool, and how it connects</h1>
+<p class="lede intro">The tools Macro Connect reaches, through the vendor's own MCP server unless the entry says otherwise. The same list as JSON is at <a href="/v1/catalog?status=all">/v1/catalog?status=all</a>.</p>
+<h2>Available (2)</h2>
+<ul>
+<li id="alpha"><img src="/v1/catalog/alpha/icon.svg?v=123&amp;x=&quot;y&quot;" alt="" width="32" height="32" loading="lazy"><div><h3>Alpha &amp; Co</h3><p>Reads &lt;records&gt;</p><p class="auth">MCP + API. OAuth, with dynamic client registration.</p></div></li>
+<li id="gamma"><span class="blank"></span><div><h3>Gamma</h3><p>Needs an admin</p><p class="auth">MCP. OAuth, through Macro Connect's own app.</p><details><summary>Your organization's admin has to set this up first</summary><p>An admin allows Macro Connect once &amp; then it works.</p><ol><li>Open &lt;Setup&gt;.</li><li>Allow all users.</li></ol><p><code>https://connect.example/v1/oauth/callback</code></p><p><a href="https://vendor.example/settings?a=1&amp;b=&quot;2&quot;">Open the vendor's settings</a></p></details></div></li>
+</ul>
+<h2>Not available yet (1)</h2>
+<ul>
+<li id="beta"><span class="blank"></span><div><h3>beta</h3><p>Not yet</p><p class="auth">MCP. OAuth, with dynamic client registration.</p></div></li>
+</ul>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><span>Macro Connect is operated by Coparse, Inc. dba Macro. Questions: support@macro.com</span><nav><a href="/catalog">Catalog</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+
+</body>
+</html>

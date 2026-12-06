@@ -1,0 +1,65 @@
+# Linear: MCP and OAuth at mcp.linear.app.
+app = "linear"
+sources = [
+  "crates/connect_vendor_mock/observations/linear/metadata.json",
+  "crates/connect_vendor_mock/observations/linear/token_error.json",
+  "crates/connect_vendor_mock/observations/linear/docs.json",
+  "https://linear.app/developers/oauth-2-0-authentication",
+  "https://linear.app/developers/rate-limiting",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/linear/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 86399
+refresh = "rotating"
+# The same refresh token may be retried for 30 minutes after its first
+# successful refresh.
+rotation_grace_seconds = 1800
+# 30 days from issue; API calls do not extend it.
+refresh_token_lifetime_seconds = 2592000
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The RFC 6749 shape, not recorded. The docs' one error example is for another
+# case, has the code "Error", and states no status.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+# read is always present.
+always_added = ["read"]
+
+# An OAuth app's limit: 5000 requests an hour per user (and 2,000,000
+# complexity points, which the mock does not count).
+[api.rate_limit]
+requests = 5000
+window_seconds = 3600
+status = 429
+body = { errors = [{ extensions = { code = "RATELIMITED" } }] }
+
+# The -Reset headers (epoch milliseconds) and the complexity headers are
+# documented too; a header value here cannot express them.
+[api.rate_limit.headers]
+Retry-After = "{seconds}"
+X-RateLimit-Requests-Limit = "5000"
+X-RateLimit-Requests-Remaining = "0"
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

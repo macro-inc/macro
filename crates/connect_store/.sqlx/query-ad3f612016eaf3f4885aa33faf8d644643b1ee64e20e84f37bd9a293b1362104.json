@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customers SET name = coalesce($2, name), allowed_redirect_origins = coalesce($3, allowed_redirect_origins), billing_email = CASE WHEN $4 THEN $5 ELSE billing_email END, email_verified_at = CASE WHEN $4 AND coalesce($7, self_serve) AND lower(billing_email) IS DISTINCT FROM lower($5) THEN NULL ELSE email_verified_at END, status = coalesce($6, status), self_serve = coalesce($7, self_serve) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad3f612016eaf3f4885aa33faf8d644643b1ee64e20e84f37bd9a293b1362104"
+}

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT customers.name, count(DISTINCT connections.external_user_id) AS \"users!\", count(connections.id) AS \"connections!\" FROM customers LEFT JOIN connections ON connections.customer_id = customers.id GROUP BY customers.id, customers.name ORDER BY customers.name, customers.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "users!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "connections!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "a3ccd9ececa676b885758629db11be53b5cda2c8bfe852a27464baec157d9274"
+}

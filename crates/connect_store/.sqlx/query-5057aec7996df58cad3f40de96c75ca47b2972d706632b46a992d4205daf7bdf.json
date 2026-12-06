@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_id, secret_ciphertext, secret_nonce, secret_encrypted_data_key,\nsecret_kms_key_id, secret_encryption_version FROM customer_app_clients\nWHERE app_id = $1 AND client_id = $2 ORDER BY updated_at DESC LIMIT 1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_encryption_version",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5057aec7996df58cad3f40de96c75ca47b2972d706632b46a992d4205daf7bdf"
+}

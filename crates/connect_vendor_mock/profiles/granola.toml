@@ -1,0 +1,59 @@
+# Granola: MCP at mcp.granola.ai, OAuth at mcp-auth.granola.ai, and a REST API
+# at public-api.granola.ai that takes only keys users create.
+app = "granola"
+sources = [
+  "crates/connect_vendor_mock/observations/granola/metadata.json",
+  "crates/connect_vendor_mock/observations/granola/token_error.json",
+  "crates/connect_vendor_mock/observations/granola/docs.json",
+  "crates/connect_vendor_mock/observations/granola/api_key.json",
+  "https://docs.granola.ai/help-center/sharing/integrations/mcp.md",
+  "https://docs.granola.ai/help-center/sharing/integrations/personal-api",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/granola/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_post", "client_secret_basic", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented; the docs say only that a token
+# lasts until it expires.
+# The metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Application not found." }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# Enterprise admins, not the user, can narrow what the workspace allows.
+granted = "as_requested"
+
+# api.rate_limit: undocumented beyond "about 100 requests a minute across
+# tools", varying by plan and tool; the limited response is undocumented.
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401
+
+# The REST API refuses OAuth tokens and takes only a user's key, which starts
+# grn_ (docs.json, api_key.json). Its 401 body is recorded.
+[api_key]
+observed = "crates/connect_vendor_mock/observations/granola/api_key.json"
+prefix = "grn_"

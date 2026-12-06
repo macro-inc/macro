@@ -1,0 +1,66 @@
+# Supabase: MCP at mcp.supabase.com, OAuth at api.supabase.com.
+app = "supabase"
+sources = [
+  "crates/connect_vendor_mock/observations/supabase/metadata.json",
+  "crates/connect_vendor_mock/observations/supabase/token_error.json",
+  "crates/connect_vendor_mock/observations/supabase/docs.json",
+  "https://supabase.com/docs/guides/ai-tools/mcp",
+  "https://supabase.com/docs/guides/integrations/build-a-supabase-integration",
+  "https://supabase.com/docs/reference/api/introduction",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/supabase/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented; the docs call OAuth tokens
+# short-lived without a number.
+# The integration guide, for this same token endpoint, returns a refresh
+# token with the access token; whether it rotates is undocumented, so no
+# rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded: an unknown client is refused as a malformed request, 400 with a
+# message and no OAuth error code.
+[token.errors.invalid_client]
+status = 400
+body = { message = "client_id: Invalid UUID" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The user picks an organization at consent, not scopes.
+granted = "as_requested"
+
+# The Management API's limit, from its REST docs: 120 requests a minute per
+# user, per project or organization, per endpoint, then 429 for the rest of
+# the minute. Undocumented for MCP.
+[api.rate_limit]
+requests = 120
+window_seconds = 60
+status = 429
+# body: undocumented.
+
+# X-RateLimit-Reset is the seconds until the window resets.
+[api.rate_limit.headers]
+X-RateLimit-Limit = "120"
+X-RateLimit-Remaining = "0"
+X-RateLimit-Reset = "{seconds}"
+
+[api.expired_token]
+status = 401
+# www_authenticate, body: undocumented.

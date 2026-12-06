@@ -1,0 +1,53 @@
+# HubSpot: HubSpot's own MCP at mcp.hubspot.com, OAuth through Connect's MCP
+# connector app 61828968 (own_app).
+app = "hubspot"
+sources = [
+  "crates/connect_vendor_mock/observations/hubspot/metadata.json",
+  "crates/connect_vendor_mock/observations/hubspot/token_error.json",
+  "crates/connect_vendor_mock/observations/hubspot/docs.json",
+  "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/oauth-quickstart-guide",
+  "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/hubspot/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+# metadata.json: token_endpoint_auth_methods_supported is ["client_secret_post"].
+token_endpoint_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "json"
+# docs.json: expires_in 1800, "currently 30 minutes".
+access_token_lifetime_seconds = 1800
+# A refresh token is issued; rotation is not documented.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# The docs' sample carries a scopes array, not an RFC 6749 scope string.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# token_error.json: HubSpot judged the refresh token before the client.
+unknown_client_refresh = "invalid_request"
+
+# Recorded: a refresh with an unknown client and token.
+[token.errors.invalid_request]
+status = 400
+body = { status = "BAD_REFRESH_TOKEN", message = "missing or invalid refresh token", correlationId = "01a1d8ee-024c-71b6-9241-bd90ff99ebed", error = "invalid_request", error_description = "missing or invalid refresh token" }
+
+# Not recorded: a bad code's answer. RFC 6749 shape.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The consent has checkboxes and presets for 92 optional scopes.
+granted = "user_may_narrow"
+
+# MCP rate limit undocumented.
+
+# The docs are silent. 401 is what metadata.json records for a request without
+# a valid token.
+[api.expired_token]
+status = 401

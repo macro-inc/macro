@@ -1,0 +1,66 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Klaviyo",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown for the MCP server's own tokens (mcp.klaviyo.com/token is undocumented). Klaviyo REST API OAuth (a.klaviyo.com/oauth/token): valid until the app is uninstalled; revoked if not used for 90 days",
+    "rotation_reuse_grace": "unknown. REST API OAuth doc says refresh issues a new access token without revoking the previous one; it is ambiguous whether the refresh token itself is replaced (response table says 'request a new access token and refresh token', refresh section says it 'will remain valid until the app is uninstalled')",
+    "token_response_quirks": [
+      "MCP server's authorization server is mcp.klaviyo.com (authorize, token, register, revocation at /token), which fronts Klaviyo's own OAuth; none of its token behaviour is documented",
+      "REST API OAuth: access tokens 'valid for 1 hour (this is subject to change). Rely on the expires_in returned by /token' (3600 s, not applicable to MCP tokens without confirmation)",
+      "REST API OAuth token response fields: access_token, token_type (always bearer), expires_in, refresh_token, scope",
+      "REST API OAuth token endpoint uses HTTP Basic client auth (Authorization: Basic base64(client_id:client_secret)), form-encoded body"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant"
+      },
+      "notes": "REST API OAuth doc: errors 'follow the OAuth spec'; 400 invalid_grant on refresh means the refresh token is invalid (treat as uninstall). MCP server's /token not documented; observation in token_error.json wins"
+    },
+    "scope_quirks": [
+      "REST API OAuth scopes are space-separated, resource:access form, e.g. 'lists:write campaigns:write metrics:read'",
+      "remote MCP server docs do not list the OAuth scopes it requests; its toolsets query parameter filters tools by resource:access scopes",
+      "MCP access requires an Owner, Admin, or Manager role"
+    ],
+    "dcr_quirks": [
+      "remote MCP server docs: 'OAuth (with dynamic client registration)' for clients other than Claude/ChatGPT; transport Streamable HTTP"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": null,
+      "notes": "REST API: per-endpoint tiers, burst/1 s and steady/1 min: XS 1/15, S 3/60, M 10/150, L 75/700, XL 350/3500. Non-429 responses carry RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset (steady window); on 429 these are replaced by Retry-After (int seconds). OAuth apps get their own quota per installed app instance. Refresh token grant: max 10 per minute. MCP server's own limits undocumented"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "errors": [
+          {
+            "id": "...",
+            "status": 401,
+            "code": "authentication_failed",
+            "title": "Incorrect authentication credentials.",
+            "detail": "Incorrect authentication credentials.",
+            "source": {
+              "pointer": "/data/"
+            }
+          }
+        ]
+      },
+      "notes": "documented for the Klaviyo REST API with an expired OAuth access token, not for mcp.klaviyo.com"
+    },
+    "revocation": "REST API OAuth: POST https://a.klaviyo.com/oauth/revoke, accepts refresh tokens only; access tokens cannot be revoked. MCP server metadata advertises revocation_endpoint https://mcp.klaviyo.com/token (behaviour undocumented)",
+    "sources": [
+      "https://developers.klaviyo.com/en/docs/set_up_oauth",
+      "https://developers.klaviyo.com/en/docs/klaviyo_mcp_server",
+      "https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server",
+      "https://developers.klaviyo.com/en/docs/rate_limits_and_error_handling",
+      "https://mcp.klaviyo.com/.well-known/oauth-authorization-server"
+    ]
+  }
+}

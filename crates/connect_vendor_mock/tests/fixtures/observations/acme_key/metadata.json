@@ -1,0 +1,30 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "mcp_url": "https://mcp.acme-key.example/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"Missing Authorization header\"",
+  "protected_resource": {
+    "resource": "https://mcp.acme-key.example/mcp",
+    "authorization_servers": [
+      "https://mcp.acme-key.example"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.acme-key.example",
+    "authorization_endpoint": "https://mcp.acme-key.example/authorize",
+    "token_endpoint": "https://mcp.acme-key.example/token",
+    "registration_endpoint": "https://mcp.acme-key.example/register",
+    "revocation_endpoint": "https://mcp.acme-key.example/token",
+    "response_types_supported": [
+      "code"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "client_id_metadata_document_supported": true,
+    "authorization_response_iss_parameter_supported": true
+  }
+}

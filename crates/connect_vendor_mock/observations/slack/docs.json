@@ -1,0 +1,52 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Slack",
+    "access_token_lifetime_seconds": 43200,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "unknown (rotation only if enabled; irreversible once on). Without rotation tokens are long-lived",
+    "rotation_reuse_grace": "Docs conflict: old refresh token 'stops working as soon as it is redeemed' vs 'revoked after a short grace period'. Refreshing doesn't invalidate the current access token; refreshing same token >1x in 12h keeps max 2 active tokens",
+    "token_response_quirks": [
+      "always check ok; errors are {ok:false,error}",
+      "bot token at top level, user token under authed_user {id,scope,access_token xoxp-...,token_type:user}",
+      "scope is comma-separated",
+      "rotation adds expires_in (43200) and refresh_token; rotated tokens prefixed xoxe.xoxb-/xoxe.xoxp-, refresh tokens xoxe-1-",
+      "oauth.v2.access accepts application/x-www-form-urlencoded; refresh via grant_type=refresh_token"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "ok": false,
+        "error": "invalid_client_id"
+      }
+    },
+    "scope_quirks": [
+      "errors invalid_code, bad_client_secret, invalid_refresh_token, bad_redirect_uri, invalid_grant_type, missing_argument (with arg), token_revoked",
+      "API errors: missing_scope when token lacks scopes"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": "unknown",
+      "notes": "Per method per workspace: Tier1 1+/min, Tier2 20+, Tier3 50+, Tier4 100+, special (chat.postMessage ~1/s/channel). oauth.v2.access tier t5, 600/min. Error code ratelimited."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "ok": false,
+        "error": "token_expired"
+      }
+    },
+    "revocation": "auth.revoke revokes a single token (installation stays when rotating); apps.uninstall revokes all",
+    "sources": [
+      "https://docs.slack.dev/authentication/using-token-rotation",
+      "https://docs.slack.dev/reference/methods/oauth.v2.access",
+      "https://docs.slack.dev/apis/web-api/rate-limits",
+      "https://docs.slack.dev/reference/methods/auth.test",
+      "https://docs.slack.dev/apis/web-api/"
+    ]
+  }
+}

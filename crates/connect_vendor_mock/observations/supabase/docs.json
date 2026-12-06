@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Supabase (mcp.supabase.com)",
+  "access_token_lifetime_seconds": null,
+  "refresh_token": "unknown",
+  "refresh_token_lifetime": "unknown",
+  "rotation_reuse_grace": "unknown",
+  "token_response_quirks": ["integration OAuth (api.supabase.com/v1/oauth/token) returns an access token and a refresh token; client auth via Basic header; refresh at the same endpoint; no response example or lifetime given", "Management API: OAuth2 tokens 'are short-lived and tied to specific scopes' (no number)"],
+  "token_error_shape": {"http_status": null, "body_example": null},
+  "scope_quirks": ["manual OAuth app must have write access to all scopes: 'for now all scopes are required'", "integration scope query parameter is deprecated; scopes configured on the OAuth app", "URL params project_ref and read_only narrow access but do not bypass authentication"],
+  "dcr_quirks": ["hosted MCP server uses dynamic client registration by default; user picks an organization at consent"],
+  "rate_limits": {"status": 429, "headers": ["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset (seconds until reset)"], "body_example": null, "notes": "Management API: 120 requests/minute per user, per project or org, per endpoint; 429 for the rest of the minute. MCP-specific limits not documented."},
+  "expired_token_response": {"http_status": 401, "www_authenticate": "unknown", "body_example": null},
+  "revocation": "If the user revoked access, refresh fails and access tokens stop working; no revocation endpoint documented.",
+  "sources": ["https://supabase.com/docs/guides/ai-tools/mcp", "https://supabase.com/docs/guides/integrations/build-a-supabase-integration", "https://supabase.com/docs/guides/integrations/build-a-supabase-integration/oauth-scopes", "https://supabase.com/docs/reference/api/introduction"]
+}}

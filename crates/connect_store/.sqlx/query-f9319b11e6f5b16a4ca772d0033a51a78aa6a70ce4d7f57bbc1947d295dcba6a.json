@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH month AS ( SELECT date_trunc('month', now() AT TIME ZONE 'utc')::date AS start ) SELECT customers.name, customers.status, (SELECT count(*) FROM customer_api_keys WHERE customer_api_keys.customer_id = customers.id AND customer_api_keys.revoked_at IS NULL) AS \"active_keys!\", (SELECT count(*) FROM usage_users WHERE usage_users.customer_id = customers.id AND usage_users.period = month.start) AS \"active_users!\", (SELECT coalesce(sum(usage_daily.count), 0)::bigint FROM usage_daily WHERE usage_daily.customer_id = customers.id AND usage_daily.day >= month.start) AS \"requests!\" FROM customers, month ORDER BY customers.name, customers.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "active_keys!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "active_users!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "requests!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f9319b11e6f5b16a4ca772d0033a51a78aa6a70ce4d7f57bbc1947d295dcba6a"
+}

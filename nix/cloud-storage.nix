@@ -97,6 +97,15 @@
       templateCssFilter =
         path: _type:
         builtins.match ".*/(crates|services)/[^/]+/templates/.*\\.css$" (toString path) != null;
+      # Macro Connect embeds its registry's app icons and its site's
+      # stylesheet, scripts, fonts and images (`include_str!`,
+      # `include_bytes!`). Only under Connect's crates: matching every `.css`,
+      # `.js` or `.png` would pull the web app into the Rust source hash.
+      connectAssetFilter =
+        path: _type:
+        builtins.match ".*/(crates/connect_[a-z_]+|services/connect_service)/.*\\.(svg|css|js|woff2|png)$" (
+          toString path
+        ) != null;
       # Rust local HTTP clients embed only the public proxy CA, never its keys.
       localCaFilter = path: _type: pkgs.lib.hasSuffix "/infra/local/certs/ca.pem" (toString path);
       binFilter = path: _type: builtins.match ".*\\.bin$" path != null;
@@ -120,6 +129,7 @@
         || (assetFilter path type)
         || (routineCatalogFilter path type)
         || (templateCssFilter path type)
+        || (connectAssetFilter path type)
         || (binFilter path type)
         || (starterAgentFilter path type)
         || (craneLib.filterCargoSources path type);
@@ -593,6 +603,11 @@
           serviceName = "whatsapp-session-service";
           packageName = "whatsapp_session_service";
           binaries = [ "whatsapp_session_service" ];
+        }
+        {
+          serviceName = "macro-connect";
+          packageName = "connect_service";
+          binaries = [ "connect_api" ];
         }
       ];
 

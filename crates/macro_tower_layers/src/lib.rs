@@ -156,6 +156,8 @@ impl<B> MakeSpan<B> for MakeHttpRequestSpan {
 /// one-time login or merge code, a meeting join or read-receipt token) or
 /// personal data (a Macro user id, which holds the user's email address, an
 /// agent teammate's among them, and the key of a person a teammate knows).
+/// Connect adds its customer's end-user id (Macro's own are emails) and a
+/// Slack Home link, the credential for its page.
 /// `url.path` shows the route's placeholder in their place.
 const REDACTED_PATH_PARAMS: &[&str] = &[
     "{session_code}",
@@ -164,6 +166,8 @@ const REDACTED_PATH_PARAMS: &[&str] = &[
     "{user_id}",
     "{agent_user_id}",
     "{person_key}",
+    "{external_user_id}",
+    "{link}",
 ];
 
 /// The request path for `url.path`, with each redacted segment replaced by

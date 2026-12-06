@@ -1,0 +1,48 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "ClickUp",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "none",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "public API OAuth docs: access token currently does not expire (subject to change), no refresh tokens mentioned; MCP-specific token behaviour undocumented"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": "unknown; errors are JSON with message and code (e.g. OAUTH_019 token not found)"
+    },
+    "scope_quirks": [
+      "no scopes; access controlled by which Workspaces the user authorizes",
+      "Team not authorized: OAUTH_023/026/027/029-045"
+    ],
+    "dcr_quirks": [
+      "MCP accepts only OAuth (no personal API keys/tokens)",
+      "custom clients must support OAuth 2.1 with PKCE",
+      "DCR/CIMD/allowlist not stated in official docs"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset"
+      ],
+      "body_example": "error RATE_LIMIT_EXCEEDED with retryAfter",
+      "notes": "MCP: tool calls per rolling 24h per Workspace per client (Free 100, Unlimited 300, Business 1000, Business Plus 2500, Enterprise 5000, Ent Plus 25000); initialize/tools/list free; window from first request. Public API per-token/min: 100/100/100/1000/10000, Reset is Unix timestamp."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": "OAUTH_019/021/025/077 Token not found (revoked)"
+    },
+    "revocation": "user revocation yields Token not found errors",
+    "sources": [
+      "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server",
+      "https://developer.clickup.com/docs/authentication",
+      "https://developer.clickup.com/docs/rate-limits",
+      "https://developer.clickup.com/docs/common_errors"
+    ]
+  }
+}

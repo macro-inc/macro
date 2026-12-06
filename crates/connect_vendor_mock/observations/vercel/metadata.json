@@ -1,0 +1,123 @@
+{
+  "mcp_url": "https://mcp.vercel.com",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"No authorization provided\", resource_metadata=\"https://mcp.vercel.com/.well-known/oauth-protected-resource\"",
+  "protected_resource": {
+    "resource": "https://mcp.vercel.com/",
+    "authorization_servers": [
+      "https://vercel.com"
+    ],
+    "scopes_supported": [
+      "openid"
+    ],
+    "resource_name": "Vercel MCP",
+    "resource_documentation": "https://vercel.com/docs/mcp/vercel-mcp",
+    "organization_name": "Vercel",
+    "organization_uri": "https://vercel.com",
+    "description": "Vercel's official MCP server — Vercel platform tools, deployment management, and documentation for AI assistants.",
+    "logo_uri": "https://mcp.vercel.com/icons/vercel-light.svg"
+  },
+  "authorization_server": {
+    "issuer": "https://vercel.com",
+    "jwks_uri": "https://vercel.com/.well-known/jwks",
+    "subject_types_supported": [
+      "public"
+    ],
+    "response_types_supported": [
+      "code"
+    ],
+    "response_modes_supported": [
+      "web_message.opener"
+    ],
+    "claims_supported": [
+      "sub",
+      "aud",
+      "exp",
+      "iat",
+      "iss",
+      "jti",
+      "nbf",
+      "nonce",
+      "preferred_username",
+      "email",
+      "picture"
+    ],
+    "id_token_signing_alg_values_supported": [
+      "RS256"
+    ],
+    "scopes_supported": [
+      "openid",
+      "email",
+      "profile",
+      "offline_access",
+      "ema_issuer:manage"
+    ],
+    "authorization_grant_profiles_supported": [
+      "urn:ietf:params:oauth:grant-profile:id-jag"
+    ],
+    "authorization_endpoint": "https://vercel.com/oauth/authorize",
+    "device_authorization_endpoint": "https://api.vercel.com/login/oauth/device-authorization",
+    "token_endpoint": "https://api.vercel.com/login/oauth/token",
+    "revocation_endpoint": "https://api.vercel.com/login/oauth/token/revoke",
+    "userinfo_endpoint": "https://api.vercel.com/login/oauth/userinfo",
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "revocation_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "client_secret_jwt",
+      "private_key_jwt",
+      "urn:vercel:params:oauth:client-assertion-type:oidc-bearer",
+      "none"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "client_secret_jwt",
+      "private_key_jwt",
+      "urn:vercel:params:oauth:client-assertion-type:oidc-bearer",
+      "none"
+    ],
+    "token_endpoint_auth_signing_alg_values_supported": [
+      "HS256",
+      "HS384",
+      "HS512",
+      "RS256",
+      "RS384",
+      "RS512",
+      "PS256",
+      "PS384",
+      "PS512",
+      "ES256",
+      "ES384",
+      "ES512",
+      "EdDSA"
+    ],
+    "revocation_endpoint_auth_signing_alg_values_supported": [
+      "HS256",
+      "HS384",
+      "HS512",
+      "RS256",
+      "RS384",
+      "RS512",
+      "PS256",
+      "PS384",
+      "PS512",
+      "ES256",
+      "ES384",
+      "ES512",
+      "EdDSA"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "client_credentials",
+      "refresh_token",
+      "urn:ietf:params:oauth:grant-type:device_code",
+      "urn:ietf:params:oauth:grant-type:jwt-bearer"
+    ],
+    "introspection_endpoint": "https://api.vercel.com/login/oauth/token/introspect",
+    "registration_endpoint": "https://api.vercel.com/login/oauth/register",
+    "client_id_metadata_document_supported": true
+  }
+}

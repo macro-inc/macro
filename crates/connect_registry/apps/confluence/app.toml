@@ -1,0 +1,24 @@
+id = "confluence"
+name = "Confluence"
+description = "Search, read, and write Confluence pages through Atlassian's server."
+access = ["mcp"]
+mcp_url = "https://mcp.atlassian.com/v2/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://auth.atlassian.com/oauth/revoke"
+revocation = "rfc7009"
+# Atlassian: undocumented (listed only in auth.atlassian.com OIDC discovery); RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["confluence"]
+status = "live"
+probed = 2026-11-10
+
+[org_setup]
+summary = "An Atlassian organization admin has to allow Macro Connect once. Until then Atlassian's consent page says \"Access to this domain is restricted\"."
+steps = [
+  "In Atlassian Administration, select your organization, then Connectors, then Atlassian MCP server.",
+  "On the Domains tab, select Add domain and enter the URL below.",
+]
+settings_url = "https://support.atlassian.com/security-and-access-policies/docs/control-atlassian-rovo-mcp-server-settings/"
+required = true
+allowlist = "host"

@@ -29,3 +29,10 @@ globs = [
   "packages/sdk/**",
 ]
 mark-changed = ["code_mode_assets"]
+
+# connect_registry's tests embed a vendor observation that lives in the mock
+# vendors' crate, which connect_registry does not depend on.
+[[path-rule]]
+globs = ["crates/connect_vendor_mock/observations/**"]
+mark-changed = ["connect_registry"]
+post-rule = "skip-rules"

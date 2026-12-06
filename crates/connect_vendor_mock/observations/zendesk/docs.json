@@ -1,0 +1,63 @@
+{
+  "note": "Vendor documentation and Connect own probes of macro-10283 on 2026-11-12, recorded in submissions/zendesk.md; unknown where neither source says.",
+  "facts": {
+    "vendor": "Zendesk",
+    "access_token_lifetime_seconds": 1800,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "client-chosen via refresh_token_expires_in; the docs' example is 2592000 seconds",
+    "rotation_reuse_grace": "none: a successful refresh deletes the previous access and refresh tokens",
+    "token_response_quirks": [
+      "expires_in and refresh_token_expires_in can be sent to /oauth/tokens to pick lifetimes; the docs' example answers expires_in 600",
+      "every account has its own OAuth server and MCP server at https://<subdomain>.zendesk.com"
+    ],
+    "token_error_shape": {
+      "http_status": 401,
+      "body_example": {
+        "error": "invalid_client"
+      }
+    },
+    "scope_quirks": [
+      "metadata lists read and write; Connect requests none"
+    ],
+    "dcr_quirks": [
+      "CIMD only: client_id_metadata_document_supported, no registration_endpoint"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "MCP server limits undocumented"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "unknown for the MCP grant",
+    "sources": [
+      "https://developer.zendesk.com/documentation/authentication/refresh-token/",
+      "https://support.zendesk.com/hc/en-us/articles/9182123625370",
+      "submissions/zendesk.md (Connect own probes of macro-10283, 2026-11-12)"
+    ],
+    "connection": {
+      "url": "https://<subdomain>.zendesk.com/mcp/<connection id>",
+      "connection_id_example": "01M76TVG5Z88BAPP8TJFE9XEKM",
+      "protected_resource_metadata_path": "/.well-known/oauth-protected-resource/mcp/<connection id>",
+      "unauthenticated_initialize_status": 401,
+      "bare_mcp_authenticated_status": 403,
+      "bare_mcp_authenticated_body": "No Headless agent identity found in the verified access token"
+    },
+    "authorize_unlisted_cimd": "Invalid Authorization Request: No such client",
+    "confidential_client_auth_methods_observed": [
+      "client_secret_basic",
+      "client_secret_post"
+    ],
+    "invalid_grant": {
+      "http_status": 400,
+      "body": {
+        "error": "invalid_grant",
+        "error_description": "The provided access grant is invalid, expired, or revoked (e.g. invalid assertion, expired authorization token, bad end-user password credentials, or mismatching authorization code and redirection URI)."
+      }
+    }
+  }
+}

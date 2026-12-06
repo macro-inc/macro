@@ -54,6 +54,8 @@ mod code_check_conventions;
 mod code_check_infra;
 mod code_check_transcription;
 pub mod composite;
+mod connect_nightly;
+mod connect_tests;
 mod connectors_e2e;
 mod deploy_ai_editing_worker;
 mod deploy_all_services;
@@ -194,6 +196,20 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "build_agent_daemon_on_tag",
         file_name: "build_agent_daemon_on_tag.yml",
         render_yaml: || render_gh_workflow(build_agent_daemon_on_tag::build_agent_daemon_on_tag)(),
+    },
+    WorkflowFile {
+        slug: "connect_tests",
+        file_name: "connect_tests.yml",
+        render_yaml: || {
+            connect_tests::connect_tests()?
+                .to_string()
+                .map_err(|e| anyhow::anyhow!("{e:?}"))
+        },
+    },
+    WorkflowFile {
+        slug: "connect_nightly",
+        file_name: "connect_nightly.yml",
+        render_yaml: || render_gh_workflow(connect_nightly::connect_nightly)(),
     },
     WorkflowFile {
         slug: "connectors_e2e",

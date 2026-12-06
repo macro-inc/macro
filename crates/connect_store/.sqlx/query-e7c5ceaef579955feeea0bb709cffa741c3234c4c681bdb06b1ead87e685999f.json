@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE grants SET refresh_by = LEAST(refresh_by, $2), updated_at = now() WHERE connection_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e7c5ceaef579955feeea0bb709cffa741c3234c4c681bdb06b1ead87e685999f"
+}

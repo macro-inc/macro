@@ -24,7 +24,8 @@ before changing a stack.
   The one exception is a service that must never be reachable through the
   gateway: the `openbao` stack's account vault sits in the `macro-openbao`
   account behind an NLB and PrivateLink, and dev's legacy vault behind its own
-  internal ALB.
+  internal ALB. The other is `macro-connect`, which keeps its own ALB, database
+  and runtime secret ([its AGENTS.md](../../../infra/stacks/macro-connect/AGENTS.md)).
 - `MacroConfig` sees only `APP_SECRETS_JSON` in ECS: values infra produces go
   into Doppler, not container `environment:`.
 - Secrets live in the service's Doppler project, nowhere else. Don't create

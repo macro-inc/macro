@@ -1,0 +1,55 @@
+# Stripe: MCP at mcp.stripe.com, OAuth at access.stripe.com/mcp.
+app = "stripe"
+sources = [
+  "crates/connect_vendor_mock/observations/stripe/metadata.json",
+  "crates/connect_vendor_mock/observations/stripe/token_error.json",
+  "crates/connect_vendor_mock/observations/stripe/docs.json",
+  "https://docs.stripe.com/mcp",
+  "https://docs.stripe.com/rate-limits",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/stripe/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["none"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "Invalid refresh token" }
+
+[scopes]
+# Consent picks accounts and sandboxes, with permissions per environment.
+granted = "as_requested"
+
+# Stripe's API limit in a sandbox: 25 requests a second (100 live); limits
+# specific to the MCP server are undocumented. A 429 without the header is a
+# lock timeout instead.
+[api.rate_limit]
+requests = 25
+window_seconds = 1
+status = 429
+headers = { Stripe-Rate-Limited-Reason = "global-rate" }
+# body: undocumented.
+
+# 401 is documented, with an OAuth discovery challenge whose exact value is not.
+[api.expired_token]
+status = 401

@@ -1,0 +1,60 @@
+# Pipedrive: MCP at mcp.pipedrive.ai, OAuth at oauth.pipedrive.com through
+# Connect's own private Marketplace app.
+app = "pipedrive"
+sources = [
+  "crates/connect_vendor_mock/observations/pipedrive/metadata.json",
+  "crates/connect_vendor_mock/observations/pipedrive/token_error.json",
+  "crates/connect_vendor_mock/observations/pipedrive/docs.json",
+  "https://pipedrive.readme.io/docs/marketplace-oauth-authorization",
+  "https://pipedrive.readme.io/docs/core-api-concepts-rate-limiting",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/pipedrive/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+# "The same refresh token will be issued in the response with the expiry
+# window extended by 60 days."
+refresh = "static"
+# 60 days of inactivity; each use resets it.
+refresh_token_lifetime_seconds = 5184000
+# scope is in the documented token response; its separator is not.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 400
+body = { success = false, message = "Invalid client: cannot retrieve client credentials", error = "invalid_client" }
+
+# Not in the docs: the shape a Pipedrive developer-forum thread reports, with
+# the error code the RFC requires. Not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { success = false, message = "Invalid grant: refresh token is invalid", error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# The lowest OAuth tier's burst limit: 80 requests per rolling 2 seconds (Lite;
+# Growth 160, Premium 400, Ultimate 480; Search 10 per 2 s on every plan), on
+# top of a daily token budget. x-ratelimit-reset's value is not documented in
+# a form a header template can carry; the 429 body is undocumented.
+[api.rate_limit]
+requests = 80
+window_seconds = 2
+status = 429
+headers = {}
+
+# 401 is documented ("Invalid API token"); the body is from the developer
+# forum, not the docs.
+[api.expired_token]
+status = 401
+body = { success = false, error = "Invalid token: access token has expired" }

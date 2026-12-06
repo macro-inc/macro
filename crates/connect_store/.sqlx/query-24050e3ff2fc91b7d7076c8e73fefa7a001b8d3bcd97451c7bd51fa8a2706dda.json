@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT customers.name AS customer, connections.external_user_id, connections.app_id, connections.status, connections.reauth_reason AS \"reauth_reason?\", connections.created_at AS connected_at, grants.access_token_expires_at AS \"token_expires_at?\" FROM connections JOIN customers ON customers.id = connections.customer_id LEFT JOIN grants ON grants.connection_id = connections.id WHERE ($1::text IS NULL OR connections.app_id = $1) AND ($2::text IS NULL OR connections.status = $2) AND ($3::text IS NULL OR strpos(lower(connections.external_user_id), lower($3)) > 0) ORDER BY connections.created_at DESC, connections.id DESC LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "customer",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "reauth_reason?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "connected_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "token_expires_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "24050e3ff2fc91b7d7076c8e73fefa7a001b8d3bcd97451c7bd51fa8a2706dda"
+}

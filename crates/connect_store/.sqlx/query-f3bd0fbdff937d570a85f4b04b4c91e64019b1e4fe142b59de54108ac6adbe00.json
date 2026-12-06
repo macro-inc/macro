@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tenant_clients (customer_id, app_id, tenant, client_id, mcp_url, secret_ciphertext, secret_nonce, secret_encrypted_data_key, secret_kms_key_id, secret_encryption_version) SELECT $1, $2, $3, client_id, mcp_url, secret_ciphertext, secret_nonce, secret_encrypted_data_key, secret_kms_key_id, secret_encryption_version FROM tenant_client_setups WHERE session_token = $4 AND client_id = $5 ON CONFLICT (customer_id, app_id, tenant, client_id) DO UPDATE SET mcp_url = EXCLUDED.mcp_url, secret_ciphertext = EXCLUDED.secret_ciphertext, secret_nonce = EXCLUDED.secret_nonce, secret_encrypted_data_key = EXCLUDED.secret_encrypted_data_key, secret_kms_key_id = EXCLUDED.secret_kms_key_id, secret_encryption_version = EXCLUDED.secret_encryption_version, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3bd0fbdff937d570a85f4b04b4c91e64019b1e4fe142b59de54108ac6adbe00"
+}

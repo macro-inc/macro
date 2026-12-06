@@ -1,0 +1,48 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "PostHog",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "described only as long-lived",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "access tokens prefixed pha_ (short-lived), refresh tokens phr_"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "scopes mirror personal API key scopes (scopes_supported)",
+      "openid/profile/email always allowed but dropped when resource scopes present",
+      "CIMD apps declare scopes in com.posthog.scopes {scopes, optional_scopes}; doc rejected if all scopes dropped"
+    ],
+    "dcr_quirks": [
+      "CIMD: client_id HTTPS URL with path, no query/fragment; 200 JSON, no redirects, <=5 KB, <=5 s; client_id must match URL",
+      "exact redirect_uris, HTTPS unless loopback (portless loopback accepts any port)",
+      "auth method none (default) or private_key_jwt with HTTPS jwks_uri",
+      "client_name may not contain PostHog/official/verified/trusted",
+      "region-agnostic AS oauth.posthog.com routes US/EU; DCR not documented"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": null,
+      "notes": "MCP: 480/min and 4800/hour per credential; every request counts incl. initialize and tools/list; AI tools lower"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "Bearer resource_metadata=\"...\"",
+      "body_example": null
+    },
+    "revocation": "tokens auto-revoked if found by GitHub secret scanning; endpoint not documented",
+    "sources": [
+      "https://posthog.com/docs/api/oauth.md",
+      "https://posthog.com/docs/model-context-protocol/faq.md",
+      "https://posthog.com/docs/model-context-protocol"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 401,
+  "content_type": "application/json",
+  "body": {
+    "error": "invalid_client",
+    "error_description": "Invalid client_id"
+  }
+}

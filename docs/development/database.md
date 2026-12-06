@@ -177,9 +177,11 @@ compatible with the service code currently deployed, not just the code in its PR
    Scoped `cargo sqlx prepare` still needs the owned URL inside the dev-shell
    command. Keep only cache entries for queries added or changed in this work.
    Commit generated metadata with the query/schema change. Never hand-edit
-   `.sqlx/query-*.json` or generate a crate-local cache. Rust-only DB-crate edits
-   need tests, but no cache preparation when queries/schema are unchanged and
-   metadata is present.
+   `.sqlx/query-*.json` or generate a crate-local cache (the one exception,
+   `crates/connect_store`, prepares its own; see its
+   [`AGENTS.md`](../../crates/connect_store/AGENTS.md)). Rust-only DB-crate
+   edits need tests, but no cache preparation when queries/schema are unchanged
+   and metadata is present.
 
 6. **Rerun the affected tests** after preparation or fixes. Cache preparation is
    not a substitute for `cargo test -p <package>` against the live local database.

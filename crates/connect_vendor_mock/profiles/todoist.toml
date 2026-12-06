@@ -1,0 +1,55 @@
+# Todoist: MCP at ai.todoist.net, OAuth at todoist.com.
+app = "todoist"
+sources = [
+  "crates/connect_vendor_mock/observations/todoist/metadata.json",
+  "crates/connect_vendor_mock/observations/todoist/token_error.json",
+  "crates/connect_vendor_mock/observations/todoist/docs.json",
+  "https://developer.todoist.com/api/v1/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/todoist/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+# A CIMD client must use none, with PKCE.
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+refresh = "rotating"
+# For 60 seconds a consumed refresh token answers the same replacement access
+# token, without a refresh_token; after that, replaying it revokes all the
+# user's tokens for the app.
+rotation_grace_seconds = 60
+# refresh_token_lifetime_seconds: undocumented.
+# The docs conflict on the separator: comma on the authorize page, space for
+# registration.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded: 400, not 401.
+[token.errors.invalid_client]
+status = 400
+body = { error = "invalid_client" }
+
+# Body from the docs, which state no status; 400 as recorded for invalid_client.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# A client that asks for no scope gets data:read_write.
+granted = "as_requested"
+
+# api.rate_limit: undocumented numbers. A limited request gets 429 with
+# Retry-After and an error object carrying error_extra.retry_after.
+
+# From the docs, which elide the rest of the challenge and the values of the
+# body's error_extra (retry_after, event_id).
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer error="invalid_token"'
+body = { error_tag = "UNAUTHORIZED", error_code = 477, error = "Unauthorized", http_code = 401 }

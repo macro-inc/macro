@@ -1,0 +1,60 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Linear",
+    "access_token_lifetime_seconds": 86399,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "30 days from issuance; API calls don't extend it. All OAuth2 apps moved to refresh tokens 2026-04-01",
+    "rotation_reuse_grace": "same refresh token may be retried within 30 minutes of the original successful refresh (window not extended; not for revoked/replaced creds)",
+    "token_response_quirks": [
+      "{access_token, token_type:Bearer, expires_in:86399, scope:'read write', refresh_token}",
+      "scope space-separated in response; apps created before 2023-12-01 get scope as array",
+      "client_credentials: 30-day token (expires_in 2591999), no refresh token"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "Error",
+        "error_description": "Client does not support the client_credentials grant type"
+      }
+    },
+    "scope_quirks": [
+      "authorize scope param comma-separated; read always present",
+      "scopes read, write, issues:create, comments:create, timeSchedule:write, admin",
+      "actor=user (default) or app"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After",
+        "X-RateLimit-Requests-Limit",
+        "X-RateLimit-Requests-Remaining",
+        "X-RateLimit-Requests-Reset",
+        "X-Complexity",
+        "X-RateLimit-Complexity-Limit",
+        "X-RateLimit-Complexity-Remaining",
+        "X-RateLimit-Complexity-Reset"
+      ],
+      "body_example": {
+        "errors": [
+          {
+            "extensions": {
+              "code": "RATELIMITED"
+            }
+          }
+        ]
+      },
+      "notes": "OAuth app: 5000 req/h and 2,000,000 complexity/h per user; max 10,000 points per query; reset headers in epoch ms. MCP server https://mcp.linear.app/mcp."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": "unknown"
+    },
+    "revocation": "POST https://api.linear.app/oauth/revoke with token (+ token_type_hint); 200 revoked, 400 could not revoke, 401 could not authenticate",
+    "sources": [
+      "https://linear.app/developers/oauth-2-0-authentication",
+      "https://linear.app/developers/rate-limiting"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE oauth_clients SET replaced_at = now() WHERE issuer = $1 AND redirect_uri = $2 AND scopes = $3 AND replaced_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f88c94c4f927f104f5019da17c6b8a2618580fe74b38799b267aee7b850f3c97"
+}

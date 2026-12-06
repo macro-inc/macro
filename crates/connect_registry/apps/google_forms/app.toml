@@ -1,0 +1,31 @@
+id = "google_forms"
+name = "Google Forms"
+description = "List, read, create, and edit forms, publish them, and read their responses."
+connector = "api"
+access = ["mcp", "api"]
+client_registration = "own_app"
+scopes = [
+  "openid",
+  "https://www.googleapis.com/auth/forms.body",
+  "https://www.googleapis.com/auth/forms.responses.readonly",
+  "https://www.googleapis.com/auth/drive.metadata.readonly",
+]
+revocation_url = "https://oauth2.googleapis.com/revoke"
+# Google: "Revocation removes all OAuth 2.0 scopes previously granted to a project ... for all clients registered under that project" (developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+revokes = "grant"
+pipedream_app_slugs = ["google_forms"]
+status = "live"
+probed = 2026-11-11
+
+[api]
+authorization_url = "https://accounts.google.com/o/oauth2/v2/auth"
+token_url = "https://oauth2.googleapis.com/token"
+scopes = [
+  "openid",
+  "https://www.googleapis.com/auth/forms.body",
+  "https://www.googleapis.com/auth/forms.responses.readonly",
+  "https://www.googleapis.com/auth/drive.metadata.readonly",
+]
+authorize_params = { access_type = "offline", prompt = "consent" }
+token_request = "form_post"
+serves_mcp = true

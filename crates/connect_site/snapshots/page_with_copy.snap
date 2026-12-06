@@ -1,0 +1,16 @@
+---
+source: crates/connect_site/src/render/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copy</title><meta name="description" content="First-party access to your users' tools: each vendor's own MCP server, over the vendor's own OAuth."><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)"><link rel="alternate" type="text/plain" href="/llms.txt" title="Instructions for agents"><link rel="stylesheet" href="/assets/site.css?v=3d79f839c8c9"></head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/">Macro Connect</a><nav><a href="/catalog">Catalog</a><a href="/#agents">Agents</a><a href="/openapi.json">API</a></nav></div></header>
+<main>
+<pre id="x">a</pre>
+</main>
+<footer class="foot"><div class="wrap"><span>Macro Connect is operated by Coparse, Inc. dba Macro. Questions: support@macro.com</span><nav><a href="/catalog">Catalog</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+<script src="/assets/copy.js?v=d18248038a3b"></script>
+</body>
+</html>

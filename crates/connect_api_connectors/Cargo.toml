@@ -1,0 +1,59 @@
+[package]
+name = "connect_api_connectors"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["inbound", "outbound"]
+inbound = [
+  "outbound",
+  "dep:axum",
+  "dep:connect_gateway",
+  "dep:connect_site",
+  "connect_core/inbound",
+]
+outbound = [
+  "dep:macro_tower_layers",
+  "dep:bytes",
+  "dep:futures",
+  "dep:reqwest",
+  "connect_core/outbound",
+]
+# `GoogleApis::with_base_url` and the disconnect link hash, for the whole-app
+# tests in other crates.
+test-support = ["inbound"]
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true, optional = true }
+base64 = { workspace = true }
+bytes = { workspace = true, optional = true }
+chrono = { workspace = true }
+connect_core = { path = "../connect_core", default-features = false }
+connect_gateway = { path = "../connect_gateway", optional = true }
+connect_registry = { path = "../connect_registry" }
+connect_site = { path = "../connect_site", optional = true }
+futures = { workspace = true, optional = true }
+macro_tower_layers = { path = "../macro_tower_layers", optional = true }
+rand = { workspace = true }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+zeroize = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+connect_vendor_mock = { path = "../connect_vendor_mock" }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util"] }
+wiremock = { workspace = true }

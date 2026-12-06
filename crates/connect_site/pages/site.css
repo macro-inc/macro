@@ -1,0 +1,198 @@
+/* Macro's design system, copied from Macro's web app (its Macro Dark and Macro
+   Light themes, button and input materials, and type), so these pages look
+   like the Macro screens they open from. Connect takes nothing from Macro's
+   repository, so the values are copies: change them with Macro's. The fonts
+   are the ones Macro's web app ships (fontsource's Latin variable cuts). */
+@font-face{font-family:"Inter Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(/assets/fonts/inter-5.3.0.woff2) format("woff2-variations")}
+@font-face{font-family:"Roboto Mono Variable";font-style:normal;font-display:swap;font-weight:100 700;src:url(/assets/fonts/roboto-mono-5.3.0.woff2) format("woff2-variations")}
+:root{
+--page:#0e0e0e;--panel:#121212;
+--raise:color-mix(in oklch,var(--page) 95%,#fff);
+--line:color-mix(in oklch,var(--page) 91%,#fff);
+--line-soft:color-mix(in oklch,var(--page) 95%,#fff);
+--frame:oklch(1 0 0/8%);
+--ink:oklch(1 0 0);--muted:oklch(.83 0 0);--dim:oklch(.75 0 0);--faint:oklch(.63 0 0);--placeholder:oklch(.55 0 0);
+--accent:oklch(.7 .12 250);
+--bad:oklch(.75 .2 25.331);--bad-bg:oklch(from var(--bad) l c h/10%);--edge-muted:color-mix(in oklch,var(--page) 95%,#fff);
+--primary:#fff;--primary-ink:#000;
+--secondary:oklch(.99 .002 250/4%);--secondary-hover:oklch(.99 .002 250/6%);--secondary-edge:transparent;
+--hover:oklch(1 0 0/3%);
+--control:color-mix(in oklch,var(--page) 95%,#fff);
+--button-shadow:0 2px 1px -1px oklch(0 0 0/10%);
+--sans:-apple-system,BlinkMacSystemFont,"Inter Variable",Inter,Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+--mono:"Roboto Mono Variable","Roboto Mono",ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+--radius:12px;
+color-scheme:dark}
+@media (prefers-color-scheme:light){:root{
+--page:#f5f5f5;--panel:#fcfcfc;--raise:#fff;--line:#e4e4e4;--line-soft:#ededed;--frame:#e4e4e4;
+--ink:oklch(.16 0 0);--muted:#2e2e2e;--dim:oklch(.45 0 0);--faint:oklch(.55 0 0);--placeholder:oklch(.7 0 0);
+--bad:oklch(63.7% .237 25.331);--bad-bg:oklch(from var(--bad) l c h/20%);--edge-muted:#ededed;
+--primary:#000;--primary-ink:#fff;
+--secondary:color-mix(in srgb,#fff 98%,var(--accent) 2%);--secondary-hover:color-mix(in srgb,var(--secondary),#000 4%);--secondary-edge:oklch(0 0 0/12%);
+--hover:oklch(0 0 0/3%);
+--control:#fff;
+color-scheme:light}}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--page);color:var(--ink);font:.9375rem/1.6 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:oklch(from var(--ink) l c h/.1)}
+a{color:var(--accent);text-decoration:none;text-underline-offset:.2em}
+a:hover{text-decoration:underline}
+:focus-visible{outline:1.5px solid var(--accent);outline-offset:2px}
+a:not(.btn):focus-visible{border-radius:4px}
+.wrap{width:100%;max-width:68rem;margin:0 auto;padding:0 1.5rem}
+.narrow{max-width:46rem}
+
+/* Labels: a small muted line over a heading. */
+.label{display:block;margin:0 0 .75rem;color:var(--dim);font-size:.8125rem;font-weight:500;line-height:1.4}
+.label.dim{color:var(--faint)}
+
+.top{border-bottom:1px solid var(--line-soft)}
+.top .wrap{display:flex;align-items:center;gap:2rem;min-height:3.5rem}
+.mark{color:var(--ink);font-weight:600;font-size:.9375rem;text-decoration:none;white-space:nowrap}
+a.mark:hover{text-decoration:none}
+.top nav{display:flex;align-items:center;gap:1.5rem;flex:1;font-size:.875rem}
+.top nav a{color:var(--dim)}
+.top nav a:not(.btn):hover{color:var(--ink);text-decoration:none}
+.top nav .btn{margin-left:auto;color:var(--primary-ink)}
+
+/* Buttons: Macro's pill. Primary is solid ink; ghost is Macro's secondary. */
+.btn,button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2rem;padding:0 .75rem;border:1px solid transparent;border-radius:999px;background:var(--primary);color:var(--primary-ink);box-shadow:var(--button-shadow);font:500 .875rem/1 var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s}
+.btn:hover,button:not(:disabled):hover{background:color-mix(in srgb,var(--primary) 82%,var(--primary-ink));text-decoration:none}
+.btn:active,button:not(:disabled):active{background:color-mix(in srgb,var(--primary) 72%,var(--primary-ink))}
+.btn.ghost,button.ghost{background:var(--secondary);border-color:var(--secondary-edge);color:var(--muted)}
+.btn.ghost:hover,button.ghost:not(:disabled):hover{background:var(--secondary-hover)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn.small,button.small{min-height:1.75rem;padding:0 .625rem;font-size:.8125rem}
+.hero .btn,form>button{min-height:2.5rem;padding:0 1rem;font-size:.9375rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+
+h1,h2,h3{font-weight:600;line-height:1.15;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,5vw,3.25rem);letter-spacing:-.02em}
+h2{font-size:clamp(1.375rem,2.6vw,1.75rem)}
+h3{font-size:1rem;line-height:1.35;letter-spacing:0}
+p{margin:0 0 1rem}
+.lede{font-size:clamp(1rem,1.4vw,1.125rem);color:var(--dim);max-width:42rem}
+.dim{color:var(--dim)}
+
+.hero{padding:clamp(3rem,8vw,6rem) 0 clamp(2.5rem,6vw,4.5rem)}
+.hero .lede{margin:1.25rem 0 1.75rem}
+.hero h1 em{font-style:normal;color:var(--dim)}
+section{padding:clamp(2.5rem,6vw,4.5rem) 0;border-top:1px solid var(--line-soft)}
+section>.wrap>h2{margin-bottom:2rem;max-width:30ch}
+
+/* A terminal. */
+.term{margin:2rem 0 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden;max-width:52rem}
+.term header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.375rem .375rem .375rem 1rem;border-bottom:1px solid var(--line-soft)}
+.term header .label{margin:0}
+pre,code,kbd{font-family:var(--mono);font-size:.8125rem}
+pre{margin:0;padding:1rem;overflow-x:auto;line-height:1.65;color:var(--ink);tab-size:2}
+pre .p{color:var(--faint);user-select:none}
+pre .c{color:var(--faint)}
+pre .o{color:var(--dim)}
+:not(pre)>code{padding:.1em .35em;border-radius:4px;background:color-mix(in oklch,var(--ink) 5%,transparent);font-size:.85em;overflow-wrap:anywhere}
+
+/* Numbered steps and plain cards share a ruled grid. */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden;list-style:none;margin:0;padding:0}
+.grid>*{padding:1.5rem 1.25rem 1.25rem;border-left:1px solid var(--line-soft);min-width:0}
+.grid>*:first-child{border-left:0}
+.grid h3{margin-bottom:.5rem}
+.grid p{color:var(--dim);font-size:.875rem;margin-bottom:0}
+.grid pre{margin:1rem -1.25rem -1.25rem;border-top:1px solid var(--line-soft);font-size:.75rem}
+.steps{counter-reset:step;list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
+.steps>li{counter-increment:step;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);border-top:1px solid var(--line-soft)}
+.steps>li:first-child{border-top:0}
+.steps>li>div{padding:1.375rem 1.25rem}
+.steps>li>div::before{content:counter(step);display:inline-flex;align-items:center;justify-content:center;width:1.5rem;height:1.5rem;margin-bottom:.75rem;border-radius:999px;background:oklch(from var(--ink) l c h/6%);color:var(--dim);font-size:.75rem;font-weight:600}
+.steps h3{margin-bottom:.375rem}
+.steps p{color:var(--dim);font-size:.875rem;margin:0}
+.steps pre{align-content:center;border-left:1px solid var(--line-soft);padding:1.25rem}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(2rem,5vw,4rem);align-items:start}
+.two .term{margin-top:0}
+
+/* Long-form text: policies, the Slack page, the lower half of the homepage. */
+.prose{max-width:44rem}
+.page h1{font-size:clamp(1.75rem,4vw,2.5rem)}
+.prose h1{margin-bottom:1.25rem}
+.prose h2{font-size:1.0625rem;margin:2.25rem 0 .625rem;line-height:1.4}
+.prose p,.prose li{color:var(--muted)}
+.prose strong{color:var(--ink);font-weight:600}
+.prose ul,.prose ol{padding-left:1.25rem;margin:0 0 1rem}
+.prose li{margin-bottom:.375rem}
+.prose img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--radius);margin:0 0 1.5rem}
+.page{padding:clamp(2.5rem,6vw,4rem) 0 clamp(3rem,7vw,4.5rem)}
+table{width:100%;border-collapse:collapse;margin:0 0 1.5rem;font-size:.875rem}
+th,td{text-align:left;padding:.625rem .75rem .625rem 0;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--muted)}
+th{color:var(--faint);font-weight:500;font-size:.8125rem}
+
+/* The catalog. */
+.catalog h2{font-size:.8125rem;font-weight:500;color:var(--dim);margin:2.5rem 0 0;padding-bottom:.625rem;border-bottom:1px solid var(--line);line-height:1.4}
+.catalog ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:2.5rem}
+.catalog ul>li{display:flex;gap:.875rem;padding:1rem 0;border-bottom:1px solid var(--line-soft);min-width:0}
+.catalog li>img,.catalog .blank{flex:none;width:2.25rem;height:2.25rem;padding:.375rem;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px oklch(0 0 0/8%)}
+.catalog li>div{min-width:0}
+.catalog li h3{font-size:.9375rem;margin-bottom:.125rem}
+.catalog li p{margin:0;color:var(--dim);font-size:.875rem;line-height:1.5}
+.catalog .auth{font-size:.75rem;color:var(--faint);margin-top:.375rem;line-height:1.5}
+.catalog details{font-size:.8125rem;color:var(--dim);margin-top:.375rem}
+.catalog summary{cursor:pointer;color:var(--muted)}
+.catalog details p,.catalog details ol{margin:.375rem 0}
+.catalog details ol{padding-left:1.25rem}
+
+/* Forms, and the one-card pages: signup, and the pages of a connect flow. */
+.card{max-width:28rem;margin:0 auto;padding:clamp(2.5rem,8vw,5rem) 0 clamp(3rem,7vw,4.5rem)}
+.card.wide{max-width:32rem}
+.card h1{font-size:1.5rem;margin-bottom:.75rem}
+.card>p,.card li{color:var(--dim)}
+.card ol{padding-left:1.25rem;margin:0 0 1.25rem}
+.card li{margin-bottom:.5rem}
+form{margin:1.5rem 0}
+label{display:block;margin:0 0 1rem;color:var(--muted);font-size:.875rem;font-weight:500}
+input,select{display:block;width:100%;height:2.25rem;margin-top:.5rem;padding:0 .75rem;border:1px solid var(--frame);border-radius:999px;background:var(--control);color:var(--ink);font:400 .9375rem var(--sans);transition:border-color .12s,box-shadow .12s}
+input::placeholder{color:var(--placeholder)}
+input:focus,select:focus{outline:0;box-shadow:0 0 0 2px var(--edge-muted)}
+form>button{width:100%}
+/* A second action inside a form's text is Macro's small secondary button. */
+form p button,form li button{width:auto;max-width:100%;white-space:normal;border-radius:.875rem;text-align:left;line-height:1.3;min-height:1.75rem;margin-left:.25rem;padding:.25rem .75rem;background:var(--secondary);border-color:var(--secondary-edge);color:var(--muted);font-size:.8125rem;vertical-align:middle}
+form p button:not(:disabled):hover,form li button:not(:disabled):hover{background:var(--secondary-hover);color:var(--ink)}
+form>button+p{margin-top:1.25rem}
+.hp{position:absolute;left:-200vw;width:1px;height:1px;overflow:hidden}
+.error,[role=alert],.card>p.error{color:var(--bad);background:var(--bad-bg);border-radius:8px;padding:.5rem .75rem;font-size:.875rem}
+.fine{font-size:.8125rem;color:var(--faint)}
+.fine a{color:var(--dim);text-decoration:underline;text-decoration-color:var(--line)}
+.or{display:flex;align-items:center;gap:1rem;margin:2rem 0 1.25rem;color:var(--faint)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.or .label{margin:0}
+.card .term{margin-top:0}
+.key{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin:1.5rem 0 .75rem;padding:.375rem}
+.key code{flex:1;min-width:0;padding:.5rem .625rem;font-size:.875rem;overflow-wrap:anywhere;user-select:all;background:transparent}
+
+.foot{border-top:1px solid var(--line-soft);padding:2rem 0 2.5rem;color:var(--faint);font-size:.8125rem}
+.foot .wrap{display:flex;flex-wrap:wrap;gap:1rem 2rem;justify-content:space-between}
+.foot a{color:var(--dim)}
+.foot a:hover{color:var(--ink);text-decoration:none}
+.foot nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
+
+@media (max-width:60rem){
+.grid{grid-template-columns:1fr}
+.grid>*{border-left:0;border-top:1px solid var(--line-soft)}
+.grid>*:first-child{border-top:0}
+.two{grid-template-columns:1fr}
+.steps>li{grid-template-columns:1fr}
+.steps pre{border-left:0;border-top:1px solid var(--line-soft)}
+.catalog ul{grid-template-columns:1fr}
+}
+@media (max-width:40rem){
+.wrap{padding:0 1rem}
+.top .wrap{gap:1rem;flex-wrap:wrap;padding-top:.75rem;padding-bottom:.75rem}
+.top nav{gap:1rem;order:3;flex-basis:100%}
+.top nav .btn{position:absolute;top:.75rem;right:1rem}
+.top{position:relative}
+.hero .row .btn{flex:1 1 100%}
+pre{font-size:.75rem;white-space:pre-wrap;overflow-wrap:anywhere}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+.label.bad{color:var(--bad)}
+.lede.intro{margin:1.25rem 0 0}
+.gap{margin-top:1rem}
+.gap-l,.lede.gap-l,.hero .lede.gap-l{margin-top:1.25rem}
