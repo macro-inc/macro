@@ -34,8 +34,8 @@ carries the role-model line.
   named by crate (crate paths move; see PR #10111). If it has an `AGENTS.md`,
   that gets one line: "Role model for `pattern-<name>`; keep it exemplary,
   change the skill when you change the shape." Don't add an `AGENTS.md` just
-  for that line; the skill naming the crate is enough. If no existing crate is good enough, build or
-  fix one first. A skill that only lists counter-examples isn't done.
+  for that line; the skill naming the crate is enough. If no existing crate is
+  good enough, build or fix one first. A skill that only lists counter-examples isn't done.
 - **Template.** Frontmatter `name` (the directory name) and `description`
   ("How X is done here … Load before …"). About 60–100 lines:
   1. a one-paragraph summary;
@@ -61,10 +61,11 @@ carries the role-model line.
   the same change and add the skill to the index below. The index is the only
   list: don't add `CLAUDE.md` rows; the description makes the skill findable.
 - **Change** the skill in the same PR that changes its role model's shape.
-  Moving the role model to a better crate updates both `AGENTS.md` lines.
+  Moving the role model to a better crate updates the old and new crates'
+  `AGENTS.md` lines, where they have one.
 - **Retire** a pattern when the shape is gone or a canonical crate makes it
   one call: delete the skill, repoint every link (`git grep -w <name>`), and
-  drop its index row and its role model's `AGENTS.md` line.
+  drop its index row and its role model's `AGENTS.md` line, if it has one.
 - **Rename** with `git mv` and repoint every link and mention the same way.
 
 ## Index
