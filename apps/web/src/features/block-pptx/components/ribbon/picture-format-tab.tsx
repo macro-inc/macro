@@ -643,6 +643,8 @@ export function PictureFormatTab(props: {
           </RibbonTextButton>
           <RibbonPopover
             label="Arrange"
+            // Align and Rotate open beside the menu.
+            class="overflow-visible"
             text="Arrange"
             icon={<Stack />}
             disabled={ro()}

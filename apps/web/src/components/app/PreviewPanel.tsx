@@ -31,6 +31,7 @@ export const [PreviewPanelContext, useMaybePreviewPanel] =
       onFocusOut?: VoidFunction;
       focusRequest?: number;
       onEscapeToList?: () => boolean;
+      onReturnToList?: VoidFunction;
     }) => ({
       previewTarget: () => props.previewTarget,
       previewEntity: () => props.previewEntity,
@@ -39,6 +40,7 @@ export const [PreviewPanelContext, useMaybePreviewPanel] =
       focusRequest: () => props.focusRequest ?? 0,
       /** See {@link PreviewPanelProps.onEscapeToList}. */
       onEscapeToList: () => props.onEscapeToList?.() ?? false,
+      returnToList: () => props.onReturnToList,
     })
   );
 
@@ -142,6 +144,8 @@ export type PreviewPanelProps = {
   onFocusOut?: VoidFunction;
   ref?: (el: HTMLElement) => void;
   headerLeading?: JSX.Element;
+  /** Return directly to the owning list, independent of a detail's local history. */
+  onReturnToList?: VoidFunction;
 };
 
 function sameLocation(left: PreviewBlockTarget, right: PreviewBlockTarget) {
@@ -214,6 +218,7 @@ function PreviewBlock(
         onFocusOut={props.onFocusOut}
         focusRequest={props.focusRequest}
         onEscapeToList={props.onEscapeToList}
+        onReturnToList={props.onReturnToList}
       >
         <Show when={blockInstance()}>
           {(instance) => <Dynamic component={instance().element} />}

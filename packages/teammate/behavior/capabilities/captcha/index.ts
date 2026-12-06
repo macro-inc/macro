@@ -587,7 +587,7 @@ export const solveCaptcha = (
     // The work log shows each token check met and how it came out; written
     // by this code, never the model. A failed write is logged by the work log
     // and never changes the answer. A picture puzzle isn't one of the
-    // challenges the work log takes (`crates/teammate_work_log`), so it is
+    // challenges the work log takes (`crates/ai/teammates/teammate_work_log`), so it is
     // answered without a row.
     const kind = 'challenge' in found ? found.challenge.kind : undefined;
     const answered = async (result: SolveCaptchaResult): Promise<Answer> => {

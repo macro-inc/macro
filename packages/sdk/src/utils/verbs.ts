@@ -300,7 +300,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createCanvasHandler createMarkdownHandler createSkillHandler createSnippetHandler
       createTaskHandler externalChatAdd createForm createHarnessPairing createInitiative
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
-      createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
+      createSavedViewDefinition createSpreadsheet createPresentation saveDatabaseQuery startCall
       createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
     `,
     edited: `

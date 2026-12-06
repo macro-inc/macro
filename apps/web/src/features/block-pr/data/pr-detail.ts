@@ -1,5 +1,6 @@
 import { usePending } from '@app/observability/flow';
 import { queryReadyGate } from '@queries/gate';
+import { usePrSourceContextQuery } from '@queries/storage/pr-source-context';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { usePrMergeOptionsQuery } from './merge-options';
 import { usePrMergeabilityQuery } from './mergeability';
@@ -9,7 +10,10 @@ import { type PrForeignEntityData, usePrForeignEntityQuery } from './queries';
 /** Shared data model for routed, split, and embedded PR page hosts. */
 export function usePrDetail(
   foreignEntityId: Accessor<string>,
-  options: { mergeOptions?: Accessor<boolean> } = {}
+  options: {
+    mergeOptions?: Accessor<boolean>;
+    sourceContext?: Accessor<boolean>;
+  } = {}
 ) {
   const query = usePrForeignEntityQuery(foreignEntityId);
   usePending('pr.detail', () => query.isLoading);
@@ -52,6 +56,13 @@ export function usePrDetail(
   );
   const mergeOptions = () =>
     queryReadyGate(mergeOptionsQuery) ? mergeOptionsQuery.data : undefined;
+  // Identity links use the record ID directly; stored stack data arrives in Soup.
+  const sourceContextQuery = usePrSourceContextQuery(
+    foreignEntityId,
+    () => options.sourceContext?.() ?? false
+  );
+  const sourceContext = () =>
+    queryReadyGate(sourceContextQuery) ? sourceContextQuery.data : undefined;
   const changeCounts = () => {
     const pullRequest = data()?.pullRequest;
     return pullRequest?.additions != null && pullRequest.deletions != null
@@ -65,5 +76,11 @@ export function usePrDetail(
     changeCounts,
     mergeability,
     mergeOptions,
+    sourceContext,
+    sourceContextError: () => sourceContextQuery.error,
+    retrySourceContext: async () => {
+      if (!options.sourceContext?.() || !foreignEntityId()) return;
+      await sourceContextQuery.refetch();
+    },
   };
 }

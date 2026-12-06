@@ -1,12 +1,15 @@
 use axum::{Json, extract::State, http::StatusCode};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use macro_db_client::user::update_profile_picture::update_profile_picture;
-use model::response::{EmptyResponse, ErrorResponse};
-use models_sfs::FileMetadata;
+use sfs_types::FileMetadata;
+use shared_types::response::{EmptyResponse, ErrorResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
-use rate_limit::domain::{
-    models::{RateLimitConfig, RateLimitKey},
-    ports::RateLimitService,
+use {
+    rate_limit_core::models::RateLimitConfig, rate_limit_core::models::RateLimitKey,
+    rate_limit_core::ports::RateLimitService,
 };
 
 use super::profile_picture_change::{

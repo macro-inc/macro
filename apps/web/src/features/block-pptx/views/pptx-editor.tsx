@@ -7,6 +7,7 @@
 
 import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
+import { toast } from '@core/component/Toast/Toast';
 import { IS_MAC } from '@core/constant/isMac';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import type {
@@ -23,7 +24,6 @@ import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
-import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CopySimple from '@icon/system/regular/copy-simple.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
@@ -147,7 +147,11 @@ import {
   type SelectUnit,
   selectionQuads,
 } from '../core/caret';
-import { type ChartRangeRole, chartRangeRoles } from '../core/chart-sheet';
+import {
+  type ChartRangeRole,
+  chartRangeRoles,
+  sameRanges,
+} from '../core/chart-sheet';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
 import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
@@ -1119,6 +1123,18 @@ export function PptxEditor() {
     const slide = session.currentSlide();
     return slide ? hitTest(slide.shapes, at) : undefined;
   };
+  // A press anywhere off the slide (the Format button, a sheet) between two
+  // taps on a shape makes the second a tap of its own, not a double tap.
+  onMount(() => {
+    const forgetShapeTap = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && stage?.contains(e.target)))
+        lastShapeTap = null;
+    };
+    document.addEventListener('pointerdown', forgetShapeTap, true);
+    onCleanup(() =>
+      document.removeEventListener('pointerdown', forgetShapeTap, true)
+    );
+  });
 
   /** Where an armed Insert ▸ Text box press started, while it is held. */
   let textBoxStart: Point | null = null;
@@ -2579,6 +2595,7 @@ export function PptxEditor() {
   ) => {
     const before = acknowledged;
     let changedHere = false;
+    structureRedo = undefined;
     gridCommits++;
     try {
       const result = await commands.setChartCells(open.slideId, open.id, edit);
@@ -2598,6 +2615,80 @@ export function PptxEditor() {
         if (foreign) setChartDataShape({ slideId: open.slideId, id: open.id });
       }
     }
+  };
+  // A row or column change the grid undid through the presentation's
+  // history: redoable from the grid while nothing else changed the chart.
+  let structureRedo:
+    | { slideId: number; id: number; steps: number; key: string | undefined }
+    | undefined;
+  const readsRanges = (
+    open: { slideId: number; id: number },
+    ranges: ChartDataRanges
+  ) => {
+    const current = chartShape(open)?.chart?.data?.ranges;
+    // Ranges match by their cells; series identities are the grid's own.
+    const cellsOf = (r: ChartDataRanges) => ({
+      ...r,
+      series: r.series.map(({ name, values, x, sizes }) => ({
+        name,
+        values,
+        x,
+        sizes,
+      })),
+    });
+    return !!current && sameRanges(cellsOf(current), cellsOf(ranges));
+  };
+  // The structural undo running now: a redo pressed meanwhile waits for it.
+  let structureUndo: Promise<void> | undefined;
+  const undoChartStructure = (
+    open: { slideId: number; id: number },
+    before: ChartDataRanges,
+    steps: number
+  ) => {
+    const running = stepBackStructure(open, before, steps);
+    structureUndo = running;
+    return running;
+  };
+  const stepBackStructure = async (
+    open: { slideId: number; id: number },
+    before: ChartDataRanges,
+    steps: number
+  ) => {
+    let undone = 0;
+    while (
+      !readsRanges(open, before) &&
+      undone < steps &&
+      session.history().canUndo
+    ) {
+      await session.undo();
+      undone++;
+    }
+    const restored = readsRanges(open, before);
+    structureRedo =
+      restored && undone > 0
+        ? { ...open, steps: undone, key: chartKey(open) }
+        : undefined;
+    if (!restored)
+      toast.failure(
+        "That change can't be undone from the grid; use Undo on the slide."
+      );
+    setChartDataShape({ slideId: open.slideId, id: open.id });
+  };
+  const redoChartStructure = async (open: { slideId: number; id: number }) => {
+    await structureUndo;
+    const redo = structureRedo;
+    structureRedo = undefined;
+    if (
+      !redo ||
+      redo.slideId !== open.slideId ||
+      redo.id !== open.id ||
+      redo.key !== chartKey(open)
+    )
+      return false;
+    for (let i = 0; i < redo.steps && session.history().canRedo; i++)
+      await session.redo();
+    setChartDataShape({ slideId: open.slideId, id: open.id });
+    return true;
   };
   const chartEditor = (shape: ShapeOutline) => openChartData(shape.id);
 
@@ -2867,6 +2958,7 @@ export function PptxEditor() {
     paste: pasteCommand,
     formatPainter: painter,
     openFormatPane,
+    formatPaneOpen: () => pane() !== null,
     openLink: () => fireAndForget(openLinkDialog(), 'pptx-editor'),
     selectionPane: { open: selectionPane, toggle: toggleSelectionPane },
     view,
@@ -3460,23 +3552,21 @@ export function PptxEditor() {
             }
             end={
               <div class="flex items-center gap-1">
-                <Show when={!readonly()}>
+                {/* Saving is automatic and silent; only a failed save shows,
+                    as a way to try again. */}
+                <Show when={!readonly() && session.saveState() === 'error'}>
                   <button
                     type="button"
-                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-ink-muted text-xs hover:bg-ink/5"
+                    class="flex items-center gap-1 rounded-md px-1.5 py-1 text-failure text-xs hover:bg-ink/5"
                     data-testid="pptx-save-state"
-                    title="Save (⌘S)"
+                    aria-label="Save failed: try again"
+                    title="Save failed: try again (⌘S)"
                     onClick={() => {
                       session.save().catch(() => {});
                     }}
                   >
-                    <Show
-                      when={session.saveState() === 'error'}
-                      fallback={<CloudCheck class="size-3.5" />}
-                    >
-                      <WarningIcon class="size-3.5 text-failure" />
-                    </Show>
-                    {saveLabel()}
+                    <WarningIcon class="size-3.5" />
+                    Save failed
                   </button>
                 </Show>
                 <RibbonButton
@@ -4228,6 +4318,9 @@ export function PptxEditor() {
                   embeddedBytes: open.embeddedBytes,
                   commit: (edit) => commitChartCells(open, edit),
                   finish: () => session.breakGroup(),
+                  undoStructure: (before, steps) =>
+                    undoChartStructure(open, before, steps),
+                  redoStructure: () => redoChartStructure(open),
                 })}
                 onClose={() => {
                   setChartDataShape(null);

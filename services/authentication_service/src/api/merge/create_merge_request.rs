@@ -5,16 +5,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use macro_middleware::tracking::ClientIp;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::{
     api::context::{ApiContext, AuthorizationService},
     rate_limit_config::RATE_LIMIT_CONFIG,
 };
 
-use model::response::{EmptyResponse, ErrorResponse};
+use shared_types::response::{EmptyResponse, ErrorResponse};
 
 #[derive(serde::Deserialize, serde::Serialize, ToSchema)]
 pub struct CreateAccountMergeRequest {
