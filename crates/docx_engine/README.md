@@ -187,10 +187,9 @@ where Word PDFs exist they decide.
 ## Known gaps
 
 - Text: Indic and Thai shape only as far as the bundled faces cover them
-  (none of them is Indic). Explicit
-  bidi embedding characters are ignored (Word documents use run and
-  paragraph properties instead). No automatic hyphenation (soft hyphens are
-  honoured).
+  (none of them is Indic). Text inside a bidi isolate is resolved apart
+  from the text around it rather than as one isolating run sequence. No
+  automatic hyphenation (soft hyphens are honoured).
 - Layout: no vertical text, no text wrapping around tight polygon wraps
   (square wrap is used), no balancing of continuous-section columns.
 - Fields are shown with their cached results, except page numbers, which

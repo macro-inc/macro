@@ -735,6 +735,9 @@ impl Builder<'_, '_> {
                 Kind::Space => Class::Ws,
                 Kind::Tab => Class::S,
                 Kind::LineBreak => Class::Ws,
+                // Explicit embeddings, overrides and isolates are drawn as
+                // nothing but still direct the text around them.
+                Kind::Zero if bidi::is_control(c.ch) => bidi::class(c.ch),
                 Kind::Zero | Kind::Anchor(_) | Kind::SoftHyphen => Class::Bn,
                 Kind::End => Class::B,
                 _ => Class::On,
@@ -987,6 +990,12 @@ pub fn build(
                 '\t' => b.tab(offset, len, run),
                 '\n' => b.simple(Kind::LineBreak, offset, len, run),
                 '\u{00AD}' => b.simple(Kind::SoftHyphen, offset, len, run),
+                c if bidi::is_control(c) => {
+                    b.zero(offset, len, run);
+                    if let Some(cluster) = b.out.clusters.last_mut() {
+                        cluster.ch = c;
+                    }
+                }
                 '\u{200B}' => {
                     b.zero(offset, len, run);
                     if let Some(c) = b.out.clusters.last_mut() {

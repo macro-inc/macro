@@ -272,17 +272,17 @@ sources changed).
   `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
   benchmark there (`bench.config.ts`).
 
-Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
+Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: right-to-left paragraphs keep left-to-right indents, tabs and
-  bullet positions (only the line's text is reordered); explicit bidi
-  embedding characters are ignored; vertical (upright) text is not shaped;
-  no hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: text inside a bidi isolate is resolved apart from the text around
+  it rather than as one isolating run sequence; vertical (upright) text is
+  not shaped; no hyphenation, no font-based fallback for CJK beyond the
+  bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.
