@@ -20,49 +20,13 @@ use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use github_outbound::pg_installation_claims::PgGithubInstallationClaims;
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
 use rootcause::Report;
-use scheduled_action::{
-    domain::{
-        event_runs::{
-            AuthorizedEventRun, CancellationReason, ClaimToken, ClaimedEventRun,
-            CurrentOwnerAccess, EventAccessCapability, EventExecutor, EventIngestion,
-            EventIngestionResult, EventRunKey, EventRunOutcome, EventRunRepository,
-            FinalizationResult, PageSize, PendingEventRun,
-            admission::EventAdmissionService,
-            dispatch::{DispatchResult, EventDispatchService, EventRunDispatch},
-        },
-        event_trigger::EventName,
-        event_trigger::{
-            EventEntityType, EventId, EventPayload, EventReference, EventRejection, IncomingEvent,
-            MessageFact,
-        },
-        execution::ExecutionHandle,
-        models::{
-            ExecutionResource, ExecutionResourceType, MAX_ACTION_TIME, ScheduledAction,
-            ScheduledActionUpdate,
-        },
-        ports::{RoutineRun, ScheduledActionLiveUpdate, ScheduledActionRepo, ScheduledAgentRunner},
-        service::ScheduledActionServiceImpl,
-    },
-    inbound::{
-        axum_router::{ScheduledActionRouterState, scheduled_action_router},
-        event_run_worker::run_event_worker,
-        task_dates::RoutineTaskDates,
-    },
-    outbound::{
-        email_owner_inboxes::EmailOwnerInboxes, event_access::EventAccessAdapter,
-        inprocess_executor::InProcessExecutor, pg_event_run_repo::PgEventRunRepo,
-        pg_inbox_delegates::PgInboxDelegates, pg_scheduled_action_repo::PgScheduledActionRepo,
-    },
-};
+use scheduled_action_core::event_runs::CancellationReason;
+use scheduled_action_outbound::event_access::EventAccessAdapter;
 use serde_json::{Value, json};
 use shared_types::user::UserContext;
 use sqlx::PgPool;

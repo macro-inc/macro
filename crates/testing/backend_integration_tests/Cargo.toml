@@ -65,6 +65,7 @@ harness_id = { workspace = true, features = ["test-utils"] }
 harnesses_core = { workspace = true, features = ["test-utils"] }
 jev_classifier_core = { workspace = true }
 jev_classifier_outbound = { workspace = true }
+github_outbound = { workspace = true, features = ["installation_claims"] }
 macro_authorization_core = { workspace = true }
 macro_authorization_inbound = { workspace = true }
 macro_db_migrator = { workspace = true }
