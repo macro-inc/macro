@@ -1,9 +1,11 @@
 import { $isListNode } from '@lexical/list';
 import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
+import { $findMatchingParent } from '@lexical/utils';
 import {
   $applyNodeReplacement,
   $createParagraphNode,
   $isParagraphNode,
+  $isRootNode,
   type DOMConversionMap,
   type DOMExportOutput,
   type EditorConfig,
@@ -205,18 +207,24 @@ function $splitCallout(
   if (callout.isEmpty()) callout.remove();
 }
 
+/** Whether {@link $normalizeCalloutChildren} would change the callout. */
+export function $calloutNeedsNormalizing(callout: CalloutNode): boolean {
+  const children = callout.getChildren();
+  return children.length === 0 || !children.every($isCalloutChild);
+}
+
 /**
  * Keeps a callout to paragraphs and lists. Inline runs are wrapped in a
  * paragraph; any other block (a callout, table, database, heading…) moves out
  * in place. An empty callout gets an empty paragraph.
  */
 export function $normalizeCalloutChildren(callout: CalloutNode): void {
+  if (!$calloutNeedsNormalizing(callout)) return;
   const children = callout.getChildren();
   if (children.length === 0) {
     callout.append($createParagraphNode());
     return;
   }
-  if (children.every($isCalloutChild)) return;
   let inlineRun: ParagraphNode | null = null;
   for (const child of children) {
     if (!child.isInline()) {
@@ -233,21 +241,28 @@ export function $normalizeCalloutChildren(callout: CalloutNode): void {
 }
 
 /**
- * Wraps blocks in one callout placed where the first was. Headings and quotes
- * become paragraphs; blocks a callout can't hold stay outside it, in order.
+ * Wraps page-level blocks in one callout placed where the first was. Headings
+ * and quotes become paragraphs, a callout among them gives up its blocks, and
+ * blocks a callout can't hold stay outside it, in order. Blocks in a table
+ * cell or another nested container aren't wrapped: tables keep no callouts.
  * Returns the callout holding the first wrapped block, if any.
  */
 export function $wrapInCallout(
   blocks: LexicalNode[],
   tone: CalloutTone = DEFAULT_CALLOUT_TONE
 ): CalloutNode | null {
-  const targets = blocks.filter(
-    (block) => block.isAttached() && !$isCalloutNode(block)
-  );
+  const targets = blocks.filter((block) => block.isAttached());
   if (targets.length === 0) return null;
+  if (!targets.every((block) => $isRootNode(block.getParent()))) return null;
+  if (targets.every($isCalloutNode)) return targets[0];
   const callout = $createCalloutNode(tone);
   targets[0].insertBefore(callout);
   for (const block of targets) {
+    if ($isCalloutNode(block)) {
+      callout.append(...block.getChildren());
+      block.remove();
+      continue;
+    }
     if ($isHeadingNode(block) || $isQuoteNode(block)) {
       const paragraph = block.replace($createParagraphNode(), true);
       callout.append(paragraph);
@@ -282,7 +297,8 @@ export function $liftOutOfCallouts(blocks: LexicalNode[]): void {
 export function $unwrapCalloutOnBackspace(selection: RangeSelection): boolean {
   if (!selection.isCollapsed() || selection.anchor.offset !== 0) return false;
   const anchor = selection.anchor.getNode();
-  const paragraph = $isParagraphNode(anchor) ? anchor : anchor.getParent();
+  // The caret may sit in a link or other inline element that starts the line.
+  const paragraph = $findMatchingParent(anchor, $isParagraphNode);
   if (!$isParagraphNode(paragraph)) return false;
   if (!anchor.is(paragraph) && !anchor.is(paragraph.getFirstDescendant())) {
     return false;

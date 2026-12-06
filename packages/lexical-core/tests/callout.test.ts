@@ -1,3 +1,4 @@
+import { $createLinkNode } from '@lexical/link';
 import { $isListNode } from '@lexical/list';
 import {
   $convertFromMarkdownString,
@@ -13,6 +14,7 @@ import {
   $getRoot,
   $isParagraphNode,
   createEditor,
+  type ElementNode,
   type LexicalEditor,
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
@@ -189,6 +191,67 @@ describe('callout markdown', () => {
     });
   });
 
+  it('keeps empty paragraphs through internal Markdown', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const line = (text: string) =>
+          $createParagraphNode().append($createTextNode(text));
+        $getRoot().append(
+          $createCalloutNode().append(
+            $createParagraphNode(),
+            line('first'),
+            $createParagraphNode(),
+            line('second'),
+            $createParagraphNode()
+          )
+        );
+      },
+      { discrete: true }
+    );
+    const transformers = editorTransformers(editor, INTERNAL_TRANSFORMERS);
+    const { editor: reopened } = importMarkdown(
+      exportMarkdown(editor, transformers),
+      INTERNAL_TRANSFORMERS
+    );
+    reopened.read(() => {
+      expect(
+        firstCallout(reopened)
+          .getChildren()
+          .map((child) => child.getTextContent())
+      ).toEqual(['', 'first', '', 'second', '']);
+    });
+  });
+
+  it('keeps a heading in the alert as a paragraph', () => {
+    const { editor } = importMarkdown(
+      '> [!NOTE]\n> before\n>\n> ## Title\n>\n> after'
+    );
+    editor.read(() => {
+      expect($getRoot().getChildren().filter($isCalloutNode)).toHaveLength(1);
+      const callout = firstCallout(editor);
+      expect(callout.getChildren().every($isParagraphNode)).toBe(true);
+      expect(callout.getTextContent()).toBe('before\n\nTitle\n\nafter');
+    });
+  });
+
+  it('reads an alert holding code as a quote', () => {
+    const { editor } = importMarkdown('> [!NOTE]\n> ```js\n> x()\n> ```');
+    editor.read(() => {
+      expect($getRoot().getChildren().some($isCalloutNode)).toBe(false);
+      expect($isQuoteNode($getRoot().getFirstChild())).toBe(true);
+      expect($getRoot().getTextContent()).toContain('x()');
+    });
+  });
+
+  it('leaves an indented alert to the list item above it', () => {
+    const { editor } = importMarkdown('1. item\n   > [!NOTE]\n   > body');
+    editor.read(() => {
+      expect($getRoot().getChildren().some($isCalloutNode)).toBe(false);
+      expect($getRoot().getChildren().filter($isListNode)).toHaveLength(1);
+    });
+  });
+
   it('imports an empty alert with an empty paragraph', () => {
     const { editor } = importMarkdown('> [!TIP]');
     editor.read(() => {
@@ -304,6 +367,77 @@ describe('callout node', () => {
             .map((child) => child.getTextContent())
         ).toEqual(['before', 'inside']);
         expect($getRoot().getChildren().some($isCalloutNode)).toBe(false);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('unwraps on backspace at the start of a link', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const text = $createTextNode('linked');
+        $getRoot().append(
+          $createParagraphNode().append($createTextNode('before')),
+          $createCalloutNode().append(
+            $createParagraphNode().append(
+              $createLinkNode('https://example.com').append(text)
+            )
+          )
+        );
+        const selection = $createRangeSelection();
+        selection.anchor.set(text.getKey(), 0, 'text');
+        selection.focus.set(text.getKey(), 0, 'text');
+        expect($unwrapCalloutOnBackspace(selection)).toBe(true);
+        expect(
+          $getRoot()
+            .getChildren()
+            .map((child) => child.getTextContent())
+        ).toEqual(['before', 'linked']);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('wraps across a callout, keeping the order', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const [a, b, c] = ['a', 'b', 'c'].map((text) =>
+          $createParagraphNode().append($createTextNode(text))
+        );
+        const middle = $createCalloutNode('warning').append(b);
+        $getRoot().append(a, middle, c);
+        const callout = $wrapInCallout([a, middle, c]);
+        expect($getRoot().getChildren()).toEqual([callout]);
+        expect(
+          callout?.getChildren().map((child) => child.getTextContent())
+        ).toEqual(['a', 'b', 'c']);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('does not wrap blocks in a table cell', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const table = $createTableNodeWithDimensions(1, 2, false);
+        $getRoot().append(table);
+        const row = table.getFirstChildOrThrow<ElementNode>();
+        const blocks = row.getChildren<ElementNode>().map((cell) => {
+          const paragraph = $createParagraphNode().append(
+            $createTextNode('cell')
+          );
+          cell.clear();
+          cell.append(paragraph);
+          return paragraph;
+        });
+        expect($wrapInCallout(blocks)).toBeNull();
+        expect(table.getTextContent()).toContain('cell');
+        expect(
+          blocks.every((block) => !$isCalloutNode(block.getParent()))
+        ).toBe(true);
       },
       { discrete: true }
     );
