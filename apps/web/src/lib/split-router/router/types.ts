@@ -81,6 +81,11 @@ export type RouterPanes = Panes<Entry, SplitLocation>;
 export type SplitCloseOptions = {
   /** Replace the current browser entry instead of adding one. */
   replace?: boolean;
+  /**
+   * The closed pane's entries showing something gone: Back and Forward pass
+   * over browser entries that show them, as after `removeEntries`.
+   */
+  forget?: (entry: Entry) => boolean;
 };
 
 export type SplitNavigateOptions = EntryOptions & {

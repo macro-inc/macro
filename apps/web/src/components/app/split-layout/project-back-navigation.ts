@@ -161,7 +161,8 @@ export async function leaveDeletedProject(
       const open = router.panes();
       // Closing a parked pane (its tab in the background) would keep that tab from showing again.
       const beside = open.includes(page.pane) && open.length > 1;
-      if (beside) await router.close(page.pane, { replace: true });
+      if (beside)
+        await router.close(page.pane, { replace: true, forget: shows });
       else await page.openProjects();
     }
   }

@@ -76,9 +76,11 @@ there, such as a mouse back button the webview handles, still reaches removed
 entries.
 
 A pane whose entries are all gone can't drop them, since a pane keeps at least
-one: close it with `close(pane, { replace: true })`, which replaces the browser
-entry that showed it instead of adding one, so no browser entry keeps it, after
-a reload either. A deleted project's split closes this way.
+one: close it with `close(pane, { replace: true, forget })`. `replace`
+replaces the browser entry that showed the pane instead of adding one, and
+`forget` drops the closed pane's entries it matches the way `removeEntries`
+does, so Back and Forward pass over earlier browser entries that show them,
+after a reload too. A deleted project's split closes this way.
 
 ## Outlets
 

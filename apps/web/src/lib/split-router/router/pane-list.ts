@@ -9,7 +9,6 @@ import type {
   SplitLocation,
   SplitNavigationTarget,
   SplitRouteState,
-  WriteMode,
 } from '../routes/types';
 import { type MaybePromise, mapMaybe } from '../utils';
 import type { Claims } from './claims';
@@ -164,14 +163,20 @@ export function createPaneList(options: {
     });
   }
 
-  const removePane = (pane: PaneId, mode: WriteMode = 'push') => {
+  const removePane = (pane: PaneId, options: SplitCloseOptions = {}) => {
+    const { forget } = options;
     const result = runner.start(pane, {
       cause: 'navigate',
       targets: [],
       removed: [pane],
       apply: () => {
+        const gone = forget
+          ? (panes.read(pane)?.entries ?? []).filter(forget)
+          : [];
         panes.remove(pane);
-        url.write(mode);
+        url.write(options.replace ? 'replace' : 'push');
+        if (forget) url.passOverShowing(forget);
+        url.forget(gone.map((entry) => entry.id));
 
         return committed(pane);
       },
@@ -188,9 +193,7 @@ export function createPaneList(options: {
   ): MaybePromise<boolean> {
     return match(closeAction)
       .with({ type: 'keep' }, () => false)
-      .with({ type: 'remove' }, () =>
-        removePane(pane, options.replace ? 'replace' : 'push')
-      )
+      .with({ type: 'remove' }, () => removePane(pane, options))
       .with({ type: 'navigate' }, ({ destination, replace }) => {
         const location = canonicalLocation(routes, destination);
         if (!location) return false;
