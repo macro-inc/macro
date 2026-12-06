@@ -43,6 +43,8 @@ export function ComposerDescriptionEditor(
       resolveAppLink={props.resolveAppLink}
       placeholder={t('calendar.descriptionPlaceholder')}
       portalScope="local"
+      // Opening the field continues the text: the caret goes to its end.
+      focusCaret="rootEnd"
       // A form field: Tab and Shift+Tab move to the next or previous control
       // instead of indenting, and Escape steps out to the next control
       // instead of blurring onto the page. On touch, Escape (Android's Back)

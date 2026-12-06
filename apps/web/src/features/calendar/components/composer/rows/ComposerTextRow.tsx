@@ -74,16 +74,6 @@ export function ComposerTextRow(props: TextRowProps) {
       () => (props.field === 'description' ? editor : input),
       button
     );
-    if (props.field !== 'description') return;
-    queueMicrotask(() => {
-      if (!editor?.isConnected) return;
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      range.collapse(false);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
   };
   const openLink = (event: MouseEvent) => {
     const anchor =
@@ -108,11 +98,16 @@ export function ComposerTextRow(props: TextRowProps) {
       ref={root}
       data-optional-field={props.field}
       class="w-full"
+      // Focus leaving for another control closes the editor (Tab). A focusout
+      // with no next target is the opened summary unmounting, or the window
+      // losing focus; outside presses close through the pointerdown above.
       onFocusOut={(event) => {
+        const next = event.relatedTarget;
         if (
+          next instanceof Node &&
           !pressedMenu &&
-          !menuTarget(event.relatedTarget) &&
-          !root?.contains(event.relatedTarget as Node)
+          !menuTarget(next) &&
+          !root?.contains(next)
         )
           setEditing(false);
         pressedMenu = false;
