@@ -94,3 +94,40 @@ test('presentation tool rows show the stored slide renders, loaded from the deck
     await row.screenshot({ path: test.info().outputPath(name) });
   }
 });
+
+test('an edit saved without a preview shows its changes, and a render that fails to load says so and retries', async ({
+  page,
+}) => {
+  await page.goto('/ai-tool-rows.html');
+  const slide7 = await slidePng(page, 1568, 882, 'Slide 7');
+  const requested: string[] = [];
+  let available = false;
+  await page.route('**/presentation/renders/**', async (route) => {
+    const fileId = new URL(route.request().url()).pathname.split('/').pop();
+    requested.push(fileId ?? '');
+    await (fileId === 'render-7' && available
+      ? route.fulfill({ status: 200, contentType: 'image/png', body: slide7 })
+      : route.fulfill({ status: 404 }));
+  });
+
+  // The edit was saved but its preview could not be rendered: the row
+  // reports the change, with no image and no request for one.
+  const editRow = page.locator('[data-tool-row="edit-no-preview"]');
+  await expect(editRow).toContainText('1 change saved', { timeout: 30_000 });
+  await editRow.getByText('1 change saved').click();
+  await expect(editRow).toContainText('Slide 4 (id 259)');
+  await expect(editRow.locator('img')).toHaveCount(0);
+
+  // A stored render the route can't serve shows no broken image.
+  const renderRow = page.locator('[data-tool-row="render-unavailable"]');
+  await renderRow.getByText('Slide 7', { exact: true }).click();
+  await expect(renderRow).toContainText("Couldn't load Slide 7.");
+  await expect(renderRow.locator('img')).toHaveCount(0);
+  // Retry loads it once it can be served.
+  available = true;
+  await renderRow.getByRole('button', { name: 'Retry' }).click();
+  const image = renderRow.getByAltText('Slide 7', { exact: true });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('naturalWidth', 1568);
+  expect(requested).toEqual(['render-7', 'render-7']);
+});
