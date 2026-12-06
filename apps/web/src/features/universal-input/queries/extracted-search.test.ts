@@ -124,6 +124,7 @@ describe('model-owned search fields', () => {
         value: PROPERTY_OPTION_IDS.PRIORITY.HIGH,
       },
       {
+        anyOf: 'assignee',
         propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
         type: 'entity',
         value: julia.id,
