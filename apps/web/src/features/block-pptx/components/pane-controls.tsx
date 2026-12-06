@@ -12,23 +12,34 @@ import { Popover } from '@kobalte/core/popover';
 import { Telemetry } from '@macro-inc/observability';
 import { Button, Checkbox, Slider, Tabs } from '@ui';
 import { Select, selectTriggerClasses } from '@ui/components/Select';
-import { children, createSignal, type JSX, onCleanup, Show } from 'solid-js';
+import {
+  type Component,
+  children,
+  createContext,
+  createSignal,
+  type JSX,
+  onCleanup,
+  Show,
+  useContext,
+} from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { type Swatch, swatchCss } from '../core/palette';
 import { ColorPicker, NumberField } from './ribbon/controls';
 
-/** A right-side pane: title, close button, optional tabs, scrolling body. */
-export function PaneShell(props: {
+/** What a pane frame draws: a right-side pane's title, actions, tabs and body. */
+export interface PaneFrameProps {
   title: string;
   testId: string;
   onClose: () => void;
-  /** Buttons beside the close button (Comments' New). */
+  /** Buttons beside the title (Comments' New). */
   actions?: JSX.Element;
   /** A row under the title: the Format pane's tabs, a pane's toolbar. */
   tabs?: JSX.Element;
   children: JSX.Element;
-}) {
-  const tabs = children(() => props.tabs);
-  const actions = children(() => props.actions);
+}
+
+/** A pane docked right of the slide, as in PowerPoint (desktop and tablet). */
+export function SidePaneFrame(props: PaneFrameProps) {
   return (
     <aside
       class="flex w-80 shrink-0 flex-col border-edge-muted border-l bg-panel"
@@ -39,7 +50,7 @@ export function PaneShell(props: {
         <h2 class="min-w-0 flex-1 truncate font-semibold text-ink text-sm">
           {props.title}
         </h2>
-        {actions()}
+        {props.actions}
         <Button
           aria-label="Close"
           tooltip="Close"
@@ -50,15 +61,41 @@ export function PaneShell(props: {
           <X class="size-4 shrink-0" />
         </Button>
       </div>
-      <Show when={tabs()}>
+      <Show when={props.tabs}>
         <div class="shrink-0 border-edge-muted border-b px-3 pb-2">
-          {tabs()}
+          {props.tabs}
         </div>
       </Show>
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {props.children}
       </div>
     </aside>
+  );
+}
+
+/**
+ * How right-side panes are framed: docked beside the slide, or (on phones,
+ * chosen by the block's entry) a bottom sheet.
+ */
+export const PaneFrameContext =
+  createContext<Component<PaneFrameProps>>(SidePaneFrame);
+
+/** A right-side pane: title, close button, optional tabs, scrolling body. */
+export function PaneShell(props: PaneFrameProps) {
+  const frame = useContext(PaneFrameContext);
+  const tabs = children(() => props.tabs);
+  const actions = children(() => props.actions);
+  return (
+    <Dynamic
+      component={frame}
+      title={props.title}
+      testId={props.testId}
+      onClose={props.onClose}
+      actions={actions()}
+      tabs={tabs()}
+    >
+      {props.children}
+    </Dynamic>
   );
 }
 
