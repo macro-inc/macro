@@ -1470,8 +1470,10 @@ Layout and test hooks:
   keeps each shape's other margins. The Animation, Selection,
   Comments and Spelling panes share the same 320px shell and one slot:
   opening one replaces whichever is open, and closing it leaves the slot
-  empty (`pptx-panes.browser.e2e.ts`); on phones every
-  pane opens as a bottom sheet (the fixture's `?phone`).
+  empty (`pptx-panes.browser.e2e.ts`); on phones, and on touch tablets
+  narrower than 900px (upright), every pane opens as a bottom sheet (the
+  fixture's `?phone`), and turning a tablet moves an open pane between the
+  side and the sheet (`pptx-tablet.browser.e2e.ts`).
 - **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
   Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
   slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a

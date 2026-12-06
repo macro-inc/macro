@@ -38,6 +38,7 @@ import {
   type PresentationPeer,
 } from '../context/pptx-editor-context';
 import { PPTX_TEXT } from '../core/collab-entries';
+import { createPanesAsSheets } from '../primitives/create-panes-as-sheets';
 import {
   buildPresentationSeed,
   openCollaborativePresentation,
@@ -163,6 +164,7 @@ function logRenders(
 
 function Fixture() {
   const params = new URLSearchParams(location.search);
+  const panesAsSheets = createPanesAsSheets();
   const readonly = params.has('readonly');
   const autosave = params.get('autosave');
   const collab = params.has('collab');
@@ -379,7 +381,11 @@ function Fixture() {
         >
           {(e) => (
             <PaneFrameContext.Provider
-              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+              value={() =>
+                params.has('phone') || panesAsSheets()
+                  ? SheetPaneFrame
+                  : SidePaneFrame
+              }
             >
               <EditorLayoutContext.Provider
                 value={
