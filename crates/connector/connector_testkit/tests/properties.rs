@@ -28,7 +28,7 @@ const SEED: u64 = 0x9a0;
 const CASES: u32 = 64;
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1, plus the legacy proxy ones).
-const HOP_BY_HOP: [&str; 8] = [
+const HOP_BY_HOP: [&str; 9] = [
     "connection",
     "keep-alive",
     "proxy-authenticate",
@@ -36,6 +36,7 @@ const HOP_BY_HOP: [&str; 8] = [
     "proxy-connection",
     "te",
     "trailer",
+    "transfer-encoding",
     "upgrade",
 ];
 

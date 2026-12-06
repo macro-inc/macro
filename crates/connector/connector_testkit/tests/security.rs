@@ -27,7 +27,7 @@ const SEED: u64 = 0x5ec;
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1, plus the legacy proxy ones): about
 /// one connection, never forwarded.
-const HOP_BY_HOP: [&str; 8] = [
+const HOP_BY_HOP: [&str; 9] = [
     "connection",
     "keep-alive",
     "proxy-authenticate",
@@ -35,6 +35,7 @@ const HOP_BY_HOP: [&str; 8] = [
     "proxy-connection",
     "te",
     "trailer",
+    "transfer-encoding",
     "upgrade",
 ];
 
