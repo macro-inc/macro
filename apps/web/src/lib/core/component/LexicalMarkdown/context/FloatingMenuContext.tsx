@@ -29,6 +29,10 @@ export function useActiveFloatingMenu() {
   return useContext(FloatingMenuContext)?.activeMenu ?? (() => null);
 }
 
+export function useCloseFloatingMenu() {
+  return useContext(FloatingMenuContext)?.closeMenu;
+}
+
 export function FloatingMenuGroup(props: ParentProps) {
   const [currentMenu, setCurrentMenu] = createSignal<{
     id: string;

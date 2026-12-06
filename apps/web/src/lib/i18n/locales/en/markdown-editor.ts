@@ -5,6 +5,7 @@ export default {
   // Insert toolbar and text styles.
   insertIntoDocument: 'Insert into document',
   textStyle: 'Text style',
+  changeBlockFormatting: 'Change block formatting',
   searchMentions: 'Search for people or items to mention',
   browseInsertCommands: 'Browse all insert commands',
   normalText: 'Normal Text',

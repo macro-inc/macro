@@ -1,3 +1,4 @@
+import { $getTableCellNodeFromLexicalNode } from '@lexical/table';
 import {
   $createParagraphNode,
   $getRoot,
@@ -5,6 +6,17 @@ import {
   $isParagraphNode,
   $isRangeSelection,
 } from 'lexical';
+
+export function $getDocumentInsertTarget() {
+  const selection = $getSelection();
+  if (selection === null) return 'body';
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+    return 'blocked';
+  }
+  return $getTableCellNodeFromLexicalNode(selection.anchor.getNode())
+    ? 'table-cell'
+    : 'body';
+}
 
 /** Block-style commands operate on the whole paragraph under the caret. */
 export function $selectDocumentInsertTarget(appendBlock: boolean) {
