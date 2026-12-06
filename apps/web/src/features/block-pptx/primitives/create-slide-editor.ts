@@ -1016,7 +1016,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
   function refreshEditing(): Promise<void> {
     if (refreshing) {
       refreshAgain = true;
-      return refreshing;
+      // The refresh's starter reports a failure; joiners only wait for it.
+      return refreshing.catch(() => {});
     }
     const run = async () => {
       // Started after `refreshing` is set, so the reset below always follows it.
