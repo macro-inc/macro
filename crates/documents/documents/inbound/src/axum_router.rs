@@ -112,6 +112,7 @@ use task_dedup_core::service::TaskDuplicateDetection;
 
 #[cfg(feature = "document_create")]
 use self::create_canvas::create_canvas_handler;
+#[cfg(feature = "document_create")]
 use self::create_markdown::create_markdown_handler;
 #[cfg(feature = "document_create")]
 use self::create_skill::create_skill_handler;
@@ -143,7 +144,6 @@ use self::{
 
 use documents_core::models::DocumentError;
 use documents_core::ports::DocumentService;
-#[cfg(feature = "document_create")]
 use documents_core::ports::create::DocumentCreationService;
 
 /// Stable machine-readable error code for an over-length document name. Clients
@@ -232,7 +232,6 @@ impl IntoResponse for DocumentRejection<DocumentError> {
 
 /// Backend-owned document creation use case for the document router, over
 /// the host's adapters.
-#[cfg(feature = "document_create_adapters")]
 pub type DocumentRouterCreator<T, Adapters> = documents_core::create::DocumentCreator<
     Arc<T>,
     <Adapters as DocumentAdapters>::MarkdownInit,
@@ -256,7 +255,6 @@ pub struct DocumentRouterState<T, Svc, Auth, Adapters: DocumentAdapters> {
     /// task duplicate detection.
     pub lexical_client: Arc<LexicalClient>,
     /// Backend-owned document creation use case.
-    #[cfg(feature = "document_create_adapters")]
     pub creator: DocumentRouterCreator<T, Adapters>,
     /// EditDocument's AI-editing use case, with the host's admission and metering.
     #[cfg(feature = "ai_tools")]
@@ -347,7 +345,6 @@ impl<T, Svc, Auth, Adapters: DocumentAdapters> Clone
             pool: self.pool.clone(),
             task_dedup_service: self.task_dedup_service.clone(),
             lexical_client: self.lexical_client.clone(),
-            #[cfg(feature = "document_create_adapters")]
             creator: self.creator.clone(),
             #[cfg(feature = "ai_tools")]
             ai_editing: self.ai_editing.clone(),
@@ -355,6 +352,7 @@ impl<T, Svc, Auth, Adapters: DocumentAdapters> Clone
             editing_worker: self.editing_worker.clone(),
             #[cfg(feature = "ai_tools")]
             messages: self.messages.clone(),
+            #[cfg(feature = "ai_tools")]
             canvas: self.canvas.clone(),
             #[cfg(feature = "ai_tools")]
             spreadsheet: self.spreadsheet.clone(),
