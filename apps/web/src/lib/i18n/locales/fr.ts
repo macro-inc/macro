@@ -1523,7 +1523,8 @@ export default {
     addMeetingLink: 'Ajouter un lien de réunion',
     addCall: 'Ajouter {{name}}',
     addTitle: 'Ajouter un titre',
-    descriptionPlaceholder: 'Ajouter une description, @mentionner n’importe quoi',
+    descriptionPlaceholder:
+      'Ajouter une description, @mentionner n’importe quoi',
     repeatEvery: 'Répéter à intervalle de',
     repeatInterval: 'Intervalle de répétition',
     repeatUnit: 'Unité de répétition',
