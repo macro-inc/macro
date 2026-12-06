@@ -64,6 +64,7 @@ import {
   configurePresentationText,
   currentChanges,
   emptyTouched,
+  isTextChange,
   LOCAL_EDIT_ORIGIN,
   mergeTouched,
   PPTX_CONTAINERS,
@@ -435,7 +436,42 @@ export async function openCollaborativePresentation(
     } while (!closed && (pending.entries.size > 0 || pending.texts.size > 0));
     // Someone else moved it meanwhile; the engine follows them.
     if (closed || roomFormat(doc) !== 1) return;
-    writeEntryChanges(doc, await upgradeCollab(key), UPGRADE_ORIGIN);
+    const changes = await upgradeCollab(key);
+    // Another peer's upgrade landed while the engine rewrote the maps: keep
+    // theirs (their texts may already hold typing), and the engine gets it.
+    if (closed || roomFormat(doc) !== 1) return;
+    // Format-1 writes from others that landed meanwhile are kept over the
+    // rewrite: they read as written (a shape with its text inside), and the
+    // next edit of that shape shares its text again.
+    const landed = [...pending.entries.values()].map(
+      ({ container, key: entry }) => {
+        const value = doc.getMap(container).get(entry);
+        return {
+          container,
+          key: entry,
+          value: typeof value === 'string' ? value : null,
+        };
+      }
+    );
+    try {
+      writeEntryChanges(doc, changes, UPGRADE_ORIGIN);
+      if (landed.length) writeEntryChanges(doc, landed, UPGRADE_ORIGIN);
+    } catch (error) {
+      // What was written is committed: the engine gets the document's values
+      // of everything the rewrite touched.
+      for (const change of changes) markPending(change);
+      throw error;
+    }
+  }
+
+  /** Marks a change's entry or text as owed to the engine. */
+  function markPending(change: CollabChange) {
+    if (isTextChange(change)) pending.texts.add(change.text);
+    else
+      pending.entries.set(changeId(change), {
+        container: change.container,
+        key: change.key,
+      });
   }
 
   const entries: CollabEntries = readEntries(doc);
@@ -457,7 +493,8 @@ export async function openCollaborativePresentation(
     try {
       await serial(upgrade);
     } catch (error) {
-      // The room stays in format 1, which this version edits as well.
+      // The engine catches up with what the document holds.
+      flushSoon();
       console.error(
         '[pptx] the presentation could not move to format 2',
         error

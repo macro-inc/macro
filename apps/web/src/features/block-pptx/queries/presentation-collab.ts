@@ -91,18 +91,22 @@ export interface PresentationCollabOptions {
     makeChatter?: (documentId: string) => Chatter;
   };
   /**
-   * The newest layout this session reads (`PPTX_FORMAT_VERSION`); tests set
-   * an older one to stand in for an older version of the app.
+   * Stands in for a version of the app that reads layouts up to this one
+   * only and shares presence as versions did before it said what they read
+   * (tests).
    */
-  readsFormat?: number;
+  olderVersion?: { readsFormat: number };
 }
 
 export interface PresentationCollabSession {
   state: Accessor<PresentationCollabState>;
   collaboration: PresentationCollaboration;
   /**
-   * Whether every other peer present says it reads layout `format`. Peers
-   * on versions from before they said so count as not reading it.
+   * Whether, connected and caught up with the room, every other peer
+   * present says it reads layout `format`. Peers on versions from before
+   * they said so count as not reading it. Best effort: a peer that has
+   * shown no presence yet isn't seen at all (a version that can't read the
+   * layout then refuses the room once it moves).
    */
   othersRead: (format: number) => boolean;
 }
@@ -156,6 +160,8 @@ export function createPresentationCollabSession(
   const owner = getOwner();
   let disposed = false;
   let started = false;
+  /** The first sync with the room, while connected, is in. */
+  let synced = false;
 
   // Edits go to the sync service as they are made; the local log is for
   // replay after a reload, not a step before peers see them.
@@ -167,18 +173,22 @@ export function createPresentationCollabSession(
     { sendBeforeStored: true }
   );
 
-  const readsFormat = options.readsFormat ?? PPTX_FORMAT_VERSION;
+  const older = options.olderVersion;
+  const readsFormat = older?.readsFormat ?? PPTX_FORMAT_VERSION;
   const awareness = createAwareness<SharedSelection, SharedSelection>(
     manager.peerIdStr,
     options.userId,
     {
-      encode: (selection) => ({ ...selection, reads: readsFormat }),
+      encode: (selection) =>
+        older ? selection : { ...selection, reads: readsFormat },
       decode: (selection) => (isSelection(selection) ? selection : NOWHERE),
     }
   );
   // Present from the start (nowhere yet), so others see which layouts this
   // version reads before this person selects anything.
-  let selection: PresentationSelection | undefined = NOWHERE;
+  let selection: PresentationSelection | undefined = older
+    ? undefined
+    : NOWHERE;
   // Awareness expires; keep an idle presence visible while connected.
   const heartbeat = setInterval(() => {
     if (
@@ -355,6 +365,7 @@ export function createPresentationCollabSession(
       return;
     }
     await accept(initial.value);
+    if (!disposed && state().t === 'ready') synced = true;
   }
 
   hydrate().catch((cause: unknown) => {
@@ -392,13 +403,16 @@ export function createPresentationCollabSession(
   return {
     state,
     othersRead: (format) =>
+      synced &&
+      connection()?.source.status() === SyncSourceStatus.Connected &&
       awareness
         .remote()
         .every((peer) => (peer.selection?.reads ?? 0) >= format),
     collaboration: {
       peers,
       setSelection: (next) => {
-        selection = next;
+        // Nowhere still keeps this peer present.
+        selection = next ?? (older ? undefined : NOWHERE);
         awareness.updateLocalAwareness(next ?? NOWHERE);
       },
       status: () =>

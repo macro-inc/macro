@@ -113,7 +113,8 @@ moved) without writing to it. With `document`, `user`, `worker`,
 status, the session state, peers, shared entries, and the latest stored
 version's outline. `upgrade=1` moves a format-1 deck to format 2 on open
 when every peer present reads it (the app with the flag on), `upgrade=force`
-regardless; `reads=1` stands in for a version that reads format 1 only.
+whoever is present; `reads=1` stands in for a version that reads format 1
+only.
 `files` points it at a versioned file store (`startFileStore` in
 `sync-server.ts`), which refuses a save based on an older version as the
 storage service does; `externalEdit` then stores a version as an agent's edit

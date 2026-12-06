@@ -145,14 +145,15 @@ export function CollabFixture(props: {
     }
   }
 
-  // `reads=1`: stands in for a version that reads format 1 only.
+  // `reads=1`: stands in for a version that reads format 1 only (and shares
+  // presence as versions did before presence said what they read).
   const reads = props.params.get('reads');
   const upgrade = props.params.get('upgrade');
   const session = createPresentationCollabSession({
     documentId,
     userId: user,
     canEdit: () => !readonly,
-    readsFormat: reads ? Number(reads) : undefined,
+    olderVersion: reads ? { readsFormat: Number(reads) } : undefined,
     displayName: shortName,
     exists: async () =>
       (

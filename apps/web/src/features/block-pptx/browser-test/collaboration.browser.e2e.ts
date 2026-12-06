@@ -134,12 +134,6 @@ async function screen(page: Page, x: number, y: number) {
   return { x: box.x + x * scale, y: box.y + y * scale };
 }
 
-async function selectShape(page: Page, shape: typeof TITLE) {
-  const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
-  await page.mouse.click(at.x, at.y);
-  await expect(page.getByTestId('pptx-selection')).toBeVisible();
-}
-
 async function typeInto(page: Page, shape: typeof TITLE, text: string) {
   const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
   await page.mouse.dblclick(at.x, at.y);
@@ -453,9 +447,8 @@ test('a presentation stays in format 1 while someone on a format-1-only version 
   const documentId = newDocument();
   const old = await newPerson(browser);
   await join(old, documentId, 'old', false, '&reads=1');
-  // Present in the room, saying it reads format 1 (versions from before
-  // that field say nothing, which counts the same).
-  await selectShape(old, TITLE);
+  // Its editor shares where it is (every version's does), saying nothing
+  // about the layouts it reads, which counts as format 1.
   const bob = await newPerson(browser);
   await join(bob, documentId, 'bob', false, '&upgrade=1');
   await expect
@@ -475,20 +468,20 @@ test('a format-1-only version refuses a presentation moved to format 2 under it,
   const documentId = newDocument();
   const old = await newPerson(browser);
   await join(old, documentId, 'old', false, '&reads=1');
-  // Someone moves the room anyway (the guard above would have stopped them).
+  // The room moves while it is open anyway: its presence reached Bob only
+  // after he decided, say (`force` skips the presence check).
   const bob = await newPerson(browser);
   await join(bob, documentId, 'bob', false, '&upgrade=force');
   await expect.poll(() => sharedFormat(bob)).toBe('2');
   // The old version stops editing and says to reload.
   await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
   await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
-  // Keys pressed there go nowhere; the room keeps only format-2 entries.
+  // From then on it writes nothing to the room.
+  const after = JSON.stringify(await sharedEntries(bob));
   await old.keyboard.type('stray');
-  await typeInto(bob, TITLE, ' (Bob)');
-  await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toMatch(/ \(Bob\)$/);
-  await bob.waitForTimeout(1_000);
+  await old.waitForTimeout(2_000);
+  expect(JSON.stringify(await sharedEntries(bob))).toBe(after);
   expect(await shapesHoldText(bob)).toBe(false);
-  expect(await sharedFormat(bob)).toBe('2');
 });
 
 test('a format-1-only version refuses a presentation already in format 2', async ({
@@ -498,9 +491,11 @@ test('a format-1-only version refuses a presentation already in format 2', async
   const bob = await newPerson(browser);
   await join(bob, documentId, 'bob', false, '&upgrade=1');
   await expect.poll(() => sharedFormat(bob)).toBe('2');
+  const before = JSON.stringify(await sharedEntries(bob));
   const old = await newPerson(browser);
   await visit(old, documentId, 'old', { query: '&reads=1' });
   await expect.poll(() => STATE(old)).toMatch(NEWER_VERSION);
   await expect(old.getByTestId('pptx-editor')).toHaveCount(0);
-  expect(await shapesHoldText(bob)).toBe(false);
+  await old.waitForTimeout(2_000);
+  expect(JSON.stringify(await sharedEntries(bob))).toBe(before);
 });
