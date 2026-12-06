@@ -10,11 +10,11 @@ import type { PasswordTopicEventOneOfThreeEventType } from './passwordTopicEvent
 
 /**
  * An item the agent may use as a credential changed, or the agent's
-access to it ended: drop any cached value and fetch again when needed.
+access to it ended.
  */
 export type PasswordTopicEventOneOfThree = {
   event_type: PasswordTopicEventOneOfThreeEventType;
   /** An item the agent may use as a credential changed, or the agent's
-access to it ended: drop any cached value and fetch again when needed. */
+access to it ended. */
   metadata: CredentialChangedMetadata;
 };

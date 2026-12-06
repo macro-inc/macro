@@ -23,6 +23,8 @@ import {
   imapDiscover,
   imapRefusalCode,
 } from '@queries/email/imap';
+import { useEmailLinksQuery } from '@queries/email/link';
+import { queryReadyGate } from '@queries/gate';
 import type { Discovery, Endpoint } from '@service-email/generated/schemas';
 import { ImapConnectionErrorCode } from '@service-email/generated/schemas/imapConnectionErrorCode';
 import { UserProvider } from '@service-email/generated/schemas/userProvider';
@@ -275,6 +277,7 @@ const INACCESSIBLE_SETTINGS: readonly string[] = [
 ];
 
 type ImapConnectProps = ManagedDialogProps & {
+  /** A reconnect's link address, fixed; else the editable starting address. */
   emailAddress?: string;
   linkId?: string;
   onSetupFlow?: (span: Span) => void;
@@ -296,11 +299,23 @@ function ConnectForm(props: ImapConnectProps) {
   const flow = useFlow();
   const viewer = currentQueryAccount();
   const viewerEmail = useEmail();
-  const email =
-    (props.linkId ? props.emailAddress : undefined) ?? viewerEmail() ?? '';
+  const links = useEmailLinksQuery();
+  // A new connection starts at the sign-in address once the connected
+  // inboxes show it is not one of them, and follows them until edited.
+  const startAddress = () => {
+    if (props.emailAddress !== undefined) return props.emailAddress;
+    if (!queryReadyGate(links)) return '';
+    const login = viewerEmail() ?? '';
+    const connected = links.data.links.some(
+      (link) => link.email_address.toLowerCase() === login.toLowerCase()
+    );
+    return connected ? '' : login;
+  };
+  const [typed, setTyped] = createSignal<string>();
+  const address = () => typed() ?? startAddress();
   const [passwordSelected, setPasswordSelected] = createSignal(false);
-  const [imap, setImap] = createSignal(blankEndpoint(email, 993));
-  const [smtp, setSmtp] = createSignal(blankEndpoint(email, 465));
+  const [imap, setImap] = createSignal(blankEndpoint(address(), 993));
+  const [smtp, setSmtp] = createSignal(blankEndpoint(address(), 465));
   const [separatePassword, setSeparatePassword] = createSignal(false);
   const [manual, setManual] = createSignal(false);
   const formId = createUniqueId();
@@ -315,6 +330,7 @@ function ConnectForm(props: ImapConnectProps) {
   }
 
   async function readSettings(
+    email: string,
     signal: AbortSignal,
     parent: Span
   ): Promise<ImapConnectEvent<UiOperation> | undefined> {
@@ -328,7 +344,7 @@ function ConnectForm(props: ImapConnectProps) {
             hostConfirmationRequired: true,
           })
         )
-      : await imapDiscover(signal, parent);
+      : await imapDiscover({ emailAddress: email }, signal, parent);
     if (signal.aborted) return;
     if (result.isErr()) {
       parent.error('discovery_failed');
@@ -368,10 +384,12 @@ function ConnectForm(props: ImapConnectProps) {
     ImapConnectEvent<UiOperation>,
     ImapConnectCommand<UiOperation>
   >({
-    initial: { t: 'discovering', requestId: crypto.randomUUID() },
-    def: imapConnectDef<UiOperation>(),
+    initial: props.linkId
+      ? { t: 'discovering', requestId: crypto.randomUUID(), email: address() }
+      : { t: 'addressing', requestId: crypto.randomUUID() },
+    def: imapConnectDef<UiOperation>({ reconnect: !!props.linkId }),
     scopes: {
-      discovering: (_state, dispatch) => {
+      discovering: (state, dispatch) => {
         const request = new AbortController();
         const timer = setTimeout(() => {
           request.abort();
@@ -384,7 +402,7 @@ function ConnectForm(props: ImapConnectProps) {
         }, DISCOVERY_BUDGET_MS);
         const discover = async () => {
           const event = await flow.task('email.imap.discover', (span) =>
-            readSettings(request.signal, span)
+            readSettings(state.email, request.signal, span)
           );
           if (event && !request.signal.aborted) dispatch(event);
         };
@@ -408,6 +426,7 @@ function ConnectForm(props: ImapConnectProps) {
               {
                 requestId: state.requestId,
                 linkId: props.linkId,
+                emailAddress: state.email,
                 ...state.submission,
               },
               request.signal,
@@ -435,7 +454,7 @@ function ConnectForm(props: ImapConnectProps) {
     },
     execute: (command) =>
       match(command)
-        .with({ t: 'fill' }, ({ discovery }) => {
+        .with({ t: 'fill' }, ({ email, discovery }) => {
           setPasswordSelected(false);
           setImap(discovery?.imap ?? blankEndpoint(email, 993));
           setSmtp(discovery?.smtp ?? blankEndpoint(email, 465));
@@ -476,6 +495,12 @@ function ConnectForm(props: ImapConnectProps) {
       ? state.error
       : undefined;
   };
+  const discoveredEmail = () => {
+    const state = machine.state();
+    return state.t === 'editing' || state.t === 'verifying'
+      ? state.email
+      : address();
+  };
   const discovery = () => servers()?.discovery;
   const steer = () => discovery()?.steer;
   const oauthProvider = () => {
@@ -492,8 +517,19 @@ function ConnectForm(props: ImapConnectProps) {
     machine.dispatch({ t: 'edit', requestId: crypto.randomUUID() });
   }
 
+  function changeAddress(value: string) {
+    setTyped(value);
+    if (!machine.matches('addressing'))
+      machine.dispatch({ t: 'readdress', requestId: crypto.randomUUID() });
+  }
+
   function submit(event: SubmitEvent) {
-    if (!machine.matches('editing') || !isCurrentQueryAccount(viewer)) return;
+    if (!isCurrentQueryAccount(viewer)) return;
+    if (machine.matches('addressing')) {
+      machine.dispatch({ t: 'discover', email: address().trim() });
+      return;
+    }
+    if (!machine.matches('editing')) return;
     const operation = flow.span.run(() =>
       startUiOperation('email.imap.connect', {
         event,
@@ -524,7 +560,7 @@ function ConnectForm(props: ImapConnectProps) {
         variant="ghost"
         onClick={() => machine.dispatch({ t: 'cancel' })}
       >
-        {t('imap.cancel')}
+        {t('common.cancel')}
       </Button>
       <Show when={machine.matches('unavailable')}>
         <Button
@@ -532,7 +568,12 @@ function ConnectForm(props: ImapConnectProps) {
           variant="secondary"
           onClick={() => machine.dispatch({ t: 'retry' })}
         >
-          {t('imap.retry')}
+          {t('emailConnect.retry')}
+        </Button>
+      </Show>
+      <Show when={machine.matches('addressing')}>
+        <Button type="submit" form={formId} variant="primary">
+          {t('imap.continue')}
         </Button>
       </Show>
       <Show when={canUsePassword()}>
@@ -563,7 +604,9 @@ function ConnectForm(props: ImapConnectProps) {
       >
         <Panel.Header class="px-5">
           <Dialog.Title class="font-semibold">
-            {props.linkId ? t('imap.reconnect') : t('imap.connectEmail')}
+            {props.linkId
+              ? t('imap.reconnect')
+              : t('emailConnect.connectEmail')}
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body scroll={!isMobile()} class="p-5">
@@ -578,7 +621,16 @@ function ConnectForm(props: ImapConnectProps) {
             <fieldset disabled={busy()} class="flex flex-col gap-4">
               <label class="grid gap-1 text-sm">
                 {t('imap.emailAddress')}
-                <Input type="email" readOnly value={email} />
+                <Input
+                  type="email"
+                  required
+                  autocomplete="email"
+                  autocapitalize="none"
+                  spellcheck={false}
+                  readOnly={!!props.linkId}
+                  value={address()}
+                  onInput={(event) => changeAddress(event.currentTarget.value)}
+                />
               </label>
               <Show when={machine.matches('discovering')}>
                 <div
@@ -599,7 +651,7 @@ function ConnectForm(props: ImapConnectProps) {
                         props.onResult({
                           type: 'oauth',
                           provider: provider().code,
-                          emailAddress: email,
+                          emailAddress: discoveredEmail(),
                         })
                       }
                     >
@@ -670,18 +722,19 @@ function ConnectForm(props: ImapConnectProps) {
                     forceMount
                     open={manual()}
                     onOpenChange={setManual}
+                    class="flex flex-col gap-3"
                   >
                     <Collapsible.Trigger
                       as={Button}
                       type="button"
                       variant="ghost"
-                      class="group self-start"
+                      class="group -ml-2 self-start"
                     >
                       {t('imap.serverSettings')}
                       <CaretDownIcon class="size-3 group-data-expanded:rotate-180" />
                     </Collapsible.Trigger>
                     <Collapsible.Content class="data-closed:hidden">
-                      <div class="mt-3 grid gap-4">
+                      <div class="grid gap-4">
                         <EndpointFields
                           disabled={busy()}
                           protocol="IMAP"

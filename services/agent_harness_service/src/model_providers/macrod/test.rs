@@ -1,11 +1,14 @@
 use super::*;
 use agent_client_protocol::schema::v1::{SessionConfigOption, SessionConfigSelectOption};
-use agent_harness::domain::error::Result as HarnessResult;
-use agent_harness::domain::model::{CommandOutcome, HarnessCommand};
-use agent_harness::domain::service::ForwardedCommands;
-use agent_runtime_protocol::domain::channel::Channel;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::{AgentSessionId, ReplicaId};
+use agent_harness_core::error::Result as HarnessResult;
+use agent_harness_core::service::ForwardedCommands;
+use agent_runtime_protocol_core::channel::Channel;
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::ReplicaId};
 
 struct NoCommands;
 
@@ -50,7 +53,10 @@ async fn peer() -> Peer {
         Arc::new(NoCommands),
         ready,
         models.clone(),
-        Arc::new(|_| Box::pin(async {})),
+        crate::runtime_commands::ComputerBusHandlers {
+            deliver_agent: Arc::new(|_| Box::pin(async {})),
+            forward_guest_command: Arc::new(|_| Box::pin(async {})),
+        },
     ));
     tokio::time::timeout(Duration::from_secs(2), readiness.wait_for(|ready| *ready))
         .await

@@ -12,7 +12,7 @@ import type {
 import BookOpen from '@icon/system/regular/book-open.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, Dialog, Panel, ToggleSwitch } from '@ui';
+import { Button, Dialog, Panel, Skeleton, ToggleSwitch } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import type { FigLibraryDocument } from '../context/fig-libraries';
 import type { LoadedLibrary } from '../core/libraries';
@@ -53,10 +53,13 @@ export function LibrariesDialog(props: {
       .sort((a, b) => rank(a.d.id) - rank(b.d.id) || a.i - b.i)
       .map(({ d }) => d);
   };
+  const noteLoading = (id: string) => {
+    const l = props.loaded.get(id);
+    return l ? l.state === 'loading' : isOn(id);
+  };
   const note = (id: string) => {
     const l = props.loaded.get(id);
-    if (!l) return isOn(id) ? 'Loading…' : '';
-    if (l.state === 'loading') return 'Loading…';
+    if (!l || l.state === 'loading') return '';
     if (l.state === 'failed') return 'Unavailable';
     const n = l.published.assets.filter(
       (a) => a.kind !== 'COMPONENT_SET'
@@ -142,9 +145,7 @@ export function LibrariesDialog(props: {
               </label>
               <Show
                 when={props.documents}
-                fallback={
-                  <p class="text-ink-muted text-xs">Loading designs…</p>
-                }
+                fallback={<Skeleton.List label="Loading designs" count={4} />}
               >
                 <ul class="flex flex-col">
                   <For
@@ -165,7 +166,18 @@ export function LibrariesDialog(props: {
                         <span class="min-w-0 flex-1 truncate text-ink">
                           {d.name}
                         </span>
-                        <span class="text-ink-muted text-xs">{note(d.id)}</span>
+                        <Show
+                          when={!noteLoading(d.id)}
+                          fallback={
+                            <Skeleton.Root label="Loading library">
+                              <Skeleton.Line size="xs" width={48} />
+                            </Skeleton.Root>
+                          }
+                        >
+                          <span class="text-ink-muted text-xs">
+                            {note(d.id)}
+                          </span>
+                        </Show>
                         <span data-testid="fig-library-toggle">
                           <ToggleSwitch
                             checked={isOn(d.id)}

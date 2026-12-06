@@ -1,5 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime` and `hosts`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`,
+//! `proxies`, `agents` and `images`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -10,33 +11,47 @@
 use std::sync::Arc;
 
 use axum::Router;
-use hosted_runtimes::domain::channel_admin::ChannelAdmin;
-use hosted_runtimes::domain::host_admin::HostAdmin;
-use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
-use hosted_runtimes::domain::service::SystemClock;
-use hosted_runtimes::inbound::operator_router::{
+use entity_access_core::ports::EntityAccessService;
+use hosted_runtimes_core::channel_admin::ChannelAdmin;
+use hosted_runtimes_core::computer_admin::ComputerAdmin;
+use hosted_runtimes_core::host_admin::HostAdmin;
+use hosted_runtimes_core::image_admin::ImageAdmin;
+use hosted_runtimes_core::runtime_admin::RuntimeAdmin;
+use hosted_runtimes_core::service::SystemClock;
+use hosted_runtimes_inbound::operator_router::{
     ReleaseChannelsRouterState, RuntimeUpdatesRouterState, release_channels_router,
     runtime_updates_router,
 };
-use hosted_runtimes::outbound::pg::{PgComputerRepo, PgReleaseChannels};
-use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
-use macro_service_urls::EmailServiceUrl;
+use hosted_runtimes_outbound::pg::{PgComputerRepo, PgReleaseChannels};
+use hosted_runtimes_outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::MacroAuthorizationState;
+use service_urls::EmailServiceUrl;
 use sqlx::PgPool;
-use teammates_control::domain::ControlPlane;
-use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
-use teammates_control::outbound::PgAdminAudit;
-use teammates_control::outbound::mail::EmailServiceMail;
+use team_agents_core::agent_admin::AgentAdmin;
+use team_agents_core::proxy_admin::ProxyAdmin;
+use team_agents_outbound::email_service_mail::EmailServiceMailReader;
+use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
+use teammates_control_core::ControlPlane;
+use teammates_control_inbound::admin_router::{self, AdminRouterState, OperatorKey};
+use teammates_control_outbound::PgAdminAudit;
+use teammates_control_outbound::mail::EmailServiceMail;
 
+use crate::agent_invites::AuthAgentInvites;
+use crate::agent_removals::AuthAgentRemovals;
+use crate::browser_proxies::BrowserProxies;
+use crate::browser_proxies::agent_computers;
 use crate::computers::Operator;
 use crate::config::Config;
 
 /// `/internal/admin`, `/internal/release-channels*`, and
 /// `/internal/runtime-updates*` when `operator` is present.
-pub(crate) async fn router<Auth: MacroAuthorizationService>(
+pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccessService>(
     config: &Config,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
+    proxies: Arc<BrowserProxies>,
+    access: Arc<Access>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
@@ -55,10 +70,29 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
                 ),
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
+            .with_computers(ComputerAdmin::new(operator.clone()))
+            .with_proxies(ProxyAdmin::new(Arc::clone(&proxies)))
+            .with_agents(AgentAdmin {
+                repository: PgTeamAgentsRepo::new(pool.clone()),
+                computers: agent_computers(pool),
+                invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
+                removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
+                mail: EmailServiceMailReader::new(
+                    &EmailServiceUrl::new()?,
+                    config.internal_api_key.clone(),
+                )
+                .map_err(|report| anyhow::anyhow!("{report}"))?,
+                pool: proxies,
+                operations: operator.clone(),
+            })
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,
-            )?),
+            )?)
+            .with_images(ImageAdmin::new(
+                PgComputerRepo::new(pool.clone()),
+                SystemClock,
+            )),
         ),
         operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });

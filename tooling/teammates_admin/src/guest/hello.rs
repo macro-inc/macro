@@ -47,7 +47,7 @@ impl Machine {
         Hello {
             protocol: PROTOCOL_VERSION,
             build: build(),
-            capabilities: CAPABILITIES.to_vec(),
+            capabilities: CAPABILITIES.to_vec().into(),
             image: self.image(),
             generation: u64::from(generation.get()),
             runtime,

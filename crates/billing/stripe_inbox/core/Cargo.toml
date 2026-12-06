@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "stripe_inbox_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+stripe_provider = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-stripe = { workspace = true, default-features = false, features = [
+  "billing",
+  "checkout",
+  "runtime-tokio-hyper",
+] }
+stripe_sdk_types = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

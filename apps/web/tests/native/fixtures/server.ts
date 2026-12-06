@@ -106,7 +106,11 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
   const requests: RequestRecord[] = [];
   const pageSize = 2;
   const cursors = new Map<string, { lane: MetadataLane; offset: number }>();
-  let pagesServed = 0;
+  // Distinct pages (lane and offset), and every request for one. The app
+  // refetches a page whose cache hydration a foreground write superseded, so
+  // a page can be requested more than once.
+  const pagesServed = new Set<string>();
+  let pageRequests = 0;
   // The fixture user has saved no zone and has no primary calendar, so the
   // server names none; the app then quietly stores the device's zone.
   let timeZoneSettings: TimeZoneSettings = {
@@ -140,7 +144,8 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
     const nextCursor =
       nextOffset < rows.length ? `metadata-${lane}-${nextOffset}` : null;
     if (nextCursor) cursors.set(nextCursor, { lane, offset: nextOffset });
-    pagesServed += 1;
+    pagesServed.add(`${lane}:${offset}`);
+    pageRequests += 1;
     return { items: rows.slice(offset, nextOffset), nextCursor };
   }
 
@@ -399,7 +404,10 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
     ),
     initialSignalIds: signalMail.map((row) => String(row.id)),
     get metadataPagesServed() {
-      return pagesServed;
+      return pagesServed.size;
+    },
+    get metadataPageRequests() {
+      return pageRequests;
     },
     /** Closes the listener and every in-flight connection, including native
      * HTTP. The runner's network namespace has no external route to fall back to. */

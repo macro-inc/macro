@@ -6,7 +6,7 @@ Its alert links the **Routine suggestions** dashboard.
 
 When a person's inbox connects (onboarding), each night in their time zone,
 and when they ask for fresh suggestions (manual), agent-harness-service runs
-a generation (`crates/suggestion_generation`):
+a generation (`crates/ai/suggestions/suggestion_generation`):
 a suggestions session and one routines session of the in-process Macro agent for all
 nine surfaces (outside onboarding once a week; nightly runs are for people on a paid
 plan), which suggests through `macro.routines.suggest` only the few routines the
@@ -30,7 +30,7 @@ messages across folders, and the tasks they made from email) without a model
 call: label, archive, reply, forward and task rules per sender, each replayed
 over the month and kept only when it agrees with what they did at least 80%
 of the time over at least 5 messages
-(`scheduled_action::domain::suggestions::mine`). Email then shows only those
+(`scheduled_action_core::suggestions::mine`). Email then shows only those
 routines, with the count and examples of the replay, and nothing when none
 qualify. Routines kept this way count as a finished result: a generation
 whose sessions all fail is then `partial`, and the week's routine

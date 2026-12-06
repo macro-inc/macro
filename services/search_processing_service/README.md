@@ -118,8 +118,8 @@ Backfills are not automatically scheduled or started by deployment.
 Regression checks, from the repository root inside Nix, with `SQLX_OFFLINE` unset:
 
 ```bash
-cargo test -p agent_fold
-cargo test -p agent_session search
+cargo test -p agent_fold_core -p agent_fold_inbound
+cargo test -p agent_session_core search
 cargo test -p search_processing_service --no-default-features --features processing,service
 cargo test -p opensearch_client
 # With local OpenSearch running on localhost:9200; creates/deletes only a scratch index:
@@ -395,7 +395,7 @@ resumes the same way.
 
 The internal routes are behind the gateway: `https://dev-gateway.macro.com/search-processing`
 on dev and `https://gateway.macro.com/search-processing` in production
-(`SearchProcessingServiceUrl` in `crates/macro_service_urls`). They take the
+(`SearchProcessingServiceUrl` in `crates/platform/config/service_urls`). They take the
 service's `INTERNAL_API_KEY`, which `doppler run` hands to curl without printing
 it:
 

@@ -1,0 +1,1486 @@
+diff --git a/crates/agents/agent_harness/src/outbound/cursor/manager.rs b/crates/agents/agent_harness/src/outbound/cursor/manager.rs
+index 37d8dfd7752..bf2e7ca9ac7 100644
+--- a/crates/agents/agent_harness/src/outbound/cursor/manager.rs
++++ b/crates/agents/agent_harness/src/outbound/cursor/manager.rs
+@@ -396,36 +396,35 @@ where
+         let session_id = session.id;
+         let owner = session.owner_user()?.clone();
+         let owner_binding: Option<agent_session::domain::connection::AttachmentActivation>;
+-        let journal: Arc<dyn cursor_cloud_agents::domain::journal::CursorJournal> = match &self
+-            .journal_storage
+-        {
+-            JournalStorage::Postgres { pool, replica } => {
+-                let journal = Arc::new(
+-                    cursor_cloud_agents::outbound::postgres_journal::PgCursorJournal::new(
+-                        pool.clone(),
+-                        session_id,
+-                        *replica,
+-                    ),
+-                );
+-                let activated = journal.clone();
+-                owner_binding = Some(Box::new(move |claim| {
+-                    activated
+-                        .activate(claim.session, claim.replica, claim.fence)
+-                        .map_err(|e| {
+-                            agent_runtime_protocol::domain::ports::TransportError::Client(
+-                                e.to_string(),
+-                            )
+-                            .into()
+-                        })
+-                }));
+-                journal
+-            }
+-            #[cfg(test)]
+-            JournalStorage::Memory => {
+-                owner_binding = None;
+-                Arc::new(cursor_cloud_agents::outbound::memory_journal::MemoryJournal::default())
+-            }
+-        };
++        let journal: Arc<dyn cursor_cloud_agents::domain::journal::CursorJournal> =
++            match &self.journal_storage {
++                JournalStorage::Postgres { pool, replica } => {
++                    let journal = Arc::new(
++                        cursor_cloud_agents::outbound::postgres_journal::PgCursorJournal::new(
++                            pool.clone(),
++                            session_id,
++                            *replica,
++                        ),
++                    );
++                    let activated = journal.clone();
++                    owner_binding = Some(Box::new(move |claim| {
++                        activated
++                            .activate(claim.session, claim.replica, claim.fence)
++                            .map_err(|e| {
++                                agent_runtime_protocol::domain::ports::TransportError::Client(
++                                    e.to_string(),
++                                )
++                                .into()
++                            })
++                    }));
++                    journal
++                }
++                #[cfg(test)]
++                JournalStorage::Memory => {
++                    owner_binding = None;
++                    Arc::new(cursor_cloud_agents::domain::memory_journal::MemoryJournal::default())
++                }
++            };
+         let claim = Arc::new(OnceLock::new());
+         let activated_claim = claim.clone();
+         let owner_binding: agent_session::domain::connection::AttachmentActivation =
+diff --git a/crates/agents/cursor_cloud_agents/AGENTS.md b/crates/agents/cursor_cloud_agents/AGENTS.md
+index 35889f55c88..98a5771b6d4 100644
+--- a/crates/agents/cursor_cloud_agents/AGENTS.md
++++ b/crates/agents/cursor_cloud_agents/AGENTS.md
+@@ -20,7 +20,7 @@ notifications as it arrives.
+ - `inbound/src/acp.rs`: newline-delimited JSON-RPC ACP adapter (stdio or
+   in-process duplex pipe).
+ - `outbound/src/postgres_journal.rs`: the hosted session journal (Postgres);
+-  `outbound/src/memory_journal.rs` for standalone/tests.
++  `core/src/memory_journal.rs` for standalone/tests.
+ - `REPLAY.md`: the native journal, recovery, and migration-rollout contract —
+   read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
+ 
+diff --git a/crates/agents/cursor_cloud_agents/core/Cargo.toml b/crates/agents/cursor_cloud_agents/core/Cargo.toml
+index 2a23a03fba7..d30a5726df6 100644
+--- a/crates/agents/cursor_cloud_agents/core/Cargo.toml
++++ b/crates/agents/cursor_cloud_agents/core/Cargo.toml
+@@ -6,14 +6,15 @@ version = "0.1.0"
+ 
+ [features]
+ default = ["postgres"]
+-postgres = ["dep:agent_session"]
++postgres = ["dep:agent_session_core"]
++# Fakes, recorded fixtures and service hooks other crates test with.
+ test-utils = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent-client-protocol = { workspace = true }
+ agent_runtime_protocol = { workspace = true }
+-agent_session = { workspace = true, default-features = true, optional = true }
++agent_session_core = { workspace = true, default-features = true, optional = true }
+ bytes = { workspace = true }
+ futures = { workspace = true }
+ nom = { workspace = true }
+@@ -22,11 +23,10 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sse-core = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["io-std", "io-util", "net", "sync", "time"] }
++tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+ tokio-util = { workspace = true, features = ["compat"] }
+ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+-agent_fold = { workspace = true, features = ["test-utils"] }
+ insta = { version = "1.48.0", features = ["glob", "json"] }
+ tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }
+diff --git a/crates/agents/cursor_cloud_agents/core/src/error.rs b/crates/agents/cursor_cloud_agents/core/src/error.rs
+index 7085fd0377a..40fdfac03ae 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/error.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/error.rs
+@@ -11,7 +11,7 @@ pub enum SessionError {
+     /// A Macro-funded hosted helper was refused; the owner's Cursor budget is unrelated.
+     #[cfg(feature = "postgres")]
+     #[error(transparent)]
+-    Admission(#[from] agent_session::domain::error::AiAdmissionError),
++    Admission(#[from] agent_session_core::error::AiAdmissionError),
+     /// The client referenced a session this agent never created.
+     #[error("unknown session {0}")]
+     UnknownSession(SessionId),
+@@ -38,7 +38,7 @@ impl From<rootcause::Report> for SessionError {
+     fn from(report: rootcause::Report) -> Self {
+         #[cfg(feature = "postgres")]
+         if let Some(error) =
+-            report.downcast_current_context::<agent_session::domain::error::AiAdmissionError>()
++            report.downcast_current_context::<agent_session_core::error::AiAdmissionError>()
+         {
+             return Self::Admission(*error);
+         }
+diff --git a/crates/agents/cursor_cloud_agents/core/src/event.rs b/crates/agents/cursor_cloud_agents/core/src/event.rs
+index cbf8e509798..973ecb82d11 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/event.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/event.rs
+@@ -17,6 +17,28 @@ use crate::model::{CursorRunId, RunStatus};
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ 
++/// The largest single SSE record payload this agent will buffer, 16 MiB.
++///
++/// A bound is required rather than optional: without one, a stream that never
++/// sends a blank line grows a buffer until the process dies, which the
++/// hand-rolled decoder this replaced was quietly vulnerable to.
++///
++/// 16 MiB rather than `sse_core`'s 512 KiB default because Cursor's tool
++/// results embed whole file contents — a `read_file` on a large source file is
++/// ordinary traffic, not an attack, and a run should not fail for it. The
++/// largest payload in the recorded corpus is 7.7 KB, so this is far past any
++/// legitimate one while still bounded. Shared with [`crate::replay`] so a
++/// fixture decodes exactly as the wire does; a second limit somewhere else
++/// would mean the corpus no longer tests what production runs.
++///
++/// Typed `NonZeroUsize` so the zero case is a compile error rather than a
++/// runtime unwrap.
++pub const MAX_SSE_PAYLOAD: std::num::NonZeroUsize =
++    match std::num::NonZeroUsize::new(16 * 1024 * 1024) {
++        Some(limit) => limit,
++        None => panic!("the payload limit is a non-zero literal"),
++    };
++
+ /// One decoded event from a run's stream.
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub enum CursorEvent {
+diff --git a/crates/agents/cursor_cloud_agents/core/src/lib.rs b/crates/agents/cursor_cloud_agents/core/src/lib.rs
+index a413176ed1c..db6f5c019a4 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/lib.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/lib.rs
+@@ -71,6 +71,9 @@ pub mod translate;
+ /// Durable native inputs and their complete replay machine.
+ pub mod journal;
+ 
++/// Process-local journal for standalone agents and tests.
++pub mod memory_journal;
++
+ /// Replaying recorded raw SSE back through decode → translate.
+ #[cfg(any(test, feature = "test-utils"))]
+ pub mod replay;
+diff --git a/crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs b/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+similarity index 92%
+rename from crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs
+rename to crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+index 4cae044633e..7e4a5ebd3cf 100644
+--- a/crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+@@ -1,7 +1,7 @@
+ //! Explicit process-local journal for standalone agents and tests.
++use crate::journal::{CursorJournal, JournalEntry, JournalInput};
++use crate::model::CursorRunId;
+ use agent_client_protocol::schema::v1::SessionId;
+-use cursor_cloud_agents_core::journal::{CursorJournal, JournalEntry, JournalInput};
+-use cursor_cloud_agents_core::model::CursorRunId;
+ use futures::future::BoxFuture;
+ use std::{collections::HashMap, sync::Mutex};
+ /// Process-local storage; production harnesses must inject PostgreSQL storage.
+diff --git a/crates/agents/cursor_cloud_agents/core/src/replay.rs b/crates/agents/cursor_cloud_agents/core/src/replay.rs
+index 5cd7821d442..fb469fd620e 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/replay.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/replay.rs
+@@ -17,9 +17,9 @@
+ mod test;
+ 
+ use crate::event::CursorEvent;
++use crate::event::MAX_SSE_PAYLOAD;
+ use crate::translate::TranslateMachine;
+ use agent_client_protocol::schema::v1::SessionUpdate;
+-use cursor_cloud_agents_outbound::api::MAX_SSE_PAYLOAD;
+ use sse_core::SseEvent;
+ 
+ /// A complete native record, including the provider ID when present.
+@@ -37,7 +37,7 @@ pub use crate::journal::NativeRecord as Record;
+ ///
+ /// # Panics
+ /// If a fixture carries a payload past
+-/// [`MAX_SSE_PAYLOAD`](cursor_cloud_agents_outbound::api::MAX_SSE_PAYLOAD). Fixtures are
++/// [`MAX_SSE_PAYLOAD`](crate::event::MAX_SSE_PAYLOAD). Fixtures are
+ /// part of the test suite; one that cannot be decoded should fail loudly.
+ #[must_use]
+ pub fn chunked(sse: &str, chunk_size: usize) -> Vec<Record> {
+diff --git a/crates/agents/cursor_cloud_agents/core/src/service.rs b/crates/agents/cursor_cloud_agents/core/src/service.rs
+index 6f940073476..a4a11d921f4 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/service.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/service.rs
+@@ -644,6 +644,42 @@ pub struct CursorSessionService<Cursor, Notifier, Chooser, Store> {
+     images: Arc<dyn PromptImageFetcher>,
+ }
+ 
++/// Hooks for the inbound adapter's tests, which drive the service through the
++/// served ACP transport and can't reach its session state.
++#[cfg(any(test, feature = "test-utils"))]
++impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
++where
++    Cursor: CursorAgents + CursorArtifacts + RunStream,
++    Notifier: SessionNotifier,
++    Chooser: RepositoryChooser,
++    Store: ArtifactStore,
++{
++    /// Bind session `id` to the Cursor `agent`, as a first prompt would.
++    #[doc(hidden)]
++    pub fn set_agent_for_test(&self, id: &SessionId, agent: CursorAgentId) {
++        self.session(id)
++            .expect("session exists")
++            .state
++            .lock()
++            .expect("session state poisoned")
++            .agent = Some(agent);
++    }
++
++    /// Journal `input` for session `id` without publishing it, as recovery
++    /// captures history for a load to show.
++    #[doc(hidden)]
++    pub async fn journal_silently_for_test(
++        &self,
++        id: &SessionId,
++        run: Option<&CursorRunId>,
++        input: JournalInput,
++    ) -> Result<(), SessionError> {
++        let session = self.session(id)?;
++        self.ensure_journal(id, &session).await?;
++        self.capture(id, &session, run, input, Emit::Silent).await
++    }
++}
++
+ impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
+ where
+     Cursor: CursorAgents + CursorArtifacts + RunStream,
+diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test.rs b/crates/agents/cursor_cloud_agents/core/src/service/test.rs
+index 04e06e9b2a9..a768d47dc43 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/service/test.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/service/test.rs
+@@ -22,7 +22,7 @@ fn service(repo: Option<RepoUrl>) -> (Arc<Service>, FakeCursor, RecordingNotifie
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(repo.clone(), repo.is_some()),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     ));
+     (service, cursor, notifier)
+@@ -179,7 +179,7 @@ async fn a_pasted_image_link_is_sent_as_a_cursor_image() {
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     )
+     .with_image_fetcher(Arc::new(ScriptedImage));
+@@ -1343,14 +1343,6 @@ async fn sync_streams_foreign_runs_live_once_and_checkpoints_them() {
+     assert_eq!(agent_texts(&loaded), vec!["from over there"]);
+ }
+ 
+-#[tokio::test]
+-async fn standalone_recovery_does_not_require_a_host_channel() {
+-    cursor_cloud_agents_inbound::acp::AcpNotifier::new()
+-        .require_reload(&SessionId::new("standalone"))
+-        .await
+-        .unwrap();
+-}
+-
+ /// Restore seeds the durable watermark. The client's initial load hydrates the
+ /// legacy run the watermark covers; only a run Cursor finished after it is
+ /// recovered by sync — captured once and streamed live, after which the tick
+@@ -1363,7 +1355,7 @@ async fn restore_recovers_runs_after_the_durable_watermark_once() {
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let session = SessionId::new("cursor-acp-restored");
+@@ -1477,7 +1469,7 @@ async fn restore_without_a_watermark_hydrates_every_run_on_load() {
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let session = SessionId::new("cursor-acp-restored");
+@@ -1540,7 +1532,7 @@ async fn restore_waits_for_session_load_before_recovering_runs() {
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let session = SessionId::new("cursor-acp-restored");
+@@ -1865,7 +1857,7 @@ async fn a_quiet_stream_closes_the_turn_from_the_run_record() {
+ /// The same durable inputs restore every turn without any provider execution.
+ #[tokio::test]
+ async fn durable_multiturn_load_replays_full_history_and_supports_continuation() {
+-    use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
++    use crate::memory_journal::MemoryJournal;
+     let journal = Arc::new(MemoryJournal::default());
+     let cursor = FakeCursor::new();
+     let live = RecordingNotifier::new();
+@@ -1946,7 +1938,7 @@ async fn durable_multiturn_load_replays_full_history_and_supports_continuation()
+ 
+ #[derive(Debug, Default)]
+ struct FailingJournal {
+-    inner: cursor_cloud_agents_outbound::memory_journal::MemoryJournal,
++    inner: crate::memory_journal::MemoryJournal,
+     fail_sequence: std::sync::atomic::AtomicI64,
+ }
+ impl CursorJournal for FailingJournal {
+@@ -2395,148 +2387,10 @@ async fn capture_backlog_includes_the_run_at_the_delivered_watermark_after_resta
+     );
+ }
+ 
+-#[tokio::test(start_paused = true)]
+-async fn a_newly_accepted_run_waits_behind_a_failed_older_backfill() {
+-    let (service, cursor, output) = service(None);
+-    let id = service.new_session(Path::new(""), vec![]);
+-    let session = service.session(&id).unwrap();
+-    session.state.lock().unwrap().agent = Some(CursorAgentId::new("agent"));
+-    let gate = cursor.script_create_gate();
+-    let task = tokio::spawn({
+-        let service = service.clone();
+-        let id = id.clone();
+-        async move { service.prompt(&id, "R2").await }
+-    });
+-    cursor
+-        .wait_for_calls(1, |c| matches!(c, CursorCall::CreateRun(..)))
+-        .await;
+-    cursor.script_run_listings(vec![
+-        RunListing {
+-            id: CursorRunId::new("run-fake-1"),
+-            status: RunStatus::Running,
+-        },
+-        RunListing {
+-            id: CursorRunId::new("R1"),
+-            status: RunStatus::Finished,
+-        },
+-    ]);
+-    let opened = CursorEvent::ToolCall(ToolCallEvent {
+-        call_id: "R1-tool".into(),
+-        name: "shell".into(),
+-        args: None,
+-        result: None,
+-        status: None,
+-        truncated: Truncation::default(),
+-    });
+-    let partial = cursor.script_stream();
+-    partial
+-        .send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
+-            text: "R1 prompt".into(),
+-        }))
+-        .unwrap();
+-    partial.send(opened.clone()).unwrap();
+-    partial
+-        .send(CursorEvent::Error {
+-            code: None,
+-            message: "transport interrupted".into(),
+-        })
+-        .unwrap();
+-    drop(partial);
+-    gate.send(()).unwrap();
+-    assert!(
+-        task.await.unwrap().is_err(),
+-        "failed R1 prevents R2 ingestion"
+-    );
+-    assert!(
+-        !output.updates().iter().any(|(_, u)| matches!(
+-            u,
+-            SessionUpdate::AgentMessageChunk(_) | SessionUpdate::ToolCallUpdate(_)
+-        )),
+-        "R2 cannot emit text or close R1's still-open tool"
+-    );
+-    let entries = service.journal.read(&id).await.unwrap();
+-    assert!(
+-        entries
+-            .iter()
+-            .any(|e| e.run.as_ref() == Some(&CursorRunId::new("run-fake-1"))
+-                && matches!(e.input, JournalInput::PromptAccepted(_))),
+-        "R2 acceptance remains recoverable"
+-    );
+-    let pending = fold::replay(service.journal.clone(), id.clone()).await;
+-    assert_eq!(
+-        pending.len(),
+-        2,
+-        "queued R2 must not steal the incomplete R1 turn during load"
+-    );
+-    assert_eq!(
+-        pending[0].parts.first(),
+-        Some(&agent_fold::domain::model::MessagePart::Text {
+-            text: "R1 prompt".into()
+-        })
+-    );
+-    assert!(pending[1].stop.is_none());
+-    for (run, text, user) in [("R1", "older", true), ("run-fake-1", "newer", false)] {
+-        let tx = cursor.script_stream();
+-        if user {
+-            tx.send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
+-                text: "R1 prompt".into(),
+-            }))
+-            .unwrap();
+-        }
+-        if user {
+-            tx.send(opened.clone()).unwrap();
+-            let mut completed = match opened.clone() {
+-                CursorEvent::ToolCall(call) => call,
+-                _ => unreachable!(),
+-            };
+-            completed.status = Some("completed".into());
+-            completed.result = Some(serde_json::json!("older tool finished"));
+-            tx.send(CursorEvent::ToolCall(completed)).unwrap();
+-        }
+-        tx.send(CursorEvent::Assistant { text: text.into() })
+-            .unwrap();
+-        tx.send(finished(run)).unwrap();
+-        tx.send(CursorEvent::Done).unwrap();
+-    }
+-    service.sync_foreign_runs().await;
+-    assert!(
+-        agent_texts(&output.updates()).is_empty(),
+-        "recovered runs are captured, never streamed"
+-    );
+-    assert_eq!(output.reloads(), vec![id.clone()]);
+-    let messages = fold::replay(service.journal.clone(), id.clone()).await;
+-    let text: Vec<_> = messages
+-        .iter()
+-        .map(|message| {
+-            message
+-                .parts
+-                .iter()
+-                .filter_map(|part| match part {
+-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+-                    _ => None,
+-                })
+-                .collect::<Vec<_>>()
+-                .join("")
+-        })
+-        .collect();
+-    assert_eq!(text, ["R1 prompt", "older", "R2", "newer"]);
+-    assert_eq!(messages[0].id, messages[1].id);
+-    assert_eq!(messages[2].id, messages[3].id);
+-    assert_ne!(messages[0].id, messages[2].id);
+-    assert_eq!(
+-        messages[1].stop,
+-        Some(agent_fold::domain::model::StopReason::EndTurn)
+-    );
+-    assert_eq!(
+-        messages[3].stop,
+-        Some(agent_fold::domain::model::StopReason::EndTurn)
+-    );
+-}
+-
+ #[tokio::test]
+ async fn model_resolution_precedes_intent_and_definite_rejection_aborts_it() {
+     let cursor = FakeCursor::new();
+-    let journal = Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default());
++    let journal = Arc::new(crate::memory_journal::MemoryJournal::default());
+     let service = Arc::new(
+         CursorSessionService::new(
+             cursor.clone(),
+@@ -2574,177 +2428,8 @@ async fn model_resolution_precedes_intent_and_definite_rejection_aborts_it() {
+ }
+ 
+ mod artifacts;
+-mod fold;
+ mod working_branches;
+ 
+-#[tokio::test]
+-async fn cancellation_during_pre_prompt_recovery_never_executes_the_pending_prompt() {
+-    let (service, cursor, output) = service(None);
+-    let id = service.new_session(Path::new(""), vec![]);
+-    service.session(&id).unwrap().state.lock().unwrap().agent = Some(CursorAgentId::new("agent"));
+-    cursor.script_run_listings(vec![RunListing {
+-        id: CursorRunId::new("older"),
+-        status: RunStatus::Running,
+-    }]);
+-    let events = cursor.script_stream();
+-    let task = tokio::spawn({
+-        let service = service.clone();
+-        let id = id.clone();
+-        async move { service.prompt(&id, "must not execute").await }
+-    });
+-    events
+-        .send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
+-            text: "old question".into(),
+-        }))
+-        .unwrap();
+-    loop {
+-        if service
+-            .journal
+-            .read(&id)
+-            .await
+-            .unwrap()
+-            .iter()
+-            .any(|entry| matches!(entry.input, JournalInput::Sse(_)))
+-        {
+-            break;
+-        }
+-        tokio::task::yield_now().await;
+-    }
+-    service.cancel(&id).await.unwrap();
+-    events
+-        .send(CursorEvent::Assistant {
+-            text: "old answer".into(),
+-        })
+-        .unwrap();
+-    events.send(finished("older")).unwrap();
+-    events.send(CursorEvent::Done).unwrap();
+-    assert_eq!(task.await.unwrap().unwrap(), StopReason::Cancelled);
+-    assert!(!cursor.calls().iter().any(|call| matches!(
+-        call,
+-        CursorCall::CreateAgent(..) | CursorCall::CreateRun(..)
+-    )));
+-    assert_eq!(output.reloads(), vec![id.clone()]);
+-    assert!(output.updates().is_empty());
+-    // The load shows the recovered older turn, then the aborted prompt as a
+-    // cancelled turn that never reached the provider.
+-    let messages = fold::replay(service.journal.clone(), id).await;
+-    let texts: Vec<String> = messages
+-        .iter()
+-        .map(|message| {
+-            message
+-                .parts
+-                .iter()
+-                .filter_map(|part| match part {
+-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+-                    _ => None,
+-                })
+-                .collect()
+-        })
+-        .collect();
+-    assert_eq!(
+-        texts,
+-        ["old question", "old answer", "must not execute", ""]
+-    );
+-    assert_eq!(messages[0].id, messages[1].id);
+-    assert_eq!(messages[2].id, messages[3].id);
+-    assert_eq!(
+-        messages[1].stop,
+-        Some(agent_fold::domain::model::StopReason::EndTurn)
+-    );
+-    assert_eq!(
+-        messages[3].stop,
+-        Some(agent_fold::domain::model::StopReason::Cancelled)
+-    );
+-}
+-
+-#[tokio::test]
+-async fn actual_load_frames_restore_terminal_outcomes_and_leave_partial_tail_open() {
+-    use agent_fold::domain::model::StopReason as FoldStop;
+-    for (status, expected) in [
+-        (Some(RunStatus::Finished), Some(FoldStop::EndTurn)),
+-        (Some(RunStatus::Cancelled), Some(FoldStop::Cancelled)),
+-        (
+-            Some(RunStatus::Error),
+-            Some(FoldStop::Failed {
+-                message: "Agent run ended in Error".into(),
+-                notice: None,
+-            }),
+-        ),
+-        (None, None),
+-    ] {
+-        let (service, _, _) = service(None);
+-        let id = service.new_session(Path::new(""), vec![]);
+-        let session = service.session(&id).unwrap();
+-        service.ensure_journal(&id, &session).await.unwrap();
+-        let run = CursorRunId::new("run");
+-        service
+-            .capture(
+-                &id,
+-                &session,
+-                Some(&run),
+-                JournalInput::Prompt(vec![ContentBlock::Text(TextContent::new("question"))]),
+-                Emit::Silent,
+-            )
+-            .await
+-            .unwrap();
+-        service
+-            .capture(
+-                &id,
+-                &session,
+-                Some(&run),
+-                JournalInput::Sse(crate::testing::raw_record(CursorEvent::Assistant {
+-                    text: "answer".into(),
+-                })),
+-                Emit::Silent,
+-            )
+-            .await
+-            .unwrap();
+-        if let Some(status) = status {
+-            service
+-                .capture(
+-                    &id,
+-                    &session,
+-                    Some(&run),
+-                    JournalInput::Poll(
+-                        serde_json::json!({"status":status,"result":"answer"}).to_string(),
+-                    ),
+-                    Emit::Silent,
+-                )
+-                .await
+-                .unwrap();
+-        }
+-        let messages = fold::replay(service.journal.clone(), id.clone()).await;
+-        assert_eq!(messages.len(), 2);
+-        assert_eq!(messages[0].id, messages[1].id);
+-        assert_eq!(messages[1].stop, expected);
+-        if expected.is_none() {
+-            let continued = fold::replay_with_tail(
+-                service.journal.clone(),
+-                id,
+-                Some(vec![
+-                    CursorEvent::Assistant {
+-                        text: "answer".into(),
+-                    },
+-                    CursorEvent::Assistant {
+-                        text: " continued".into(),
+-                    },
+-                    finished("run"),
+-                    CursorEvent::Done,
+-                ]),
+-            )
+-            .await;
+-            assert_eq!(continued.len(), 2);
+-            assert_eq!(continued[1].stop, Some(FoldStop::EndTurn));
+-            assert_eq!(
+-                continued[1].parts.first(),
+-                Some(&agent_fold::domain::model::MessagePart::Text {
+-                    text: "answer continued".into()
+-                })
+-            );
+-        }
+-    }
+-}
+-
+ /// A repository the Cursor account has not connected is the one rejection a
+ /// person can fix, and they can only fix it if the error says which
+ /// repository and what to do — not Cursor's raw error body.
+@@ -2864,7 +2549,7 @@ async fn a_refused_create_keeps_its_repository_and_carries_the_prompt_forward()
+         cursor.clone(),
+         RecordingNotifier::new(),
+         CountingChooser(repo.clone(), choices.clone()),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     ));
+     let id = service.new_session(Path::new(""), vec![]);
+@@ -2946,7 +2631,7 @@ struct RefusedChooser;
+ impl RepositoryChooser for RefusedChooser {
+     async fn choose(&self, _: &str, _: &Path) -> Result<SessionIntent, rootcause::Report> {
+         Err(
+-            rootcause::report!(agent_session::domain::error::AiAdmissionError::Unavailable)
++            rootcause::report!(agent_session_core::error::AiAdmissionError::Unavailable)
+                 .into_dynamic(),
+         )
+     }
+@@ -2955,13 +2640,13 @@ impl RepositoryChooser for RefusedChooser {
+ #[cfg(feature = "postgres")]
+ #[tokio::test]
+ async fn admission_refusal_is_typed_aborted_and_never_sent_to_cursor() {
+-    use agent_session::domain::error::AiAdmissionError;
++    use agent_session_core::error::AiAdmissionError;
+     let cursor = FakeCursor::new();
+     let service = CursorSessionService::new(
+         cursor.clone(),
+         RecordingNotifier::new(),
+         RefusedChooser,
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let id = service.new_session(Path::new(""), vec![]);
+@@ -2999,7 +2684,7 @@ async fn existing_cursor_agent_runs_even_when_macro_helper_admission_would_fail(
+         cursor.clone(),
+         RecordingNotifier::new(),
+         RefusedChooser,
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let id = SessionId::new("existing");
+@@ -3035,7 +2720,7 @@ async fn repository_setup_failure_is_retryable_and_not_reported_as_prompt_ambigu
+         cursor.clone(),
+         RecordingNotifier::new(),
+         UnavailableChooser,
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     let id = service.new_session(Path::new(""), vec![]);
+@@ -3109,7 +2794,7 @@ async fn repository_choice_receives_each_sessions_working_directory() {
+         cursor.clone(),
+         RecordingNotifier::new(),
+         RecordingChooser::default(),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     );
+     for cwd in ["/workspace/one", "/workspace/two"] {
+@@ -3220,7 +2905,7 @@ async fn a_run_that_never_ends_is_reported_in_words_the_prompter_can_act_on() {
+ /// and the busy-agent release reads it to know which run it may cancel.
+ #[tokio::test(start_paused = true)]
+ async fn giving_up_on_an_unfinished_run_is_still_journalled_as_interrupted() {
+-    use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
++    use crate::memory_journal::MemoryJournal;
+     let journal = Arc::new(MemoryJournal::default());
+     let cursor = FakeCursor::new();
+     let service = Arc::new(CursorSessionService::new(
+@@ -4629,7 +4314,7 @@ async fn stopping_during_image_resolution_never_creates_a_run() {
+         cursor.clone(),
+         RecordingNotifier::new(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     )
+     .with_image_fetcher(fetcher.clone());
+@@ -4649,7 +4334,7 @@ async fn direct_images_fill_the_cap_without_fetching_links() {
+         cursor,
+         RecordingNotifier::new(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     )
+     .with_image_fetcher(Arc::new(WaitingImage(tokio::sync::Notify::new())));
+@@ -4691,7 +4376,7 @@ async fn reaching_the_image_cap_does_not_wait_for_an_unused_fetch() {
+         FakeCursor::new(),
+         RecordingNotifier::new(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     )
+     .with_image_fetcher(Arc::new(FiveImages));
+@@ -4710,7 +4395,7 @@ async fn slow_image_links_leave_the_text_prompt_after_the_total_budget() {
+         FakeCursor::new(),
+         RecordingNotifier::new(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(crate::memory_journal::MemoryJournal::default()),
+         NoArtifactStore,
+     )
+     .with_image_fetcher(Arc::new(WaitingImage(tokio::sync::Notify::new())));
+diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test/artifacts.rs b/crates/agents/cursor_cloud_agents/core/src/service/test/artifacts.rs
+index 8e80b5153a8..04aa827f676 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/service/test/artifacts.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/service/test/artifacts.rs
+@@ -1,8 +1,8 @@
+ //! Walkthrough artifacts reaching the client as ordinary assistant text.
+ use super::*;
+ use crate::artifact::ArtifactListing;
++use crate::memory_journal::MemoryJournal;
+ use crate::testing::FakeArtifactStore;
+-use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
+ 
+ type ArtifactService =
+     CursorSessionService<FakeCursor, RecordingNotifier, FixedChooser, FakeArtifactStore>;
+diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test/working_branches.rs b/crates/agents/cursor_cloud_agents/core/src/service/test/working_branches.rs
+index e0333310c3e..0ce64bac305 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/service/test/working_branches.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/service/test/working_branches.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
++use crate::memory_journal::MemoryJournal;
+ 
+ fn native_result(run: &str, branch: &str) -> NativeRecord {
+     native_result_in_repository(run, branch, "github.com/macro-inc/macro")
+diff --git a/crates/agents/cursor_cloud_agents/core/src/testing.rs b/crates/agents/cursor_cloud_agents/core/src/testing.rs
+index 5dbd0452692..9c45975e25a 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/testing.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/testing.rs
+@@ -19,7 +19,6 @@ use tokio::sync::mpsc;
+ /// The recorded-SSE corpus directory. Test-only: `env!("CARGO_MANIFEST_DIR")`
+ /// in the library would compile this checkout's absolute path into it, so it
+ /// (and every crate above it) would never share a kache entry across machines.
+-#[cfg(test)]
+ #[must_use]
+ pub fn fixtures_dir() -> std::path::PathBuf {
+     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+@@ -33,7 +32,6 @@ pub fn fixtures_dir() -> std::path::PathBuf {
+ /// # Panics
+ /// On an unreadable file — fixtures are part of the test suite, and a broken
+ /// one should fail loudly.
+-#[cfg(test)]
+ #[must_use]
+ pub fn fixture_sse(name: &str) -> String {
+     let path = fixtures_dir().join(name);
+@@ -42,7 +40,6 @@ pub fn fixture_sse(name: &str) -> String {
+ }
+ 
+ /// Load original complete SSE records without decoding their payloads.
+-#[cfg(test)]
+ #[must_use]
+ pub fn fixture_records(name: &str) -> Vec<NativeRecord> {
+     crate::replay::records(&fixture_sse(name))
+diff --git a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml b/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
+index 681eb77da80..f810a74ca14 100644
+--- a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
++++ b/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
+@@ -21,7 +21,8 @@ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+ agent_session = { workspace = true, default-features = true }
+-cursor_cloud_agents_outbound = { workspace = true, default-features = false }
++agent_fold = { workspace = true, features = ["test-utils"] }
++cursor_cloud_agents_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ futures = { workspace = true }
+ insta = { version = "1.48.0", features = ["glob", "json"] }
+ tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }
+diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp.rs
+index b6eda633183..c23ce936588 100644
+--- a/crates/agents/cursor_cloud_agents/inbound/src/acp.rs
++++ b/crates/agents/cursor_cloud_agents/inbound/src/acp.rs
+@@ -25,6 +25,8 @@
+ //! never blocks the event loop — that is what lets `session/cancel` land while
+ //! a turn is streaming.
+ 
++#[cfg(test)]
++mod service_test;
+ #[cfg(test)]
+ mod test;
+ 
+diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
+new file mode 100644
+index 00000000000..0bb8d9eee06
+--- /dev/null
++++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
+@@ -0,0 +1,372 @@
++//! The session service driven through the served ACP transport: what a
++//! client's load shows, folded as the web app folds it.
++
++use std::path::Path;
++use std::sync::Arc;
++
++use agent_client_protocol::schema::v1::{
++    ContentBlock, SessionId, SessionUpdate, StopReason, TextContent,
++};
++use cursor_cloud_agents_core::event::{CursorEvent, InteractionUpdate, ToolCallEvent, Truncation};
++use cursor_cloud_agents_core::journal::{CursorJournal, JournalInput};
++use cursor_cloud_agents_core::memory_journal::MemoryJournal;
++use cursor_cloud_agents_core::model::{CursorAgentId, CursorRunId, RunListing, RunStatus};
++use cursor_cloud_agents_core::ports::{NoArtifactStore, SessionNotifier as _};
++use cursor_cloud_agents_core::service::CursorSessionService;
++use cursor_cloud_agents_core::testing::{CursorCall, FakeCursor, FixedChooser, RecordingNotifier};
++
++mod fold;
++
++type Service = CursorSessionService<FakeCursor, RecordingNotifier, FixedChooser, NoArtifactStore>;
++
++/// A service over the fakes, and the journal it writes, to read back.
++fn service(
++    repo: Option<cursor_cloud_agents_core::model::RepoUrl>,
++) -> (
++    Arc<Service>,
++    FakeCursor,
++    RecordingNotifier,
++    Arc<MemoryJournal>,
++) {
++    let cursor = FakeCursor::new();
++    let notifier = RecordingNotifier::new();
++    let journal = Arc::new(MemoryJournal::default());
++    let service = Arc::new(CursorSessionService::new(
++        cursor.clone(),
++        notifier.clone(),
++        FixedChooser(repo.clone(), repo.is_some()),
++        journal.clone(),
++        NoArtifactStore,
++    ));
++    (service, cursor, notifier, journal)
++}
++
++/// Agent text chunks, in delivery order.
++fn agent_texts(updates: &[(SessionId, SessionUpdate)]) -> Vec<String> {
++    updates
++        .iter()
++        .filter_map(|(_, update)| match update {
++            SessionUpdate::AgentMessageChunk(chunk) => match &chunk.content {
++                ContentBlock::Text(text) => Some(text.text.clone()),
++                _ => None,
++            },
++            _ => None,
++        })
++        .collect()
++}
++
++fn finished(run: &str) -> CursorEvent {
++    CursorEvent::Result {
++        run_id: CursorRunId::new(run),
++        status: RunStatus::Finished,
++        text: None,
++        duration_ms: Some(1),
++        git: None,
++    }
++}
++
++#[tokio::test]
++async fn standalone_recovery_does_not_require_a_host_channel() {
++    crate::acp::AcpNotifier::new()
++        .require_reload(&SessionId::new("standalone"))
++        .await
++        .unwrap();
++}
++
++#[tokio::test(start_paused = true)]
++async fn a_newly_accepted_run_waits_behind_a_failed_older_backfill() {
++    let (service, cursor, output, journal) = service(None);
++    let id = service.new_session(Path::new(""), vec![]);
++    service.set_agent_for_test(&id, CursorAgentId::new("agent"));
++    let gate = cursor.script_create_gate();
++    let task = tokio::spawn({
++        let service = service.clone();
++        let id = id.clone();
++        async move { service.prompt(&id, "R2").await }
++    });
++    cursor
++        .wait_for_calls(1, |c| matches!(c, CursorCall::CreateRun(..)))
++        .await;
++    cursor.script_run_listings(vec![
++        RunListing {
++            id: CursorRunId::new("run-fake-1"),
++            status: RunStatus::Running,
++        },
++        RunListing {
++            id: CursorRunId::new("R1"),
++            status: RunStatus::Finished,
++        },
++    ]);
++    let opened = CursorEvent::ToolCall(ToolCallEvent {
++        call_id: "R1-tool".into(),
++        name: "shell".into(),
++        args: None,
++        result: None,
++        status: None,
++        truncated: Truncation::default(),
++    });
++    let partial = cursor.script_stream();
++    partial
++        .send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
++            text: "R1 prompt".into(),
++        }))
++        .unwrap();
++    partial.send(opened.clone()).unwrap();
++    partial
++        .send(CursorEvent::Error {
++            code: None,
++            message: "transport interrupted".into(),
++        })
++        .unwrap();
++    drop(partial);
++    gate.send(()).unwrap();
++    assert!(
++        task.await.unwrap().is_err(),
++        "failed R1 prevents R2 ingestion"
++    );
++    assert!(
++        !output.updates().iter().any(|(_, u)| matches!(
++            u,
++            SessionUpdate::AgentMessageChunk(_) | SessionUpdate::ToolCallUpdate(_)
++        )),
++        "R2 cannot emit text or close R1's still-open tool"
++    );
++    let entries = journal.read(&id).await.unwrap();
++    assert!(
++        entries
++            .iter()
++            .any(|e| e.run.as_ref() == Some(&CursorRunId::new("run-fake-1"))
++                && matches!(e.input, JournalInput::PromptAccepted(_))),
++        "R2 acceptance remains recoverable"
++    );
++    let pending = fold::replay(journal.clone(), id.clone()).await;
++    assert_eq!(
++        pending.len(),
++        2,
++        "queued R2 must not steal the incomplete R1 turn during load"
++    );
++    assert_eq!(
++        pending[0].parts.first(),
++        Some(&agent_fold::domain::model::MessagePart::Text {
++            text: "R1 prompt".into()
++        })
++    );
++    assert!(pending[1].stop.is_none());
++    for (run, text, user) in [("R1", "older", true), ("run-fake-1", "newer", false)] {
++        let tx = cursor.script_stream();
++        if user {
++            tx.send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
++                text: "R1 prompt".into(),
++            }))
++            .unwrap();
++        }
++        if user {
++            tx.send(opened.clone()).unwrap();
++            let mut completed = match opened.clone() {
++                CursorEvent::ToolCall(call) => call,
++                _ => unreachable!(),
++            };
++            completed.status = Some("completed".into());
++            completed.result = Some(serde_json::json!("older tool finished"));
++            tx.send(CursorEvent::ToolCall(completed)).unwrap();
++        }
++        tx.send(CursorEvent::Assistant { text: text.into() })
++            .unwrap();
++        tx.send(finished(run)).unwrap();
++        tx.send(CursorEvent::Done).unwrap();
++    }
++    service.sync_foreign_runs().await;
++    assert!(
++        agent_texts(&output.updates()).is_empty(),
++        "recovered runs are captured, never streamed"
++    );
++    assert_eq!(output.reloads(), vec![id.clone()]);
++    let messages = fold::replay(journal.clone(), id.clone()).await;
++    let text: Vec<_> = messages
++        .iter()
++        .map(|message| {
++            message
++                .parts
++                .iter()
++                .filter_map(|part| match part {
++                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
++                    _ => None,
++                })
++                .collect::<Vec<_>>()
++                .join("")
++        })
++        .collect();
++    assert_eq!(text, ["R1 prompt", "older", "R2", "newer"]);
++    assert_eq!(messages[0].id, messages[1].id);
++    assert_eq!(messages[2].id, messages[3].id);
++    assert_ne!(messages[0].id, messages[2].id);
++    assert_eq!(
++        messages[1].stop,
++        Some(agent_fold::domain::model::StopReason::EndTurn)
++    );
++    assert_eq!(
++        messages[3].stop,
++        Some(agent_fold::domain::model::StopReason::EndTurn)
++    );
++}
++
++#[tokio::test]
++async fn cancellation_during_pre_prompt_recovery_never_executes_the_pending_prompt() {
++    let (service, cursor, output, journal) = service(None);
++    let id = service.new_session(Path::new(""), vec![]);
++    service.set_agent_for_test(&id, CursorAgentId::new("agent"));
++    cursor.script_run_listings(vec![RunListing {
++        id: CursorRunId::new("older"),
++        status: RunStatus::Running,
++    }]);
++    let events = cursor.script_stream();
++    let task = tokio::spawn({
++        let service = service.clone();
++        let id = id.clone();
++        async move { service.prompt(&id, "must not execute").await }
++    });
++    events
++        .send(CursorEvent::Interaction(InteractionUpdate::UserMessage {
++            text: "old question".into(),
++        }))
++        .unwrap();
++    loop {
++        if journal
++            .read(&id)
++            .await
++            .unwrap()
++            .iter()
++            .any(|entry| matches!(entry.input, JournalInput::Sse(_)))
++        {
++            break;
++        }
++        tokio::task::yield_now().await;
++    }
++    service.cancel(&id).await.unwrap();
++    events
++        .send(CursorEvent::Assistant {
++            text: "old answer".into(),
++        })
++        .unwrap();
++    events.send(finished("older")).unwrap();
++    events.send(CursorEvent::Done).unwrap();
++    assert_eq!(task.await.unwrap().unwrap(), StopReason::Cancelled);
++    assert!(!cursor.calls().iter().any(|call| matches!(
++        call,
++        CursorCall::CreateAgent(..) | CursorCall::CreateRun(..)
++    )));
++    assert_eq!(output.reloads(), vec![id.clone()]);
++    assert!(output.updates().is_empty());
++    // The load shows the recovered older turn, then the aborted prompt as a
++    // cancelled turn that never reached the provider.
++    let messages = fold::replay(journal.clone(), id).await;
++    let texts: Vec<String> = messages
++        .iter()
++        .map(|message| {
++            message
++                .parts
++                .iter()
++                .filter_map(|part| match part {
++                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
++                    _ => None,
++                })
++                .collect()
++        })
++        .collect();
++    assert_eq!(
++        texts,
++        ["old question", "old answer", "must not execute", ""]
++    );
++    assert_eq!(messages[0].id, messages[1].id);
++    assert_eq!(messages[2].id, messages[3].id);
++    assert_eq!(
++        messages[1].stop,
++        Some(agent_fold::domain::model::StopReason::EndTurn)
++    );
++    assert_eq!(
++        messages[3].stop,
++        Some(agent_fold::domain::model::StopReason::Cancelled)
++    );
++}
++
++#[tokio::test]
++async fn actual_load_frames_restore_terminal_outcomes_and_leave_partial_tail_open() {
++    use agent_fold::domain::model::StopReason as FoldStop;
++    for (status, expected) in [
++        (Some(RunStatus::Finished), Some(FoldStop::EndTurn)),
++        (Some(RunStatus::Cancelled), Some(FoldStop::Cancelled)),
++        (
++            Some(RunStatus::Error),
++            Some(FoldStop::Failed {
++                message: "Agent run ended in Error".into(),
++                notice: None,
++            }),
++        ),
++        (None, None),
++    ] {
++        let (service, _, _, journal) = service(None);
++        let id = service.new_session(Path::new(""), vec![]);
++        let run = CursorRunId::new("run");
++        service
++            .journal_silently_for_test(
++                &id,
++                Some(&run),
++                JournalInput::Prompt(vec![ContentBlock::Text(TextContent::new("question"))]),
++            )
++            .await
++            .unwrap();
++        service
++            .journal_silently_for_test(
++                &id,
++                Some(&run),
++                JournalInput::Sse(cursor_cloud_agents_core::testing::raw_record(
++                    CursorEvent::Assistant {
++                        text: "answer".into(),
++                    },
++                )),
++            )
++            .await
++            .unwrap();
++        if let Some(status) = status {
++            service
++                .journal_silently_for_test(
++                    &id,
++                    Some(&run),
++                    JournalInput::Poll(
++                        serde_json::json!({"status":status,"result":"answer"}).to_string(),
++                    ),
++                )
++                .await
++                .unwrap();
++        }
++        let messages = fold::replay(journal.clone(), id.clone()).await;
++        assert_eq!(messages.len(), 2);
++        assert_eq!(messages[0].id, messages[1].id);
++        assert_eq!(messages[1].stop, expected);
++        if expected.is_none() {
++            let continued = fold::replay_with_tail(
++                journal.clone(),
++                id,
++                Some(vec![
++                    CursorEvent::Assistant {
++                        text: "answer".into(),
++                    },
++                    CursorEvent::Assistant {
++                        text: " continued".into(),
++                    },
++                    finished("run"),
++                    CursorEvent::Done,
++                ]),
++            )
++            .await;
++            assert_eq!(continued.len(), 2);
++            assert_eq!(continued[1].stop, Some(FoldStop::EndTurn));
++            assert_eq!(
++                continued[1].parts.first(),
++                Some(&agent_fold::domain::model::MessagePart::Text {
++                    text: "answer continued".into()
++                })
++            );
++        }
++    }
++}
+diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test/fold.rs
+similarity index 94%
+rename from crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs
+rename to crates/agents/cursor_cloud_agents/inbound/src/acp/service_test/fold.rs
+index 1540f00b110..8d56154b4c4 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs
++++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test/fold.rs
+@@ -1,10 +1,11 @@
+ //! Actual served Cursor load frames, folded by the same generic machine as WASM.
+ use super::*;
++use crate::acp::{AcpNotifier, serve_transport};
+ use agent_client_protocol::{Channel, RawJsonRpcMessage, TransportFrame};
+ use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
+ use agent_fold::domain::model::FoldedMessage;
+ use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+-use cursor_cloud_agents_inbound::acp::{AcpNotifier, serve_transport};
++use futures::StreamExt as _;
+ 
+ pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
+     replay_with_tail(journal, id, None).await
+@@ -36,7 +37,7 @@ pub(super) async fn replay_with_runs(
+         notifier.clone(),
+         FixedChooser(None, false),
+         journal,
+-        crate::ports::NoArtifactStore,
++        cursor_cloud_agents_core::ports::NoArtifactStore,
+     ));
+     service.restore_session(id.clone(), Some(CursorAgentId::new("agent")), None);
+     let (agent, mut client) = Channel::duplex();
+@@ -231,18 +232,16 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
+         let cursor = FakeCursor::new();
+         let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
+         let notifier = AcpNotifier::new().with_reload(reload_tx);
+-        let journal =
+-            Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default());
++        let journal = Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default());
+         let service = Arc::new(CursorSessionService::new(
+             cursor.clone(),
+             notifier.clone(),
+             FixedChooser(None, false),
+             journal.clone(),
+-            crate::ports::NoArtifactStore,
++            cursor_cloud_agents_core::ports::NoArtifactStore,
+         ));
+         let id = service.new_session(Path::new(""), vec![]);
+-        service.session(&id).unwrap().state.lock().unwrap().agent =
+-            Some(CursorAgentId::new("agent"));
++        service.set_agent_for_test(&id, CursorAgentId::new("agent"));
+         let late_gate = if late {
+             Some(cursor.script_create_gate())
+         } else {
+@@ -437,30 +436,20 @@ fn conversation_texts(messages: &[FoldedMessage]) -> Vec<String> {
+ 
+ #[tokio::test]
+ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without_stealing_turn() {
+-    let (service, _, _) = service(None);
++    let (service, _, _, journal) = service(None);
+     let id = service.new_session(Path::new(""), vec![]);
+-    let session = service.session(&id).unwrap();
+-    service.ensure_journal(&id, &session).await.unwrap();
+     service
+-        .capture(
++        .journal_silently_for_test(
+             &id,
+-            &session,
+             None,
+             JournalInput::Prompt(vec![ContentBlock::Text(TextContent::new("R2"))]),
+-            Emit::Silent,
+         )
+         .await
+         .unwrap();
+     let r1 = CursorRunId::new("R1");
+     let r2 = CursorRunId::new("R2");
+     service
+-        .capture(
+-            &id,
+-            &session,
+-            Some(&r2),
+-            JournalInput::PromptAccepted(2),
+-            Emit::Silent,
+-        )
++        .journal_silently_for_test(&id, Some(&r2), JournalInput::PromptAccepted(2))
+         .await
+         .unwrap();
+     let opened = CursorEvent::ToolCall(ToolCallEvent {
+@@ -478,17 +467,15 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
+     ];
+     for event in &prefix {
+         service
+-            .capture(
++            .journal_silently_for_test(
+                 &id,
+-                &session,
+                 Some(&r1),
+-                JournalInput::Sse(crate::testing::raw_record(event.clone())),
+-                Emit::Silent,
++                JournalInput::Sse(cursor_cloud_agents_core::testing::raw_record(event.clone())),
+             )
+             .await
+             .unwrap();
+     }
+-    let loaded = replay(service.journal.clone(), id.clone()).await;
++    let loaded = replay(journal.clone(), id.clone()).await;
+     assert_eq!(
+         loaded.len(),
+         2,
+@@ -515,7 +502,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
+         CursorEvent::Done,
+     ]);
+     let messages = replay_with_runs(
+-        service.journal.clone(),
++        journal.clone(),
+         id,
+         Some(vec![
+             (r1, recovered),
+@@ -563,16 +550,16 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
+     let cursor = FakeCursor::new();
+     let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
+     let notifier = AcpNotifier::new().with_reload(reload_tx);
+-    let journal = Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default());
++    let journal = Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default());
+     let service = Arc::new(CursorSessionService::new(
+         cursor.clone(),
+         notifier.clone(),
+         FixedChooser(None, false),
+         journal.clone(),
+-        crate::ports::NoArtifactStore,
++        cursor_cloud_agents_core::ports::NoArtifactStore,
+     ));
+     let id = service.new_session(Path::new(""), vec![]);
+-    service.session(&id).unwrap().state.lock().unwrap().agent = Some(CursorAgentId::new("agent"));
++    service.set_agent_for_test(&id, CursorAgentId::new("agent"));
+     cursor.script_run_listings(vec![RunListing {
+         id: CursorRunId::new("R1"),
+         status: RunStatus::Running,
+diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp/test.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/test.rs
+index d80821000cd..4d95c11972d 100644
+--- a/crates/agents/cursor_cloud_agents/inbound/src/acp/test.rs
++++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/test.rs
+@@ -172,7 +172,7 @@ fn serve_over_channel_with_models(
+             cursor,
+             notifier.clone(),
+             FixedChooser(None, false),
+-            Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++            Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default()),
+             cursor_cloud_agents_core::ports::NoArtifactStore,
+         )
+         .with_default_model(default_model.map(str::to_owned))
+@@ -436,7 +436,7 @@ async fn serve_runs_a_whole_conversation_over_an_in_process_pipe() {
+         cursor,
+         notifier.clone(),
+         FixedChooser(None, false),
+-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
++        Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default()),
+         cursor_cloud_agents_core::ports::NoArtifactStore,
+     ));
+     let serve_task = tokio::spawn(serve(service, notifier, agent_reader, agent_writer));
+diff --git a/crates/agents/cursor_cloud_agents/outbound/src/api.rs b/crates/agents/cursor_cloud_agents/outbound/src/api.rs
+index 12a369050d1..b09a1720f04 100644
+--- a/crates/agents/cursor_cloud_agents/outbound/src/api.rs
++++ b/crates/agents/cursor_cloud_agents/outbound/src/api.rs
+@@ -32,6 +32,7 @@ use crate::api::wire::{
+     McpServerSelection, MeResponse, ModelSelection, PromptBody, PromptImage, RepoSelection,
+ };
+ use cursor_cloud_agents_core::artifact::{ArtifactListing, FetchedArtifact};
++use cursor_cloud_agents_core::event::MAX_SSE_PAYLOAD;
+ use cursor_cloud_agents_core::model::{
+     ConversationLine, ConversationSpeaker, CursorAgentId, CursorModel, CursorRunId, McpServer,
+     ModelChoice, ModelParam, ModelVariant, RepoUrl, RunListing,
+@@ -41,28 +42,6 @@ use cursor_cloud_agents_core::ports::{
+ };
+ use cursor_cloud_agents_core::prompt_image::CursorPromptImage;
+ use futures::Stream;
+-use std::num::NonZeroUsize;
+-
+-/// The largest single SSE record payload this agent will buffer, 16 MiB.
+-///
+-/// A bound is required rather than optional: without one, a stream that never
+-/// sends a blank line grows a buffer until the process dies, which the
+-/// hand-rolled decoder this replaced was quietly vulnerable to.
+-///
+-/// 16 MiB rather than `sse_core`'s 512 KiB default because Cursor's tool
+-/// results embed whole file contents — a `read_file` on a large source file is
+-/// ordinary traffic, not an attack, and a run should not fail for it. The
+-/// largest payload in the recorded corpus is 7.7 KB, so this is far past any
+-/// legitimate one while still bounded. Shared with [`cursor_cloud_agents_core::replay`] so a
+-/// fixture decodes exactly as the wire does; a second limit somewhere else
+-/// would mean the corpus no longer tests what production runs.
+-///
+-/// Typed `NonZeroUsize` so the zero case is a compile error rather than a
+-/// runtime unwrap.
+-pub(crate) const MAX_SSE_PAYLOAD: NonZeroUsize = match NonZeroUsize::new(16 * 1024 * 1024) {
+-    Some(limit) => limit,
+-    None => panic!("the payload limit is a non-zero literal"),
+-};
+ 
+ fn prompt_body(text: &str, images: &[CursorPromptImage]) -> PromptBody {
+     PromptBody {
+diff --git a/crates/agents/cursor_cloud_agents/outbound/src/api/stream.rs b/crates/agents/cursor_cloud_agents/outbound/src/api/stream.rs
+index e65201a29a8..96a5dc9bbb7 100644
+--- a/crates/agents/cursor_cloud_agents/outbound/src/api/stream.rs
++++ b/crates/agents/cursor_cloud_agents/outbound/src/api/stream.rs
+@@ -321,7 +321,7 @@ impl Reader {
+ /// decoder holds a partial record in its own buffers and only whole ones are
+ /// yielded. `recording` taps the bytes before the decoder sees them, so a
+ /// fixture is byte-identical to the wire. `limit` bounds one record's
+-/// payload; see [`crate::api::MAX_SSE_PAYLOAD`].
++/// payload; see [`cursor_cloud_agents_core::event::MAX_SSE_PAYLOAD`].
+ pub(crate) fn records(
+     response: reqwest::Response,
+     facts: ConnectionFacts,
+diff --git a/crates/agents/cursor_cloud_agents/outbound/src/lib.rs b/crates/agents/cursor_cloud_agents/outbound/src/lib.rs
+index cd137e61a5b..ccfd3188c12 100644
+--- a/crates/agents/cursor_cloud_agents/outbound/src/lib.rs
++++ b/crates/agents/cursor_cloud_agents/outbound/src/lib.rs
+@@ -5,8 +5,6 @@
+ 
+ /// Fetches pasted links that turn out to be images.
+ pub mod http_prompt_images;
+-/// Process-local journal for standalone agents and tests.
+-pub mod memory_journal;
+ /// Fenced durable journal for hosted sessions.
+ #[cfg(feature = "postgres")]
+ pub mod postgres_journal;
+diff --git a/crates/agents/cursor_cloud_agents/src/bin/cursor_cloud_agents.rs b/crates/agents/cursor_cloud_agents/src/bin/cursor_cloud_agents.rs
+index ff79deadc98..8e9d415ef82 100644
+--- a/crates/agents/cursor_cloud_agents/src/bin/cursor_cloud_agents.rs
++++ b/crates/agents/cursor_cloud_agents/src/bin/cursor_cloud_agents.rs
+@@ -142,7 +142,7 @@ async fn main() -> ExitCode {
+             client,
+             notifier.clone(),
+             chooser,
+-            Arc::new(cursor_cloud_agents::outbound::memory_journal::MemoryJournal::default()),
++            Arc::new(cursor_cloud_agents::domain::memory_journal::MemoryJournal::default()),
+             cursor_cloud_agents::domain::ports::NoArtifactStore,
+         )
+         .with_default_model(configured_model)

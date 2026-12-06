@@ -25,38 +25,49 @@ use crate::api::email::threads::archived::{
     ArchiveThreadRequest, ArchiveThreadsRequest, ArchiveThreadsResponse,
 };
 use crate::api::{email, health};
-use ::email::inbound;
-use ::email::inbound::axum::api_types::{
-    ApiDraftContactInfo, ApiDraftInput, ApiDraftOutput, ApiPaginatedThreadCursor, ApiSortMethod,
-    ApiThread, CreateDraftRequest as HexCreateDraftRequest,
-    CreateDraftResponse as HexCreateDraftResponse, GetThreadResponse,
-    SendMessageRequest as HexSendMessageRequest, SendMessageResponse as HexSendMessageResponse,
-};
-use ::email::inbound::axum::axum_impls::GetPreviewsCursorParams;
-use ::email::inbound::axum::email_filter_router::{
-    ApiEmailFilter, EmailFilterDeletePushStatus, ListEmailFiltersResponse,
-    UpsertEmailFilterRequest, UpsertEmailFilterResponse,
-};
-use ::email::inbound::axum::list_labels_router::ListLabelsResponse as HexListLabelsResponse;
-use ::email::inbound::axum::thread_labels_router::{
-    UpdateThreadLabelRequest, UpdateThreadLabelsResponse,
-};
-use ::email::inbound::axum::thread_project_router::{
-    UpdateThreadProjectRequest, UpdateThreadProjectResponse,
-};
-use model::response::EmptyResponse;
-use models_email::api::link::SyncStatus;
-use models_email::api::refresh::{BackfillStatus, RefreshEmailEvent};
-use models_email::api::settings::Settings;
-use models_email::email::service;
-use models_email::email::service::address::ContactInfoWithInteraction;
-use models_email::email::service::backfill::BackfillJob;
-use models_email::email::service::link::Link;
-use models_email::email::service::thread::{PreviewView, PreviewViewStandardLabel};
-use models_email::service::label::Label;
-use models_email::service::message::ParsedMessage;
-use models_email::service::thread::ThreadPreviewCursor;
+use ::email_inbound as inbound;
+use ::email_inbound::axum::axum_impls::GetPreviewsCursorParams;
+use ::email_inbound::axum::list_labels_router::ListLabelsResponse as HexListLabelsResponse;
+use email_types::api::link::SyncStatus;
+use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
+use email_types::api::settings::Settings;
+use email_types::email::service;
+use email_types::email::service::address::ContactInfoWithInteraction;
+use email_types::email::service::backfill::BackfillJob;
+use email_types::email::service::link::Link;
+use email_types::email::service::thread::{PreviewView, PreviewViewStandardLabel};
+use email_types::service::label::Label;
+use email_types::service::message::ParsedMessage;
+use email_types::service::thread::ThreadPreviewCursor;
+use shared_types::response::EmptyResponse;
 use utoipa::OpenApi;
+use {
+    ::email_inbound::axum::api_types::ApiDraftContactInfo,
+    ::email_inbound::axum::api_types::ApiDraftInput,
+    ::email_inbound::axum::api_types::ApiDraftOutput,
+    ::email_inbound::axum::api_types::ApiPaginatedThreadCursor,
+    ::email_inbound::axum::api_types::ApiSortMethod, ::email_inbound::axum::api_types::ApiThread,
+    ::email_inbound::axum::api_types::CreateDraftRequest as HexCreateDraftRequest,
+    ::email_inbound::axum::api_types::CreateDraftResponse as HexCreateDraftResponse,
+    ::email_inbound::axum::api_types::GetThreadResponse,
+    ::email_inbound::axum::api_types::SendMessageRequest as HexSendMessageRequest,
+    ::email_inbound::axum::api_types::SendMessageResponse as HexSendMessageResponse,
+};
+use {
+    ::email_inbound::axum::email_filter_router::ApiEmailFilter,
+    ::email_inbound::axum::email_filter_router::EmailFilterDeletePushStatus,
+    ::email_inbound::axum::email_filter_router::ListEmailFiltersResponse,
+    ::email_inbound::axum::email_filter_router::UpsertEmailFilterRequest,
+    ::email_inbound::axum::email_filter_router::UpsertEmailFilterResponse,
+};
+use {
+    ::email_inbound::axum::thread_labels_router::UpdateThreadLabelRequest,
+    ::email_inbound::axum::thread_labels_router::UpdateThreadLabelsResponse,
+};
+use {
+    ::email_inbound::axum::thread_project_router::UpdateThreadProjectRequest,
+    ::email_inbound::axum::thread_project_router::UpdateThreadProjectResponse,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -64,14 +75,17 @@ use utoipa::OpenApi;
         terms_of_service = "https://macro.com/terms",
     ),
     paths(
-        agent_mailbox::inbound::axum_router::get_own_mailbox,
-        agent_mailbox::inbound::axum_router::list_messages,
-        agent_mailbox::inbound::axum_router::read_message,
-        agent_mailbox::inbound::axum_router::list_arrivals,
-        agent_mailbox::inbound::axum_router::send_message,
-        agent_mailbox::inbound::axum_router::reply_to_message,
-        agent_mailbox::inbound::axum_router::cancel_queued,
-        agent_mailbox::inbound::axum_router::send_caps,
+        agent_mailbox_inbound::axum_router::get_own_mailbox,
+        agent_mailbox_inbound::axum_router::list_messages,
+        agent_mailbox_inbound::axum_router::read_message,
+        agent_mailbox_inbound::axum_router::list_arrivals,
+        agent_mailbox_inbound::axum_router::send_message,
+        agent_mailbox_inbound::axum_router::reply_to_message,
+        agent_mailbox_inbound::axum_router::cancel_queued,
+        agent_mailbox_inbound::axum_router::send_caps,
+        agent_mailbox_inbound::axum_router::expect_mail,
+        agent_mailbox_inbound::axum_router::take_snapshot,
+        agent_mailbox_inbound::axum_router::read_snapshot,
         crate::api::calendar_invitations::handler,
         crate::api::calendar_invitations::copy_handler,
         crate::api::calendar_event_forward::handler,
@@ -145,21 +159,27 @@ use utoipa::OpenApi;
     components(
         schemas(
             EmptyResponse,
-            agent_mailbox::wire::AgentMailboxResponse,
-            agent_mailbox::wire::AgentMailboxErrorBody,
-            agent_mailbox::wire::SendAgentMessageRequest,
-            agent_mailbox::wire::ReplyAgentMessageRequest,
-            agent_mailbox::domain::models::MessageList,
-            agent_mailbox::domain::models::MailMessage,
-            agent_mailbox::domain::models::SentMessage,
-            agent_mailbox::domain::models::SendOutcome,
-            agent_mailbox::domain::models::QueuedSend,
-            agent_mailbox::domain::models::SendState,
-            agent_mailbox::domain::models::SendCaps,
-            agent_mailbox::domain::models::CapUse,
-            agent_mailbox::domain::models::QueueUse,
-            agent_mailbox::domain::models::WakeArrivals,
-            agent_mailbox::domain::models::WakeArrival,
+            agent_mailbox_core::wire::AgentMailboxResponse,
+            agent_mailbox_core::wire::AgentMailboxErrorBody,
+            agent_mailbox_core::wire::SendAgentMessageRequest,
+            agent_mailbox_core::wire::ReplyAgentMessageRequest,
+            agent_mailbox_core::wire::ExpectMailRequest,
+            agent_mailbox_core::expectations::MailExpectation,
+            agent_mailbox_core::models::MessageList,
+            agent_mailbox_core::models::MailMessage,
+            agent_mailbox_core::models::SentMessage,
+            agent_mailbox_core::models::SendOutcome,
+            agent_mailbox_core::models::QueuedSend,
+            agent_mailbox_core::models::SendState,
+            agent_mailbox_core::models::SendCaps,
+            agent_mailbox_core::models::CapUse,
+            agent_mailbox_core::models::QueueUse,
+            agent_mailbox_core::models::WakeArrivals,
+            agent_mailbox_core::models::WakeArrival,
+            agent_mailbox_core::wire::CreateMailSnapshotRequest,
+            agent_mailbox_core::wire::MailSnapshotCreated,
+            agent_mailbox_core::snapshots::MailSnapshot,
+            agent_mailbox_core::snapshots::MailSnapshotId,
             // Backfill types
             CancelBackfillParams,
             GetBackfillJobResponse,

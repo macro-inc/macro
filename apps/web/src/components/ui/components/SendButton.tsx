@@ -1,5 +1,5 @@
 import ArrowUp from '@icon/system/bold/arrow-up-bold.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
+import { Spinner } from '@ui/components/Spinner';
 import { children, Show, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
@@ -58,9 +58,7 @@ export function SendButton(props: SendButtonProps) {
     >
       <Show
         when={!local.pending}
-        fallback={
-          <SpinnerIcon class="size-5 shrink-0 animate-spin touch:size-6" />
-        }
+        fallback={<Spinner decorative class="size-5 shrink-0 touch:size-6" />}
       >
         {resolved() ?? (
           <>

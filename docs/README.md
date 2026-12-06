@@ -21,6 +21,9 @@ Email: [frontend architecture](architecture/email.md) and
 [backend composition and boundaries](architecture/email-backend.md), including
 the [private IMAP/SMTP engine](architecture/imap-engine.md) and its [port coverage](design/imap-smtp-port-ledger.md).
 
+Public events (webhooks, live streams, SDK): [event streams](architecture/event-streams.md)
+and the [access model](../crates/platform/events/event_access/ACCESS_MODEL.md).
+
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
 Macro computers: [architecture](architecture/macro-computers.md), the
@@ -29,7 +32,8 @@ Macro computers: [architecture](architecture/macro-computers.md), the
 [teammate Home Manager](architecture/teammate-home-manager.md), the
 [Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
 [agent teammates on production](runbooks/agent-teammates-prod.md) with its
-[launch checklist](runbooks/teammates-prod-launch.md).
+[launch checklist](runbooks/teammates-prod-launch.md), and the
+[`teammates_admin` operator guide](runbooks/teammates-admin.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).

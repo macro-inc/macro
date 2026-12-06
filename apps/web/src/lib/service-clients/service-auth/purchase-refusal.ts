@@ -49,6 +49,8 @@ export async function readPurchaseRefusal(
     .with(PurchaseRefusalCode.team_on_trial, () => 'TEAM_ON_TRIAL')
     .with(PurchaseRefusalCode.no_room, () => 'NO_ROOM')
     .with(PurchaseRefusalCode.invite_in_progress, () => 'INVITE_IN_PROGRESS')
+    // A removal's refusal, shown by its message; no purchase answers it.
+    .with(PurchaseRefusalCode.computer_busy, () => undefined)
     // A code a newer server adds is left to the caller's own reading.
     .exhaustive(() => undefined);
   if (!code) return undefined;

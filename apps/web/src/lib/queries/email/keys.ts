@@ -6,6 +6,9 @@ export const emailKeys = createQueryKeys('email', {
   draftReplySettings: (userId: string | undefined) => ({ queryKey: [userId] }),
   draftReplyOrigins: (threadId: string) => ({ queryKey: [threadId] }),
   settingsOperations: (linkId: string) => ({ queryKey: [linkId] }),
+  imapSettings: (userId: string | undefined, linkId: string) => ({
+    queryKey: [userId, linkId],
+  }),
   threadOperations: (threadId: string) => ({ queryKey: [threadId] }),
   messageOperation: (messageId: string) => ({ queryKey: [messageId] }),
   labels: null,

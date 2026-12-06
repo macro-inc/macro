@@ -91,7 +91,7 @@ function FormShareDialog(props: ManagedDialogProps & { formId: string }) {
   return (
     <Show when={input()}>
       {(current) => (
-        <Suspense>
+        <Suspense fallback={null}>
           <ShareModal
             {...current()}
             open={props.open}

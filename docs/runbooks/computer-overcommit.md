@@ -51,19 +51,19 @@ are admitted like starts.
 ## Change a live host
 
 Edit the host through the control plane
-([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md)). An edit
+([`teammates_admin hosts`](teammates-admin.md#hosts)). An edit
 reads the host, changes only the flags given, asks for the host's name, and
 is refused if the host changed since it was read. Incoherent settings
 (watermarks must rise, ratios and durations be positive) are refused:
 
 ```bash
 # Admit more awake memory on one host.
-teammates_admin hosts edit fc-host-1 --ram-allocation-percent 500
+teammates_admin --env <env> hosts edit fc-host-1 --ram-allocation-percent 500
 # Hibernate earlier and stop admitting sooner.
-teammates_admin hosts edit fc-host-1 \
+teammates_admin --env <env> hosts edit fc-host-1 \
   --memory-low-watermark-percent 65 --memory-high-watermark-percent 75
 # Stop new purchases landing on a host (computers on it keep running).
-teammates_admin hosts edit fc-host-1 --admitting false
+teammates_admin --env <env> hosts edit fc-host-1 --admitting false
 ```
 
 - Admission reads the row on every start: watermark and freshness changes
@@ -100,7 +100,8 @@ teammates_admin hosts edit fc-host-1 --admitting false
   message, with `computer.wake_audience`), `computer.wake_for_event` (per
   teammate wake, with `cause`, `coalesced` and `outcome`) and
   `computer.next_wake.record` in agent_harness_service.
-- Which computers sleep: `SELECT id, hibernated_at, wake_requested_at,
-  next_wake_at FROM hosted_runtime WHERE host_id = '<id>' AND hibernated_at
-  IS NOT NULL;`. A `next_wake_at` within 10 minutes keeps a computer awake. A
+- Which computers sleep: `teammates_admin --env <env> computers list --host
+  <id> --hibernated true`. Their wake times are on the row (`SELECT id,
+  wake_requested_at, next_wake_at FROM hosted_runtime WHERE id = ANY(...)`):
+  a `next_wake_at` within 10 minutes keeps a computer awake, and a
   `wake_requested_at` that stays set means the host has had no room since.
