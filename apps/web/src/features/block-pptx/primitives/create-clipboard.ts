@@ -241,11 +241,22 @@ export function createClipboard(options: ClipboardOptions) {
     }
   }
 
+  /**
+   * Paste from the touch text bar: only the clipboard's plain text, into
+   * the text being edited. Copied slides or shapes never paste from there.
+   */
+  async function pasteText() {
+    if (!editor.editing()) return;
+    const text = await navigator.clipboard.readText();
+    if (text) await editor.typeText(text);
+  }
+
   return {
     copy,
     cut,
     pasteEvent,
     pasteCommand,
+    pasteText,
     /** Whether this tab holds something to paste. */
     hasClip: () => !!current,
   };

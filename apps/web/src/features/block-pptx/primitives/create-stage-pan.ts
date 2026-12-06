@@ -69,6 +69,12 @@ export interface StageTouch {
   zoomAt: (factor: number, x: number, y: number) => void;
   /** Fits the slide to the stage. */
   fit: () => void;
+  /**
+   * A finger held still on the stage's content: returns true when it took the
+   * press (a word selected in the text being edited), so the stage's own
+   * long press (its menu) is cancelled.
+   */
+  holdText: (e: PointerEvent) => boolean;
   /** After a pinch: a slide pinched smaller than the stage fits again. */
   settle: () => void;
   /** Turns to the next (1) or previous (-1) slide. */
@@ -97,7 +103,8 @@ export function createStagePan(options: {
   // pinch, and the stage is told the first finger's press is cancelled.
 
   const fingers = new Map<number, Finger>();
-  let gesture: 'pinch' | 'pan' | 'swipe' | 'stage' | 'pending' | null = null;
+  let gesture: 'pinch' | 'pan' | 'swipe' | 'stage' | 'pending' | 'held' | null =
+    null;
   let longPress: ReturnType<typeof setTimeout> | undefined;
   let lastTap: { time: number; x: number; y: number } | null = null;
   /** Events this primitive dispatched, which its listeners let through. */
@@ -168,17 +175,40 @@ export function createStagePan(options: {
     if (fingers.size > 2) return true;
     if (touch.onContent(e)) {
       gesture = 'stage';
+      const down = e;
+      longPress = setTimeout(() => {
+        longPress = undefined;
+        const moved = Math.hypot(
+          finger.x - finger.startX,
+          finger.y - finger.startY
+        );
+        if (gesture !== 'stage' || moved >= TOUCH_SLOP) return;
+        if (!touch.holdText(down)) return;
+        // The press is the word's now: the stage forgets it (and its menu).
+        replay('pointercancel', finger);
+        gesture = 'held';
+      }, LONG_PRESS_MS);
       return false;
     }
     gesture = 'pending';
     longPress = setTimeout(() => {
       longPress = undefined;
       if (gesture !== 'pending') return;
-      // Still and held: the stage's own long press (the slide's menu, not
-      // the menu of whatever was right-clicked before).
-      gesture = 'stage';
+      // Still and held: the slide's menu, not the menu of whatever was
+      // right-clicked before. It opens now, as a right-click would: a
+      // replayed press would start the menu's own, second hold timer.
+      gesture = 'held';
       touch.holdCanvas();
-      replay('pointerdown', finger);
+      finger.target.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: finger.x,
+          clientY: finger.y,
+          button: 2,
+        })
+      );
     }, LONG_PRESS_MS);
     return true;
   };
@@ -186,11 +216,21 @@ export function createStagePan(options: {
   const touchMove = (e: PointerEvent, touch: StageTouch) => {
     const finger = fingers.get(e.pointerId);
     if (!finger) return false;
+    if (gesture === 'held') return true;
     const before = spread();
     const dx = e.clientX - finger.x;
     const dy = e.clientY - finger.y;
     finger.x = e.clientX;
     finger.y = e.clientY;
+    // A finger on content that moved past the slop is dragging, not holding,
+    // even if it comes back before the hold would fire.
+    if (
+      gesture === 'stage' &&
+      longPress &&
+      Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >=
+        TOUCH_SLOP
+    )
+      stopLongPress();
     if (gesture === 'pinch') {
       const after = spread();
       // Zoom about where the fingers were, then follow them.
@@ -221,6 +261,7 @@ export function createStagePan(options: {
     fingers.delete(e.pointerId);
     const cancelled = e.type === 'pointercancel';
     const was = gesture;
+    if (was === 'stage' || was === 'held') stopLongPress();
     if (was === 'pending') {
       stopLongPress();
       if (!cancelled) {
@@ -369,6 +410,7 @@ export function createStagePan(options: {
     document.addEventListener('keyup', onKeyUp, capture);
     window.addEventListener('blur', release);
     onCleanup(() => {
+      stopLongPress();
       host.removeEventListener('pointerdown', onPointerDown, capture);
       host.removeEventListener('pointermove', onPointerMove, capture);
       host.removeEventListener('pointerup', onPointerEnd, capture);

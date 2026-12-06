@@ -1288,6 +1288,11 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
+  On touch, a double tap edits with the word selected, a finger held on the
+  text being edited selects the word there, a selection shows knobs at its
+  ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
+  it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
+  opened by touch while small on screen is zoomed in on.
 - **Tables**: press a table that isn't selected and drag to move it, or
   release without dragging to type in the clicked cell in place (same
   caret); Tab and

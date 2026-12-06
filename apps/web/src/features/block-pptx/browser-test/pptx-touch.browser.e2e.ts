@@ -206,3 +206,139 @@ test('pinching and swiping on the slide keep the selection; a long press opens t
     page.getByRole('menuitem', { name: 'Format background…' })
   ).toBeVisible();
 });
+
+test('text on touch: a double tap or a held finger selects a word, with knobs and a bar', async ({
+  context,
+}) => {
+  const { page, cdp } = await tablet(context);
+  const t = await title(page);
+  const at = await screen(page, t.x + t.w / 2, t.y + t.h / 2);
+  // A tap selects the box; a double tap edits it, selecting the word.
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(150);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection-end-start')).toBeVisible();
+  await expect(page.getByTestId('pptx-text-touch-bar')).toBeVisible();
+  const first = (await page
+    .getByTestId('pptx-selection-end-end')
+    .boundingBox())!;
+
+  // A finger held on another word, near the end of the title, selects it.
+  const later = await screen(page, t.x + t.w * 0.75, t.y + t.h / 2);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: later.x, y: later.y }],
+  });
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId('pptx-selection-end-end').boundingBox())!.x
+    )
+    .toBeGreaterThan(first.x + 10);
+  // No menu: the press was the word's.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // The start knob dragged back to the box's start grows the selection.
+  const knob = (await page
+    .getByTestId('pptx-selection-end-start')
+    .locator('circle')
+    .last()
+    .boundingBox())!;
+  const from = { x: knob.x + knob.width / 2, y: knob.y + knob.height / 2 };
+  const boxStart = await screen(page, t.x + 4, t.y + t.h / 2);
+  // Rested on the knob first: a held knob is dragged, not a word press.
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [from],
+  });
+  await page.waitForTimeout(600);
+  for (let i = 1; i <= 10; i++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { x: from.x + ((boxStart.x - from.x) * i) / 10, y: from.y },
+      ],
+    });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId('pptx-selection-end-start').boundingBox())!.x
+    )
+    .toBeLessThan(first.x - 40);
+
+  // Select all from the bar selects the whole title and keeps the editing:
+  // from a word in the middle, both ends move out.
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: at.x, y: at.y }],
+  });
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  // The middle word is selected again: its end is where it was first.
+  await expect
+    .poll(async () =>
+      Math.abs(
+        (await page.getByTestId('pptx-selection-end-end').boundingBox())!.x -
+          first.x
+      )
+    )
+    .toBeLessThan(5);
+  const startBefore = (await page
+    .getByTestId('pptx-selection-end-start')
+    .boundingBox())!.x;
+  const endBefore = (await page
+    .getByTestId('pptx-selection-end-end')
+    .boundingBox())!.x;
+  await page
+    .getByTestId('pptx-text-touch-bar')
+    .getByRole('button', { name: 'Select all' })
+    .tap();
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId('pptx-selection-end-end').boundingBox())!.x
+    )
+    .toBeGreaterThan(endBefore + 10);
+  expect(
+    (await page.getByTestId('pptx-selection-end-start').boundingBox())!.x
+  ).toBeLessThan(startBefore - 10);
+  await expect(page.getByTestId('pptx-text-touch-bar')).toBeVisible();
+});
+
+test('editing text by touch on a narrow stage zooms in on the box', async ({
+  context,
+}) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(`/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0`);
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const before = (await page.getByTestId('pptx-stage').boundingBox())!;
+  const t = await title(page);
+  const at = await screen(page, t.x + t.w / 2, t.y + t.h / 2);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(150);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect
+    .poll(
+      async () => (await page.getByTestId('pptx-stage').boundingBox())!.width
+    )
+    .toBeGreaterThan(before.width * 1.5);
+  // The box is in view.
+  await expect(page.getByTestId('pptx-selection-end-start')).toBeInViewport();
+  // The keyboard (a shorter window) keeps the selection in view.
+  await page.setViewportSize({ width: 393, height: 420 });
+  await expect(page.getByTestId('pptx-selection-end-end')).toBeInViewport();
+});
