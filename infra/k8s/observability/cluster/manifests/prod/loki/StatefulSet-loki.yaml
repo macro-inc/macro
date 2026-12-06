@@ -22,7 +22,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 4aadd5571bde42a7845cc42f1a1b3755300fd55b6a6e19e366047e4c60619639
+        checksum/config: 8d28af6838874105f191330a004d2de26bdca579c186d3e792cea4aee67d9562
         kubectl.kubernetes.io/default-container: loki
         storage/size: 10Gi
       labels:
@@ -50,7 +50,7 @@ spec:
             - -target=all
           env:
             - name: GOMEMLIMIT
-              value: 1740MiB
+              value: 3481MiB
             - name: GOGC
               value: "80"
             - name: POD_IP
@@ -89,10 +89,10 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 2Gi
+              memory: 4Gi
             requests:
               cpu: 100m
-              memory: 1Gi
+              memory: 2Gi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

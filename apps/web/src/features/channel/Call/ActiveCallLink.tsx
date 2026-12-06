@@ -66,7 +66,7 @@ export function ActiveCallLink(props: {
   menuItem?: boolean;
 }) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <ActiveCallLinkContent
         compact={props.compact}
         menuItem={props.menuItem}

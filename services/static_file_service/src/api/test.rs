@@ -26,13 +26,13 @@ fn service() -> Router {
         .behavior_version(BehaviorVersion::latest())
         .region(Region::new("us-east-1"))
         .build();
-    service_with(aws, macro_authorization::NoUserApiKeyAuthorizer)
+    service_with(aws, macro_authorization_core::ports::NoUserApiKeyAuthorizer)
 }
 
 /// The real router over `aws`, with `user_api_keys` deciding user API keys.
 fn service_with(
     aws: macro_aws_config::SdkConfig,
-    user_api_keys: impl macro_authorization::UserApiKeyAuthorizer,
+    user_api_keys: impl macro_authorization_core::ports::UserApiKeyAuthorizer,
 ) -> Router {
     let jwt = JwtValidationArgs::testing_macro_token("fixture", PUBLIC);
     let config = Config {
@@ -43,7 +43,7 @@ fn service_with(
         ),
         static_storage_bucket: StaticStorageBucket::new_testing("bucket"),
         internal_api_key: InternalApiKey::Comptime("internal"),
-        database_url: database_env_vars::DatabaseUrl::Comptime("postgres://unused"),
+        database_url: datastore_env_vars::DatabaseUrl::Comptime("postgres://unused"),
     };
     let state = AppState {
         metadata_client: DynamodbClient::new(&aws, "files".to_owned()),
@@ -60,7 +60,7 @@ fn service_with(
                 api_key: "internal".to_owned(),
                 default_user_id: Some(MACRO_INTERNAL_USER_ID.to_owned()),
             },
-            macro_authorization::NoBotAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
             user_api_keys,
         ))),
     };
@@ -80,6 +80,7 @@ fn credential(scope: Option<&str>) -> String {
         agent_correlation_id: Some(uuid::Uuid::from_u128(1)),
         agent_session_id: None,
         routine_id: None,
+        routine_run: None,
         agent_scope: scope.map(str::to_owned),
     })
     .unwrap()
@@ -215,8 +216,8 @@ async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(po
         )))
         .build();
     let keys = || {
-        macro_authorization::PgUserApiKeyAuthorizer::new(
-            macro_authorization::PgUserApiKeyAuthorizationRepo::new(pool.clone()),
+        macro_authorization_outbound::PgUserApiKeyAuthorizer::new(
+            macro_authorization_outbound::PgUserApiKeyAuthorizationRepo::new(pool.clone()),
         )
     };
 
@@ -230,4 +231,27 @@ async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(po
 
     let (status, _) = presign(service_with(aws, keys()), "mak_nobody").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// Every request runs inside the shared request-id and tracing layer, which
+/// adopts a caller's `traceparent`: an upload joins the caller's trace.
+#[tokio::test]
+async fn a_request_runs_in_the_request_id_and_tracing_layer() {
+    let response = service()
+        .oneshot(
+            Request::builder()
+                .uri("/api/health")
+                .header(
+                    "traceparent",
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        response.headers().contains_key("x-request-id"),
+        "no x-request-id: the tracing layer is not on the router"
+    );
 }

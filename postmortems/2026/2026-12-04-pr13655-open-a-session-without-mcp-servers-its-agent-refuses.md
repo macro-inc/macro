@@ -4,17 +4,17 @@ title: "fix(agent_session): open a session without MCP servers its agent refuses
 date: 2026-12-04
 area: "agent_session"
 crates:
-  - "agent_session"
-  - "agent_inmem"
+  - "agent_session_core"
+  - "agent_inmem_core"
 paths:
-  - "crates/agent_inmem/src/domain/agent.rs"
-  - "crates/agent_session/AGENTS.md"
-  - "crates/agent_session/src/domain/connection/test.rs"
-  - "crates/agent_session/src/domain/service/test.rs"
-  - "crates/agent_session/src/domain/session/actors.rs"
-  - "crates/agent_session/src/domain/session/session.rs"
-  - "crates/agent_session/src/domain/session/tests.rs"
-  - "crates/agent_session/src/domain/session/types.rs"
+  - "crates/ai/sessions/agent_inmem/core/src/agent.rs"
+  - "crates/ai/sessions/agent_session/AGENTS.md"
+  - "crates/ai/sessions/agent_session/core/src/connection/test.rs"
+  - "crates/ai/sessions/agent_session/core/src/service/test.rs"
+  - "crates/ai/sessions/agent_session/core/src/session/actors.rs"
+  - "crates/ai/sessions/agent_session/core/src/session/session.rs"
+  - "crates/ai/sessions/agent_session/core/src/session/tests.rs"
+  - "crates/ai/sessions/agent_session/core/src/session/types.rs"
 severity: user-facing
 source: written
 ---
@@ -73,7 +73,7 @@ HTTP MCP, a reload that offers the servers again, and which servers the session
 has after an opening or refresh the agent took or refused. `service/test.rs`
 checks on the actor that the tools of the servers a later opening hands over
 are listed, after the user changed them before and while it was out. The
-`crates/agent_session/AGENTS.md` note records the retry.
+`crates/ai/sessions/agent_session/AGENTS.md` note records the retry.
 
 ## Prior art
 

@@ -246,7 +246,7 @@ export function TaskGridLayout(props: LayoutProps) {
           </Show>
         </Entity.Slot>
       </Entity.Layout>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

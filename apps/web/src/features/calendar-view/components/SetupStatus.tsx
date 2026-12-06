@@ -41,6 +41,7 @@ const SETUP_MESSAGES = {
 
 function isWorkingCalendar(link: EmailLink) {
   return (
+    link.provider !== 'IMAP' &&
     link.is_sync_active &&
     !link.calendar_disabled &&
     !link.needs_calendar_permission &&
@@ -73,7 +74,7 @@ function useCalendarSetup(props: SetupProps) {
   const ownLinks = () =>
     linksQuery.isSuccess
       ? (linksQuery.data?.links ?? []).filter(
-          (link) => link.macro_id === userId()
+          (link) => link.macro_id === userId() && link.provider !== 'IMAP'
         )
       : [];
 

@@ -131,8 +131,29 @@ test.describe('the Team out of office teammate picker', () => {
     const selectAll = page.getByRole('button', { name: 'Select all' });
     const reset = page.getByRole('button', { name: 'Reset' });
 
-    await configure(page).click();
+    await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
+    await page.clock.install({ time: new Date('2030-01-02T15:00:00Z') });
+    await page.clock.pauseAt(new Date('2030-01-02T15:01:00Z'));
+    await configure(page).focus();
+    await page.keyboard.press('Enter');
     await expect(search).toBeFocused();
+    await page.clock.runFor(16); // Position the popover.
+    await expect(search).toBeInViewport();
+    await page.keyboard.press('Shift+Tab');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    // Focus stays on the action when the selector's delayed autofocus would run.
+    await page.clock.runFor(200);
+    await expect(selectAll).toBeFocused();
+    await page.clock.resume();
+    await page.keyboard.press('Enter');
+    await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
+    await page.keyboard.press('Tab');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
+
+    await search.focus();
     await selectAll.click();
     await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
     // The search keeps focus, as it does when a row is picked.
@@ -142,19 +163,6 @@ test.describe('the Team out of office teammate picker', () => {
     await reset.click();
     await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
     expect(await savedChoice(page)).toBeUndefined();
-
-    // From the keyboard: Shift+Tab leaves the search for the actions, and
-    // Enter on Select all chooses everyone.
-    await search.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
-    await expect(selectAll).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
-    await page.keyboard.press('Tab');
-    await expect(reset).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(shown(page)).toHaveText(FIRST_FIVE.join(' '));
   });
 
   test('Configure opens on the search, so typing at once searches and chooses no one', async ({

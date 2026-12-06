@@ -36,7 +36,7 @@ import {
   useSearchSoupQuery,
   validateSearchServiceText,
 } from '@queries/soup/search';
-import { Button, cn, EmptyStatePanel, Layer } from '@ui';
+import { Button, cn, EmptyStatePanel, MenuLayer } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -836,7 +836,7 @@ function CalendarSearchControl(props: {
         </Popover.Anchor>
       </div>
       <Popover.Portal>
-        <Layer depth={3}>
+        <MenuLayer>
           {/* While the popup is hidden, clicks must reach the header under it:
               Kobalte sets `pointer-events: auto` inline on the content (only
               `!` beats it) and wraps it in a positioner of the same size. */}
@@ -911,7 +911,7 @@ function CalendarSearchControl(props: {
               </div>
             </Popover.Content>
           </div>
-        </Layer>
+        </MenuLayer>
       </Popover.Portal>
     </Popover>
   );

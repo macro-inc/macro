@@ -4,6 +4,7 @@ import {
 } from '@components/app/side-panel';
 import { EntityMetadataRow } from '@components/app/side-panel/EntityMetadata';
 import type { GithubPullRequestWithDetails } from '@queries/storage/github-pull-requests';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { PrAgentSessionsSection } from './PrAgentSessionsSection';
 import { PrLinkedWorkSection } from './PrLinkedWorkSection';
@@ -15,7 +16,10 @@ export function PrSidePanelSections(props: {
   return (
     <>
       <SidePanel.Footer>
-        <Show when={props.enrichment} fallback={<SidePanel.Loading />}>
+        <Show
+          when={props.enrichment}
+          fallback={<Skeleton.Section label="Loading details" count={2} />}
+        >
           {(pr) => (
             <div class="flex flex-col gap-1">
               <Show when={pr().authorLogin}>

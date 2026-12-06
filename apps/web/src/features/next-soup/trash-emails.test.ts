@@ -58,7 +58,11 @@ vi.mock('@queries/client', () => ({
 }));
 vi.mock('@queries/email/mailbox-state', () => ({
   emailFolderWritesQueued: () => operationMocks.queues,
-  emailTrashRestorePoint: () => ({ threads: new Map(), trashes: [] }),
+  emailTrashRestorePoint: () => ({
+    threads: new Map(),
+    listed: new Set(),
+    trashes: [],
+  }),
   showEmailUndo: () => () => {},
   // The cache queues every request as it is made, so dispatch is immediate.
   setEmailMailboxFolderStates: (
@@ -354,7 +358,9 @@ describe('trashEmails', () => {
     const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
     // The trash is in the queue; then the cache pauses before Undo.
     operationMocks.queues = false;
-    await handle.undo();
+    const onQueuedRestore = vi.fn<(settled: Promise<boolean>) => void>();
+    await handle.undo({ onQueuedRestore });
+    await expect(onQueuedRestore.mock.calls[0][0]).resolves.toBe(false);
     answerTrash();
     await handle.done;
 

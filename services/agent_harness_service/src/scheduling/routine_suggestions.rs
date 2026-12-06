@@ -3,19 +3,24 @@
 
 use std::sync::Arc;
 
-use agent::structured_output::{CompletionThinking, DynamicSchema};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
-use crm::domain::auth::CrmMemberAccess;
+use agent_loop::structured_output::{CompletionThinking, DynamicSchema};
+use crm_core::auth::CrmMemberAccess;
 use email_service_client::EmailServiceClient;
 use email_service_client::get_recent_inbox_messages::{InboxWindow, RecentMailFolder};
-use entity_access::domain::ports::AccessRepository;
+use email_types::email::service::message::{
+    RecentInboxMessage, RecentInboxMessagesResponse, UnreadableMailboxReason,
+};
+use entity_access_core::ports::AccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::email::service::message::RecentInboxMessage;
-use scheduled_action::domain::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
+use scheduled_action_core::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
 use uuid::Uuid;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
 use crate::routine_sessions::RoutineConnectedApps;
-use connectors::{ConnectionManagementService, McpConnectionsService};
+use {
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
 
 /// Snippet length suggestions read: past the provider's preview, from the
 /// body.
@@ -46,7 +51,7 @@ where
             .email
             .get_recent_inbox_messages_with_snippets(user.as_ref(), limit, Some(SNIPPET_CHARS))
             .await?;
-        Ok(response.messages.into_iter().map(inbox_message).collect())
+        Ok(inbox_messages(response))
     }
 
     async fn inbox_window(
@@ -98,8 +103,41 @@ impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
             snippet_chars: SNIPPET_CHARS,
         };
         let response = self.email.get_inbox_window(user.as_ref(), window).await?;
-        Ok(response.messages.into_iter().map(inbox_message).collect())
+        Ok(inbox_messages(response))
     }
+}
+
+/// Preserve best-effort messages while recording why their context is partial.
+#[tracing::instrument(
+    name = "routine_suggestions.mail_context",
+    skip_all,
+    fields(
+        unreadable_mailbox_count,
+        unsupported_mailbox_count,
+        provider_error_mailbox_count
+    )
+)]
+fn inbox_messages(response: RecentInboxMessagesResponse) -> Vec<InboxMessage> {
+    let mut unsupported = 0i64;
+    let mut provider_error = 0i64;
+    for mailbox in &response.unreadable_mailboxes {
+        match mailbox.reason {
+            UnreadableMailboxReason::Unsupported => unsupported += 1,
+            UnreadableMailboxReason::ProviderError => provider_error += 1,
+        }
+    }
+    let span = tracing::Span::current();
+    span.record("unreadable_mailbox_count", unsupported + provider_error);
+    span.record("unsupported_mailbox_count", unsupported);
+    span.record("provider_error_mailbox_count", provider_error);
+    if provider_error > 0 {
+        tracing::warn!(
+            reason = ?UnreadableMailboxReason::ProviderError,
+            count = provider_error,
+            "routine suggestions use partial recent-mail context"
+        );
+    }
+    response.messages.into_iter().map(inbox_message).collect()
 }
 
 fn inbox_message(message: RecentInboxMessage) -> InboxMessage {
@@ -136,10 +174,10 @@ impl WorkModel for RouterWorkModel {
         prompt: String,
         schema: serde_json::Value,
     ) -> anyhow::Result<serde_json::Value> {
-        agent::structured_output::dynamic_structured_completion_thinking(
+        agent_loop::structured_output::dynamic_structured_completion_thinking(
             model,
             WORK_SYSTEM,
-            vec![agent::Message::user(prompt)],
+            vec![agent_loop::Message::user(prompt)],
             DynamicSchema {
                 schema,
                 name: "work_list".to_owned(),

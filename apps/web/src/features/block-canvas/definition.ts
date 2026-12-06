@@ -10,6 +10,7 @@ import { catchToResult } from '@core/util/result';
 import { fetchFileDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { makeFileFromBlob } from '@service-storage/util/makeFileFromBlob';
 import { err, ok } from 'neverthrow';
+import { CanvasSkeleton } from './component/CanvasSkeleton';
 import type { CanvasFile } from './core/document-format';
 import { loadCanvasDocument } from './queries/document';
 
@@ -17,6 +18,7 @@ export const definition = defineBlock({
   name: 'canvas',
   description: 'edit canvas',
   component: lazy(() => import('./component/Block')),
+  loading: CanvasSkeleton,
   accepted: {
     canvas: 'application/x-macro-canvas',
   },

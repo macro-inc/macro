@@ -229,6 +229,19 @@ function dismiss(toastId: number) {
   toaster.dismiss(toastId);
 }
 
+/**
+ * Toasts the user closed that may still be playing their exit animation. The
+ * toaster keeps a closing toast until the animation ends, so a region that
+ * remounts first would show it again.
+ */
+const closedByUser = new Set<number>();
+
+/** Drop the toasts the user closed; called when a toast region unmounts. */
+export function forgetClosedToasts(): void {
+  for (const toastId of closedByUser) dismiss(toastId);
+  closedByUser.clear();
+}
+
 // Tell users that an action has failed, because of us
 function failure(
   message: string,
@@ -381,6 +394,10 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
     showDismiss() &&
     (!hasActions() || props.dismissStyle === 'icon') &&
     !isMobile();
+  const dismissByUser = () => {
+    closedByUser.add(props.toastId);
+    props.onUserDismiss?.();
+  };
   const [height, setHeight] = createSignal<number>();
   let surface!: HTMLDivElement;
 
@@ -413,9 +430,9 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
       style={{ '--toast-height': height() ? `${height()}px` : undefined }}
       persistent={props.persistent}
       duration={props.duration ?? 4500}
-      onSwipeEnd={() => props.onUserDismiss?.()}
+      onSwipeEnd={dismissByUser}
       onEscapeKeyDown={(event) => {
-        if (!event.defaultPrevented) props.onUserDismiss?.();
+        if (!event.defaultPrevented) dismissByUser();
       }}
     >
       <div ref={surface} class="macro-toast-surface">
@@ -474,7 +491,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                         actions={actions()}
                         showDismiss={showDismissAction()}
                         dismissLabel={dismissLabel()}
-                        onDismiss={props.onUserDismiss}
+                        onDismiss={dismissByUser}
                       />
                     </div>
                   </Show>
@@ -492,7 +509,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                       actions={actions()}
                       showDismiss={showDismissAction()}
                       dismissLabel={dismissLabel()}
-                      onDismiss={props.onUserDismiss}
+                      onDismiss={dismissByUser}
                     />
                   </div>
                 </Show>
@@ -508,7 +525,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                       actions={actions()}
                       showDismiss={showDismissAction()}
                       dismissLabel={dismissLabel()}
-                      onDismiss={props.onUserDismiss}
+                      onDismiss={dismissByUser}
                     />
                   </div>
                 </Show>
@@ -525,7 +542,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                 'absolute right-2 z-10',
                 singleRow() ? 'top-1/2 -translate-y-1/2' : 'top-2'
               )}
-              onClick={() => props.onUserDismiss?.()}
+              onClick={dismissByUser}
               onMouseDown={keepKeyboard}
             >
               <XIcon class="size-4" />

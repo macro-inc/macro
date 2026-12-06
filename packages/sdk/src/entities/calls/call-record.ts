@@ -383,6 +383,32 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   }
 
   /**
+   * Read the saved link, team, and channel sharing policy; requires ownership.
+   * Deleting a message that shared this call does not revoke its channel grant.
+   *
+   * @readonly
+   */
+  async sharePermissions() {
+    const policy = unwrap(
+      await this.client.storage.getCallSharePermissions({
+        path: { call_id: this.id },
+      }),
+    );
+    return {
+      owner: User.byId(this.client, policy.owner),
+      linkShare: policy.linkShare ?? undefined,
+      linkShareAccessLevel: policy.linkShareAccessLevel ?? undefined,
+      teamShareAccessLevel: policy.teamShareAccessLevel ?? undefined,
+      channelSharePermissions: (policy.channelSharePermissions ?? []).map(
+        (grant) => ({
+          channel: Channel.byId(this.client, grant.channel_id),
+          accessLevel: grant.access_level,
+        }),
+      ),
+    };
+  }
+
+  /**
    * Change who can open the call: the link share and its access level, and
    * channel grants. Omitted fields are left as they are; requires edit access
    * (channel membership). `teamShareAccessLevel` only accepts `view` or `null`,
