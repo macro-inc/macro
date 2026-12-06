@@ -76,7 +76,13 @@ pub async fn ws_handler(
 /// Should create a new connection in the connection manager,
 /// and spawn tasks for both forwarding of messages, and reading incoming messages from the client.
 /// If any part of forwarding or reading fails, then the connection should be removed from the connection manager.
-#[tracing::instrument(skip(socket, ctx, config, macro_user_id, user_context), fields(user_id=?macro_user_id))]
+///
+/// The span names the socket by its connection id, not its user: a user id is
+/// an email, and an error report made in this span captures its fields.
+#[tracing::instrument(
+    skip(socket, ctx, config, macro_user_id, user_context),
+    fields(connection.id = tracing::field::Empty)
+)]
 async fn handle_websocket_connection(
     socket: WebSocket,
     ctx: ApiContext,
@@ -88,6 +94,7 @@ async fn handle_websocket_connection(
     let (sink, stream) = socket.split();
     let (sender, receiver) = tokio::sync::mpsc::channel::<OutgoingMessage>(100);
     let connection_id = uuid::Uuid::new_v4().to_string();
+    tracing::Span::current().record("connection.id", connection_id.as_str());
 
     // Create guard that records last online time when websocket connection closes
     let last_online_guard = ctx.last_online_worker.new_guard(macro_user_id.clone());
@@ -168,7 +175,6 @@ async fn handle_websocket_connection(
             tracing::error!(
                 error=?e,
                 connection_id=?connection_id,
-                user_id=?user_context.user_id,
                 "failed to remove connection after websocket connection closed"
             );
         })
