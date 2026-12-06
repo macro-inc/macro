@@ -125,7 +125,9 @@ export function DesktopComposerFields(props: {
     ) : (
       <ComposerSummary
         name="date"
-        disabled={model.formIsDisabled()}
+        disabled={
+          model.fieldIsDisabled('start') && model.fieldIsDisabled('end')
+        }
         title={dateTitle()}
         detail={dateDetail()}
         onOpen={() => openGroup('date')}
