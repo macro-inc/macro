@@ -161,7 +161,9 @@ describe('keyed translation blocks', () => {
   it('offers a different language or script, never unknown or related languages', () => {
     expect(shouldOfferTranslation('fr', 'en')).toBe(true);
     expect(shouldOfferTranslation('en', 'en-GB')).toBe(false);
-    expect(shouldOfferTranslation('zh', 'zh-Hant')).toBe(true);
+    // eld names no script, so Chinese never looks like the other script.
+    expect(shouldOfferTranslation('zh', 'zh-Hant')).toBe(false);
+    expect(shouldOfferTranslation('zh-Hant', 'zh-Hans')).toBe(true);
     expect(shouldOfferTranslation(undefined, 'en')).toBe(false);
     expect(shouldOfferTranslation('not a tag', 'en')).toBe(false);
     expect(shouldOfferTranslation('no', 'da')).toBe(false);
@@ -173,6 +175,8 @@ describe('keyed translation blocks', () => {
     const { eld } = await import('eld/extrasmall');
     expect(detectLanguage(eld, FRENCH)).toBe('fr');
     expect(detectLanguage(eld, 'Bonjour')).toBeUndefined();
+    const quoted = `${FRENCH}\n\n> ${'Thanks for the update, see you at the meeting tomorrow. '.repeat(4)}\n-- \nBest regards from the whole team`;
+    expect(detectLanguage(eld, quoted)).toBe('fr');
     expect(
       detectLanguage(
         eld,
@@ -477,6 +481,46 @@ describe('keyed translation blocks', () => {
     expect(reported).toBe('en');
     expect(restored).toBe(1);
     expect(translation.translated()).toBe(false);
+    dispose();
+  });
+
+  it('keeps translations when only one batch is already in the viewer language', async () => {
+    const long = 'a'.repeat(7_000);
+    let applied: readonly (string | null)[] = [];
+    let reported = false;
+    let request = 0;
+    const { translation, dispose } = createRoot((dispose) => ({
+      dispose,
+      translation: createTranslation({
+        ...translationOptions,
+        message: () => ({ type: 'channel' as const, id: 'mixed' }),
+        content: () => 'Bonjour',
+        prepare: () => ({
+          blocks: [long, `${long}b`],
+          exclusions: {},
+          apply: (translations) => {
+            applied = translations;
+          },
+          restore: () => {},
+        }),
+        translate: async () =>
+          ok(
+            request++ === 0
+              ? { alreadyInTarget: true, translations: [null] }
+              : { alreadyInTarget: false, translations: ['translated'] }
+          ),
+        onError: () => {},
+        onAlreadyInTarget: () => {
+          reported = true;
+        },
+      }),
+    }));
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
+    await translation.toggle();
+    expect(request).toBe(2);
+    expect(reported).toBe(false);
+    expect(applied).toEqual([null, 'translated']);
+    expect(translation.translated()).toBe(true);
     dispose();
   });
 });

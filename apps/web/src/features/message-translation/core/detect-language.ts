@@ -23,6 +23,9 @@ const RELATED_LANGUAGES = [
 ];
 // Code, mentions, citations, link targets and URLs carry no prose language.
 const NON_PROSE = [
+  // Quoted history and plain-text signatures are someone else's language.
+  /^-- ?$[\s\S]*/m,
+  /^\s*>.*$/gm,
   /```[\s\S]*?```/g,
   /`[^`\n]*`/g,
   /<(m-[a-z-]+)\b[^>]*>[\s\S]*?<\/\1>/g,
@@ -70,10 +73,13 @@ export function offerReason(
   const from = maximizedLocale(detected);
   const to = maximizedLocale(viewer);
   if (from.isErr() || to.isErr()) return 'undetected';
+  // eld reports bare language codes, so a script differs only when detection
+  // names one; otherwise `zh` would always look like Simplified Chinese.
   const sameLanguage = from.value.language === to.value.language;
-  if (sameLanguage && from.value.script === to.value.script)
-    return 'same-language';
-  if (sameLanguage) return 'different-language';
+  const scriptKnown = new Intl.Locale(detected).script !== undefined;
+  if (sameLanguage && scriptKnown && from.value.script !== to.value.script)
+    return 'different-language';
+  if (sameLanguage) return 'same-language';
   if (related(from.value.language, to.value.language))
     return 'related-language';
   return 'different-language';

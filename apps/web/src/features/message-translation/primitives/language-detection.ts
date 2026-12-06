@@ -9,6 +9,7 @@ const MAX_CACHED = 2_000;
 const NON_TEXT = new Set(['script', 'style', 'template']);
 const detections = new Map<string, Detection>();
 let detector: Promise<LanguageDetector> | undefined;
+let loadedDetector: LanguageDetector | undefined;
 
 async function importDetector(): Promise<LanguageDetector> {
   const { eld } = await import('eld/extrasmall');
@@ -20,7 +21,8 @@ async function loadDetector() {
   detector ??= importDetector();
   const loaded = await fromPromise(detector, () => undefined);
   if (loaded.isErr()) detector = undefined;
-  return loaded.unwrapOr(undefined);
+  loadedDetector = loaded.unwrapOr(undefined);
+  return loadedDetector;
 }
 
 /** FNV-1a, so an edit gets a new entry without keeping message text as a key. */
@@ -64,14 +66,22 @@ export function scheduleDetection(
   onDetected: (detection: Detection) => void
 ): () => void {
   let current = true;
-  const detect = async () => {
-    const loaded = await loadDetector();
-    if (!current || !loaded) return;
+  let cancel: () => void;
+  const detect = (loaded: LanguageDetector) => {
     const detection = { language: detectLanguage(loaded, text()) };
     remember(key, detection);
     onDetected(detection);
   };
-  const cancel = whenIdle(() => fireAndForget(detect(), 'message-translation'));
+  // Messages waiting on the first load each take a later idle slot, so the
+  // chunk's arrival does not run every pending detection in one task.
+  const load = async () => {
+    const loaded = await loadDetector();
+    if (current && loaded) cancel = whenIdle(() => detect(loaded));
+  };
+  cancel = whenIdle(() => {
+    if (loadedDetector) detect(loadedDetector);
+    else fireAndForget(load(), 'message-translation');
+  });
   return () => {
     current = false;
     cancel();

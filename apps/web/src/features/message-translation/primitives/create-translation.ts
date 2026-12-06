@@ -74,6 +74,7 @@ async function runBatches(
   isCurrent: () => boolean
 ): Promise<Result<BatchesResult, TranslationError>> {
   const completed: Translations = [];
+  let everyBatchSame = true;
   for (const batch of blockBatches(target.blocks)) {
     const batchSpan = span.span('message.translate.batch');
     batchSpan.setAttr('translation.block_count', batch.length);
@@ -96,13 +97,17 @@ async function runBatches(
         alreadyInTarget: false,
         translations: completed,
       }));
-    if (result.value.alreadyInTarget)
-      return ok({ alreadyInTarget: true, translations: [] });
-
-    completed.push(...result.value.translations);
-    target.apply(completed);
+    // The flag covers one request: the message is already in the target only
+    // when every batch says so; otherwise those blocks stay original.
+    const { alreadyInTarget, translations } = result.value;
+    everyBatchSame &&= alreadyInTarget;
+    completed.push(...(alreadyInTarget ? batch.map(() => null) : translations));
+    if (!alreadyInTarget) target.apply(completed);
   }
-  return ok({ alreadyInTarget: false, translations: completed });
+  return ok({
+    alreadyInTarget: everyBatchSame && completed.length > 0,
+    translations: completed,
+  });
 }
 
 export function createTranslation(options: TranslationOptions) {
