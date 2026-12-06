@@ -13,13 +13,14 @@ mod test;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
+use macro_kms::{Kms, KmsCiphertext, KmsKeyArn, SchemeVersion, WrappedDataKey};
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::cipher::{ENCRYPTION_VERSION, StoreName, ValueCipher, WhatsAppDataKey};
+use crate::cipher::{StoreName, ValueCipher};
 use crate::error::WhatsAppStoreError;
-use crate::kms::{WhatsAppKms, encryption_context};
+use crate::kms::{WhatsAppDataKeys, encryption_context};
 
 /// Every whatsmeow store of one linked account, in Postgres.
 ///
@@ -61,15 +62,15 @@ impl PgWhatsAppStore {
     /// database errors.
     #[tracing::instrument(
         name = "whatsapp_store.open",
-        skip(pool, kms),
+        skip(pool, data_keys),
         fields(account_id = %account_id, lease_epoch, created),
         err
     )]
-    pub async fn open(
+    pub async fn open<KeyService: Kms>(
         pool: PgPool,
         account_id: Uuid,
         lease_epoch: i64,
-        kms: &impl WhatsAppKms,
+        data_keys: &WhatsAppDataKeys<KeyService>,
     ) -> Result<Self, WhatsAppStoreError> {
         let account = sqlx::query!(
             r#"
@@ -85,12 +86,12 @@ impl PgWhatsAppStore {
         if account.lease_epoch != lease_epoch {
             return Err(WhatsAppStoreError::Fenced);
         }
-        let context = encryption_context(&account.user_id, account_id);
+        let context = encryption_context(&account.user_id, account_id)?;
 
         let data_key = match read_wrapped_data_key(&pool, account_id).await? {
-            Some(wrapped) => wrapped.unwrap(kms, context).await?,
+            Some(wrapped) => data_keys.unwrap(&context, &wrapped).await?,
             None => {
-                let generated = kms.generate_data_key(context.clone()).await?;
+                let (data_key, wrapped) = data_keys.generate(&context).await?;
                 let mut transaction = pool.begin().await?;
                 check_lease(&mut transaction, account_id, lease_epoch).await?;
                 let inserted = sqlx::query_scalar!(
@@ -106,23 +107,22 @@ impl PgWhatsAppStore {
                     RETURNING account_id
                     "#,
                     account_id,
-                    generated.ciphertext,
-                    generated.kms_key_id,
-                    ENCRYPTION_VERSION,
+                    wrapped.ciphertext.as_bytes(),
+                    wrapped.kms_key_id.as_str(),
+                    wrapped.version.get(),
                 )
                 .fetch_optional(&mut *transaction)
                 .await?;
                 transaction.commit().await?;
                 tracing::Span::current().record("created", inserted.is_some());
                 match inserted {
-                    Some(_) => WhatsAppDataKey::from_plaintext(&generated.plaintext)?,
+                    Some(_) => data_key,
                     // Another open created the device first: use its key.
                     None => {
-                        read_wrapped_data_key(&pool, account_id)
+                        let stored = read_wrapped_data_key(&pool, account_id)
                             .await?
-                            .ok_or(WhatsAppStoreError::DeviceDeleted)?
-                            .unwrap(kms, context)
-                            .await?
+                            .ok_or(WhatsAppStoreError::DeviceDeleted)?;
+                        data_keys.unwrap(&context, &stored).await?
                     }
                 }
             }
@@ -132,7 +132,7 @@ impl PgWhatsAppStore {
             pool,
             account_id,
             lease_epoch,
-            cipher: ValueCipher::new(account_id, &data_key),
+            cipher: ValueCipher::new(account_id, data_key),
             migrated_pn_sessions: Mutex::new(HashSet::new()),
         })
     }
@@ -514,47 +514,28 @@ async fn check_lease(
 }
 
 /// The device row's wrapped data key.
-struct WrappedDataKey {
-    data_key_ciphertext: Vec<u8>,
-    kms_key_id: String,
-    encryption_version: i16,
-}
-
-impl WrappedDataKey {
-    async fn unwrap(
-        self,
-        kms: &impl WhatsAppKms,
-        context: HashMap<String, String>,
-    ) -> Result<WhatsAppDataKey, WhatsAppStoreError> {
-        // Checked before the KMS call: a version this build cannot read is our
-        // bug to report, not a request worth a KMS call.
-        if self.encryption_version != ENCRYPTION_VERSION {
-            return Err(WhatsAppStoreError::UnsupportedVersion(
-                self.encryption_version,
-            ));
-        }
-        let plaintext = kms
-            .decrypt(&self.kms_key_id, &self.data_key_ciphertext, context)
-            .await?;
-        WhatsAppDataKey::from_plaintext(&plaintext)
-    }
-}
-
 async fn read_wrapped_data_key(
     pool: &PgPool,
     account_id: Uuid,
 ) -> Result<Option<WrappedDataKey>, WhatsAppStoreError> {
-    Ok(sqlx::query_as!(
-        WrappedDataKey,
+    let row = sqlx::query!(
         r#"
-        SELECT data_key_ciphertext, kms_key_id, encryption_version
+        SELECT
+            data_key_ciphertext AS "data_key_ciphertext: KmsCiphertext",
+            kms_key_id AS "kms_key_id: KmsKeyArn",
+            encryption_version AS "encryption_version: SchemeVersion"
         FROM whatsapp_device
         WHERE account_id = $1
         "#,
         account_id,
     )
     .fetch_optional(pool)
-    .await?)
+    .await?;
+    Ok(row.map(|row| WrappedDataKey {
+        ciphertext: row.data_key_ciphertext,
+        kms_key_id: row.kms_key_id,
+        version: row.encryption_version,
+    }))
 }
 
 /// A `LIKE` pattern matching keys that start with `prefix`. Signal users of

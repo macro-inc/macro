@@ -1,14 +1,16 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion};
 
 use super::*;
 
 const OWNER: &str = "macro|owner@example.com";
 
-fn encrypted() -> EncryptedProviderApiKey {
-    EncryptedProviderApiKey {
-        key_ciphertext: vec![1, 2, 3],
-        encryption_version: 1,
-        kms_key_id: "arn:aws:kms:us-east-1:123456789012:key/1".to_owned(),
+fn encrypted() -> SealedDirect {
+    SealedDirect {
+        ciphertext: KmsCiphertext::for_tests(vec![1, 2, 3]),
+        kms_key_id: KmsKeyArn::new("arn:aws:kms:us-east-1:123456789012:key/1".to_owned())
+            .expect("key id"),
+        version: SchemeVersion::new(1),
     }
 }
 
@@ -113,5 +115,50 @@ async fn the_table_refuses_a_prefix_that_is_not_the_providers(pool: PgPool) -> a
             "{prefix:?} must be refused for {provider:?}"
         );
     }
+    Ok(())
+}
+
+/// The compatibility gate for storage: a row the hand-written adapter wrote
+/// (raw `bytea`, `smallint`, `text`) reads back byte for byte, and a row this
+/// adapter writes is the same three plain columns.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rows_keep_the_column_layout_existing_rows_have(pool: PgPool) -> anyhow::Result<()> {
+    let bot_id = insert_agent(&pool, "anthropic/claude-sonnet-5-5").await?;
+    let blob: Vec<u8> = vec![0x01, 0x02, 0x03, 0x00, 0xff];
+    sqlx::query!(
+        r#"
+        INSERT INTO agent_api_keys (
+            bot_id, provider, key_ciphertext, encryption_version, kms_key_id, key_prefix
+        )
+        VALUES ($1, 'anthropic', $2, $3, $4, 'sk-ant-')
+        "#,
+        bot_id,
+        &blob,
+        1_i16,
+        "arn:aws:kms:us-east-1:123456789012:key/cursor",
+    )
+    .execute(&pool)
+    .await?;
+    let repo = PgAgentKeyRepo::new(pool.clone());
+
+    let stored = repo.stored(bot_id).await?.expect("the agent has a key");
+    assert_eq!(stored.encrypted.ciphertext.as_bytes(), blob.as_slice());
+    assert_eq!(stored.encrypted.version, SchemeVersion::new(1));
+    assert_eq!(
+        stored.encrypted.kms_key_id.as_str(),
+        "arn:aws:kms:us-east-1:123456789012:key/cursor"
+    );
+
+    repo.upsert(bot_id, ModelProvider::Anthropic, &encrypted(), "sk-ant-")
+        .await?;
+    let row = sqlx::query!(
+        "SELECT key_ciphertext, encryption_version, kms_key_id FROM agent_api_keys WHERE bot_id = $1",
+        bot_id,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(row.key_ciphertext, vec![1, 2, 3]);
+    assert_eq!(row.encryption_version, 1);
+    assert_eq!(row.kms_key_id, "arn:aws:kms:us-east-1:123456789012:key/1");
     Ok(())
 }

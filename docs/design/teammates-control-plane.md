@@ -438,6 +438,15 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - Spans: `teammates.guest.send` (computer, command id, capability, outcome kind,
     `wait_ms`), then `teammates.guest.forward`, `.progress` and `.outcome`, parented on
     the envelope's traceparent (frames read it from the row).
+  - Retention: every 10 minutes an operator pass first expires commands still without
+    an outcome 5 minutes past their deadline (from the last `sent_at`): it records the
+    harness's own outcome `{"area": "expired"}`, so they read as settled. Every waiter
+    has given up by its deadline; a retry of the id gets `GuestCommandError::Expired`
+    (a runtime update then ends `expired`). A guest outcome after that is acked but not
+    kept: the first outcome written wins. The pass then deletes rows whose outcome is
+    over 7 days old, except each computer's newest row of each capability. Both work
+    1000 rows per transaction, and concurrent replicas skip each other's rows. Span
+    `teammates.guest.command_retention` (`expired`, `deleted`).
 
 ### Privileges
 

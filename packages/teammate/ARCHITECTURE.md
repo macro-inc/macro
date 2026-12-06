@@ -160,10 +160,13 @@ in log order, at least once, so a handler dedupes by the event's `id`. Once
 every handler has finished an event, its receipt goes to
 `state/run/server-events/cursor.json` and the log is acked
 (`macro.me.ackTeammateEvents`); after a crash, an update or a hibernation the
-next read starts from the receipt. `events/handlers/teammate-events.ts` only
-logs each kind (`state/log/teammate-events.jsonl`) for now: each area still
-hears of its events its own way (`handledBy`) until it moves onto the log,
-and then fills its kind's handler there. Spans: `teammate.event.deliver`
+next read starts from the receipt. `events/handlers/teammate-events.ts` logs
+each kind (`state/log/teammate-events.jsonl`) and hands it to its area
+(`handledBy`): `mail.received` catches the mailbox up
+(`capabilities/mailbox/arrivals.ts`: the arrivals since the ledger's cursor,
+the one the event names in its trace), and its receipt waits for that.
+The other areas still hear of their events their own way until they move
+onto the log. Spans: `teammate.event.deliver`
 (kind, seq, id; a child of the producer's trace) and `teammate.event.ack`
 (seq, `lag_ms` since the event happened), never a payload.
 

@@ -13,6 +13,7 @@ import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 const MODULE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -167,6 +168,41 @@ function appProject(
   };
 }
 
+const CHECKER_FILE = /\.checker\.test\.ts$/;
+
+function isChecker(spec: TestSpecification): boolean {
+  return CHECKER_FILE.test(spec.moduleId);
+}
+
+/**
+ * Spreads model-checker files (`*.checker.test.ts`, a minute or two each)
+ * across shards and starts them first. Vitest's own sharding splits files by
+ * path hash, which put three of the handover checker's parts in one shard, and
+ * its order runs files without a recorded duration largest first, which
+ * started those small files last. Checker files are dealt round-robin in path
+ * order; the rest shard as Vitest would.
+ */
+class CheckersFirstSequencer extends BaseSequencer {
+  override async shard(files: TestSpecification[]) {
+    const { shard } = this.ctx.config;
+    if (!shard) return files;
+    const checkers = files
+      .filter(isChecker)
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1))
+      .filter((_, position) => position % shard.count === shard.index - 1);
+    const rest = await super.shard(files.filter((spec) => !isChecker(spec)));
+    return [...checkers, ...rest];
+  }
+
+  override async sort(files: TestSpecification[]) {
+    const sorted = await super.sort(files);
+    return [
+      ...sorted.filter(isChecker),
+      ...sorted.filter((s) => !isChecker(s)),
+    ];
+  }
+}
+
 type TestProjectOptions = {
   exclude?: string[];
   include?: string[];
@@ -208,6 +244,7 @@ export default defineConfig({
     // of memory; at 512 MiB a worker peaks near a forked one's memory and
     // keeps most of the CPU it saves.
     vmMemoryLimit: '512MiB',
+    sequence: { sequencer: CheckersFirstSequencer },
     projects: [
       {
         extends: './src/features/scheduling/vitest.config.ts',

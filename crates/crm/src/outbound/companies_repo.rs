@@ -2408,6 +2408,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+            // Serialize with additive deal copies before taking the company row lock.
+            sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 2)")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
             // Restore eligibility without removing explicit team exclusions.
             // Probe the blocked-domain key for each domain and its parent suffixes.
             let updated = sqlx::query!(
@@ -2447,6 +2453,16 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
             let updated = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            // Copy only after the company becomes visible, and commit the deal,
+            // ledger, contacts and email eligibility together. A failed copy rolls
+            // restore back so archived values never leak through a shared pipeline.
+            sqlx::query!(
+                "SELECT crm_copy_company_deal_fields($1, true)",
+                &[*company_id]
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             let changed = updated.matching_changed;
             if updated.email_sync && updated.restore_history {
                 Self::schedule_contribution_history(&mut tx, *team_id, None).await?;

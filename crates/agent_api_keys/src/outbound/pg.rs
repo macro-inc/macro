@@ -1,13 +1,14 @@
 #[cfg(test)]
 mod test;
 
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion, SealedDirect};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use sqlx::PgPool;
 
 use crate::domain::{
-    AgentKeyError, AgentKeyRepo, AgentKeyStatus, AgentOwner, EncryptedProviderApiKey, KeyedAgent,
-    ModelProvider, Result, StoredAgentKey,
+    AgentKeyError, AgentKeyRepo, AgentKeyStatus, AgentOwner, KeyedAgent, ModelProvider, Result,
+    StoredAgentKey,
 };
 
 /// Agents' keys in `agent_api_keys`, one row per agent.
@@ -50,7 +51,7 @@ impl AgentKeyRepo for PgAgentKeyRepo {
         &self,
         bot_id: Uuid,
         provider: ModelProvider,
-        encrypted: &EncryptedProviderApiKey,
+        encrypted: &SealedDirect,
         key_prefix: &str,
     ) -> Result<AgentKeyStatus> {
         let updated_at = sqlx::query_scalar!(
@@ -70,9 +71,9 @@ impl AgentKeyRepo for PgAgentKeyRepo {
             "#,
             bot_id,
             provider.as_str(),
-            &encrypted.key_ciphertext,
-            encrypted.encryption_version,
-            encrypted.kms_key_id,
+            &encrypted.ciphertext as &KmsCiphertext,
+            encrypted.version as SchemeVersion,
+            &encrypted.kms_key_id as &KmsKeyArn,
             key_prefix,
         )
         .fetch_one(&self.pool)
@@ -114,9 +115,9 @@ impl AgentKeyRepo for PgAgentKeyRepo {
             r#"
             SELECT
                 agent_key.provider,
-                agent_key.key_ciphertext,
-                agent_key.encryption_version,
-                agent_key.kms_key_id,
+                agent_key.key_ciphertext AS "key_ciphertext: KmsCiphertext",
+                agent_key.encryption_version AS "encryption_version: SchemeVersion",
+                agent_key.kms_key_id AS "kms_key_id: KmsKeyArn",
                 bot.owner_user_id,
                 bot.team_id,
                 config.harness,
@@ -140,10 +141,10 @@ impl AgentKeyRepo for PgAgentKeyRepo {
                     model: row.default_model,
                 },
                 provider: provider(&row.provider)?,
-                encrypted: EncryptedProviderApiKey {
-                    key_ciphertext: row.key_ciphertext,
-                    encryption_version: row.encryption_version,
+                encrypted: SealedDirect {
+                    ciphertext: row.key_ciphertext,
                     kms_key_id: row.kms_key_id,
+                    version: row.encryption_version,
                 },
             })
         })

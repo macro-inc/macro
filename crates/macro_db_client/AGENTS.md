@@ -38,7 +38,9 @@ guide](../../docs/development/database.md), `migration-review` and
   its predicate literally (Spam/Trash, `idx_ep_crm_record_references_gin`).
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
 - `crm_company_deal_copies` (`crates/crm/SALES_BACKFILL.md`) must not gain
-  foreign keys or `ON DELETE` actions to pipelines or rows.
+  foreign keys or `ON DELETE` actions to pipelines or rows. Its copy-pipeline
+  pointer has the same restriction. The retry procedure commits bounded batches;
+  call it only outside a transaction, and preserve uncopied archived values.
 - `agent_runtime_update` rows settled before migration `20261203194405` have an
   outcome but a NULL `finished_at`. `release_channel` rows are environment data
   written by operator routes (`teammates_admin channels`); no migration seeds
