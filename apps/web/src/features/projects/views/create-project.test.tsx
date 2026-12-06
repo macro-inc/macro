@@ -39,6 +39,9 @@ vi.mock('@ui', async () => ({
   confirmDialog: confirmation,
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
+vi.mock('@property/queries/agent-assignees', () => ({
+  useAgentAssignees: () => () => [],
+}));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
 // The date picker is covered separately; exercise its real save contract here.
 vi.mock('@property/component/PropertyValuePill', () => ({
@@ -294,7 +297,7 @@ it("shows a Start pill before the Due pill, each opening its own date's picker",
     screen
       .getAllByRole('button', { name: /^Set / })
       .map((button) => button.textContent)
-  ).toEqual(['Set start date', 'Set due date']);
+  ).toEqual(['Set start date', 'Set due date', 'Set agent']);
   expect(screen.getByLabelText('Start Date word').textContent).toBe('Start');
   expect(screen.getByLabelText('Due date word').textContent).toBe('Due');
 
@@ -334,7 +337,7 @@ it('keeps the one plain due date pill while start dates are off', () => {
     screen
       .getAllByRole('button', { name: /^Set / })
       .map((button) => button.textContent)
-  ).toEqual(['Set due date']);
+  ).toEqual(['Set due date', 'Set agent']);
   expect(screen.getByLabelText('Due date word').textContent).toBe('');
   expect(
     screen.queryByRole('button', { name: /^Move the other date/ })
@@ -373,7 +376,7 @@ it('shows a value the draft starts with that has no pill of its own, and creates
     screen
       .getAllByRole('button', { name: /^Set / })
       .map((button) => button.textContent)
-  ).toEqual(['Set due date', 'Set companies']);
+  ).toEqual(['Set due date', 'Set companies', 'Set agent']);
   fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
     target: { value: 'Launch' },
   });
