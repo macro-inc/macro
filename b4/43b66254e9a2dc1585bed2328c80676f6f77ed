@@ -1,0 +1,32 @@
+apps/web/src/features/next-soup/filters/filter-store/compile-graphql.ts
+  s_be904517fa7b0a::t_b2d7316289b076 437-457,459-460,474-475,477
+apps/web/src/features/next-soup/filters/filter-store/types.ts
+  s_be904517fa7b0a::t_b2d7316289b076 24-30
+apps/web/src/features/next-soup/filters/assignee-filter.ts
+  s_be904517fa7b0a::t_b2d7316289b076 6-8,34-35
+apps/web/src/features/next-soup/queries/search-request.ts
+  s_be904517fa7b0a::t_b2d7316289b076 22-31,34-35
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_be904517fa7b0a::t_f09082c24a322e 355
+apps/web/src/features/next-soup/filters/filter-store/compile-graphql.test.ts
+  s_be904517fa7b0a::t_5e0247b0c887db 482-486,490-500,503-507,509-510,512-521,524-528,530-531,533-536
+  s_be904517fa7b0a::t_e13afdb0b8aadf 487-489,501-502,508,511,522-523,529,532
+apps/web/src/features/next-soup/filters/assignee-filter.test.ts
+  s_be904517fa7b0a::t_f09082c24a322e 6,18,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b443b66254e9a2dc1585bed2328c80676f6f77ed",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
