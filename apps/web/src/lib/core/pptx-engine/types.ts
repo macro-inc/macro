@@ -165,8 +165,12 @@ export type LegendPosition = 'right' | 'left' | 'top' | 'bottom' | 'topRight';
 
 export interface ChartSeriesOutline {
   name: string;
-  /** Values per category (`null` for blanks). */
+  /** Values per category (`null` for blanks), exactly as cached. */
   values: (number | null)[];
+  /** Excel number format of the values (`c:numCache/c:formatCode`). */
+  formatCode?: string;
+  /** Formats single points override `formatCode` with, per value. */
+  pointFormatCodes?: (string | null)[];
   /** Explicit series color as `#RRGGBB`. */
   color?: string;
 }

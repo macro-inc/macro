@@ -214,8 +214,16 @@ pub struct ChartOutline {
 pub struct ChartSeriesOutline {
     /// Series name.
     pub name: String,
-    /// Values per category (`null` for blanks).
+    /// Values per category (`null` for blanks), exactly as cached.
     pub values: Vec<Option<f64>>,
+    /// Excel number format of the values (`c:numCache/c:formatCode`), when
+    /// the series has one other than an empty code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format_code: Option<String>,
+    /// Number formats single points override `formatCode` with
+    /// (`c:pt/@formatCode`), per value; empty when no point has one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_format_codes: Vec<Option<String>>,
     /// Series fill/line color as `#RRGGBB` when explicit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
