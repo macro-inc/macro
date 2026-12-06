@@ -1,0 +1,28 @@
+docs/agent-guide/tasks.md
+  s_be904517fa7b0a::t_b6b4022c1cdb95 396-398
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_be904517fa7b0a::t_8a5ad088ea3485 227-242,245,418,597-611
+  s_be904517fa7b0a::t_69c60936e3d456 612-613
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_be904517fa7b0a::t_83e2b51d5dfcf8 868,991-997
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_be904517fa7b0a::t_83e2b51d5dfcf8 7-9,245-249,468-469
+apps/web/src/features/property/editors/selectors/types.ts
+  s_be904517fa7b0a::t_83e2b51d5dfcf8 49-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8d5a5c0b0895abf6bf47cfe6be6e09a099b953a",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
