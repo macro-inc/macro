@@ -3330,6 +3330,14 @@ copy links should retain the document/task route and the selected comment.
 Document messages and anchored comments are read and written through
 `/dss/messages/document/<id>`, and both surfaces reuse the channel message components.
 
+The message API accepts a whole-block anchor on a Markdown document.
+Send `{ "type": "markdown_block", "block_id": "aB_1-cDe", "block_type": "image" }`
+as the root message's `anchor`. Use the durable editor node ID from `$.id`.
+The optional `block_type` is trimmed and bounded like marked text and gives
+agents a description such as “a comment on the image block”. Creating the
+thread stores the anchor on the thread row and leaves the document content
+untouched.
+
 Below the editor, expand `Discussion` to see messages without a text anchor.
 Its `Add to the discussion…` composer is the channel composer: the `+` (`Add`) menu,
 formatting, mentions, and `Send message` (Enter also submits). Confirm

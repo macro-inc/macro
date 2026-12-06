@@ -110,6 +110,15 @@ pub enum CommentAnchor {
         #[serde(skip_serializing_if = "Option::is_none")]
         region: Option<VideoRegion>,
     },
+    /// A whole block in a Markdown document.
+    #[serde(rename_all = "camelCase")]
+    MarkdownBlock {
+        /// Durable editor node identifier.
+        block_id: String,
+        /// The block type captured by the editor, trimmed and bounded.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        block_type: Option<String>,
+    },
 }
 
 /// A single comment in a discussion.
@@ -319,6 +328,13 @@ fn comment_anchor(
             y,
         },
         Some(ThreadAnchor::Video { time_ms, region }) => CommentAnchor::Video { time_ms, region },
+        Some(ThreadAnchor::MarkdownBlock {
+            block_id,
+            block_type,
+        }) => CommentAnchor::MarkdownBlock {
+            block_id,
+            block_type,
+        },
     }
 }
 

@@ -1470,6 +1470,40 @@ async fn spreadsheet_threads_round_trip_resolve_and_delete(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn markdown_block_threads_round_trip_with_and_without_a_block_type(pool: PgPool) {
+    setup(&pool).await;
+    let repo = PgMessageRepository::new(pool.clone());
+    for (block_id, block_type) in [("aB_1-cDe", Some("  image  ")), ("Fg_2-hiJ", None)] {
+        let mut create = command("message-doc-a", None, "Block comment");
+        create.input.anchor = Some(NewThreadAnchor::MarkdownBlock {
+            block_id: block_id.into(),
+            block_type: block_type.map(str::to_owned),
+        });
+        let root = repo.create(create).await.unwrap();
+        let state = repo.thread(&root.parent, root.id).await.unwrap().unwrap();
+        assert_eq!(
+            state.anchor,
+            Some(ThreadAnchor::MarkdownBlock {
+                block_id: block_id.into(),
+                block_type: block_type.map(|name| name.trim().to_owned()),
+            })
+        );
+    }
+
+    let page = repo
+        .timeline(
+            &MessageParent::parse("document", "message-doc-a").unwrap(),
+            MessageTimelineQuery {
+                anchored: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.items.len(), 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn video_threads_round_trip_with_and_without_a_region(pool: PgPool) {
     // The repository stores what the service validated; the service owns the
     // video-file check, so the document's file type does not matter here.

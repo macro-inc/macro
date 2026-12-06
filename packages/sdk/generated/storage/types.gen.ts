@@ -18319,6 +18319,16 @@ export type NewThreadAnchor = {
      */
     timeMs: number;
     type: 'video';
+} | {
+    /**
+     * Durable editor node identifier.
+     */
+    block_id: string;
+    /**
+     * The block type captured by the editor, trimmed and bounded.
+     */
+    block_type?: string | null;
+    type: 'markdown_block';
 };
 
 /**
@@ -28346,6 +28356,16 @@ export type ThreadAnchor = {
      */
     timeMs: number;
     type: 'video';
+} | {
+    /**
+     * Durable editor node identifier.
+     */
+    block_id: string;
+    /**
+     * The block type captured by the editor, trimmed and bounded.
+     */
+    block_type?: string | null;
+    type: 'markdown_block';
 };
 
 /**

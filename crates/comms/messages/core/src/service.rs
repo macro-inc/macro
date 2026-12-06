@@ -1223,6 +1223,15 @@ fn validate_post(parent: &MessageParent, input: &PostMessage) -> Result<(), Mess
             "only root document messages may have anchors",
         ));
     }
+    if let Some(NewThreadAnchor::MarkdownBlock { block_id, .. }) = &input.anchor
+        && (block_id.is_empty()
+            || block_id.len() > 64
+            || !block_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')))
+    {
+        return Err(MessageError::Invalid("invalid Markdown comment block ID"));
+    }
     if let Some(NewThreadAnchor::Spreadsheet {
         sheet_id, range, ..
     }) = &input.anchor
@@ -1287,8 +1296,8 @@ struct RequiredFileType {
     error: &'static str,
 }
 
-/// The documents an anchor kind belongs to. Markdown and PDF anchors are tied
-/// to their documents by the annotations and marks they name instead.
+/// The documents an anchor kind belongs to. Text marks and PDF annotations
+/// follow their existing document associations.
 fn required_file_type(anchor: &NewThreadAnchor) -> Option<RequiredFileType> {
     match anchor {
         NewThreadAnchor::Spreadsheet { .. } => Some(RequiredFileType {
@@ -1302,6 +1311,10 @@ fn required_file_type(anchor: &NewThreadAnchor) -> Option<RequiredFileType> {
         NewThreadAnchor::Video { .. } => Some(RequiredFileType {
             accepts: is_video_file_type,
             error: "video anchors require a video",
+        }),
+        NewThreadAnchor::MarkdownBlock { .. } => Some(RequiredFileType {
+            accepts: |file_type| file_type == "md",
+            error: "Markdown block anchors require a Markdown document",
         }),
         NewThreadAnchor::Markdown { .. }
         | NewThreadAnchor::PdfHighlight { .. }

@@ -1034,6 +1034,34 @@ async fn a_call_chat_names_its_call() {
 }
 
 #[tokio::test]
+async fn a_markdown_block_discussion_carries_its_location_without_resolving_a_mark() {
+    let context = context_from(
+        reader(
+            &document(),
+            Some(ThreadAnchor::MarkdownBlock {
+                block_id: "aB_1-cDe".into(),
+                block_type: Some("image".into()),
+            }),
+        ),
+        document_names(),
+        Lexical::none(),
+        &comment(&document()),
+    )
+    .await;
+    assert_eq!(
+        context.surface,
+        DiscussionSurface::DocumentComment {
+            id: "doc".to_owned(),
+            name: "Launch plan".to_owned(),
+            anchor: Some(CommentAnchor::MarkdownBlock {
+                block_id: "aB_1-cDe".into(),
+                block_type: Some("image".into()),
+            }),
+        }
+    );
+}
+
+#[tokio::test]
 async fn a_marked_discussion_names_its_mark_and_the_text_it_covers() {
     let mark_id = Uuid::from_u128(7);
     let context = context_from(

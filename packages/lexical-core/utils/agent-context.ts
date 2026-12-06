@@ -130,6 +130,7 @@ export type CommentAnchor =
       /** The mark as the document reads now. */
       current?: MarkedPassage;
     }
+  | { type: 'markdown_block'; block_id: string; block_type?: string }
   | { type: 'pdf_highlight'; anchor_id: string; marked_text?: string }
   | { type: 'pdf_pin'; anchor_id: string };
 
@@ -887,6 +888,13 @@ function commentAnchorNode(anchor: CommentAnchor): FxpNode {
         'anchor',
         [note('Use ReadSpreadsheet to read the live cells in this range.')],
         { type: 'spreadsheet', sheet_id, sheet_name, range }
+      )
+    )
+    .with({ type: 'markdown_block' }, ({ block_id, block_type }) =>
+      el(
+        'anchor',
+        [note(`a comment on the ${block_type ?? 'Markdown'} block`)],
+        { type: 'markdown_block', block_id }
       )
     )
     .with({ type: 'pdf_pin' }, ({ anchor_id }) =>

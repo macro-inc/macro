@@ -488,6 +488,15 @@ async fn anchor(
                 anchor_id: anchor_id.to_string(),
             });
         }
+        ThreadAnchor::MarkdownBlock {
+            block_id,
+            block_type,
+        } => {
+            return Some(CommentAnchor::MarkdownBlock {
+                block_id,
+                block_type,
+            });
+        }
         // The lexical prompt composer has no design or video anchor kind yet,
         // so a design pin or a video moment reaches the agent as an unanchored
         // thread on its document.

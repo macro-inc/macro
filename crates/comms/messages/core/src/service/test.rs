@@ -2273,6 +2273,64 @@ fn fig_anchors_need_bounded_ids_and_finite_positions() {
 }
 
 #[tokio::test]
+async fn markdown_block_anchors_require_a_markdown_document_root() {
+    for file_type in [None, Some("md"), Some("docx"), Some("pdf"), Some("mp4")] {
+        let mut repo = fixture();
+        repo.file_type = file_type.map(str::to_owned);
+        let creates = repo.creates.clone();
+        let service = MessageService::new(repo, Events::default());
+        let mut input = post_input();
+        input.anchor = Some(NewThreadAnchor::MarkdownBlock {
+            block_id: "aB_1-cDe".into(),
+            block_type: Some("image".into()),
+        });
+        let access = || access("macro|author@example.com", "doc", AccessLevel::Comment);
+        let result = service.post(access(), input.clone()).await;
+        if file_type == Some("md") {
+            assert!(result.is_ok());
+            assert_eq!(creates.lock().unwrap().len(), 1);
+        } else {
+            assert!(matches!(
+                result,
+                Err(MessageError::Invalid(
+                    "Markdown block anchors require a Markdown document"
+                ))
+            ));
+            assert!(creates.lock().unwrap().is_empty());
+        }
+        input.thread_id = Some(Uuid::from_u128(1));
+        assert!(matches!(
+            service.post(access(), input).await,
+            Err(MessageError::Invalid(
+                "only root document messages may have anchors"
+            ))
+        ));
+    }
+}
+
+#[test]
+fn markdown_block_anchors_require_bounded_url_safe_ids() {
+    let document = MessageParent::parse("document", "doc").unwrap();
+    let mut input = post_input();
+    for (id, valid) in [
+        ("aB_1-cDe".into(), true),
+        ("A".repeat(64), true),
+        ("A".repeat(65), false),
+        ("".into(), false),
+        (" abc".into(), false),
+        ("abc.def".into(), false),
+        ("abcé".into(), false),
+    ] {
+        input.anchor = Some(NewThreadAnchor::MarkdownBlock {
+            block_id: id,
+            block_type: None,
+        });
+        assert_eq!(validate_post(&document, &input).is_ok(), valid);
+    }
+    assert!(validate_post(&MessageParent::Channel(Uuid::from_u128(2)), &input).is_err());
+}
+
+#[tokio::test]
 async fn video_anchors_require_a_video_root() {
     for file_type in [None, Some("md"), Some("fig"), Some("mp4"), Some("mov")] {
         let mut repo = fixture();

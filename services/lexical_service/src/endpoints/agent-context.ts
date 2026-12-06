@@ -127,6 +127,11 @@ const triggerCommentAnchor = z.discriminatedUnion('type', [
       .optional(),
   }),
   z.object({
+    type: z.literal('markdown_block'),
+    block_id: z.string().min(1),
+    block_type: z.string().optional(),
+  }),
+  z.object({
     type: z.literal('pdf_highlight'),
     anchor_id: z.string().min(1),
     marked_text: z.string().optional(),

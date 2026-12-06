@@ -4732,6 +4732,17 @@ export type CommentAnchor =
        */
       region?: VideoRegion | null;
       type: 'video';
+    }
+  | {
+      /**
+       * Durable editor node identifier.
+       */
+      blockId: string;
+      /**
+       * The block type captured by the editor, trimmed and bounded.
+       */
+      blockType?: string | null;
+      type: 'markdownBlock';
     };
 /**
  * Read actual editor content or the respondent-safe projection.
