@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Bazel for the Bazel experiment. Runs bazelisk from the repository's pinned
+# nixpkgs, keeps every piece of Bazel state under
+# ${BAZEL_EXPERIMENT_STATE:-~/.local/state/bazel-experiment}, and (re)writes the
+# untracked .bazelrc.user with that state's paths and the Nix dev shell's
+# toolchain environment before each run (bazelrc_user.py; cached per flake).
+#   tooling/bazel-experiment/bazel build //:local_stack_bins
+set -euo pipefail
+here="$(\cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(\cd "$here/../.." && pwd -P)"
+# Bazel builds the workspace it is started in; this script writes the rc of the
+# checkout it lives in. Refuse to mix the two.
+case "$(pwd -P)/" in
+"$repo"/*) ;;
+*)
+  echo "bazel-experiment: run this from inside $repo (or use that workspace's own launcher)" >&2
+  exit 2
+  ;;
+esac
+state="${BAZEL_EXPERIMENT_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/bazel-experiment}"
+mkdir -p "$state"
+export BAZELISK_HOME="$state/bazelisk"
+
+python3 -I "$here/bazelrc_user.py" --repo "$repo" --state "$state"
+
+# Resolve bazelisk once per nixpkgs pin; `nix shell` on every call costs ~1s.
+pin="$(sha256sum "$repo/flake.lock" | cut -c1-16)"
+link="$state/bazelisk-$pin"
+if [ ! -x "$link/bin/bazelisk" ]; then
+  nix build --inputs-from "$repo" nixpkgs#bazelisk --out-link "$link" >&2
+fi
+exec "$link/bin/bazelisk" "$@"

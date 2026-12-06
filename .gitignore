@@ -73,3 +73,8 @@ gha-creds-*.json
 # Python bytecode from tooling/pii and other scripts.
 **/__pycache__/
 **/*.pyc
+# Bazel experiment: convenience symlinks and the per-machine rc written by
+# tooling/bazel-experiment/bazel.
+/bazel-*
+/.bazelrc.user
+/..bazelrc.user.*.tmp

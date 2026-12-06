@@ -1,0 +1,9 @@
+# Directories Bazel never loads packages from: package-manager, cargo and
+# wrangler output (local wrangler runs leave root-owned temp dirs).
+ignore_directories([
+    "**/.wrangler",
+    "**/node_modules",
+    "**/.git",
+    "target",
+    "outputs",
+])
