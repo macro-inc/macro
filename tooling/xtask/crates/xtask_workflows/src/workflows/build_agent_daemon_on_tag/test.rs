@@ -53,7 +53,10 @@ fn every_release_carries_the_installers() {
         .split("\n  publish-daemon:\n")
         .nth(1)
         .expect("publish-daemon job");
-    assert!(publish.contains(INSTALLERS_JOB), "publish waits for the installers");
+    assert!(
+        publish.contains(INSTALLERS_JOB),
+        "publish waits for the installers"
+    );
     assert!(yaml.contains("artifacts/macrod-install.sh"));
     assert!(yaml.contains("artifacts/macrod-install.ps1"));
 }
