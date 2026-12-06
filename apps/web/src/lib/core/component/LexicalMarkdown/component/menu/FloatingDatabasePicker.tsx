@@ -444,9 +444,22 @@ function DatabasePickerPanel(props: {
     event.stopPropagation();
   };
 
-  onMount(() => {
+  let panel: HTMLDivElement | undefined;
+  const focusSearch = () => {
     const input = document.getElementById(`${listId}-search`);
-    if (input instanceof HTMLInputElement) input.focus();
+    if (!(input instanceof HTMLInputElement)) return false;
+    input.focus({ preventScroll: true });
+    return document.activeElement === input;
+  };
+  // The panel stays hidden, and so unfocusable, until it has been positioned:
+  // focus the search once it shows, then leave focus alone.
+  onMount(() => {
+    if (focusSearch() || !panel) return;
+    const shown = new MutationObserver(() => {
+      if (focusSearch()) shown.disconnect();
+    });
+    shown.observe(panel, { attributes: true, attributeFilter: ['style'] });
+    onCleanup(() => shown.disconnect());
   });
 
   const optionId = (index: number) => `${listId}-option-${index}`;
@@ -455,6 +468,7 @@ function DatabasePickerPanel(props: {
     <ScopedPortal scope="local">
       <MenuLayer>
         <div
+          ref={panel}
           class="menu-surface z-action-menu flex max-h-[360px] w-max min-w-[340px] max-w-[min(480px,calc(100vw-1rem))] flex-col overflow-hidden p-1.5 cursor-default select-none"
           use:floatWithElement={{
             element: () => props.anchor,
