@@ -36,25 +36,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it.each([
-  'UNAUTHORIZED',
-  'FORBIDDEN',
-])('reads a session refused with %s once, and again after a grant', async (code) => {
-  getSession.mockResolvedValue(refusal(code));
-  watchSession('s1');
-  await vi.advanceTimersByTimeAsync(0);
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(getSession).toHaveBeenCalledOnce();
+it.each(['UNAUTHORIZED', 'FORBIDDEN'])(
+  'reads a session refused with %s once, and again after a grant',
+  async (code) => {
+    getSession.mockResolvedValue(refusal(code));
+    watchSession('s1');
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSession).toHaveBeenCalledOnce();
 
-  // Granting access invalidates the session's detail query.
-  getSession.mockResolvedValue(STARTING);
-  await queryClient.invalidateQueries({
-    queryKey: agentSessionKeys.detail('s1').queryKey,
-  });
-  expect(getSession).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(5_000);
-  expect(getSession).toHaveBeenCalledTimes(3);
-});
+    // Granting access invalidates the session's detail query.
+    getSession.mockResolvedValue(STARTING);
+    await queryClient.invalidateQueries({
+      queryKey: agentSessionKeys.detail('s1').queryKey,
+    });
+    expect(getSession).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(getSession).toHaveBeenCalledTimes(3);
+  }
+);
 
 it('polls a session read before its create lands until it is ready', async () => {
   getSession
