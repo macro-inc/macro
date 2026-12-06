@@ -179,26 +179,47 @@ test('Heading 4 comes from the menu and from its trigger', async ({ page }) => {
   ]);
 });
 
-test('Toggle comes from the Lists section', async ({ page }) => {
+test('Toggle comes from the Lists section, with its controls', async ({
+  page,
+}) => {
   const menu = await openMenu(page);
+  await expect(
+    menu
+      .getByRole('group', { name: 'Lists' })
+      .getByRole('option', { name: /Toggle/ })
+  ).toBeVisible();
   await page.keyboard.type('toggle');
-  await expect(menu.getByRole('option', { name: /Toggle/ })).toBeVisible();
   await page.keyboard.press('Enter');
   await page.keyboard.type('Details');
-  await expect(documentEditor(page).locator('.md-toggle-summary')).toHaveText(
-    'Details'
-  );
+  const editor = documentEditor(page);
+  await expect(editor.locator('.md-toggle-summary')).toHaveText('Details');
+  await expect(
+    page.getByRole('button', { name: 'Collapse toggle' })
+  ).toBeVisible();
 });
 
-test('Callout comes from the Text section', async ({ page }) => {
+test('Callout comes from the Text section, with its controls', async ({
+  page,
+}) => {
   const menu = await openMenu(page);
+  await expect(
+    menu
+      .getByRole('group', { name: 'Text' })
+      .getByRole('option', { name: /Callout/ })
+  ).toBeVisible();
   await page.keyboard.type('callout');
-  await expect(menu.getByRole('option', { name: /Callout/ })).toBeVisible();
   await page.keyboard.press('Enter');
   await page.keyboard.type('Heads up');
-  await expect(documentEditor(page).locator('.md-callout')).toContainText(
-    'Heads up'
-  );
+  const editor = documentEditor(page);
+  await expect(editor.locator('.md-callout')).toContainText('Heads up');
+  await expect(
+    page.getByRole('button', { name: 'Callout style: Info' })
+  ).toBeVisible();
+  // Enter on the empty last line leaves the callout.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('After');
+  await expect(editor.locator(':scope > p').last()).toHaveText('After');
 });
 
 test('Date inserts today with its picker open', async ({ page }) => {
