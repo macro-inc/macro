@@ -28,6 +28,8 @@ render              display lists (scene), text layout, pictures, tables, charts
                     EMF/WMF, effects; rasterized with tiny-skia
 font                font database, family substitution, metrics, OpenType shaping
                     (harfrust), outlines
+bidi                the Unicode Bidirectional Algorithm (embedding levels, line
+                    reordering), shared with docx_engine
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -277,11 +279,10 @@ one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: right-to-left runs are shaped (joined, ligatures, marks) and drawn
-  in visual order, but paragraphs have no bidirectional reordering yet, so
-  mixed-direction lines keep their words in logical order; vertical
-  (upright) text is not shaped; no hyphenation, no font-based fallback for
-  CJK beyond the bundled faces.
+- Text: right-to-left paragraphs keep left-to-right indents, tabs and
+  bullet positions (only the line's text is reordered); explicit bidi
+  embedding characters are ignored; vertical (upright) text is not shaped;
+  no hyphenation, no font-based fallback for CJK beyond the bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.

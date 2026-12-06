@@ -1,11 +1,13 @@
 //! Bidirectional text: embedding levels from the Unicode Bidirectional
-//! Algorithm (UAX #9) and the visual order of a line.
+//! Algorithm (UAX #9) and the visual order of a line, shared by the
+//! presentation and Word layouts.
 //!
-//! A paragraph's direction comes from `w:bidi`; Word marks runs typed
-//! right to left with `w:rtl`, and their spaces and punctuation then read
-//! right to left where the algorithm would otherwise fall back to the
-//! paragraph's direction. Explicit embedding and isolate characters are
-//! not interpreted (Word documents express direction through properties).
+//! A paragraph's direction comes from its properties (`a:pPr/@rtl`,
+//! `w:bidi`). Word also marks runs typed right to left (`w:rtl`), and their
+//! spaces and punctuation then read right to left where the algorithm would
+//! otherwise fall back to the paragraph's direction. Explicit embedding and
+//! isolate characters are not interpreted (both formats express direction
+//! through properties).
 
 /// Bidirectional character types (UAX #9 Table 4), without the explicit
 /// formatting types.
