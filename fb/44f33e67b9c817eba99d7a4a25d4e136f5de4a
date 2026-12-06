@@ -1,0 +1,71 @@
+crates/connect_gateway/src/inbound/proxy.rs
+  s_74d075f7708eb7::t_8060239d9e024a 2-3,5-15,20-21,24-314
+  s_74d075f7708eb7::t_c402f0fe6604b2 1,4,16-19
+  s_74d075f7708eb7::t_99d3c37199ea0b 22-23
+.github/workspace-dep-closures.json
+  s_74d075f7708eb7::t_f48bb5a4dbcfff 5353-5360,5387
+services/connect_service/src/api_connector/google_tasks.rs
+  s_74d075f7708eb7::t_28899858310e6f 1-832
+services/connect_service/src/gateway_test.rs
+  s_74d075f7708eb7::t_8060239d9e024a 1-232,238-246,251-396
+  s_74d075f7708eb7::t_f48bb5a4dbcfff 233-237,247-250
+crates/connect_gateway/src/inbound/proxy/headers.rs
+  s_74d075f7708eb7::t_8060239d9e024a 1-135
+crates/connect_gateway/src/inbound/axum_router.rs
+  s_74d075f7708eb7::t_c402f0fe6604b2 44
+  s_74d075f7708eb7::t_8060239d9e024a 1-4,6-43,45
+  s_74d075f7708eb7::t_28899858310e6f 5
+crates/connect_gateway/src/inbound.rs
+  s_74d075f7708eb7::t_c402f0fe6604b2 1-7
+  s_74d075f7708eb7::t_f48bb5a4dbcfff 10
+  s_74d075f7708eb7::t_99d3c37199ea0b 8-9
+services/connect_service/Cargo.toml
+  s_74d075f7708eb7::t_28899858310e6f 28
+  s_74d075f7708eb7::t_99d3c37199ea0b 60
+crates/connect_gateway/Cargo.toml
+  s_74d075f7708eb7::t_c402f0fe6604b2 1-27,30-52
+  s_74d075f7708eb7::t_99d3c37199ea0b 28-29
+services/connect_service/src/api_connector/google_forms.rs
+  s_74d075f7708eb7::t_28899858310e6f 1-661
+services/connect_service/src/conformance_test.rs
+  s_74d075f7708eb7::t_28899858310e6f 1-847
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_28899858310e6f 3,10,34-35,42,437,524,897-898,903-904
+crates/connect_gateway/src/outbound.rs
+  s_74d075f7708eb7::t_c402f0fe6604b2 1-5
+services/connect_service/src/api_connector.rs
+  s_74d075f7708eb7::t_28899858310e6f 1-375
+Cargo.toml
+  s_74d075f7708eb7::t_c402f0fe6604b2 80
+services/connect_service/src/slack_home/view.rs
+  s_74d075f7708eb7::t_28899858310e6f 9
+crates/connect_gateway/src/inbound/proxy/headers/test.rs
+  s_74d075f7708eb7::t_8060239d9e024a 1-122
+crates/connect_gateway/src/inbound/proxy/test.rs
+  s_74d075f7708eb7::t_8060239d9e024a 1-45
+crates/connect_gateway/src/lib.rs
+  s_74d075f7708eb7::t_99d3c37199ea0b 9-10
+  s_74d075f7708eb7::t_c402f0fe6604b2 1-8
+services/connect_service/src/api_connector/youtube.rs
+  s_74d075f7708eb7::t_28899858310e6f 1-699
+crates/connect_gateway/src/test_support.rs
+  s_74d075f7708eb7::t_99d3c37199ea0b 1-3
+Cargo.lock
+  s_74d075f7708eb7::t_797ecbe23bd7f8 5633-5657,5728
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb44f33e67b9c817eba99d7a4a25d4e136f5de4a",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
