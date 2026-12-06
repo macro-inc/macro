@@ -40,6 +40,8 @@ import {
   $deleteMenuBlocks,
   $duplicateMenuBlocks,
   $getBlockMenuKeys,
+  $getMenuBlocks,
+  $getWholeBlockTextRange,
   $isTextMenuBlock,
   $transformMenuBlocks,
 } from './blockMenuActions';
@@ -120,6 +122,52 @@ describe('draggableBlockPlugin', () => {
 });
 
 describe('block menu edits', () => {
+  it('rejects a block range after a new paragraph is inserted between its endpoints', () => {
+    const editor = createEditor();
+    editor.update(
+      () => {
+        const first = $createParagraphNode().append($createTextNode('First'));
+        const last = $createParagraphNode().append($createTextNode('Last'));
+        $getRoot().append(first, last);
+      },
+      { discrete: true }
+    );
+    const selected = editor.read(() => $getRoot().getChildrenKeys());
+    expect(editor.read(() => $getMenuBlocks(selected))).toHaveLength(2);
+
+    editor.update(
+      () => {
+        $getRoot().getFirstChildOrThrow().insertAfter($createParagraphNode());
+      },
+      { discrete: true }
+    );
+    expect(editor.read(() => $getMenuBlocks(selected))).toEqual([]);
+  });
+
+  it('finds the whole text range between empty boundary paragraphs', () => {
+    const editor = createEditor();
+    editor.update(
+      () => {
+        const first = $createParagraphNode();
+        const second = $createParagraphNode().append($createTextNode('First'));
+        const third = $createParagraphNode().append($createTextNode('Last'));
+        const last = $createParagraphNode();
+        $getRoot().append(first, second, third, last);
+
+        expect(
+          $getWholeBlockTextRange([
+            first,
+            second,
+            third,
+            last,
+          ])?.getTextContent()
+        ).toMatch(/^First\s+Last$/);
+        expect($getWholeBlockTextRange([first])).toBeNull();
+      },
+      { discrete: true }
+    );
+  });
+
   it('duplicates an embed with fresh editor identity and deletes it in one undo step', () => {
     const editor = createEditor({ nodes: [DatabaseQueryNode] });
     editor.update(
@@ -376,6 +424,47 @@ describe('block menu edits', () => {
       expect(heading.getTag()).toBe('h2');
       expect(heading.getTextContent()).toBe('Middle');
     });
+    unregisterTransform();
+    unregisterList();
+  });
+
+  it('keeps trailing numbered items at their original numbers when splitting a nested list', () => {
+    const editor = createEditor({ nodes: [ListNode, ListItemNode] });
+    const unregisterList = registerList(editor);
+    const unregisterTransform = nodeTransformPlugin()(editor);
+    editor.update(
+      () => {
+        const first = $createListItemNode().append($createTextNode('First'));
+        const nested = $createListItemNode().append(
+          $createListNode('bullet').append(
+            $createListItemNode().append($createTextNode('Child'))
+          )
+        );
+        const middle = $createListItemNode().append($createTextNode('Middle'));
+        const last = $createListItemNode().append($createTextNode('Last'));
+        $getRoot().append(
+          $createListNode('number', 7).append(first, nested, middle, last)
+        );
+      },
+      { discrete: true }
+    );
+
+    editor.update(
+      () => {
+        const list = $getRoot().getFirstChildOrThrow();
+        if (!(list instanceof ListNode)) throw new Error('Expected a list');
+        const middle = list.getChildAtIndex(2);
+        if (!middle) throw new Error('Expected the middle item');
+        $transformMenuBlocks(editor, [middle], 'list-bullet');
+      },
+      { discrete: true }
+    );
+    const trailing = editor.read(() => {
+      const list = $getRoot().getLastChild();
+      if (!(list instanceof ListNode)) throw new Error('Expected a list');
+      return [list.getStart(), list.getTextContent()];
+    });
+    expect(trailing).toEqual([9, 'Last']);
     unregisterTransform();
     unregisterList();
   });

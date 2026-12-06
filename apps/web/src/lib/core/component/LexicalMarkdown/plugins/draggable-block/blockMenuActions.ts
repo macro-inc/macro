@@ -159,11 +159,28 @@ export function $getBlockMenuKeys(
   return [...blocks];
 }
 
+/** Check that the original menu range still covers exactly these blocks. */
 export function $getMenuBlocks(keys: readonly NodeKey[]) {
-  return keys.flatMap((key) => {
+  const blocks: LexicalNode[] = [];
+  let previous: LexicalNode | undefined;
+  for (const key of keys) {
     const node = $getNodeByKey(key);
-    return node?.isAttached() ? [node] : [];
-  });
+    if (!node?.isAttached() || $getMenuBlock(node) !== node) return [];
+    if (previous && $getNextMenuBlock(previous) !== node) return [];
+    blocks.push(node);
+    previous = node;
+  }
+  return blocks;
+}
+
+function $getNextMenuBlock(block: LexicalNode): LexicalNode | null {
+  let next = block.getNextSibling();
+  if ($isListItemNode(block)) {
+    while (next && $isListNestingWrapper(next)) next = next.getNextSibling();
+    if (next) return next;
+    next = block.getParent()?.getNextSibling() ?? null;
+  }
+  return $isListNode(next) ? next.getFirstChild() : next;
 }
 
 export function $isTextMenuBlock(node: LexicalNode) {
@@ -178,11 +195,11 @@ export function $isTextMenuBlock(node: LexicalNode) {
 }
 
 export function $getWholeBlockTextRange(blocks: LexicalNode[]) {
-  const firstBlock = blocks[0];
-  const lastBlock = blocks.at(-1);
-  if (!$isElementNode(firstBlock) || !$isElementNode(lastBlock)) return null;
-  const first = firstBlock.getAllTextNodes()[0];
-  const last = lastBlock.getAllTextNodes().at(-1);
+  const text = blocks.flatMap((block) =>
+    $isElementNode(block) ? block.getAllTextNodes() : []
+  );
+  const first = text[0];
+  const last = text.at(-1);
   if (!first || !last) return null;
   const range = $createRangeSelection();
   range.setTextNodeRange(first, 0, last, last.getTextContentSize());
@@ -268,10 +285,8 @@ function $isolateListItem(item: ListItemNode) {
   if (after.length) {
     const trailing = $copyNode(list);
     $invalidateId(trailing);
-    if (list.getListType() === 'number') {
-      trailing.setStart(
-        list.getStart() + list.getChildrenSize() - after.length
-      );
+    if (list.getListType() === 'number' && $isListItemNode(after[0])) {
+      trailing.setStart(after[0].getValue());
     }
     list.insertAfter(trailing, false);
     trailing.append(...after);
