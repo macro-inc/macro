@@ -1246,7 +1246,9 @@ Layout and test hooks:
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
   typing) starts editing; a double-click starts it with the word under the
-  pointer selected. Keystrokes go to a hidden textarea
+  pointer selected, on its second press, so a drag from there selects by
+  words. Presses made while the text's first layout loads (a Shift-click, a
+  third press, a drag) apply once it lands. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
   zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
   text is drawn as `pptx-text-selection` polygons, one per line. While

@@ -109,15 +109,17 @@ export interface EditingState {
 }
 
 /**
- * A press on text whose first layout is still loading: where it landed,
- * what it selects, where a drag from it has got to, and whether the pointer
- * is still down.
+ * The press editing starts from while the text's first layout is still
+ * loading: where it landed, what it selects, where a drag from it has got
+ * to, where a Shift-click since then extends it to (and has been dragged
+ * to), and whether the pointer is still down.
  */
 interface PendingPress {
   shape: number;
   at: Point;
   unit: SelectUnit;
   to?: Point;
+  extend?: Point;
   pressed: boolean;
 }
 
@@ -426,7 +428,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
-        pendingPress = { shape: edit.shape, at, unit, pressed: true };
+        // A Shift-click extends the press editing started from; any other
+        // press (the third of a fast triple-click) replaces it.
+        pendingPress =
+          opts.shift && pendingPress?.shape === edit.shape
+            ? { ...pendingPress, extend: at, pressed: true }
+            : { shape: edit.shape, at, unit, pressed: true };
         return;
       }
       if (inside && edit.layout) {
@@ -489,7 +496,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const edit = editing();
     if (edit && !edit.layout && pendingPress?.pressed) {
       // Applied once the layout lands (`firstSelection`).
-      pendingPress.to = at;
+      if (pendingPress.extend) pendingPress.extend = at;
+      else pendingPress.to = at;
       return;
     }
     if (edit && textDrag && edit.layout) {
@@ -789,19 +797,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /**
    * Enters text editing. With `at`, selects the `unit` there (a caret by
    * default, the word for a double-click); otherwise selects everything.
+   * `held`: the press at `at` is still down, so moving the pointer drags
+   * the selection from there by `unit`.
    */
   async function startEditing(
     shapeId: number,
     at?: Point,
     cell?: { ref: CellRef; bounds: Box },
-    unit: SelectUnit = 'char'
+    unit: SelectUnit = 'char',
+    held = false
   ) {
     const shape = findShape(shapeId);
     if (!options.canEdit() || !shape) return;
     if (!cell && !shape.textEditable) return;
-    pendingPress = null;
+    pendingPress = at ? { shape: shapeId, at, unit, pressed: held } : null;
     loadingShape = shapeId;
-    editSession++;
+    const started = ++editSession;
     batch(() => {
       setSelectedIds([shapeId]);
       setDrag(null);
@@ -824,8 +835,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
           Telemetry.error(error, { surface: 'pptx-editor' })
         ),
       ]);
-      const press =
-        finishLoading(shapeId) ?? (at ? { at, unit, pressed: false } : null);
+      // Editing moved on (stopped, or another cell or box) while this
+      // loaded: the newer session applies its own layout.
+      if (editSession !== started) return;
+      const press = finishLoading(shapeId);
       const selection = firstSelection(layout, press, !!cell);
       setEditing((e) =>
         e && e.shape === shapeId && sameCell(e.cell, cell?.ref)
@@ -836,7 +849,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     await editReady;
   }
 
-  /** Ends a first layout load; returns the press made on it meanwhile. */
+  /** Ends a first layout load; returns the press editing starts from. */
   function finishLoading(shapeId: number): PendingPress | null {
     const press = pendingPress?.shape === shapeId ? pendingPress : null;
     if (loadingShape === shapeId) {
@@ -860,12 +873,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const pos = press && positionAt(layout, press.at);
     if (press && pos) {
       const range = unitAt(layout, pos, press.unit);
+      const to = press.to && positionAt(layout, press.to);
+      const first = to
+        ? extendSelection(layout, range, to, press.unit)
+        : { anchor: range[0], focus: range[1] };
+      // A Shift-click since: extends from that selection's anchor by
+      // characters, as once the layout is there.
+      const extend = press.extend && positionAt(layout, press.extend);
+      if (extend) {
+        const start: [TextPos, TextPos] = [first.anchor, first.anchor];
+        if (press.pressed) textDrag = { start, unit: 'char' };
+        return extendSelection(layout, start, extend, 'char');
+      }
       // A drag that went on while the layout loaded, and goes on if the
       // pointer is still down.
       if (press.pressed) textDrag = { start: range, unit: press.unit };
-      const to = press.to && positionAt(layout, press.to);
-      if (to) return extendSelection(layout, range, to, press.unit);
-      return { anchor: range[0], focus: range[1] };
+      return first;
     }
     if (inCell) return { anchor: textEnd(layout), focus: textEnd(layout) };
     return selectAll_(layout);

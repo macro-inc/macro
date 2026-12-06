@@ -966,11 +966,33 @@ export function PptxEditor() {
     }
     tableGesture = null;
     setTableRange(null);
-    // A click on a selected SmartArt graphic picks the node under it.
-    if (!e.shiftKey && !toggle) {
-      const slide = session.currentSlide();
-      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
+    // The second press of a double-click on text starts editing with the
+    // word selected while still down, so a drag from it selects by words
+    // instead of moving the shape.
+    const slide = session.currentSlide();
+    const hit =
+      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+        ? slide && hitTest(slide.shapes, at)
+        : undefined;
+    if (
+      hit?.textEditable &&
+      hit.kind !== 'chart' &&
+      hit.kind !== 'table' &&
+      !hit.smartArt
+    ) {
+      e.preventDefault();
+      fireAndForget(
+        editor
+          .startEditing(hit.id, at, undefined, 'word', true)
+          .then(() => pickEquationAt(at)),
+        'pptx-editor'
+      );
+      focusInput();
+      return;
     }
+    // A click on a selected SmartArt graphic picks the node under it.
+    if (!e.shiftKey && !toggle)
+      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
     editor.pointerDown(at, { shift: e.shiftKey, toggle, clicks });
     if (editor.editing()) {
       e.preventDefault();
