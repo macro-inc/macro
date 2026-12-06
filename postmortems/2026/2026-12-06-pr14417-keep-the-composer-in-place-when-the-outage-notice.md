@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14417
 title: "fix(ai): keep the composer in place when the outage notice is dismissed"
 date: 2026-12-06
 area: "ai"
@@ -18,7 +18,7 @@ source: written
 
 # fix(ai): keep the composer in place when the outage notice is dismissed
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14417](https://github.com/macro-inc/macro/pull/14417), merged 2026-12-06.
 
 ## Symptom
 
