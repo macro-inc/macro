@@ -569,7 +569,15 @@ async fn entity_activity_batches_with_a_per_entity_limit(pool: PgPool) {
         // Repeated on purpose: duplicates must not stack extra rows.
         (model_entity::EntityType::Document, "doc-a".to_string()),
     ];
-    let by_entity = repo.entity_activity(&keys, 2).await.unwrap();
+    let by_entity = repo
+        .entity_activity(
+            &macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|viewer@example.com")
+                .unwrap(),
+            &keys,
+            2,
+        )
+        .await
+        .unwrap();
 
     let doc_a = &by_entity[&keys[0]];
     assert_eq!(doc_a.len(), 2, "limit caps per entity, duplicates deduped");
@@ -602,7 +610,15 @@ async fn appearance_changes_remain_in_entity_history_but_not_personal_feeds(pool
     .unwrap();
 
     let keys = [(EntityType::Document, "doc-appearance".to_string())];
-    let activity = repo.entity_activity(&keys, 10).await.unwrap();
+    let activity = repo
+        .entity_activity(
+            &macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|viewer@example.com")
+                .unwrap(),
+            &keys,
+            10,
+        )
+        .await
+        .unwrap();
     assert_eq!(
         activity[&keys[0]][0].action,
         RecordedAction::Known(Action::AppearanceChanged(change))

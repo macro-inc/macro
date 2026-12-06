@@ -29,6 +29,7 @@ const kit: Kit = {
   vault: { usable: async () => true, newLogin: async () => item },
   mailbox: {
     address: async () => 'me@agents.example',
+    expect: async () => {},
     code: async () => '123456',
     link: async () => undefined,
   },

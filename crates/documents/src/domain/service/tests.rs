@@ -2731,7 +2731,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     use models_permissions::share_permission::access_level::AccessLevel;
     use models_permissions::share_permission::{LinkShare, TeamLinkShareDefault};
 
-    // Team scope applies; a non-md doc has no entity level so it falls back to View.
+    // Team scope applies; a non-md doc takes it at View.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
         FileType::Txt,
@@ -2740,7 +2740,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     )
     .await;
 
-    // Md keeps its Edit level under a team scope.
+    // Md takes the team scope at Edit.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
         FileType::Md,
@@ -2751,17 +2751,8 @@ async fn create_document_repo_receives_team_derived_share_permission() {
 }
 
 #[tokio::test]
-async fn create_document_repo_receives_entity_default_without_team() {
-    use models_permissions::share_permission::LinkShare;
-    use models_permissions::share_permission::access_level::AccessLevel;
-
-    create_document_with_team_default(
-        None,
-        FileType::Md,
-        Some(LinkShare::Public),
-        Some(AccessLevel::Edit),
-    )
-    .await;
+async fn create_document_repo_receives_disabled_share_without_team() {
+    create_document_with_team_default(None, FileType::Md, None, None).await;
     create_document_with_team_default(None, FileType::Txt, None, None).await;
 }
 
@@ -2774,7 +2765,7 @@ async fn create_document_repo_receives_disabled_share_when_team_turned_link_shar
 }
 
 #[tokio::test]
-async fn exact_initial_link_share_bypasses_md_public_edit_default() {
+async fn exact_initial_link_share_bypasses_team_default() {
     use models_permissions::share_permission::access_level::AccessLevel;
     use models_permissions::share_permission::{LinkShare, LinkShareState};
 
