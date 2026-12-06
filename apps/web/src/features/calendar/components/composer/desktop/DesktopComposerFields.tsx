@@ -10,9 +10,7 @@ import BriefcaseIcon from '@macro-inc/entity-icons/svg/briefcase.svg';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
-import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCalendar } from '../parts/ComposerCalendar';
 import { ComposerConference } from '../parts/ComposerConference';
 import { ComposerDecline } from '../parts/ComposerDecline';
@@ -22,6 +20,7 @@ import { ComposerKind } from '../parts/ComposerKind';
 import { ComposerNotices } from '../parts/ComposerNotices';
 import { ComposerTitle } from '../parts/ComposerTitle';
 import { ComposerVisibility } from '../parts/ComposerVisibility';
+import { ComposerCalendarSummary } from '../rows/ComposerCalendarSummary';
 import { ComposerDateGroup } from '../rows/ComposerDateGroup';
 import { ComposerGuestsGroup } from '../rows/ComposerGuestsGroup';
 import { ComposerRow } from '../rows/ComposerRow';
@@ -60,8 +59,7 @@ export function DesktopComposerFields(props: {
         if (region?.isConnected) focusFirstControl(region);
       });
   };
-  const { dateTitle, dateDetail, guestDetail, calendarDetail } =
-    useComposerSummaryText();
+  const { dateTitle, dateDetail, guestDetail } = useComposerSummaryText();
   const date = () =>
     openGroups.date ? (
       <div ref={(element) => (groupRegions.date = element)}>
@@ -79,31 +77,26 @@ export function DesktopComposerFields(props: {
       />
     );
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pt-1 pb-3">
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 pt-1 pb-3">
       <div class="flex flex-col gap-1">
         <Switch>
           <Match when={model.isEdit()}>
-            <div class="flex items-start gap-3 pt-0.5">
-              <span class="grid h-8 w-5 shrink-0 place-items-center">
-                <CalendarComposerIdentity />
-              </span>
-              <div class="min-w-0 flex-1">
-                <ComposerTitle />
-              </div>
-            </div>
-            <div class="pl-8">{date()}</div>
+            <ComposerRow heading inset icon={<CalendarComposerIdentity />}>
+              <ComposerTitle />
+            </ComposerRow>
+            <ComposerRow>{date()}</ComposerRow>
           </Match>
           <Match when={!model.isEdit()}>
-            <div class="pl-8 pt-0.5">
+            <ComposerRow heading inset>
               <ComposerTitle />
-            </div>
-            <div class="pl-8 pt-1">
+            </ComposerRow>
+            <ComposerRow inset class="pt-1">
               <ComposerKind f3 />
-            </div>
+            </ComposerRow>
           </Match>
         </Switch>
       </div>
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-2">
         <Show when={!model.isEdit()}>
           <ComposerRow icon={<ClockIcon class="size-4.5" />}>
             {date()}
@@ -183,38 +176,14 @@ export function DesktopComposerFields(props: {
         <Show
           when={openGroups.calendar}
           fallback={
-            <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
-              <ComposerSummary
-                name="calendar"
-                disabled={model.formIsDisabled()}
-                title={
-                  <Show
-                    when={model.showsCalendarChoice()}
-                    fallback={calendarDetail()}
-                  >
-                    <span class="flex min-h-6 items-center gap-2">
-                      <CalendarSwatch
-                        color={
-                          controller.selectedCalendarOption()?.color ??
-                          DEFAULT_CALENDAR_SOURCE.color
-                        }
-                        class="rounded-sm"
-                      />
-                      {controller.selectedCalendarOption()?.label ??
-                        t('calendar.chooseCalendar')}
-                    </span>
-                  </Show>
-                }
-                detail={
-                  model.showsCalendarChoice() ? calendarDetail() : undefined
-                }
-                onOpen={() => openGroup('calendar')}
-              />
-            </ComposerRow>
+            <ComposerCalendarSummary
+              disabled={model.formIsDisabled()}
+              onOpen={() => openGroup('calendar')}
+            />
           }
         >
           <div
-            class="flex flex-col gap-3"
+            class="flex flex-col gap-2"
             ref={(element) => (groupRegions.calendar = element)}
           >
             <Show when={model.showsCalendarChoice()}>

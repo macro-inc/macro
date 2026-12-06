@@ -233,7 +233,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                     trigger?.focus({ preventScroll: true });
                   }}
                 >
-                  <span class="flex w-full min-w-0 items-center gap-3">
+                  <span class="flex w-full min-w-0 items-center gap-2">
                     <CallMark kind={choice} />
                     <CallChoiceLines
                       choice={choice}

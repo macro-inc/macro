@@ -13,7 +13,7 @@ export function ComposerFieldRow(
   return (
     <div
       class={cn(
-        'grid min-w-0 items-start gap-x-3',
+        'grid min-w-0 items-start gap-x-2',
         props.section
           ? 'calendar-composer-section relative isolate grid-cols-[--spacing(5)_minmax(0,1fr)] px-6 py-2 hover:bg-hover'
           : props.size === 'md'

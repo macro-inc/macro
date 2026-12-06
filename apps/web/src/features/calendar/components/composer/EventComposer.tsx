@@ -9,9 +9,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import BriefcaseIcon from '@macro-inc/entity-icons/svg/briefcase.svg';
 import { type ComponentProps, createSignal, type JSX, Show } from 'solid-js';
 import { useCalendarComposer } from '../../context/calendar-composer-context';
-import { DEFAULT_CALENDAR_SOURCE } from '../../types';
 import { focusFirstControl } from '../../utils/composer-focus';
-import { CalendarSwatch } from '../CalendarSwatch';
 import { CalendarComposerIdentity } from './desktop/CalendarComposerIdentity';
 import { ComposerBusy } from './desktop/ComposerBusy';
 import { ComposerReminderSelect } from './desktop/ComposerReminderSelect';
@@ -24,6 +22,7 @@ import { ComposerNotices } from './parts/ComposerNotices';
 import { ComposerRoot } from './parts/ComposerRoot';
 import { ComposerTitle } from './parts/ComposerTitle';
 import { ComposerVisibility } from './parts/ComposerVisibility';
+import { ComposerCalendarSummary } from './rows/ComposerCalendarSummary';
 import { ComposerDateGroup } from './rows/ComposerDateGroup';
 import { ComposerGuestsGroup } from './rows/ComposerGuestsGroup';
 import { ComposerRow } from './rows/ComposerRow';
@@ -59,26 +58,11 @@ function createGroupOpen(defaultOpen: boolean | undefined) {
 }
 
 function Title(props: { autofocus?: boolean }) {
-  const model = useCalendarComposer();
+  // A saved event names its calendar in the icon column beside the title.
   return (
-    <Show
-      when={model.isEdit()}
-      fallback={
-        <div class="pl-8 pt-0.5">
-          <ComposerTitle autofocus={props.autofocus} />
-        </div>
-      }
-    >
-      {/* A saved event names its calendar beside the title. */}
-      <div class="flex items-start gap-3 pt-0.5">
-        <span class="grid h-8 w-5 shrink-0 place-items-center">
-          <CalendarComposerIdentity />
-        </span>
-        <div class="min-w-0 flex-1">
-          <ComposerTitle autofocus={props.autofocus} />
-        </div>
-      </div>
-    </Show>
+    <ComposerRow heading inset icon={<CalendarComposerIdentity />}>
+      <ComposerTitle autofocus={props.autofocus} />
+    </ComposerRow>
   );
 }
 
@@ -87,9 +71,9 @@ function Kind() {
   const model = useCalendarComposer();
   return (
     <Show when={!model.isEdit()}>
-      <div class="pl-8 pt-1">
+      <ComposerRow inset class="pt-1">
         <ComposerKind f3 />
-      </div>
+      </ComposerRow>
     </Show>
   );
 }
@@ -219,42 +203,18 @@ function Description(
 /** Calendar, reminders, visibility and show-as: one summary, four rows open. */
 function Calendar(props: PartProps) {
   const model = useCalendarComposer();
-  const controller = model.controller;
   const group = createGroupOpen(props.defaultOpen);
-  const { calendarDetail } = useComposerSummaryText();
   return (
     <Show
       when={group.open()}
       fallback={
-        <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
-          <ComposerSummary
-            name="calendar"
-            disabled={model.formIsDisabled()}
-            title={
-              <Show
-                when={model.showsCalendarChoice()}
-                fallback={calendarDetail()}
-              >
-                <span class="flex min-h-6 items-center gap-2">
-                  <CalendarSwatch
-                    color={
-                      controller.selectedCalendarOption()?.color ??
-                      DEFAULT_CALENDAR_SOURCE.color
-                    }
-                    class="rounded-sm"
-                  />
-                  {controller.selectedCalendarOption()?.label ??
-                    t('calendar.chooseCalendar')}
-                </span>
-              </Show>
-            }
-            detail={model.showsCalendarChoice() ? calendarDetail() : undefined}
-            onOpen={() => group.openByPress()}
-          />
-        </ComposerRow>
+        <ComposerCalendarSummary
+          disabled={model.formIsDisabled()}
+          onOpen={() => group.openByPress()}
+        />
       }
     >
-      <div class="flex flex-col gap-3" ref={group.regionRef}>
+      <div class="flex flex-col gap-2" ref={group.regionRef}>
         <Show when={model.showsCalendarChoice()}>
           <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
             <ComposerCalendar />
