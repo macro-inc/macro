@@ -1,0 +1,29 @@
+apps/web/src/features/property/identifiers.ts
+  s_831bdf8b20349d::t_57366bed3e8323 25-26
+crates/system_properties/src/domain/model/constants/system_property_key.rs
+  s_e5dd35fcd7f420::t_2526d9f02033b7 115-118,199,222-230,347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de431363e126f5a8efa2c4d4e292cdc369902551",
+  "prompts": {},
+  "sessions": {
+    "s_831bdf8b20349d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4b036e7-b3b3-4b65-bd30-6419d58e5a02",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e5dd35fcd7f420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee3ba887-a67b-447d-8eb0-52410483dedb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
