@@ -84,3 +84,33 @@ export function entityPropertiesData(optionIds: string[]) {
     },
   };
 }
+
+/**
+ * The viewer's property definitions in `scope`, as the catalog's definition
+ * reads answer them: the tag definition, with its options when asked.
+ */
+export function definitionsData(scope: unknown, withOptions: boolean) {
+  const set = tagSetRecord(TAG_SET);
+  const definition = set.definition;
+  const own = definition && (scope === 'ALL' || scope === 'USER');
+  return {
+    user: {
+      id: VIEWER_ID,
+      propertyDefinitions: own
+        ? [withOptions ? { ...definition, options: set.options } : definition]
+        : [],
+    },
+  };
+}
+
+/** A definition's options, as PropertyCatalogOptions answers them. */
+export function optionsData(propertyDefinitionId: unknown) {
+  const set = tagSetRecord(TAG_SET);
+  return {
+    user: {
+      id: VIEWER_ID,
+      propertyOptions:
+        propertyDefinitionId === DEFINITION_ID ? set.options : [],
+    },
+  };
+}

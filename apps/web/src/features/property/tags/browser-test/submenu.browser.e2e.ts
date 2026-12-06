@@ -2,9 +2,11 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   addedOptionData,
   BLOCKED,
+  definitionsData,
   ensureTagSetData,
   entityPropertiesData,
   FOLLOW_UP,
+  optionsData,
   tagPropertiesData,
   tagSetsData,
   URGENT,
@@ -23,7 +25,11 @@ type TagWrite = { addOptionIds: string[]; removeOptionIds: string[] };
 
 type Body = {
   operationName?: string;
-  variables?: { input?: { properties?: TagWrite[] } };
+  variables?: {
+    input?: { properties?: TagWrite[] };
+    scope?: unknown;
+    propertyDefinitionId?: unknown;
+  };
 };
 
 /**
@@ -41,6 +47,8 @@ async function backend(page: Page, applied: string[]) {
   const writes: TagWrite[] = [];
   const adds: string[] = [];
   const errors: string[] = [];
+  // Operations the fixture has no answer for; each gets `data: null`.
+  const unanswered: string[] = [];
   // Every request stays on the dev server, which the routes below answer.
   const outside: string[] = [];
   page.on('request', (request) => {
@@ -80,6 +88,12 @@ async function backend(page: Page, applied: string[]) {
 
   async function answer(body: Body) {
     switch (body.operationName) {
+      case 'PropertyCatalogDefinitions':
+        return definitionsData(body.variables?.scope, false);
+      case 'PropertyCatalogDefinitionsWithOptions':
+        return definitionsData(body.variables?.scope, true);
+      case 'PropertyCatalogOptions':
+        return optionsData(body.variables?.propertyDefinitionId);
       case 'PropertyCatalogTagSets':
         return tagSetsData();
       case 'EntityProperties':
@@ -103,6 +117,7 @@ async function backend(page: Page, applied: string[]) {
         return { updateEntityPropertyOptions: tagPropertiesData(next) };
       }
       default:
+        unanswered.push(body.operationName ?? 'unnamed');
         return null;
     }
   }
@@ -122,6 +137,7 @@ async function backend(page: Page, applied: string[]) {
     writes,
     adds,
     errors,
+    unanswered,
     outside,
   };
 }
@@ -173,11 +189,22 @@ test('Add tag loads its picker in the submenu, leaving the view and the menu in 
   await expect(page.getByText('The view is loading')).toHaveCount(0);
   await expect(page.locator('h1')).toHaveText('Plan the offsite');
   expect(await restingBox(menu)).toEqual(before);
+  // The picker, its search focused, replaces the skeleton inside this same
+  // submenu element.
+  const submenu = await page
+    .getByRole('menu', { name: 'Add tag' })
+    .elementHandle();
 
   stub.team.open();
   await expect(page.getByRole('checkbox', { name: 'Urgent' })).toBeChecked();
   await searchFocused(page);
   await expect(loading).toHaveCount(0);
+  expect(
+    await submenu?.evaluate(
+      (element) =>
+        element.isConnected && element.contains(document.activeElement)
+    )
+  ).toBe(true);
   await page.keyboard.type('Follow');
   await page.keyboard.press('Enter');
   await stub.wrote.opened;
@@ -185,6 +212,7 @@ test('Add tag loads its picker in the submenu, leaving the view and the menu in 
     { addOptionIds: [FOLLOW_UP], removeOptionIds: [] },
   ]);
   expect(stub.errors).toEqual([]);
+  expect(stub.unanswered).toEqual([]);
   expect(stub.outside).toEqual([]);
 });
 
@@ -216,6 +244,7 @@ test("a picker closed while it loads leaves the item's tags alone", async ({
     { addOptionIds: [FOLLOW_UP], removeOptionIds: [] },
   ]);
   expect(stub.errors).toEqual([]);
+  expect(stub.unanswered).toEqual([]);
   expect(stub.outside).toEqual([]);
 });
 
@@ -243,5 +272,6 @@ test('a second Enter while a new tag is being added adds it once', async ({
   ]);
   expect(stub.adds).toEqual(['AddPropertyOption']);
   expect(stub.errors).toEqual([]);
+  expect(stub.unanswered).toEqual([]);
   expect(stub.outside).toEqual([]);
 });
