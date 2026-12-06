@@ -30,6 +30,16 @@ export interface ChartSheetSource {
   load: (signal: AbortSignal) => Promise<ChartSheetSnapshot>;
   /** Writes a change; the chart redraws from the cells. */
   commit: (edit: ChartSheetEdit) => Promise<void>;
-  /** Ends the edit's undo step (the grid closed). */
+  /** Ends the edit's undo step: the grid closed, or a row or column change
+   * is about to commit or just did, which is its own step. */
   finish: () => void;
+  /**
+   * Undoes a row or column change through the presentation's history, so a
+   * series it removed comes back as it was (plot, formatting), not as a
+   * copy: steps back until the chart reads `before` again, at most `steps`
+   * steps. The grid opens again on what the chart then holds.
+   */
+  undoStructure: (before: ChartDataRanges, steps: number) => Promise<void>;
+  /** Redoes the change {@link undoStructure} undid, when nothing came between. */
+  redoStructure: () => Promise<boolean>;
 }
