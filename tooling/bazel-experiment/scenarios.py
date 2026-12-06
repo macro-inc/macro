@@ -51,6 +51,8 @@ class Scenario:
     groups: list = field(default_factory=list)
     timeout: int = 3600
     stop_on_fail: bool = True
+    # Bazel output root whose processes count towards bazel_server_cpu_s (default: the shared one).
+    bazel_root: str | None = None
 
     def __hash__(self) -> int:
         return hash((self.name, self.tool))
@@ -362,6 +364,19 @@ SCENARIOS: list[Scenario] = [
         groups=["check", "js", "incr"],
     ),
     Scenario(
+        "check.web.lint",
+        "\\cd apps/web && rc=0 && "
+        "{ bunx biome ci --colors=off --no-errors-on-unmatched --error-on-warnings --threads=8 . || rc=1; } && "
+        "{ bunx oxlint --type-aware --quiet --threads=8 || rc=1; }; exit $rc",
+        "incremental",
+        f"Biome and type-aware oxlint over the whole of apps/web, as //apps/web:biome and :oxlint run them "
+        f"(`just check` runs both on changed files only), after a one-line edit to {TS}",
+        prepare=JS_DEPS,
+        edits=[(TS, "ts")],
+        stop_on_fail=False,
+        groups=["check", "js", "incr"],
+    ),
+    Scenario(
         "check.fast",
         "CHECK_BASE=HEAD just check",
         "incremental",
@@ -424,6 +439,19 @@ SCENARIOS: list[Scenario] = [
         timeout=7200,
         stop_on_fail=False,
         groups=["check", "fixedinput"],
+    ),
+    Scenario(
+        "check.clippy.incr.core",
+        "just clippy",
+        "incremental",
+        f"just clippy after a one-line edit to {CORE}",
+        prepare=JS_DEPS + " && { just clippy || true; }",
+        setup="just clippy || true",
+        edits=[(CORE, "rust")],
+        runs=1,
+        timeout=7200,
+        stop_on_fail=False,
+        groups=["check", "incr"],
     ),
     Scenario(
         "check.full",
@@ -557,48 +585,48 @@ SCENARIOS: list[Scenario] = [
 ]
 
 # ----------------------------------------------------------------------- Bazel
-# The same scenarios on the Bazel side (phase 2), under the same names so
-# summarize.py pairs them. Written against the bazel-rust worker's interface
-# (launcher tooling/bazel-experiment/bazel, target //:local_stack_bins, feature
-# profiles //bazel/rust:profile=local|workspace|test, --config=clippy); adjust
-# the targets here if that interface changes. `clean --expunge` removes only
-# this worktree's output base, never the shared disk or repository cache.
+# The same scenarios on the Bazel side, under the same names so summarize.py
+# pairs them. Commands are the ones RUST.md and js/README.md document
+# (launcher tooling/bazel-experiment/bazel, //:local_stack_bins, feature
+# profiles //bazel/rust:profile=local|workspace|test|clippy, --config=clippy,
+# the //apps/web js_run targets). .bazelrc caps Bazel at 32 jobs and 32 CPUs,
+# the current side's BENCH_JOBS.
+#
+# The cold scenarios use their own state directory (@STATE@-cold: output root,
+# Bazel server, dev-shell profile), so they never expunge this worktree's warm
+# output base and the shared disk cache is only read. They keep the shared
+# repository cache: Cargo's registry is warm on the current side too. Delete
+# @STATE@-cold afterwards (`clean --expunge` with that state, then the dir).
 BZ = "@BAZEL@"
 BZ_STACK = "${BAZEL_STACK_TARGET:-//:local_stack_bins}"
-BZ_EXPUNGE = f"{BZ} clean --expunge"
-BZ_TESTS = "${BAZEL_TEST_TARGETS:-//crates/macro_user_id/... //services/contacts_service/...}"
+BZ_COLD = "BAZEL_EXPERIMENT_STATE=@STATE@-cold @BAZEL@"
+BZ_SHARED = "--repository_cache=@STATE@/repo-cache"
+BZ_CORE_TESTS = "//crates/macro_user_id:lib_test"
+BZ_TESTS = f"{BZ_CORE_TESTS} //services/contacts_service/..."
+BZ_INSTANCE = "bench-bazel"
+BZ_RUN = f"INSTANCE={BZ_INSTANCE} tooling/bazel-experiment/run_bazel_local.sh"
+BZ_REBUILD = f"INSTANCE={BZ_INSTANCE} tooling/bazel-experiment/rebuild_bazel_local.sh"
+BZ_STOP = f"just run_local stop --instance {BZ_INSTANCE}"
+BZ_DESTROY = f"just destroy_local --instance {BZ_INSTANCE}"
+BZ_VITEST = " ".join(f"//apps/web:vitest_{s}_test" for s in (1, 2, 3))
+# A fresh worktree gets its own output base (keyed by the workspace path) and
+# Bazel server under the shared output root: expunge it before the worktree
+# goes, or every run leaves a server and gigabytes behind.
+FRESH_BZ_EXPUNGE = (
+    f"{{ [ ! -x {FRESH}/tooling/bazel-experiment/bazel ] || "
+    f"(\\cd {FRESH} && tooling/bazel-experiment/bazel clean --expunge); }}"
+)
 
 BAZEL_SCENARIOS: list[Scenario] = [
-    Scenario(
-        "build.stack.cold.nocache",
-        f"{BZ} build --disk_cache= {BZ_STACK}",
-        "cold-nocache",
-        "local-stack binaries from an expunged output base, disk cache off (repository cache kept)",
-        tool="bazel",
-        setup=BZ_EXPUNGE,
-        runs=1,
-        timeout=7200,
-        groups=["build", "cold"],
-    ),
-    Scenario(
-        "build.stack.cold.cached",
-        f"{BZ} build {BZ_STACK}",
-        "cold-disk-cache",
-        "local-stack binaries from an expunged output base through the shared disk cache (the kache analogue)",
-        tool="bazel",
-        setup=BZ_EXPUNGE,
-        warmup=1,
-        runs=3,
-        timeout=7200,
-        groups=["build", "cold"],
-    ),
+    # ------------------------------------------------------- local-stack build
     Scenario(
         "build.stack.noop",
         f"{BZ} build {BZ_STACK}",
         "warm",
-        "local-stack binaries with nothing changed (Bazel server warm)",
+        "local-stack binaries with nothing changed (Bazel server warm); warm-up = first build of this commit",
         tool="bazel",
         warmup=1,
+        timeout=7200,
         groups=["build"],
     ),
     Scenario(
@@ -607,8 +635,10 @@ BAZEL_SCENARIOS: list[Scenario] = [
         "incremental",
         f"local-stack binaries after a one-line edit to {LEAF}",
         tool="bazel",
+        prepare=f"{BZ} build {BZ_STACK}",
         setup=f"{BZ} build {BZ_STACK}",
         edits=[(LEAF, "rust")],
+        timeout=7200,
         groups=["build", "incr"],
     ),
     Scenario(
@@ -617,48 +647,159 @@ BAZEL_SCENARIOS: list[Scenario] = [
         "incremental",
         f"local-stack binaries after a one-line edit to {CORE}",
         tool="bazel",
+        prepare=f"{BZ} build {BZ_STACK}",
         setup=f"{BZ} build {BZ_STACK}",
         edits=[(CORE, "rust")],
+        timeout=7200,
         groups=["build", "incr"],
     ),
+    # ------------------------------------------------------------- local stack
     Scenario(
         "run_local.fresh_instance",
-        "INSTANCE=bench-bazel tooling/bazel-experiment/run_bazel_local.sh",
+        BZ_RUN,
         "warm",
         "Bazel build (no-op) + assemble + run_local --binaries-dir to ready on a new instance; warm-up = first run",
         tool="bazel",
-        prepare=f"{JS_DEPS} && {BZ} build {BZ_STACK} && just destroy_local --instance bench-bazel",
-        setup="just destroy_local --instance bench-bazel",
-        teardown="just run_local stop --instance bench-bazel",
-        finish="just destroy_local --instance bench-bazel",
+        prepare=f"{JS_DEPS} && {BZ} build {BZ_STACK} && {BZ_DESTROY}",
+        setup=BZ_DESTROY,
+        teardown=BZ_STOP,
+        finish=BZ_DESTROY,
         warmup=1,
-        collect="just run_local status --instance bench-bazel --json 2>/dev/null | head -c 4000",
+        collect=f"just run_local status --instance {BZ_INSTANCE} --json 2>/dev/null | head -c 4000",
         groups=["run_local"],
     ),
+    Scenario(
+        "run_local.restart",
+        BZ_RUN,
+        "warm",
+        "Bazel build (no-op) + assemble + run_local --binaries-dir to ready on a stopped instance (volumes kept)",
+        tool="bazel",
+        prepare=f"{JS_DEPS} && {BZ_DESTROY} && {BZ_RUN} && {BZ_STOP}",
+        teardown=BZ_STOP,
+        finish=BZ_DESTROY,
+        groups=["run_local"],
+    ),
+    Scenario(
+        "run_local.rebuild.leaf",
+        BZ_REBUILD,
+        "incremental",
+        f"Bazel build + assemble + `just stack update --binaries-dir` on a running stack after a one-line edit to {LEAF} "
+        "(recreates every service container; see rebuild_bazel_local.sh)",
+        tool="bazel",
+        prepare=f"{JS_DEPS} && {BZ_DESTROY} && {BZ_RUN}",
+        setup=BZ_REBUILD,
+        edits=[(LEAF, "rust")],
+        finish=BZ_DESTROY,
+        timeout=7200,
+        groups=["run_local", "incr"],
+    ),
+    # ------------------------------------------------------------------- tests
     Scenario(
         "test.rust.crates",
         f"{BZ} test {BZ_TESTS}",
         "warm",
-        "the core crate's and contacts_service's tests; warm-up builds the test binaries",
+        "the core crate's and contacts_service's tests, nothing changed (results cached); warm-up builds them",
         tool="bazel",
         warmup=1,
         groups=["test"],
     ),
     Scenario(
+        "test.rust.crates.rerun",
+        f"{BZ} test --nocache_test_results {BZ_TESTS}",
+        "warm",
+        "the same tests rerun (--nocache_test_results), binaries built: what nextest does on every run",
+        tool="bazel",
+        prepare=f"{BZ} test {BZ_TESTS}",
+        groups=["test"],
+    ),
+    Scenario(
         "test.rust.incr.core",
-        f"{BZ} test {BZ_TESTS.replace(' //services/contacts_service/...', '')}",
+        f"{BZ} test {BZ_CORE_TESTS}",
         "incremental",
         f"macro_user_id's tests after a one-line edit to {CORE}",
         tool="bazel",
-        setup=f"{BZ} build {BZ_TESTS.replace(' //services/contacts_service/...', '')}",
+        prepare=f"{BZ} test {BZ_CORE_TESTS}",
+        setup=f"{BZ} test {BZ_CORE_TESTS}",
         edits=[(CORE, "rust")],
         groups=["test", "incr"],
+    ),
+    Scenario(
+        "test.web.vitest.shards",
+        f"{BZ} test {BZ_VITEST}",
+        "warm",
+        "the three apps/web Vitest shards, nothing changed (results cached, failures included); "
+        "warm-up = first run of this commit",
+        tool="bazel",
+        warmup=1,
+        timeout=7200,
+        stop_on_fail=False,
+        groups=["test", "js"],
+    ),
+    Scenario(
+        "test.web.vitest.shards.incr",
+        f"{BZ} test {BZ_VITEST}",
+        "incremental",
+        f"the three Vitest shards after a one-line edit to {TS}: every web source is an input of every shard, "
+        "so all three rerun (the current side has no result cache: its warm run is this case)",
+        tool="bazel",
+        prepare=f"{BZ} test {BZ_VITEST} || true",
+        edits=[(TS, "ts")],
+        timeout=7200,
+        stop_on_fail=False,
+        groups=["test", "js", "incr"],
+    ),
+    Scenario(
+        "test.rust.workspace",
+        f"{BZ} test //...",
+        "warm",
+        "every test that needs no service (.bazelrc's tag filters), nothing changed: cached results; "
+        "warm-up = first run of this commit",
+        tool="bazel",
+        warmup=1,
+        timeout=10800,
+        stop_on_fail=False,
+        groups=["test", "workspace"],
+    ),
+    Scenario(
+        "test.rust.workspace.rerun",
+        f"{BZ} test --nocache_test_results //...",
+        "warm",
+        "every test that needs no service, rerun with binaries built",
+        tool="bazel",
+        prepare=f"{BZ} test //... || true",
+        runs=1,
+        timeout=10800,
+        stop_on_fail=False,
+        groups=["test", "workspace"],
+    ),
+    # ------------------------------------------------------------------ checks
+    Scenario(
+        "check.web.tsc",
+        f"{BZ} build //apps/web:typecheck",
+        "incremental",
+        f"tsc --noEmit for apps/web (//apps/web:typecheck) after a one-line edit to {TS}",
+        tool="bazel",
+        prepare=f"{BZ} build //apps/web:typecheck || true",
+        edits=[(TS, "ts")],
+        stop_on_fail=False,
+        groups=["check", "js", "incr"],
+    ),
+    Scenario(
+        "check.web.lint",
+        f"{BZ} build //apps/web:biome //apps/web:oxlint",
+        "incremental",
+        f"Biome and type-aware oxlint over apps/web after a one-line edit to {TS}",
+        tool="bazel",
+        prepare=f"{BZ} build //apps/web:biome //apps/web:oxlint || true",
+        edits=[(TS, "ts")],
+        stop_on_fail=False,
+        groups=["check", "js", "incr"],
     ),
     Scenario(
         "check.clippy",
         f"{BZ} build --config=clippy //...",
         "warm",
-        "clippy over every Rust target (the clippy half of `just check full`); warm-up = first run",
+        "clippy over every Rust target with rust.just's flags, nothing changed; warm-up = first run of this commit",
         tool="bazel",
         warmup=1,
         timeout=7200,
@@ -666,30 +807,108 @@ BAZEL_SCENARIOS: list[Scenario] = [
         groups=["check"],
     ),
     Scenario(
+        "check.clippy.incr.core",
+        f"{BZ} build --config=clippy //...",
+        "incremental",
+        f"clippy over every Rust target after a one-line edit to {CORE}",
+        tool="bazel",
+        prepare=f"{BZ} build --config=clippy //... || true",
+        setup=f"{BZ} build --config=clippy //... || true",
+        edits=[(CORE, "rust")],
+        runs=1,
+        timeout=7200,
+        stop_on_fail=False,
+        groups=["check", "incr"],
+    ),
+    # ------------------------------------------- fresh worktree, warm caches
+    Scenario(
+        "fresh.stack_build",
+        "tooling/bazel-experiment/bazel build //:local_stack_bins",
+        "fresh-worktree",
+        "local-stack binaries in a new worktree (node_modules installed): a new output base and Bazel server, "
+        "the shared disk cache warm",
+        tool="bazel",
+        cwd=FRESH,
+        setup=f"{FRESH_BZ_EXPUNGE}; {FRESH_RM}; {FRESH_ADD} && \\cd {FRESH} && {JS_DEPS}",
+        teardown=f"{FRESH_BZ_EXPUNGE}; {FRESH_RM}",
+        runs=2,
+        timeout=7200,
+        groups=["fresh"],
+    ),
+    Scenario(
+        "fresh.run_local",
+        in_fresh_shell(f"{JS_DEPS} && INSTANCE={FRESH_INSTANCE} tooling/bazel-experiment/run_bazel_local.sh"),
+        "fresh-worktree",
+        "straight after git worktree add: dev shell, bun install, Bazel build through the shared disk cache, "
+        "assemble, run_local --binaries-dir to ready",
+        tool="bazel",
+        cwd=FRESH,
+        setup=f"{FRESH_BZ_EXPUNGE}; {FRESH_RM}; {FRESH_ADD}",
+        teardown=in_fresh_shell(f"just destroy_local --instance {FRESH_INSTANCE}")
+        + f"; {FRESH_BZ_EXPUNGE}; {FRESH_RM}",
+        runs=2,
+        timeout=7200,
+        collect=f"just run_local status --instance {FRESH_INSTANCE} --json 2>/dev/null | head -c 4000",
+        groups=["fresh", "run_local"],
+    ),
+    # ------------------------------------------------- whole-workspace builds
+    Scenario(
         "build.workspace.noop",
         f"{BZ} build --//bazel/rust:profile=workspace //...",
         "warm",
-        "every Rust target (workspace profile) with nothing changed",
+        "every Rust target (workspace profile) with nothing changed; warm-up = first build of this commit",
         tool="bazel",
         warmup=1,
         timeout=10800,
         groups=["build", "workspace"],
     ),
+    # ------------------------------------------------- cold, own state dir
+    Scenario(
+        "build.stack.cold.cached",
+        f"{BZ_COLD} build --disk_cache=@STATE@/disk-cache {BZ_SHARED} {BZ_STACK}",
+        "cold-disk-cache",
+        "local-stack binaries from an empty output base (own state dir, new server) through the shared disk cache",
+        tool="bazel",
+        prepare=f"{BZ_COLD} version",
+        setup=f"{BZ_COLD} clean --expunge",
+        bazel_root="@STATE@-cold/root",
+        runs=2,
+        timeout=7200,
+        groups=["build", "cold"],
+    ),
+    Scenario(
+        "build.stack.cold.nocache",
+        f"{BZ_COLD} build --disk_cache= {BZ_SHARED} {BZ_STACK}",
+        "cold-nocache",
+        "local-stack binaries from an empty output base (own state dir, new server), no disk cache; "
+        "downloads from the shared repository cache",
+        tool="bazel",
+        prepare=f"{BZ_COLD} version",
+        setup=f"{BZ_COLD} clean --expunge",
+        bazel_root="@STATE@-cold/root",
+        runs=1,
+        timeout=10800,
+        groups=["build", "cold"],
+    ),
+    # --------------------------------------------------------------- footprint
     Scenario(
         "footprint.bazel",
         "true",
         "warm",
-        "disk used by the Bazel output root, disk cache and repository cache",
+        "disk used by this worktree's output base, the shared output root (every worktree's), "
+        "the disk cache, the repository cache and the assembled binaries",
         tool="bazel",
         runs=1,
         sizes={
-            "output_user_root": "@STATE@/root",
+            "output_root_all_worktrees": "@STATE@/root",
             "disk_cache": "@STATE@/disk-cache",
             "repo_cache": "@STATE@/repo-cache",
+            "assembled_binaries": "@STATE@/binaries",
         },
+        collect=f"b=$({BZ} info output_base 2>/dev/null) && echo \"output_base apparent=$(du -sb \"$b\" | cut -f1) "
+        "disk=$(du -sB1 \"$b\" | cut -f1)\"",
         groups=["footprint"],
     ),
 ]
 
 SCENARIOS += BAZEL_SCENARIOS
-

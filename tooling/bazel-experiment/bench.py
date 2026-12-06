@@ -354,7 +354,8 @@ def run_runs(sc, args, session, ctx, cwd, env, runs, warmup, log_path, meta, ver
                 edits = [Edit(p, k, cwd) for p, k in sc.edits]
                 edit_ns = [e.apply() for e in edits]
                 la_before, psi_before = loadavg(), cpu_pressure()
-                bz_before = bazel_tree_cpu(ctx["BAZEL_ROOT"]) if sc.tool == "bazel" else {}
+                bz_root = expand(sc.bazel_root, ctx) or ctx["BAZEL_ROOT"]
+                bz_before = bazel_tree_cpu(bz_root) if sc.tool == "bazel" else {}
                 started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
                 try:
                     res = measure(cmd, cwd, env, log, sc.timeout)
@@ -367,7 +368,7 @@ def run_runs(sc, args, session, ctx, cwd, env, runs, warmup, log_path, meta, ver
                 res["cpu_psi_avg10_after"] = cpu_pressure()
                 res["started_at"] = started
                 if sc.tool == "bazel":
-                    after = bazel_tree_cpu(ctx["BAZEL_ROOT"])
+                    after = bazel_tree_cpu(bz_root)
                     res["bazel_server_cpu_s"] = round(
                         sum(v - bz_before.get(pid, 0.0) for pid, v in after.items()), 3
                     )
