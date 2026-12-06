@@ -141,6 +141,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                     onProject={
                       props.entitySelfFilter?.entityType === 'INITIATIVE'
                     }
+                    variant={props.variant ?? 'outline'}
                     size={props.size}
                     class={props.class}
                     iconClass={props.iconClass}
