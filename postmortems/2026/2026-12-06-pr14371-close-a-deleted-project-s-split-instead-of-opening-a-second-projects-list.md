@@ -48,7 +48,10 @@ from showing again. A closed pane's entries are not reached by
 `removeEntries`, which keeps at least one entry per pane, so the close takes
 two new options: `replace` overwrites the browser entry that showed the pane,
 and `forget` drops the pane's entries showing the project, so the browser's
-Back passes over earlier entries showing it, also after a reload.
+Back passes over earlier entries showing it, also after a reload. As with
+`removeEntries`, a browser entry the pane's own Back had already left behind
+holds an id no pane has, so only the session's skip covers it and a reload
+lets it through.
 
 ## How it was found
 
@@ -59,8 +62,9 @@ first version found the background-tab and reload cases.
 
 `project-back-navigation.test.ts` deletes a project opened beside the Projects
 list and checks one pane is left showing the list, also after the browser's
-Back and Forward, and that no browser entry showing the project survives a
-reload (also after switching its section or moving the other split first). It
+Back and Forward, and that every browser entry showing the project holds a
+forgotten pane entry id, the id check a reload makes (also after switching its
+section or moving the other split first). It
 also checks a split in a background tab can show again. A router test checks
 `close` with `replace` adds no browser entry.
 
