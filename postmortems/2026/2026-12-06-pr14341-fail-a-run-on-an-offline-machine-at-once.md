@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14341
 title: "fix(routines): fail a run on an offline machine at once instead of a 504"
 date: 2026-12-06
 area: "routines"
@@ -25,7 +25,7 @@ source: written
 
 # fix(routines): fail a run on an offline machine at once instead of a 504
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14341](https://github.com/macro-inc/macro/pull/14341).
 
 ## Symptom
 
