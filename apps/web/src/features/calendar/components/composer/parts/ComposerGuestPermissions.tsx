@@ -8,7 +8,11 @@ import {
   createComposerGuestPermissions,
   GUEST_PERMISSIONS,
 } from '../../../primitives/create-composer-guest-permissions';
-import { ComposerMenuContent, ComposerMenuTrigger } from './ComposerMenu';
+import {
+  ComposerCheckboxItem,
+  ComposerMenuContent,
+  ComposerMenuTrigger,
+} from './ComposerMenu';
 
 export interface ComposerGuestPermissionsProps {
   value: GuestPolicy;
@@ -49,7 +53,7 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
         <ComposerMenuContent>
           <For each={GUEST_PERMISSIONS}>
             {(permission) => (
-              <Dropdown.CheckboxItem
+              <ComposerCheckboxItem
                 closeOnSelect={false}
                 checked={props.value[permission.key]}
                 disabled={permissions.isDisabled(permission.key)}
@@ -65,7 +69,7 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
                 }}
               >
                 {t(permission.label)}
-              </Dropdown.CheckboxItem>
+              </ComposerCheckboxItem>
             )}
           </For>
         </ComposerMenuContent>

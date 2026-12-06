@@ -1,6 +1,6 @@
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { Dropdown, MenuLayer } from '@ui';
+import { Dropdown, InlineCheckbox, MenuLayer } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
@@ -58,5 +58,37 @@ export function ComposerMenuCheck() {
     <Dropdown.ItemIndicator class="ml-auto">
       <CheckIcon class="size-3.5 text-accent" />
     </Dropdown.ItemIndicator>
+  );
+}
+
+/**
+ * A multi-choice menu row with the app's checkbox at its start, always
+ * shown, as in the filter and display menus.
+ */
+export function ComposerCheckboxItem(
+  props: ParentProps<{
+    checked: boolean;
+    disabled?: boolean;
+    closeOnSelect?: boolean;
+    onChange: (checked: boolean) => void;
+  }>
+) {
+  return (
+    <Dropdown.CheckboxItem
+      checked={props.checked}
+      disabled={props.disabled}
+      closeOnSelect={props.closeOnSelect}
+      onChange={props.onChange}
+      indicator={
+        <span
+          aria-hidden="true"
+          class="-my-1.5 -ml-2 inline-flex self-stretch items-center pl-2 pr-1"
+        >
+          <InlineCheckbox checked={props.checked} />
+        </span>
+      }
+    >
+      {props.children}
+    </Dropdown.CheckboxItem>
   );
 }

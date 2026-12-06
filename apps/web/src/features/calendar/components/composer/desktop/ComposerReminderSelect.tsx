@@ -7,6 +7,7 @@ import { createComposerReminders } from '../../../primitives/create-composer-rem
 import { formatReminderOffset } from '../../../utils/event-reminders';
 import { ComposerCustomReminder } from '../parts/ComposerCustomReminder';
 import {
+  ComposerCheckboxItem,
   ComposerMenuContent,
   ComposerMenuTrigger,
 } from '../parts/ComposerMenu';
@@ -56,7 +57,7 @@ export function ComposerReminderSelect() {
               const label = () => formatReminderOffset(offset);
               const checked = () => minutes().includes(offset);
               return (
-                <Dropdown.CheckboxItem
+                <ComposerCheckboxItem
                   closeOnSelect={false}
                   checked={checked()}
                   disabled={
@@ -78,7 +79,7 @@ export function ComposerReminderSelect() {
                   }}
                 >
                   <span class="min-w-0 flex-1 truncate">{label()}</span>
-                </Dropdown.CheckboxItem>
+                </ComposerCheckboxItem>
               );
             }}
           </For>
