@@ -4,7 +4,7 @@
 //! JavaScript side) and pixels as straight-alpha RGBA bytes ready for
 //! `ImageData`.
 
-use crate::collab::{Entries, EntryChange};
+use crate::collab::{CollabChange, Entries};
 use crate::edit::{CellRef, EditOp, Editor, FindOptions};
 use crate::font::FontDb;
 use crate::model::field::FieldTime;
@@ -155,7 +155,8 @@ impl PptxDocument {
     }
 
     /// Entry changes the shared maps need after local edits since the last
-    /// call (JSON `EntryChange[]`).
+    /// call (JSON `CollabChange[]`: string-map entries, and in format 2
+    /// shared-text changes).
     #[wasm_bindgen(js_name = collabChanges)]
     pub fn collab_changes(&mut self) -> Result<String, JsError> {
         let changes = self.pres().collab_changes().map_err(js_err)?;
@@ -166,7 +167,7 @@ impl PptxDocument {
     /// returns the `EditResult` as JSON.
     #[wasm_bindgen(js_name = applyCollab)]
     pub fn apply_collab(&mut self, changes: &str) -> Result<String, JsError> {
-        let changes: Vec<EntryChange> = serde_json::from_str(changes).map_err(js_err)?;
+        let changes: Vec<CollabChange> = serde_json::from_str(changes).map_err(js_err)?;
         let result = self.pres().apply_collab_changes(&changes).map_err(js_err)?;
         to_json(&result)
     }

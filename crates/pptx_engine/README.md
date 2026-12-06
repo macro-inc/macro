@@ -190,6 +190,19 @@ random (`opc::IdSource`), so concurrent additions never collide. The corpus
 test checks that every deck renders identically after a round trip through
 the maps.
 
+That is format 1 (`collab::Layout::Shapes`), which a shape's text shares
+whole, so two people typing in one box overwrite each other. Format 2
+(`Layout::Text`, `pptxMeta.format = 2`) moves each slide shape's text body
+into a rich text in `pptxText` (`collab::text_body`: characters with one mark
+per run property, paragraph ends as `\n` carrying the paragraph properties),
+which merges character by character; the shape entry keeps a placeholder.
+Text changes travel as `CollabChange::Text` deltas (counted in UTF-16 units,
+like Loro's JavaScript text). Each shared text keeps the XML it was read from
+and the hash of its content, and writes that XML back while the content is
+unchanged, so the corpus test also checks that format 2 saves the same bytes
+as format 1. The engine reads both formats and refuses newer ones; it writes
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+
 ### Fonts
 
 The engine bundles metric-compatible fonts (Liberation Sans/Serif/Mono for
