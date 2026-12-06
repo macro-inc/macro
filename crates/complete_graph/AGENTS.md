@@ -29,9 +29,8 @@ the conventions below are what schema review must check. Walkthrough:
   its SDL test; `content` stays on concrete types.
 - `SoupUpdated.item` is non-null: build patches with
   `SoupPatch::hydrate_updated` or `SoupPatch::deleted`, poll hydrations
-  concurrently for DataLoader batching. Omit missing items except call-share
-  tombstones. Mutations map domain effects directly. Keep committed outcomes
-  and report patch errors at `effects`.
+  concurrently for DataLoader batching. Omit missing items except call-share tombstones.
+  Mutations map domain effects directly, keep committed outcomes and report patch errors at `effects`.
 - `soupUpdates` starts with an empty registration batch. Later frames coalesce by
   entity type and ID in last-occurrence order. A session tombstone beats a delayed update.
 - Never remove or narrow what deployed clients send without a dated
