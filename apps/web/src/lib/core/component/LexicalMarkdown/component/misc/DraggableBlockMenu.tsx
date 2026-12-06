@@ -1,4 +1,5 @@
 import { copyLink } from '@app/features/block-md/util/copyLink';
+import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { ScopedPortal } from '@core/component/ScopedPortal';
@@ -73,49 +74,59 @@ const CLICK_DISTANCE = 4;
 
 const TRANSFORMS = [
   {
-    label: 'Normal text',
+    labelKey: 'markdownEditor.normalText',
     icon: TextT,
     key: 'paragraph',
     dependencies: [ParagraphNode],
   },
   {
-    label: 'Heading 1',
+    labelKey: 'markdownEditor.heading1',
     icon: TextH1,
     key: 'heading1',
     dependencies: [HeadingNode],
   },
   {
-    label: 'Heading 2',
+    labelKey: 'markdownEditor.heading2',
     icon: TextH2,
     key: 'heading2',
     dependencies: [HeadingNode],
   },
   {
-    label: 'Heading 3',
+    labelKey: 'markdownEditor.heading3',
     icon: TextH3,
     key: 'heading3',
     dependencies: [HeadingNode],
   },
   {
-    label: 'Bullet list',
+    labelKey: 'markdownEditor.bulletList',
     icon: ListBullets,
     key: 'list-bullet',
     dependencies: [ListNode],
   },
   {
-    label: 'Numbered list',
+    labelKey: 'markdownEditor.numberedList',
     icon: ListNumbers,
     key: 'list-number',
     dependencies: [ListNode],
   },
   {
-    label: 'Checklist',
+    labelKey: 'markdownEditor.checklist',
     icon: ListChecks,
     key: 'list-check',
     dependencies: [ListNode],
   },
-  { label: 'Quote', icon: Quote, key: 'quote', dependencies: [QuoteNode] },
-  { label: 'Code', icon: CodeBlock, key: 'code', dependencies: [CodeNode] },
+  {
+    labelKey: 'markdownEditor.quote',
+    icon: Quote,
+    key: 'quote',
+    dependencies: [QuoteNode],
+  },
+  {
+    labelKey: 'markdownEditor.code',
+    icon: CodeBlock,
+    key: 'code',
+    dependencies: [CodeNode],
+  },
 ] as const;
 
 function $getBlockLink(blocks: LexicalNode[], blockId: string) {
@@ -351,7 +362,7 @@ export function DraggableBlockMenu(props: {
         if (!range) return;
         $setSelection(range);
         if (!ed.dispatchCommand(CREATE_DRAFT_COMMENT_COMMAND, undefined)) {
-          toast.failure('Could not start a comment');
+          toast.failure(t('markdownEditor.commentStartFailed'));
           restoreFocus = true;
         }
       },
@@ -471,7 +482,7 @@ export function DraggableBlockMenu(props: {
             ref={handle}
             variant="ghost"
             size="icon-xs"
-            aria-label="Block actions"
+            aria-label={t('markdownEditor.blockActions')}
             aria-haspopup="menu"
             aria-expanded={menuOpen()}
             aria-controls={menuOpen() ? menuId : undefined}
@@ -532,7 +543,7 @@ export function DraggableBlockMenu(props: {
 
           <Dropdown.Content
             id={menuId}
-            aria-label="Block actions"
+            aria-label={t('markdownEditor.blockActions')}
             class="w-[230px]"
             onEscapeKeyDown={() => {
               restoreFocus = true;
@@ -547,7 +558,7 @@ export function DraggableBlockMenu(props: {
               <Show when={transforms().length}>
                 <Dropdown.Sub>
                   <Dropdown.SubTrigger>
-                    Turn into
+                    {t('markdownEditor.turnInto')}
                     <CaretRight
                       class="size-4 text-ink-muted"
                       aria-hidden="true"
@@ -565,7 +576,7 @@ export function DraggableBlockMenu(props: {
                             }
                           >
                             <entry.icon class="size-4" aria-hidden="true" />
-                            {entry.label}
+                            {t(entry.labelKey)}
                           </Dropdown.Item>
                         )}
                       </For>
@@ -580,16 +591,16 @@ export function DraggableBlockMenu(props: {
                   )
                 }
               >
-                Duplicate
+                {t('markdownEditor.duplicateBlock')}
               </Dropdown.Item>
               <Show when={!blockName || blockName === 'md'}>
                 <Dropdown.Item onSelect={copyBlockLink}>
-                  Copy link to block
+                  {t('markdownEditor.copyLinkToBlock')}
                 </Dropdown.Item>
               </Show>
               <Show when={canComment()}>
                 <Dropdown.Item onSelect={commentOnBlocks}>
-                  Comment
+                  {t('markdownEditor.commentOnBlock')}
                 </Dropdown.Item>
               </Show>
             </Dropdown.GroupFrame>
@@ -602,7 +613,7 @@ export function DraggableBlockMenu(props: {
                   )
                 }
               >
-                Delete
+                {t('markdownEditor.deleteBlock')}
               </Dropdown.Item>
             </Dropdown.GroupFrame>
           </Dropdown.Content>
