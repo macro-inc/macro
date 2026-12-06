@@ -438,6 +438,10 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - Spans: `teammates.guest.send` (computer, command id, capability, outcome kind,
     `wait_ms`), then `teammates.guest.forward`, `.progress` and `.outcome`, parented on
     the envelope's traceparent (frames read it from the row).
+  - Retention: every 10 minutes an operator pass deletes rows whose outcome is over 7
+    days old, 1000 per transaction, except each computer's newest row of each
+    capability. Rows without an outcome are never deleted. Concurrent replicas skip
+    each other's rows. Span `teammates.guest.command_retention` (`deleted`).
 
 ### Privileges
 
