@@ -46,6 +46,13 @@ export type CardRow = {
   prompt: string | null;
   run_mode: string | null;
   draft_preview: string | null;
+  /** What a background prompt's run may post or send; absent in runs from before it was read. */
+  sends?: string | null;
+  /** Its section's key; absent in runs from before it was read. */
+  topic_key?: string | null;
+  /** Its reply draft's text and recipients' addresses, in full; absent in runs from before they were read. */
+  draft_text?: string | null;
+  draft_to?: string[] | null;
   targets: { role: string; entity_type: string; entity_id: string }[];
 };
 
@@ -426,7 +433,15 @@ export async function costOf(db: SQL, user: string, from: Date, to: Date): Promi
 async function cardsOf(db: SQL, user: string): Promise<CardRow[]> {
   return (await db.unsafe(
     `SELECT s.id::text, s.kind, s.title, s.summary, s.importance, s.categories, s.state, s.created_at::text,
-            e.action, p.prompt, p.run_mode, e.draft_preview,
+            e.action, p.prompt, p.run_mode, e.draft_preview, p.sends, s.topic_key,
+            (SELECT coalesce(NULLIF(m.body_text, ''), m.body_html_sanitized, m.snippet)
+               FROM suggestion_target t JOIN email_messages m ON m.id::text = t.part_id
+              WHERE t.suggestion_id = s.id AND t.role = 'draft' LIMIT 1) AS draft_text,
+            (SELECT json_agg(c.email_address ORDER BY c.email_address)
+               FROM suggestion_target t
+               JOIN email_message_recipients r ON r.message_id::text = t.part_id
+               JOIN email_contacts c ON c.id = r.contact_id
+              WHERE t.suggestion_id = s.id AND t.role = 'draft') AS draft_to,
             coalesce((SELECT json_agg(json_build_object('role', t.role, 'entity_type', t.entity_type, 'entity_id', t.entity_id)
                                 ORDER BY t.role, t.position)
                         FROM suggestion_target t WHERE t.suggestion_id = s.id), '[]'::json) AS targets

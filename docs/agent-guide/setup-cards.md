@@ -44,9 +44,19 @@ the server says its connection can be imported from (`importAvailable`),
   count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
   `enable-asana-import` on (off everywhere, dev included); for everyone else
-  its row stays an agent-led import through Asana's connector tools. Other
-  connectors list candidates and ask which ones to create. No importer writes
-  to its source.
+  its row stays an agent-led import through Asana's connector tools. With the
+  `enable-google-drive-import` flag on, Google Drive opens the
+  Drive importer (`ImportFromGoogleDrive`) with “Import my Google Drive into
+  Macro.”: its review lists My Drive's folders, Docs and files under one
+  Google Drive folder, with skipped items counted (files over 50 MB or
+  without a size, items whose owner turned off downloads, shortcuts, Forms and
+  other Google types, file types Macro cannot store), the size to download, and
+  no sharing choice, since everything is imported privately into folders no
+  one else can reach (a shared or link-shared destination gets a private folder
+  of the same name); a Doc, Sheet or Slides deck Google will not export (over
+  10 MB) or an item moved to Drive's trash after planning fails on its row;
+  with it off, Google Drive is an agent-led import like Dropbox. Other connectors list
+  candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
   **Open full review** uses the existing full-height sheet. Approve on the card,
@@ -94,16 +104,17 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot, Google Drive and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
 mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
 while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
 source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
-issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Slack:
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Google Drive:
+`Reading N files`, Slack:
 `Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
 failed` (or a short reason from the run's failure kind, such as `Failed:
-Notion access lost`) or `Import cancelled`. **Open the <Source> import** opens the agent
+Notion access lost`, or for Google Drive `Failed: daily Google Drive quota used up`) or `Import cancelled`. **Open the <Source> import** opens the agent
 session presenting the review, once one does; Slack rows have no session.
 A failed row offers **Reconnect <Source>** when the connection was revoked,
 expired or unusable, and **View details** (its review) otherwise; a partly
@@ -139,8 +150,9 @@ card sits above **Settings**, outside the scrolling list.
   (Settings → Team would offer nothing to do).
 - **Calendar**: "Connect more calendars", shown only with multi-inbox enabled.
   While a connected account needs attention the card names it instead, in the
-  calendar view's and the toast's words, and its button reruns that account's
-  consent like the calendar settings menu: **Enable calendar** with **Turn on
+  calendar view's and the toast's words, and its button goes straight to that
+  account's consent at its provider, without the chooser, like the calendar
+  settings menu: **Enable calendar** with **Turn on
   calendar** for calendar access never granted (or turned off), **Calendar
   stopped syncing** with **Reconnect calendar** for one that lost its access
   (shown even after the card was dismissed), and **Reconnect calendar** for an

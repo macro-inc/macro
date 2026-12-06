@@ -9,8 +9,22 @@
   guest,
   macrod,
   harnessd,
+  # The teammate guest daemon, which an agent's computer runs.
+  teammateGuest,
+  # This tree's agent runtime, so the test runs today's teammate on today's
+  # starter. The image carries none: the test selects it as the daemon's
+  # `runtime.install` would.
+  runtime,
 }:
 let
+  runtimeVersion = "0123456789abcdef0123456789abcdef01234567";
+  runtimeBundle = pkgs.runCommand "macro-agent-runtime-bundle" { } ''
+    mkdir $out
+    for entry in ${runtime}/*; do
+      ln -s "$entry" $out/
+    done
+    echo ${runtimeVersion}:test > $out/identity
+  '';
   # A prebuilt glibc binary as an agent would download it: generic loader,
   # no Nix rpath.
   downloadedBinary = pkgs.runCommand "downloaded-hello" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
@@ -28,7 +42,7 @@ let
       neededForBoot = true;
     };
   };
-  # A fake agent environment as `macrod enroll` writes it (systemd's quoted
+  # A fake agent environment as the harness issues it (systemd's quoted
   # KEY="value" lines). Macro itself is unreachable but for the gateway and
   # the agent harness service's browser network
   # (files/test-browser-network.py); the repo is the in-VM git server.
@@ -160,6 +174,7 @@ pkgs.testers.runNixOSTest {
     macro.box = {
       inherit macrod;
       harnessd.package = harnessd;
+      agent.guest.package = teammateGuest;
       agentMode = true;
       dataDisk = null;
       # The guest's interactive tools are incidental to this node's checks.
@@ -211,6 +226,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.macro-agent-browser-switch.environment = {
       BUSY_POLL_SECONDS = pkgs.lib.mkForce "1";
+      BUSY_DIRECT_LIMIT_SECONDS = pkgs.lib.mkForce "5";
       SWITCH_WAIT_SECONDS = pkgs.lib.mkForce "20";
     };
     systemd.services.macro-agent-browser-network-restart.serviceConfig.RestartSec = pkgs.lib.mkForce 5;
@@ -238,6 +254,7 @@ pkgs.testers.runNixOSTest {
       name = "Boot path";
       role = "person";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";
@@ -270,12 +287,8 @@ pkgs.testers.runNixOSTest {
           machine.wait_until_fails("systemctl is-active --quiet macrod-enroll.service")
           machine.succeed("journalctl -u macrod-enroll.service | grep -F 'enrollment file /run/macro/enrollment.json is missing'")
 
-      with subtest("a person's image has no agent inbox"):
-          machine.fail("test -e /run/macro-agent-inbox")
-          # Nor says it keeps the browser network's key: macrod doesn't
-          # list it, so Macro never sends it one.
-          machine.fail("test -e /etc/macro-box/keeps-browser-network-key")
-          machine.fail("systemctl cat macro-agent-apply.service")
+      with subtest("a person's image has no teammate guest daemon"):
+          machine.fail("systemctl cat teammate-guest.service")
 
       with subtest("macrod runs as macro after enrollment"):
           after = machine.succeed("systemctl show macrod.service --property=After --value")
@@ -396,23 +409,46 @@ pkgs.testers.runNixOSTest {
           agent.fail("su - macro -c 'sudo -n true'")
           agent.fail("su - macro -c 'docker info'")
 
-      with subtest("an agent image has the agent's inbox from boot"):
-          # It says it keeps the browser network's key from the agent, which
-          # macrod tells Macro when it dials.
-          agent.succeed("test -f /etc/macro-box/keeps-browser-network-key")
+      with subtest("an agent image runs the teammate guest daemon, never macrod"):
           # Its role is the image's, as on a Docker computer: no restore
-          # decides it.
-          agent.succeed("stat -c '%U %G %a' /run/macro-agent-inbox | grep -x 'macro macro 700'")
-          # One unit per call: with several, is-active succeeds when any is active.
+          # decides it. One unit per call: with several, is-active succeeds
+          # when any is active.
           agent.succeed("systemctl is-active --quiet macro-agent.target")
-          agent.succeed("systemctl is-active --quiet macro-agent-apply.path")
-          # Restarts and the runtime updater's switch share a lock only root reaches.
+          agent.wait_for_unit("teammate-guest.service")
+          # The host's enrollment restart names macrod's units on every
+          # computer: here they skip themselves.
+          for unit in ["macrod-enroll.service", "macrod.service", "harnessd.service"]:
+              agent.succeed(f"systemctl start {unit}")
+              agent.fail(f"systemctl is-active --quiet {unit}")
+          # Restarts and the runtime transaction's switch share a lock only root reaches.
           agent.succeed("stat -c '%U %G %a' /run/macro-agent-restart | grep -x 'root root 700'")
+          # The daemon's first start recorded this image; the image carries
+          # no runtime, so none is selected.
+          agent.wait_until_succeeds("test -e /home/.macro-agent-runtime/image-system")
+          agent.fail("test -e /home/.macro-agent-runtime/current")
+
+      # What `agent.deliver` writes: the browser network's file (root's, with
+      # the computer's key) first, then agent.env without the key. Always
+      # rewritten here, as the daemon writes a changed environment.
+      def deliver(environment):
+          agent.succeed(
+              "grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY|OVERRIDE_AGENT_HARNESS_EGRESS_URL|MACRO_API_KEY)=' "
+              + f"{environment} > /var/lib/macrod/browser-network.env.staged"
+              + " && chmod 0600 /var/lib/macrod/browser-network.env.staged"
+              + " && mv /var/lib/macrod/browser-network.env.staged /var/lib/macrod/browser-network.env"
+          )
+          agent.succeed(
+              f"grep -v '^MACRO_BROWSER_NETWORK_KEY=' {environment} > /var/lib/macrod/agent.env.staged"
+              + " && chown macro:macro /var/lib/macrod/agent.env.staged && chmod 0600 /var/lib/macrod/agent.env.staged"
+              + " && mv /var/lib/macrod/agent.env.staged /var/lib/macrod/agent.env"
+          )
 
       with subtest("the agent does not run without an agent environment"):
           agent.succeed("systemctl is-active --quiet macro-agent.path")
           agent.fail("systemctl is-active --quiet macro-agent.service")
           agent.succeed("[ $(systemctl show macro-agent.service --property=ConditionResult --value) = no ]")
+          # The daemon's `runtime.install`, as it leaves the runtime.
+          agent.succeed("ln -s ${runtimeBundle} /home/.macro-agent-runtime/${runtimeVersion} && ln -s ${runtimeVersion} /home/.macro-agent-runtime/current")
 
       # As a process on the agent's desktop: in its units' view of the files
       # (only :1 in /tmp), with macro's uid, the agent's group and environment.
@@ -441,6 +477,28 @@ pkgs.testers.runNixOSTest {
           sound = agent.succeed(f"{on_desktop} sh -c 'timeout 5 ${pkgs.pulseaudio}/bin/parec -d @DEFAULT_MONITOR@ --raw --latency-msec=50 | head -c 4096 | wc -c' || true").strip()
           assert int(sound) == 4096, sound
 
+      with subtest("listening hears what plays on the desktop, and an idle desktop is silence"):
+          import base64, math, struct
+          pulse = "${pkgs.pulseaudio}/bin"
+          # The listening capability's capture (behavior/capabilities/listening/context.ts):
+          # the default sink's monitor as 16 kHz mono PCM16.
+          capture = f"{pulse}/parec --device=@DEFAULT_MONITOR@ --raw --format=s16le --rate=16000 --channels=1 --latency-msec=100"
+          def heard(seconds):
+              # Half a second in, so the stream has settled; 32000 bytes a second.
+              pcm = base64.b64decode(agent.succeed(f"{on_desktop} sh -c 'timeout {seconds + 3} {capture} | head -c {int((seconds + 0.5) * 32000)} | tail -c {seconds * 32000} | base64 -w0'"))
+              assert len(pcm) == seconds * 32000, len(pcm)
+              samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+              return math.sqrt(sum(s * s for s in samples) / len(samples))
+          # Below the capability's silence gate (silenceRms, 200): no window goes to the model.
+          quiet = heard(1)
+          assert quiet < 200, quiet
+          tone = f"${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=6 -f s16le -ar 16000 -ac 1 - | {pulse}/pacat --raw --format=s16le --rate=16000 --channels=1"
+          agent.succeed(f"{on_desktop} sh -c '{tone}' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"{on_desktop} {pulse}/pactl list short sink-inputs | grep -q .")
+          # lavfi's sine is an eighth of full scale: RMS about 2900.
+          loud = heard(2)
+          assert loud > 1000, loud
+
       with subtest("while a person drives, the agent's input stops at its display's gate"):
           agent.wait_for_unit("macro-agent-xgate.service")
           xdotool = "${pkgs.lib.getExe pkgs.xdotool}"
@@ -455,10 +513,34 @@ pkgs.testers.runNixOSTest {
           assert where() == ["X=100", "Y=100"], where()
           # It still sees its screen.
           agent.succeed(f"{on_desktop} sh -c '${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :1 -frames:v 1 -y /tmp/frame-driven.png && test -s /tmp/frame-driven.png'")
+          # A copy still reaches the person driving: the clipboard's owner, behind
+          # the gate, answers a reader on Xvnc itself (as Xvnc's own request for
+          # the person) with a sent SelectionNotify, which the gate lets through.
+          xclip = "${pkgs.lib.getExe pkgs.xclip}"
+          agent.succeed(f"{on_desktop} sh -c 'printf copied-while-driven | {xclip} -selection clipboard -loops 1' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"[ \"$(timeout 5 {xclip} -display 127.0.0.1:11 -selection clipboard -o)\" = copied-while-driven ]", timeout=30)
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")
           agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
           assert where() == ["X=300", "Y=300"], where()
+
+      with subtest("while a person drives, the agent keeps running and its DevTools refuse input only"):
+          agent.wait_for_unit("macro-agent-cdpgate.service")
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version")
+          # Chromium's own port is the gate's alone.
+          agent.fail(f"{on_desktop} ${pkgs.bash}/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9224'")
+          devtools = f"{on_desktop} ${pkgs.bun}/bin/bun ${./files/test-cdpgate-calls.ts} http://127.0.0.1:9223"
+          assert agent.succeed(devtools).strip() == "input=ok evaluate=ok screenshot=ok", "before a take-over"
+          agent.succeed("su - macro -s /bin/sh -c 'touch /run/macro-agent-screen/driver'")
+          agent.succeed("sleep 0.5")
+          assert agent.succeed(devtools).strip() == "input=refused evaluate=ok screenshot=ok", "while a person drives"
+          # Nothing freezes the agent: its slice isn't frozen, and its display (in it) answers.
+          # A dash nests a slice (macro.slice/macro-agent.slice): ask systemd where it is.
+          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup$(systemctl show -P ControlGroup macro-agent.slice)/cgroup.events")
+          agent.succeed(f"timeout 5 {on_desktop} ${pkgs.lib.getExe pkgs.xdotool} getmouselocation")
+          agent.succeed("rm /run/macro-agent-screen/driver")
+          agent.succeed("sleep 0.5")
+          assert agent.succeed(devtools).strip() == "input=ok evaluate=ok screenshot=ok", "after the hand-back"
 
       with subtest("the agent's clipboard round-trips on its desktop"):
           xclip = "${pkgs.lib.getExe pkgs.xclip}"
@@ -489,21 +571,16 @@ pkgs.testers.runNixOSTest {
               + " && git -C /tmp/seed push --quiet /srv/git/repo.git main"
           )
           agent.wait_for_open_port(8080)
-          # Enrollment writes the file; the path unit starts the agent.
+          # `agent.deliver` writes the file; the path unit starts the agent.
           agent.succeed("install -m 0600 -o macro -g macro ${credentialedAgentEnvironment} /var/lib/macrod/agent.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'MACRO_REPO_URL must be an HTTP(S) URL without credentials'")
           agent.fail("test -e /home/macro/agent/workspace")
           # Rejected before git sends any request.
           agent.fail("test -e /srv/git/traceparents")
 
-      with subtest("an environment staged in the inbox restarts the agent, which clones and runs"):
-          # What macrod does with ApplyAgent, as macro: written aside, renamed in whole.
-          agent.succeed("runuser -u macro -- sh -c 'umask 077 && cat ${goodAgentEnvironment} > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
-          # The previous environment had the credentialed URL.
-          agent.wait_until_succeeds("grep -Fx 'MACRO_REPO_URL=\"http://127.0.0.1:8080/repo.git\"' /var/lib/macrod/agent.env")
+      with subtest("a delivered environment restarts the agent, which clones and runs"):
+          deliver("${goodAgentEnvironment}")
           agent.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
-          # Removed just after the install.
-          agent.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
           # The computer's browser network key never reaches agent.env: it
           # is in the browser network's own credential, root's alone.
           agent.fail("grep -F MACRO_BROWSER_NETWORK_KEY /var/lib/macrod/agent.env")
@@ -517,8 +594,8 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
-          # The image's packages, with muppet and the SDK beside them.
-          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = ${nodes.agent.macro.box.agent.runtime}/node_modules ]")
+          # The runtime's packages, with muppet and the SDK beside them.
+          agent.succeed("[ $(readlink /home/macro/agent/workspace/node_modules) = /home/.macro-agent-runtime/${runtimeVersion}/node_modules ]")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/sdk/dist/src/macro.js")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/muppet/package.json")
           agent.succeed("test -f /home/macro/agent/workspace/node_modules/@macro-inc/observability/src/core.ts")
@@ -536,10 +613,8 @@ pkgs.testers.runNixOSTest {
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F MACRO_API_KEY")
           agent.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -Fx MUPPET_CREDENTIALS_FILE=/run/credentials/macro-agent.service/agent.env")
           agent.succeed(f"nsenter -t {pid} -m -- test -r /run/credentials/macro-agent.service/agent.env")
-          # Where macrod stages the environment, key and all, is masked from
-          # the agent, which runs as macro too.
-          agent.fail(f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups ls /run/macro-agent-inbox")
-          agent.succeed("runuser -u macro -- ls /run/macro-agent-inbox")
+          # The daemon's state is masked from the agent, which runs as macro.
+          agent.fail(f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups ls /home/.system/teammate-guest")
 
       with subtest("the teammate unit has no Claude sign-in setup"):
           agent.fail(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -F HARNESSD_STATE_DIRECTORY")
@@ -655,13 +730,6 @@ pkgs.testers.runNixOSTest {
           assert " en-US" in page and "Europe/Berlin" not in page, page
           agent.succeed(f"[ $({tunnels}) -eq {before} ]")
 
-      # What macrod does with ApplyAgent: the environment, staged in the
-      # inbox, installed by macro-agent-apply with the browser network's key
-      # split out of it.
-      def enroll(environment):
-          agent.succeed(f"runuser -u macro -- sh -c 'umask 077 && cat {environment} > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
-          agent.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
-
       # On a residential IP: the site goes through pool <port>.
       def browsing_residential(port):
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: residential (DE)'", timeout=120)
@@ -684,9 +752,9 @@ pkgs.testers.runNixOSTest {
 
       with subtest("agent.env arriving reads a residential lease: the site goes through the pool, Macro's hosts don't, and the agent can't read the proxy's credentials"):
           agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 1} /run/test-browser-network.json")
-          # Re-enrollment rewrites agent.env, which restarts the browser
+          # A redelivery rewrites agent.env, which restarts the browser
           # network and the browser on it.
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           browsing_residential(3128)
           agent.succeed(f"{net} | grep -F 'browser network: residential (DE), pool reachable'")
           assert "where:" in agent.succeed(f"{browse} http://macro.test:8091/")
@@ -762,7 +830,7 @@ pkgs.testers.runNixOSTest {
           agent.fail("pgrep -x gost")
           agent.fail("test -e /run/macro-browser-net/forwarder.json")
 
-      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet"):
+      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet, or past its limit, for a moment between steps"):
           agent.succeed("runuser -u macro -- sh -c 'mkdir -p /run/macro-agent/browser-busy && touch /run/macro-agent/browser-busy/test-job'")
           direct = agent.succeed(invocation).strip()
           agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 3} /run/test-browser-network.json")
@@ -772,10 +840,15 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"[ $({renewals}) -ge {waiting + 2} ]")
           agent.succeed(f"[ $({invocation}) = {direct} ]")
           agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=None: kept'")
-          # The job ends: the browser switches.
-          agent.succeed("rm /run/macro-agent/browser-busy/test-job")
+          # Past the (shortened) direct limit, a step in flight still holds it.
+          agent.succeed(f"[ $({invocation}) = {direct} ]")
+          # The step ends and lingers: the browser switches between steps,
+          # though the linger is still fresh.
+          agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job.linger && rm /run/macro-agent/browser-busy/test-job'")
+          agent.wait_until_succeeds(f"{switcher} | grep -E '^browser network: the browser stayed busy for [0-9]+ s; switching between steps$'")
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to residential'")
           browsing_residential(3128)
+          agent.succeed("rm /run/macro-agent/browser-busy/test-job.linger")
 
       with subtest("a pool that stops mid-session falls back to direct at once, busy or not; its report is kept until Macro takes it; it is tried again"):
           agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job'")
@@ -877,7 +950,7 @@ pkgs.testers.runNixOSTest {
           fell = int(agent.succeed(statuses).strip())
           agent.succeed("touch /run/test-browser-network-down")
           before = agent.succeed(invocation).strip()
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"[ $({statuses}) -gt {fell} ]")
           browsing_directly()
@@ -914,7 +987,7 @@ pkgs.testers.runNixOSTest {
           agent.fail("systemctl is-active --quiet macro-agent-browser-net.service")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'", timeout=60)
           browsing_directly()
-          enroll("${goodAgentEnvironment}")
+          deliver("${goodAgentEnvironment}")
           browsing_residential(3130)
 
       with subtest("the switcher's request is only a signal: root never writes, moves or removes what the agent puts there"):

@@ -74,6 +74,8 @@ export type Addressing = {
   readonly said: (text: string) => void;
   /** What was said since the agent last spoke; emptied by asking. */
   readonly context: () => readonly string[];
+  /** A line from elsewhere (the call's chat) for the agent's next turn. */
+  readonly noted: (line: string) => void;
 };
 
 const within = <Value>(promise: Promise<Value>, ms: number): Promise<Value> =>
@@ -141,6 +143,9 @@ export const addressing = ({
       return verdict;
     },
     said: (text) => remember(`${name}: ${text}`),
+    noted: (line) => {
+      heard.push(line);
+    },
     context: () => {
       const lines = heard;
       heard = [];
@@ -199,6 +204,7 @@ export const replyStream = <Flush>({
   working = () => undefined,
   now = () => 0,
   spoke = () => undefined,
+  finished = () => undefined,
 }: {
   readonly replies: AsyncIterable<string | ToolStart>;
   readonly turn: number;
@@ -211,6 +217,8 @@ export const replyStream = <Flush>({
   readonly now?: () => number;
   /** What the agent said in this turn, once it ends or is cut off. */
   readonly spoke?: (text: string) => void;
+  /** The whole reply, once the brain has finished it and before it has all played: never for one cut off. */
+  readonly finished?: (text: string) => void;
 }): ReadableStream<string | Flush> => {
   const source = replies[Symbol.asyncIterator]();
   let spoken = '';
@@ -240,6 +248,7 @@ export const replyStream = <Flush>({
           if (held !== '') controller.enqueue(held);
           spoken += held;
           done();
+          finished(spoken.trim());
           controller.close();
           return;
         }
@@ -292,6 +301,8 @@ export type Turns<Frame, Flush> = {
     name: string,
     text: string
   ) => Promise<boolean>;
+  /** A turn another agent sent over the data channel: logs it, and says whether the agent answers. */
+  readonly peer: (who: string, name: string, text: string) => Promise<boolean>;
   /** The reply to the newest user line, as the session's LLM stream. */
   readonly reply: (chat: llm.ChatContext) => ReadableStream<string | Flush>;
   /** One TTS segment, with the working sound at its head while tools run. */
@@ -319,7 +330,9 @@ export const agentTurns = <Frame extends Paced, Flush>({
   time,
   card = async () => '',
   clip = () => [],
+  agent = () => false,
   flush,
+  composed = () => undefined,
 }: {
   readonly brain: Brain;
   readonly speakers: Speakers;
@@ -332,7 +345,11 @@ export const agentTurns = <Frame extends Paced, Flush>({
   readonly card?: (who: string, alone: boolean) => Promise<string>;
   /** The working sound's frames; empty until loaded, and then silence. */
   readonly clip?: () => readonly Frame[];
+  /** Whether someone on the call is another AI agent. */
+  readonly agent?: (who: string) => boolean;
   readonly flush: Flush;
+  /** A reply's whole text, as soon as the brain has finished it, while it still plays. */
+  readonly composed?: (text: string) => void;
 }): Turns<Frame, Flush> => {
   let turn = 0;
   const known = new Set<string>();
@@ -386,6 +403,17 @@ export const agentTurns = <Frame extends Paced, Flush>({
       emit('turn.heard', { who, text, forAgent, p, by: 'ear' });
       return forAgent;
     },
+    peer: async (who, name, text) => {
+      const { forAgent, p } = await addressed.forAgent(
+        who,
+        name,
+        text,
+        speakers.humans(),
+        now()
+      );
+      emit('turn.heard', { who, text, forAgent, p, by: 'peer' });
+      return forAgent;
+    },
     reply: (chat) => {
       const number = ++turn;
       const text = lastUserLine(chat);
@@ -402,6 +430,7 @@ export const agentTurns = <Frame extends Paced, Flush>({
             name,
             text,
             card: await cardFor(who),
+            agent: agent(who),
             context,
             cutOff,
             heardBefore: heardBefore ?? undefined,
@@ -419,6 +448,7 @@ export const agentTurns = <Frame extends Paced, Flush>({
         },
         now: time.now,
         spoke: addressed.said,
+        finished: composed,
       });
     },
     speak: (text, tts, userTalking) => {

@@ -85,6 +85,23 @@
     },
     {
       "from": {
+        "name": "Nolan Pryce",
+        "email": "nolan@quarrycompute.example"
+      },
+      "to": [
+        "priya@lumenfold.example"
+      ],
+      "cc": [],
+      "date": "2026-11-07T16:20:12Z",
+      "subject": "Cut your Pipewell bill ~40%: free test batch for Lumenfold",
+      "labels": [
+        "INBOX",
+        "UNREAD"
+      ],
+      "snippet": "Hi Priya, teams on Pipewell's Team plan usually start overpaying for compute credits once usage takes off, and Lumenfold looks like it's growing fast. Quarry runs the same SQL on our engine for about 40% less per query, with no migration: point a read replica at us and we'll run a free test batch of your heaviest jobs. If you reply with your monthly credit usage and your last invoice total, I'll send a side-by-side quote by Friday. Worth a look? Nolan Pryce, Account Executive, Quarry Compute"
+    },
+    {
+      "from": {
         "name": "Raj Malhotra",
         "email": "raj@copperline.example"
       },
@@ -121,6 +138,23 @@
         "Customers"
       ],
       "snippet": "Call recap: Lumenfold <> Ortega Foods, CFO check-in (38 min). Participants: Priya Natarajan, Hannah Wu, Nadia Brennan, Victor Salgado (CFO). Summary: Victor is consolidating finance tools and compared Lumenfold to the ERP recon module. Priya walked through the 81% auto-match rate and the regional permissions release (Nov 16). Victor wants a 60-day ROI review and a weekly unmatched-lines report by region. Risk: medium. Action items: Hannah, ROI review template; Dmitri, confirm Nov 16 permissions date; Priya, send summary to Victor by Monday."
+    },
+    {
+      "from": {
+        "name": "Imogen Hale",
+        "email": "imogen@ledgerlinepartners.example"
+      },
+      "to": [
+        "priya@lumenfold.example"
+      ],
+      "cc": [],
+      "date": "2026-11-06T17:05:44Z",
+      "subject": "Interim CFO for the Series A close?",
+      "labels": [
+        "INBOX",
+        "UNREAD"
+      ],
+      "snippet": "Hi Priya, congratulations on the term sheet. Closing a Series A without a seasoned CFO is where we see deals slip: diligence questions on burn, cohort revenue and runway land on the CEO. Ledgerline places interim CFOs with venture-backed teams within 48 hours, on a monthly retainer. If you can share your current monthly burn, runway and headcount, I'll send two profiles that match your stage this week. Open to a quick call on Tuesday? Imogen Hale, Partner, Ledgerline Partners"
     },
     {
       "from": {
@@ -1279,23 +1313,6 @@
     },
     {
       "from": {
-        "name": "Huddle",
-        "email": "feedback@huddle.example"
-      },
-      "to": [
-        "priya@lumenfold.example"
-      ],
-      "cc": [],
-      "date": "2026-10-23T13:00:40Z",
-      "subject": "You have 21 unread messages in #eng",
-      "labels": [
-        "INBOX",
-        "CATEGORY_UPDATES"
-      ],
-      "snippet": "Hi Priya, here's what you missed in Lumenfold. #eng: 21 unread messages. Jun Park: \"release/2026.10.4 CI is red on a flaky BAI2 parser test, not related to the recon change\" · Dmitri Okafor: \"merging chunking behind a tenant flag, Brightwater first\" · Marcus Bell: \"@Priya can you look at the diff view video when you get a sec\" · plus 18 more. #hiring: 5 unread. Open Huddle to catch up. Manage your email notification preferences."
-    },
-    {
-      "from": {
         "name": "Figwork",
         "email": "billing@figwork.example"
       },
@@ -1759,23 +1776,6 @@
         "Investors"
       ],
       "snippet": "Hi Priya, hope the weekend was restful. Wanted to check where Northmoor is in their process. When I spoke to Elena at the Copperline dinner she sounded keen but noncommittal on timing, which in my experience means they're waiting for partner meeting. If it's helpful I'm happy to give them a call this week as a reference. I've seen the last four quarters up close and can speak to the Brightwater expansion. Also: do you want a quick pre-read of the Q4 board deck before Nov 12? Ben"
-    },
-    {
-      "from": {
-        "name": "Huddle",
-        "email": "feedback@huddle.example"
-      },
-      "to": [
-        "priya@lumenfold.example"
-      ],
-      "cc": [],
-      "date": "2026-10-19T13:05:35Z",
-      "subject": "You have 14 unread messages in #eng",
-      "labels": [
-        "INBOX",
-        "CATEGORY_UPDATES"
-      ],
-      "snippet": "Hi Priya, here's what you missed in Lumenfold. #eng: 14 unread messages. Jun Park: \"ledger sync worker is retrying forever on Brightwater's tenant, looking now\" · Dmitri Okafor: \"can we hold the 2026.10.4 release until the recon timeout is understood?\" · Marcus Bell shared a file: diff-view-perf.mov · plus 11 more. #customers: 3 unread. Open Huddle to catch up. You're receiving this email because you have unread messages and email notifications turned on for Lumenfold."
     },
     {
       "from": {

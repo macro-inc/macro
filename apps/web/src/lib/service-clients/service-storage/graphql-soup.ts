@@ -115,6 +115,7 @@ import {
   type SocketViewerQuery,
 } from './graphql/generated/graphql';
 import { isActivityUpdatesSubscription } from './graphql-activity-updates';
+import { isAiUsageUpdatesSubscription } from './graphql-ai-usage-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
 import { notificationReceiptExchange } from './graphql-notification-receipt';
 import {
@@ -1171,7 +1172,13 @@ export function getGraphqlSoupClient(): Client {
           networkRevalidationExchange(() => host?.disabled === true),
           normalizedCacheExchange(host, {
             signal: lifetime.signal,
-            ...localDraftQueueLifecycle(host),
+            ...localDraftQueueLifecycle(host, async (draft) => {
+              // Loaded on use: the draft queue sends through this module.
+              const { finishInterruptedDraftDiscard } = await import(
+                '@queries/email/draft-queue'
+              );
+              await finishInterruptedDraftDiscard(draft);
+            }),
             externalMutationVersion: () => externalMutationVersion,
             deletedRecordKeys: emailCacheDeletionKeys,
             onCacheError: (error, operation) => {
@@ -1206,7 +1213,11 @@ export function getGraphqlSoupClient(): Client {
               emailTrashRereadLeftToRestore(mutation) ||
               delegateChannelNotificationRefresh(client, query, trace),
             externalWriteTypes: resolveSoupExternalWriteTypes,
-            isUncachedSubscription: isActivityUpdatesSubscription,
+            // Signals and AI usage write no cache record: their readers are
+            // refetches and the usage summary's own query.
+            isUncachedSubscription: (operation) =>
+              isActivityUpdatesSubscription(operation) ||
+              isAiUsageUpdatesSubscription(operation),
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
               return () => {

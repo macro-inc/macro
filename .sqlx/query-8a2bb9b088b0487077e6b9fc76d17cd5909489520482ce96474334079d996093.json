@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner, \"deletedAt\" IS NOT NULL AS \"trashed!\", \"contentState\" AS \"state?\" FROM \"Document\" WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "trashed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "state?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "8a2bb9b088b0487077e6b9fc76d17cd5909489520482ce96474334079d996093"
+}

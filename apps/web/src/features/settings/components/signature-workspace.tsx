@@ -1,7 +1,7 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SignatureContent } from '@app/features/email-compose/components/signature-preview';
 import { lazy } from '@core/util/lazy';
 import { ConfirmDialog, TabSelector } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, onMount, Show, Suspense } from 'solid-js';
 import { requiresHtmlEditing } from '../core/signature-html';
 
@@ -98,7 +98,11 @@ export function SignatureWorkspace(props: {
           </TabSelector.Panel>
           <TabSelector.Panel value="rich-text">
             <Suspense
-              fallback={<ListSkeleton.Bar class="h-44 w-full rounded-xl" />}
+              fallback={
+                <Skeleton.Root label="Loading signature editor">
+                  <Skeleton.Box radius="xl" class="h-44 w-full" />
+                </Skeleton.Root>
+              }
             >
               <SignatureEditor
                 value={props.value}

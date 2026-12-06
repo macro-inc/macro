@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
 import {
   domainOf,
+  expectMailFrom,
+  hasField,
   hostOf,
   nameOf,
   reach,
@@ -29,7 +31,7 @@ const Input = z.object({ site: z.url(), item: VaultItem });
 
 export const logIn = skill({
   name: 'log-in',
-  version: 1,
+  version: 3,
   useWhen:
     'Use when you must sign in to a website with a login from your team vault, including a second step with a code from an authenticator or your email.',
   input: Input,
@@ -57,6 +59,9 @@ export const logIn = skill({
     );
     await s.paste({ item, field: 'password' }, 'the password field');
     const since = s.now();
+    // Before the form is sent: an emailed code may come from a no-reply
+    // sender Macro screens out unless the agent expects it.
+    await expectMailFrom(s, site);
     const submitted = await reach(
       s,
       {
@@ -64,7 +69,12 @@ export const logIn = skill({
       },
       ['secret_field']
     );
-    if (submitted.reason === 'secret_field') {
+    // A password field still on the page is the form again (a refused
+    // password, cleared), not a code: verify says so.
+    if (
+      submitted.reason === 'secret_field' &&
+      !hasField(submitted.page, /password/i)
+    ) {
       if (codeSource(submitted.page.snapshot ?? '') === 'authenticator')
         await s.paste({ item, code: true }, 'the code field');
       else {

@@ -50,8 +50,8 @@ export type Deciding = {
   readonly migrations: Migrations;
 };
 
-/** How a migration was answered. */
-export type Answered = {
+/** How a migration was answered, as its record says. */
+type Recorded = {
   readonly number: number;
   readonly status: Status;
   readonly reason: string | null;
@@ -59,6 +59,28 @@ export type Answered = {
   readonly commit: string | null;
   /** How the commits reached the remote: `pushed`, or why they wait for the next commit. */
   readonly synced: Exclude<CommitResult, 'locked'>;
+};
+
+/** How a migration was answered. */
+export type Answered = Recorded & {
+  /**
+   * Whether the agent restarts onto the answer once nothing runs: it
+   * committed outside `state/`, and a runtime update refuses while the
+   * behavior the agent runs differs from HEAD.
+   */
+  readonly restarting: boolean;
+};
+
+/**
+ * An apply that didn't run: the agent has uncommitted changes in `files`,
+ * which the migration touches. They are its own to commit (git's `commit`)
+ * or undo first; nothing is recorded, so it can apply again after.
+ */
+export type Refused = {
+  readonly number: number;
+  readonly refused: 'uncommitted-changes';
+  readonly files: readonly string[];
+  readonly reason: string;
 };
 
 const literal = (path: string): string => `:(literal)${path}`;
@@ -218,7 +240,7 @@ const record = async (
   places: Places,
   document: Document,
   decision: Decision
-): Promise<Answered> => {
+): Promise<Recorded> => {
   const { disk, join } = context;
   const { number } = places.source.manifest;
   const manifest = join(places.folder, settings.manifest);
@@ -248,6 +270,43 @@ const record = async (
     commit: carried,
     synced: await commitLocked(repository, message),
   };
+};
+
+const head = async (repository: Repository): Promise<string> =>
+  (await must(repository, ['rev-parse', 'HEAD'])).trim();
+
+/**
+ * Holds the git lock around an answer, and says what HEAD it left when the
+ * answer moved HEAD.
+ */
+const answering = <Value>(
+  context: Deciding,
+  work: (repository: Repository) => Promise<Value>
+): Promise<{ readonly value: Value; readonly moved: string | undefined }> =>
+  locked(context, async (repository) => {
+    const before = await head(repository);
+    const value = await work(repository);
+    const after = await head(repository);
+    return { value, moved: after === before ? undefined : after };
+  });
+
+/**
+ * Once the git lock is free again, records the restart onto what an answer
+ * committed as pending, as a landing does (the heartbeat's
+ * `restartPending`): the agent restarts once nothing runs.
+ */
+const restartOnto = async (
+  { migrations }: Deciding,
+  recorded: Recorded,
+  moved: string | undefined
+): Promise<Answered> => {
+  if (moved === undefined || migrations.restartPending === undefined)
+    return { ...recorded, restarting: false };
+  await migrations.restartPending({
+    sha: moved,
+    branch: migrations.repository().main,
+  });
+  return { ...recorded, restarting: true };
 };
 
 /** Holds the git lock around `work`, or throws when it stays busy. */
@@ -292,19 +351,14 @@ const pendingFirst = async (
     );
 };
 
-/** Throws when the agent has uncommitted changes in what the migration touches: they are its own to commit first. */
-const touchedClean = async (
+/** The paths the migration touches that the agent has uncommitted changes in: its own to commit first. */
+const touchedDirty = async (
   repository: Repository,
   touches: readonly string[]
-): Promise<void> => {
-  const dirty = (await changes(repository))
+): Promise<readonly string[]> =>
+  (await changes(repository))
     .map(({ path }) => path)
     .filter((path) => covered(touches, path));
-  if (dirty.length > 0)
-    throw new Error(
-      `commit or undo your changes to ${dirty.join(', ')} first (git's commit), then apply it`
-    );
-};
 
 /** The manifest the record is written into: the brain's copy, or the runtime's when it has none. */
 const documentOf = (places: Places): Document =>
@@ -320,82 +374,99 @@ export const stage = async (
   return { path: places.folder, staged };
 };
 
-export const apply = (
+export const apply = async (
   context: Deciding,
   { number, decidedBy }: { readonly number: number; readonly decidedBy: string }
-): Promise<Answered> =>
-  locked(context, async (repository) => {
-    await pendingFirst(repository, number);
-    const { disk, join, migrations } = context;
-    const places = await placesOf(context, number);
-    answerable(places);
-    await touchedClean(repository, places.source.manifest.touches);
-    await copyIn(context, places);
-    const document = documentOf(places);
-    const main = join(places.folder, settings.main);
-    // Adapted: the brain's main.ts is not the runtime's.
-    const adapted =
-      (await disk.read(main)) !==
-      (await disk.read(join(places.source.path, settings.main)));
-    // The copies just made are not the migration's change.
-    const before = new Set((await changes(repository)).map(({ path }) => path));
-    const ran = await migrations.run(main);
-    const changed = (await changes(repository)).filter(
-      ({ path }) => !before.has(path)
-    );
-    const decided = { decidedAt: isoText(context.clock.now()), decidedBy };
-    const failed = failure(ran);
-    const { touches, title } = places.source.manifest;
-    const outside = changed
-      .map(({ path }) => path)
-      .filter((path) => !covered(touches, path));
-    if (failed !== undefined || outside.length > 0) {
-      await restore(repository, changed);
-      return record(context, repository, places, document, {
-        status: 'failed',
-        ...decided,
-        reason:
-          failed ??
-          `changed what it doesn't touch, so nothing was kept: ${outside.join(', ')}`,
-        commit: null,
-      });
-    }
-    const status = adapted ? 'adapted' : 'applied';
-    if (changed.length === 0)
+): Promise<Answered | Refused> => {
+  const { value, moved } = await answering(
+    context,
+    async (repository): Promise<Recorded | Refused> => {
+      await pendingFirst(repository, number);
+      const { disk, join, migrations } = context;
+      const places = await placesOf(context, number);
+      answerable(places);
+      const dirty = await touchedDirty(
+        repository,
+        places.source.manifest.touches
+      );
+      if (dirty.length > 0)
+        return {
+          number,
+          refused: 'uncommitted-changes',
+          files: dirty,
+          reason: `commit or undo your changes to ${dirty.join(', ')} first (git's commit), then apply it`,
+        };
+      await copyIn(context, places);
+      const document = documentOf(places);
+      const main = join(places.folder, settings.main);
+      // Adapted: the brain's main.ts is not the runtime's.
+      const adapted =
+        (await disk.read(main)) !==
+        (await disk.read(join(places.source.path, settings.main)));
+      // The copies just made are not the migration's change.
+      const before = new Set(
+        (await changes(repository)).map(({ path }) => path)
+      );
+      const ran = await migrations.run(main);
+      const changed = (await changes(repository)).filter(
+        ({ path }) => !before.has(path)
+      );
+      const decided = { decidedAt: isoText(context.clock.now()), decidedBy };
+      const failed = failure(ran);
+      const { touches, title } = places.source.manifest;
+      const outside = changed
+        .map(({ path }) => path)
+        .filter((path) => !covered(touches, path));
+      if (failed !== undefined || outside.length > 0) {
+        await restore(repository, changed);
+        return record(context, repository, places, document, {
+          status: 'failed',
+          ...decided,
+          reason:
+            failed ??
+            `changed what it doesn't touch, so nothing was kept: ${outside.join(', ')}`,
+          commit: null,
+        });
+      }
+      const status = adapted ? 'adapted' : 'applied';
+      if (changed.length === 0)
+        return record(context, repository, places, document, {
+          status,
+          ...decided,
+          reason: 'already in this shape',
+          commit: null,
+        });
+      await must(repository, [
+        'add',
+        '-A',
+        '--',
+        ...changed.map(({ path }) => literal(path)),
+      ]);
+      await must(repository, [
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-q',
+        '-m',
+        `migration ${folderOf(number)}: ${title}`,
+        '-m',
+        `${settings.trailer}: ${number}`,
+      ]);
+      // Level with the remote before the record names the commit, so a
+      // pull --rebase at the push rarely gives it a new SHA.
+      if (await onMain(repository)) await pullMain(repository);
       return record(context, repository, places, document, {
         status,
         ...decided,
-        reason: 'already in this shape',
-        commit: null,
+        reason: null,
+        commit: await carrying(repository, number),
       });
-    await must(repository, [
-      'add',
-      '-A',
-      '--',
-      ...changed.map(({ path }) => literal(path)),
-    ]);
-    await must(repository, [
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '-q',
-      '-m',
-      `migration ${folderOf(number)}: ${title}`,
-      '-m',
-      `${settings.trailer}: ${number}`,
-    ]);
-    // Level with the remote before the record names the commit, so a
-    // pull --rebase at the push rarely gives it a new SHA.
-    if (await onMain(repository)) await pullMain(repository);
-    return record(context, repository, places, document, {
-      status,
-      ...decided,
-      reason: null,
-      commit: await carrying(repository, number),
-    });
-  });
+    }
+  );
+  return 'refused' in value ? value : restartOnto(context, value, moved);
+};
 
-export const decline = (
+export const decline = async (
   context: Deciding,
   {
     number,
@@ -406,8 +477,8 @@ export const decline = (
     readonly reason: string;
     readonly decidedBy: string;
   }
-): Promise<Answered> =>
-  locked(context, async (repository) => {
+): Promise<Answered> => {
+  const { value, moved } = await answering(context, async (repository) => {
     await pendingFirst(repository, number);
     const places = await placesOf(context, number);
     answerable(places);
@@ -420,3 +491,5 @@ export const decline = (
       commit: null,
     });
   });
+  return restartOnto(context, value, moved);
+};

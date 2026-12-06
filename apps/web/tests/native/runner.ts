@@ -254,7 +254,15 @@ try {
       },
       { timeout: 60_000 }
     );
+  // Every page was served, and the checkpoints above saved each exactly once.
+  // A page can be requested again: a foreground cache write (a view's query,
+  // a calendar commit) that lands during a page's hydration supersedes it,
+  // and the backfill refetches that page by design.
   assert.equal(fixture.metadataPagesServed, fixture.expectedMetadataPages);
+  if (fixture.metadataPageRequests > fixture.metadataPagesServed)
+    console.log(
+      `Refetched ${fixture.metadataPageRequests - fixture.metadataPagesServed} superseded metadata page(s)`
+    );
   assert.deepEqual(
     fixture.requests.filter((request) => request.error),
     []
@@ -388,8 +396,9 @@ try {
     'PASS: Tasks header fits 520px to 400px windows and restores its controls'
   );
 
-  // Drive's header gives up Sort, then Filter, never New or Search, as the
-  // window narrows, and shows them again once there is room.
+  // Drive's header gives up its view options, then Filter (or, redesigned,
+  // the Browse and All files tabs), never New or Search, as the window
+  // narrows, and shows them again once there is room.
   await browser.$('[data-sidebar-next-item="documents"]').click();
   await browser
     .$('[aria-label="Search Drive"]')
@@ -428,8 +437,8 @@ try {
     .waitForDisplayed({ timeout: 30_000 });
 
   // Companies' header gives up its view options, Visibility's label,
-  // Visibility, its filters and then its title, never Create or Search, as
-  // the window narrows, and shows them again once there is room.
+  // Visibility and then its title, never Create or Search, as the window
+  // narrows, and shows them again once there is room.
   // A WebDriver click on this rail item leaves Email open here; the
   // element's own click (keyboard-style activation) navigates.
   await browser.execute(() =>
@@ -455,10 +464,9 @@ try {
       );
   }
   await browser.setWindowSize(windowSize.width, windowSize.height);
-  for (const restored of ['Display options', 'Filter'])
-    await browser
-      .$(`button[aria-label="${restored}"]`)
-      .waitForDisplayed({ timeout: 5000 });
+  await browser
+    .$('button[aria-label="Views"]')
+    .waitForDisplayed({ timeout: 5000 });
   await expectHeaderFits(
     browser,
     'Search companies',

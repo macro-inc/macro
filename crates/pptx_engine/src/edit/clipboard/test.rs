@@ -394,10 +394,18 @@ fn slides_paste_across_decks_with_notes_and_layouts() {
         pasted[0].notes.as_deref(),
         Some("Speaker notes\nSecond line")
     );
-    assert_eq!(
-        pasted[0].shapes[1].paragraphs,
-        originals[0].shapes[1].paragraphs
-    );
+    // The text and its levels come along; how it is spaced and indented is
+    // the destination layout's (the paragraph format reports effective
+    // values, and the decks' body styles differ), as PowerPoint's Use
+    // Destination Theme paste does.
+    let lines = |o: &SlideOutline| -> Vec<(String, u8)> {
+        o.shapes[1]
+            .paragraphs
+            .iter()
+            .map(|p| (p.text.clone(), p.level))
+            .collect()
+    };
+    assert_eq!(lines(&pasted[0]), lines(&originals[0]));
     // No "Two Content" here: the fallback layout's placeholders bind, and the
     // second content placeholder keeps the place it had.
     assert_eq!(pasted[1].layout, "Title and Content");
@@ -483,7 +491,7 @@ fn slides_paste_after_a_slide_in_the_same_deck_keeping_links_between_them() {
 fn pasting_reaches_collaborators_with_its_parts() {
     let mut seeding = blank();
     seeding.enable_collab(1);
-    let entries = Entries::from_changes(&seeding.collab_changes().unwrap());
+    let entries = Entries::from_changes(&seeding.collab_changes().unwrap()).unwrap();
     let mut a = Presentation::from_entries(entries.clone(), 2).unwrap();
     let mut b = Presentation::from_entries(entries, 3).unwrap();
     let payload = source().copy_shapes(0, &[3, 7]).unwrap();

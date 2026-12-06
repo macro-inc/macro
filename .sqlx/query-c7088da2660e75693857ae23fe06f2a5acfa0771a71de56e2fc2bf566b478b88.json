@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                l.email_address,\n                s.sender_name AS \"sender_name?\"\n            FROM\n                email_links l\n                LEFT JOIN email_imap_link_state s ON s.link_id = l.id\n            WHERE\n                l.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email_address",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 1,
+        "name": "sender_name?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "c7088da2660e75693857ae23fe06f2a5acfa0771a71de56e2fc2bf566b478b88"
+}

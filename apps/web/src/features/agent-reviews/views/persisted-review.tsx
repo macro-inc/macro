@@ -1,5 +1,6 @@
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, on, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import { decisionWakesAgent, type Review } from '../core/review';
@@ -53,7 +54,10 @@ export function PersistedReview(props: {
     },
   });
   return (
-    <Suspense fallback={<p class="text-xs text-ink-muted">Loading review…</p>}>
+    <Suspense fallback={<ReviewCardSkeleton />}>
+      <Show when={query.isPending}>
+        <ReviewCardSkeleton />
+      </Show>
       <Show when={query.isError}>
         <p role="alert" class="text-sm text-ink-muted">
           This review could not be loaded.{' '}
@@ -97,4 +101,21 @@ export function PersistedReview(props: {
 }
 function importReview(review: Review) {
   return review.kind === 'import' ? review : undefined;
+}
+
+/** A saved review card while its record loads: title, draft, actions. */
+function ReviewCardSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading review"
+      class="flex flex-col gap-2 rounded-xl border border-edge-muted p-3"
+    >
+      <Skeleton.Line size="sm" width="1/3" />
+      <Skeleton.Text lines={3} size="sm" />
+      <span class="flex gap-2">
+        <Skeleton.Box radius="full" class="h-7 w-20" />
+        <Skeleton.Box radius="full" class="h-7 w-20" />
+      </span>
+    </Skeleton.Root>
+  );
 }

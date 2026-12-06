@@ -1680,8 +1680,12 @@ impl IntoFilterExpr<InitiativeLiteral> for GraphqlInitiativeLiteral {
             Self::Id(id) => InitiativeLiteral::Id(parse_id(id, "id")?),
             Self::Owner(owner) => InitiativeLiteral::Owner(parse_owner(owner, "owner")?),
             Self::NameContains(name) => InitiativeLiteral::NameContains(name),
-            Self::DueBefore(date) => InitiativeLiteral::DueBefore(GraphqlDateLiteral::parse(date)?),
-            Self::DueAfter(date) => InitiativeLiteral::DueAfter(GraphqlDateLiteral::parse(date)?),
+            Self::DueBefore(date) => {
+                InitiativeLiteral::DueBefore(GraphqlDateLiteral::parse(date)?.into())
+            }
+            Self::DueAfter(date) => {
+                InitiativeLiteral::DueAfter(GraphqlDateLiteral::parse(date)?.into())
+            }
             Self::NotificationState(state) => InitiativeLiteral::NotificationState(state.into()),
         };
         Ok(Expr::val(literal))

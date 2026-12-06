@@ -1,3 +1,4 @@
+import { compareDueFlags } from '@app/features/calendar/core/calendar-task';
 import type { CalendarEvent } from '@app/features/calendar/types';
 
 export { phoneMonthRange } from '@app/features/calendar/core/page-range';
@@ -60,6 +61,7 @@ export function layoutPhoneMonthWeek<T extends MonthEvent>(
 
   const ordered = [...spans.values()].sort(
     (a, b) =>
+      compareDueFlags(a.event, b.event) ||
       Number(b.kind === 'span') - Number(a.kind === 'span') ||
       Number(b.event.allDay) - Number(a.event.allDay) ||
       b.endColumn - b.startColumn - (a.endColumn - a.startColumn) ||

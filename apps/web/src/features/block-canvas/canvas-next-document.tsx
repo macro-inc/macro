@@ -16,7 +16,7 @@ import {
 } from 'solid-js';
 import { CanvasNextEditor } from './canvas-next';
 import type { CanvasDocumentProps } from './component/CanvasDocument';
-import { Loading } from './component/Loading';
+import { CanvasSkeleton } from './component/CanvasSkeleton';
 import { CanvasAncestry } from './context/canvas-ancestry';
 import { readSharedCanvas } from './core/collaboration';
 import type { CanvasFile } from './core/document-format';
@@ -126,7 +126,7 @@ function CanvasDocumentSession(
   };
   const renderEditor = (doc?: import('loro-crdt').LoroDoc) => (
     <div class="relative flex size-full min-h-0 flex-col">
-      <Show when={!savedLocation.loading}>
+      <Show when={!savedLocation.loading} fallback={<CanvasSkeleton />}>
         <CanvasAncestry.Provider value={[...ancestors, documentId]}>
           <CanvasNextEditor
             documentId={documentId}
@@ -140,6 +140,8 @@ function CanvasDocumentSession(
             }
             canEdit={!!doc && canEdit()}
             isEmbedded={props.isNested}
+            deck={props.deck}
+            decks={props.decks}
             fitOnLoad={!location()}
             onReady={(current, finishText) => {
               setEditor(current);
@@ -251,7 +253,7 @@ function CanvasDocumentSession(
           {renderEditor()}
         </Match>
         <Match when={session.state().t === 'loading'}>
-          <Loading />
+          <CanvasSkeleton />
         </Match>
       </Switch>
     </div>

@@ -1,284 +1,96 @@
 /**
  * The format pane, docked right of the slide as in PowerPoint: fill and
- * line, size and position, text box and paragraph settings, and the slide
- * background.
+ * line, effects, size and position, picture, and text box and paragraph
+ * settings. Every control shows the effective
+ * value, inherited from the layout, master or theme or not, as PowerPoint
+ * does.
  */
 
-import type { TextDirection } from '@core/pptx-engine/types';
+import type {
+  BodyOutline,
+  ParagraphFormatOutline,
+  ShapeOutline,
+  TextDirection,
+} from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import X from '@icon/system/regular/x.svg';
-import { Popover } from '@kobalte/core/popover';
-import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import FrameCorners from '@icon/system/regular/frame-corners.svg';
+import ImageIcon from '@icon/system/regular/image.svg';
+import PaintBucket from '@icon/system/regular/paint-bucket.svg';
+import Sparkle from '@icon/system/regular/sparkle.svg';
+import TextAa from '@icon/system/regular/text-aa.svg';
+import { Tabs } from '@ui';
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
-import { swatchCss } from '../core/palette';
+import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
+import { ApplyBackgroundToAll, BackgroundFields } from './background-dialog';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
-import { ColorPicker, NumberField } from './ribbon/controls';
+import { FillControls } from './fill-controls';
+import {
+  ARROW_OPTIONS,
+  ArrowPreview,
+  DASH_OPTIONS,
+  DashPreview,
+} from './line-previews';
+import {
+  PaneCheckbox,
+  PaneChoice,
+  PaneColor,
+  type PaneColors,
+  PaneGroup,
+  PaneNumber,
+  PaneSelect,
+  PaneShell,
+} from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 
-export type PaneSection =
-  | 'shape'
-  | 'effects'
-  | 'size'
-  | 'picture'
-  | 'text'
-  | 'background';
+export type { PaneSection };
 
-function Section(props: {
-  title: string;
-  children: JSX.Element;
-  open?: boolean;
-}) {
-  const [open, setOpen] = createSignal(props.open ?? true);
-  return (
-    <div class="border-edge-muted border-b py-2">
-      <button
-        type="button"
-        class="flex w-full items-center gap-1 px-3 py-1 font-semibold text-ink text-xs"
-        aria-expanded={open()}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span class="inline-block w-3 text-ink-muted">
-          {open() ? '▾' : '▸'}
-        </span>
-        {props.title}
-      </button>
-      <Show when={open()}>
-        <div class="flex flex-col gap-2 px-3 pt-1 pb-1">{props.children}</div>
-      </Show>
-    </div>
-  );
+type ParagraphAlign = ParagraphFormatOutline['align'];
+
+const ALIGN_OPTIONS: { value: ParagraphAlign; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Centered' },
+  { value: 'right', label: 'Right' },
+  { value: 'justify', label: 'Justified' },
+  { value: 'distributed', label: 'Distributed' },
+];
+
+/** The value every selected shape shares, else `undefined`. */
+function shared<T>(shapes: ShapeOutline[], read: (s: ShapeOutline) => T) {
+  const first = shapes[0];
+  if (!first) return undefined;
+  const value = read(first);
+  return shapes.every((s) => read(s) === value) ? value : undefined;
 }
 
-function Row(props: { label: string; children: JSX.Element }) {
-  return (
-    <div class="flex items-center justify-between gap-2 text-xs">
-      <span class="text-ink-muted">{props.label}</span>
-      <div class="flex items-center gap-1">{props.children}</div>
-    </div>
-  );
-}
-
-function Choice<T extends string>(props: {
-  name: string;
-  value: T | undefined;
-  options: [T, string][];
-  onChange: (value: T) => void;
-  disabled?: boolean;
+/** The format pane's tabs, as PowerPoint's icons. */
+function FormatTabs(props: {
+  section: PaneSection;
+  pictures: boolean;
+  onSection: (section: PaneSection) => void;
 }) {
+  const options = createMemo(() => [
+    { value: 'shape' as const, label: 'Fill & line', icon: PaintBucket },
+    { value: 'effects' as const, label: 'Effects', icon: Sparkle },
+    { value: 'size' as const, label: 'Size & position', icon: FrameCorners },
+    ...(props.pictures
+      ? [{ value: 'picture' as const, label: 'Picture', icon: ImageIcon }]
+      : []),
+    { value: 'text' as const, label: 'Text box', icon: TextAa },
+  ]);
   return (
-    <div class="flex flex-col gap-1" role="radiogroup" aria-label={props.name}>
-      <For each={props.options}>
-        {([value, label]) => (
-          <label class="flex items-center gap-2 text-xs">
-            <input
-              type="radio"
-              name={props.name}
-              class="accent-accent"
-              disabled={props.disabled}
-              checked={props.value === value}
-              onChange={() => props.onChange(value)}
-            />
-            {label}
-          </label>
-        )}
-      </For>
-    </div>
-  );
-}
-
-function Select(props: {
-  label: string;
-  value: string | undefined;
-  options: [string, string][];
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  testId?: string;
-}) {
-  return (
-    <select
-      aria-label={props.label}
-      data-testid={props.testId}
-      class="h-7 rounded-md border border-edge-muted bg-input px-1 text-ink text-xs"
-      disabled={props.disabled}
-      value={props.value ?? ''}
-      onChange={(e) => props.onChange(e.currentTarget.value)}
-    >
-      <Show when={props.value === undefined}>
-        <option value="" disabled>
-          —
-        </option>
-      </Show>
-      <For each={props.options}>
-        {([value, label]) => <option value={value}>{label}</option>}
-      </For>
-    </select>
-  );
-}
-
-/** A swatch button opening the color picker. */
-function ColorButton(props: {
-  env: RibbonEnv;
-  label: string;
-  value: string | undefined;
-  onPick: (value: string) => void;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = createSignal(false);
-  const css = () =>
-    swatchCss(props.value, props.env.deck()?.themeColors ?? []) ??
-    'transparent';
-  return (
-    <Popover
-      open={open()}
-      onOpenChange={setOpen}
-      placement="bottom-end"
-      gutter={4}
-    >
-      <Popover.Trigger
-        class="flex h-7 items-center gap-1 rounded-md border border-edge-muted bg-input px-1.5 text-xs disabled:opacity-50"
-        aria-label={props.label}
-        disabled={props.disabled}
-      >
-        <span
-          class="size-4 rounded-sm border border-edge-muted"
-          style={{ background: css() }}
-        />
-        <span class="text-ink-muted">▾</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content class="menu-surface z-action-menu p-2 outline-none">
-          <ColorPicker
-            themeGrid={props.env.themeGrid()}
-            standard={props.env.standardColors}
-            onPick={(v) => {
-              setOpen(false);
-              if (v) props.onPick(v);
-            }}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover>
-  );
-}
-
-function FillControls(props: {
-  env: RibbonEnv;
-  current?: string;
-  apply: (fill: import('@core/pptx-engine/types').FillSpec | null) => void;
-  allowReset?: boolean;
-  disabled?: boolean;
-}) {
-  const [kind, setKind] = createSignal<'none' | 'solid' | 'gradient' | 'reset'>(
-    props.current ? 'solid' : 'none'
-  );
-  const [color, setColor] = createSignal(
-    props.current?.replace('#', '') ?? 'accent1'
-  );
-  const [transparency, setTransparency] = createSignal(0);
-  const [stops, setStops] = createSignal<[string, string]>(['accent1', 'bg1']);
-  const [angle, setAngle] = createSignal(90);
-  const solid = () =>
-    props.apply({
-      kind: 'solid',
-      color: color(),
-      ...(transparency() > 0 ? { alpha: 1 - transparency() / 100 } : {}),
-    });
-  const gradient = () =>
-    props.apply({ kind: 'gradient', colors: [...stops()], angle: angle() });
-  return (
-    <>
-      <Choice
-        name="fill"
-        disabled={props.disabled}
-        value={kind()}
-        options={[
-          ...(props.allowReset
-            ? ([['reset', 'Layout background']] as ['reset', string][])
-            : []),
-          ['none', 'No fill'],
-          ['solid', 'Solid fill'],
-          ['gradient', 'Gradient fill'],
-        ]}
-        onChange={(k) => {
-          setKind(k);
-          if (k === 'none') props.apply({ kind: 'none' });
-          else if (k === 'reset') props.apply(null);
-          else if (k === 'solid') solid();
-          else gradient();
-        }}
-      />
-      <Show when={kind() === 'solid'}>
-        <Row label="Color">
-          <ColorButton
-            env={props.env}
-            label="Fill color"
-            value={color()}
-            disabled={props.disabled}
-            onPick={(v) => {
-              setColor(v);
-              solid();
-            }}
-          />
-        </Row>
-        <Row label="Transparency">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            aria-label="Transparency"
-            class="w-24 accent-accent"
-            value={transparency()}
-            disabled={props.disabled}
-            onInput={(e) => setTransparency(Number(e.currentTarget.value))}
-            onChange={solid}
-          />
-          <span class="w-8 text-right tabular-nums">{transparency()}%</span>
-        </Row>
-      </Show>
-      <Show when={kind() === 'gradient'}>
-        <Row label="Start color">
-          <ColorButton
-            env={props.env}
-            label="Gradient start"
-            value={stops()[0]}
-            disabled={props.disabled}
-            onPick={(v) => {
-              setStops([v, stops()[1]]);
-              gradient();
-            }}
-          />
-        </Row>
-        <Row label="End color">
-          <ColorButton
-            env={props.env}
-            label="Gradient end"
-            value={stops()[1]}
-            disabled={props.disabled}
-            onPick={(v) => {
-              setStops([stops()[0], v]);
-              gradient();
-            }}
-          />
-        </Row>
-        <Row label="Angle">
-          <NumberField
-            label="Gradient angle"
-            unit="°"
-            value={angle()}
-            min={0}
-            max={359}
-            disabled={props.disabled}
-            onCommit={(v) => {
-              setAngle(v);
-              gradient();
-            }}
-          />
-        </Row>
-      </Show>
-    </>
+    <Tabs<PaneSection>
+      aria-label="Format"
+      size="md"
+      iconOnly
+      fullWidth
+      options={options()}
+      value={props.section}
+      onChange={props.onSection}
+    />
   );
 }
 
@@ -293,16 +105,71 @@ export function FormatPane(props: {
   const ro = () => env.readonly();
   const shapes = () => env.selection();
   const one = () => (shapes().length === 1 ? shapes()[0] : undefined);
-  const bounds = () => {
-    const b = unionBounds(shapes().map(boxOf));
-    return b;
-  };
+  const bounds = () => unionBounds(shapes().map(boxOf));
   const [lockAspect, setLockAspect] = createSignal(false);
-  const [lineKind, setLineKind] = createSignal<'none' | 'solid' | undefined>();
+  const colors = (): PaneColors => ({
+    themeColors: env.deck()?.themeColors ?? [],
+    themeGrid: env.themeGrid(),
+    standard: env.standardColors,
+  });
   const pictures = () =>
     shapes().length > 0 && shapes().every((s) => s.kind === 'picture');
+  // A memo, so the tabs rebuild only when a Picture tab comes or goes.
+  const anyPicture = createMemo(() =>
+    shapes().some((s) => s.kind === 'picture')
+  );
+  const lineValue = <K extends 'color' | 'width' | 'dash' | 'head' | 'tail'>(
+    key: K
+  ) => shared(shapes(), (s) => s.line?.[key]);
+  const lineKind = () => {
+    const none = shared(shapes(), (s) => s.line?.none);
+    if (none === undefined) return undefined;
+    return none ? 'none' : 'solid';
+  };
+  const body = <K extends keyof BodyOutline>(key: K) =>
+    shared(shapes(), (s) => s.body?.[key]);
+  const inset = (index: number) =>
+    shared(shapes(), (s) => s.body?.insets[index]);
+  /**
+   * A paragraph setting every paragraph of the selection shares, else
+   * `undefined` (PowerPoint leaves a mixed value blank too). While text is
+   * edited, only the paragraphs the caret or selection covers count.
+   */
+  const paragraph = <K extends keyof ParagraphFormatOutline>(key: K) => {
+    const edited = c.editedParagraphs();
+    const values = shapes().flatMap((s) =>
+      (s.paragraphs ?? [])
+        .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+        .map((p) => p.format?.[key])
+    );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
+  /** Sets one margin, keeping each shape's other three. */
+  const setInset = (index: number, value: number) =>
+    c.bodyEach((shape) => {
+      if (!shape.body) return undefined;
+      const insets = [...shape.body.insets] as [number, number, number, number];
+      insets[index] = value;
+      return { insets };
+    });
+  /** The selected shapes' ids, to start the Effects sections afresh per selection. */
+  const selectionKey = () =>
+    shapes().length > 0
+      ? shapes()
+          .map((x) => x.id)
+          .join(',')
+      : undefined;
+  // A new array makes the Select re-assert its value; rebuild only when the
+  // direction (and with it the offered choices) changes.
+  const directionOptions = createMemo(() =>
+    directionChoices(c.textDirection()).map((d) => ({
+      value: d.value,
+      label: d.label,
+    }))
+  );
   const title = () =>
-    props.section === 'background'
+    shapes().length === 0
       ? 'Format background'
       : props.section === 'text'
         ? 'Format text'
@@ -310,510 +177,404 @@ export function FormatPane(props: {
           ? 'Format picture'
           : 'Format shape';
   return (
-    <aside
-      class="flex w-72 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid="pptx-format-pane"
-      aria-label={title()}
+    <PaneShell
+      title={title()}
+      testId="pptx-format-pane"
+      onClose={props.onClose}
+      tabs={
+        <Show when={shapes().length > 0}>
+          <FormatTabs
+            section={props.section}
+            pictures={anyPicture()}
+            onSection={props.onSection}
+          />
+        </Show>
+      }
     >
-      <div class="flex h-9 items-center justify-between border-edge-muted border-b px-3">
-        <span class="font-semibold text-ink text-sm">{title()}</span>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-xs"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
-      <Show when={props.section !== 'background'}>
-        <div class="flex gap-1 border-edge-muted border-b px-2 py-1.5">
+      {/* Nothing selected: the slide's background, as in PowerPoint. */}
+      <Show when={shapes().length === 0}>
+        <PaneGroup title="Fill" testId="pptx-pane-background">
+          <BackgroundFields env={env} />
+          <div class="flex justify-end pt-1">
+            <ApplyBackgroundToAll env={env} />
+          </div>
+        </PaneGroup>
+      </Show>
+      <Show
+        when={
+          props.section === 'shape' && shapes().length > 0
+            ? shapes()
+                .map((x) => x.id)
+                .join(',')
+            : undefined
+        }
+        keyed
+      >
+        <PaneGroup title="Fill" testId="pptx-pane-fill">
+          <FillControls
+            colors={colors()}
+            kind={shared(shapes(), (s) => s.fillKind)}
+            color={shared(shapes(), (s) => s.fill)}
+            transparency={shared(shapes(), (s) => transparencyOf(s.fillAlpha))}
+            gradient={{
+              linear: shapes().every(
+                (s) => s.fillGradient?.angle !== undefined
+              ),
+              start: shared(shapes(), (s) => s.fillGradient?.colors[0]),
+              end: shared(shapes(), (s) => s.fillGradient?.colors.at(-1)),
+              angle: shared(shapes(), (s) => s.fillGradient?.angle),
+            }}
+            disabled={ro()}
+            registerPending={c.registerPending}
+            apply={(patch, group) =>
+              patch
+                ? c.setFillEach(
+                    (s) =>
+                      mergeFill(patch, {
+                        kind: s.fillKind,
+                        color: s.fill ?? s.fillGradient?.colors[0],
+                        alpha: s.fillAlpha,
+                        gradient: s.fillGradient,
+                      }),
+                    group
+                  )
+                : null
+            }
+          />
+        </PaneGroup>
+        <PaneGroup title="Line" testId="pptx-pane-line">
+          <PaneChoice<'none' | 'solid'>
+            label="Line"
+            value={lineKind()}
+            disabled={ro()}
+            options={[
+              { value: 'none', label: 'No line' },
+              { value: 'solid', label: 'Solid line' },
+            ]}
+            onChange={(k) =>
+              fireAndForget(
+                k === 'none'
+                  ? c.setLine({ none: true })
+                  : // Each shape keeps a color it has; one without gets tx1.
+                    c.setLineEach((s) => ({
+                      color:
+                        (!s.line?.none && s.line?.color?.replace('#', '')) ||
+                        'tx1',
+                      width: s.line?.width ?? 0.75,
+                    })),
+                'pptx-editor'
+              )
+            }
+          />
+          <Show when={lineKind() !== 'none'}>
+            <PaneColor
+              label="Color"
+              value={lineValue('color')}
+              colors={colors()}
+              disabled={ro()}
+              testId="pptx-pane-line-color"
+              onPick={(color) =>
+                fireAndForget(c.setLine({ color }), 'pptx-editor')
+              }
+            />
+            <PaneNumber
+              label="Width"
+              unit="pt"
+              value={lineValue('width')}
+              min={0}
+              max={100}
+              step={0.25}
+              precision={2}
+              disabled={ro()}
+              testId="pptx-pane-line-width"
+              onCommit={(width) =>
+                fireAndForget(c.setLine({ width }), 'pptx-editor')
+              }
+            />
+            <PaneSelect
+              label="Dash type"
+              value={lineValue('dash')}
+              options={DASH_OPTIONS}
+              preview={(dash) => <DashPreview dash={dash} />}
+              disabled={ro()}
+              testId="pptx-pane-line-dash"
+              onChange={(dash) =>
+                fireAndForget(c.setLine({ dash }), 'pptx-editor')
+              }
+            />
+            <PaneSelect
+              label="Begin arrow"
+              value={lineValue('head')}
+              options={ARROW_OPTIONS}
+              preview={(head) => <ArrowPreview head={head} at="start" />}
+              disabled={ro()}
+              testId="pptx-pane-line-head"
+              onChange={(head) =>
+                fireAndForget(c.setLine({ head }), 'pptx-editor')
+              }
+            />
+            <PaneSelect
+              label="End arrow"
+              value={lineValue('tail')}
+              options={ARROW_OPTIONS}
+              preview={(tail) => <ArrowPreview head={tail} at="end" />}
+              disabled={ro()}
+              testId="pptx-pane-line-tail"
+              onChange={(tail) =>
+                fireAndForget(c.setLine({ tail }), 'pptx-editor')
+              }
+            />
+          </Show>
+        </PaneGroup>
+      </Show>
+      <Show when={props.section === 'effects' && selectionKey()} keyed>
+        <EffectsPaneSections env={env} />
+      </Show>
+      <Show when={props.section === 'picture' && shapes().length > 0}>
+        <PicturePaneSections env={env} />
+      </Show>
+      <Show when={props.section === 'size' && shapes().length > 0}>
+        <PaneGroup title="Size">
+          <PaneNumber
+            label="Height"
+            unit="pt"
+            value={bounds()?.h}
+            min={1}
+            max={10000}
+            disabled={ro()}
+            testId="pptx-pane-height"
+            onCommit={(h) => {
+              const b = bounds();
+              c.resize(
+                lockAspect() && b && b.h > 0 ? { h, w: (b.w * h) / b.h } : { h }
+              );
+            }}
+          />
+          <PaneNumber
+            label="Width"
+            unit="pt"
+            value={bounds()?.w}
+            min={1}
+            max={10000}
+            disabled={ro()}
+            testId="pptx-pane-width"
+            onCommit={(w) => {
+              const b = bounds();
+              c.resize(
+                lockAspect() && b && b.w > 0 ? { w, h: (b.h * w) / b.w } : { w }
+              );
+            }}
+          />
+          <PaneNumber
+            label="Rotation"
+            unit="°"
+            value={one()?.rotation}
+            min={-360}
+            max={360}
+            disabled={ro() || !one()}
+            onCommit={(r) => fireAndForget(c.setRotation(r), 'pptx-editor')}
+          />
+          <PaneCheckbox
+            label="Lock aspect ratio"
+            checked={lockAspect()}
+            onChange={setLockAspect}
+          />
+        </PaneGroup>
+        <PaneGroup title="Position">
+          <PaneNumber
+            label="Horizontal"
+            unit="pt"
+            value={one()?.x}
+            min={-10000}
+            max={10000}
+            disabled={ro() || !one()}
+            onCommit={(x) => fireAndForget(c.move({ x }), 'pptx-editor')}
+          />
+          <PaneNumber
+            label="Vertical"
+            unit="pt"
+            value={one()?.y}
+            min={-10000}
+            max={10000}
+            disabled={ro() || !one()}
+            onCommit={(y) => fireAndForget(c.move({ y }), 'pptx-editor')}
+          />
+        </PaneGroup>
+        <Show when={one()}>
+          {(shape) => (
+            <PaneGroup title="Alt text">
+              <textarea
+                aria-label="Alt text"
+                data-testid="pptx-alt-text"
+                placeholder="Describe this object for people who can't see it"
+                class="h-20 resize-none rounded-md border border-edge-muted bg-input p-2 text-ink text-xs outline-none focus:border-accent"
+                disabled={ro()}
+                value={shape().altText ?? ''}
+                onKeyDown={(e) => e.stopPropagation()}
+                onBlur={(e) => {
+                  const text = e.currentTarget.value;
+                  if (text !== (shape().altText ?? ''))
+                    fireAndForget(c.setAltText(text), 'pptx-editor');
+                }}
+              />
+            </PaneGroup>
+          )}
+        </Show>
+      </Show>
+      <Show when={props.section === 'text' && shapes().length > 0}>
+        <PaneGroup title="Text box">
+          <PaneSelect
+            label="Vertical alignment"
+            value={body('anchor')}
+            options={[
+              { value: 'top', label: 'Top' },
+              { value: 'middle', label: 'Middle' },
+              { value: 'bottom', label: 'Bottom' },
+            ]}
+            disabled={ro()}
+            testId="pptx-pane-anchor"
+            onChange={(anchor) =>
+              fireAndForget(c.body({ anchor }), 'pptx-editor')
+            }
+          />
+          <PaneSelect<TextDirection>
+            label="Text direction"
+            value={c.textDirection()}
+            disabled={ro()}
+            testId="pptx-pane-text-direction"
+            options={directionOptions()}
+            onChange={(d) =>
+              fireAndForget(c.setTextDirection(d), 'pptx-editor')
+            }
+          />
+          <PaneSelect
+            label="Autofit"
+            value={body('autofit')}
+            options={[
+              { value: 'none', label: 'Off' },
+              { value: 'shrink', label: 'Shrink text' },
+              { value: 'resize', label: 'Resize shape' },
+            ]}
+            disabled={ro()}
+            testId="pptx-pane-autofit"
+            onChange={(autofit) =>
+              fireAndForget(c.body({ autofit }), 'pptx-editor')
+            }
+          />
           <For
             each={
               [
-                ['shape', 'Fill & line'],
-                ['effects', 'Effects'],
-                ['size', 'Size'],
-                ...(shapes().some((s) => s.kind === 'picture')
-                  ? [['picture', 'Picture']]
-                  : []),
-                ['text', 'Text'],
-              ] as [PaneSection, string][]
+                ['Left margin', 0],
+                ['Right margin', 2],
+                ['Top margin', 1],
+                ['Bottom margin', 3],
+              ] as [string, number][]
             }
           >
-            {([section, label]) => (
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-xs"
-                classList={{
-                  'bg-accent-bg text-accent': props.section === section,
-                  'text-ink-muted hover:bg-ink/5': props.section !== section,
-                }}
-                data-testid={`pptx-pane-tab-${section}`}
-                onClick={() => props.onSection(section)}
-              >
-                {label}
-              </button>
+            {([label, index]) => (
+              <PaneNumber
+                label={label}
+                unit="pt"
+                value={inset(index)}
+                min={0}
+                max={500}
+                disabled={ro() || !shapes().some((s) => s.body)}
+                onCommit={(v) =>
+                  fireAndForget(setInset(index, v), 'pptx-editor')
+                }
+              />
             )}
           </For>
-        </div>
+          <PaneNumber
+            label="Columns"
+            value={body('columns')}
+            min={1}
+            max={16}
+            precision={0}
+            disabled={ro()}
+            onCommit={(columns) =>
+              fireAndForget(c.body({ columns }), 'pptx-editor')
+            }
+          />
+          <PaneCheckbox
+            label="Wrap text in shape"
+            checked={body('wrap') ?? true}
+            disabled={ro()}
+            onChange={(wrap) => fireAndForget(c.body({ wrap }), 'pptx-editor')}
+          />
+        </PaneGroup>
+        <PaneGroup title="Paragraph">
+          <PaneSelect<ParagraphAlign>
+            label="Alignment"
+            value={
+              ALIGN_OPTIONS.find(
+                (o) =>
+                  o.value ===
+                  (env.editingText() ? c.format().align : paragraph('align'))
+              )?.value
+            }
+            disabled={ro()}
+            options={ALIGN_OPTIONS}
+            onChange={(a) => fireAndForget(c.align(a), 'pptx-editor')}
+          />
+          <PaneNumber
+            label="Before text"
+            unit="pt"
+            value={paragraph('marginLeft')}
+            min={0}
+            max={1000}
+            disabled={ro()}
+            onCommit={(marginLeft) =>
+              fireAndForget(c.paragraphs?.({ marginLeft }), 'pptx-editor')
+            }
+          />
+          <PaneNumber
+            label="First line"
+            unit="pt"
+            value={paragraph('indent')}
+            min={-1000}
+            max={1000}
+            disabled={ro()}
+            onCommit={(indent) =>
+              fireAndForget(c.paragraphs?.({ indent }), 'pptx-editor')
+            }
+          />
+          <PaneNumber
+            label="Space before"
+            unit="pt"
+            value={paragraph('spaceBefore')}
+            min={0}
+            max={1000}
+            disabled={ro()}
+            onCommit={(v) =>
+              fireAndForget(c.spacing(v, undefined), 'pptx-editor')
+            }
+          />
+          <PaneNumber
+            label="Space after"
+            unit="pt"
+            value={paragraph('spaceAfter')}
+            min={0}
+            max={1000}
+            disabled={ro()}
+            onCommit={(v) =>
+              fireAndForget(c.spacing(undefined, v), 'pptx-editor')
+            }
+          />
+          <PaneNumber
+            label="Line spacing"
+            testId="pptx-pane-line-spacing"
+            unit="×"
+            value={paragraph('lineSpacing')}
+            min={0.5}
+            max={10}
+            step={0.1}
+            precision={2}
+            disabled={ro()}
+            onCommit={(v) => fireAndForget(c.lineSpacing(v), 'pptx-editor')}
+          />
+        </PaneGroup>
       </Show>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <Show when={props.section !== 'background' && shapes().length === 0}>
-          <p class="p-3 text-ink-muted text-xs">Select a shape to format it.</p>
-        </Show>
-        <Show
-          when={
-            props.section === 'shape' && shapes().length > 0
-              ? shapes()
-                  .map((x) => x.id)
-                  .join(',')
-              : undefined
-          }
-          keyed
-        >
-          <Section title="Fill">
-            <FillControls
-              env={env}
-              current={one()?.fill}
-              disabled={ro()}
-              apply={(fill) => {
-                if (fill) fireAndForget(c.setFill(fill), 'pptx-editor');
-              }}
-            />
-          </Section>
-          <Section title="Line">
-            <Choice
-              name="line"
-              disabled={ro()}
-              value={lineKind()}
-              options={[
-                ['none', 'No line'],
-                ['solid', 'Solid line'],
-              ]}
-              onChange={(k) => {
-                setLineKind(k);
-                fireAndForget(
-                  c.setLine(k === 'none' ? { none: true } : { width: 1 }),
-                  'pptx-editor'
-                );
-              }}
-            />
-            <Row label="Color">
-              <ColorButton
-                env={env}
-                label="Line color"
-                value={undefined}
-                disabled={ro()}
-                onPick={(color) => {
-                  setLineKind('solid');
-                  fireAndForget(c.setLine({ color }), 'pptx-editor');
-                }}
-              />
-            </Row>
-            <Row label="Width">
-              <NumberField
-                label="Line width"
-                unit="pt"
-                value={undefined}
-                min={0}
-                max={100}
-                step={0.25}
-                precision={2}
-                disabled={ro()}
-                onCommit={(width) =>
-                  fireAndForget(c.setLine({ width }), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="Dash type">
-              <Select
-                label="Dash type"
-                value={undefined}
-                disabled={ro()}
-                options={[
-                  ['solid', 'Solid'],
-                  ['sysDot', 'Round dot'],
-                  ['sysDash', 'Square dot'],
-                  ['dash', 'Dash'],
-                  ['dashDot', 'Dash dot'],
-                  ['lgDash', 'Long dash'],
-                  ['lgDashDot', 'Long dash dot'],
-                ]}
-                onChange={(dash) =>
-                  fireAndForget(c.setLine({ dash }), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="Begin arrow">
-              <Select
-                label="Begin arrow"
-                value={undefined}
-                disabled={ro()}
-                options={[
-                  ['none', 'None'],
-                  ['triangle', 'Arrow'],
-                  ['stealth', 'Stealth'],
-                  ['diamond', 'Diamond'],
-                  ['oval', 'Oval'],
-                  ['arrow', 'Open arrow'],
-                ]}
-                onChange={(head) =>
-                  fireAndForget(c.setLine({ head }), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="End arrow">
-              <Select
-                label="End arrow"
-                value={undefined}
-                disabled={ro()}
-                options={[
-                  ['none', 'None'],
-                  ['triangle', 'Arrow'],
-                  ['stealth', 'Stealth'],
-                  ['diamond', 'Diamond'],
-                  ['oval', 'Oval'],
-                  ['arrow', 'Open arrow'],
-                ]}
-                onChange={(tail) =>
-                  fireAndForget(c.setLine({ tail }), 'pptx-editor')
-                }
-              />
-            </Row>
-          </Section>
-        </Show>
-        <Show when={props.section === 'effects' && shapes().length > 0}>
-          <EffectsPaneSections env={env} />
-        </Show>
-        <Show when={props.section === 'picture' && shapes().length > 0}>
-          <PicturePaneSections env={env} />
-        </Show>
-        <Show when={props.section === 'size' && shapes().length > 0}>
-          <Section title="Size">
-            <Row label="Height">
-              <NumberField
-                label="Height"
-                unit="pt"
-                value={bounds()?.h}
-                min={1}
-                max={10000}
-                disabled={ro()}
-                testId="pptx-pane-height"
-                onCommit={(h) => {
-                  const b = bounds();
-                  c.resize(
-                    lockAspect() && b && b.h > 0
-                      ? { h, w: (b.w * h) / b.h }
-                      : { h }
-                  );
-                }}
-              />
-            </Row>
-            <Row label="Width">
-              <NumberField
-                label="Width"
-                unit="pt"
-                value={bounds()?.w}
-                min={1}
-                max={10000}
-                disabled={ro()}
-                testId="pptx-pane-width"
-                onCommit={(w) => {
-                  const b = bounds();
-                  c.resize(
-                    lockAspect() && b && b.w > 0
-                      ? { w, h: (b.h * w) / b.w }
-                      : { w }
-                  );
-                }}
-              />
-            </Row>
-            <Row label="Rotation">
-              <NumberField
-                label="Rotation"
-                unit="°"
-                value={one()?.rotation}
-                min={-360}
-                max={360}
-                disabled={ro() || !one()}
-                onCommit={(r) => fireAndForget(c.setRotation(r), 'pptx-editor')}
-              />
-            </Row>
-            <label class="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                class="accent-accent"
-                checked={lockAspect()}
-                onChange={(e) => setLockAspect(e.currentTarget.checked)}
-              />
-              Lock aspect ratio
-            </label>
-          </Section>
-          <Show when={one()}>
-            {(shape) => (
-              <Section title="Alt text">
-                <textarea
-                  aria-label="Alt text"
-                  data-testid="pptx-alt-text"
-                  placeholder="Describe this object for people who can't see it"
-                  class="h-20 resize-none rounded-md border border-edge-muted bg-input p-2 text-ink text-xs outline-none focus:border-accent"
-                  disabled={ro()}
-                  value={shape().altText ?? ''}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  onBlur={(e) => {
-                    const text = e.currentTarget.value;
-                    if (text !== (shape().altText ?? ''))
-                      fireAndForget(c.setAltText(text), 'pptx-editor');
-                  }}
-                />
-              </Section>
-            )}
-          </Show>
-          <Section title="Position">
-            <Row label="Horizontal">
-              <NumberField
-                label="Horizontal position"
-                unit="pt"
-                value={one()?.x}
-                min={-10000}
-                max={10000}
-                disabled={ro() || !one()}
-                onCommit={(x) => fireAndForget(c.move({ x }), 'pptx-editor')}
-              />
-            </Row>
-            <Row label="Vertical">
-              <NumberField
-                label="Vertical position"
-                unit="pt"
-                value={one()?.y}
-                min={-10000}
-                max={10000}
-                disabled={ro() || !one()}
-                onCommit={(y) => fireAndForget(c.move({ y }), 'pptx-editor')}
-              />
-            </Row>
-          </Section>
-        </Show>
-        <Show when={props.section === 'text' && shapes().length > 0}>
-          <Section title="Text box">
-            <Row label="Text direction">
-              <Select
-                label="Text direction"
-                value={c.textDirection()}
-                disabled={ro()}
-                testId="pptx-pane-text-direction"
-                options={directionChoices(c.textDirection()).map((d) => [
-                  d.value,
-                  d.label,
-                ])}
-                onChange={(d) =>
-                  fireAndForget(
-                    c.setTextDirection(d as TextDirection),
-                    'pptx-editor'
-                  )
-                }
-              />
-            </Row>
-            <Row label="Vertical alignment">
-              <Select
-                label="Vertical alignment"
-                value={undefined}
-                disabled={ro()}
-                options={[
-                  ['top', 'Top'],
-                  ['middle', 'Middle'],
-                  ['bottom', 'Bottom'],
-                ]}
-                onChange={(anchor) =>
-                  fireAndForget(
-                    c.body({ anchor: anchor as 'top' | 'middle' | 'bottom' }),
-                    'pptx-editor'
-                  )
-                }
-              />
-            </Row>
-            <Choice
-              name="autofit"
-              disabled={ro()}
-              value={undefined}
-              options={[
-                ['none', 'Do not autofit'],
-                ['shrink', 'Shrink text on overflow'],
-                ['resize', 'Resize shape to fit text'],
-              ]}
-              onChange={(autofit) =>
-                fireAndForget(c.body({ autofit }), 'pptx-editor')
-              }
-            />
-            <For
-              each={
-                [
-                  ['Left margin', 0],
-                  ['Right margin', 2],
-                  ['Top margin', 1],
-                  ['Bottom margin', 3],
-                ] as [string, number][]
-              }
-            >
-              {([label, index]) => (
-                <Row label={label}>
-                  <NumberField
-                    label={label}
-                    unit="pt"
-                    value={undefined}
-                    min={0}
-                    max={500}
-                    disabled={ro()}
-                    onCommit={(v) => {
-                      const insets: [number, number, number, number] = [
-                        7.2, 3.6, 7.2, 3.6,
-                      ];
-                      insets[index] = v;
-                      fireAndForget(c.body({ insets }), 'pptx-editor');
-                    }}
-                  />
-                </Row>
-              )}
-            </For>
-            <label class="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                class="accent-accent"
-                disabled={ro()}
-                onChange={(e) =>
-                  fireAndForget(
-                    c.body({ wrap: e.currentTarget.checked }),
-                    'pptx-editor'
-                  )
-                }
-              />
-              Wrap text in shape
-            </label>
-            <Row label="Columns">
-              <NumberField
-                label="Columns"
-                value={undefined}
-                min={1}
-                max={16}
-                precision={0}
-                disabled={ro()}
-                onCommit={(columns) =>
-                  fireAndForget(c.body({ columns }), 'pptx-editor')
-                }
-              />
-            </Row>
-          </Section>
-          <Section title="Paragraph">
-            <Row label="Alignment">
-              <Select
-                label="Alignment"
-                value={c.format().align}
-                disabled={ro()}
-                options={[
-                  ['left', 'Left'],
-                  ['center', 'Centered'],
-                  ['right', 'Right'],
-                  ['justify', 'Justified'],
-                  ['distributed', 'Distributed'],
-                ]}
-                onChange={(a) =>
-                  fireAndForget(
-                    c.align(a as 'left' | 'center' | 'right' | 'justify'),
-                    'pptx-editor'
-                  )
-                }
-              />
-            </Row>
-            <Row label="Before text">
-              <NumberField
-                label="Indent before text"
-                unit="pt"
-                value={undefined}
-                min={0}
-                max={1000}
-                disabled={ro()}
-                onCommit={(marginLeft) =>
-                  fireAndForget(c.paragraphs?.({ marginLeft }), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="First line">
-              <NumberField
-                label="First line indent"
-                unit="pt"
-                value={undefined}
-                min={-1000}
-                max={1000}
-                disabled={ro()}
-                onCommit={(indent) =>
-                  fireAndForget(c.paragraphs?.({ indent }), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="Space before">
-              <NumberField
-                label="Space before"
-                unit="pt"
-                value={undefined}
-                min={0}
-                max={1000}
-                disabled={ro()}
-                onCommit={(v) =>
-                  fireAndForget(c.spacing(v, undefined), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="Space after">
-              <NumberField
-                label="Space after"
-                unit="pt"
-                value={undefined}
-                min={0}
-                max={1000}
-                disabled={ro()}
-                onCommit={(v) =>
-                  fireAndForget(c.spacing(undefined, v), 'pptx-editor')
-                }
-              />
-            </Row>
-            <Row label="Line spacing">
-              <NumberField
-                label="Line spacing (multiple)"
-                unit="×"
-                value={undefined}
-                min={0.5}
-                max={10}
-                step={0.1}
-                precision={2}
-                disabled={ro()}
-                onCommit={(v) => fireAndForget(c.lineSpacing(v), 'pptx-editor')}
-              />
-            </Row>
-          </Section>
-        </Show>
-        <Show when={props.section === 'background'}>
-          <Section title="Fill">
-            <FillControls
-              env={env}
-              allowReset
-              disabled={ro()}
-              apply={(fill) => c.setBackground(fill)}
-            />
-          </Section>
-          <div class="flex gap-2 p-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={ro()}
-              onClick={() => c.applyBackgroundToAll()}
-            >
-              Apply to all
-            </Button>
-          </div>
-        </Show>
-      </div>
-    </aside>
+    </PaneShell>
   );
 }

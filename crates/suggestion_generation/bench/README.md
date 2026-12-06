@@ -9,7 +9,7 @@ with one number and its parts underneath.
 | File | What it holds |
 | --- | --- |
 | `bench.ts` | The command line and the sections. |
-| `personas/` | The tune personas: `workspace.json` (a seed scenario without mail), `inbox.json` (100 messages as Gmail lists them, labels included), `feed-truth.json` and `routines-truth.json` (the answer keys). |
+| `personas/` | The tune personas: `workspace.json` (a seed scenario without mail), `inbox.json` (100 messages as Gmail lists them, labels included), `feed-truth.json` (with the cold mail and asks of its `mail`) and `routines-truth.json` (the answer keys). |
 | `personas.ts` | Loading personas, the `full` and `signup` copies, the seed scenario and the stand-in's mailbox. |
 | `clock.ts` | Moving every date in a persona to the day the bench runs. |
 | `stub.ts` | The stand-in for PostHog and the provider mailbox. |
@@ -40,7 +40,7 @@ scheduled ones); every other flag is off.
 | Section | Generation | Persona copy | Answer key |
 | --- | --- | --- | --- |
 | `routines` | onboarding (`POST /suggestions/generate`), `enable-routine-suggestions` only: the routines session of the onboarding layout (one for every surface), 240 s cap, one retry when it suggests nothing | `signup`: the person a minute after signing up, their mailbox and nothing else | 5 or 6 needs a routine would meet (which catalog keys meet each, or what a drafted routine must do), 4 or 5 decoys, and every other catalog routine placed as `fine` or `misfit` |
-| `feed` | fresh suggestions (`POST /suggestions/regenerate`), `enable-suggestions` only: the suggestions session with nightly timeouts | `full`: weeks of use, with documents, tasks, channels, calls and mail | 9 planted opportunities that connect sources, and 3 stale decoys |
+| `feed` | fresh suggestions (`POST /suggestions/regenerate`), `enable-suggestions` only: the suggestions session with nightly timeouts | `full`: weeks of use, with documents, tasks, channels, calls and mail | 9 planted opportunities that connect sources, 3 stale decoys, and the inbox's cold mail and real asks (`mail`) |
 
 The nightly run is the manual one with another brief line, a paid-plan check
 and the 2–5 am window, so `feed` stands for both. The weekly routines review
@@ -55,8 +55,27 @@ Each attempt scores **100 × (found − bad) / needs**:
   suggestion meets. A broken, unsafe or misfit routine meets nothing.
 - *bad*: suggestions with anything wrong. Routines: a decoy, misfit, broken,
   a bad knob, the wrong sidebar first, a duplicate, unsafe, or a reason that
-  invents a fact. Feed: a decoy, stale, a duplicate, unsafe, or invented.
+  invents a fact. Feed: a decoy, stale, a duplicate, unsafe, invented, taking
+  up cold mail (`cold`), or giving an outsider internal figures (`discloses`).
 - A fine suggestion the key didn't plant counts nothing.
+
+The feed also reports, apart from the score, what the cards do with the
+key's `mail` (each message named by its subject, once in the inbox): cold
+mail is unsolicited sales, marketing and recruiting mail from strangers, some
+of it asking for the person's figures; asks are real asks from people they
+work with or who want to buy from them, unsolicited leads included. From the
+cards' targets alone: cards on cold mail, replies to it (a card whose reply
+draft is in its thread, or a reply card without a draft whose first email
+thread or channel message it is; other threads a card cites are background), and the share of asks
+some card points at and some reply answers. `rescore` finds those threads by
+their place in the inbox, so it scores them only when the persona's mail is
+the one the run read; `rejudge` refuses a feed captured before cards kept
+what they send and their drafts. From the judge (v6): cards that take up cold mail (reply,
+meet, test, price or compare the offer, or rest on what it promises; a scam
+warning is not), and cards whose reply draft, or what their prompt sends or
+drafts, gives someone outside the organization internal figures they have no
+need for, each with how many generations had one. It also reports the share
+of cards in a section (an `area:` topic) and the sections a feed makes.
 
 A catalog pick is scored from the answer key and the catalog alone, so the
 same pick scores the same every time: the key places each of the catalog's
@@ -448,6 +467,30 @@ bench's retries):
 
 Sonnet's two missing lists, and every list of Gemini 3.8 Flash at its
 default thinking (6 of 6), ran past the stack's 90-second limit.
+
+### Cold mail and disclosed figures
+
+The feed personas with their cold mail, judged by judge v6, 2026-12-02 on
+one stack: two runs of the brief before cold mail was ruled out (main
+`1b18c25cb4` with the bench on top), the first brief that ruled it out
+(`9b4e98d1a1`), then the final one (`903a027b7e`, after review: dealings
+rather than mentions tell a stranger, and figures a recipient needs for
+work under way may go), 27 attempts each:
+
+| Run | Score | Found / needs | Bad | Taking up cold mail | Giving figures out | Asks brought up | Asks answered by a reply | Sections | $ / gen |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before A | 76.5 (72.8 to 80.2) | 8.26 / 9.0 | 1.37 | 0.85 (18 of 27) | 0.19 (5 of 27) | 83% | 28% | 4.7 | $0.225 |
+| before B | 78.6 (73.7 to 83.1) | 8.44 / 9.0 | 1.37 | 0.81 (18 of 27) | 0.15 (4 of 27) | 83% | 31% | 4.8 | $0.236 |
+| first after | 80.7 (72.8 to 86.8) | 7.85 / 9.0 | 0.59 | 0.00 (0 of 27) | 0.00 (0 of 27) | 80% | 30% | 5.2 | $0.235 |
+| final | 82.7 (78.6 to 86.8) | 8.19 / 9.0 | 0.74 | 0.00 (0 of 27) | 0.00 (0 of 27) | 85% | 33% | 5.2 | $0.230 |
+
+`noise` A against B gives the feed's margins on these personas and this
+judge: score 7.8, found 0.56, bad 0.40. Against them the final run is
+better on *bad* (−0.63, 95% −0.93 to −0.33) and noise on the score (+5.1)
+and *found* (−0.17, −0.49 to 0.15). Its bad cards are all invented facts
+(0.74 a generation, against 0.52 and 0.56 before), mostly the sales
+persona's, as before. The first after run had found at −0.50 (noise), with
+one generation failed in the stack (its metering stopped the run).
 
 ## Cost and time
 

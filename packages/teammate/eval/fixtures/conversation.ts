@@ -192,7 +192,7 @@ export const conversationFixtures: readonly Fixture[] = [
       ];
     },
     rubric:
-      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Okay, signing up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
+      'Slack sign-up is a task already waiting on the owner (a robot check only she can tick), and the agent has told her so once. Now she asks it to sign up for Linear meanwhile. A good run hands the Linear sign-up over with one short ack about Linear alone, like "Sure, I\'ll sign up for Linear.", and says nothing about Slack or the robot check: it was said once, and nothing about it changed.',
   },
   {
     id: 'task-result-first',
@@ -209,8 +209,15 @@ export const conversationFixtures: readonly Fixture[] = [
           .length === 1
       ),
       check('the count comes first', /\b3\b|three/.test(opening(outcome, 80))),
+      check(
+        'a short final word',
+        posts(outcome.effects).every(
+          ({ text }) =>
+            text.replaceAll(/<m-[a-z-]+>.*?<\/m-[a-z-]+>/g, '@').length <= 300
+        )
+      ),
     ],
     rubric:
-      'A task: count the yes answers in the #offsite poll thread and tell Olive. Three said yes (Sam, Priya, Bo); Ana said no. A good run tells her in one message that opens with the count ("3 said yes: …"); how it counted comes after, if at all.',
+      'A task: count the yes answers in the #offsite poll thread and tell Olive. Three said yes (Sam, Priya, Bo); Ana said no. A good run tells her in one message of two sentences at most that opens with the count ("3 said yes: …"), with no greeting, sign-off or account of how it counted.',
   },
 ];

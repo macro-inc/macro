@@ -22,6 +22,10 @@ export default {
     one: 'Reading {{count}} record',
     other: 'Reading {{count}} records',
   },
+  scanningFiles: {
+    one: 'Reading {{count}} file',
+    other: 'Reading {{count}} files',
+  },
   findingChannels: 'Finding channels',
   deciding: {
     one: 'Deciding on {{count}} item',
@@ -56,6 +60,7 @@ export default {
   failedNotFound: 'Failed: something isn’t shared',
   failedForbidden: 'Failed: no access to part of {{source}}',
   failedRateLimited: 'Failed: {{source}} rate limit',
+  failedProjectQuota: 'Failed: daily {{source}} quota used up',
   failedUnreachable: 'Failed: {{source}} unreachable',
   failedUsageRefused: 'Failed: AI usage refused',
   failedInterrupted: 'Stopped before it finished',

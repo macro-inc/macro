@@ -813,7 +813,14 @@ impl CalendarRepository for PgCalendarRepository {
         }))
     }
 
-    #[tracing::instrument(skip(self, write), fields(meeting_content = tracing::field::Empty), err)]
+    #[tracing::instrument(
+        skip(self, write),
+        fields(
+            meeting_content = tracing::field::Empty,
+            schedule = tracing::field::Empty
+        ),
+        err
+    )]
     async fn upsert_event(
         &self,
         write: CalendarEventWrite,
@@ -944,6 +951,7 @@ impl CalendarRepository for PgCalendarRepository {
             if canonical_projection(&row.normalized_payload) == canonical_projection(&incoming) {
                 source_access::verify_source_access(&mut tx, source).await?;
                 tx.commit().await.map_err(report)?;
+                ScheduleWrite::UnchangedCopy.record();
                 return Ok(CalendarEventWriteOutcome {
                     event_id: row.event_id,
                     owner_id: upsert.event.owner_id.clone(),
@@ -1055,6 +1063,7 @@ impl CalendarRepository for PgCalendarRepository {
         // freshness guard. A stale copy changes nothing at all.
         let Some(source_id) = persist_source(&mut tx, event_id, &upsert).await? else {
             tx.commit().await.map_err(report)?;
+            ScheduleWrite::StaleCopy.record();
             return Ok(CalendarEventWriteOutcome {
                 event_id,
                 owner_id: upsert.event.owner_id.clone(),
@@ -1116,16 +1125,28 @@ impl CalendarRepository for PgCalendarRepository {
         // copy leaves the schedule to it too, even when new to Macro or
         // advanced: that edit's guests and time are the newer ones.
         let owns_schedule = schedule.source_id == Some(source_id);
-        let writes_schedule = if is_canonical {
-            takes_meeting_content
-                && (owns_schedule
-                    || copy_advanced
-                    || upsert.event.updated_at >= schedule.updated_at)
+        let as_fresh = upsert.event.updated_at >= schedule.updated_at;
+        let schedule_write = if is_canonical {
+            if !takes_meeting_content {
+                ScheduleWrite::KeptByOwner
+            } else if owns_schedule || copy_advanced || as_fresh {
+                ScheduleWrite::Written
+            } else {
+                ScheduleWrite::OlderThanSchedule
+            }
         } else if user_mutation {
-            upsert.event.updated_at >= schedule.updated_at
+            if as_fresh {
+                ScheduleWrite::Written
+            } else {
+                ScheduleWrite::OlderThanSchedule
+            }
+        } else if owns_schedule {
+            ScheduleWrite::Written
         } else {
-            owns_schedule
+            ScheduleWrite::KeptByOwner
         };
+        schedule_write.record();
+        let writes_schedule = schedule_write == ScheduleWrite::Written;
         if is_canonical {
             apply_content_projection(
                 &mut tx,
@@ -2596,6 +2617,7 @@ impl CalendarRepository for PgCalendarRepository {
             JOIN calendars calendar ON calendar.account_id = account.id
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
+              AND link.provider IN ('GMAIL', 'OUTLOOK')
               AND (
                     ($3::uuid IS NOT NULL AND calendar.id = $3)
                     OR ($3::uuid IS NULL AND calendar.is_primary)
@@ -2757,7 +2779,7 @@ impl CalendarRepository for PgCalendarRepository {
                 calendar.default_reminders,
                 calendar.last_sync_error,
                 EXISTS(SELECT 1 FROM calendar_outlook_declines d
-                    WHERE d.mailbox_key=calendar_outlook_mailbox_key(link.id) AND d.provider_calendar_id=calendar.provider_calendar_id AND d.confirmed_at IS NULL AND d.submitted_at<now()-interval '5 minutes') AS "unconfirmed_reply!",
+                    WHERE d.mailbox_key=calendar_outlook_mailbox_key(link.id) AND d.provider_calendar_id=calendar.provider_calendar_id AND d.confirmed_at IS NULL AND d.unconfirmed_at IS NOT NULL) AS "unconfirmed_reply!",
                 calendar.consecutive_sync_failures,account.provider,calendar.online_meeting_providers,
                 COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!",
                 calendar.web_subscription
@@ -2873,7 +2895,8 @@ impl CalendarRepository for PgCalendarRepository {
                       AND calendar.access_role IN ('owner', 'writer')
                 ) AS "writable_calendar_ids!"
             FROM email_links link
-            WHERE link.macro_id = $1
+            -- Only providers with a calendar: IMAP inboxes have none.
+            WHERE link.macro_id = $1 AND link.provider IN ('GMAIL', 'OUTLOOK')
             "#,
             requester_id,
         )
@@ -4167,6 +4190,39 @@ async fn content_ahead(
     .fetch_one(&mut **tx)
     .await
     .map_err(report)
+}
+
+/// What a write did with the entity's schedule (its time, recurrence and
+/// status). A user's edit answers with the provider's copy either way, so
+/// only this tells an edit that moved the event from one that left it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScheduleWrite {
+    Written,
+    /// Another copy holds the schedule: the one that last wrote it, or the
+    /// organizer's with a newer pending edit.
+    KeptByOwner,
+    /// The write's provider stamp is older than the schedule's.
+    OlderThanSchedule,
+    /// The copy matched the one stored, so nothing was written.
+    UnchangedCopy,
+    /// The copy was older than the one stored, so nothing was written.
+    StaleCopy,
+}
+
+impl ScheduleWrite {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::KeptByOwner => "kept_by_owner",
+            Self::OlderThanSchedule => "older_than_schedule",
+            Self::UnchangedCopy => "unchanged_copy",
+            Self::StaleCopy => "stale_copy",
+        }
+    }
+
+    fn record(self) {
+        tracing::Span::current().record("schedule", self.as_str());
+    }
 }
 
 /// The copy that last wrote the entity's schedule and that write's provider

@@ -66,7 +66,7 @@ pub const PAUSED_GRACE: Duration = Duration::hours(1);
 pub const CHECK_EVERY: Duration = Duration::minutes(10);
 
 /// Failed checks in a row that make a proxy bad.
-pub const BAD_AFTER_FAILURES: i16 = 3;
+pub const BAD_AFTER_FAILURES: i16 = 2;
 
 /// The share of the pool leased at which the pool is running low.
 pub const LOW_WATER: f64 = 0.8;
@@ -232,11 +232,6 @@ enum NetworkMode {
     Residential,
     Direct,
 }
-
-/// Another change to a proxy kept winning over the import's.
-#[derive(Debug, thiserror::Error)]
-#[error("a proxy kept changing during its import; import the list again")]
-struct ImportContended;
 
 /// The agent and team a browser network key was issued for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -566,7 +561,7 @@ where
             }
             // Only a proxy found is unchanged, revived or replaced.
             (ImportAction::Unchanged | ImportAction::Revive | ImportAction::Replace, None) => {
-                return Err(TeamAgentError::internal(ImportContended));
+                return Err(TeamAgentError::ImportContended);
             }
         })
     }
@@ -1049,7 +1044,7 @@ where
                     break report;
                 }
                 None if attempt < IMPORT_ATTEMPTS => continue,
-                None => return Err(TeamAgentError::internal(ImportContended)),
+                None => return Err(TeamAgentError::ImportContended),
             }
         };
         tracing::info!(

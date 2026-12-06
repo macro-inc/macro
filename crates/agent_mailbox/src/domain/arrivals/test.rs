@@ -6,6 +6,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
+use crate::domain::expectations::{ExpectedDomain, MailExpectation};
 use crate::domain::models::{
     AgentMailbox, CreateMailbox, MessageList, MessagePage, OutgoingMessage, ProviderMailboxId,
     ProviderMessageId, ProvisionedMailbox, ReplyMessage, SentMessage,
@@ -93,6 +94,8 @@ impl MailProvider for FakeProvider {
 /// were relayed or deferred.
 #[derive(Default)]
 struct FakeOutbox {
+    /// Every expectation held, open or closed: the domain decides which.
+    expectations: Mutex<Vec<MailExpectation>>,
     recorded: Mutex<Vec<ReceivedMail>>,
     relayed: Mutex<Vec<String>>,
     deferred: Mutex<Vec<String>>,
@@ -114,6 +117,13 @@ impl ArrivalOutbox for FakeOutbox {
             }),
             ready: true,
         }))
+    }
+
+    async fn open_expectations(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MailExpectation>, Self::Err> {
+        Ok(self.expectations.lock().unwrap().clone())
     }
 
     async fn record_received(
@@ -169,10 +179,12 @@ impl ArrivalOutbox for FakeOutbox {
 #[error("down")]
 struct Down;
 
-/// Published events and wakes, in order; either can be made to fail.
+/// Published events and wakes, in order; either can be made to fail. Change
+/// hints are kept apart.
 #[derive(Default)]
 struct Calls {
     log: Mutex<Vec<String>>,
+    changes: Mutex<Vec<String>>,
     fail_publish: Mutex<bool>,
     fail_wake: Mutex<bool>,
 }
@@ -209,7 +221,21 @@ impl AgentWakes for FakeWakes {
     }
 }
 
-type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeWakes>;
+struct FakeChanges(std::sync::Arc<Calls>);
+
+impl MailChanges for FakeChanges {
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]) {
+        for message in messages {
+            self.0
+                .changes
+                .lock()
+                .unwrap()
+                .push(format!("{agent} {}", message.0));
+        }
+    }
+}
+
+type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeWakes, FakeChanges>;
 
 fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
     let calls = std::sync::Arc::new(Calls::default());
@@ -219,6 +245,7 @@ fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
             FakeProvider::default(),
             FakeEvents(calls.clone()),
             FakeWakes(calls.clone()),
+            FakeChanges(calls.clone()),
         ),
         calls,
     )
@@ -235,9 +262,11 @@ fn inbound(id: &str, from: &str) -> MailMessage {
         cc: vec![],
         subject: "Hello".to_owned(),
         text_body: Some("Hi Ada".to_owned()),
+        html_body: None,
         created_at: Some("2026-12-01T10:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     }
 }
 
@@ -273,6 +302,11 @@ async fn mail_from_a_person_is_recorded_once_then_published_and_woken() {
     assert_eq!(
         *calls.log.lock().unwrap(),
         vec![format!("event {ADA} msg-1"), format!("wake {ADA}")]
+    );
+    assert_eq!(
+        *calls.changes.lock().unwrap(),
+        vec![format!("{ADA} msg-1")],
+        "recording it is a hint; the repeat and the relay are not"
     );
     let recorded = arrivals.outbox.recorded.lock().unwrap();
     assert_eq!(
@@ -334,6 +368,18 @@ async fn automated_mail_is_recorded_without_a_wake_and_high_risk_mail_reaches_th
             format!("wake {ADA}"),
         ],
         "automated mail never reaches the agent; high-risk mail does, for its owner"
+    );
+    assert_eq!(
+        *calls.changes.lock().unwrap(),
+        vec![
+            format!("{ADA} auto"),
+            format!("{ADA} news"),
+            format!("{ADA} bulk"),
+            format!("{ADA} noreply"),
+            format!("{ADA} risky"),
+            format!("{ADA} human"),
+        ],
+        "every recorded message is in the index, so its admins hear of each"
     );
 }
 
@@ -424,4 +470,109 @@ async fn a_failed_publish_or_wake_is_deferred_and_a_retry_publishes_once() {
         vec![format!("event {ADA} msg-1"), format!("wake {ADA}")],
         "a failed wake retries only the wake"
     );
+}
+
+/// A site's verification mail as it arrives: from a no-reply sender on a
+/// subdomain, with only an HTML part.
+fn verification_mail(id: &str) -> MailMessage {
+    let mut mail = inbound(id, "noreply@tm.example.com");
+    mail.subject = "Your temporary verification code is 482913".to_owned();
+    mail.text_body = Some(String::new());
+    mail.html_body = Some(include_str!("verification.html").to_owned());
+    mail
+}
+
+fn expect(arrivals: &Arrivals, domain: &str, until: DateTime<Utc>) {
+    arrivals
+        .outbox
+        .expectations
+        .lock()
+        .unwrap()
+        .push(MailExpectation {
+            from_domain: ExpectedDomain::parse(domain).unwrap(),
+            until,
+        });
+}
+
+#[tokio::test]
+async fn expected_verification_mail_from_a_no_reply_sender_wakes_the_agent_once() {
+    let (arrivals, calls) = arrivals();
+    expect(&arrivals, "example.com", Utc::now() + Duration::minutes(30));
+    hold(&arrivals, verification_mail("code"));
+    hold(&arrivals, inbound("person", "person@example.com"));
+
+    let first = arrivals.mail_arrived(notice("code"), None).await.unwrap();
+    let again = arrivals.mail_arrived(notice("code"), None).await.unwrap();
+    let person = arrivals.mail_arrived(notice("person"), None).await.unwrap();
+    arrivals.relay().await.unwrap();
+    arrivals.relay().await.unwrap();
+
+    assert_eq!(first, Arrival::Recorded(Disposition::Wake));
+    assert_eq!(again, Arrival::Duplicate);
+    assert_eq!(person, Arrival::Recorded(Disposition::Wake));
+    assert_eq!(
+        *calls.log.lock().unwrap(),
+        vec![
+            format!("event {ADA} code"),
+            format!("wake {ADA}"),
+            format!("event {ADA} person"),
+            format!("wake {ADA}"),
+        ],
+        "published and woken once each"
+    );
+    assert_eq!(
+        arrivals
+            .outbox
+            .recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|mail| mail
+                .expected_from_domain
+                .as_ref()
+                .map(ExpectedDomain::as_str))
+            .collect::<Vec<_>>(),
+        vec![Some("example.com"), None],
+        "only mail the expectation let through names it; a person's wakes anyway"
+    );
+}
+
+#[tokio::test]
+async fn verification_mail_nobody_expects_now_stays_automated() {
+    let (unexpected, unexpected_calls) = arrivals();
+    hold(&unexpected, verification_mail("code"));
+    expect(
+        &unexpected,
+        "other.example.org",
+        Utc::now() + Duration::minutes(30),
+    );
+    let (expired, expired_calls) = arrivals();
+    hold(&expired, verification_mail("code"));
+    expect(&expired, "example.com", Utc::now() - Duration::minutes(1));
+
+    let unexpected_arrival = unexpected.mail_arrived(notice("code"), None).await.unwrap();
+    let expired_arrival = expired.mail_arrived(notice("code"), None).await.unwrap();
+    unexpected.relay().await.unwrap();
+    expired.relay().await.unwrap();
+
+    assert_eq!(
+        unexpected_arrival,
+        Arrival::Recorded(Disposition::Automated)
+    );
+    assert_eq!(expired_arrival, Arrival::Recorded(Disposition::Automated));
+    assert!(unexpected_calls.log.lock().unwrap().is_empty());
+    assert!(expired_calls.log.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn expected_mail_rated_high_risk_stays_high_risk() {
+    let (arrivals, _) = arrivals();
+    expect(&arrivals, "example.com", Utc::now() + Duration::minutes(30));
+    let mut risky = verification_mail("risky");
+    risky.injection_risk = InjectionRisk::High;
+    hold(&arrivals, risky);
+
+    let arrival = arrivals.mail_arrived(notice("risky"), None).await.unwrap();
+
+    assert_eq!(arrival, Arrival::Recorded(Disposition::HighRisk));
 }

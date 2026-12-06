@@ -85,20 +85,28 @@ for (const provider of PROVIDERS) {
       await dock.getByRole('button', { name: 'Reply', exact: true }).tap();
       const composer = page.getByRole('dialog', { name: 'Reply composer' });
       const editor = composer.getByRole('textbox', { name: /reference files/ });
-      const sheet = page.getByRole('dialog', { name: 'Draft options' });
       await editor.tap();
       await editor.pressSequentially('Half a thought');
       await composer.getByRole('button', { name: 'Go Back' }).tap();
-      await sheet.getByRole('button', { name: 'Save Draft' }).tap();
       await expect(composer).toHaveCount(0);
       // Once the service holds it, the composer opens from the saved copy.
       await expect.poll(() => hasDraft(mailbox, middle)).toBe(true);
-      const draft = page.getByRole('button', { name: /^Draft/ });
+      const draft = page.getByRole('button', { name: /^Draft(?! reply)/ });
       await expect(draft).toContainText('Half a thought');
       await draft.tap();
       did('AL-175');
       await expect(composer).toBeVisible();
       await expect(editor).toHaveText('Half a thought');
+
+      // Leaving it again keeps it; the trash on its row deletes it without
+      // opening the composer.
+      await composer.getByRole('button', { name: 'Go Back' }).tap();
+      await expect(composer).toHaveCount(0);
+      await page.getByRole('button', { name: 'Delete draft' }).tap();
+      did('AL-915', 'F-119');
+      await expect(draft).toHaveCount(0);
+      await expect(composer).toHaveCount(0);
+      await expect.poll(() => hasDraft(mailbox, middle)).toBe(false);
     });
   });
 }

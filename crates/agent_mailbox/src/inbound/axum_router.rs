@@ -2,6 +2,8 @@
 //!
 //! - The agent's own routes, nested at `/email/agent-mailbox`: the mailbox is
 //!   always the authenticated caller's own; no route takes a mailbox id.
+//! - The snapshot routes, nested beside them: an agent snapshots one of its
+//!   messages for a channel card, and the channel's participants read it.
 //! - The internal routes, nested under `/internal/agent-mailboxes`: release,
 //!   called when an agent teammate is removed or its account deleted, and
 //!   the read-only views team_agents serves to the agent's team admins.
@@ -26,14 +28,22 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
+use chrono::{DateTime, Utc};
+
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
-    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
+    AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, MailMessage, MessageList,
+    MessagePage, OutgoingMessage, OverseenMailMessage, ProviderMessageId, ReplyMessage, SendCaps,
+    SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
+use crate::domain::snapshots::{
+    MailSnapshot, MailSnapshotId, MailSnapshotUseCases, StoredSnapshot,
+};
 use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
-    ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
+    ExistingAgentMailboxResponse, ExpectMailRequest, MailSnapshotCreated, ReplyAgentMessageRequest,
+    SendAgentMessageRequest,
 };
 
 /// Router state.
@@ -87,9 +97,12 @@ impl IntoResponse for AgentMailboxHttpError {
         let code = AgentMailboxErrorCode::of(&error);
         let status = match code {
             AgentMailboxErrorCode::NotFound => StatusCode::NOT_FOUND,
-            AgentMailboxErrorCode::NotAnAgent => StatusCode::FORBIDDEN,
+            AgentMailboxErrorCode::NotAnAgent | AgentMailboxErrorCode::NotInChannel => {
+                StatusCode::FORBIDDEN
+            }
             AgentMailboxErrorCode::SendQueueFull => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::SendInProgress => StatusCode::CONFLICT,
+            AgentMailboxErrorCode::TooManyExpectations => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::Invalid => StatusCode::BAD_REQUEST,
             AgentMailboxErrorCode::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             AgentMailboxErrorCode::ProviderRejected => StatusCode::BAD_GATEWAY,
@@ -152,6 +165,8 @@ fn agent_path(agent_user_id: &str) -> Result<MacroUserIdStr<'static>, AgentMailb
 /// - `POST /messages/{message_id}/reply` — reply to one, or queue the reply.
 /// - `DELETE /queued/{queued_id}` — cancel a queued send.
 /// - `GET /caps` — the send caps and the queue as they stand.
+/// - `POST /expectations` — expect mail from a domain for a while, so
+///   automated mail from it (a sign-up's code) wakes the agent.
 pub fn agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -177,6 +192,7 @@ where
             delete(cancel_queued::<Service, Auth>),
         )
         .route("/caps", get(send_caps::<Service, Auth>))
+        .route("/expectations", post(expect_mail::<Service, Auth>))
         .with_state(state)
 }
 
@@ -191,6 +207,9 @@ where
 ///   `GET /user/{user_id}/messages/{message_id}` — read only, for
 ///   team_agents alone, which serves them to the agent's team admins after
 ///   its own check. They never make a mailbox.
+/// - `GET /user/{user_id}/index`, `GET /user/{user_id}/index/{message_id}` —
+///   the same views from the mailbox index, with each message's send state
+///   and injection risk, also for team_agents alone.
 pub fn internal_agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -213,6 +232,11 @@ where
         .route(
             "/user/{user_id}/messages/{message_id}",
             get(read_existing_message::<Service, Auth>),
+        )
+        .route("/user/{user_id}/index", get(list_indexed::<Service, Auth>))
+        .route(
+            "/user/{user_id}/index/{message_id}",
+            get(read_indexed::<Service, Auth>),
         )
         .with_state(state)
 }
@@ -438,6 +462,39 @@ pub async fn cancel_queued<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Expect mail from a domain until a time (at most an hour from now; later
+/// is cut to that): meanwhile automated mail from it or a subdomain (a
+/// sign-up's verification code from a no-reply sender) wakes the caller,
+/// which it otherwise never does. High-risk mail stays screened. Safe to
+/// repeat; registering the domain again never shortens the wait.
+#[utoipa::path(
+    post,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/expectations",
+    operation_id = "expect_agent_mailbox_mail",
+    request_body = ExpectMailRequest,
+    responses(
+        (status = 200, body = MailExpectation, description = "Expected until `until`"),
+        (status = 400, body = AgentMailboxErrorBody, description = "Not a domain, or `until` is past"),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 429, body = AgentMailboxErrorBody, description = "Too many open expectations (`too_many_expectations`)"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn expect_mail<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Json(body): Json<ExpectMailRequest>,
+) -> Result<Json<MailExpectation>, AgentMailboxHttpError> {
+    let agent = &authorization.authorization.user.macro_user_id;
+    let expectation = state
+        .service
+        .expect(agent, &body.from_domain, body.until)
+        .await?;
+    Ok(Json(expectation))
+}
+
 /// The caller's send caps as they stand (sends in the last hour and 24
 /// hours, and when each window next frees one) and its queue of sends past
 /// them.
@@ -574,7 +631,7 @@ pub async fn list_existing_messages<
     operation_id = "read_existing_agent_mailbox_message",
     params(("user_id" = String, Path), ("message_id" = String, Path)),
     responses(
-        (status = 200, body = MailMessage),
+        (status = 200, body = OverseenMailMessage),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
@@ -588,10 +645,207 @@ pub async fn read_existing_message<
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path((user_id, message_id)): Path<(String, String)>,
-) -> Result<Json<MailMessage>, AgentMailboxHttpError> {
+) -> Result<Json<OverseenMailMessage>, AgentMailboxHttpError> {
     let agent = agent_path(&user_id)?;
     let message_id = message_path(&message_id)?;
     Ok(Json(
         state.service.existing_message(&agent, &message_id).await?,
+    ))
+}
+
+/// The snapshot routes' state.
+pub struct MailSnapshotRouterState<Snapshots, Auth> {
+    /// The snapshot use cases.
+    pub snapshots: Arc<Snapshots>,
+    /// State for request authorization.
+    pub authorization_state: MacroAuthorizationState<Auth>,
+}
+
+impl<Snapshots, Auth> Clone for MailSnapshotRouterState<Snapshots, Auth> {
+    fn clone(&self) -> Self {
+        Self {
+            snapshots: self.snapshots.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
+}
+
+impl<Snapshots, Auth> FromRef<MailSnapshotRouterState<Snapshots, Auth>>
+    for MacroAuthorizationState<Auth>
+{
+    fn from_ref(state: &MailSnapshotRouterState<Snapshots, Auth>) -> Self {
+        state.authorization_state.clone()
+    }
+}
+
+/// The snapshot routes, nested beside the agent's own at
+/// `/email/agent-mailbox`:
+///
+/// - `POST /me/snapshots` — the calling agent snapshots one of its own
+///   messages for a channel it is in.
+/// - `GET /snapshots/{snapshotId}` — one snapshot, for a participant of its
+///   channel.
+pub fn mail_snapshot_router<Snapshots, Auth, State2>(
+    state: MailSnapshotRouterState<Snapshots, Auth>,
+) -> Router<State2>
+where
+    Snapshots: MailSnapshotUseCases,
+    Auth: MacroAuthorizationService,
+    State2: Send + Sync + 'static,
+{
+    Router::new()
+        .route("/me/snapshots", post(take_snapshot::<Snapshots, Auth>))
+        .route(
+            "/snapshots/{snapshotId}",
+            get(read_snapshot::<Snapshots, Auth>),
+        )
+        .with_state(state)
+}
+
+/// Snapshot a message in the caller's own mailbox for a card in a channel
+/// the caller is in. The server reads the message and fills the snapshot;
+/// the same message and channel answer the snapshot taken before (`200`).
+#[utoipa::path(
+    post,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/me/snapshots",
+    operation_id = "create_agent_mail_snapshot",
+    request_body = CreateMailSnapshotRequest,
+    responses(
+        (status = 201, body = MailSnapshotCreated, description = "Taken now"),
+        (status = 200, body = MailSnapshotCreated, description = "Taken before for this message and channel"),
+        (status = 400, body = AgentMailboxErrorBody),
+        (status = 403, body = AgentMailboxErrorBody, description = "Not an agent teammate (`not_an_agent`), or not in the channel (`not_in_channel`)"),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn take_snapshot<Snapshots: MailSnapshotUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<MailSnapshotRouterState<Snapshots, Auth>>,
+    Json(body): Json<CreateMailSnapshotRequest>,
+) -> Result<(StatusCode, Json<MailSnapshotCreated>), AgentMailboxHttpError> {
+    let message = ProviderMessageId::parse(&body.message_id)
+        .map_err(|error| AgentMailboxError::Invalid(error.to_string()))?;
+    let agent = &authorization.authorization.user.macro_user_id;
+    let stored = state
+        .snapshots
+        .take(agent, &message, body.channel_id)
+        .await?;
+    let status = match stored {
+        StoredSnapshot::Created(_) => StatusCode::CREATED,
+        StoredSnapshot::Existing(_) => StatusCode::OK,
+    };
+    Ok((
+        status,
+        Json(MailSnapshotCreated {
+            snapshot_id: stored.id(),
+        }),
+    ))
+}
+
+/// One snapshot of an agent's mail, for a participant of the channel it was
+/// posted to; `404` for anyone else. Its fields are mail from outside Macro:
+/// untrusted, and never more of the body than the excerpt.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/snapshots/{snapshotId}",
+    operation_id = "get_agent_mail_snapshot",
+    params(("snapshotId" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, body = MailSnapshot),
+        (status = 404, body = AgentMailboxErrorBody, description = "No such snapshot, or not in its channel"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_snapshot<Snapshots: MailSnapshotUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<MailSnapshotRouterState<Snapshots, Auth>>,
+    Path(snapshot_id): Path<uuid::Uuid>,
+) -> Result<Json<MailSnapshot>, AgentMailboxHttpError> {
+    let viewer = &authorization.authorization.user.macro_user_id;
+    let snapshot = state
+        .snapshots
+        .read(viewer, MailSnapshotId(snapshot_id))
+        .await?;
+    Ok(Json(snapshot))
+}
+
+/// Where a page of the mailbox index starts: after the message `afterId`,
+/// received or sent at `afterAt`. Both or neither.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexPageQuery {
+    /// The `next.at` of the previous page.
+    pub after_at: Option<DateTime<Utc>>,
+    /// The `next.messageId` of the previous page.
+    pub after_id: Option<String>,
+}
+
+/// A page of the agent's mailbox index, newest first, without bodies; empty
+/// while it has no mailbox. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/index",
+    operation_id = "list_indexed_agent_mailbox_messages",
+    params(("user_id" = String, Path), IndexPageQuery),
+    responses(
+        (status = 200, body = IndexPage),
+        (status = 400, body = AgentMailboxErrorBody),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_indexed<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+    Query(query): Query<IndexPageQuery>,
+) -> Result<Json<IndexPage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let after = match (query.after_at, query.after_id) {
+        (None, None) => None,
+        (Some(at), Some(id)) => Some(IndexCursor {
+            at,
+            message_id: message_path(&id)?,
+        }),
+        _ => return Err(AgentMailboxHttpError::BadPath("afterAt and afterId")),
+    };
+    Ok(Json(
+        state
+            .service
+            .indexed_messages(&agent, after.as_ref())
+            .await?,
+    ))
+}
+
+/// One message of the agent's mailbox index, with its text body. For
+/// team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/index/{message_id}",
+    operation_id = "read_indexed_agent_mailbox_message",
+    params(("user_id" = String, Path), ("message_id" = String, Path)),
+    responses(
+        (status = 200, body = IndexedMessage),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
+        (status = 502, body = AgentMailboxErrorBody, description = "Its body had to be read from the provider, which refused"),
+        (status = 503, body = AgentMailboxErrorBody, description = "Its body had to be read from the provider, which is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_indexed<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path((user_id, message_id)): Path<(String, String)>,
+) -> Result<Json<IndexedMessage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let message_id = message_path(&message_id)?;
+    Ok(Json(
+        state.service.indexed_message(&agent, &message_id).await?,
     ))
 }

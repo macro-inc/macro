@@ -12,8 +12,7 @@ import { threadMessages } from './harness/thread';
 import { confirmed, did, saw } from './ledger/record';
 
 const GRACE = 'grace@example.com';
-const REJECTED =
-  'Your mail provider rejected this send. You can retry after correcting the problem in your mailbox.';
+const REJECTED = 'This message was not submitted. Try sending again.';
 
 type Scheduled = {
   db_id: string;
@@ -135,9 +134,7 @@ test.describe('a scheduled send that fails from a Gmail inbox', () => {
       .getByRole('button', { name: 'Restore failed scheduled draft' })
       .click();
     did('AC-053');
-    await expect(
-      notice(page, 'Schedule cancelled. This email is editable again.')
-    ).toBeVisible();
+    // No notice: the draft unlocking under the user's own click says it.
     await expect(page.getByRole('textbox', { name: 'Subject' })).toBeEnabled();
     await expect(
       page.getByRole('button', { name: /^Choose send time/ })
@@ -191,9 +188,6 @@ test.describe('a scheduled send that fails from an Outlook inbox', () => {
     await page.mouse.move(0, 0);
     await page.getByRole('button', { name: 'Cancel scheduled send' }).click();
     did('AC-915');
-    await expect(
-      notice(page, 'Schedule cancelled. This email is editable again.')
-    ).toBeVisible();
     await expectRestoredDraft(mailbox);
     const subject = page.getByRole('textbox', { name: 'Subject' });
     await expect(subject).toBeEnabled();

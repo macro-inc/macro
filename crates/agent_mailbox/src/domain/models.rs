@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::expectations::ExpectedDomain;
+
 /// The provider's id for a mailbox.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ProviderMailboxId(pub String);
@@ -149,6 +151,15 @@ pub struct ProvisionedMailbox {
     pub address: String,
 }
 
+/// An agent's ready mailbox address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxAddress {
+    /// The agent.
+    pub agent: MacroUserIdStr<'static>,
+    /// Its mailbox's address.
+    pub address: String,
+}
+
 /// What Macro asks a provider to create.
 #[derive(Clone, Debug)]
 pub struct CreateMailbox {
@@ -199,6 +210,11 @@ pub struct MailMessage {
     pub subject: String,
     /// Plain-text body, when the provider returned one.
     pub text_body: Option<String>,
+    /// HTML body as the provider returned it: unsanitized. Never on the
+    /// agent's routes, so its context stays text; only the team admins'
+    /// read carries it, sanitized ([`OverseenMailMessage`]).
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub html_body: Option<String>,
     /// When the provider recorded it.
     pub created_at: Option<DateTime<Utc>>,
     /// The provider's prompt-injection verdict. Advisory: a message rated
@@ -208,6 +224,74 @@ pub struct MailMessage {
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
     pub headers: BTreeMap<String, String>,
+    /// How many files it offers as downloads, inline images left out; 0
+    /// where the provider lists messages without their files.
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub attachment_count: u16,
+}
+
+/// One message as the agent's team admins read it: the message with its
+/// HTML body, which is untrusted and shown only through the web app's email
+/// renderer with remote images blocked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct OverseenMailMessage {
+    /// The message, without its HTML body.
+    #[cfg_attr(feature = "wire", serde(flatten))]
+    pub message: MailMessage,
+    /// The HTML body, sanitized as every email body Macro shows is.
+    pub html_body: Option<String>,
+    /// [`Self::html_body`] with the quoted thread cut off, as the email
+    /// view's replyless body is.
+    pub replyless_html_body: Option<String>,
+}
+
+impl From<MailMessage> for OverseenMailMessage {
+    fn from(mut message: MailMessage) -> Self {
+        let html_body = message
+            .html_body
+            .take()
+            .filter(|html| !html.trim().is_empty())
+            .map(|html| email_utils::sanitize_email_html(&html));
+        let replyless_html_body = html_body.as_deref().and_then(|html| {
+            email_utils::body_replyless::compute_body_replyless(
+                Some(&message.subject),
+                Some(html),
+                None,
+            )
+        });
+        Self {
+            message,
+            html_body,
+            replyless_html_body,
+        }
+    }
+}
+
+impl MailMessage {
+    /// The message with a plain-text body the agent can read. Mail sent only
+    /// as HTML (most sign-up and verification mail) has no text part, so its
+    /// text body is its HTML's text, with links as footnotes: the code or
+    /// link it carries reaches the agent, and the HTML itself still never
+    /// does. A text part, when there is one, is kept as it is.
+    #[must_use]
+    pub fn readable(mut self) -> Self {
+        let has_text = self
+            .text_body
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty());
+        if !has_text {
+            let from_html = email_utils::body_parsed::compute_body_parsed(true, &self.html_body)
+                .filter(|text| !text.trim().is_empty());
+            tracing::Span::current().record("agent_mailbox.text_from_html", from_html.is_some());
+            if from_html.is_some() {
+                self.text_body = from_html;
+            }
+        }
+        self
+    }
 }
 
 /// Which page of messages to list.
@@ -478,12 +562,18 @@ pub enum AgentMailboxError {
     /// Mailboxes are only for agent accounts.
     #[error("only an agent teammate has a mailbox")]
     NotAnAgent,
+    /// The agent is not a participant of the channel it named.
+    #[error("the agent is not a participant of that channel")]
+    NotInChannel,
     /// The queued send is being sent now and can no longer be cancelled.
     #[error("the queued send is being sent now and can no longer be cancelled")]
     SendInProgress,
     /// The mailbox's queue of sends past the caps is full.
     #[error("the send queue is full; cancel a queued send or wait for the queue to drain")]
     QueueFull,
+    /// The agent holds as many open mail expectations as it may.
+    #[error("too many open mail expectations; wait for one to close")]
+    TooManyExpectations,
     /// The request is malformed.
     #[error("{0}")]
     Invalid(String),
@@ -547,6 +637,9 @@ pub struct ReceivedMail {
     pub injection_risk: InjectionRisk,
     /// What the screen decided.
     pub disposition: Disposition,
+    /// The domain of the expectation that let it wake the agent, when only
+    /// that did: the screen alone held it back as automated.
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// The W3C `traceparent` of the delivery that noticed it.
     pub traceparent: Option<String>,
     /// Whether `mail.received` went out; a retry then only wakes.
@@ -700,6 +793,14 @@ pub struct WakeArrival {
     pub event_id: Uuid,
     /// The message.
     pub message_id: ProviderMessageId,
+    /// The domain the agent said it expects mail from, when only that let
+    /// this automated mail wake it; absent otherwise.
+    #[cfg_attr(
+        feature = "wire",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// When the mailbox received it.
     pub received_at: DateTime<Utc>,
     /// The provider's verdict.

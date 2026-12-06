@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
+import { Skeleton } from '@ui';
 import { Suspense } from 'solid-js';
 import { useCalendarPreferences } from '../calendar/utils/preferences';
 import { createEmailComposeContext } from '../email-compose/compose-adapter';
@@ -34,11 +35,13 @@ import type {
   EmailThreadSource,
 } from './context/email-thread-context';
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
+import { createDraftReplyAdapter } from './draft-reply-adapter';
 import { EmailThreadOperations } from './email-thread-operations';
 import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
 import { createThreadReadReceipts } from './read-receipts';
 import { createThreadActionAdapter } from './thread-action-adapter';
+import { createThreadPresence } from './thread-presence-adapter';
 import {
   EmailThreadSurface,
   type EmailThreadSurfaceProps,
@@ -66,12 +69,18 @@ export function EmailThread(props: EmailThreadProps) {
     viewerEmail,
     viewerLoading: user.isLoading,
     isTouch: isTouchDevice,
+    present: createThreadPresence(),
     // Thread addresses remain scoped to the thread; personal suggestions come
     // from each open composer's directory source, not a retained address book.
     recipients: () => [],
     createCommands: (snapshot) =>
       createThreadActionAdapter(source.id, snapshot),
   };
+  const draftReply = createDraftReplyAdapter({
+    threadId: source.id,
+    owned: () => source.thread()?.access_level === 'owner',
+    refresh: source.refresh,
+  });
   const viewContext = {
     copySubject: async (subject: string) => {
       try {
@@ -83,6 +92,7 @@ export function EmailThread(props: EmailThreadProps) {
       }
     },
     thread: threadContext,
+    draftReply: draftReply.capability,
     compose,
     composeHost: createEmailComposeHost(),
     rendering: {
@@ -97,16 +107,26 @@ export function EmailThread(props: EmailThreadProps) {
         message.operation && !operationSettled(message.operation) ? (
           <EmailMessageOperation message={message} />
         ) : undefined,
-      renderDraftOrigin: (draftId: string) => (
-        <SuggestionDraftOrigin
-          draftId={draftId}
-          thread={{ id: props.threadId(), name: props.title }}
-        />
-      ),
+      renderDraftOrigin: (
+        draftId: string,
+        actions: { onRewrite: () => void }
+      ) =>
+        draftReply.renderOrigin(
+          draftId,
+          () => ({ id: props.threadId(), name: props.title }),
+          actions,
+          <SuggestionDraftOrigin
+            draftId={draftId}
+            thread={{ id: props.threadId(), name: props.title }}
+            onRewrite={actions.onRewrite}
+          />
+        ),
       renderTags: () => (
         <Suspense
           fallback={
-            <span class="h-6 w-24 rounded-full bg-skeleton skeleton-shimmer" />
+            <Skeleton.Root label="Loading tags" class="inline-flex">
+              <Skeleton.Box radius="full" class="h-6 w-24" />
+            </Skeleton.Root>
           }
         >
           <InlineFetchedEntityTagsPill

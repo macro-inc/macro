@@ -1,16 +1,33 @@
 id: tsx-skeleton-shimmer
 language: tsx
 severity: error
-message: Loading placeholders use the shared shimmer (`ListSkeleton.Bar`, or `skeleton-shimmer bg-skeleton`), never a pulsing box with its own fill.
+message: Build loading placeholders from `Skeleton` in `@ui`, not `skeleton`, `skeleton-shimmer` or `bg-skeleton` classes, or pulsing boxes with their own fill.
 note: |-
-  Rule FE-68 in .agents/rules/web/design-system.md. Pulsing `bg-hover`,
-  `bg-ink/*`, or `bg-surface` boxes drift from every other loader. Use
-  `ListSkeleton.Bar` (pill by default; pass a size and radius), and build view
-  skeletons from `ViewSkeleton` so they mirror the view's header.
+  Rule FE-68 in .agents/rules/web/design-system.md. Only
+  components/ui/components/Skeleton.tsx paints the skeleton fill, so every
+  placeholder shares one sweep, one delay, and one live region. Compose
+  `Skeleton` atoms in a thin `*-skeleton.tsx` when no preset fits.
+  `animate-pulse` alone stays allowed for live status (a call's dot, a save
+  indicator), never on a placeholder fill.
 files:
   - apps/web/src/**
+ignores:
+  - apps/web/src/components/ui/components/Skeleton.tsx
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+  # Route-frame header pills: a pill sized by its transparent label text,
+  # rendered as chrome before the view's code (FE-68 ViewSkeleton).
+  - apps/web/src/components/view-shell/ViewSkeleton.tsx
+  # Per-cell formula placeholders: a Root per cell would flood screen readers
+  # across thousands of cells.
+  - apps/web/src/features/block-spreadsheet/components/SpreadsheetGrid.tsx
+  # An awaited value's placeholder text inside an agent reply (AI streaming state).
+  - apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/Await.tsx
 rule:
   kind: string_fragment
-  all:
-    - regex: (^|\s)(motion-safe:)?animate-pulse(\s|$)
-    - regex: (^|\s)bg-(hover|skeleton|surface|ink-placeholder|ink/\S+)(\s|$)
+  any:
+    - regex: (^|\s)([\w-]+:)*(skeleton|skeleton-shimmer|bg-skeleton)(\s|$)
+    - all:
+        - regex: (^|\s)([\w-]+:)*animate-pulse(\s|$)
+        - regex: (^|\s)bg-(hover|active|surface|ink-placeholder|ink/\S+|current/\S+)(\s|$)

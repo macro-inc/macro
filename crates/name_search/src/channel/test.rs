@@ -698,6 +698,102 @@ async fn a_left_out_word_drops_channels_whose_name_as_the_viewer_sees_it_holds_i
     Ok(())
 }
 
+const LAUNCH: &str = "d1000000-0000-0000-0000-000000000001";
+const ANA_DM: &str = "d1000000-0000-0000-0000-000000000002";
+const BO_GROUP: &str = "d1000000-0000-0000-0000-000000000003";
+
+const VIEWER: &str = "macro|viewer@example.com";
+
+async fn search_as(
+    pool: &Pool<Postgres>,
+    searcher: &str,
+    term: &str,
+    excluded_terms: &[String],
+    exact_match: bool,
+) -> Result<PaginatedResult<NameSearchResult>, NameSearchError> {
+    search_channel_names(
+        pool,
+        &user(searcher),
+        ChannelNameSearchScope {
+            excluded_terms,
+            ..ChannelNameSearchScope::default()
+        },
+        term.to_string(),
+        exact_match,
+        10,
+        None,
+    )
+    .await
+}
+
+/// A word holding `@` finds the channels and DMs the searcher shares with a
+/// member whose address holds it, whatever its case; each keeps its own name,
+/// unmarked.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("channel_members"))
+)]
+async fn a_members_address_finds_the_channels_shared_with_them(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for term in ["ana@example.com", "ANA@Example.COM", "ana@", "na@exa"] {
+        let results = search_as(&pool, VIEWER, term, &[], false).await?;
+        assert_eq!(
+            ids(&results),
+            [ANA_DM, LAUNCH],
+            "channels matching {term:?}"
+        );
+        let names: Vec<&str> = results.items.iter().map(|hit| hit.name.as_str()).collect();
+        assert_eq!(names, ["Ana Lima", "Launch"]);
+    }
+
+    let everyone = search_as(&pool, VIEWER, "@example.com", &[], false).await?;
+    assert_eq!(ids(&everyone), [BO_GROUP, ANA_DM, LAUNCH]);
+
+    // An address and a name narrow each other.
+    let bo_in_launch = search_as(&pool, VIEWER, "launch bo@", &[], false).await?;
+    assert_eq!(ids(&bo_in_launch), [LAUNCH]);
+
+    // An exact search takes the whole address.
+    let whole = search_as(&pool, VIEWER, "ana@example.com", &[], true).await?;
+    assert_eq!(ids(&whole), [ANA_DM, LAUNCH]);
+    let part = search_as(&pool, VIEWER, "ana@example", &[], true).await?;
+    assert!(ids(&part).is_empty());
+
+    // A left-out address drops every channel that member is in.
+    let without_ana = search_as(
+        &pool,
+        VIEWER,
+        "@example.com",
+        &["ana@example.com".to_string()],
+        false,
+    )
+    .await?;
+    assert_eq!(ids(&without_ana), [BO_GROUP]);
+    Ok(())
+}
+
+/// An address never reveals a channel the searcher isn't in or has left, and
+/// the searcher's own address names nothing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("channel_members"))
+)]
+async fn an_address_never_reveals_a_channel_the_searcher_is_not_in(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for (searcher, term, expected) in [
+        (VIEWER, "outsider@example.com", &[][..]),
+        (VIEWER, "viewer@example.com", &[]),
+        ("macro|outsider@example.com", "viewer@example.com", &[]),
+        ("macro|bo@example.com", "ana@example.com", &[LAUNCH]),
+    ] {
+        let results = search_as(&pool, searcher, term, &[], false).await?;
+        assert_eq!(ids(&results), expected, "{searcher} searching {term:?}");
+    }
+    Ok(())
+}
+
 /// Every field of the `search_channel_names` span, as recorded when it opens.
 #[derive(Clone, Default)]
 struct ChannelSearchSpanFields(

@@ -9,6 +9,10 @@ use super::models::{
 };
 use super::routine_limit::RoutineLimit;
 use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
+use super::usage::{
+    ListedRoutineUsage, RoutineUsageRows, RoutineUsageSummary, RoutinesUsage, RunUsage,
+    RunUsageRow, UsageBudget, UsageWindow,
+};
 use ai_billing::PlanTier;
 use anyhow::Result;
 use bots::domain::models::AgentMcpServer;
@@ -134,10 +138,15 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// `UpdateConflict` on a stale revision or a concurrent claim; never
     /// overwrite execution state. `activation` is set when the update makes
     /// an inactive routine active, and is checked as in `create_action`.
+    /// `spawned_by` is the run that spawned a sub-routine again, recorded in
+    /// the same write as its new configuration so a retry of that run never
+    /// sees one without the other; a routine with no parent keeps none.
+    /// `None` leaves the stored run as it is.
     fn update_action(
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Atomically replace presentation and record the actual change in entity
@@ -243,6 +252,17 @@ pub trait SubRoutines: Send + Sync + 'static {
         key: &SubRoutineKey,
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
+    /// Record `run` as the run that last spawned sub-routine `child`, without
+    /// touching its configuration, and only while the stored row is still
+    /// `child` as written: the same revision, spawned by the same run, still
+    /// under a parent. False when anything changed it since, so a delayed
+    /// write never takes over a later spawn's row.
+    fn record_spawning_run(
+        &self,
+        child: &ScheduledAction,
+        run: &Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// Make a sub-routine a top-level routine: it forgets its parent, the run
     /// that created it and its key. `None` when it has no parent.
     fn detach(&self, id: &Uuid) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
@@ -311,6 +331,18 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         input: ActionConfiguration,
         caller: RunCaller,
         key: Option<SubRoutineKey>,
+    ) -> impl Future<Output = Result<SavedAction>> + Send;
+
+    /// Spawn one of the sub-routines the running routine's top-level parent
+    /// defines, for a run `caller` proves, as
+    /// [`Self::create_action_from`] creates one: with the inputs given, the
+    /// definition's trigger unless the request gives one, and its name and
+    /// look. Outside a run it is `SpawnOutsideRun`.
+    fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: super::models::SpawnSubRoutine,
+        caller: RunCaller,
     ) -> impl Future<Output = Result<SavedAction>> + Send;
 
     /// Make the receipt's sub-routine a top-level routine that no longer
@@ -849,6 +881,70 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 }
 
+/// What routines' runs spent on AI, for their owner (`usage.rs`).
+pub trait RoutineUsageService: Send + Sync + 'static {
+    /// What each of the receipt's routine's `runs` spent; an id that isn't
+    /// one of its runs reads as nothing spent.
+    fn run_usage(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        runs: Vec<Uuid>,
+    ) -> impl Future<Output = Result<Vec<RunUsage>>> + Send;
+
+    /// What the receipt's routine and the routines it created spent in the
+    /// window, with days in `time_zone`.
+    fn routine_usage(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        window: UsageWindow,
+        time_zone: chrono_tz::Tz,
+    ) -> impl Future<Output = Result<RoutineUsageSummary>> + Send;
+
+    /// What each of `routines` the owner owns spent since `since`, the
+    /// routines each created included.
+    fn routines_usage(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        routines: Vec<Uuid>,
+        since: DateTime<Utc>,
+    ) -> impl Future<Output = Result<RoutinesUsage>> + Send;
+}
+
+/// Sums `ai_usage` rows for routines and their runs.
+pub trait RoutineUsageRepo: Send + Sync + 'static {
+    /// The calls of each of `routine`'s `runs`, by source, feature, model and
+    /// step, follow-up chat apart, reading at most `budget + 1` calls of each
+    /// run on each path. Ids that aren't its runs read as nothing.
+    fn run_usage(
+        &self,
+        routine: Uuid,
+        runs: &[Uuid],
+        budget: i32,
+    ) -> impl Future<Output = Result<Vec<RunUsageRow>>> + Send;
+
+    /// A routine's calls in the window, the routines it created included,
+    /// follow-up chat left out; its runs heaviest first, at most `max_runs`.
+    /// Past `budget` on either path, the rows start later than the window.
+    fn routine_usage(
+        &self,
+        routine: Uuid,
+        window: UsageWindow,
+        time_zone: chrono_tz::Tz,
+        max_runs: usize,
+        budget: UsageBudget,
+    ) -> impl Future<Output = Result<RoutineUsageRows>> + Send;
+
+    /// The total of each of `routines` that `owner` owns, since `since`,
+    /// each read up to `budget`.
+    fn routines_usage(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        routines: &[Uuid],
+        since: DateTime<Utc>,
+        budget: UsageBudget,
+    ) -> impl Future<Output = Result<Vec<ListedRoutineUsage>>> + Send;
+}
+
 pub trait ScheduledActionDispatcher {
     fn begin_dispatch_loop(self) -> (Sender<DispatchEvent>, Receiver<InProgressExecution>);
 }
@@ -1037,23 +1133,27 @@ pub trait RoutineCode: Send + Sync + 'static {
     }
 
     /// Rewrite `step`'s source so the problems [`Self::check_program`]
-    /// found go away, keeping what it does, billed to `owner`. `steps` is
-    /// the TypeScript type of the outputs it reads. The model sees the code
-    /// and the problems, never the routine's data. Why it couldn't, for the
-    /// owner.
+    /// found go away, keeping what it does, recorded for `owner` and the
+    /// run it is done for, never billed. `steps` is the TypeScript type of
+    /// the outputs it reads. The model sees the code and the problems, never
+    /// the routine's data. Why it couldn't, for the owner.
     fn rewrite(
         &self,
         owner: &MacroUserIdStr<'static>,
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> impl Future<Output = Result<String, String>> + Send;
 }
 
 /// A code step that doesn't type-check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProblems {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine the step belongs to; none for the routine's own.
+    pub sub_routine: Option<routine_program::SubRoutineId>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// Its title.
     pub title: String,
@@ -1082,6 +1182,9 @@ pub struct CodeRun<'a> {
     /// The routine it belongs to, stamped on its credential so its writes
     /// never trigger routines.
     pub routine_id: macro_uuid::Uuid,
+    /// The run and step it is part of, stamped on its credential so the AI
+    /// it spends is the run's. `None` for a dry run, which is no run.
+    pub run: Option<ai_usage::RoutineUsage>,
 }
 
 /// What one code step did.
@@ -1145,6 +1248,7 @@ impl RoutineCode for NoRoutineCode {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
         Err(NO_CODE.to_owned())
     }
@@ -1219,10 +1323,15 @@ impl<Code: RoutineCode> RoutineCode for Option<Code> {
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
         match self {
-            Some(code) => code.rewrite(owner, step, steps, problems).await,
-            None => NoRoutineCode.rewrite(owner, step, steps, problems).await,
+            Some(code) => code.rewrite(owner, step, steps, problems, run).await,
+            None => {
+                NoRoutineCode
+                    .rewrite(owner, step, steps, problems, run)
+                    .await
+            }
         }
     }
 }

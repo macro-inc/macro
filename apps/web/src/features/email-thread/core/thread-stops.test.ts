@@ -4,6 +4,7 @@ import {
   adjacentStop,
   nextThreadStop,
   shownStops,
+  stepOverComposer,
   type ThreadStop,
   threadStopFromHover,
 } from './thread-stops';
@@ -180,5 +181,35 @@ describe('nextThreadStop', () => {
         dir: 'prev',
       })
     ).toEqual(message(5));
+  });
+});
+
+describe('stepOverComposer', () => {
+  // A reply open on the middle of three messages.
+  const stops = shownStops({ length: 3, showMiddle: true, composerAfter: 1 });
+  const composer: ThreadStop = { kind: 'composer' };
+
+  it.each([
+    ['n', 'next', message(2)],
+    ['p', 'prev', message(1)],
+    [undefined, 'next', message(2)],
+  ] as const)('steps a %s key over the open reply', (key, dir, landing) => {
+    expect(stepOverComposer(stops, composer, dir, key)).toEqual(landing);
+  });
+
+  it.each(['ArrowDown', 'ArrowUp'])(
+    'stops an %s key in the open reply',
+    (key) => {
+      expect(stepOverComposer(stops, composer, 'next', key)).toEqual(composer);
+    }
+  );
+
+  it('leaves the reply at the end of the thread with nothing past it', () => {
+    const bottom = shownStops({
+      length: 2,
+      showMiddle: true,
+      composerAfter: 1,
+    });
+    expect(stepOverComposer(bottom, composer, 'next', 'n')).toBeUndefined();
   });
 });

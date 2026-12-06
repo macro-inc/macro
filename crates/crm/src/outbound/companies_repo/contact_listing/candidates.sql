@@ -1,5 +1,5 @@
 WITH candidates AS (
-    SELECT ct.id, ct.company_id, ct.email, ct.name,
+    SELECT ct.id, ct.company_id, ct.email, ct.name, ct.linkedin_url,
            (ct.hidden OR co.hidden IS TRUE) AS hidden,
            ct.first_interaction, ct.last_interaction, ct.created_at, ct.updated_at,
            ct.team_id,

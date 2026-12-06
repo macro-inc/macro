@@ -7,13 +7,19 @@ Mirrors `src/features/entity`: small extractors (`Property.Icon`, `Property.Text
 in any layout, replacing the duplicated `PropertyValue` / `CondensedPropertyValue`
 / `InlinePropertyValue` / `ListPropertyValue` trees.
 
+`Property` is a module namespace (`property.ts` re-exports
+`property-components.ts`), not an object literal: the editors import code that
+imports `property.ts` back, and an object built there would read an editor
+before its module has run whenever a page loads `@property` first. Add new
+members to `property-components.ts`.
+
 Debug page: `/props-debug` (LOCAL_ONLY).
 
 `Property.Root` shows a pick from the moment an editor saves it until the save
 settles and the source emits a newer property, and drops it if the save fails.
 The entity editor also passes the names its picker showed, and `Property.Text`
 and `ProjectLinkPill` show them while the picked entity's own read loads, so a
-pick never reads "Loading…". This holds only while the Root stays mounted: key rows by
+pick never shows a loading line. This holds only while the Root stays mounted: key rows by
 definition ID, not property ID or object identity, so a property's first save
 (which assigns its ID) and later emissions keep the same Root. Pass its
 children as a function (`{(property) => ...}`) and render from that
@@ -103,18 +109,17 @@ title-row tags retain their compact height.
 ## Property editor
 
 `PropertyEditorModal` is the editor that list rows and a multi-row selection,
-CRM stage, owner and revenue actions, an open item's commands, inline title
-pills and the side panel's **Add property** open; the task composer renders its
+an open item's commands, inline title pills and the side panel's **Add
+property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
-edits. When the modal saves a value for the selected items, a toast names only
-the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
-set on 3 items" for several). Tag assignment shows no toast, and the composer
-writes to its draft without one.
+edits. Saving a value shows no toast: the value appears on the items once the
+modal closes. Tag assignment shows none either, and the composer writes to its
+draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only
-what those items can take: Stage, Owner and Revenue only on companies, and
-Parent Task, Subtasks and Time logged only on tasks. A mixed selection lists
+what those items can take: Parent Task, Subtasks and Time logged only on
+tasks. A mixed selection lists
 every definition. The create dialog uses the same type. The Properties panel
 reads the same list for its entity, so the picker opens with it loaded.
 
@@ -135,7 +140,7 @@ holds until its properties are read. A property that holds several values
 (select, entity or Link) lists nothing and changes nothing until then: a save
 sends the whole value, so a pick would drop the values it hasn't read. A
 property that holds one value is replaced either way and stays editable.
-`SavedValueStatus` shows "Loading …" or, when the read fails, "Couldn't load
+`SavedValueStatus` shows skeleton rows or, when the read fails, "Couldn't load
 this item's …" in place of the rows. Tag assignment waits only while the tags
 load, since unread tags would all look unapplied; a failed read still allows
 tagging, as its saves are additions and removals the server merges. An
@@ -224,24 +229,30 @@ property with that name already exists" or "Duplicate values not allowed".
 ## Assignee selection
 
 The system Assignees property uses the existing selected-first ordering at opening
-with the viewer, available agents and the current team roster. The viewer is listed
-once, also without a team, whose roster is empty. Row positions stay stable while
-selecting. Search uses these options without contact discovery; preserve the
-existing Add/Change property and command-menu search placeholders.
+with the viewer, current team roster, outside people and available agents. The
+viewer is listed once, also without a team, whose roster is empty. The Outside
+your team section offers people who can open the edited task or project, followed
+by up to eight recently selected outsiders stored per user on this device.
+Composers and bulk editors offer only recents. Row positions stay stable while
+selecting; a later refresh or recent pick appears on the next opening. Search
+ranks all options together and a whole email address can discover one account;
+preserve the existing Add/Change property and command-menu search placeholders.
 Initially selected outsiders remain visible and removable, including references
 absent from contacts. They stay searchable for re-adding while the record remains
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
 
 This applies to task/project composers, property pills, side panels, bulk
-editors, and touch picker sheets. References remain `USER` values. Company owner
-stays strictly team-only, and custom people properties keep their existing pool.
+editors, and touch picker sheets. References remain `USER` values. Custom
+people properties keep their existing pool.
 `src/lib/queries/team/members.ts` owns the shared non-suspending roster hook.
 The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
 scope, outsider retention, and roster-status UI. Keep that policy out of
 `PropertyEntitySelector`; its empty-state content remains generic. Reuse existing
-picker ordering rather than adding Assignee-specific priority APIs. The command-menu
+picker ordering, with section boundaries composed by `assignee-options.ts`. The command-menu
 composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor compositions share
 `editors/selectors/scoped-user-options.ts`.
+The backend-free `browser-test/outside-assignee.browser.e2e.ts` covers typed
+addresses, sharing, server suggestions, selection and device recents after reload.
 
 `PropertyEntitySelector` handles keyboard navigation on its search input, before
 an enclosing dropdown consumes the event. Do not move that handler to `document`:

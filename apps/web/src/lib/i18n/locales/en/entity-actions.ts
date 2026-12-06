@@ -77,6 +77,10 @@ export default {
     other: 'Share items',
   },
   downloadDocx: 'Download',
+  downloadFailed: 'Unable to download file',
+  downloadFailedTryAgain: 'Try again. The file may no longer be available.',
+  downloadStillProcessing:
+    'This document is still processing. Try again shortly.',
   downloadEml: 'Download .eml',
   downloadEmlFailed: 'Failed to download email. Please try again.',
   createEvent: 'Create event',
@@ -87,11 +91,8 @@ export default {
   setStatus: 'Set status',
   setPriority: 'Set priority',
   setAssignee: 'Set assignee',
-  setStage: 'Set stage',
-  setOwner: 'Set owner',
-  setRevenue: 'Set revenue',
   openPropertyEditor: 'Open property editor',
-  propertyValuesLoading: 'Loading {{values}}…',
+  propertyValuesLoading: 'Loading {{values}}',
   propertyValuesUnavailable: "Couldn't load this item's {{values}}",
   propertyLinks: 'links',
 
@@ -145,21 +146,8 @@ export default {
   toastRestoredFromTrash: 'Restored from Trash',
   toastRestoreFromTrashFailed: 'Failed to restore from Trash',
   toastMoveToTrashFailed: 'Failed to move to Trash',
-  toastDeleted: 'Deleted',
-  toastDeletedCount: {
-    one: 'Deleted {{count}} item',
-    other: 'Deleted {{count}} items',
-  },
   toastDeleteFailed: 'Failed to delete',
-  toastDiscardedDrafts: {
-    one: 'Draft discarded',
-    other: '{{count}} drafts discarded',
-  },
   toastDiscardDraftFailed: 'Failed to discard draft',
-  toastPropertySet: {
-    one: '{{property}} set',
-    other: '{{property}} set on {{count}} items',
-  },
   toastAddedToFavorites: 'Added to favorites',
   toastAddedCountToFavorites: {
     one: 'Added {{count}} item to favorites',
@@ -181,28 +169,16 @@ export default {
       'Removed {{succeeded}} of {{count}} items from favorites; {{failed}} failed',
   },
   toastFavoritesUpdateFailed: 'Failed to update favorites',
-  toastMuted: 'Muted notifications',
-  toastMutedCount: {
-    one: 'Muted notifications for {{count}} item',
-    other: 'Muted notifications for {{count}} items',
-  },
   toastMutedSome: {
     one: 'Muted {{succeeded}} of {{count}} item; {{failed}} failed',
     other: 'Muted {{succeeded}} of {{count}} items; {{failed}} failed',
   },
   toastMuteFailed: 'Failed to mute notifications',
-  toastUnmuted: 'Unmuted notifications',
-  toastUnmutedCount: {
-    one: 'Unmuted notifications for {{count}} item',
-    other: 'Unmuted notifications for {{count}} items',
-  },
   toastUnmutedSome: {
     one: 'Unmuted {{succeeded}} of {{count}} item; {{failed}} failed',
     other: 'Unmuted {{succeeded}} of {{count}} items; {{failed}} failed',
   },
   toastUnmuteFailed: 'Failed to unmute notifications',
-  toastMentionsOnly: 'Notifying you for @mentions only',
-  toastAllMessages: 'Notifying you for all messages',
   toastNotificationLevelFailed: 'Failed to update notifications',
   toastMarkedDone: 'Marked as done',
   toastMarkedDoneCount: {
@@ -241,17 +217,7 @@ export default {
   toastNotificationsNotRestored: 'Some notifications could not be restored.',
   toastWithWarnings: '{{message}}. {{warnings}}',
   toastWaitingToSync: '{{message}}, waiting to sync',
-  toastMarkedRead: 'Marked as read',
-  toastMarkedReadCount: {
-    one: 'Marked {{count}} item as read',
-    other: 'Marked {{count}} items as read',
-  },
   toastMarkReadFailed: 'Failed to mark as read',
-  toastMarkedUnread: 'Marked as unread',
-  toastMarkedUnreadCount: {
-    one: 'Marked {{count}} item as unread',
-    other: 'Marked {{count}} items as unread',
-  },
   toastMarkUnreadFailed: 'Failed to mark as unread',
   toastMovedToFolder: 'Moved to folder',
   toastMovedCount: {
@@ -281,16 +247,7 @@ export default {
     one: 'Move {{count}} item to this folder',
     other: 'Move {{count}} items to this folder',
   },
-  toastRemovedFromFolder: 'Removed from folder',
-  toastRemovedCountFromFolder: {
-    one: 'Removed {{count}} item from folder',
-    other: 'Removed {{count}} items from folder',
-  },
   toastRenamed: 'Renamed',
-  toastRenamedCount: {
-    one: 'Renamed {{count}} item',
-    other: 'Renamed {{count}} items',
-  },
   toastRenameFailed: 'Failed to rename',
   toastFolderUpdateFailed: 'Failed to update folder',
   toastCopyFailed: {
@@ -342,16 +299,11 @@ export default {
   prReopen: 'Reopen pull request',
   prActions: 'Pull request actions',
   prMoreActions: 'More pull request actions',
-  toastPrReopened: 'Reopened {{name}}',
   toastPrReopenFailed: 'Failed to reopen pull request',
-  toastPrReadyForReview: 'Ready for review: {{name}}',
   toastPrReadyForReviewFailed: 'Failed to mark pull request ready for review',
-  toastPrConvertedToDraft: 'Converted to draft: {{name}}',
   toastPrConvertToDraftFailed: 'Failed to convert pull request to a draft',
-  toastPrClosed: 'Closed {{name}}',
   toastPrCloseFailed: 'Failed to close pull request',
   toastProjectActionLoadFailed: 'Could not open this project action',
-  toastProjectRenamed: 'Project renamed',
   toastProjectsDeleted: {
     one: 'Project deleted',
     other: 'Deleted {{count}} projects',

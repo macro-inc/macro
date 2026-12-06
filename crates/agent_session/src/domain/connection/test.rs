@@ -730,3 +730,86 @@ async fn a_closed_connection_ends_the_listing() {
         Err(ListSessionsError::Closed)
     ));
 }
+
+#[tokio::test]
+async fn session_credential_initializes_a_ready_connection_when_nobody_else_has() {
+    let (carrier, mut runtime) = Channel::duplex();
+    let connection = RuntimeConnection::connect(carrier);
+    let mut ready_rx = connection.runtime_ready.subscribe();
+    runtime.tx.send(ready()).expect("ready should send");
+    ready_rx
+        .wait_for(|ready| *ready)
+        .await
+        .expect("ready observed");
+
+    let ask = {
+        let connection = Arc::clone(&connection);
+        tokio::spawn(async move {
+            connection
+                .session_credential(&SessionId::from("acp-1"))
+                .await
+        })
+    };
+
+    let initialize = sent_request(runtime.rx.recv().await);
+    assert_eq!(initialize.method.as_ref(), "initialize");
+    runtime
+        .tx
+        .send(answer(
+            &initialize,
+            serde_json::json!({
+                "protocolVersion": 1,
+                "agentCapabilities": {
+                    "loadSession": true,
+                    "_meta": {"macro.dev/sessionCredential": true},
+                },
+            }),
+        ))
+        .expect("initialize answer should send");
+
+    let credential = sent_request(runtime.rx.recv().await);
+    assert_eq!(credential.method.as_ref(), SESSION_CREDENTIAL_METHOD);
+    runtime
+        .tx
+        .send(answer(&credential, serde_json::json!({"token": "held"})))
+        .expect("credential answer should send");
+
+    let presented = ask
+        .await
+        .expect("credential task")
+        .expect("credential request succeeded");
+    assert_eq!(
+        presented.as_ref().map(PresentedCredential::expose),
+        Some("held")
+    );
+}
+
+#[tokio::test]
+async fn session_credential_skips_the_request_after_initializing_a_runtime_without_the_capability()
+{
+    let (carrier, mut runtime) = Channel::duplex();
+    let connection = RuntimeConnection::connect(carrier);
+    let ask = {
+        let connection = Arc::clone(&connection);
+        tokio::spawn(async move {
+            connection
+                .session_credential(&SessionId::from("acp-1"))
+                .await
+        })
+    };
+    runtime.tx.send(ready()).expect("ready should send");
+
+    let initialize = sent_request(runtime.rx.recv().await);
+    assert_eq!(initialize.method.as_ref(), "initialize");
+    runtime
+        .tx
+        .send(answer(&initialize, listing_initialize()))
+        .expect("initialize answer should send");
+
+    let presented = ask
+        .await
+        .expect("credential task")
+        .expect("credential request succeeded");
+    assert!(presented.is_none());
+    assert!(runtime.rx.try_recv().is_err());
+}

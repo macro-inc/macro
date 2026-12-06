@@ -7,6 +7,7 @@
 import type { FieldConflict } from './fieldConflict';
 import type { MergedRecord } from './mergedRecord';
 import type { MergeMoves } from './mergeMoves';
+import type { PeopleMergeReviewLinkedinConflict } from './peopleMergeReviewLinkedinConflict';
 import type { PeopleMergeReviewSharingRules } from './peopleMergeReviewSharingRules';
 import type { SharedPipeline } from './sharedPipeline';
 
@@ -19,6 +20,7 @@ export interface PeopleMergeReview {
   conflicts: FieldConflict[];
   /** The addresses the person kept has afterwards, its own first. */
   identifiers: string[];
+  linkedinConflict?: PeopleMergeReviewLinkedinConflict;
   /** What moves to the person kept. */
   moves: MergeMoves;
   /** Pipelines where the person kept will have several entries. */

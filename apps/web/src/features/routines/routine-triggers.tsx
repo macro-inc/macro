@@ -5,6 +5,7 @@ import {
   enableTaskDateTriggers,
 } from '@core/constant/featureFlags';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
 import { RoutineGithubConnect } from './components/routine-github-connect';
@@ -62,6 +63,8 @@ export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
   layout?: 'rows' | 'add' | 'inline';
+  /** Triggers, by id, missing a value they need before creating. */
+  missing?: readonly string[];
 }) {
   const eventRoutines = useFeatureFlag(enableEventRoutines);
   const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
@@ -108,6 +111,7 @@ export function RoutineTriggers(props: {
         triggers={props.triggers}
         onChange={props.onChange}
         layout={props.layout === 'add' ? 'add' : 'rows'}
+        missing={props.missing}
         offerEvents={eventRoutines().enabled}
         hiddenEvents={hiddenEvents()}
         renderEventGroup={(group, options) => (
@@ -190,7 +194,16 @@ export function RoutineTriggers(props: {
               fallback={<RepositoryScopeLabel trigger={trigger()} />}
             >
               {(kind) => (
-                <Suspense fallback={<span>Selected items</span>}>
+                <Suspense
+                  fallback={
+                    <Skeleton.Root
+                      label="Loading selected items"
+                      class="inline-flex"
+                    >
+                      <Skeleton.Line size="sm" width={80} />
+                    </Skeleton.Root>
+                  }
+                >
                   <Show when={taskTriggerProperty(trigger())}>
                     {(property) => (
                       <RoutineEventValueLabel

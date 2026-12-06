@@ -15,6 +15,15 @@ type PdfHighlightLocation = {
   searchRawQuery: string;
 };
 
+/** A hit in a Word document's live copy, in the chunk starting at a paragraph. */
+type WordHighlightLocation = {
+  type: 'docx';
+  blockId: string;
+  highlightTerms: string[];
+  searchSnippet: string;
+  searchRawQuery: string;
+};
+
 type ChannelMessageHighlightLocation = {
   type: 'channel';
   threadId?: string;
@@ -36,6 +45,7 @@ export type SearchLocation =
   | AgentMessageHighlightLocation
   | MarkdownHighlightLocation
   | PdfHighlightLocation
+  | WordHighlightLocation
   | ChannelMessageHighlightLocation
   | EmailMessageHighlightLocation
   | CallRecordSegmentHighlightLocation;
@@ -50,6 +60,12 @@ type AgentContentHitData = {
   type: 'agent';
   content: string;
   location: AgentMessageHighlightLocation;
+};
+
+type DocxContentHitData = {
+  type: 'docx';
+  content: string;
+  location: WordHighlightLocation;
 };
 
 export type ChannelContentHitData = {
@@ -101,6 +117,7 @@ export type CallRecordContentHitData = {
 export type DocumentContentHitData =
   | MdContentHitData
   | PdfContentHitData
+  | DocxContentHitData
   | GenericContentHitData;
 
 export type ContentHitData =
@@ -116,6 +133,9 @@ export type SearchData = {
   senderHighlightTerms: string[] | null;
   contentHitData: ContentHitData[] | null;
   source: 'local' | 'service';
+  /** The other member's address a word holding `@` found this channel by,
+   * shown beside a name that holds none of the typed words. */
+  memberAddress?: string;
 };
 
 export type WithSearch<T extends EntityData> = T & {
@@ -125,6 +145,9 @@ export type WithSearch<T extends EntityData> = T & {
 export const isSearchEntity = <T extends EntityData>(
   entity: T
 ): entity is WithSearch<T> => 'search' in entity;
+
+export const searchMemberAddress = (entity: EntityData) =>
+  isSearchEntity(entity) ? entity.search.memberAddress : undefined;
 
 export const isCallRecordHit = (
   hit: ContentHitData

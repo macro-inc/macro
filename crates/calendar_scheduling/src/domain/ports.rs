@@ -128,6 +128,10 @@ pub trait Directory: Send + Sync + 'static {
     fn user_teams(&self, user: &str) -> impl Future<Output = Result<Vec<Uuid>, Error>> + Send;
     /// All current members, including the owner.
     fn members(&self, team: Uuid) -> impl Future<Output = Result<Vec<TeamMember>, Error>> + Send;
+    /// The person's name, absent when they have not set one.
+    fn user_name(&self, user: &str) -> impl Future<Output = Result<Option<String>, Error>> + Send;
+    /// The team's name, absent when the team no longer exists.
+    fn team_name(&self, team: Uuid) -> impl Future<Output = Result<Option<String>, Error>> + Send;
 }
 
 /// Read-only calendar readiness needed to attach an existing booking link.

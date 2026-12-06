@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_runtime_update\n                (computer_id, version, digest, source_url, id, channel, release_version, batch)\n            SELECT $1, $2, $3, $4, $5, $6, $7, $8\n            WHERE NOT EXISTS (\n                SELECT 1 FROM computer_move WHERE computer_id = $1\n                  AND stage IN ('seeding', 'cutting_over', 'verifying', 'rolling_back')\n            ) AND NOT EXISTS (\n                SELECT 1 FROM image_upgrade_computer plan\n                JOIN image_upgrade batch ON batch.id = plan.upgrade_id\n                WHERE plan.computer_id = $1 AND batch.finished_at IS NULL\n                  AND plan.state IN ('replacing', 'verifying', 'rolling_back')\n            )\n            ON CONFLICT (computer_id)\n            WHERE outcome IS NULL OR (outcome = 'needs_operator' AND cleared_at IS NULL)\n            DO NOTHING\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9c6d51523f82ac2983bcd52fbf89588460873ece8fa7dfa545519c87bd52a94f"
+}

@@ -8,6 +8,7 @@ import type { UpdateTeamAgentAvatarUrl } from './updateTeamAgentAvatarUrl';
 import type { UpdateTeamAgentJobDescription } from './updateTeamAgentJobDescription';
 import type { UpdateTeamAgentName } from './updateTeamAgentName';
 import type { UpdateTeamAgentPortrait } from './updateTeamAgentPortrait';
+import type { UpdateTeamAgentVoice } from './updateTeamAgentVoice';
 
 /**
  * A team admin's edit of an existing agent: any of its name, picture and
@@ -22,4 +23,7 @@ removes the picture, leaving it out keeps it. */
   /** New display name, checked as at invite. */
   name?: UpdateTeamAgentName;
   portrait?: UpdateTeamAgentPortrait;
+  /** The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+agent's next call speaks with it. */
+  voice?: UpdateTeamAgentVoice;
 }

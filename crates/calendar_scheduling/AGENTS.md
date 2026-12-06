@@ -1,51 +1,12 @@
 # calendar_scheduling
 
-## What it is
-
-Part of Calendar: personal and Macro-team booking pages — event types,
-availability, collective/round-robin hosts, booking limits, and the booking
-lifecycle. See `README.md` for the full product model and the required
-MacroDB migrations.
-
-## Start here
-
-- `README.md`: integration requirements, booking semantics, and web entry points
-  (`/app/book/:profile/:slug?`, `/app/booking/:id#token`) — read before changing behavior.
-- `src/domain/service.rs`: authorization and booking policy (the crate's core).
-- `src/domain/booking_links.rs` + `src/domain/booking_link_models.rs`: event-type
-  and booking-link models.
-- `src/domain/availability.rs`: weekly schedules, date overrides, and conflict
-  resolution across connected calendars.
-- `src/outbound/postgres.rs`: storage (feature `postgres`).
-- `src/outbound/macro_services.rs`, `src/outbound/meeting_links.rs`: calendar/team
-  domain ports and Macro-call meeting links (feature `calendar`).
-
-## Scope
-
-- Owns: booking links, event types, availability computation, and the booking/
-  cancellation/reschedule lifecycle.
-- Not here: the underlying `CalendarEvent` entity, sync, or team sharing →
-  `crates/calendar_events`.
-
-## Boundaries
-
-- Depends on: `calendar_events`, `teams`, `email_validator`; optionally `call`
-  via `calendar_events` (meeting links).
-- Used by: `forms`, `ai_tools`, `calendar_service` (router, mounted at `/scheduling`).
-
-## Interfaces
-
-- Host routes in `src/inbound/router.rs` carry `utoipa::path` annotations and are
-  listed in `services/calendar_service/src/api/swagger.rs`; the SDK's
-  `macro.calendar.booking` wraps them. Domain models derive `ToSchema` under the
-  `schema` feature (part of `inbound`); keep `ToSchema` beside every `JsonSchema`.
-
-## Recipes
-
-- Add a booking policy rule: `src/domain/service.rs` → `src/domain/booking_links.rs`
-  → `src/outbound/postgres.rs` → `src/inbound/router.rs` / `src/inbound/toolset.rs`.
-- Change availability computation: `src/domain/availability.rs` → its callers in
-  `src/domain/service.rs`.
+Personal and Macro-team booking pages: event types, availability,
+collective/round-robin hosts, booking limits and the booking lifecycle.
+[README](README.md) has product semantics, required migrations and web routes.
+The `CalendarEvent` entity and sync are `crates/calendar_events`.
+`calendar_service` mounts it at `/scheduling`; host routes in
+`src/inbound/router.rs` are listed in `calendar_service/src/api/swagger.rs`
+(keep `ToSchema` beside `JsonSchema`).
 
 ## Checks
 
@@ -53,31 +14,25 @@ MacroDB migrations.
 
 ## Gotchas
 
-- Replacement availability uses the visitor's `timeZone` and local date; omitted zones and host administration keep schedule-date semantics.
-- Booking range queries are half-open and capped at 733 days and 5,000 records;
-  insights must treat a failed query as an error, never as an empty dataset.
-- Existing bookings keep their original event/schedule snapshot after the
-  booking link is edited or removed — don't resolve bookings through the live
-  link config.
-- Reschedule counts only increase after a successful move; old records default
-  to zero rather than reconstructing unknown history.
-- Availability, reschedule slots, the agent's booking tools, forms bookings and
-  form attachment all gate on `macro_services/sync_health.rs`: only calendars
-  with Busy on count, a transient failure serves stored events for
-  `STALE_AVAILABILITY_WINDOW` after the next sync was due (the last good sync,
-  or a day after it for a calendar synced daily: Google's system calendars and
-  an Outlook mailbox's own read-only ones), and the creation calendar refuses
-  only a permanent or reauthorization failure. Change them together.
-- `Service::save` refuses to create a personal profile until its owner has a
-  booking account (a primary, writable calendar on a connected inbox): a page
-  without one can't read availability or book. A saved profile keeps saving
-  after its calendars are gone; team profiles are not gated.
-- A personal link's `emailLinkId` pins the inbox its bookings land on: the
-  creation calendar, availability and form attachment all require that
-  inbox's primary calendar and never fall back to another, so the booker
-  never sees the primary address the owner chose to hide. Booker-facing
-  responses drop `hosts` for the same reason.
-
-## Related
-
-- Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`
+- Replacement availability uses visitor `timeZone` and local date; omitted zones
+  and host admin keep schedule-date semantics.
+- Booking range queries are half-open and capped at 733 days / 5,000 records;
+  insights treat query failures as errors, never empty datasets.
+- Bookings keep their original event/schedule snapshot after edits or link
+  removal: never resolve them through live link config. Reschedule counts
+  increment only after a successful move.
+- "Manage this booking" follows the record's `language`. Reschedules read stored
+  details (`CalendarEventDetailsReader`) and patch description and time in one
+  update; a second update sends a duplicate invitation.
+- Availability, reschedule slots, booking tools and form bookings gate on
+  `macro_services/sync_health.rs`: only Busy calendars count, transient failures
+  serve stored events for `STALE_AVAILABILITY_WINDOW` after the next due sync,
+  and creation refuses only permanent/reauth failures. Change them together.
+- `Service::save` needs a booking account (primary writable calendar on a
+  connected inbox) to create a personal profile; saved profiles keep saving if
+  calendars vanish; team profiles are not gated.
+- A personal link's `emailLinkId` pins its inbox: creation, availability and
+  form attachment need that inbox's primary calendar, with no fallback, and
+  booker-facing responses drop `hosts` so hidden addresses stay private.
+- Blank or legacy `"My calendar"` page names are stored as unset
+  (`Service::named` resolves the name on read); never store a default name.

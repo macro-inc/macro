@@ -55,8 +55,9 @@ for (const provider of PROVIDERS) {
       await openFromList(page, ids.Star, 'About Star.');
       await page.keyboard.press('s');
       did('AL-144', 'F-073');
+      // An open thread shows no star: the favorite is checked where it is
+      // kept.
       await expect.poll(() => favorites(mailbox)).toEqual([ids.Star]);
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
       await page.keyboard.press('s');
       did('AL-144', 'F-074');
       await expect.poll(() => favorites(mailbox)).toEqual([]);
@@ -199,11 +200,10 @@ for (const provider of PROVIDERS) {
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(false);
-      await expect(notice(page, 'Marked as unread')).toBeVisible();
       await expect(toggle).toHaveAccessibleName('Mark as read');
       await page.keyboard.press('Shift+U');
       did('AL-140');
-      await expect(notice(page, 'Marked as read')).toBeVisible();
+      await expect(toggle).toHaveAccessibleName('Mark as unread');
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(true);

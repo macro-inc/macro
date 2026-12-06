@@ -7,7 +7,7 @@ fn exec_attaches_stdin_as_the_macro_user_without_a_tty() {
     assert_eq!(
         exec_args(
             COMPUTER_ID,
-            &["harnessd", "--state-dir", "/var/lib/harnessd"]
+            &["harnessd", "--state-dir", "/var/lib/harnessd"],
         ),
         [
             "exec",

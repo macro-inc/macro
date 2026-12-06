@@ -362,6 +362,12 @@ pub async fn build_tool_service_context_from_env(
         s3_client.clone(),
         env.document_storage_bucket.to_string(),
     );
+    let word_pdf = documents::outbound::convert_word_pdf::ConvertServiceWordPdf::new(
+        s3_client.clone(),
+        env.document_storage_bucket.to_string(),
+        macro_service_urls::ConvertServiceUrl::new()?.to_string(),
+        env.internal_api_key.to_string(),
+    )?;
     let s3_upload_adapter = S3UploadUrlAdapter::new(
         s3_client,
         env.document_storage_bucket.to_string(),
@@ -453,6 +459,14 @@ pub async fn build_tool_service_context_from_env(
         macro_event_broker: macro_event_broker.clone(),
         // The sharing tool's changes name the viewers they left out.
         audience: Some(entity_access_service.clone()),
+        // Word documents' text (ReadContent, attachments) comes from their
+        // rooms where the rollout flag is on.
+        docx_live: side_effect_clients.feature_flags.clone().map(|flags| {
+            Arc::new(documents::outbound::docx_live_flag::FlaggedDocxLive(flags))
+                as Arc<dyn documents::domain::ports::DocxLiveFlag>
+        }),
+        // Email attachments of live Word documents are rendered to PDF.
+        word_pdf: Some(Arc::new(word_pdf)),
     };
 
     let document_tool_context = DocumentToolContext::new(
@@ -471,16 +485,28 @@ pub async fn build_tool_service_context_from_env(
             &side_effect_clients,
         ),
     )
-    .with_presentation_files(Arc::new(document_files.clone()))
+    .with_presentation_files(
+        Arc::new(document_files.clone()),
+        Arc::new(
+            documents::outbound::static_file_images::StaticFileRenderedImages::new(
+                side_effect_clients.static_files.clone(),
+            ),
+        ),
+    )
     .with_word_document_files(Arc::new(document_files.clone()))
     .with_design_files(Arc::new(document_files.clone()))
     .with_photoshop_files(Arc::new(document_files.clone()))
     .with_illustrator_files(Arc::new(document_files));
 
+    let whole_days = properties::outbound::whole_day_dates::whole_day_dates(
+        matches!(side_effect_clients.environment, Environment::Local),
+        side_effect_clients.feature_flags.clone(),
+    );
     let properties_tool_context = crate::tool_context::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
-    );
+    )
+    .with_whole_day_dates(whole_days.clone());
 
     let user_email_service = Arc::new(
         EmailServiceImpl::new(
@@ -680,7 +706,8 @@ pub async fn build_tool_service_context_from_env(
             document_properties:
                 import::outbound::document_properties::DocumentPropertiesApplicator::new(
                     properties_service.clone(),
-                ),
+                )
+                .with_whole_day_dates(whole_days),
             team_repository: crate::tool_context::build_team_repository(pool.clone()),
             initiative_service: initiative_tool_context.service.clone(),
             project_service: project_tool_context.service.clone(),
@@ -719,13 +746,21 @@ pub async fn build_tool_service_context_from_env(
                 Arc::clone(&connections),
             )))
             .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
-                connections,
+                Arc::clone(&connections),
             )))
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
                 &crm_tool_context,
                 &pipeline_tool_context,
-                entity_creator,
+                entity_creator.clone(),
             )))
+            .with_drive(
+                Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
+                Arc::new(crate::DriveDocumentWriter::new(
+                    entity_creator,
+                    document_tool_context.awaited_creator(),
+                    sync_client.as_ref().clone(),
+                )),
+            )
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
