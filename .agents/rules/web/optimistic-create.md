@@ -46,4 +46,4 @@ three.
 
 Check: `bunx vitest run src/lib/queries/mutation-coverage.test.ts` from
 `apps/web`; the engine's interleavings are in
-`crates/client/cache-core/tests/optimistic_create_fuzz.rs`.
+`crates/local_cache/cache_core/tests/optimistic_create_fuzz.rs`.
