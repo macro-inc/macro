@@ -339,3 +339,35 @@ test('an open editor never saves over an agent’s edit it was not told about', 
   await expect.poll(() => shapeText(alice, 0, TITLE.shape)).toBe('Agent title');
   expect(await alice.evaluate(() => window.pptxFixture.errors())).toEqual([]);
 });
+
+test('an agent’s edit landing between two people’s edits keeps all three', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const alice = await newPage(browser);
+  const bob = await newPage(browser);
+  await join(alice, documentId, 'alice', true);
+  await join(bob, documentId, 'bob', true);
+  await typeInto(alice, SUBTITLE, ' (Alice)');
+  await expect
+    .poll(() => storedText(alice, SUBTITLE.shape))
+    .toMatch(/ \(Alice\)$/);
+
+  // The agent stores a version neither editor was told about; Bob then edits,
+  // so the next save is refused and the deck catches up under both of them.
+  await agentEdit(alice, 'Agent title');
+  await typeInto(bob, SUBTITLE, ' (Bob)');
+  await expect
+    .poll(() => storedText(bob, SUBTITLE.shape))
+    .toMatch(/ \(Alice\) \(Bob\)$/);
+  expect(await storedText(bob, TITLE.shape)).toBe('Agent title');
+  for (const page of [alice, bob]) {
+    await expect
+      .poll(() => shapeText(page, 0, TITLE.shape))
+      .toBe('Agent title');
+    await expect
+      .poll(() => shapeText(page, 0, SUBTITLE.shape))
+      .toMatch(/ \(Alice\) \(Bob\)$/);
+    expect(await page.evaluate(() => window.pptxFixture.errors())).toEqual([]);
+  }
+});

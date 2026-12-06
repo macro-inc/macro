@@ -137,6 +137,9 @@ def png_size(path: Path) -> tuple[int, int]:
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
 
 
+# Bumped when how references are rendered changes, so cached ones are redone.
+REFERENCE_POLICY = 2
+
 EOT_MAGIC = 0x504C
 EOT_XOR = 0x10000000
 EOT_COMPRESSED = 0x4
@@ -257,15 +260,14 @@ def deck_fontconfig(base: str | None, fonts_dir: Path, conf: Path, families: lis
     from xml.sax.saxutils import escape
 
     if base:
-        embedded = {f.lower() for f in families}
-        kept = [
-            line
-            for line in Path(base).read_text().splitlines()
-            if not (
-                "<match" in line
-                and any(f"<string>{escape(name)}</string>" in line.lower() for name in embedded)
-            )
-        ]
+        embedded = {escape(f.lower()) for f in families}
+
+        def substitutes_embedded(line: str) -> bool:
+            # The rule's source family (its test), not its replacement.
+            test = re.search(r'<test name="family"[^>]*><string>([^<]*)</string>', line)
+            return "<match" in line and test is not None and test.group(1).lower() in embedded
+
+        kept = [line for line in Path(base).read_text().splitlines() if not substitutes_embedded(line)]
         filtered = conf.with_name("base-fonts.conf")
         filtered.write_text("\n".join(kept) + "\n")
         include = f'<include ignore_missing="no">{escape(str(filtered))}</include>'
@@ -295,6 +297,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
                 and old.get("fontconfig_sha256")
                 == (sha256_file(Path(args.fontconfig)) if args.fontconfig else None)
                 and old.get("embedded_fonts_sha256") == embedded_fonts_digest(src)
+                and old.get("reference_policy") == REFERENCE_POLICY
                 and old.get("ok")
             ):
                 return {"file": str(src), "status": "cached", "meta": old}
@@ -394,6 +397,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
         "pdf_filter": PDF_FILTER,
         "fontconfig_sha256": sha256_file(Path(args.fontconfig)) if args.fontconfig else None,
         "embedded_fonts_sha256": hashlib.sha256(",".join(embedded).encode()).hexdigest() if embedded else None,
+        "reference_policy": REFERENCE_POLICY,
         "ok": bool(pngs),
     }
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
