@@ -82,6 +82,7 @@ export function ComposerReminderSelect() {
               );
             }}
           </For>
+          <Dropdown.Separator class="my-1 border-t border-edge-divider" />
           <Show when={!custom()}>
             <Dropdown.Item
               disabled={disabled() || !controller.canAddReminder()}

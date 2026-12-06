@@ -333,6 +333,7 @@ export default {
   availability: 'Availability',
   customReminder: 'Custom...',
   customReminderAmount: 'Reminder amount',
+  customReminderUnit: 'Reminder unit',
   reopen: 'Reopen',
   reminderUnitMinutes: 'minutes',
   reminderUnitHours: 'hours',
