@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { until } from '@solid-primitives/promise';
 import { Button } from '@ui/components/Button';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -62,6 +63,7 @@ import {
   type DatabaseRow,
   rowTitle,
   rowValue,
+  tablePreviewRows,
   titleColumn,
 } from '../core/table';
 import type { DatabaseViewState, ViewChange } from '../core/view-state';
@@ -112,6 +114,10 @@ export type RelationCellProps = GridCellEditorOptions & {
 export type DatabaseRecordsViewProps = {
   /** Host framing for the records area, below the toolbar. */
   contentClass?: string;
+  tablePreview?: {
+    maxRecords: number;
+    renderFooter: (recordCount: number, hasMorePages: boolean) => JSX.Element;
+  };
   name: string;
   source: DatabaseRowsSource;
   canEdit: boolean;
@@ -257,6 +263,16 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         : rows(),
     knownRows: controller.knownRows,
   });
+  const visibleGridRows = createMemo(() =>
+    props.tablePreview
+      ? tablePreviewRows(
+          gridRows.rows(),
+          props.tablePreview.maxRecords,
+          draftRows.isUnsaved,
+          gridRows.editingRowId()
+        )
+      : gridRows.rows()
+  );
   // Records being looked at or typed into stay readable when they leave the view.
   // Only saved rows: a draft's own id means nothing to the engine.
   props.source.retain(() =>
@@ -551,7 +567,17 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         </Show>
         <Switch>
           <Match when={props.source.loading() || props.preparingView}>
-            <RecordsSkeleton layout={layoutKind()} />
+            <Show
+              when={props.tablePreview && layoutKind() === 'table'}
+              fallback={<RecordsSkeleton layout={layoutKind()} />}
+            >
+              <Skeleton.Table
+                label="Loading records"
+                rows={3}
+                columns={2}
+                toolbar={false}
+              />
+            </Show>
           </Match>
           <Match when={!controller.snapshot()}>
             <DatabaseLoadFailure
@@ -613,7 +639,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           </Match>
           <Match when={layoutKind() === 'table'}>
             <DatabaseTableView
-              hasMoreRows={props.source.pagination?.hasMore()}
+              hasMoreRows={
+                !props.tablePreview && props.source.pagination?.hasMore()
+              }
               onLoadMore={() => {
                 if (props.source.pagination?.hasMore())
                   void props.source.pagination.loadMore();
@@ -654,7 +682,21 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                   : undefined
               }
               name={props.name}
-              rows={gridRows.rows()}
+              rows={visibleGridRows()}
+              preview={
+                props.tablePreview && {
+                  recordCount: rows().length,
+                  blankRowId: draftRows.blankId(),
+                  get footer() {
+                    const preview = props.tablePreview;
+                    if (!preview || rows().length === 0) return undefined;
+                    return preview.renderFooter(
+                      rows().length,
+                      !!props.source.pagination?.hasMore()
+                    );
+                  },
+                }
+              }
               isUnsavedRow={draftRows.isUnsaved}
               onRowFocus={draftRows.setActive}
               onCellFocus={(cell) => {
@@ -721,7 +763,8 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                 <Show
                   when={
                     rows().length === 0 &&
-                    (filtered() || columns().length === 0)
+                    (filtered() ||
+                      (!props.tablePreview && columns().length === 0))
                   }
                 >
                   <div class="py-5 pr-4 pl-14">

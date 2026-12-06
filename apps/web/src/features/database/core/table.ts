@@ -24,6 +24,37 @@ export type DatabaseRow = {
   cells: Record<string, DatabaseCellValue>;
 };
 
+export const TABLE_PREVIEW_ROW_HEIGHT = 36;
+
+/** Keep the new-row draft and any in-progress edit reachable in a record preview. */
+export function tablePreviewRows(
+  rows: DatabaseRow[],
+  maxRecords: number,
+  isUnsaved: (rowId: string) => boolean,
+  editingRowId: string | undefined
+): DatabaseRow[] {
+  const visible: DatabaseRow[] = [];
+  let records = 0;
+  let lastRecord = -1;
+  for (const row of rows) {
+    if (isUnsaved(row.rowId)) {
+      visible.push(row);
+    } else if (records < maxRecords) {
+      lastRecord = visible.length;
+      visible.push(row);
+      records++;
+    } else if (row.rowId === editingRowId && lastRecord >= 0) {
+      visible.splice(lastRecord, 1);
+      visible.push(row);
+    }
+  }
+  return visible;
+}
+
+export function tablePreviewEmptyHeight(rowCount: number): number {
+  return Math.max(0, 3 - rowCount) * TABLE_PREVIEW_ROW_HEIGHT;
+}
+
 export type DatabaseRowMutation =
   | { kind: 'clear'; rowIds: string[]; columnIds: string[] }
   | {

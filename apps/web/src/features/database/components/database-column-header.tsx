@@ -55,6 +55,7 @@ import { OptionPill } from './select-pill';
 
 export type DatabaseColumnHeaderProps = {
   column: DatabaseViewColumn;
+  compact?: boolean;
   registerRename?: (rename: (() => void) | undefined) => void;
   /** Enter accepts the name and starts editing this column's first cell. */
   onEnter?: () => void;
@@ -431,7 +432,11 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             when={columnRename.target()}
             fallback={
               <div
-                class="flex min-h-10 items-center gap-2 px-3 text-xs font-medium text-ink-muted"
+                class="flex items-center gap-2 px-3 text-xs font-medium text-ink-muted"
+                classList={{
+                  'min-h-10': !props.compact,
+                  'h-full': props.compact,
+                }}
                 title={canRename() ? 'Double-click to rename' : undefined}
                 {...props.dragHandle}
               >
@@ -560,7 +565,11 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             }
           >
             <div
-              class="flex min-h-10 items-center gap-2 px-3 text-xs text-ink-muted"
+              class="flex items-center gap-2 px-3 text-xs text-ink-muted"
+              classList={{
+                'min-h-10': !props.compact,
+                'h-full': props.compact,
+              }}
               aria-busy={pending()}
             >
               <PropertyIcon

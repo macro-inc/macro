@@ -1,6 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabaseViewColumn } from './database-view';
-import { formatCellValue, optimisticRows, rowTitle } from './table';
+import {
+  formatCellValue,
+  optimisticRows,
+  rowTitle,
+  tablePreviewEmptyHeight,
+  tablePreviewRows,
+} from './table';
+
+describe('table preview', () => {
+  const rows = [
+    { rowId: 'first', cells: {} },
+    { rowId: 'second', cells: {} },
+    { rowId: 'third', cells: {} },
+    { rowId: 'draft', cells: {} },
+  ];
+  const isUnsaved = (rowId: string) => rowId === 'draft';
+
+  it('limits records without removing the new-row draft', () => {
+    expect(
+      tablePreviewRows(rows, 2, isUnsaved, undefined).map(({ rowId }) => rowId)
+    ).toEqual(['first', 'second', 'draft']);
+  });
+
+  it('keeps an edited record visible within the limit when the order changes', () => {
+    expect(
+      tablePreviewRows(rows, 2, isUnsaved, 'third').map(({ rowId }) => rowId)
+    ).toEqual(['first', 'third', 'draft']);
+  });
+
+  it('reserves space for three rows including the editable draft', () => {
+    expect(tablePreviewEmptyHeight(0)).toBe(108);
+    expect(tablePreviewEmptyHeight(1)).toBe(72);
+    expect(tablePreviewEmptyHeight(4)).toBe(0);
+  });
+});
 
 it('formats money with its row denomination without guessing absent row context', () => {
   const column: DatabaseViewColumn = {

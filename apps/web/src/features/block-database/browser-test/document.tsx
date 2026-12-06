@@ -11,6 +11,7 @@ import { DatabaseCard } from '@core/component/LexicalMarkdown/component/decorato
 import { DatabaseQuery } from '@core/component/LexicalMarkdown/component/decorator/DatabaseQuery';
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import { ActionMenu } from '@core/component/LexicalMarkdown/component/menu/ActionsMenu';
+import { FloatingDatabasePicker } from '@core/component/LexicalMarkdown/component/menu/FloatingDatabasePicker';
 import {
   createLexicalWrapper,
   LexicalWrapperContext,
@@ -24,6 +25,7 @@ import {
 import { selectionDataPlugin } from '@core/component/LexicalMarkdown/plugins/selection-data/selectionDataPlugin';
 import { createMenuOperations } from '@core/component/LexicalMarkdown/shared/inlineMenu';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { registerRichText } from '@lexical/rich-text';
 import {
   DatabaseQueryNode,
@@ -34,11 +36,24 @@ import {
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { databasesKeys } from '@queries/storage/keys';
+import { ws as gateway } from '@service-connection/websocket';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
+import { macroDarkTheme } from '../../theme/themes/macro-dark';
+import { macroLightTheme } from '../../theme/themes/macro-light';
+import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { databaseId, documentDatabaseDetail } from './document-data';
+
+const dark = new URLSearchParams(location.search).get('theme') === 'dark';
+document.documentElement.dataset.themeLight = String(!dark);
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+for (const [name, value] of Object.entries(
+  themeCssVars(dark ? macroDarkTheme : macroLightTheme)
+)) {
+  document.documentElement.style.setProperty(name, value);
+}
 
 setDecorator(DocumentCardNode, DatabaseCard);
 setDecorator(DocumentMentionNode, DocumentMention);
@@ -46,10 +61,6 @@ setDecorator(DatabaseQueryNode, DatabaseQuery);
 queryClient.setDefaultOptions({
   queries: { retry: false, staleTime: Infinity },
 });
-queryClient.setQueryData(
-  databasesKeys.detail(databaseId).queryKey,
-  documentDatabaseDetail()
-);
 // Stands in for the app's splits: shows where the card asked to navigate.
 setGlobalSplitManager({
   openWithSplit(content: SplitContent) {
@@ -62,6 +73,7 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
   authenticated: true,
   permissions: [],
 });
+gateway.reconnect();
 
 function DocumentFixture() {
   const wrapper = createLexicalWrapper({
@@ -147,6 +159,7 @@ function DocumentFixture() {
             menu={menu}
             actionContext={{ disableMentionTracking: true }}
           />
+          <FloatingDatabasePicker canEdit={() => !readOnly()} />
         </div>
         <output id="opened" aria-label="Opened split" class="sr-only" />
         <output aria-label="Document state" class="sr-only">

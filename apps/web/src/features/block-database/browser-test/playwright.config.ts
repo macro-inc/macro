@@ -20,6 +20,13 @@ export default defineConfig({
   webServer: {
     command: `MACRO_DEV_HTTPS=false bunx vite --port ${port} --strictPort`,
     cwd: webDirectory,
+    env: {
+      // Playwright supplies the API responses on the fixture's own origin.
+      MACRO_DEV_PROXY: 'false',
+      VITE_DEV_PROXY: 'true',
+      VITE_LOCAL_SERVERS: '',
+      VITE_ENABLE_BEARER_TOKEN_AUTH: 'false',
+    },
     url: `http://localhost:${port}/app/`,
     reuseExistingServer: false,
     timeout: 60_000,
