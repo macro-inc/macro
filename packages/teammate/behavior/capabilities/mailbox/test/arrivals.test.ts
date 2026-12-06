@@ -13,6 +13,7 @@ const arrival: Arrival = {
   messageId: 'in-new',
   receivedAt: '2026-12-01T10:10:00Z',
   injectionRisk: 'low',
+  expected: undefined,
   traceparent: serverTrace,
 };
 
@@ -293,6 +294,7 @@ const recorded = (count: number): readonly Recorded[] =>
       messageId: `m${index + 1}`,
       receivedAt: '2026-12-01T10:00:00Z',
       injectionRisk: 'none' as const,
+      expected: undefined,
       traceparent: undefined,
     },
   }));
@@ -334,6 +336,34 @@ test('catching up wakes exactly the arrivals after the cursor not yet handled, a
   expect((await ledger.read()).cursor).toBe('e4');
   expect(await catchUp({ arrivals, ledger })).toEqual([]);
   expect(asked).toEqual(['e1', 'e2', 'e4']);
+});
+
+test('catching up keeps the domain an arrival was expected from, and none on mail that woke anyway', async () => {
+  const disk = memoryDisk({
+    [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
+  });
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const [first, plain, code] = recorded(3);
+  if (first === undefined || plain === undefined || code === undefined)
+    throw new Error('three recorded');
+  const { arrivals } = macroArrivals([
+    first,
+    plain,
+    {
+      eventId: code.eventId,
+      arrival: { ...code.arrival, expected: { fromDomain: 'example.com' } },
+    },
+  ]);
+
+  expect(
+    (await catchUp({ arrivals, ledger })).map(({ messageId, expected }) => ({
+      messageId,
+      expected,
+    }))
+  ).toEqual([
+    { messageId: 'm2', expected: undefined },
+    { messageId: 'm3', expected: { fromDomain: 'example.com' } },
+  ]);
 });
 
 test('catching up pages through every arrival until a short page', async () => {
@@ -398,6 +428,7 @@ test('mail Macro recorded wakes once from the catch-up on a reopen, and its even
     messageId: 'm2',
     receivedAt: '2026-12-01T10:00:00Z',
     injectionRisk: 'none',
+    expected: undefined,
     traceparent: undefined,
   });
   expect(failures).toEqual([]);

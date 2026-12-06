@@ -203,6 +203,7 @@ trigger_context = { path = "../../crates/trigger_context" }
 schemars = { workspace = true }
 search_service_client = { path = "../../crates/search_service_client" }
 secretsmanager_client = { path = "../../crates/secretsmanager_client" }
+semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 share_permission_db_utils = { path = "../../crates/share_permission_db_utils" }

@@ -11,6 +11,7 @@ import { storageServiceClient } from '@service-storage/client';
 import { getPresignedUrl } from '@service-storage/util/presignedUrl';
 import { err, ok } from 'neverthrow';
 import { isVideoPlaybackEnabled, SUPPORTED_VIDEO_MIMES } from './core/video';
+import { VideoSkeleton } from './views/shared/video-skeleton';
 
 const VIDEO_MIMES: Record<string, MimeType> = ENABLE_VIDEO_BLOCK
   ? SUPPORTED_VIDEO_MIMES
@@ -20,6 +21,7 @@ export const definition = defineBlock({
   name: 'video',
   description: 'block for video file types',
   component: lazy(() => import('./video-block')),
+  loading: VideoSkeleton,
   liveTrackingEnabled: false,
   accepted: VIDEO_MIMES,
   async load(source, intent) {

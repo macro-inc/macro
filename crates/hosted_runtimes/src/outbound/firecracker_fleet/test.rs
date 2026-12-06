@@ -601,11 +601,14 @@ async fn exec_output_reaches_a_caller_that_reads_it_before_waiting_for_the_exit(
 }
 
 #[tokio::test]
-async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
+async fn restarting_an_agents_daemon_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
     let (url, served) = exec_server(ROOT).await;
     let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
 
-    let error = fleet.restart_macrod(COMPUTER_ID).await.unwrap_err();
+    let error = fleet
+        .restart_daemon(COMPUTER_ID, crate::domain::enrollment::ComputerRole::Agent)
+        .await
+        .unwrap_err();
 
     assert!(
         matches!(
@@ -616,6 +619,6 @@ async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() 
     );
     assert_eq!(
         served.await.unwrap().argv,
-        vec!["systemctl", "restart", "macrod"]
+        vec!["systemctl", "restart", "teammate-guest.service"]
     );
 }

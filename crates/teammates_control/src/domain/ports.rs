@@ -5,13 +5,13 @@ use std::future::Future;
 
 use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 
-use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
-use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
-use crate::domain::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::domain::areas::agents::{AgentCommand, AgentOutcome};
+use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
+use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
-use crate::domain::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord};
+use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
+use crate::domain::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord, AuditedRequest};
 
 /// The `runtime` area.
 pub trait RuntimeArea: Send + Sync + 'static {
@@ -36,8 +36,8 @@ pub trait HostsArea: Send + Sync + 'static {
     /// Run one hosts command.
     fn run(
         &self,
-        command: HostsCommand,
-    ) -> impl Future<Output = Result<HostsOutcome, AdminError>> + Send;
+        command: HostCommand,
+    ) -> impl Future<Output = Result<HostOutcome, AdminError>> + Send;
 }
 
 /// The `computers` area.
@@ -45,8 +45,8 @@ pub trait ComputersArea: Send + Sync + 'static {
     /// Run one computers command.
     fn run(
         &self,
-        command: ComputersCommand,
-    ) -> impl Future<Output = Result<ComputersOutcome, AdminError>> + Send;
+        command: ComputerCommand,
+    ) -> impl Future<Output = Result<ComputerOutcome, AdminError>> + Send;
 }
 
 /// The `proxies` area.
@@ -54,8 +54,8 @@ pub trait ProxiesArea: Send + Sync + 'static {
     /// Run one proxies command.
     fn run(
         &self,
-        command: ProxiesCommand,
-    ) -> impl Future<Output = Result<ProxiesOutcome, AdminError>> + Send;
+        command: ProxyCommand,
+    ) -> impl Future<Output = Result<ProxyOutcome, AdminError>> + Send;
 }
 
 /// The `mail` area.
@@ -72,8 +72,8 @@ pub trait AgentsArea: Send + Sync + 'static {
     /// Run one agents command.
     fn run(
         &self,
-        command: AgentsCommand,
-    ) -> impl Future<Output = Result<AgentsOutcome, AdminError>> + Send;
+        command: AgentCommand,
+    ) -> impl Future<Output = Result<AgentOutcome, AdminError>> + Send;
 }
 
 /// Runs an operator's command: the control plane, as the route sees it.
@@ -93,4 +93,13 @@ pub trait AdminAudit: Send + Sync + 'static {
 
     /// Append `record`.
     fn record(&self, record: AuditRecord) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The first `command` of `area` on `target` that finished `ok`, as
+    /// requested; `None` when none did.
+    fn first_done(
+        &self,
+        area: &'static str,
+        command: &'static str,
+        target: &str,
+    ) -> impl Future<Output = Result<Option<AuditedRequest>, Self::Err>> + Send;
 }

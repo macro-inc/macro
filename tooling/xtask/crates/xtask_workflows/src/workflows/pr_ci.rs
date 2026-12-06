@@ -37,14 +37,14 @@ use crate::workflows::actions::{
     CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
     CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckTranscription, CallDesktopCheck,
     CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage, CallSdkCheck,
-    CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
+    CallTestMacroBoxVm, CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
     cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
     check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
     code_check_analytics_proxy, code_check_conventions, code_check_infra, code_check_transcription,
     desktop_check, observability_aws, observability_cluster, observability_image, runners,
-    sdk_check, steps, test_macrod_update,
+    sdk_check, steps, test_macro_box_vm, test_macrod_update,
 };
 
 #[cfg(test)]
@@ -221,6 +221,13 @@ const CALLS: &[Call] = &[
         name: "Observability cluster",
         workflow: || CallObservabilityCluster::new().job().inherit_secrets(),
         paths: Some(observability_cluster::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "macro-box-vm",
+        name: "Macro box VM tests",
+        workflow: || CallTestMacroBoxVm::new().job(),
+        paths: Some(test_macro_box_vm::PATHS),
         gating: true,
     },
     Call {

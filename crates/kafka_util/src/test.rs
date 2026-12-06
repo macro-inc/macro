@@ -384,3 +384,107 @@ fn a_record_hands_on_its_producers_trace_context_and_drops_a_malformed_one() {
     let _attached = ambient.attach();
     assert!(record_trace_context(&record(traceparent("not-a-trace"))).is_none());
 }
+
+#[test]
+fn a_partition_with_nothing_since_the_time_starts_at_its_looked_up_end() {
+    let mut starts = TopicPartitionList::new();
+    let mut ends = TopicPartitionList::new();
+    for (partition, start, end) in [
+        (0, Offset::Offset(3), Offset::Offset(7)),
+        // Nothing published since the time.
+        (1, Offset::End, Offset::Offset(5)),
+    ] {
+        starts
+            .add_partition_offset("since-test", partition, start)
+            .expect("start");
+        ends.add_partition_offset("since-test", partition, end)
+            .expect("end");
+    }
+
+    let ranges = partition_ranges(&starts, &ends).expect("ranges");
+
+    let range = |partition, start, end| PartitionRange {
+        topic: "since-test".to_owned(),
+        partition,
+        start,
+        end,
+    };
+    assert_eq!(ranges, vec![range(0, 3, 7), range(1, 5, 5)]);
+    let assignment = range_assignment(&ranges).expect("assignment");
+    assert_eq!(
+        assignment
+            .find_partition("since-test", 1)
+            .map(|partition| partition.offset()),
+        Some(Offset::Offset(5)),
+        "never a symbolic end, resolved after records were published"
+    );
+}
+
+#[tokio::test]
+async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
+    use rdkafka::producer::FutureProducer;
+
+    let cluster = MockCluster::new(1).expect("mock broker");
+    cluster.create_topic("since-test", 2, 1).expect("topic");
+    let producer: FutureProducer = ClientConfig::new()
+        .set("bootstrap.servers", cluster.bootstrap_servers())
+        .create()
+        .expect("producer");
+    let publish = |payload: &'static str| {
+        producer.send(
+            FutureRecord::to("since-test")
+                .partition(0)
+                .key("key")
+                .payload(payload),
+            Duration::from_secs(5),
+        )
+    };
+    let consumer = || KafkaEventConsumer::<Ungrouped> {
+        consumer: ConsumerTransport(Either::Left(
+            ungrouped_config(&cluster.bootstrap_servers())
+                .create_with_context(StatisticsContext {
+                    inner: DefaultConsumerContext,
+                    observer: None,
+                    offset_resets: statistics::offset_resets_counter(),
+                })
+                .expect("consumer"),
+        )),
+        marker: PhantomData,
+    };
+    publish("first").await.expect("publish");
+    publish("second").await.expect("publish");
+
+    // The mock broker has no lookup by time and answers "nothing since" for
+    // every partition, so each starts at its end offset.
+    let since = consumer();
+    let ranges = since
+        .assign_topics_since(&["since-test"], 0, Duration::from_secs(5))
+        .expect("assignment");
+    let ends: Vec<_> = ranges
+        .iter()
+        .map(|range| (range.partition, range.start, range.end))
+        .collect();
+    assert_eq!(ends, vec![(0, 2, 2), (1, 0, 0)]);
+    publish("third").await.expect("publish");
+    let message = tokio::time::timeout(Duration::from_secs(10), since.recv())
+        .await
+        .expect("receive deadline")
+        .expect("message");
+    assert_eq!(message.payload(), Some(b"third".as_slice()));
+    drop(message);
+
+    // A restart resumes where the last run left off.
+    let restarted = consumer();
+    restarted
+        .assign_topics_at(
+            &["since-test"],
+            |_, partition| (partition == 0).then_some(1),
+            Duration::from_secs(5),
+        )
+        .expect("assignment");
+    let message = tokio::time::timeout(Duration::from_secs(10), restarted.recv())
+        .await
+        .expect("receive deadline")
+        .expect("message");
+    assert_eq!(message.payload(), Some(b"second".as_slice()));
+}

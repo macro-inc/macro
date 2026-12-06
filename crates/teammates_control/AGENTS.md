@@ -15,7 +15,8 @@ Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
   other area `Unbuilt` (`notYet`) until `with_<area>` sets it; the exhaustive
   dispatch and the `teammates.admin` span. A command runs only once its
   `requested` row is in `teammates_admin_audit` (`outbound/pg_audit.rs`,
-  insert only); a `finished` row follows. `Actor` (`domain/audit.rs`) is a
+  insert only), with its reason and `dry_run` (`AdminCommand::dry_run`); a
+  `finished` row follows. `Actor` (`domain/audit.rs`) is a
   GitHub run or an operator, never a name.
 - `src/inbound/admin_router.rs`: the route over any `AdminCommands`, its
   status per `AdminError`, and `AdminApi`; `src/wire.rs`: the headers the CLI
@@ -42,3 +43,8 @@ Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
   the typed id (`confirm`). The handler checks both, not the CLI.
 - Outcomes and errors carry ids, versions and counts only, never request
   content such as a presigned URL.
+- `mail` runs in email_service, which holds the provider key:
+  `outbound/mail.rs` forwards it to `POST /internal/admin/mail` with the
+  internal key and maps its `MailAdminRefusal` to `AdminError`. Its types are
+  `agent_mailbox`'s, re-exported. A release's target is never recorded: an
+  agent's user id is an email.

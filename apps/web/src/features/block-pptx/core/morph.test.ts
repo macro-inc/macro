@@ -196,6 +196,8 @@ describe('text units', () => {
         top: paragraph * 20,
         baseline: paragraph * 20 + 16,
         bottom: paragraph * 20 + 20,
+        textTop: paragraph * 20,
+        textBottom: paragraph * 20 + 20,
         stops: [...text, ''].map((_, index) => ({ index, x: index * 10 })),
       })),
     };
