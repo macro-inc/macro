@@ -93,8 +93,11 @@ pub trait RefreshLock: Send + Sync {
     async fn acquire(&self, id: &ConnectionId) -> Result<Box<dyn Send>>;
 }
 
-/// Turns a Macro user token into the user it names. Used by the edge only.
-pub trait UserTokens: Send + Sync {
+/// Verifies a Macro login token (the JWT Macro's auth issues to a signed-in
+/// user or to an agent acting for one) and returns the Macro user it names.
+/// This is Macro's own auth, not a credential for anyone's app. Used by the
+/// edge only.
+pub trait MacroTokens: Send + Sync {
     fn verify(&self, bearer: &str) -> Result<MacroUserId>;
 }
 
