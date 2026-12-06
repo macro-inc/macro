@@ -63,6 +63,15 @@ CLIPPY_ALLOW = {"sync_service": ["collapsible_if", "unnecessary_map_or"]}
 # edge to any other missing crate fails the generator.
 CLIPPY_UNRESOLVED = {"notification": {"docs": "aquamarine"}}
 
+# Packages Bazel can't build, incompatible in every profile so `//...` skips
+# them. Neither is in the local stack; `cargo clippy` still covers them.
+BAZEL_UNSUPPORTED = {
+    # Its build script writes OUT_DIR/host/mod.rs with `#[path = "<absolute
+    # OUT_DIR>/engine/mod.rs"]`. Under Bazel the build script and rustc run in
+    # different sandboxes, so that path is gone when rustc reads it.
+    "cache-diff-fuzz",
+}
+
 # Tests nextest's default profile leaves out (.config/nextest.toml
 # default-filter): they need the mail and connector emulators and run in their
 # own profiles. Here they are `manual`, so `bazel test //...` skips them too.
@@ -78,12 +87,23 @@ E2E_TESTS = {"email_e2e": "all", "connectors_e2e": "integration"}
 # tagged, and one tagged target didn't need it.
 SQLX_TEST = re.compile(r"\bsqlx::test\b")
 
+# Library tests that connect to Redis on 127.0.0.1:6379 (testdb.sh's Redis, as
+# in CI) and have no #[sqlx::test]: tagged `redis`, filtered like `postgres`.
+# Found with a full `bazel test //...` with no services running.
+REDIS_TESTS = {"macro_cache_client", "macro_sha_count_client", "rate_limit"}
+
 # Files a first-party build script reads (cwd = its package dir) that the include
 # scan can't see, as repository paths.
 BUILD_SCRIPT_DATA = {
     "cache-schema": ["static_assets/schema.graphql"],
     "macro_db_migrator": ["crates/macro_db_client/migrations"],
     "agent_git": ["packages/starter-agent"],
+    # Copies the desktop app's cache engine module into OUT_DIR and checks which
+    # hooks cache-turso's storage has.
+    "cache-diff-fuzz": [
+        "apps/web/tauri/graphql_cache_plugin/src",
+        "crates/client/cache-turso/src/storage.rs",
+    ],
     # code_mode_assets' build script runs `bun packages/code-mode-sdk/scripts/generate.ts`
     # (GENERATOR_INPUTS in its build.rs). Bun resolves the sandbox's symlinked
     # sources to the checkout and reads the checkout's node_modules from there:
@@ -734,8 +754,12 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
         return sorted_labels(labels), dict(sorted(aliases.items()))
 
     features = per_profile(lambda p: sorted(feats[p].get(pkg.key, set())))
-    compat = None if local else Raw("NOT_IN_LOCAL_STACK")
-    if not local:
+    if pkg.name in BAZEL_UNSUPPORTED:
+        compat = ["@platforms//:incompatible"]
+    elif local:
+        compat = None
+    else:
+        compat = Raw("NOT_IN_LOCAL_STACK")
         loads.add("NOT_IN_LOCAL_STACK")
 
     # rules_rust sets the other CARGO_PKG_* variables cargo sets (from version);
@@ -892,7 +916,8 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             env=Raw("TEST_ENV"),
             rustc_env=Raw("_RUSTC_ENV | TEST_RUSTC_ENV" if postgres_tests[pkg.key][0] else "_RUSTC_ENV"),
             tags=(["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else [])
-            + (["postgres"] if postgres_tests[pkg.key][0] else []) or None,
+            + (["postgres"] if postgres_tests[pkg.key][0] else [])
+            + (["redis"] if pkg.name in REDIS_TESTS else []) or None,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
     # Cargo sets CARGO_BIN_EXE_<bin> when compiling integration tests and builds

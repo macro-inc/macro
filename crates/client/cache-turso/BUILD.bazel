@@ -677,3 +677,12 @@ rust_test(
     rustc_env = _RUSTC_ENV,
     target_compatible_with = TEST_PROFILE_ONLY,
 )
+
+exports_files(
+    srcs = [
+        "src/storage.rs",
+    ],
+    visibility = [
+        "//visibility:public",
+    ],
+)

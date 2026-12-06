@@ -42,6 +42,7 @@ def rust_root_files():
         "tooling/just/rust.just",
     ], visibility = ["//visibility:public"])
     native.filegroup(name = "files__github_workflows", srcs = native.glob([".github/workflows/**"]), visibility = ["//visibility:public"])
+    native.filegroup(name = "files_apps_web_tauri_graphql_cache_plugin_src", srcs = native.glob(["apps/web/tauri/graphql_cache_plugin/src/**"]), visibility = ["//visibility:public"])
     native.filegroup(name = "files_packages_code_mode_sdk_scripts", srcs = native.glob(["packages/code-mode-sdk/scripts/**"]), visibility = ["//visibility:public"])
     native.filegroup(name = "files_packages_code_mode_sdk_src", srcs = native.glob(["packages/code-mode-sdk/src/**"]), visibility = ["//visibility:public"])
     native.filegroup(name = "files_packages_sdk_docs_pages", srcs = native.glob(["packages/sdk-docs/pages/**"]), visibility = ["//visibility:public"])
