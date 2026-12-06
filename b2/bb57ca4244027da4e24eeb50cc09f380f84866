@@ -1,0 +1,24 @@
+crates/connect_accounts/Cargo.toml
+  s_fa942fa452ccd8::t_af0ce30249648c 44
+crates/connect_accounts/src/domain/models.rs
+  s_fa942fa452ccd8::t_95caa3ad7ce70a 5,137-139
+  s_fa942fa452ccd8::t_af0ce30249648c 4,6-7,133-136,140-142,162-165
+Cargo.lock
+  s_fa942fa452ccd8::t_24e44bbe06535c 5517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b2bb57ca4244027da4e24eeb50cc09f380f84866",
+  "prompts": {},
+  "sessions": {
+    "s_fa942fa452ccd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5353c1b7-25cf-4cbe-970f-ea06ac287132",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
