@@ -897,6 +897,7 @@ fn box_whisker(
         text: cats.iter().cloned().map(Some).collect(),
         nums: vec![None; cats.len()],
         format: None,
+        point_formats: Vec::new(),
         numeric: false,
         outer: Vec::new(),
     };
@@ -976,6 +977,7 @@ fn box_whisker(
                 text: medians.iter().map(|m| m.map(|m| m.to_string())).collect(),
                 nums: medians,
                 format: None,
+                point_formats: Vec::new(),
                 numeric: true,
                 outer: Vec::new(),
             }),
