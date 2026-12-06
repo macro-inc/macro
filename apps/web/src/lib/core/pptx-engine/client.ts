@@ -30,6 +30,7 @@ import type {
   EditResult,
   EntryChange,
   FindOptions,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -546,4 +547,49 @@ export async function findText(
   return (
     await request({ kind: 'findText', docKey, query, options }, 'matches')
   ).matches;
+}
+
+/**
+ * Registers a font file (TTF, OTF, TTC, WOFF or WOFF2) for every open and
+ * later presentation; resolves to the faces it added (0 when unreadable or
+ * past the worker's budget). `key` names the file (its URL): one already
+ * registered under it answers with its faces and is not added again. The
+ * bytes are transferred to the worker.
+ */
+export async function registerFont(
+  bytes: ArrayBuffer,
+  key: string
+): Promise<number> {
+  return (
+    await request(
+      { kind: 'registerFont', docKey: '', bytes, key },
+      'fontRegistered',
+      [bytes]
+    )
+  ).faces;
+}
+
+/** The Latin font families a presentation's text names, most used first. */
+export async function getFontFamilies(docKey: string): Promise<string[]> {
+  return (await request({ kind: 'fontFamilies', docKey }, 'families')).families;
+}
+
+/** How each of `families` is drawn in a presentation (its embedded fonts included). */
+export async function getFontResolution(
+  docKey: string,
+  families: string[]
+): Promise<FontResolution[]> {
+  return (
+    await request(
+      { kind: 'fontResolution', docKey, families },
+      'fontResolution'
+    )
+  ).fonts;
+}
+
+/** The families the engine draws `family` with when it isn't registered, best first. */
+export async function getFontSubstitutes(family: string): Promise<string[]> {
+  return (
+    await request({ kind: 'fontSubstitutes', docKey: '', family }, 'families')
+  ).families;
 }

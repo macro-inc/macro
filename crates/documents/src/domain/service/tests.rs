@@ -4535,3 +4535,38 @@ async fn a_word_pdf_is_rendered_from_the_room_its_edits_live_in() {
         }
     }
 }
+
+#[tokio::test]
+async fn live_word_blocks_are_the_rooms_paragraphs_with_their_ids() {
+    for (flag, room) in [(true, true), (true, false), (false, true)] {
+        let mut repo = make_mock_repo();
+        repo.expect_get_basic_document().returning(|_| {
+            let mut document = task_document_context("doc-1");
+            document.file_type = Some("docx".to_string());
+            Box::pin(std::future::ready(Ok(document)))
+        });
+        let mut sync = crate::domain::ports::sync::MockDocumentSyncPort::new();
+        sync.expect_current_state()
+            .times(usize::from(flag))
+            .returning(move |_| {
+                Box::pin(std::future::ready(Ok(
+                    room.then(|| EDITED_WORD_ROOM.to_vec())
+                )))
+            });
+        let service =
+            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
+
+        let blocks = service.live_word_blocks("doc-1").await.unwrap();
+
+        if flag && room {
+            let blocks = blocks.unwrap().blocks;
+            let added = blocks
+                .iter()
+                .find(|block| block.id == "fixture-added")
+                .expect("the second peer's paragraph");
+            assert_eq!(added.text, "A paragraph added in Macro.");
+        } else {
+            assert_eq!(blocks, None);
+        }
+    }
+}

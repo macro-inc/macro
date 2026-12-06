@@ -261,6 +261,28 @@ pub(crate) fn editable_plot(doc: &XmlDoc) -> Result<NodeId> {
     Ok(plot)
 }
 
+/// The plot area of a chart whose series' cells the Edit Data grid can bind:
+/// any plot types, any number of plots, every series with cached values.
+pub(crate) fn bindable_area(doc: &XmlDoc) -> Result<NodeId> {
+    let area = plot_area(doc)?;
+    let series = all_series(doc, area);
+    if series.is_empty() {
+        return Err(Error::InvalidEdit("the chart has no series".into()));
+    }
+    for (i, &s) in series.iter().enumerate() {
+        let values = ["val", "yVal"]
+            .iter()
+            .find_map(|tag| doc.child(s, Ns::C, tag))
+            .is_some_and(|v| has_cache(doc, v));
+        if !values {
+            return Err(Error::InvalidEdit(format!(
+                "series {i} of the chart has no cached data"
+            )));
+        }
+    }
+    Ok(area)
+}
+
 /// Whether `setChartData` and `setChartType` can rewrite a chart part.
 pub(crate) fn is_editable(doc: &XmlDoc) -> bool {
     editable_plot(doc).is_ok()
@@ -444,8 +466,8 @@ pub(crate) fn set_data(
     let part = chart_part(pres, slide_part, shape)?;
     let sheet_name = {
         let doc = pres.xml(&part)?;
-        let plot = editable_plot(doc.as_ref())?;
-        chart_cells::data_sheet(doc.as_ref(), plot)
+        editable_plot(doc.as_ref())?;
+        chart_cells::data_sheet(doc.as_ref(), plot_area(doc.as_ref())?)
     };
     // A chart whose formulas name its workbook's cells edits those cells in
     // place, and its caches follow them.
@@ -500,8 +522,7 @@ pub(crate) fn set_cells(
     let part = chart_part(pres, slide_part, shape)?;
     let sheet_name = {
         let doc = pres.xml(&part)?;
-        let plot = editable_plot(doc.as_ref())?;
-        chart_cells::data_sheet(doc.as_ref(), plot)
+        chart_cells::data_sheet(doc.as_ref(), bindable_area(doc.as_ref())?)
     }
     .ok_or_else(|| Error::InvalidEdit("the chart's data is not in its workbook's cells".into()))?;
     let book = workbook_part(pres, &part)?
@@ -509,21 +530,22 @@ pub(crate) fn set_cells(
     let bytes = pres.pkg.read(&book)?.into_owned();
     let mut sheet = Sheet::open(&bytes, &sheet_name)?;
     let doc = pres.xml_mut(&part)?;
-    let plot = editable_plot(doc)?;
-    chart_cells::set_cells(doc, plot, &mut sheet, &sheet_name, cells, ranges)?;
+    let area = bindable_area(doc)?;
+    chart_cells::set_cells(doc, area, &mut sheet, &sheet_name, cells, ranges)?;
     pres.pkg.write(&book, sheet.save()?, None);
     Ok(())
 }
 
-/// Where an editable chart's data lives in its embedded workbook (for the
-/// outline), when its formulas name one sheet's rows or columns.
+/// Where a chart's data lives in its embedded workbook (for the outline),
+/// when its formulas name one sheet's rows or columns: any chart type,
+/// combinations included.
 pub(crate) fn data_source(
     pres: &mut Presentation,
     part: &str,
     doc: &XmlDoc,
 ) -> Option<crate::inspect::ChartDataSource> {
-    let plot = editable_plot(doc).ok()?;
-    let (sheet, ranges) = chart_cells::data_ranges(doc, plot)?;
+    let area = bindable_area(doc).ok()?;
+    let (sheet, ranges) = chart_cells::data_ranges(doc, area)?;
     let workbook = workbook_part(pres, part).ok()??;
     Some(crate::inspect::ChartDataSource {
         workbook,
