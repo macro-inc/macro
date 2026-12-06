@@ -343,7 +343,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                       propertyMap().get(col.defId) ?? buildStubProperty(col)
                     }
                     onFilterByUser={
-                      col.id === 'assignees'
+                      col.id === 'assignees' || col.id === 'agent'
                         ? props.onFilterByAssignee
                         : undefined
                     }

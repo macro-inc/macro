@@ -1,4 +1,5 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
@@ -23,6 +24,7 @@ export const EMPTY_GROUP_PROPERTY_IDS: Partial<Record<TaskGroupBy, string>> = {
   priority: SYSTEM_PROPERTY_IDS.PRIORITY,
   project: SYSTEM_PROPERTY_IDS.PROJECT,
   assignee: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  agent: SYSTEM_PROPERTY_IDS.AGENT,
   date: SYSTEM_PROPERTY_IDS.DUE_DATE,
   due_date: SYSTEM_PROPERTY_IDS.DUE_DATE,
   start_date: SYSTEM_PROPERTY_IDS.START_DATE,
@@ -62,7 +64,8 @@ export function TaskGroupHeader(props: {
   const isWide = useListLayout()?.isWide ?? (() => true);
   const alignWithRows = () => isWide() && !isMobile();
   const agent = usePropertyUserDisplay(() =>
-    props.groupBy === 'assignee' && isBotPrincipalId(props.row.groupId)
+    (props.groupBy === 'assignee' || props.groupBy === 'agent') &&
+    isBotPrincipalId(props.row.groupId)
       ? props.row.groupId
       : ''
   );
@@ -76,7 +79,10 @@ export function TaskGroupHeader(props: {
     unnamedProjectId() ? 'INITIATIVE' : undefined
   );
   const label = createMemo(() => {
-    if (!props.row.groupId) return props.row.label || 'Not set';
+    if (!props.row.groupId) {
+      if (props.groupBy === 'agent') return t('viewMenus.noAgent');
+      return props.row.label || 'Not set';
+    }
 
     if (props.groupBy === 'status' || props.groupBy === 'priority') {
       return getPropertyOptionLabel(props.row.groupId) ?? props.row.label;
@@ -84,6 +90,10 @@ export function TaskGroupHeader(props: {
 
     if (props.groupBy === 'project') {
       return unnamedProjectId() ? project.name() : props.row.label;
+    }
+
+    if (props.groupBy === 'agent') {
+      return agent.name() || props.row.label;
     }
 
     if (props.groupBy === 'assignee') {
@@ -185,7 +195,12 @@ export function TaskGroupHeader(props: {
                         class="min-h-4 min-w-4 shrink-0"
                       />
                     </Match>
-                    <Match when={props.groupBy === 'assignee'}>
+                    <Match
+                      when={
+                        props.groupBy === 'assignee' ||
+                        props.groupBy === 'agent'
+                      }
+                    >
                       <UserIcon
                         id={props.row.groupId}
                         size="sm"

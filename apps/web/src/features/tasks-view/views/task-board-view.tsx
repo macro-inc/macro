@@ -181,7 +181,8 @@ export function TaskBoardView(props: {
                 }
                 iconOnly={iconOnly}
                 onFilterByUser={
-                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES
+                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
+                  id === SYSTEM_PROPERTY_IDS.AGENT
                     ? filterByAssignee
                     : undefined
                 }
@@ -244,6 +245,7 @@ export function TaskBoardView(props: {
         <TaskTimerCount taskId={task().id} />
         <div data-kanban-no-drag class="flex shrink-0 items-center">
           {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.AGENT, true)}
         </div>
       </TaskBoard.CardHeader>
       <TaskBoard.CardFields>
@@ -316,7 +318,9 @@ export function TaskBoardView(props: {
                   <TaskBoard.HiddenColumns
                     count={props.data.hiddenColumnCount()}
                     partial={
-                      grouping() === 'assignee' || grouping() === 'project'
+                      grouping() === 'assignee' ||
+                      grouping() === 'agent' ||
+                      grouping() === 'project'
                     }
                     onReveal={revealHiddenColumns}
                   />
@@ -485,7 +489,10 @@ function TaskBoardColumnHeader(props: {
         </Suspense>
       </span>
       <Show
-        when={props.grouping === 'assignee' && props.column.id}
+        when={
+          (props.grouping === 'assignee' || props.grouping === 'agent') &&
+          props.column.id
+        }
         fallback={label()}
       >
         <Suspense fallback={label()}>

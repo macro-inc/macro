@@ -83,6 +83,7 @@ export const TASK_GROUP_OPTIONS: {
   { id: 'status', label: 'Status' },
   { id: 'priority', label: 'Priority' },
   { id: 'assignee', label: 'Assignee' },
+  { id: 'agent', label: 'Agent' },
   { id: 'project', label: 'Project' },
   { id: 'date', label: 'Date' },
   { id: 'due_date', label: 'Due date' },

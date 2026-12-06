@@ -6,6 +6,7 @@ import type { SortSelection } from '@app/features/soup';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
@@ -110,6 +111,14 @@ export function TaskListHeader(props: {
           area="assignees"
           class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
           narrowIcon={<UsersIcon class="size-4" />}
+        />
+      </Show>
+      <Show when={props.columns.includes('agent')}>
+        <SortableHeader
+          label="Agent"
+          area="agent"
+          class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
+          narrowIcon={<SparkleIcon class="size-4" />}
         />
       </Show>
       <SortableHeader

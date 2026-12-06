@@ -2,6 +2,7 @@ import type { FacetSelection } from '@app/features/soup';
 import { TZDate } from '@date-fns/tz';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
 import {
+  getTaskAgentId,
   getTaskDueDate,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
@@ -40,6 +41,7 @@ const BOARD_PROPERTY_IDS = {
   status: SYSTEM_PROPERTY_IDS.STATUS,
   priority: SYSTEM_PROPERTY_IDS.PRIORITY,
   assignee: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  agent: SYSTEM_PROPERTY_IDS.AGENT,
   project: SYSTEM_PROPERTY_IDS.PROJECT,
   due_date: SYSTEM_PROPERTY_IDS.DUE_DATE,
 };
@@ -64,17 +66,21 @@ export function toBoardTask(
       : undefined,
     statusId: getTaskStatusOptionId(task),
     priorityId: getTaskPriorityOptionId(task),
-    // Include both people and agent assignees. Their original reference types are retained on writes.
+    // Every assignee reference, whatever its type; writes keep the original types.
     assigneeIds: getTaskReferencedEntityIds(
       task,
       SYSTEM_PROPERTY_IDS.ASSIGNEES
     ),
+    agentId: getTaskAgentId(task),
     projectIds: getTaskReferencedEntityIds(task, SYSTEM_PROPERTY_IDS.PROJECT),
   };
 }
 
+/** Agents are picked in the Assignee filter, so both groupings read its facet. */
 export function taskBoardFacetId(grouping: TaskBoardGrouping): string {
-  return grouping === 'assignee' ? 'assignees' : grouping;
+  return grouping === 'assignee' || grouping === 'agent'
+    ? 'assignees'
+    : grouping;
 }
 
 function allowedBoardColumns(
@@ -84,6 +90,14 @@ function allowedBoardColumns(
   const facetId = taskBoardFacetId(grouping);
   const selected = facets[facetId] ?? [];
   const columnIds = selected.flatMap((id) => {
+    if (grouping === 'agent') {
+      // Only picked agents narrow the Agent columns; people filter Assignees.
+      const option = getTaskFacetOption(facetId, id, EMPTY_TASK_FACET_CONTEXT);
+      return option?.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
+        ? [id]
+        : [];
+    }
+
     if (id === '' || grouping === 'project') {
       return [id];
     }
@@ -95,6 +109,9 @@ function allowedBoardColumns(
     }
 
     if (grouping === 'assignee') {
+      if (option.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.ASSIGNEES) {
+        return [];
+      }
       return [option.propertyEntityId ?? id];
     }
 
@@ -158,6 +175,7 @@ export function taskBoardColumns(
     status: TASK_STATUS_OPTIONS,
     priority: TASK_PRIORITY_OPTIONS,
     assignee: [],
+    agent: [],
     project: [],
     due_date: [
       { value: 'no_due_date', label: 'No due date' },
@@ -178,6 +196,7 @@ export function taskBoardColumns(
         status: 'No status',
         priority: 'No priority',
         assignee: 'Unassigned',
+        agent: 'No agent',
         project: 'No Project',
         due_date: 'No due date',
       }[grouping]
@@ -322,6 +341,16 @@ export function taskBoardMoveValue(
       valueType: 'ENTITY',
       refs: move.toLane
         ? [{ entity_id: move.toLane, entity_type: 'INITIATIVE' }]
+        : null,
+    };
+  }
+
+  // A task has one agent: the destination replaces it.
+  if (grouping === 'agent') {
+    return {
+      valueType: 'ENTITY',
+      refs: move.toLane
+        ? [{ entity_id: move.toLane, entity_type: 'USER' }]
         : null,
     };
   }

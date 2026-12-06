@@ -62,7 +62,8 @@ export function TaskBoardColumnIcon(props: {
       <Match
         when={
           props.id &&
-          props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
+          (props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
+            props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT)
         }
       >
         <UserIcon
@@ -99,7 +100,8 @@ export function TaskBoardProperty(props: {
     >
       {(shown) => {
         const isAssignee = () =>
-          shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES;
+          shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
+          shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT;
         const isProject = () =>
           shown().propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT;
         const isDate = () => shown().valueType === 'DATE';

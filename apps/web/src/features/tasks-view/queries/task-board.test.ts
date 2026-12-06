@@ -188,6 +188,49 @@ describe('board query projection', () => {
       }).map((column) => column.id)
     ).toEqual(['bob']);
   });
+
+  it('groups by agent and narrows its columns only by agents picked in the Assignee filter', () => {
+    const planner = 'bot|00000000-0000-0000-0000-000000000101';
+    const reviewer = 'bot|00000000-0000-0000-0000-000000000102';
+    const withAgent = (id: string, agent: string) =>
+      createSoupEntityRow(
+        boardEntity(id, [
+          boardProperty(SYSTEM_PROPERTY_IDS.ASSIGNEES, {
+            type: 'EntityReference',
+            value: [{ entity_id: 'alice', entity_type: 'USER' }],
+          }),
+          boardProperty(SYSTEM_PROPERTY_IDS.AGENT, {
+            type: 'EntityReference',
+            value: [{ entity_id: agent, entity_type: 'USER' }],
+          }),
+        ])
+      );
+    const columns = taskBoardColumns(
+      [
+        withAgent('planned', planner),
+        withAgent('reviewed', reviewer),
+        createSoupEntityRow(boardEntity('manual')),
+      ],
+      'agent',
+      true
+    );
+
+    expect(
+      columns.map((column) => [column.id, column.tasks.map((t) => t.id)])
+    ).toEqual([
+      ['', ['manual']],
+      [planner, ['planned']],
+      [reviewer, ['reviewed']],
+    ]);
+    expect(
+      filterTaskBoardColumns(columns, 'agent', {
+        assignees: ['alice', planner],
+      }).map((column) => column.id)
+    ).toEqual([planner]);
+    expect(
+      filterTaskBoardColumns(columns, 'agent', { assignees: ['alice'] })
+    ).toHaveLength(3);
+  });
 });
 
 describe('board property writes', () => {
@@ -215,6 +258,32 @@ describe('board property writes', () => {
         { entity_id: 'bob', entity_type: 'USER' },
       ],
     });
+  });
+
+  it('replaces the agent when a card moves between agent columns', () => {
+    const task = boardEntity('task', [
+      boardProperty(SYSTEM_PROPERTY_IDS.AGENT, {
+        type: 'EntityReference',
+        value: [{ entity_id: 'bot|planner', entity_type: 'USER' }],
+      }),
+    ]);
+    expect(
+      taskBoardMoveValue(task, 'agent', {
+        id: 'task',
+        fromLane: 'bot|planner',
+        toLane: 'bot|reviewer',
+      })
+    ).toEqual({
+      valueType: 'ENTITY',
+      refs: [{ entity_id: 'bot|reviewer', entity_type: 'USER' }],
+    });
+    expect(
+      taskBoardMoveValue(task, 'agent', {
+        id: 'task',
+        fromLane: 'bot|planner',
+        toLane: '',
+      })
+    ).toEqual({ valueType: 'ENTITY', refs: null });
   });
 });
 
