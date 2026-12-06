@@ -1,6 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
 const FIXTURE = '/src/features/block-md/browser-test/wide-mode.html';
+const INSERT_BAR_ENABLED =
+  process.env.VITE_ENABLE_DOCUMENT_INSERT_BAR !== 'false';
 const DOCUMENT_ID = 'wide-mode-fixture';
 const POSTED_AT = '2026-11-12T16:05:00.000Z';
 const ROOT_ID = '00000000-0000-7000-8000-00000000d001';
@@ -46,6 +48,10 @@ const THREAD_STATE = {
   updated_at: POSTED_AT,
 };
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /**
  * Answers the document's Discussion with one unanchored thread and a reply.
  * Every other request outside the test's dev server gets a 404, so no hosted
@@ -81,7 +87,9 @@ async function answerDiscussion(page: Page, baseURL: string | undefined) {
       url.origin === devServer &&
       !url.pathname.startsWith('/__macro_dev/')
     ) {
-      await route.continue();
+      // Fetch fixture modules in the runner so network-interface changes on
+      // shared hosts cannot interrupt the browser's module graph.
+      await route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) });
     } else {
       await route.fulfill({ status: 404, json: {} });
     }
@@ -268,4 +276,167 @@ test('phones offer no wide mode', async ({ page, isMobile }) => {
   await expect(
     page.getByRole('button', { name: 'Turn on wide mode' })
   ).toHaveCount(0);
+});
+
+test.describe('document insert bar', () => {
+  test.skip(!INSERT_BAR_ENABLED, 'Insert bar disabled');
+
+  test.beforeEach(async ({ page, baseURL }) => {
+    await answerDiscussion(page, baseURL);
+  });
+
+  test('uses the existing editor actions and selection', async ({
+    page,
+    isMobile,
+  }, testInfo) => {
+    test.skip(isMobile, 'Desktop insert bar');
+    await openDocument(page, '?theme=dark');
+    const editor = page.getByRole('textbox', { name: 'Document content' });
+    const bar = page.getByRole('toolbar', { name: 'Insert into document' });
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await expect(bar).toBeVisible();
+
+    const box = await bar.boundingBox();
+    const column = await editor.boundingBox();
+    expect(
+      box &&
+        column &&
+        Math.abs(box.x + box.width / 2 - column.x - column.width / 2)
+    ).toBeLessThan(1);
+    expect(box && page.viewportSize()!.height - box.y - box.height).toBeCloseTo(
+      16,
+      0
+    );
+    await page.screenshot({ path: testInfo.outputPath('insert-bar-dark.png') });
+
+    // No caret yet: create a new checklist after the existing final list.
+    await bar.getByRole('button', { name: 'Checklist' }).focus();
+    await page.keyboard.press('Enter');
+    const checklist = editor.getByRole('checkbox');
+    await expect(checklist).toHaveCount(1);
+    await expect(
+      editor.getByText('Move the remaining planning notes')
+    ).toBeVisible();
+    await editor.press('ControlOrMeta+z');
+    await expect(checklist).toHaveCount(0);
+    await editor.press('ControlOrMeta+Shift+z');
+    await expect(checklist).toHaveCount(1);
+
+    const firstParagraph = editor.getByText('These notes came over');
+    await firstParagraph.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await expect(
+      page.getByRole('button', { name: 'Copy link to snippet' })
+    ).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.keyboard.press('ArrowLeft');
+
+    await bar.getByRole('button', { name: 'Text style' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(bar).toBeHidden();
+    await expect(
+      page.getByRole('menuitem', { name: 'Normal Text' })
+    ).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: 'Heading 1' })
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      editor.getByRole('heading', { name: /These notes came over/ })
+    ).toBeVisible();
+
+    await bar.getByRole('button', { name: 'Table' }).click();
+    await expect(page.getByText('3 × 3')).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(editor.getByRole('table')).toHaveCount(2);
+    await expect(
+      editor.getByRole('table').filter({ hasNotText: 'Area' }).getByRole('row')
+    ).toHaveCount(4);
+
+    const fileChooser = page.waitForEvent('filechooser');
+    await bar.getByRole('button', { name: 'Image' }).click();
+    expect(
+      await (await fileChooser).element().getAttribute('accept')
+    ).toContain('image/*');
+
+    await bar.getByRole('button', { name: 'Mention' }).click();
+    await expect(editor.getByText('@', { exact: true })).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(bar).toBeVisible();
+
+    const decorators = editor.locator('[data-lexical-decorator]');
+    const initialDecoratorCount = await decorators.count();
+    await firstParagraph.click();
+    await bar.getByRole('button', { name: 'More' }).click();
+    await expect(page.getByText('Normal Text', { exact: true })).toBeVisible();
+    await expect(page.getByText('Divider', { exact: true })).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.keyboard.type('divider');
+    await expect(page.getByText('Normal Text', { exact: true })).toBeHidden();
+    await expect(page.getByText('Divider', { exact: true })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(decorators).toHaveCount(initialDecoratorCount + 1);
+    await expect(bar).toBeVisible();
+  });
+
+  test('hides for the discussion composer, a narrow viewport, and read-only documents', async ({
+    page,
+    isMobile,
+  }, testInfo) => {
+    test.skip(isMobile, 'Desktop insert bar');
+    await page.setViewportSize({ width: 1280, height: 450 });
+    await openDocument(page, '?discussion');
+    const bar = page.getByRole('toolbar', { name: 'Insert into document' });
+    await expect(bar).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('insert-bar-light.png'),
+    });
+    const composer = page.locator(
+      '[data-entity-conversation] [data-input-layout]'
+    );
+    await composer.scrollIntoViewIfNeeded();
+    await expect(composer).toBeInViewport();
+    await expect(bar).toBeHidden();
+    await page
+      .getByRole('heading', { name: 'Roadmap' })
+      .scrollIntoViewIfNeeded();
+    await expect(bar).toBeVisible();
+
+    await page.setViewportSize({ width: 639, height: 450 });
+    await expect(bar).toBeHidden();
+    await page.setViewportSize({ width: 640, height: 450 });
+    await expect(bar).toBeVisible();
+
+    await openDocument(page, '?readOnly');
+    await expect(bar).toBeHidden();
+  });
+
+  test('stays hidden on touch devices', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'Touch insert bar exclusion');
+    await page.setViewportSize({ width: 850, height: 900 });
+    await openDocument(page);
+    await expect(
+      page.getByRole('toolbar', { name: 'Insert into document' })
+    ).toBeHidden();
+  });
+});
+
+test.describe('document insert bar flag off', () => {
+  test.skip(({ isMobile }) => INSERT_BAR_ENABLED || isMobile);
+
+  test('stays hidden', async ({ page, baseURL }) => {
+    await answerDiscussion(page, baseURL);
+    await openDocument(page);
+    await expect(
+      page.getByRole('textbox', { name: 'Document content' })
+    ).toHaveAttribute('contenteditable', 'true');
+    await expect(
+      page.getByRole('toolbar', { name: 'Insert into document' })
+    ).toBeHidden();
+  });
 });

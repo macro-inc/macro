@@ -124,11 +124,11 @@ function Menu() {
 
 function Fixture() {
   const documentId = 'wide-mode-fixture';
+  const snapshot = ResultAsync.fromSafePromise(
+    markdownToLoroSnapshot(MARKDOWN)
+  ).andThen((value) => okAsync(value!));
   const doInitialSync = () =>
-    ResultAsync.fromSafePromise(markdownToLoroSnapshot(MARKDOWN)).andThen(
-      (snapshot) =>
-        okAsync({ snapshot: snapshot!, awareness: new Uint8Array() })
-    );
+    snapshot.map((value) => ({ snapshot: value, awareness: new Uint8Array() }));
 
   return (
     <MarkdownDocument
@@ -136,9 +136,16 @@ function Fixture() {
       kind="document"
       documentSource={{
         type: 'sync',
-        source: createNoopLiveSyncSource(documentId),
+        source: {
+          ...createNoopLiveSyncSource(documentId),
+          requestSnapshot: () => snapshot,
+        },
       }}
-      permissions={{ canComment: true, canEdit: true, isOwner: true }}
+      permissions={{
+        canComment: true,
+        canEdit: !PARAMS.has('readOnly'),
+        isOwner: !PARAMS.has('readOnly'),
+      }}
       persistedName="Quarterly planning notes"
       fallbackName={undefined}
     >
