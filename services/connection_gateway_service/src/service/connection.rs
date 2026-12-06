@@ -455,8 +455,8 @@ impl ConnectionManager {
             // here would keep its slot, its count and its forwarder until the
             // exit. A write that landed unconfirmed leaves a row naming this
             // instance with no socket behind it: sends relay to it until
-            // peers judge this instance dead, and a send that finds it then
-            // queues it for pruning.
+            // peers judge this instance dead, and a send that then judges it
+            // orphaned skips it and may queue it for pruning.
             self.close_socket(&connection_id);
             return Err(AddConnectionError::Persistence(error.into_rootcause()));
         }
