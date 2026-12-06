@@ -1,10 +1,12 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction, usePending } from '@app/observability/flow';
 import { UserIcon } from '@core/component/UserIcon';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CheckIcon from '@icon/system/regular/check.svg';
 import QuestionIcon from '@icon/system/regular/question-mark.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { useTeamAvailabilityQuery } from '@queries/calendar/team-availability';
+import { Button } from '@ui';
 import { createMemo, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -89,72 +91,73 @@ export function ComposerGuestRows(props: {
           return (
             <div
               role="listitem"
-              class="calendar-composer-guest-row group/guest relative flex min-h-8 items-center gap-2 rounded-lg px-1 not-touch:hover:bg-ink/6 focus-within:bg-ink/6"
-              data-removable={removable() ? '' : undefined}
+              class="group/guest flex min-h-8 items-center gap-2 rounded-lg px-1"
             >
-              <span class="size-6 shrink-0 rounded-full bg-ink/6">
+              <span class="size-6 shrink-0">
                 <UserIcon
                   id={composerGuestKey(guest)}
                   name={name()}
                   size="fill"
-                  class="bg-ink/6 text-ink"
                   suppressClick
                   showTooltip={false}
                 />
               </span>
-              <span class="calendar-composer-guest-name min-w-0 truncate text-sm">
-                {name()}
-              </span>
+              <span class="min-w-0 truncate text-sm">{name()}</span>
               <BusyIndicator busy={busyIds().has(composerGuestKey(guest))} />
               <Show when={organizer()}>
                 <span class="shrink-0 text-xs text-ink-extra-muted">
                   {t('calendar.organizer')}
                 </span>
               </Show>
-              <span class="min-w-8 flex-1" />
-              <Show when={model.isEdit() && response()}>
-                <span
-                  role="img"
-                  aria-label={t(RESPONSE_LABELS[response() ?? 'needs_action'])}
-                  class="shrink-0 px-2"
-                  classList={{
-                    'not-touch:group-hover/guest:opacity-0 group-focus-within/guest:opacity-0':
-                      removable(),
-                  }}
-                >
-                  <Show when={response() === 'accepted'}>
-                    <CheckIcon class="size-3.5 text-success" />
-                  </Show>
-                  <Show when={response() === 'declined'}>
-                    <CloseIcon class="size-3.5 text-failure" />
-                  </Show>
-                  <Show when={response() === 'tentative'}>
-                    <QuestionIcon class="size-3.5 text-warning" />
-                  </Show>
-                  <Show when={response() === 'needs_action'}>
-                    <QuestionIcon class="size-3.5 text-ink-muted" />
-                  </Show>
-                </span>
-              </Show>
-              <Show when={removable()}>
-                <button
-                  type="button"
-                  class="absolute inset-y-0 right-0 flex items-center rounded-r-lg bg-(--composer-title-surface,var(--color-menu)) px-2 opacity-0 not-touch:group-hover/guest:opacity-100 focus:opacity-100 group-focus-within/guest:opacity-100 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                  aria-label={t('calendar.removeGuest', { name: name() })}
-                  onClick={() => {
-                    const interaction = beginInteraction(
-                      'calendar.composer.guest.remove'
-                    );
-                    try {
-                      props.remove?.(guest);
-                    } finally {
-                      interaction.end();
-                    }
-                  }}
-                >
-                  <CloseIcon class="size-4" />
-                </button>
-              </Show>
+              <span class="min-w-4 flex-1" />
+              {/* Removing swaps the response mark for an X in the same spot. */}
+              <span class="relative grid size-6 shrink-0 place-items-center">
+                <Show when={model.isEdit() && response()}>
+                  <span
+                    role="img"
+                    aria-label={t(
+                      RESPONSE_LABELS[response() ?? 'needs_action']
+                    )}
+                    classList={{
+                      'not-touch:group-hover/guest:invisible not-touch:group-focus-within/guest:invisible':
+                        removable(),
+                    }}
+                  >
+                    <Show when={response() === 'accepted'}>
+                      <CheckIcon class="size-3.5 text-success" />
+                    </Show>
+                    <Show when={response() === 'declined'}>
+                      <CloseIcon class="size-3.5 text-failure" />
+                    </Show>
+                    <Show when={response() === 'tentative'}>
+                      <QuestionIcon class="size-3.5 text-warning" />
+                    </Show>
+                    <Show when={response() === 'needs_action'}>
+                      <QuestionIcon class="size-3.5 text-ink-muted" />
+                    </Show>
+                  </span>
+                </Show>
+                <Show when={removable() && !isTouchDevice()}>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    class="absolute inset-0 opacity-0 group-hover/guest:opacity-100 focus-visible:opacity-100"
+                    aria-label={t('calendar.removeGuest', { name: name() })}
+                    onClick={() => {
+                      const interaction = beginInteraction(
+                        'calendar.composer.guest.remove'
+                      );
+                      try {
+                        props.remove?.(guest);
+                      } finally {
+                        interaction.end();
+                      }
+                    }}
+                  >
+                    <CloseIcon class="size-3.5" />
+                  </Button>
+                </Show>
+              </span>
             </div>
           );
         }}

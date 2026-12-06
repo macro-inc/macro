@@ -2,7 +2,6 @@ import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
-import { createComposerGuestSelection } from '../../primitives/create-composer-guest-selection';
 import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
   type CreateCalendarEventFormControllerOptions,
@@ -979,32 +978,5 @@ it('does not open a disabled optional editor or discard its saved value', () => 
     expect(fields.remove('location')).toBe(false);
     expect(value()).toBe('Saved location');
     dispose();
-  });
-});
-
-describe('composer guest selection', () => {
-  it('keeps the organizer when unchecking everything and preserves selected guest metadata', () => {
-    createRoot((dispose) => {
-      const organizer = guest('host@example.com');
-      const attendee = guest('person@example.com');
-      const [selected, setSelected] = createSignal([attendee, organizer]);
-      const selection = createComposerGuestSelection({
-        options: () => [],
-        selected,
-        excluded: () => [],
-        organizerEmail: () => 'HOST@example.com',
-        onChange: setSelected,
-      });
-      selection.commit(new Set());
-      expect(selected()).toEqual([organizer]);
-      selection.commit(
-        new Set([
-          selection.selectedIds().values().next().value!,
-          'macro|person@example.com',
-        ])
-      );
-      expect(selected()).toEqual([organizer, attendee]);
-      dispose();
-    });
   });
 });

@@ -95,6 +95,8 @@ type EntityInputProps = {
   autoFocus?: boolean;
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+  /** A status mark after a row's name, such as a calendar guest's busy mark. */
+  rowAccessory?: (entity: CombinedEntity) => JSX.Element;
 };
 
 const MAX_LIST_HEIGHT = 192;
@@ -896,6 +898,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                     multiselect={props.config.isMultiSelect}
                     visibleCheckboxes={props.config.visibleCheckboxes}
                     inSheet={inSheet()}
+                    accessory={props.rowAccessory?.(entity)}
                     onToggle={() => toggleEntity(entity)}
                     onMouseEnter={() => {
                       if (!keyboardMode()) {

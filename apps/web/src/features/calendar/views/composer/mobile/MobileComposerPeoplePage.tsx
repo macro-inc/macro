@@ -1,6 +1,9 @@
 import { t } from '@app/lib/i18n';
-import type { SelectedEventEditorGuest } from '../../../components/composer/event-form-model';
-import { ComposerGuestPicker } from '../../../components/composer/guests/ComposerGuestPicker';
+import { EventGuestPicker } from '../../../components/composer/EventGuestsEditor';
+import {
+  initialGuestOptions,
+  type SelectedEventEditorGuest,
+} from '../../../components/composer/event-form-model';
 import { PhoneMenuPage } from '../../../components/composer/phone-menu/PhoneMenuPage';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
@@ -12,13 +15,17 @@ export function MobileComposerPeoplePage(props: {
 }) {
   const model = useCalendarComposer();
   const menus = usePhoneComposerMenu();
+  // The organizer is listed first in the rows and is never a pickable guest.
+  const organizer = () => {
+    const email = model.guests.organizer?.email;
+    return email ? initialGuestOptions(email, model.guests.options()) : [];
+  };
   return (
     <PhoneMenuPage title={t('mobile.people')}>
-      <ComposerGuestPicker
+      <EventGuestPicker
         options={model.guests.options}
         selected={props.added()}
-        excluded={props.current()}
-        organizerEmail={model.guests.organizer?.email}
+        excluded={[...props.current(), ...organizer()]}
         onChange={props.onAddedChange}
         onClose={menus.close}
         fillHeight

@@ -5,6 +5,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { Button } from '@ui';
 import { type Accessor, createMemo, For, type JSX, Show } from 'solid-js';
+import { BusyIndicator } from '../BusyIndicator';
 import {
   type EventEditorGuestOption,
   guestEmail,
@@ -87,6 +88,8 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** Marks a listed person busy during the event. */
+  busy?: (id: string) => boolean;
 }) {
   const known = () => [...(props.excluded ?? []), ...props.selected];
   const users = createMemo((): IUser[] => {
@@ -133,6 +136,10 @@ export function EventGuestPicker(props: {
         );
       }}
       onClose={props.onClose}
+      rowAccessory={
+        props.busy &&
+        ((entity) => <BusyIndicator busy={props.busy?.(entity.id) === true} />)
+      }
     />
   );
 }
