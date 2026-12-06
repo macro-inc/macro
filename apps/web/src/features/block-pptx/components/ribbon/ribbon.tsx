@@ -86,7 +86,8 @@ export interface RibbonEnv {
   /** Starts the slide show; `presenter` opens Presenter View. */
   present: (fromCurrent: boolean, presenter?: boolean) => void;
   find: (replace: boolean) => void;
-  zoom: () => number | 'fit';
+  /** The zoom the slide is drawn at, Fit included (1 = 100%). */
+  zoomLevel: () => number;
   setZoom: (zoom: number | 'fit') => void;
   /** The Animations tab and pane. */
   animation: {

@@ -1244,7 +1244,8 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
@@ -1252,7 +1253,10 @@ Layout and test hooks:
   handles resize (several shapes scale together) and rotate. The rotation
   handle shows a curved-arrow rotate cursor and each resize handle the
   two-headed arrow along its on-screen direction (turned with the shape); the
-  stage keeps that cursor while the handle is dragged. Right-click opens
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection.
+  Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
@@ -1621,7 +1625,8 @@ Layout and test hooks:
   (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
   one, or before the first with Shift+Tab, it leaves the stage), F6 and
   Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
-  (`data-pptx-region`), PageUp/PageDown
+  (`data-pptx-region`; the rail's tab stop is the current slide's
+  thumbnail, which the arrows move), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).

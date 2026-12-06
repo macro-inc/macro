@@ -65,6 +65,10 @@ export interface WasmPptxDocument {
   save: () => Uint8Array;
   /** JSON array of requested font families that are not available. */
   missingFonts: () => string;
+  /** JSON array of the Latin font families the text names, most used first. */
+  fontFamilies: () => string;
+  /** `FontResolution[]` JSON for a JSON array of family names. */
+  fontResolution: (families: string) => string;
   /** Starts collaborative editing of a file opened from bytes. */
   enableCollab: (seed: number) => void;
   /** `EntryChange[]` JSON owed to the shared maps since the last call. */
@@ -87,7 +91,10 @@ interface PptxEngineWasmModule {
     /** Opens the presentation shared `CollabEntries` JSON describe. */
     fromEntries: (entries: string, seed: number) => WasmPptxDocument;
   };
+  /** Registers a TTF/OTF/TTC/WOFF/WOFF2 file; returns the faces added. */
   registerFont: (bytes: Uint8Array) => number;
+  /** JSON array of the families the engine substitutes for `family`. */
+  fontSubstitutes: (family: string) => string;
   /** `PresetPath[]` JSON for a preset at `w`×`h` points, or `null`. */
   presetPaths: (name: string, w: number, h: number) => string;
   /**

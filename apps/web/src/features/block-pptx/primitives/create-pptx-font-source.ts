@@ -1,0 +1,220 @@
+/**
+ * The font picker's source over the engine's fonts and the Google Fonts
+ * catalog (the loader the design and AI editors share).
+ *
+ * The deck's families come from the engine, with how each is drawn (its
+ * own font, one the deck embeds, a metric-compatible substitute, or a
+ * fallback). Families Google has are loaded the first time the deck uses
+ * them or someone picks one; for a family Google lacks (Georgia, Arial),
+ * the engine's catalog substitute (Gelasio, Arimo) is loaded instead.
+ */
+
+import type { GoogleFamily } from '@core/fonts/catalog';
+import type { GoogleFontSource } from '@core/fonts/google-source';
+import { createGoogleFonts } from '@core/fonts/loader';
+import type { FontResolution } from '@core/pptx-engine/types';
+import { Telemetry } from '@macro-inc/observability';
+import { type Accessor, createSignal } from 'solid-js';
+import { match } from 'ts-pattern';
+import type { PresentationFonts } from '../context/pptx-editor-context';
+import {
+  COMMON_FONTS,
+  type FontEntry,
+  type PptxFontSource,
+} from '../core/font-source';
+
+export interface PptxFontSourceOptions {
+  /** The engine's fonts; without them only the common fonts are listed. */
+  fonts?: PresentationFonts;
+  /** Where Google Fonts come from; without it nothing is downloaded. */
+  google?: GoogleFontSource;
+  /** Fonts picked recently, most recent first. */
+  recentFamilies: Accessor<string[]>;
+  /** Called after fonts were added (slides should be drawn again). */
+  onFontsAdded: () => Promise<void>;
+  /** The catalog of Google families (the bundled one by default). */
+  catalog?: () => Promise<GoogleFamily[]>;
+}
+
+/** The styles loaded for a family: regular, bold, italic, bold italic. */
+const STYLES = [
+  { weight: 400, italic: false },
+  { weight: 700, italic: false },
+  { weight: 400, italic: true },
+  { weight: 700, italic: true },
+];
+
+const key = (family: string) => family.trim().toLowerCase();
+
+export interface PptxFontSourceControls extends PptxFontSource {
+  /** Loads the fonts the deck names that Google (or a substitute) has. */
+  loadDeckFonts: () => Promise<void>;
+}
+
+export function createPptxFontSource(
+  options: PptxFontSourceOptions
+): PptxFontSourceControls {
+  const { fonts } = options;
+  const canDownload = Boolean(fonts && options.google);
+  const google = createGoogleFonts({
+    source: fonts ? options.google : undefined,
+    register: async (bytes, _family, url) =>
+      fonts ? (await fonts.register(bytes, url)) > 0 : false,
+    catalog: options.catalog,
+    previewPrefix: 'pptx-preview',
+  });
+  const [deckFamilies, setDeckFamilies] = createSignal<string[]>([]);
+  const [resolutions, setResolutions] = createSignal<
+    Record<string, FontResolution>
+  >({});
+  const [loading, setLoading] = createSignal<string[]>([]);
+
+  /** Re-reads the deck's families and how they, and the listed ones, draw. */
+  const refresh = async () => {
+    if (!fonts) return;
+    const families = await fonts.families();
+    const asked = [
+      ...new Set([...families, ...options.recentFamilies(), ...COMMON_FONTS]),
+    ];
+    const resolved = await fonts.resolve(asked);
+    const byKey: Record<string, FontResolution> = {};
+    for (const r of resolved) byKey[key(r.family)] = r;
+    setDeckFamilies(families);
+    setResolutions(byKey);
+  };
+
+  /**
+   * Loads `family` from Google, else the first of the engine's substitutes
+   * for it that Google has. Resolves to whether any file was registered.
+   */
+  const load = async (family: string): Promise<boolean> => {
+    if (!fonts) return false;
+    await google.loadCatalog();
+    let target = google.has(family) ? family : undefined;
+    if (!target) {
+      // Only substitutes better than the one already drawn (Calibri is
+      // already drawn with Carlito; Georgia with Liberation Serif is not
+      // yet with Gelasio).
+      const substitutes = await fonts.substitutes(family);
+      const resolution = resolutions()[key(family)];
+      const drawn =
+        resolution?.kind === 'substitute'
+          ? substitutes.findIndex((s) => key(s) === key(resolution.drawnWith))
+          : -1;
+      const better = drawn >= 0 ? substitutes.slice(0, drawn) : substitutes;
+      target = better.find((s) => google.has(s));
+    }
+    if (!target) return false;
+    const before = google.fileCount();
+    const name = target;
+    const loaded = await Promise.all(
+      STYLES.map((style) => google.ensure(name, style))
+    );
+    return loaded.some(Boolean) && google.fileCount() > before;
+  };
+
+  const drawnAsIs = (family: string) => {
+    const kind = resolutions()[key(family)]?.kind;
+    return kind === 'exact' || kind === 'embedded';
+  };
+
+  /** Loads what `families` need, then draws the slides again once. */
+  const loadAll = (families: string[], reason: string) =>
+    Telemetry.span('pptx.fonts.load', async (span) => {
+      span.setAttr('fonts.reason', reason);
+      span.setAttr('fonts.requested', families.length);
+      const wanted = families.filter((f) => !drawnAsIs(f));
+      span.setAttr('fonts.wanted', wanted.length);
+      if (wanted.length === 0) return;
+      setLoading((list) => [...new Set([...list, ...wanted])]);
+      try {
+        const results = await Promise.all(wanted.map((f) => load(f)));
+        const added = results.filter(Boolean).length;
+        span.setAttr('fonts.added', added);
+        if (added > 0) {
+          await refresh();
+          await options.onFontsAdded();
+        }
+      } finally {
+        setLoading((list) => list.filter((f) => !wanted.includes(f)));
+      }
+    });
+
+  const entry = (family: string): FontEntry => {
+    const category = google
+      .families()
+      .find((g) => key(g.family) === key(family))?.category;
+    if (loading().some((f) => key(f) === key(family)))
+      return { family, category, status: 'loading' };
+    const resolution = resolutions()[key(family)];
+    if (!resolution) return { family, category, status: 'available' };
+    return match(resolution)
+      .with({ kind: 'exact' }, () => ({
+        family,
+        category,
+        status: 'available' as const,
+      }))
+      .with({ kind: 'embedded' }, () => ({
+        family,
+        category,
+        status: 'embedded' as const,
+      }))
+      .with({ kind: 'substitute' }, ({ drawnWith }) => ({
+        family,
+        category,
+        status: 'substituted' as const,
+        substitute: drawnWith,
+      }))
+      .with({ kind: 'fallback' }, ({ drawnWith }) =>
+        // A family Google has loads when picked.
+        canDownload && google.has(family)
+          ? { family, category, status: 'available' as const }
+          : {
+              family,
+              category,
+              status: 'substituted' as const,
+              substitute: drawnWith,
+            }
+      )
+      .exhaustive();
+  };
+
+  return {
+    inDeck: () => () => deckFamilies().map(entry),
+    recent: () => () => options.recentFamilies().map(entry),
+    search: (query) => {
+      const q = query.trim().toLowerCase();
+      const seen = new Set<string>();
+      const results: FontEntry[] = [];
+      const add = (family: string) => {
+        const k = key(family);
+        if (seen.has(k) || !k.includes(q)) return;
+        seen.add(k);
+        results.push(entry(family));
+      };
+      for (const family of COMMON_FONTS) add(family);
+      // Google's families only where they can be downloaded.
+      if (canDownload)
+        for (const family of google.families()) add(family.family);
+      return results;
+    },
+    ensure: async (family) => {
+      try {
+        await loadAll([family], 'pick');
+      } catch {
+        // Offline or refused: the engine draws its substitute.
+      }
+    },
+    loadDeckFonts: async () => {
+      try {
+        await Promise.all([
+          refresh(),
+          canDownload ? google.loadCatalog() : undefined,
+        ]);
+        await loadAll(deckFamilies(), 'deck');
+      } catch {
+        // The engine stopped or the network failed: substitutes stay.
+      }
+    },
+  };
+}
