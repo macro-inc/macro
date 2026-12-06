@@ -89,20 +89,26 @@ function expectStyledRoundTrip(specs: TextSpec[]) {
   const editor = createEditorFromText(specs);
   for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
     const markdown = exportMarkdown(editor, transformers);
-    const restored = importMarkdown(markdown, ALL_TRANSFORMERS);
-    expect(readTextSpecs(restored), markdown).toEqual(readTextSpecs(editor));
-    expect(
-      restored.read(() =>
-        $getRoot()
-          .getAllTextNodes()
-          .map((node) => node.getStyle())
-      ),
-      markdown
-    ).toEqual(
-      specs.map(({ style }) =>
-        transformers === INTERNAL_TRANSFORMERS ? (style ?? '') : ''
-      )
-    );
+    for (const importer of [transformers, ALL_TRANSFORMERS]) {
+      const restored = importMarkdown(markdown, importer);
+      expect(
+        restored.read(() => $getRoot().getTextContent()),
+        markdown
+      ).toBe(specs.map(({ text }) => text).join(''));
+      expect(readTextSpecs(restored), markdown).toEqual(readTextSpecs(editor));
+      expect(
+        restored.read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .map((node) => node.getStyle())
+        ),
+        markdown
+      ).toEqual(
+        specs.map(({ style }) =>
+          transformers === INTERNAL_TRANSFORMERS ? (style ?? '') : ''
+        )
+      );
+    }
   }
 }
 
@@ -503,6 +509,41 @@ describe('text color and highlight Markdown', () => {
         code,
         marked,
         { formats, style, text: ` ${word}` },
+      ]);
+    }
+  );
+
+  it.each([
+    ['', 'bold'],
+    ['background-color: var(--md-highlight-blue);', 'italic'],
+    ['color: var(--md-text-red);', 'strikethrough'],
+  ] as const)(
+    'preserves a highlight across code and plain text (%s, %s)',
+    (style, emphasis) => {
+      expectStyledRoundTrip([
+        { formats: ['code', emphasis], text: 'a' },
+        { formats: ['code', 'highlight'], style, text: 'b' },
+        { formats: ['highlight'], text: 'c' },
+      ]);
+      expectStyledRoundTrip([
+        { formats: ['highlight'], text: 'a' },
+        { formats: ['code', 'highlight'], style, text: 'b' },
+        { formats: ['code', emphasis], text: 'c' },
+      ]);
+      expectStyledRoundTrip([
+        { formats: [emphasis, 'highlight'], style, text: 'prefix ' },
+        { formats: ['code', emphasis, 'highlight'], text: 'foo' },
+        { formats: ['code', emphasis], text: 'bar' },
+      ]);
+      expectStyledRoundTrip([
+        { formats: ['code', emphasis], text: 'foo' },
+        { formats: ['code', emphasis, 'highlight'], text: 'bar' },
+        { formats: [emphasis, 'highlight'], style, text: ' x&#32;y' },
+      ]);
+      expectStyledRoundTrip([
+        { formats: [emphasis, 'highlight'], style, text: 'pre' },
+        { formats: ['code', 'highlight', 'underline'], text: ' x=y ' },
+        { formats: ['highlight'], style, text: 'end' },
       ]);
     }
   );

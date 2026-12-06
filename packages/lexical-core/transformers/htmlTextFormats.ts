@@ -297,7 +297,11 @@ export function wrapTextWithHtmlFormats(
   );
 }
 
-function getHtmlTags(node: TextNode, external: boolean) {
+function getHtmlTags(
+  node: TextNode,
+  external: boolean,
+  markedHighlight: boolean
+) {
   const formats = HTML_TEXT_FORMATS.filter(({ format }) =>
     node.hasFormat(format)
   );
@@ -309,7 +313,7 @@ function getHtmlTags(node: TextNode, external: boolean) {
   } else {
     const colorAttribute = color ? ` data-color="${color}"` : '';
     const highlightAttribute =
-      highlight && highlight !== DEFAULT_HIGHLIGHT_COLOR
+      highlight && (markedHighlight || highlight !== DEFAULT_HIGHLIGHT_COLOR)
         ? ` data-highlight="${highlight}"`
         : '';
     if (colorAttribute || highlightAttribute) {
@@ -337,6 +341,19 @@ function isStyledCodeRun(node: TextNode): boolean {
   return false;
 }
 
+function hasMixedHighlightRun(node: TextNode): boolean {
+  if (!node.hasFormat('highlight')) return false;
+  const code = node.hasFormat('code');
+  for (const direction of ['getPreviousSibling', 'getNextSibling'] as const) {
+    let sibling = node[direction]();
+    while ($isTextNode(sibling) && sibling.hasFormat('highlight')) {
+      if (sibling.hasFormat('code') !== code) return true;
+      sibling = sibling[direction]();
+    }
+  }
+  return false;
+}
+
 function needsMarkedCode(node: TextNode): boolean {
   const previous = node.getPreviousSibling();
   const next = node.getNextSibling();
@@ -347,22 +364,40 @@ function needsMarkedCode(node: TextNode): boolean {
   );
 }
 
-function hideCodeEmphasis(node: TextNode): TextNode {
+function hideMarkdownFormats(
+  node: TextNode,
+  hide: (format: TextFormatType) => boolean
+): TextNode {
   return new Proxy(node, {
     get(target, key, receiver) {
       if (key === 'hasFormat') {
         return (format: TextFormatType) =>
-          !CODE_EMPHASIS.some((entry) => entry.format === format) &&
-          target.hasFormat(format);
+          !hide(format) && target.hasFormat(format);
       }
       return Reflect.get(target, key, receiver);
     },
   });
 }
 
-function markdownFormatNode(node: TextNode, markedCode: boolean): TextNode {
-  if (!CODE_EMPHASIS.some(({ format }) => node.hasFormat(format))) return node;
-  if (markedCode) return hideCodeEmphasis(node);
+function hideCodeEmphasis(node: TextNode): TextNode {
+  return hideMarkdownFormats(node, (format) =>
+    CODE_EMPHASIS.some((entry) => entry.format === format)
+  );
+}
+
+function markdownFormatNode(
+  node: TextNode,
+  markedCode: boolean,
+  markedHighlight: boolean
+): TextNode {
+  // The native formatter's delimiter stack still sees code boundaries when
+  // code is emitted separately. Use HTML for every part of a mixed highlight.
+  const source = markedHighlight
+    ? hideMarkdownFormats(node, (format) => format === 'highlight')
+    : node;
+  if (!CODE_EMPHASIS.some(({ format }) => node.hasFormat(format)))
+    return source;
+  if (markedCode) return hideCodeEmphasis(source);
 
   // The native formatter shares emphasis with adjacent text nodes. Give it
   // a read-only view of each boundary so it closes emphasis before marked
@@ -383,8 +418,8 @@ function markdownFormatNode(node: TextNode, markedCode: boolean): TextNode {
   const next = node.getNextSibling();
   const formatPrevious = formatSibling(previous);
   const formatNext = formatSibling(next);
-  if (formatPrevious === previous && formatNext === next) return node;
-  return new Proxy(node, {
+  if (formatPrevious === previous && formatNext === next) return source;
+  return new Proxy(source, {
     get(target, key, receiver) {
       if (key === 'getPreviousSibling') return () => formatPrevious;
       if (key === 'getNextSibling') return () => formatNext;
@@ -459,6 +494,7 @@ function exportStyledInlineCode(
   node: TextNode,
   tags: readonly HtmlTagPair[],
   external: boolean,
+  markedHighlight: boolean,
   exportFormat: ExportTextFormat
 ): string {
   const content = node.getTextContent();
@@ -468,7 +504,7 @@ function exportStyledInlineCode(
   // backticks with a complete code span for each segment of this run.
   const placeholder = '\uFDD0';
   const markdown = exportFormat(
-    markdownFormatNode(node, htmlCode),
+    markdownFormatNode(node, htmlCode, markedHighlight),
     placeholder
   );
   // Selection export substitutes the selected text for the placeholder. Use
@@ -484,7 +520,10 @@ function exportStyledInlineCode(
   const wrappedCode = wrapInlineCode(node, content, tags, htmlCode);
   // The formatter omits highlight delimiters for whitespace-only nodes.
   const highlight =
-    !external && node.hasFormat('highlight') && /^\s+$/.test(content);
+    !external &&
+    !markedHighlight &&
+    node.hasFormat('highlight') &&
+    /^\s+$/.test(content);
   return highlight
     ? `${prefix}==${wrappedCode}==${suffix}`
     : `${prefix}${wrappedCode}${suffix}`;
@@ -495,11 +534,18 @@ function exportWithHtmlTags(
   external: boolean,
   exportFormat: ExportTextFormat
 ) {
-  const tags = getHtmlTags(node, external);
+  const markedHighlight = !external && hasMixedHighlightRun(node);
+  const tags = getHtmlTags(node, external, markedHighlight);
   if (node.hasFormat('code') && isStyledCodeRun(node)) {
-    return exportStyledInlineCode(node, tags, external, exportFormat);
+    return exportStyledInlineCode(
+      node,
+      tags,
+      external,
+      markedHighlight,
+      exportFormat
+    );
   }
-  const formatNode = markdownFormatNode(node, false);
+  const formatNode = markdownFormatNode(node, false, markedHighlight);
   if (
     formatNode === node &&
     tags.length === 0 &&

@@ -56,6 +56,8 @@ Internal Markdown stores text color as `<span data-color="red">text</span>`.
 Highlights use `==text==` for yellow and add `data-highlight` to a span for
 other colors, as in
 `==<span data-color="red" data-highlight="blue">text</span>==`.
+Highlights spanning inline code and ordinary text use `data-highlight` on
+each segment, including `data-highlight="yellow"` for the default color.
 Unrecognized color tokens are discarded while the span's text is retained.
 External Markdown writes highlights as `<mark data-highlight="true">text</mark>`
 and drops colors. Every importer reads the attributed tag as a highlight.
