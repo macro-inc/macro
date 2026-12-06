@@ -108,6 +108,7 @@ fn fit_scales_frames_text_lines_and_tables_and_centers_them() {
         series: vec![ChartSeriesData {
             name: "S".into(),
             values: vec![Some(1.0), Some(2.0)],
+            ..Default::default()
         }],
         title: None,
     };

@@ -3,6 +3,7 @@ import type {
   EditOp,
   WordDocumentOperation,
 } from '../../../generated/storage/types.gen';
+import type { StaticImage } from '../images/image';
 import type { Document } from './document';
 
 /**
@@ -40,6 +41,27 @@ export interface PresentationEditResult {
 export interface PresentationCopy extends PresentationEditResult {
   /** The new presentation. */
   document: Document;
+}
+
+/** A PNG of slides from `Document.renderPresentation`, a static file. */
+export interface PresentationRenderImage {
+  /** The PNG; pass it in a code-mode result's `images` to look at it. */
+  image: StaticImage;
+  /** 1-based slides it shows, in two columns when there are several. */
+  slides: number[];
+}
+
+/** Slides rendered by `Document.renderPresentation`. */
+export interface PresentationRender {
+  /** Slides in the deck. */
+  slideCount: number;
+  /**
+   * At most two images: one per slide for one or two slides, otherwise
+   * sheets of up to four slides.
+   */
+  images: PresentationRenderImage[];
+  /** Slides asked for but not rendered: a call renders at most 8. */
+  omitted: number[];
 }
 
 /** Options for `Document.editWord`. */
