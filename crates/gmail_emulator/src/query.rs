@@ -1,8 +1,8 @@
 //! Gmail's `q` search syntax, as far as the emulator understands it:
 //! space-separated terms that must all match, `-` to negate one, quoted
 //! phrases, and the operators `rfc822msgid:`, `from:`, `to:`, `subject:`,
-//! `label:`, `is:`, `in:`, `has:attachment` and `after:` with Unix seconds
-//! (received later than that second). `OR`, braces, parentheses and dates
+//! `label:`, `is:`, `in:`, `has:attachment`, and `after:` and `before:` with
+//! Unix seconds (received later or earlier than that second). `OR`, braces, parentheses and dates
 //! are not understood; they match as plain words.
 
 use std::collections::BTreeSet;
@@ -33,6 +33,8 @@ enum Predicate {
     HasAttachment,
     /// Received after this Unix second.
     After(i64),
+    /// Received before this Unix second.
+    Before(i64),
     Text(String),
 }
 
@@ -83,6 +85,10 @@ fn term(input: &str) -> IResult<&str, Term> {
         Some("after") => lowered.parse::<i64>().map_or_else(
             |_| Predicate::Text(format!("after:{lowered}")),
             Predicate::After,
+        ),
+        Some("before") => lowered.parse::<i64>().map_or_else(
+            |_| Predicate::Text(format!("before:{lowered}")),
+            Predicate::Before,
         ),
         Some(other) => Predicate::Text(format!("{other}:{lowered}")),
         None => Predicate::Text(lowered),
@@ -180,6 +186,7 @@ fn predicate_matches(
         },
         Predicate::HasAttachment => parsed.has_attachment,
         Predicate::After(seconds) => received_ms > seconds.saturating_mul(1000),
+        Predicate::Before(seconds) => received_ms < seconds.saturating_mul(1000),
         Predicate::Text(needle) => parsed.search_text.contains(needle),
     }
 }

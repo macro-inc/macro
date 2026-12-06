@@ -355,14 +355,16 @@ impl GmailClient {
         messages::send_message(self, access_token, mime, thread_id).await
     }
 
-    /// Looks for a unique sent message by its RFC 5322 Message-ID, including trash.
+    /// Looks for a unique sent message by its RFC 5322 Message-ID, including trash,
+    /// or by its delivery identifier header among messages sent since `sent_after`.
     #[tracing::instrument(skip(self, access_token, message_id), err)]
     pub async fn find_sent_message(
         &self,
         access_token: &str,
         message_id: &str,
+        sent_after: Option<i64>,
     ) -> Result<Option<models_email::gmail::SentMessageResource>, GmailApiHttpError> {
-        messages::find_sent_message(self, access_token, message_id).await
+        messages::find_sent_message(self, access_token, message_id, sent_after).await
     }
 
     /// Fetches an attachment from Gmail by its provider ID

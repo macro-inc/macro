@@ -159,12 +159,15 @@ pub trait MailboxSendRecoveryClient: Send + Sync + 'static {
         provider_thread_id: Option<&str>,
     ) -> impl Future<Output = Result<SentIds, EmailApiError>> + Send;
 
-    /// Finds one sent message by the stable RFC 5322 Message-ID. An empty result
-    /// does not prove that an earlier ambiguous request was never delivered.
+    /// Finds one sent message by the stable RFC 5322 Message-ID, or by the same
+    /// identifier in the delivery header among messages sent shortly after
+    /// `sent_after` (Unix seconds). An empty result does not prove that an earlier
+    /// ambiguous request was never delivered.
     fn find_sent_message(
         &self,
         access_token: &AccessToken,
         message_id: &str,
+        sent_after: Option<i64>,
     ) -> impl Future<Output = Result<Option<SentIds>, EmailApiError>> + Send;
 }
 
@@ -528,6 +531,7 @@ impl MailboxSendRecoveryClient for NoOpMailboxClient {
         &self,
         _: &AccessToken,
         _: &str,
+        _: Option<i64>,
     ) -> Result<Option<SentIds>, EmailApiError> {
         Err(unavailable())
     }

@@ -47,7 +47,9 @@ where
         request: &SendRequest,
         provider_thread_id: Option<&str>,
     ) -> Result<PreparedSendMessage, EmailApiError> {
-        let mime = request.build_mime().inspect_err(log_operation_error)?;
+        let mime = request
+            .build_recoverable_mime()
+            .inspect_err(log_operation_error)?;
         let permit = self.admit(link_id, ApiOperationKind::SendMessage).await?;
         let access_token = match self
             .get_access_token(link_id, TokenFreshness::Cached)
@@ -95,13 +97,14 @@ where
         &self,
         link_id: Uuid,
         message_id: &str,
+        sent_after: Option<i64>,
     ) -> Result<Option<SentIds>, EmailApiError> {
         validate_message_id(message_id).inspect_err(log_operation_error)?;
-        self.read_with_token(
-            link_id,
-            ApiOperationKind::ListMessages,
-            |token| async move { self.repository.find_sent_message(&token, message_id).await },
-        )
+        self.read_with_token(link_id, ApiOperationKind::ListMessages, |token| async move {
+            self.repository
+                .find_sent_message(&token, message_id, sent_after)
+                .await
+        })
         .await
     }
 }

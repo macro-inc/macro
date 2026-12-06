@@ -1,5 +1,5 @@
 use mail_builder::MessageBuilder;
-use mail_builder::headers::{address::Address, message_id::MessageId};
+use mail_builder::headers::{address::Address, message_id::MessageId, raw::Raw};
 use mail_builder::mime::{BodyPart, MimePart};
 use models_email::email::service::address::ContactInfo;
 use models_email::email::service::attachment::AttachmentToSend;
@@ -30,6 +30,16 @@ pub struct SendRequest {
 impl SendRequest {
     /// Builds the RFC 5322 MIME representation consumed by provider adapters.
     pub fn build_mime(&self) -> Result<Vec<u8>, EmailApiError> {
+        self.build_mime_with(false)
+    }
+
+    /// Builds the MIME for a recoverable send, which also carries the stable
+    /// Message-ID in a delivery header that Gmail keeps on the Sent copy.
+    pub fn build_recoverable_mime(&self) -> Result<Vec<u8>, EmailApiError> {
+        self.build_mime_with(true)
+    }
+
+    fn build_mime_with(&self, delivery_header: bool) -> Result<Vec<u8>, EmailApiError> {
         let mut builder = MessageBuilder::new()
             .from(contact_to_address(&self.from))
             .to(contacts_to_address_list(self.message.to.as_deref()))
@@ -40,6 +50,12 @@ impl SendRequest {
         if let Some(message_id) = &self.message_id {
             validate_message_id(message_id)?;
             builder = builder.message_id(message_id.as_str());
+            if delivery_header {
+                builder = builder.header(
+                    models_email::gmail::DELIVERY_ID_HEADER,
+                    Raw::new(message_id.as_str()),
+                );
+            }
         }
 
         if let Some(parent_message_id) = &self.parent_message_id {

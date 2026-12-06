@@ -59,6 +59,7 @@ impl MailboxSendRecoveryClient for SendClient {
         &self,
         token: &AccessToken,
         id: &str,
+        _: Option<i64>,
     ) -> Result<Option<SentIds>, EmailApiError> {
         assert_eq!(token.expose_secret(), "access-token");
         assert_eq!(id, "attempt@example.com");
@@ -196,7 +197,7 @@ async fn recovery_uses_read_quota_and_does_not_send() {
         FakeGate::new(calls.clone(), Ok(())),
     );
     let sent = service
-        .find_sent_message(Uuid::nil(), "attempt@example.com")
+        .find_sent_message(Uuid::nil(), "attempt@example.com", None)
         .await
         .unwrap()
         .unwrap();

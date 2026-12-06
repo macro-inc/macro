@@ -50,9 +50,10 @@ impl MailboxSendRecoveryClient for GmailApiClientRepository {
         &self,
         access_token: &AccessToken,
         message_id: &str,
+        sent_after: Option<i64>,
     ) -> Result<Option<SentIds>, EmailApiError> {
         self.client
-            .find_sent_message(access_token.expose_secret(), message_id)
+            .find_sent_message(access_token.expose_secret(), message_id, sent_after)
             .await
             .map(|found| {
                 found.map(|sent| SentIds {
