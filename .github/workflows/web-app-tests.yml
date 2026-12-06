@@ -257,6 +257,13 @@ jobs:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
         timeout-minutes: 15
         working-directory: apps/web
+      - name: Restore Vitest module cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: /home/runner/.cache/vitest-modules
+          key: vitest-modules-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-modules-${{ matrix.shard }}-
+        continue-on-error: true
       - name: Test
         run: bun run test --shard="${SHARD}/${SHARDS}" --reporter=default --reporter=junit --outputFile.junit="$JUNIT"
         env:
@@ -265,6 +272,13 @@ jobs:
           JUNIT: /tmp/main-tests-reports/vitest.xml
           VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
         working-directory: apps/web
+      - name: Save Vitest module cache
+        if: failure()
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: /home/runner/.cache/vitest-modules
+          key: vitest-modules-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+        continue-on-error: true
       - name: Upload main-tests-report-web-${{ matrix.shard }} artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
