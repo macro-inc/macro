@@ -131,10 +131,11 @@ its computer) and `clear-hold <update id>` (clear the hold of one that ended
 
 ```console
 $ teammates_admin --env dev runtime desired
-desired runtime 4.0.31, following the newest 4.x (since 2026-12-05 13:19:11.858553 UTC)
+desired runtime 5.0.0, following the newest 5.x (since 2026-12-06 05:53:31.725459 UTC)
 $ teammates_admin --env dev channels list
 dev (major 3): target 3.0.165, candidate none; batches 100%, pause on rollback
-dev4 (major 4): target 4.0.31, candidate none; batches 100%, pause on rollback, default, follows the newest release
+dev4 (major 4): target 4.0.66, candidate none; batches 100%, pause on rollback, follows the newest release
+dev5 (major 5): target 5.0.0, candidate none; batches 100%, pause on rollback, default, follows the newest release
 ```
 
 ### images
