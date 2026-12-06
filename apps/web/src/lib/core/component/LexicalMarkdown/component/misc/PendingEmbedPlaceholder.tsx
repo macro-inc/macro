@@ -22,7 +22,8 @@ export function PendingEmbedPlaceholder(props: {
   editor: LexicalEditor;
   anchor: PendingEmbedAnchor;
   title: string;
-  hint: string;
+  /** What the person can do now; omitted while the choice is saving. */
+  hint?: string;
   /** Draws the focus ring, while the picker for it is open. */
   active: boolean;
   ref?: (element: HTMLElement) => void;
@@ -103,7 +104,9 @@ export function PendingEmbedPlaceholder(props: {
                 <button
                   ref={props.ref}
                   type="button"
-                  aria-label={`${props.title}. ${props.hint}`}
+                  aria-label={
+                    props.hint ? `${props.title}. ${props.hint}` : props.title
+                  }
                   class="absolute flex flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-edge bg-transparent text-center outline-offset-2 select-none"
                   classList={{ 'outline-2 outline-accent': props.active }}
                   style={{
@@ -119,9 +122,11 @@ export function PendingEmbedPlaceholder(props: {
                   <span class="text-[13px] leading-4 text-ink-muted">
                     {props.title}
                   </span>
-                  <span class="text-xs leading-4 text-ink-extra-muted">
-                    {props.hint}
-                  </span>
+                  <Show when={props.hint}>
+                    <span class="text-xs leading-4 text-ink-extra-muted">
+                      {props.hint}
+                    </span>
+                  </Show>
                 </button>
               )}
             </Show>

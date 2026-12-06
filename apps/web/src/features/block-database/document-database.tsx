@@ -2,6 +2,7 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isFocusUnclaimed } from '@core/util/unclaimedFocus';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import {
@@ -62,18 +63,25 @@ export function DocumentDatabase(props: {
   const [wantsFirstCell, setWantsFirstCell] = createSignal(
     props.mountFocus === 'firstCell'
   );
+  let card: HTMLDivElement | undefined;
   // The grid hands over its actions once it mounts, after the title focus.
+  // By then the person may be elsewhere: only take focus nobody else has.
   createEffect(() => {
     const actions = recordActions();
     if (!wantsFirstCell() || !actions) return;
     setWantsFirstCell(false);
-    fireAndForget(actions.focusFirstCell(), 'database-view');
+    if (isFocusUnclaimed(card))
+      fireAndForget(actions.focusFirstCell(), 'database-view');
   });
-  const rename = (next: string) => {
-    renameDatabase(getEntityGraphqlClient(), databaseId, next).mapErr(
-      (failure) => toast.failure(databaseEntityMessage(failure, 'rename'))
+  /** Saves `next` as the name; answers whether it was saved. */
+  const rename = (next: string) =>
+    renameDatabase(getEntityGraphqlClient(), databaseId, next).match(
+      () => true,
+      (failure) => {
+        toast.failure(databaseEntityMessage(failure, 'rename'));
+        return false;
+      }
     );
-  };
   const exitDraft = (exit: DraftTitleExit) => {
     setDrafting(false);
     match(exit)
@@ -154,6 +162,7 @@ export function DocumentDatabase(props: {
 
   return (
     <Card
+      ref={card}
       variant="raised"
       role="region"
       aria-label={`Database: ${name()}`}
@@ -200,11 +209,17 @@ export function DocumentDatabase(props: {
               <DatabaseTitle
                 name={name()}
                 canEdit={canEdit() && !props.collapsed}
-                onRename={rename}
+                onRename={(next) =>
+                  fireAndForget(rename(next), 'database-view')
+                }
               />
             }
           >
-            <DatabaseDraftTitle onRename={rename} onExit={exitDraft} />
+            <DatabaseDraftTitle
+              onRename={rename}
+              onExit={exitDraft}
+              canTakeFocus={() => isFocusUnclaimed(card)}
+            />
           </Show>
         </div>
         <Show when={detail.isSuccess && !canEdit()}>

@@ -11,6 +11,7 @@ import {
   $getNodeByKey,
   $getRoot,
   $insertNodes,
+  $isTextNode,
   $nodesOfType,
   createEditor,
 } from 'lexical';
@@ -298,6 +299,29 @@ describe('embedding a chosen database at a pending embed', () => {
     });
     expect(takeDatabaseMountFocus(editor, key ?? '')).toBe('title');
     expect(takeDatabaseMountFocus(editor, key ?? '')).toBeUndefined();
+  });
+
+  it('embeds after the block, not at a stale offset, once its text changed', async () => {
+    const { editor, anchor } = anchored();
+    // A collaborator types before the caret: the saved offset now points mid-word.
+    editor.update(
+      () => {
+        const text = $getRoot().getFirstDescendant();
+        if (!$isTextNode(text)) throw new Error('Missing text');
+        text.setTextContent('Well. Before. After.');
+      },
+      { discrete: true }
+    );
+    await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+    });
+    editor.read(() => {
+      const children = $getRoot().getChildren();
+      expect(children[0]?.getTextContent()).toBe('Well. Before. After.');
+      expect($isDocumentCardNode(children[1])).toBe(true);
+    });
   });
 
   it('writes nothing and releases the mention once the block is gone', async () => {

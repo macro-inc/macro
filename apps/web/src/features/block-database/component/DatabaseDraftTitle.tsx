@@ -1,4 +1,5 @@
 import { debounce } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { onMount } from 'solid-js';
 
 const UNTITLED = 'Untitled database';
@@ -13,19 +14,36 @@ export type DraftTitleExit = 'firstCell' | 'leave' | 'blur';
  * first cell, Esc leaves the database.
  */
 export function DatabaseDraftTitle(props: {
-  onRename: (name: string) => void;
+  /** Saves a name; answers whether it was saved. */
+  onRename: (name: string) => Promise<boolean>;
   onExit: (exit: DraftTitleExit) => void;
+  /** False once the person moved focus elsewhere before this mounted. */
+  canTakeFocus: () => boolean;
 }) {
   let input!: HTMLInputElement;
   let saved = UNTITLED;
   let exited = false;
+  // One save at a time, so an older name can never land after a newer one.
+  let saving = false;
+  let again = false;
 
+  const send = async (next: string) => {
+    saving = true;
+    if (await props.onRename(next)) saved = next;
+    saving = false;
+    if (!again) return;
+    again = false;
+    save();
+  };
   const save = () => {
     rename.clear();
+    if (saving) {
+      again = true;
+      return;
+    }
     const next = input.value.trim() || UNTITLED;
     if (next === saved) return;
-    saved = next;
-    props.onRename(next);
+    fireAndForget(send(next), 'database-view');
   };
   const rename = debounce(save, RENAME_DELAY_MS);
   const exit = (how: DraftTitleExit) => {
@@ -36,6 +54,7 @@ export function DatabaseDraftTitle(props: {
   };
 
   onMount(() => {
+    if (!props.canTakeFocus()) return;
     input.focus();
     input.select();
   });

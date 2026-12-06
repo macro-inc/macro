@@ -15,6 +15,7 @@ import {
 } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createDatabaseTrashReconciler,
   databasePickerPlugin,
   databasePickerRows,
   registerCreatedDatabaseUndo,
@@ -194,6 +195,16 @@ describe('trashing a created database on undo', () => {
     expect(trash).not.toHaveBeenCalled();
   });
 
+  it('ignores a card that changes after a no-op Undo', () => {
+    const { editor, trash, created } = tracked();
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    removeCards(editor);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    addCard(editor, 'other');
+    expect(trash).not.toHaveBeenCalled();
+  });
+
   it('keeps the database while another embed of it remains', () => {
     const { editor, trash, created } = tracked();
     addCard(editor, 'db-1');
@@ -207,5 +218,70 @@ describe('trashing a created database on undo', () => {
       { discrete: true }
     );
     expect(trash).not.toHaveBeenCalled();
+  });
+});
+
+function deferred() {
+  let settle!: (done: boolean) => void;
+  const promise = new Promise<boolean>((resolve) => {
+    settle = resolve;
+  });
+  return { promise, settle };
+}
+
+describe('sending trash and restore for a created database', () => {
+  it('restores after the trash it overtook lands, never before', async () => {
+    const calls: string[] = [];
+    const trashing = deferred();
+    const reconciler = createDatabaseTrashReconciler({
+      trash: (id) => {
+        calls.push(`trash ${id}`);
+        return trashing.promise;
+      },
+      restore: async (id) => {
+        calls.push(`restore ${id}`);
+        return true;
+      },
+    });
+    const trashed = reconciler.set('db-1', 'trashed');
+    const restored = reconciler.set('db-1', 'live');
+    expect(calls).toEqual(['trash db-1']);
+    trashing.settle(true);
+    await Promise.all([trashed, restored]);
+    expect(calls).toEqual(['trash db-1', 'restore db-1']);
+  });
+
+  it('sends nothing more when the latest request matches the server', async () => {
+    const calls: string[] = [];
+    const trashing = deferred();
+    const reconciler = createDatabaseTrashReconciler({
+      trash: (id) => {
+        calls.push(`trash ${id}`);
+        return trashing.promise;
+      },
+      restore: async (id) => {
+        calls.push(`restore ${id}`);
+        return true;
+      },
+    });
+    const first = reconciler.set('db-1', 'trashed');
+    const flip = reconciler.set('db-1', 'live');
+    const back = reconciler.set('db-1', 'trashed');
+    trashing.settle(true);
+    await Promise.all([first, flip, back]);
+    expect(calls).toEqual(['trash db-1']);
+  });
+
+  it('stops after a failure and retries on the next request', async () => {
+    let fail = true;
+    const trash = vi.fn(async () => !fail);
+    const reconciler = createDatabaseTrashReconciler({
+      trash,
+      restore: async () => true,
+    });
+    await reconciler.set('db-1', 'trashed');
+    fail = false;
+    await reconciler.set('db-1', 'trashed');
+    expect(trash).toHaveBeenCalledTimes(2);
   });
 });

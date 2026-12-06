@@ -23,6 +23,8 @@ export type PendingEmbedAnchor = {
   blockKey: NodeKey;
   /** The caret when the command ran, to insert at or return to. */
   point: { key: NodeKey; offset: number; type: 'text' | 'element' };
+  /** The caret node's text then: an edit since, by anyone, moves the offset. */
+  text: string;
 };
 
 /** DOM-only marker on the anchor block; Lexical never reads or saves it. */
@@ -51,7 +53,11 @@ export function $capturePendingEmbedAnchor(): PendingEmbedAnchor | null {
   const { key, offset, type } = selection.anchor;
   const block = $blockOf(key);
   if (!block) return null;
-  return { blockKey: block.getKey(), point: { key, offset, type } };
+  return {
+    blockKey: block.getKey(),
+    point: { key, offset, type },
+    text: selection.anchor.getNode().getTextContent(),
+  };
 }
 
 /** Where the placeholder goes, or undefined once its block is gone. */
@@ -65,7 +71,8 @@ export function $pendingEmbedPlacement(
 
 /**
  * Puts the caret back where the command ran, or at the end of its block when
- * that text has since changed. False when the block is gone.
+ * that text has since changed, here or by a collaborator. False when the
+ * block is gone.
  */
 export function $restorePendingEmbedSelection(
   anchor: PendingEmbedAnchor
@@ -74,10 +81,7 @@ export function $restorePendingEmbedSelection(
   if (!$isElementNode(block) || !block.isAttached()) return false;
   const { key, offset, type } = anchor.point;
   const node = $getNodeByKey(key);
-  const size = $isElementNode(node)
-    ? node.getChildrenSize()
-    : node?.getTextContentSize();
-  if (node?.isAttached() && size !== undefined && offset <= size) {
+  if (node?.isAttached() && node.getTextContent() === anchor.text) {
     const selection = $createRangeSelection();
     selection.anchor.set(key, offset, type);
     selection.focus.set(key, offset, type);

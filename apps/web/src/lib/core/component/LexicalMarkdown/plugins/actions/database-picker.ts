@@ -96,7 +96,8 @@ type HistoryStep = { kind: 'undo' | 'redo'; at: number };
  *
  * Collaborative documents undo through their CRDT, whose updates carry no
  * history tag, so a step is recognised by the Undo or Redo command that ran
- * just before the cards changed.
+ * just before the cards changed. Only the cards a change removed or added
+ * count: a later unrelated change in the window trashes nothing.
  */
 export function registerCreatedDatabaseUndo(
   editor: LexicalEditor,
@@ -117,18 +118,22 @@ export function registerCreatedDatabaseUndo(
     return false;
   };
 
-  const settle = () => {
+  const settle = (removed: Set<string>, added: Set<string>) => {
     if (!step || now() - step.at > HISTORY_STEP_WINDOW_MS) return;
     const present = new Set(cards.values());
-    for (const databaseId of created) {
-      const shown = present.has(databaseId);
-      if (step.kind === 'undo' && !shown && !trashed.has(databaseId)) {
+    if (step.kind === 'undo') {
+      for (const databaseId of removed) {
+        if (!created.has(databaseId) || present.has(databaseId)) continue;
+        if (trashed.has(databaseId)) continue;
         trashed.add(databaseId);
         effects.trash(databaseId);
-      } else if (step.kind === 'redo' && shown && trashed.has(databaseId)) {
-        trashed.delete(databaseId);
-        effects.restore(databaseId);
       }
+      return;
+    }
+    for (const databaseId of added) {
+      if (!created.has(databaseId) || !trashed.has(databaseId)) continue;
+      trashed.delete(databaseId);
+      effects.restore(databaseId);
     }
   };
 
@@ -146,19 +151,30 @@ export function registerCreatedDatabaseUndo(
     editor.registerMutationListener(
       DocumentCardNode,
       (mutations) => {
+        const removed = new Set<string>();
+        const added = new Set<string>();
         editor.getEditorState().read(() => {
           for (const [key, mutation] of mutations) {
+            const before = cards.get(key);
             const node = $getNodeByKey(key);
-            if (
-              mutation === 'destroyed' ||
-              !$isDocumentCardNode(node) ||
-              node.getBlockName() !== 'database'
-            )
+            const after =
+              mutation !== 'destroyed' &&
+              $isDocumentCardNode(node) &&
+              node.getBlockName() === 'database'
+                ? node.getDocumentId()
+                : undefined;
+            if (before === after) continue;
+            if (before) {
               cards.delete(key);
-            else cards.set(key, node.getDocumentId());
+              removed.add(before);
+            }
+            if (after) {
+              cards.set(key, after);
+              added.add(after);
+            }
           }
         });
-        settle();
+        settle(removed, added);
       },
       { skipInitialization: false }
     )
@@ -168,5 +184,47 @@ export function registerCreatedDatabaseUndo(
     /** Marks `databaseId` as created by this editor, after its embed went in. */
     add: (databaseId: string) => created.add(databaseId),
     dispose,
+  };
+}
+
+export type DatabaseTrashState = 'live' | 'trashed';
+
+/**
+ * Sends trash and restore for each database one at a time, always towards the
+ * state asked for last, so a quick Undo then Redo cannot land out of order.
+ * An effect answers false when it failed; the database then stays as it was
+ * until the next request.
+ */
+export function createDatabaseTrashReconciler(effects: {
+  trash: (databaseId: string) => Promise<boolean>;
+  restore: (databaseId: string) => Promise<boolean>;
+}) {
+  const wanted = new Map<string, DatabaseTrashState>();
+  const applied = new Map<string, DatabaseTrashState>();
+  const running = new Set<string>();
+
+  const converge = async (databaseId: string): Promise<void> => {
+    const want = wanted.get(databaseId) ?? 'live';
+    if (want === (applied.get(databaseId) ?? 'live')) return;
+    const done =
+      want === 'trashed'
+        ? await effects.trash(databaseId)
+        : await effects.restore(databaseId);
+    if (!done) return;
+    applied.set(databaseId, want);
+    await converge(databaseId);
+  };
+
+  return {
+    set: async (databaseId: string, state: DatabaseTrashState) => {
+      wanted.set(databaseId, state);
+      if (running.has(databaseId)) return;
+      running.add(databaseId);
+      try {
+        await converge(databaseId);
+      } finally {
+        running.delete(databaseId);
+      }
+    },
   };
 }

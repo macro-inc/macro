@@ -7,16 +7,17 @@ import { useOptionalQuickAccess } from '@core/context/quickAccess/context';
 import clickOutside from '@core/directive/clickOutside';
 import { useCanEdit } from '@core/signal/permissions';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isFocusUnclaimed } from '@core/util/unclaimedFocus';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Telemetry } from '@macro-inc/observability';
-import {
-  createDatabase,
-  useDatabaseDiscoverySync,
-  useDatabasesQuery,
-} from '@queries/storage/databases';
+import { queryClient } from '@queries/client';
+import { queryReadyGate } from '@queries/gate';
+import { createDatabase, useDatabasesQuery } from '@queries/storage/databases';
 import { restoreEntity } from '@queries/storage/entity-mutations';
+import { databasesKeys } from '@queries/storage/keys';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
-import { Input, Layer, Skeleton } from '@ui';
+import { Input, MenuLayer, Skeleton } from '@ui';
+import { fromPromise } from 'neverthrow';
 import {
   type Accessor,
   createEffect,
@@ -30,10 +31,12 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { floatWithElement } from '../../directive/floatWithElement';
 import {
+  createDatabaseTrashReconciler,
   type DatabasePickerRow,
   databasePickerPlugin,
   databasePickerRows,
@@ -58,13 +61,17 @@ false && clickOutside;
 const FIRST_PAGE = 5;
 const PAGE = 20;
 
+type SavingLabel = { kind: 'creating' } | { kind: 'name'; name: string };
+
 type Pending = {
+  /** Tells a finished save whether its pick is still the one on screen. */
+  attempt: number;
   anchor: PendingEmbedAnchor;
   context?: ActionContext;
 } & (
   | { phase: 'picking' }
   /** A row was confirmed; the placeholder stays until the embed is in. */
-  | { phase: 'saving'; label: string }
+  | { phase: 'saving'; label: SavingLabel }
 );
 
 /**
@@ -80,11 +87,20 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
   const [placeholder, setPlaceholder] = createSignal<HTMLElement>();
   let search: HTMLInputElement | undefined;
   let created: ReturnType<typeof registerCreatedDatabaseUndo> | undefined;
+  let attempts = 0;
 
   const open = (anchor: PendingEmbedAnchor, context?: ActionContext) => {
+    attempts += 1;
+    const attempt = attempts;
     // The Enter that confirmed the slash command is still being dispatched.
-    setTimeout(() => setPending({ phase: 'picking', anchor, context }), 0);
+    setTimeout(
+      () => setPending({ attempt, phase: 'picking', anchor, context }),
+      0
+    );
   };
+
+  const isCurrent = (current: Pending) =>
+    pending()?.attempt === current.attempt;
 
   createEffect(() => {
     const plugins = lexicalWrapper?.plugins;
@@ -100,16 +116,53 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
     if (!canEdit()) setPending(undefined);
   });
 
+  const trashCreated = async (databaseId: string) => {
+    const trashed = await trashDatabase(getEntityGraphqlClient(), databaseId);
+    if (trashed.isOk()) return true;
+    Telemetry.error('markdown.database_picker.trash_failed', {
+      failure: trashed.error.kind,
+    });
+    return false;
+  };
+
+  const restoreCreated = async (databaseId: string) => {
+    const restored = await fromPromise(
+      restoreEntity({ type: 'DATABASE', id: databaseId }),
+      (error) => error
+    );
+    if (restored.isErr()) {
+      Telemetry.error(restored.error, { surface: 'database-picker' });
+      return false;
+    }
+    fireAndForget(
+      queryClient.invalidateQueries({ queryKey: databasesKeys.list.queryKey }),
+      'database-picker'
+    );
+    fireAndForget(
+      queryClient.invalidateQueries({
+        queryKey: databasesKeys.detail(databaseId).queryKey,
+      }),
+      'database-picker'
+    );
+    return true;
+  };
+
+  const trashState = createDatabaseTrashReconciler({
+    trash: trashCreated,
+    restore: restoreCreated,
+  });
+  const setTrashed = (databaseId: string, trashed: boolean) =>
+    fireAndForget(
+      trashState.set(databaseId, trashed ? 'trashed' : 'live'),
+      'database-picker'
+    );
+
   onMount(() => {
     const current = editor();
     if (!current) return;
     created = registerCreatedDatabaseUndo(current, {
-      trash: (id) => trashCreated(id),
-      restore: (id) =>
-        fireAndForget(
-          restoreEntity({ type: 'DATABASE', id }),
-          'database-picker'
-        ),
+      trash: (id) => setTrashed(id, true),
+      restore: (id) => setTrashed(id, false),
     });
     onCleanup(() => created?.dispose());
   });
@@ -126,7 +179,13 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
     });
   };
 
-  const confirm = (row: DatabasePickerRow, current: Pending) =>
+  /** Ends a save, unless a newer pick has replaced it on screen. */
+  const finish = (current: Pending) => {
+    if (isCurrent(current)) setPending(undefined);
+  };
+
+  const confirm = (row: DatabasePickerRow, current: Pending) => {
+    if (!isCurrent(current) || current.phase !== 'picking') return;
     match(row)
       .with({ kind: 'more' }, () => undefined)
       .with({ kind: 'existing' }, (existing) =>
@@ -136,6 +195,7 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
         fireAndForget(createAndEmbed(current, fresh.name), 'database-picker')
       )
       .exhaustive();
+  };
 
   const embedExisting = (
     current: Pending,
@@ -143,19 +203,35 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
   ) => {
     const lexical = editor();
     if (!lexical) return Promise.resolve();
-    setPending({ ...current, phase: 'saving', label: row.name });
+    const saving: Pending = {
+      ...current,
+      phase: 'saving',
+      label: { kind: 'name', name: row.name },
+    };
+    setPending(saving);
     return Telemetry.span('markdown.database_picker.embed', async (span) => {
       span.setAttr('database.id', row.id);
       span.setAttr('database.created', false);
-      const cardKey = await embedDatabase(lexical, {
-        anchor: current.anchor,
-        databaseId: row.id,
-        name: row.name,
-        context: current.context,
-      });
-      span.setAttr('embed.inserted', cardKey !== undefined);
-      setPending(undefined);
-      if (cardKey) lexical.focus();
+      const embedded = await span.run(() =>
+        fromPromise(
+          embedDatabase(lexical, {
+            anchor: current.anchor,
+            databaseId: row.id,
+            name: row.name,
+            context: current.context,
+          }),
+          (error) => error
+        )
+      );
+      finish(saving);
+      if (embedded.isErr()) {
+        span.setAttr('error', 'embed_failed');
+        toast.failure(t('markdownEditor.databasePickerEmbedFailed'));
+        return;
+      }
+      span.setAttr('embed.inserted', embedded.value !== undefined);
+      if (embedded.value && isFocusUnclaimed(lexical.getRootElement()))
+        lexical.focus();
     });
   };
 
@@ -163,11 +239,12 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
     const lexical = editor();
     if (!lexical) return Promise.resolve();
     const name = typedName ?? UNTITLED_DATABASE_NAME;
-    setPending({
+    const saving: Pending = {
       ...current,
       phase: 'saving',
-      label: t('markdownEditor.creatingDatabase'),
-    });
+      label: { kind: 'creating' },
+    };
+    setPending(saving);
     return Telemetry.span('markdown.database_picker.embed', async (span) => {
       span.setAttr('database.created', true);
       const result = await span.span(
@@ -177,39 +254,38 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
       if (result.isErr()) {
         span.setAttr('error', 'create_failed');
         toast.failure(t('markdownEditor.databasePickerCreateFailed'));
-        cancel(true);
+        if (isCurrent(saving)) cancel(true);
         return;
       }
       const databaseId = result.value;
       span.setAttr('database.id', databaseId);
-      const cardKey = await embedDatabase(lexical, {
-        anchor: current.anchor,
-        databaseId,
-        name,
-        context: current.context,
-        mountFocus: typedName ? 'firstCell' : 'title',
-      });
-      setPending(undefined);
-      if (!cardKey) {
-        // The pending block went away while creating: leave no orphan behind.
+      const embedded = await span.run(() =>
+        fromPromise(
+          embedDatabase(lexical, {
+            anchor: current.anchor,
+            databaseId,
+            name,
+            context: current.context,
+            mountFocus: typedName ? 'firstCell' : 'title',
+          }),
+          (error) => error
+        )
+      );
+      finish(saving);
+      if (embedded.isErr() || !embedded.value) {
+        // The embed failed or its block went away: leave no orphan behind.
         span.setAttr('embed.inserted', false);
-        trashCreated(databaseId);
+        if (embedded.isErr()) {
+          span.setAttr('error', 'embed_failed');
+          toast.failure(t('markdownEditor.databasePickerEmbedFailed'));
+        }
+        setTrashed(databaseId, true);
         return;
       }
       span.setAttr('embed.inserted', true);
       created?.add(databaseId);
     });
   };
-
-  const trashCreated = (databaseId: string) =>
-    fireAndForget(
-      trashDatabase(getEntityGraphqlClient(), databaseId).mapErr((failure) =>
-        Telemetry.error('markdown.database_picker.trash_failed', {
-          failure: failure.kind,
-        })
-      ),
-      'database-picker'
-    );
 
   return (
     <Show when={editor()}>
@@ -221,12 +297,23 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
                 editor={lexical()}
                 anchor={current().anchor}
                 title={match(current())
-                  .with({ phase: 'saving' }, (saving) => saving.label)
+                  .with({ phase: 'saving' }, (saving) =>
+                    match(saving.label)
+                      .with({ kind: 'creating' }, () =>
+                        t('markdownEditor.creatingDatabase')
+                      )
+                      .with({ kind: 'name' }, (label) => label.name)
+                      .exhaustive()
+                  )
                   .with({ phase: 'picking' }, () =>
                     t('markdownEditor.pendingDatabaseTitle')
                   )
                   .exhaustive()}
-                hint={t('markdownEditor.pendingDatabaseHint')}
+                hint={
+                  current().phase === 'picking'
+                    ? t('markdownEditor.pendingDatabaseHint')
+                    : undefined
+                }
                 active={current().phase === 'picking'}
                 ref={setPlaceholder}
                 onActivate={() => search?.focus()}
@@ -260,17 +347,18 @@ function DatabasePickerPanel(props: {
   onConfirm: (row: DatabasePickerRow) => void;
   onCancel: (returnCaret: boolean) => void;
 }) {
+  // A cached list shows at once; the query refetches it when stale.
   const databases = useDatabasesQuery();
-  useDatabaseDiscoverySync(() => true);
   const quickAccess = useOptionalQuickAccess();
   const [query, setQuery] = createSignal('');
   const [visible, setVisible] = createSignal(FIRST_PAGE);
-  const [highlight, setHighlight] = createSignal(0);
+  const [highlightKey, setHighlightKey] = createSignal(rowKey({ kind: 'new' }));
   const listId = `database-picker-${crypto.randomUUID()}`;
 
   const pickable = createMemo((): PickableDatabase[] => {
-    if (!databases.isSuccess) return [];
-    return databases.data
+    // A failed refetch keeps the databases already loaded on screen.
+    if (!queryReadyGate(databases)) return [];
+    return unwrap(databases.data)
       .filter((listed) => !listed.database.trashed_at)
       .map((listed) => ({
         id: listed.database.id,
@@ -290,22 +378,41 @@ function DatabasePickerPanel(props: {
     databasePickerRows(pickable(), query(), visible(), locationOf)
   );
 
+  // The highlight follows its row when the list reloads underneath it.
+  const highlight = createMemo(() =>
+    Math.max(
+      0,
+      rows().findIndex((row) => rowKey(row) === highlightKey())
+    )
+  );
+
+  /** Highlights the row at `index` from the keyboard, scrolling it into view. */
+  const highlightAt = (index: number) => {
+    const row = rows()[index];
+    if (!row) return;
+    setHighlightKey(rowKey(row));
+    document
+      .getElementById(optionId(index))
+      ?.scrollIntoView({ block: 'nearest' });
+  };
+
   const updateQuery = (next: string) => {
     setQuery(next);
     setVisible(FIRST_PAGE);
     // A typed name that matches puts the first match under Enter.
-    setHighlight(next.trim() && rows()[1]?.kind === 'existing' ? 1 : 0);
+    highlightAt(next.trim() && rows()[1]?.kind === 'existing' ? 1 : 0);
   };
 
   const move = (step: number) => {
     const count = rows().length;
-    setHighlight((index) => (index + step + count) % count);
+    highlightAt((highlight() + step + count) % count);
   };
 
   const activate = (row: DatabasePickerRow, index: number) => {
     if (row.kind === 'more') {
       setVisible((count) => count + PAGE);
-      setHighlight(index);
+      // The first row Show more revealed takes its place.
+      highlightAt(index);
       return;
     }
     props.onConfirm(row);
@@ -316,7 +423,6 @@ function DatabasePickerPanel(props: {
     const handled = match(event.key)
       .with('ArrowDown', () => move(1))
       .with('ArrowUp', () => move(-1))
-      .with('Tab', () => move(event.shiftKey ? -1 : 1))
       .with('Enter', () => {
         const row = rows()[highlight()];
         if (row) activate(row, highlight());
@@ -337,7 +443,7 @@ function DatabasePickerPanel(props: {
 
   return (
     <ScopedPortal scope="local">
-      <Layer depth={2}>
+      <MenuLayer>
         <div
           class="menu-surface z-action-menu flex max-h-[360px] w-[340px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-1.5 cursor-default select-none"
           use:floatWithElement={{
@@ -349,6 +455,17 @@ function DatabasePickerPanel(props: {
             if (
               event.target instanceof Node &&
               props.anchor.contains(event.target)
+            )
+              return;
+            props.onCancel(false);
+          }}
+          // Tab leaves the picker like any field; focus moving out ends the pick.
+          onFocusOut={(event) => {
+            const next = event.relatedTarget;
+            if (!(next instanceof Node)) return;
+            if (
+              event.currentTarget.contains(next) ||
+              props.anchor.contains(next)
             )
               return;
             props.onCancel(false);
@@ -391,7 +508,7 @@ function DatabasePickerPanel(props: {
                     id={optionId(index())}
                     row={row}
                     selected={highlight() === index()}
-                    onHover={() => setHighlight(index())}
+                    onHover={() => setHighlightKey(rowKey(row))}
                     onActivate={() => activate(row, index())}
                   />
                 </>
@@ -425,7 +542,7 @@ function DatabasePickerPanel(props: {
             </Switch>
           </div>
         </div>
-      </Layer>
+      </MenuLayer>
     </ScopedPortal>
   );
 }
@@ -492,4 +609,12 @@ function PickerRow(props: {
         .exhaustive()}
     </div>
   );
+}
+
+function rowKey(row: DatabasePickerRow): string {
+  return match(row)
+    .with({ kind: 'existing' }, (existing) => `existing:${existing.id}`)
+    .with({ kind: 'new' }, () => 'new')
+    .with({ kind: 'more' }, () => 'more')
+    .exhaustive();
 }
