@@ -68,7 +68,7 @@ import {
   zoneReadsReaderClock,
 } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
-import { CalendarCallSummary } from './call/CalendarCallPresentation';
+import { CalendarCallSummary, CallMark } from './call/CalendarCallPresentation';
 
 const ATTENDEE_RESPONSE = {
   accepted: {
@@ -583,14 +583,22 @@ export function EventDetails(props: {
 
       <Show when={call()}>
         {(meeting) => (
-          <div class="col-span-2 min-w-0">
-            <CalendarCallSummary
-              choice={meeting().kind}
+          <div class="contents">
+            <span class="flex h-8 items-center justify-center">
+              <CallMark kind={meeting().kind} />
+            </span>
+            {/* Pulled back by the row button's inset so its text lines up
+              with the other rows' text. */}
+            <div class="-my-1.5 -ml-[13px] min-w-0">
+              <CalendarCallSummary
+                showMark={false}
+                choice={meeting().kind}
               call={meeting()}
               start={props.event.start}
               end={props.event.end}
-              accountEmail={props.event.calendar.emailAddress}
-            />
+                accountEmail={props.event.calendar.emailAddress}
+              />
+            </div>
           </div>
         )}
       </Show>

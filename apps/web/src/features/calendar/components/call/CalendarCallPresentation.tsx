@@ -80,6 +80,8 @@ export function CalendarCallSummary(props: {
   choice: CalendarCallChoice;
   call?: CalendarCall;
   editable?: boolean;
+  /** Off where the surrounding layout draws the mark in its own column. */
+  showMark?: boolean;
   start?: string;
   end?: string;
   accountEmail?: string;
@@ -145,9 +147,11 @@ export function CalendarCallSummary(props: {
   );
   return (
     <div class="flex min-w-0 items-start gap-3">
-      <span class="grid h-8 w-5 shrink-0 place-items-center">
-        <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
-      </span>
+      <Show when={props.showMark !== false}>
+        <span class="grid h-8 w-5 shrink-0 place-items-center">
+          <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
+        </span>
+      </Show>
       <div class="relative min-w-0 flex-1">
         <Show
           when={props.trigger}
