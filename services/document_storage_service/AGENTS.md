@@ -48,7 +48,3 @@ lives in each mounted crate; DSS only composes. Document content lives in
 
 - `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; MacroDB and
   Redis via `just run_dbs`, DynamoDB via `just ensure::ensure_dynamodb` here).
-- Live AI usage (`aiUsageUpdates`): `server.rs` runs `ai_billing`'s
-  `PgUsageChangeListener` (one LISTEN connection per task) into
-  `pg_ai_usage_realtime` on the consumer tracker. Pushes read the primary: a
-  replica would read the change back stale.
