@@ -44,6 +44,13 @@ export type PresentationSaveOutcome =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
 export interface EditOutcome {
