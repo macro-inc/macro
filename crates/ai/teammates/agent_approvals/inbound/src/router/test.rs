@@ -1,5 +1,5 @@
 use super::*;
-use agent_approvals_core::service::test::{AGENT, CHANNEL, OWNER, TEAMMATE, service};
+use agent_approvals_core::service::fakes::{AGENT, CHANNEL, OWNER, TEAMMATE, service};
 use axum::{
     body::{Body, to_bytes},
     http::Request,
@@ -46,7 +46,10 @@ impl MacroAuthorizationService for Authorization {
     async fn authorize_user_api_key(
         &self,
         token: &str,
-    ) -> Result<macro_authorization_core::models::AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
         Ok(macro_authorization_core::models::AuthorizedUserApiKey {
             user_context: self.authorize(token).await?,
             account_manager: None,

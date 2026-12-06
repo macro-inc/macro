@@ -18,6 +18,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 
 [dev-dependencies]
+agent_approvals_core = { workspace = true, features = ["test-utils"] }
 model_user = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

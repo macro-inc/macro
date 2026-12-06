@@ -18,8 +18,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// In-memory port fakes (feature `test-utils`).
+#[cfg(any(test, feature = "test-utils"))]
+pub mod fakes;
 #[cfg(test)]
-pub(crate) mod test;
+mod test;
 
 /// Current time source; injected so tests control expiry without sleeping.
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;

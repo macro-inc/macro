@@ -4,6 +4,10 @@ name = "agent_approvals_core"
 publish = false
 version = "0.1.0"
 
+[features]
+# The in-memory port fakes, for agent_approvals_inbound's route tests.
+test-utils = []
+
 [dependencies]
 agent_approval_events = { workspace = true, features = ["schema"] }
 async-trait = { workspace = true }
