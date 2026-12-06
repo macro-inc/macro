@@ -77,6 +77,23 @@ impl State {
             let body: Vec<u8> = b"0123456789".iter().copied().cycle().take(n).collect();
             return wire::answer(200, &[], "application/octet-stream", Bytes::from(body));
         }
+        // The query echoed without the credential, so an answer never
+        // carries a secret back.
+        let auth_param = match &api.auth {
+            ApiAuth::Query(name) => Some(name.as_str()),
+            _ => None,
+        };
+        let query: Vec<(String, String)> = seen
+            .url
+            .query_pairs()
+            .into_owned()
+            .filter(|(k, _)| Some(k.as_str()) != auth_param)
+            .collect();
+        let query = (!query.is_empty()).then(|| {
+            url::form_urlencoded::Serializer::new(String::new())
+                .extend_pairs(query)
+                .finish()
+        });
         wire::json(
             200,
             &json!({
@@ -84,7 +101,7 @@ impl State {
                 "account": acct.spec.id,
                 "method": seen.method.as_str(),
                 "path": rest,
-                "query": seen.url.query(),
+                "query": query,
             }),
         )
     }

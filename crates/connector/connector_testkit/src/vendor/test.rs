@@ -1923,3 +1923,71 @@ fn two_vendors_cannot_share_a_host() {
     twin.name = "twin".into();
     r.vendor.install(twin, &Url::parse(REDIRECT).unwrap());
 }
+
+#[tokio::test]
+async fn a_query_credential_is_never_echoed_back() {
+    let def = crate::defs::parse(
+        r#"
+id: query_key
+name: Query key
+connect:
+  kind: form
+  credential: key
+  fields: [{ name: api_key, label: API key, secret: true }]
+api: { hosts: [api.query.example.com], auth: { kind: query, name: api_key } }
+identify: { request: GET /me, account_id: /id, label: /name }
+"#,
+    )
+    .unwrap();
+    let r = rig(Profile::from_def(&def).unwrap());
+    let key = r.vendor.typed("query_key", "alice", "api_key").unwrap();
+    let res = r
+        .get(
+            &format!("https://api.query.example.com/v1/search?q=x&api_key={key}"),
+            &[],
+        )
+        .await;
+    assert_eq!(body(&res)["query"], "q=x");
+    r.canaries
+        .assert_absent("an API answer", std::str::from_utf8(res.body()).unwrap());
+    let res = r
+        .get("https://api.query.example.com/v1/search?q=x", &[])
+        .await;
+    assert_eq!(res.status(), 401);
+}
+
+#[tokio::test]
+async fn a_catalog_mcp_server_plays_like_one_named_by_url() {
+    let def = crate::defs::parse(
+        r#"
+id: tracker_mcp
+name: Tracker
+connect: { kind: mcp_oauth, server_url: "https://mcp.tracker.example.com/sse" }
+api: { hosts: [mcp.tracker.example.com], auth: { kind: bearer } }
+identify: { request: POST /sse, account_id: /id, label: /name }
+"#,
+    )
+    .unwrap();
+    let r = rig(Profile::from_def(&def).unwrap());
+    assert_eq!(r.name, "tracker_mcp");
+    assert!(r.secrets.clients.is_none());
+    let prm = r
+        .get(
+            "https://mcp.tracker.example.com/.well-known/oauth-protected-resource/sse",
+            &[],
+        )
+        .await;
+    assert_eq!(
+        body(&prm)["resource"],
+        "https://mcp.tracker.example.com/sse"
+    );
+    let asm = r
+        .get(
+            "https://auth.mcp.tracker.example.com/.well-known/oauth-authorization-server",
+            &[],
+        )
+        .await;
+    let asm = body(&asm);
+    assert_eq!(asm["client_id_metadata_document_supported"], true);
+    assert!(asm.get("registration_endpoint").is_some(), "both ways in");
+}
