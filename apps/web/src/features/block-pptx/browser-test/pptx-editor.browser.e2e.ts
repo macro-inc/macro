@@ -506,7 +506,11 @@ test('editing a shape low in the stack keeps the shapes above it on top', async 
   await expect(page.getByTestId('pptx-text-input')).toBeFocused();
   await page.keyboard.type('!');
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
-  await page.waitForTimeout(500);
+  // Drawn from the editing layers: under the box, the box, what is above.
+  await expect(page.getByTestId('pptx-slide-canvas')).toHaveAttribute(
+    'data-layers',
+    '3'
+  );
   expect(magenta(await pixel(480, 12))).toBe(false);
   expect(magenta(await pixel(40, 470))).toBe(true);
 });

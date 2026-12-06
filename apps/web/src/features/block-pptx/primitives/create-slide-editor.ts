@@ -298,7 +298,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
    * the slide under it and, for a top-level shape, the shapes above it, so a
    * shape low in the stack (a full-slide box) does not cover the rest.
    */
+  /** Counts full layer renders (with what surrounds the shape). */
+  let layersRequest = 0;
   async function renderLayers(shape: number, withBackdrop: boolean) {
+    const request = withBackdrop ? ++layersRequest : layersRequest;
     const s = untrack(slide);
     const width = untrack(options.renderWidth);
     if (!s || width <= 0) return;
@@ -339,8 +342,30 @@ export function createSlideEditor(options: SlideEditorOptions) {
         engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
       ),
     ]);
+    // A later full render (a fresher outline) wins over one still in flight.
+    if (withBackdrop && request !== layersRequest) {
+      for (const bitmap of [layer, ...Object.values(images)]) bitmap?.close();
+      return;
+    }
     replaceImages({ ...images, layer });
   }
+
+  // The split around the edited shape follows the slide's shapes: one added
+  // or reordered by someone else lands in the outline after their change
+  // arrives, so the layers are redrawn once it does.
+  createEffect(
+    on(
+      () =>
+        slide()
+          ?.shapes.map((x) => x.id)
+          .join(','),
+      () => {
+        const edit = untrack(editing);
+        if (edit) fireAndForget(renderLayers(edit.shape, true), 'pptx-editor');
+      },
+      { defer: true }
+    )
+  );
 
   onCleanup(() =>
     replaceImages({

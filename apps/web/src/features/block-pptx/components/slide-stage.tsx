@@ -33,6 +33,8 @@ export function SlideStage(props: {
     if (canvas.height !== height) canvas.height = height;
     const { base, backdrop, layer, front, layerOffset } = props.images;
     ctx.imageSmoothingQuality = 'high';
+    // How many bitmaps make up what is drawn, for tests to wait on.
+    canvas.dataset.layers = backdrop && layer ? (front ? '3' : '2') : '1';
     if (backdrop && layer) {
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(backdrop, 0, 0, width, height);
