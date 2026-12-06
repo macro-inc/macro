@@ -22,7 +22,14 @@ fn sources(directory: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Read at run time, as Cargo documents for build scripts: `env!` would bake
+    // the directory the script was compiled in into its binary, which a build
+    // system that compiles and runs it in different directories (Bazel) breaks.
+    let root = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR")
+            .ok_or_else(|| io::Error::other("Cargo did not set CARGO_MANIFEST_DIR"))?,
+    );
+    let root = root.as_path();
     println!("cargo:rerun-if-changed=prompts");
     println!("cargo:rerun-if-changed=src");
     let mut files = fs::read_dir(root.join("prompts"))?
