@@ -6,6 +6,7 @@
 /// The production adapters behind the document routes and tools.
 #[cfg(feature = "ai_tools")]
 pub mod adapters;
+#[cfg(feature = "ai_tools")]
 pub mod convert_word_pdf;
 #[cfg(feature = "service")]
 pub mod document_sync;
