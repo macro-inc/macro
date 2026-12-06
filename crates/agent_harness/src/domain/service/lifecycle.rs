@@ -520,7 +520,7 @@ where
         // runs in Cursor's cloud, the in-memory bot has no sandbox, and an
         // external bot provisions its own. For all three, the size is only
         // recorded below as a preference.
-        if AgentKind::for_session(session.bot_id, &session.harness) == AgentKind::SandboxedCoder
+        if AgentKind::for_session(session.bot_id, &session.harness)? == AgentKind::SandboxedCoder
             && effect != SandboxResizeEffect::NoOp
         {
             if effect == SandboxResizeEffect::Restart {

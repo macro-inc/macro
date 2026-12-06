@@ -10,8 +10,11 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod slug;
 #[cfg(test)]
 mod test;
+
+pub use slug::{HarnessSlug, HarnessSlugParseError, SelfHostedHarnessName};
 
 /// Runtime slug persisted on agents served by a registered harness.
 ///

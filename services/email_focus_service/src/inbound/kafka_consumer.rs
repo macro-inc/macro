@@ -34,6 +34,7 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;
@@ -43,6 +44,7 @@ use uuid::Uuid;
 
 use self::classifications::Classifications;
 use crate::metrics::{FocusMetrics, Metric};
+use crate::outbound::ahead_drafts::AheadDrafts;
 
 mod classifications;
 #[cfg(test)]
@@ -78,6 +80,24 @@ fn thread_to_classify(event: &EmailTopicEvent) -> Option<Uuid> {
         EmailTopicEvent::MessageSent(message) => Some(message.thread_id),
         _ => None,
     }
+}
+
+/// The owner of the inbox an incoming message reached, for a draft written
+/// ahead of time when Focus finds it needs a reply. Replies never need one.
+fn owner_of_incoming(event: &EmailTopicEvent) -> Option<MacroUserIdStr<'static>> {
+    match event {
+        EmailTopicEvent::MessageReceived(message) if !message.is_spam_or_trash => {
+            Some(message.owner.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Whether a classification asks for a draft written ahead of time: new
+/// mail Focus keeps that waits on the owner's reply. A re-decision is the same
+/// message, and a thread outside Focus is outside the setting.
+fn drafts_ahead(outcome: &ClassifyOutcome) -> bool {
+    matches!(outcome, ClassifyOutcome::Classified(verdict) if verdict.is_focus && verdict.needs_reply)
 }
 
 /// Threads classified at once. Each holds at most one thread's recent mail in
@@ -190,6 +210,8 @@ fn outcome_name(outcome: &ClassifyOutcome) -> &'static str {
 async fn classify<S, P, C, N, D, E>(
     service: &FocusService<S, P, C, N, D, E>,
     thread_id: Uuid,
+    owner: Option<MacroUserIdStr<'static>>,
+    ahead: &AheadDrafts,
     published_at_ms: Option<i64>,
     metrics: &FocusMetrics,
 ) where
@@ -218,6 +240,11 @@ async fn classify<S, P, C, N, D, E>(
     match result {
         Ok(outcome) => {
             span.record("outcome", outcome_name(&outcome));
+            if let Some(owner) = owner
+                && drafts_ahead(&outcome)
+            {
+                ahead.request(owner, thread_id);
+            }
             match outcome {
                 ClassifyOutcome::Classified(verdict) | ClassifyOutcome::Redecided(verdict) => {
                     if let Some(age_ms) = age_ms {
@@ -250,6 +277,8 @@ async fn classify<S, P, C, N, D, E>(
 fn classification<S, P, C, N, D, E>(
     service: Arc<FocusService<S, P, C, N, D, E>>,
     thread_id: Uuid,
+    owner: Option<MacroUserIdStr<'static>>,
+    ahead: AheadDrafts,
     published_at_ms: Option<i64>,
     metrics: FocusMetrics,
     event_span: tracing::Span,
@@ -270,7 +299,15 @@ where
     );
     async move {
         drop(queued);
-        classify(&service, thread_id, published_at_ms, &metrics).await;
+        classify(
+            &service,
+            thread_id,
+            owner,
+            &ahead,
+            published_at_ms,
+            &metrics,
+        )
+        .await;
     }
     .instrument(event_span)
 }
@@ -283,6 +320,7 @@ where
 pub async fn run_focus_consumer<S, P, C, N, D, E>(
     brokers: &str,
     service: Arc<FocusService<S, P, C, N, D, E>>,
+    ahead: AheadDrafts,
     metrics: FocusMetrics,
     shutdown: CancellationToken,
 ) -> Result<(), Report>
@@ -338,12 +376,15 @@ where
             };
             uncommitted = true;
             let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
-            let thread_id = match message.decode_payload() {
-                Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
+            let (thread_id, owner) = match message.decode_payload() {
+                Ok(FocusEvent::EmailMacroEvent(event)) => {
+                    let event = &event.event().event;
+                    (thread_to_classify(event), owner_of_incoming(event))
+                }
                 Err(_) => {
                     // Decode errors can echo payload text; log only that it happened.
                     tracing::warn!(parent: &span, "undecodable email event skipped");
-                    None
+                    (None, None)
                 }
             };
             if let Some(thread_id) = thread_id {
@@ -353,6 +394,8 @@ where
                     classification(
                         Arc::clone(&service),
                         thread_id,
+                        owner,
+                        ahead.clone(),
                         published_at_ms,
                         metrics.clone(),
                         span,

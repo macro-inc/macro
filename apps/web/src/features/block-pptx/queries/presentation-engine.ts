@@ -270,7 +270,15 @@ export async function openCollaborativePresentation(
   }
 
   const entries: CollabEntries = readEntries(doc);
-  await openPresentationEntries(key, entries, peerSeed());
+  try {
+    await openPresentationEntries(key, entries, peerSeed());
+  } catch (error) {
+    // Nothing was opened: stop listening (a refused layout, say).
+    closed = true;
+    unsubscribe();
+    undo.free();
+    throw error;
+  }
 
   return {
     ...readers(key),

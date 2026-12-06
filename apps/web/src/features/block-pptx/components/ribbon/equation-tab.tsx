@@ -173,7 +173,7 @@ export function EquationTab(props: {
           disabled={props.readonly}
           onClick={() => eq.reveal(true)}
         >
-          <TextAa />
+          <TextAa class="size-4" />
           Linear
         </RibbonTextButton>
         <RibbonTextButton
